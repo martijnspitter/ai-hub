@@ -35,3 +35,41 @@ export interface InboxNotification {
 	readonly body: string;
 	readonly path: string;
 }
+
+/** What the hub says about Web Push (`get_push_config`): on only when it has VAPID keys. */
+export interface PushConfig {
+	readonly enabled: boolean;
+	/** The VAPID public key (base64url) a browser subscribes with; empty when push is off. */
+	readonly publicKey: string;
+}
+
+/** A browser's push subscription as `PushSubscription.toJSON()` gives it: secrets, only ever sent to the hub. */
+export interface PushSubscriptionJson {
+	readonly endpoint: string;
+	readonly keys: { readonly p256dh: string; readonly auth: string };
+}
+
+/** What this browser knows: whether it can receive pushes, its permission, and the hub's id of its subscription. */
+export interface PushBrowserState {
+	readonly supported: boolean;
+	readonly permission: NotificationPermissionState;
+	/** The id (`psh_…`) the hub gave this browser's subscription for the person signed in, or null. */
+	readonly subscriptionId: string | null;
+}
+
+/** The hub's config and this browser's state together: what Settings → Notifications shows. */
+export interface PushState extends PushBrowserState {
+	/** False until the config is read: nothing shows before then. */
+	readonly loaded: boolean;
+	readonly enabled: boolean;
+	readonly publicKey: string;
+}
+
+/** The words of a notification, translated by the app and handed to the service worker (`push-sw.js`). */
+export interface PushTexts {
+	readonly title: string;
+	/** By the kind of inbox item the hub pushes. */
+	readonly kinds: Readonly<Record<string, string>>;
+	/** For a kind this app doesn't know. */
+	readonly fallback: string;
+}

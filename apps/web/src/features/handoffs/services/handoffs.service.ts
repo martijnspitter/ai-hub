@@ -8,8 +8,8 @@ import type { HandoffAgent, HandoffDraft } from "../types/handoffs.types";
 export interface IHandoffsService {
 	/** Reads the agents a handoff can ask. */
 	loadAgents(): Promise<CommandResult<HandoffAgent[]>>;
-	/** Records what the requester typed into the form, or that it opened or closed. */
-	changeDraft(scope: string, change: HandoffDraft): Promise<CommandResult<void>>;
+	/** Records what the requester typed into the form of a thread, or that it opened or closed. */
+	changeDraft(threadId: string, change: HandoffDraft): Promise<CommandResult<void>>;
 }
 
 export const HandoffsServiceToken = createToken<IHandoffsService>("HandoffsService");
@@ -25,7 +25,7 @@ export class HandoffsService implements IHandoffsService {
 		return this.#bus.execute(ListAgentsCommand());
 	}
 
-	changeDraft(scope: string, change: HandoffDraft): Promise<CommandResult<void>> {
-		return this.#bus.execute(ChangeHandoffDraftCommand({ scope, change }));
+	changeDraft(threadId: string, change: HandoffDraft): Promise<CommandResult<void>> {
+		return this.#bus.execute(ChangeHandoffDraftCommand({ threadId, change }));
 	}
 }

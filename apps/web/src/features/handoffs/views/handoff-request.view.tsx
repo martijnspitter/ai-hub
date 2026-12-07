@@ -1,69 +1,42 @@
 import { translate } from "@/core/i18n/translate";
 import { Button } from "@/shared/ui/button";
+import { Dialog } from "@/shared/ui/dialog";
 import { fieldClass } from "@/shared/ui/field-styles";
 import { Input } from "@/shared/ui/input";
-import { Select } from "@/shared/ui/select";
 import { Textarea } from "@/shared/ui/textarea";
 import { useHandoffRequest } from "../use-cases/use-handoff-request.use-case";
 
 /**
- * The "Hand off" action of a thread (glossary: Handoff, #187): opens a form to ask another person's agent to take on
- * work. Its owner accepts; the thread shows where it stands as a card.
+ * The "Hand off" action of a thread (glossary: Handoff, #187, #449): the button opens the command centre to pick the
+ * agent; the form here is the dialog that follows, with the agent as fixed text, to say what to do. Its owner accepts;
+ * the thread shows where it stands as a card.
  */
 export function HandoffRequestView({ threadId }: { threadId: string }) {
 	const { viewModel, handlers } = useHandoffRequest(threadId);
 	return (
 		<div className="relative shrink-0">
-			<Button
-				variant="ghost"
-				aria-expanded={viewModel.open}
-				aria-haspopup="dialog"
-				title={translate("handoffs.hint")}
-				onClick={viewModel.open ? handlers.onClose : handlers.onOpen}
-			>
+			<Button variant="ghost" title={translate("handoffs.hint")} onClick={handlers.onOpen}>
 				{translate("handoffs.action")}
 			</Button>
-			{viewModel.open && (
+			<Dialog
+				open={viewModel.open}
+				onOpenChange={(open) => {
+					if (!open) {
+						handlers.onClose();
+					}
+				}}
+				title={translate("handoffs.form")}
+				description={translate("handoffs.intro")}
+			>
 				<form
 					aria-label={translate("handoffs.form")}
 					onSubmit={handlers.onSubmit}
-					className="absolute top-full right-0 z-10 mt-1 flex w-96 max-w-[90vw] flex-col gap-3 rounded-panel border border-line bg-surface p-4 shadow-overlay"
+					className="flex flex-col gap-3"
 				>
-					<p className="text-ink-muted text-sm">{translate("handoffs.intro")}</p>
-					{viewModel.agentsStatus === "loading" && (
-						<p className="text-ink-muted text-sm">{translate("handoffs.loading")}</p>
-					)}
-					{viewModel.agentsStatus === "failed" && (
-						<div className="flex items-center gap-3">
-							<p className="text-danger text-sm">{translate("handoffs.loadFailed")}</p>
-							<Button onClick={handlers.onRetryAgents}>{translate("common.retry")}</Button>
-						</div>
-					)}
 					<div className="flex flex-col gap-1 text-sm">
 						<span className="font-medium">{translate("handoffs.agent")}</span>
-						<Select
-							aria-label={translate("handoffs.agent")}
-							placeholder={translate("handoffs.agentPlaceholder")}
-							options={viewModel.options.map((option) => ({
-								value: option.handle,
-								label: option.label,
-							}))}
-							value={viewModel.form.agent || null}
-							onValueChange={handlers.onAgentChange}
-						/>
+						<p data-testid="handoff-agent">{viewModel.agent}</p>
 					</div>
-					{viewModel.picked && (
-						<div className="flex flex-col gap-0.5 text-ink-muted text-xs">
-							<p>{viewModel.picked.owner}</p>
-							{viewModel.picked.description && <p>{viewModel.picked.description}</p>}
-							{viewModel.picked.tags && (
-								<p>{translate("handoffs.tags", { tags: viewModel.picked.tags })}</p>
-							)}
-							{viewModel.picked.repos && (
-								<p>{translate("handoffs.repos", { repos: viewModel.picked.repos })}</p>
-							)}
-						</div>
-					)}
 					<label htmlFor="handoff-what" className="flex flex-col gap-1 text-sm">
 						<span className="font-medium">{translate("handoffs.what")}</span>
 						<Textarea
@@ -99,7 +72,7 @@ export function HandoffRequestView({ threadId }: { threadId: string }) {
 						</Button>
 					</div>
 				</form>
-			)}
+			</Dialog>
 		</div>
 	);
 }

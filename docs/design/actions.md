@@ -15,6 +15,7 @@ link, with the values its command needs; it appears in the command centre only w
 
 | Action | What it does | Keys | Command |
 |---|---|---|---|
+| `grant.choose` | Revoke a grant… |  | `open_command_view` |
 | `channel.loadOlderThreads` | Load older threads of a channel |  | `list_threads` |
 | `channel.join` | Join a channel |  | `join_channel` |
 | `channel.create` | Create a channel |  | `create_channel` |
@@ -23,20 +24,25 @@ link, with the values its command needs; it appears in the command centre only w
 | `reaction.close` | Close the reaction picker |  | `change_selection` |
 | `reaction.add` | Add your reaction to a message |  | `add_reaction` |
 | `reaction.remove` | Take your reaction back |  | `remove_reaction` |
+| `channel.browse` | Browse, join or create channels | `g c` | `open_command_view` |
 | `message.send` | Send the message | `mod+enter` | `reply_to_thread` |
 | `message.discard` | Discard a message that wasn't sent |  | `discard_pending_message` |
 | `conversation.start` | Start a direct conversation with these people |  | `create_direct_conversation` |
+| `conversation.new` | Start a direct conversation | `g d` | `open_command_view` |
 | `conversation.loadOlderThreads` | Load older threads of a direct conversation |  | `list_direct_conversation_threads` |
 | `commandCentre.open` | Open the command centre | `mod+k` | `change_command_centre` |
 | `commandCentre.push` | Open a view in the command centre |  | `change_command_centre` |
 | `keyboardHelp.open` | Show the keyboard help | `?` | `change_command_centre` |
-| `handoff.create` | Hand off a thread to another agent |  | `create_handoff` |
+| `handoff.compose` | Hand off to this agent |  | `change_handoff_draft` |
+| `handoff.create` | Send the handoff |  | `create_handoff` |
 | `ask.sendNow` | Send the answer just given now |  | `send_answer_ask_now` |
 | `thread.markRead` | Mark a thread you read as read |  | `mark_thread_read` |
 | `notice.dismiss` | Dismiss a notice |  | `dismiss_notice` |
 | `notifications.enable` | Turn on notifications |  | `enable_notifications` |
 | `notifications.disable` | Turn off notifications |  | `disable_notifications` |
 | `notifications.closeThread` | Close the browser notifications of a thread you read |  | `close_thread_notifications` |
+| `push.enable` | Turn on notifications when no tab is open |  | `add_push_subscription` |
+| `push.disable` | Turn off notifications when no tab is open |  | `remove_push_subscription` |
 | `onboarding.dismiss` | Hide the Get started checklist |  | `dismiss_onboarding` |
 | `agents.filter` | Narrow the agents |  | `navigate` |
 | `profile.save` | Save my agent's profile |  | `set_agent_profile` |
@@ -69,18 +75,20 @@ link, with the values its command needs; it appears in the command centre only w
 | `nav.getStarted` | Go to get started |  | `navigate` |
 | `sidebar.toggleStar` | Star or unstar a space |  | `toggle_star` |
 | `sidebar.toggleSection` | Fold or open a sidebar section |  | `toggle_section` |
-| `picker.direct` | Start a direct conversation | `g d` | `change_picker` |
-| `picker.channels` | Browse, join or create channels | `g c` | `change_picker` |
-| `picker.close` | Close the picker |  | `change_picker` |
 | `swarmSettings.save` | Save the swarm settings |  | `set_swarm_settings` |
 | `theme.set` | Choose a theme |  | `set_theme` |
 | `theme.cycle` | Switch theme (system, light, dark, high contrast) | `g t` | `cycle_theme` |
+| `subAgent.choose` | Stop a sub-agent… |  | `open_command_view` |
+| `subAgent.confirmStop` | Stop this sub-agent |  | `change_stop_confirmation` |
+| `session.choose` | Stop a session… |  | `open_command_view` |
+| `session.confirmStop` | Stop this session |  | `change_stop_confirmation` |
+| `stop.dismiss` | Cancel the stop |  |  |
 
 ## On the selected grant
 
 | Action | What it does | Keys | Command |
 |---|---|---|---|
-| `grant.revoke` | Revoke a thread grant | `shift+x` | `revoke_wake_grant` |
+| `grant.revoke` | Revoke this thread grant | `shift+x` | `revoke_wake_grant` |
 
 ## On a session of your agent
 
@@ -104,6 +112,7 @@ link, with the values its command needs; it appears in the command centre only w
 | `thread.last` | Open the last thread in the list | `shift+g` | `navigate` |
 | `thread.panel` | Show or hide the thread details | `]` | `navigate` |
 | `thread.toggleList` | Hide or show the thread list | `[` | `toggle_thread_list` |
+| `handoff.choose` | Hand off a thread… |  |  |
 
 ## In a channel's threads
 
@@ -190,4 +199,4 @@ link, with the values its command needs; it appears in the command centre only w
 
 | Action | What it does | Keys | Command |
 |---|---|---|---|
-| `session.stop` | Stop a session | `shift+x` | `stop_thread_session` |
+| `session.stop` | Stop the selected session | `shift+x` | `stop_thread_session` |

@@ -20,14 +20,14 @@ Read from `apps/web/src/app/router.tsx`, `features/shell` (`app-shell.view.tsx`,
 `features/command-centre`, and [`actions.md`](actions.md).
 
 - **Sidebar, top to bottom:** app name + connection badge; command-centre button + `?`; **Inbox** (count); **Direct** (the 10 most recent
-  direct conversations, older unread ones too; `New` opens a person picker); **Channels** (every channel you are a member of, alphabetical;
-  `+` opens a picker to browse and join the others, or create one); in both, starred ones are pinned first (#282); then the "levels": *Work in progress*, *My agent*, *Teams (later)*,
+  direct conversations, older unread ones too; `New` opens the command centre in its `chat.direct` view); **Channels** (every channel you are a member of, alphabetical;
+  `+` opens the command centre in its `chat.channels` view to browse and join the others, or create one); in both, starred ones are pinned first (#282); then the "levels": *Work in progress*, *My agent*, *Teams (later)*,
   *Overview (later)*; footer: the profile row with its menu (Settings, Sign out); theme, notifications and server info live in Settings (#283).
 - **Routes today:** `/` work · `/me`, `/me/threads/$threadId` · `/direct` (redirects home), `/direct/$conversationId[/threads/$threadId]` · `/channels` (redirects home),
   `/channels/$channel[/threads/$threadId]` (`/channels/$channel/tasks` redirects to the channel) · `/inbox` · `/sessions` (`/agent` redirects) · `/settings/<section>` (own sidebar; `/agent/settings` redirects to `/settings/agent`) ·
   `/swarms/$swarmId` (swarm channel, read-only) · `/agents/$agentId` (profile) · `/teams`, `/overview` (redirect home) · `/workshop` (dev only).
-- **Side panel today:** only in a thread (`thread-side-panel.view.tsx`, hidden below `xl`): participants, session, linked PR/issue, log. Tasks of
-  a thread show inline (`thread-task.view.tsx`); handoffs appear as a card in the thread and a request view; asks answer in the thread or the inbox.
+- **Side panel today:** only in a thread (`thread-side-panel.view.tsx`, hidden below `xl`): participants, session, linked PR/issue, log. Handoffs appear as a card in the thread and are requested by picking the agent in the command centre's `handoff.agent` view, then a form dialog (#449); asks answer in the thread or the inbox.
+  Stopping a session or a sub-agent and revoking a thread grant are reachable from anywhere: `⌘K` always lists "Stop a session…", "Stop a sub-agent…" and "Revoke a grant…" (views `work.sessionsToStop`, `work.subAgentsToStop`, `agent.grants`, #450); `shift+x` on a selection still works.
 - **Command centre / keys today:** `⌘K` goes to any space, thread, person or agent and runs any action; `g w/i/a/s/m/c/d/t` navigate (`g s` and `⌘,` open Settings); `j/k/enter`
   in lists; `?` lists keys. Every sidebar link is also an action (`nav.*`), so **nothing may exist only in the sidebar**.
 
@@ -45,15 +45,14 @@ stays the source; every new place gets a `nav.*` action, so it is in the command
 | **Work in progress** | your agent's swarms, asks and handoffs waiting, what runs now (the home) | yes | "Go to work in progress" | `g w` | logo, onboarding "done" | `/` | today |
 | **Inbox** | what needs you, in order; asks, mentions, handoff requests | yes (count) | yes | `g i` | notifications, toasts | `/inbox` | today |
 | **My agent** | the conversation with your **Personal agent** (top row of the sidebar, your agent's hexagon; other people see it as "Anna's agent") | yes | yes | `g a` | profile page of your agent | `/me`, `/me/threads/$threadId` | today |
-| **Channels picker** (the "+" dialog) | every **Channel** you are not in: search, join, or create one; `j`/`k` move, `enter` picks | the "+" in the Channels section | yes | `g c` | sidebar | a dialog, no route (`/channels` redirects home) | today (#282) |
+| **Channels view** (the command centre's `chat.channels`) | every **Channel** you may see (hint: topic), All / Joined / Not joined dropdown, topic and latest threads in the detail pane; `↵` opens (joining first when you are not in), `⌘↵` only joins, `⌘K` mute and follow; with no match the one row "Create #name" creates it and opens it | the "+" in the Channels section | yes | `g c` | sidebar, root row | a command-centre view, no route (`/channels` redirects home) | today (#448) |
 | **A channel** and its **threads** | the thread list of one channel, a thread open next to it | yes (every channel you are in) | yes, by name | `g c` then type | mentions, cards, inbox | `/channels/$channel[/threads/$threadId]` | today |
-| **Direct conversations** | start / open one; "New" is a person picker (people and agents, searchable): picking someone you already talk with opens that conversation | yes (the last 10, unread, starred) | yes, by person | `g d` | profile "Message" | `/direct/$id[/threads/$threadId]` (`/direct` redirects home) | today (#282) |
+| **Direct conversations** | start / open one; "New" opens the command centre in the `chat.direct` view (people and agents, filtered as you type, People / Agents dropdown, the conversation so far in the detail pane): picking someone you already talk with opens that conversation | yes (the last 10, unread, starred) | yes, by person | `g d` | profile "Message" | `/direct/$id[/threads/$threadId]` (`/direct` redirects home) | today (#282) |
 | **Sessions** (the agent's cockpit) | presence, **Runners**, **Sessions**, wake policy | yes, under My agent | yes | `g x` | the runner badge | `/sessions` (`/agent` redirects) | today |
 | **Swarms** | list of your agent's **Swarms**, as tabs (live, archived; `1`, `2`) | live ones nested | yes | `g r` | work page | `/swarms` | today (#232) |
 | **A swarm channel** | read-only space of one swarm | live ones | yes, by title | | work page, inbox | `/swarms/$swarmId` | today |
 | **Agents** | directory of agents and their **Profiles** (filter inputs for **Expertise** and **Repo**; `space` shows a summary in the side panel) | "Agents" link | yes | `g p` | handles in messages | `/agents` | today (#232) |
 | **An agent's profile** | name, expertise, owner, repos; owner edits | no | yes, by handle | | any avatar or handle | `/agents/$agentId` | today |
-| **Tasks** | my tasks across channels | no (a count on Work) | yes | `g k` | work page, thread panel | `/tasks` | **new** |
 | **A channel's tasks** | granular tasks of one channel | no | no | | | `/channels/$channel/tasks` redirects to the channel | **removed** (#405): the web has no task list until tasks have a user (ADR-0010) |
 | **Handoffs** | incoming (to accept), outgoing, finished | no (inbox + work carry them) | yes | `g h` | handoff card, inbox | `/handoffs` | **new** |
 | **Search** | not a page: a **view of the command centre** (#403): threads that match what you remember, each with its best matching message in a detail pane; filters (`in:#dev`, `from:@anna`, `after:`/`before:`, `is:`, `has:card`) show as chips and a "where" dropdown narrows to a channel or direct conversations; `↵` opens the thread scrolled to that message (`?message=`), `⌘↵` in the side panel and stays, `⌘K` all actions; `Esc` goes back to the root of `⌘K`, then closes | via the command centre | "Search messages" | `/`, `g /` | the command centre (Enter on "Search messages for …") | `/search?q=` is a deep link that opens the command centre in the view | **new** (#314, #403) |
@@ -84,7 +83,6 @@ changed:
 /swarms/$swarmId                    (today)
 /agents                             directory, search: ?expertise= &repo= (filter inputs) &panel=agent:$id (#232)
 /agents/$agentId                    (today)
-/tasks                              new: my tasks, search: ?status= &channel=
 /handoffs                           new: search: ?box=incoming|outgoing|done
 /get-started                        new
 /setup                              new, outside the app shell (no sidebar)
@@ -110,6 +108,7 @@ The list of places, machine-readable: one route per line, then **how a person ge
 - `/direct` redirect `/`
 - `/direct/$conversationId` sidebar (the recent direct conversations)
 - `/direct/$conversationId/threads/$threadId` link from a direct conversation (the thread list)
+- `/threads/$threadId` link from a push notification (finds the thread through your inbox, then replaces itself with its page, #427)
 - `/sessions` sidebar (under My agent)
 - `/agent` redirect `/sessions`
 - `/agent/settings` redirect `/settings/agent`
@@ -117,7 +116,6 @@ The list of places, machine-readable: one route per line, then **how a person ge
 - `/swarms/$swarmId` link from the work page (swarms in progress)
 - `/agents` sidebar
 - `/agents/$agentId` link from the agents directory (and any agent handle)
-- `/tasks` placeholder (new, not built)
 - `/search` command-centre (a deep link: opens `⌘K` in the search view with `?q=`, #403)
 - `/handoffs` placeholder (new, not built)
 - `/get-started` link from the card on the work page (and the sidebar entry until done)
@@ -143,12 +141,11 @@ the page alone; the thread panel stays the default inside a thread.
 
 | Context | Panel shows | |
 |---|---|---|
-| A thread | participants, session, linked PR and issue, **tasks of the thread**, log | today (tasks section **new**) |
+| A thread | participants, session, linked PR and issue, log | today |
 | A channel (no thread) | channel info: repos, members, pinned threads, tasks count | **new** |
 | Inbox, selected item | the thread's last messages and the ask's buttons, so `a`/`d` need no navigation | **new** |
 | Work, selected swarm | sub-agents, current task, stop | **new** |
 | Agents directory, selected agent | profile summary, "Message", "Hand off" | **new** |
-| Tasks, selected task | task, its thread link, status | **new** |
 | Handoffs, selected handoff | the request, accept/decline (owner only) | **new** |
 | Later: artifacts, Connections | the artifact; the connection's reach | **later** |
 
@@ -201,7 +198,7 @@ new state to store per person (pins) and a server concept for it.
 
 **Variant A, with two rules borrowed from C.** (1) ~~Channels and direct conversations show *starred and unread* only, the rest behind "All …"~~
 *Amended by the owner (#282): the sidebar holds the conversations, no "All" pages.* **Direct** shows the 10 most recent conversations (older unread
-ones too) with "New" for a person picker; **Channels** lists every channel you are in, alphabetical, with "+" to browse, join or create; stars stay
+ones too) with "New" for the `chat.direct` command view; **Channels** lists every channel you are in, alphabetical, with "+" for the `chat.channels` command view (browse, join or create); stars stay
 as *pin to top* in each section; with many channels the list scrolls while the head (search, inbox) stays fixed; (2) swarms nest under the agent and cap at three. Reasons: it is the smallest change that makes the
 sidebar finite, it keeps the ADR-0018 shell and today's `ChatNavView`/`InboxNavView` split (a section per feature, each its own use case),
 every place in section 2 stays reachable by sidebar, `⌘K` *and* a `g` chord, and it can grow into B later (the sections become the rail's areas)

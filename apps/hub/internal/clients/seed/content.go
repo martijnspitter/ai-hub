@@ -180,35 +180,6 @@ func (s *seeder) handoff(web string) client.Handoff {
 	return *r.JSON201
 }
 
-func (s *seeder) tasks(web string, retry client.Message, handoff client.Handoff) {
-	task := func(c api, name, thread, title string, req client.CreateTaskRequest) client.Task {
-		req.ThreadId, req.Title = thread, title
-		r, err := c.CreateTaskWithResponse(s.ctx, &client.CreateTaskParams{IdempotencyKey: key("task-" + name)}, req)
-		s.check("create_task "+name, r, err)
-		return *r.JSON201
-	}
-	first := task(s.anna.api, "retry", retry.ThreadId, "Honour Retry-After in the sync job", client.CreateTaskRequest{
-		Labels: &map[string]string{"area": "sync"}, Refs: &[]string{"ticket:ENG-128"}, AssigneeHint: ptr("anna/agent"),
-	})
-	// Anna's agent claims it: a task in progress.
-	cl, err := s.anna.agent.ClaimTaskWithResponse(s.ctx, first.Id, &client.ClaimTaskParams{IdempotencyKey: key("task-retry-claim")}, client.ClaimTaskRequest{})
-	s.check("claim_task", cl, err)
-
-	other := s.post(s.carla.api, web, "task-root-2", "Add the VAT line to the order confirmation email.")
-	second := task(s.carla.api, "vat", other.ThreadId, "VAT line in the order email", client.CreateTaskRequest{Labels: &map[string]string{"area": "email"}})
-	done := s.post(s.bob.api, web, "task-root-3", "Update the checkout test fixtures.")
-	third := task(s.bob.api, "fixtures", done.ThreadId, "Update the checkout test fixtures", client.CreateTaskRequest{})
-	cl2, err := s.bob.agent.ClaimTaskWithResponse(s.ctx, third.Id, &client.ClaimTaskParams{IdempotencyKey: key("task-fixtures-claim")}, client.ClaimTaskRequest{})
-	s.check("claim_task fixtures", cl2, err)
-	comp, err := s.bob.agent.CompleteTaskWithResponse(s.ctx, third.Id, &client.CompleteTaskParams{IdempotencyKey: key("task-fixtures-done")},
-		client.CompleteTaskRequest{Result: "Fixtures regenerated; the checkout tests pass.", Evidence: &[]client.TaskEvidence{{Kind: client.Pr, Ref: "acme/web-app#131"}}})
-	s.check("complete_task", comp, err)
-	// Blocked on the retry task: not ready until it is done.
-	task(s.anna.api, "deploy", s.post(s.anna.api, web, "task-root-4", "Deploy the sync job once the retry fix has landed.").ThreadId,
-		"Deploy the sync job", client.CreateTaskRequest{DependsOn: &[]string{first.Id}})
-	_ = second
-}
-
 // sessionsAndSwarm gives Anna's agent a working session and a swarm, and Bob's agent an idle session.
 func (s *seeder) sessionsAndSwarm(retry client.Message, handoff client.Handoff) {
 	start := func(u *unit, name, thread, resume string, mode client.WakeMode, state client.HoldThreadSessionRequestState) {
@@ -253,7 +224,7 @@ func (s *seeder) sessionsAndSwarm(retry client.Message, handoff client.Handoff) 
 	s.check("start_swarm", sw, err)
 	id := sw.JSON201.Id
 	for i, brief := range []string{
-		"Port the invoice tests to the new fixtures. Claim tasks with `hub tasks claim`.",
+		"Port the invoice tests to the new fixtures.",
 		"Port the refund tests to the new fixtures.",
 		"Remove the old billing fixtures once nothing uses them.",
 	} {

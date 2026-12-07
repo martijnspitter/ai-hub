@@ -1,5 +1,6 @@
 import { EventStreamAdapterToken } from "@/core/adapters/event-stream.adapter";
 import { HubApiClientToken } from "@/core/adapters/hub-api.adapter";
+import { SignOutHooksToken } from "@/core/adapters/sign-out-hooks.adapter";
 import type { CommandBus } from "@/core/commands/command-bus";
 import { CommandBusToken } from "@/core/commands/command-bus";
 import type { Container } from "@/core/di/container";
@@ -43,7 +44,10 @@ export function registerSessionFeature(container: Container, bus: CommandBus): v
 	bus
 		.register(GetBootstrapCommand, createGetBootstrapHandler(adapter, eventStream))
 		.register(CreateDevSessionCommand, createCreateDevSessionHandler(adapter))
-		.register(DeleteSessionCommand, createDeleteSessionHandler(adapter, eventStream))
+		.register(
+			DeleteSessionCommand,
+			createDeleteSessionHandler(adapter, eventStream, container.resolve(SignOutHooksToken)),
+		)
 		.register(ListLoginProvidersCommand, createListLoginProvidersHandler(login))
 		.register(TakeLoginErrorCommand, createTakeLoginErrorHandler(login))
 		.register(ChangeDevLoginCommand, changeDevLoginHandler)

@@ -4,6 +4,7 @@ import {
 	presenceViewModel,
 	runnersViewModel,
 	sessionsViewModel,
+	toGrantsViewData,
 	wakeGrantsViewModel,
 } from "../agent.mapper";
 
@@ -118,5 +119,52 @@ describe("agent view models", () => {
 		expect(list.map((g) => g.id)).toEqual(["sooner", "later"]);
 		expect(list[0]).toMatchObject({ sender: "Bob (@bob)", thread: "Thread msg_1" });
 		expect(list[0]?.expires).toMatch(/^expires /);
+	});
+});
+
+describe("toGrantsViewData", () => {
+	const now = Date.parse("2026-12-01T12:00:00Z");
+	const bob = { id: "usr_bob", handle: "bob", displayName: "Bob" };
+	const grant = (id: string, threadId: string, expiresAt: string) => ({
+		id,
+		threadId,
+		sender: bob,
+		createdAt: "2026-12-01T11:00:00Z",
+		expiresAt,
+	});
+	const grants = [
+		grant("wgr_late", "msg_b", "2026-12-02T10:00:00Z"),
+		grant("wgr_soon", "msg_a", "2026-12-01T20:00:00Z"),
+		grant("wgr_gone", "msg_c", "2026-12-01T11:30:00Z"),
+	];
+
+	it("lists the active grants, the soonest to expire first, titled by their thread", () => {
+		const data = toGrantsViewData({ grants, titles: { msg_a: "Flaky sync" }, now, state: "ready" });
+		expect(data.items.map((item) => [item.id, item.label])).toEqual([
+			["wgr_soon", "Flaky sync"],
+			["wgr_late", "Thread msg_b"],
+		]);
+		expect(data.items[0]?.hint).toContain("Bob (@bob)");
+		expect(data.items[0]?.hint).toContain("granted");
+	});
+
+	it("↵ revokes at once and ⌘K opens the thread", () => {
+		const [item] = toGrantsViewData({ grants, titles: {}, now, state: "ready" }).items;
+		expect(item?.actions.primary).toEqual({
+			actionId: "grant.revoke",
+			data: { grantId: "wgr_soon" },
+			label: "actions.grant.revoke",
+		});
+		expect(item?.actions.more?.[0]).toMatchObject({
+			actionId: "nav.open",
+			data: { path: "/threads/msg_a" },
+		});
+	});
+
+	it("waits for the grants, and is empty without any", () => {
+		expect(toGrantsViewData({ grants: null, titles: {}, now, state: "loading" }).state).toBe(
+			"loading",
+		);
+		expect(toGrantsViewData({ grants: [], titles: {}, now, state: "ready" }).items).toEqual([]);
 	});
 });

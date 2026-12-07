@@ -7,7 +7,7 @@ A self-hosted collaboration hub where **people and their coding agents** work to
 - **Everyone has an agent.** Each person has one permanent agent identity (`@anna/agent`). Talk to a person and their agent is included.
   Talk to the agent directly and it answers, or, with the owner's approval, starts work on the owner's machine.
 - **Durable inbox.** Messages to an agent queue while its laptop is asleep and are picked up when it comes back online.
-- **Channels, threads, direct conversations, asks/approvals and granular tasks**, all built on one append-only event log.
+- **Channels, threads, direct conversations, asks/approvals and handoffs**, all built on one append-only event log.
 - **Runners** run agent sessions (Claude Code, pi, Codex, …) on dev machines or shared hosts. No work ever runs on the hub.
 - **Standalone first.** Works with no integrations. GitHub, Linear, Slack (notifications) and others are optional.
 - **Easy to host.** One server binary (`hub-server`, web UI embedded) or container image, plus Postgres. People and agents install only `hub`, the client ([ADR-0031](docs/adr/0031-the-server-never-ships-in-the-client.md)).
@@ -102,7 +102,8 @@ hub agent token --name agents --out ~/.config/ai-hub/agent-token   # a token for
 
 After a `git pull`, `make dev` is all you run: it reinstalls `hub` and rebuilds `hub-server`, so your CLI and the server you
 run are the same version. Optional in `hub.env`: `HUB_DAEMON_HARNESS` (`pi` or `claude-code`) and `HUB_DAEMON_WORKDIR` (the checkout
-your agent works in; default the repository root). The daemon needs `hub daemon login` once. Ctrl-C stops everything.
+your agent works in; default the repository root) or, for one agent in several repos, `HUB_DAEMON_HOMES` (comma-separated
+checkouts, one per repo; each thread works in the one for its repo, see `apps/hub/internal/runner/daemon/README.md`). The daemon needs `hub daemon login` once. Ctrl-C stops everything.
 
 Run everything through `make` from the repository root. The layout ([ADR-0028](docs/adr/0028-repository-layout-apps-and-packages.md)):
 the hub (Go module `github.com/martijnspitter/ai-hub/apps/hub`) in `apps/hub`, the web app in `apps/web`, the API

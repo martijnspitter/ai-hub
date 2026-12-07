@@ -35,3 +35,6 @@ test-results/
 
 # Review screenshots written by the e2e specs (#301); CI uploads them as an artifact
 apps/web/screenshots/
+
+# Raw tool output of `make review-baseline` (#434); regenerate, don't commit
+docs/reviews/2026-12/raw/

@@ -211,7 +211,9 @@ test("@ autocomplete, mention chips, and Markdown that can't run scripts", async
 	expect(await page.evaluate("globalThis.pwned")).toBeUndefined();
 });
 
-test("New picks a person or an agent and opens the conversation", async ({ page }) => {
+test("New opens the people view of the command centre; picking one opens the conversation", async ({
+	page,
+}) => {
 	const stream = await mockLiveEventStream(page);
 	const withBob = directConversation("spc_bob", [
 		anna,
@@ -224,17 +226,15 @@ test("New picks a person or an agent and opens the conversation", async ({ page 
 
 	await page.goto("/");
 	await page.getByRole("button", { name: "New conversation" }).click();
-	const dialog = page.getByRole("dialog", { name: "New conversation" });
-	await dialog.getByRole("textbox", { name: "Search people and agents" }).fill("bob");
-	await expect(dialog.getByRole("listitem")).toHaveText([
-		/Bob@bob/,
-		/Bob's agent@bob\/agent\s*Agent/,
-	]);
+	const palette = page.getByRole("dialog", { name: "Command centre" });
+	await palette.getByRole("combobox", { name: "Search actions, places and messages" }).fill("bob");
+	const options = palette.getByRole("listbox").getByRole("option");
+	await expect(options).toHaveText([/Bob@bob/, /Bob's agent@bob\/agent/]);
 	await mockConversations(page, [withBob]);
-	await dialog.getByRole("button", { name: /Bob's agent/ }).click();
+	await options.filter({ hasText: "Bob's agent" }).click();
 
 	await expect(page).toHaveURL(/\/direct\/spc_bob$/);
-	await expect(dialog).toHaveCount(0);
+	await expect(palette).toHaveCount(0);
 	expect(created[0]?.postDataJSON()).toEqual({ participants: ["bob/agent"] });
 	stream.publish(conversationCreated(1, withBob));
 	await expect(page.getByRole("heading", { level: 1, name: "Bob, Bob's agent" })).toBeVisible();

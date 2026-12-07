@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { WorkItem, WorkStatus } from "../../types/work.types";
 import {
 	elapsedLabel,
+	toSessionsToStopViewData,
+	toSubAgentsToStopViewData,
 	toWorkSelectables,
 	workItemViewModel,
 	workSectionsViewModel,
@@ -109,7 +111,6 @@ describe("idle and ended sessions (#286)", () => {
 			agent: { id: "agt_anna", handle: "anna/agent", displayName: "Anna's agent" },
 			items: [session, { ...session, id: "ses_2", state: "working" }],
 			swarms: [],
-			tasks: [],
 		};
 		const [agent] = workSectionsViewModel(status, now);
 		expect(agent?.items.map((i) => i.id)).toEqual(["ses_2"]);
@@ -123,7 +124,6 @@ describe("workSectionsViewModel", () => {
 			agent: { id: "agt_anna", handle: "anna/agent", displayName: "Anna's agent" },
 			items: [session],
 			swarms: [],
-			tasks: [],
 		};
 		const sections = workSectionsViewModel(status, now);
 		expect(sections.map((s) => s.section)).toEqual([
@@ -142,7 +142,7 @@ describe("workSectionsViewModel", () => {
 });
 
 describe("toWorkSelectables", () => {
-	it("lists sub-agents, items and tasks in the order shown, each with where enter goes and its own actions", () => {
+	it("lists sub-agents, and items in the order shown, each with where enter goes and its own actions", () => {
 		const item = workItemViewModel(session, now);
 		const selectables = toWorkSelectables(
 			[
@@ -172,10 +172,9 @@ describe("toWorkSelectables", () => {
 				},
 			],
 			[{ section: "agent", title: "", empty: "", items: [item], idleItems: [], idleTitle: "" }],
-			[{ id: "tsk_1", title: "Task", elapsed: "", channel: "dev", threadId: "msg_9" }],
 		);
 
-		expect(selectables.map((s) => s.id)).toEqual(["swm_1/1", "swm_1/2", "ses_1", "tsk_1"]);
+		expect(selectables.map((s) => s.id)).toEqual(["swm_1/1", "swm_1/2", "ses_1"]);
 		expect(selectables[0]).toMatchObject({
 			itemContexts: ["sub-agent"],
 			itemData: { swarmId: "swm_1", number: "1" },
@@ -186,7 +185,6 @@ describe("toWorkSelectables", () => {
 			itemContexts: ["work-session"],
 			itemData: { sessionId: "ses_1" },
 		});
-		expect(selectables[3]?.openPath).toBe("/channels/dev/threads/msg_9");
 	});
 
 	it("adds the own-session context, with the runner's name, to a session of my own agent", () => {
@@ -194,7 +192,6 @@ describe("toWorkSelectables", () => {
 		const [selectable] = toWorkSelectables(
 			[],
 			[{ section: "agent", title: "", empty: "", items: [item], idleItems: [], idleTitle: "" }],
-			[],
 		);
 		expect(selectable).toMatchObject({
 			itemContexts: ["work-session", "own-session"],
@@ -208,7 +205,6 @@ describe("copy terminal command on session lines", () => {
 		agent: { id: "agt_anna", handle: "anna/agent", displayName: "Anna's agent" },
 		items: [session],
 		swarms: [],
-		tasks: [],
 	};
 	const tails = (mine: string) => ({
 		ofSession: (sessionId: string, agentId: string) =>
@@ -224,5 +220,108 @@ describe("copy terminal command on session lines", () => {
 	it("is not on another agent's session", () => {
 		const [agent] = workSectionsViewModel(status, now, tails("agt_bob"));
 		expect(agent?.idleItems[0]?.copyTail).toBeNull();
+	});
+});
+
+describe("toSessionsToStopViewData", () => {
+	const status = (items: WorkItem[]): WorkStatus => ({
+		agent: { id: "agt_1", handle: "anna/agent", displayName: "Anna's agent" },
+		items,
+		swarms: [],
+	});
+
+	it("lists the open sessions that may be stopped: harness, state and age as the hint", () => {
+		const stopping = { ...session, id: "ses_9", sessionId: "ses_9", stopRequested: true };
+		const ask: WorkItem = { ...session, id: "ask_1", kind: "ask", sessionId: null };
+		const ended: WorkItem = { ...session, id: "ses_8", sessionId: "ses_8", stoppable: false };
+		const data = toSessionsToStopViewData(status([session, stopping, ask, ended]), "ready", now);
+		expect(data.state).toBe("ready");
+		expect(data.items).toHaveLength(1);
+		expect(data.items[0]).toMatchObject({
+			id: "ses_1",
+			label: "Fix the flaky sync test",
+			hint: "claude-code · idle · for 5 min",
+		});
+	});
+
+	it("↵ asks to confirm, ⌘K opens the thread, and the detail pane says where it works", () => {
+		const [item] = toSessionsToStopViewData(status([session]), "ready", now).items;
+		expect(item?.actions.primary).toEqual({
+			actionId: "session.confirmStop",
+			data: { sessionId: "ses_1", label: "Fix the flaky sync test" },
+			label: "actions.session.confirmStop",
+		});
+		expect(item?.actions.more).toEqual([
+			{
+				actionId: "nav.open",
+				data: { path: "/channels/dev/threads/msg_1" },
+				label: "actions.stop.openThread",
+			},
+		]);
+		expect(item?.detail).toMatchObject({
+			thread: "Fix the flaky sync test",
+			channel: "#dev",
+			status: "Fix the flaky sync test: working",
+		});
+	});
+
+	it("waits for the work, says when it could not be read, and is empty when nothing runs", () => {
+		expect(toSessionsToStopViewData(null, "loading", now)).toEqual({ state: "loading", items: [] });
+		expect(toSessionsToStopViewData(null, "failed", now).state).toBe("failed");
+		expect(toSessionsToStopViewData(status([]), "ready", now)).toEqual({
+			state: "ready",
+			items: [],
+		});
+	});
+});
+
+describe("toSubAgentsToStopViewData", () => {
+	const sub = (number: number, state: "running" | "done" | "stopping" | "requested") => ({
+		number,
+		label: `Anna's agent › sub-agent ${number}`,
+		brief: `Brief ${number}`,
+		state,
+	});
+	const status: WorkStatus = {
+		agent: { id: "agt_1", handle: "anna/agent", displayName: "Anna's agent" },
+		items: [],
+		swarms: [
+			{
+				id: "swm_1",
+				title: "Migrate the billing tests",
+				createdAt: "2026-12-01T11:50:00Z",
+				subAgents: [sub(1, "running"), sub(2, "done"), sub(3, "stopping"), sub(4, "requested")],
+			},
+		],
+	};
+
+	it("lists the sub-agents at work or waiting for a runner, with swarm, state and age", () => {
+		const data = toSubAgentsToStopViewData(status, "ready", now);
+		expect(data.items.map((item) => [item.id, item.hint])).toEqual([
+			["swm_1/1", "Migrate the billing tests · running · for 10 min"],
+			["swm_1/4", "Migrate the billing tests · waiting for a runner · for 10 min"],
+		]);
+	});
+
+	it("↵ asks to confirm, ⌘K opens the swarm, the detail pane has the brief", () => {
+		const [item] = toSubAgentsToStopViewData(status, "ready", now).items;
+		expect(item?.actions.primary).toEqual({
+			actionId: "subAgent.confirmStop",
+			data: { swarmId: "swm_1", number: "1", label: "Anna's agent › sub-agent 1" },
+			label: "actions.subAgent.confirmStop",
+		});
+		expect(item?.actions.more?.[0]).toMatchObject({
+			actionId: "nav.open",
+			data: { path: "/swarms/swm_1" },
+		});
+		expect(item?.detail).toMatchObject({ swarm: "Migrate the billing tests", brief: "Brief 1" });
+	});
+
+	it("waits for the work and says when it could not be read", () => {
+		expect(toSubAgentsToStopViewData(null, "loading", now)).toEqual({
+			state: "loading",
+			items: [],
+		});
+		expect(toSubAgentsToStopViewData(null, "failed", now).state).toBe("failed");
 	});
 });

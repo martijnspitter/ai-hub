@@ -178,7 +178,7 @@ test("a burst of events is one read", async ({ page }) => {
 	expect(requests).toHaveLength(1);
 
 	stream.publish(hubEvent(1, "ask.created", "thread:msg_root", { thread_id: "msg_root" }));
-	stream.publish(hubEvent(2, "task.created", "thread:msg_root", { thread_id: "msg_root" }));
+	stream.publish(hubEvent(2, "ask.answered", "thread:msg_root", { thread_id: "msg_root" }));
 	stream.publish(hubEvent(3, "handoff.requested", "thread:msg_root", { thread_id: "msg_root" }));
 	await expect.poll(() => requests.length).toBe(2);
 	await page.waitForTimeout(1000);

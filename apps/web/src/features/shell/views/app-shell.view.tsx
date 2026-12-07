@@ -1,6 +1,6 @@
 import { Outlet } from "@tanstack/react-router";
 import { translate } from "@/core/i18n/translate";
-import { ChannelPickerView, ChatNavView, DirectPickerView, MeNavView } from "@/features/chat";
+import { ChatNavView, MeNavView } from "@/features/chat";
 import { KeyboardSystemView } from "@/features/command-centre";
 import { InboxNavView, PendingAnswersView } from "@/features/inbox";
 import { NoticesView } from "@/features/notices";
@@ -9,7 +9,7 @@ import { GetStartedNavView } from "@/features/onboarding";
 import { DevBadgeView, VersionNoticeView } from "@/features/server-info";
 import { AccountView } from "@/features/session";
 import { SettingsSidebarView } from "@/features/settings";
-import { SwarmsNavView } from "@/features/work";
+import { StopConfirmationView, SwarmsNavView } from "@/features/work";
 import { Badge } from "@/shared/ui/badge";
 import { CommandLink } from "@/shared/ui/command-link";
 import { Dialog } from "@/shared/ui/dialog";
@@ -143,7 +143,7 @@ export function AppShellView() {
 			>
 				<Outlet />
 			</main>
-			<Overlays viewModel={viewModel} />
+			<Overlays />
 		</div>
 	);
 }
@@ -219,17 +219,15 @@ function NarrowShell({
 					<SidebarContent viewModel={viewModel} handlers={handlers} />
 				</div>
 			</Dialog>
-			<Overlays viewModel={viewModel} />
+			<Overlays />
 		</div>
 	);
 }
 
-/** What floats over the page: the pickers, notices, notifications, the command centre and keyboard help. */
-function Overlays({ viewModel }: { viewModel: ShellViewModel }) {
+/** What floats over the page: notices, notifications, the command centre and keyboard help. */
+function Overlays() {
 	return (
 		<>
-			{viewModel.picker === "direct" && <DirectPickerView />}
-			{viewModel.picker === "channels" && <ChannelPickerView />}
 			<NoticesView
 				leading={
 					<>
@@ -240,6 +238,7 @@ function Overlays({ viewModel }: { viewModel: ShellViewModel }) {
 			/>
 			<NotificationDeliveryView />
 			<KeyboardSystemView />
+			<StopConfirmationView />
 		</>
 	);
 }

@@ -24,7 +24,9 @@ import (
 // claimed is the thread's session this process holds for a turn.
 type claimed struct {
 	session client.ThreadSession
-	resume  bool // an existing session: resume it; else start it
+	resume  bool   // an existing session: resume it; else start it
+	home    Home   // the home it works in: a resumed session goes back to the one it started in (#518)
+	repo    string // the repo it works in, as recorded on the session ("" for none)
 }
 
 // errBusy means another process holds the thread's session.
@@ -34,7 +36,10 @@ var errBusy = errors.New("the thread's session is held elsewhere")
 // idle less than FreshFor and no other runner started it (its harness session is on that machine), and otherwise
 // starts a new one (which ends the old one). A session resumes only in its own mode: work mode's rights never carry
 // over to a talk turn, nor the other way round. Either way this process holds it until it releases it.
-func (d *Daemon) claim(ctx context.Context, threadID string, mode client.WakeMode) (claimed, error) {
+//
+// The home comes from the repo cascade (pickHome); a resumed session keeps the repo it started with, so it goes back to
+// the same repo's folder (#518). A thread whose repo no home has is refused (noCheckoutError) before a session starts.
+func (d *Daemon) claim(ctx context.Context, threadID, channelID string, mode client.WakeMode) (claimed, error) {
 	resp, err := d.cfg.API.ListThreadSessionsWithResponse(ctx, &client.ListThreadSessionsParams{ThreadId: &threadID})
 	if err != nil {
 		return claimed{}, err
@@ -49,24 +54,50 @@ func (d *Daemon) claim(ctx context.Context, threadID string, mode client.WakeMod
 		}
 		otherRunner := s.RunnerId != nil && *s.RunnerId != d.cfg.RunnerID
 		if s.Harness == d.cfg.Recipe.Harness && s.Mode == mode && time.Since(s.UpdatedAt) < d.cfg.FreshFor && !otherRunner {
-			held, err := d.hold(ctx, s.Id, client.HoldThreadSessionStateWorking)
-			if err == nil {
-				return claimed{session: held, resume: true}, nil
-			}
-			if !errors.Is(err, errEnded) {
+			home, repo, ok, err := d.sessionHome(ctx, s, threadID, channelID)
+			if err != nil {
 				return claimed{}, err
+			}
+			if ok {
+				held, err := d.hold(ctx, s.Id, client.HoldThreadSessionStateWorking)
+				if err == nil {
+					return claimed{session: held, resume: true, home: home, repo: repo}, nil
+				}
+				if !errors.Is(err, errEnded) {
+					return claimed{}, err
+				}
 			}
 		}
 	}
-	return d.start(ctx, threadID, mode)
+	home, repo, err := d.pickHome(ctx, threadID, channelID)
+	if err != nil {
+		return claimed{}, err
+	}
+	return d.start(ctx, threadID, mode, home, repo)
 }
 
-func (d *Daemon) start(ctx context.Context, threadID string, mode client.WakeMode) (claimed, error) {
+// sessionHome is the home a resumed session goes back to: the one with the repo it started with. A session that
+// started without a repo takes the cascade's pick. ok is false when this daemon has no home for it any more: it isn't
+// resumed, its harness session is in a folder that isn't here.
+func (d *Daemon) sessionHome(ctx context.Context, s client.ThreadSession, threadID, channelID string) (home Home, repo string, ok bool, err error) {
+	if s.Repo != nil && *s.Repo != "" {
+		home, ok = d.homeFor(*s.Repo)
+		return home, *s.Repo, ok, nil
+	}
+	home, repo, err = d.pickHome(ctx, threadID, channelID)
+	var none *noCheckoutError
+	if errors.As(err, &none) {
+		return Home{}, "", false, nil
+	}
+	return home, repo, err == nil, err
+}
+
+func (d *Daemon) start(ctx context.Context, threadID string, mode client.WakeMode, home Home, repo string) (claimed, error) {
 	hold := int(d.cfg.Hold.Seconds())
 	resp, err := d.cfg.API.StartThreadSessionWithResponse(ctx, &client.StartThreadSessionParams{IdempotencyKey: uuid.NewString()},
 		client.StartThreadSessionRequest{
 			ThreadId: threadID, Harness: d.cfg.Recipe.Harness, ResumeId: uuid.NewString(), Mode: &mode,
-			Holder: d.cfg.Holder, HoldSeconds: &hold, Repo: optional(d.cfg.Repo),
+			Holder: d.cfg.Holder, HoldSeconds: &hold, Repo: optional(repo),
 		})
 	if err != nil {
 		return claimed{}, err
@@ -78,7 +109,7 @@ func (d *Daemon) start(ctx context.Context, threadID string, mode client.WakeMod
 		return claimed{}, problemError("start_thread_session", resp.StatusCode(), resp.ApplicationproblemJSONDefault)
 	}
 	held, err := d.hold(ctx, resp.JSON201.Id, client.HoldThreadSessionStateWorking)
-	return claimed{session: held}, err
+	return claimed{session: held, home: home, repo: repo}, err
 }
 
 var errEnded = errors.New("the session has ended")
@@ -153,9 +184,20 @@ func (d *Daemon) releaseWithReason(id string, state client.ReleaseThreadSessionR
 // it: idle after a turn, ended when a new session's first turn failed (the harness may never have created it).
 func (d *Daemon) runTurn(ctx context.Context, threadID string, items []client.InboxItem, mode client.WakeMode, forOthers bool) (outcome, error) {
 	latest := items[len(items)-1]
-	c, err := d.claim(ctx, threadID, mode)
+	c, err := d.claim(ctx, threadID, latest.ChannelId, mode)
 	if errors.Is(err, errBusy) {
 		return turnBusy, err
+	}
+	var none *noCheckoutError
+	if errors.As(err, &none) {
+		// Don't guess: no session in the wrong folder. The thread is told, and the items are done (retrying changes nothing).
+		if _, isLeadWake := leadWakeHash(latest.Id); isLeadWake {
+			d.log.WarnContext(ctx, "not waking the lead: this runner has no checkout of its repo", "thread", threadID, "repo", none.repo)
+		} else {
+			d.log.InfoContext(ctx, "refusing the turn: this runner has no checkout of the thread's repo", "thread", threadID, "repo", none.repo)
+			d.refuseThread(ctx, threadID, latest.Id, none)
+		}
+		return turnDone, nil
 	}
 	if err != nil {
 		return turnFailed, err
@@ -187,7 +229,7 @@ func (d *Daemon) runTurn(ctx context.Context, threadID string, items []client.In
 			// started): a session never gets a wider token, so it ends and a new session takes the turn (it catches up).
 			d.log.InfoContext(ctx, "the turn is wider than the session's token; starting a new session", "session", c.session.Id)
 			d.release(c.session.Id, client.ReleaseThreadSessionStateEnded)
-			if c, err = d.start(ctx, threadID, mode); err != nil {
+			if c, err = d.start(ctx, threadID, mode, c.home, c.repo); err != nil {
 				return turnFailed, err
 			}
 		}
@@ -212,9 +254,9 @@ func (d *Daemon) runTurn(ctx context.Context, threadID string, items []client.In
 	}
 	s := c.session
 	log := d.log.With("thread", threadID, "session", s.Id, "resume_id", s.ResumeId, "resume", c.resume, "mode", mode)
-	dir, branch := d.cfg.Home, ""
+	dir, branch := c.home.Dir, ""
 	if mode == client.WakeModeWork {
-		if dir, branch, err = d.worktree(ctx, threadID); err != nil {
+		if dir, branch, err = d.worktree(ctx, c.home, threadID); err != nil {
 			d.releaseWithReason(s.Id, client.ReleaseThreadSessionStateIdle, turnFailedReason())
 			return turnFailed, err
 		}
@@ -245,10 +287,11 @@ func (d *Daemon) runTurn(ctx context.Context, threadID string, items []client.In
 	} else {
 		swarmKey = d.swarmKeyFor(mode, forOthers, threadID, latest.ChannelId)
 	}
+	d.setLeadRepo(swarmKey, c.repo)
 	var usage Usage
 	denied, err := d.execGated(turnCtx, s.Id, "", d.turnClass(threadID, leadWake), execTurn{
 		resume: c.resume, kind: d.promptKind(ctx, c.resume, threadID), sessionID: s.ResumeId, threadID: threadID, spaceID: latest.ChannelId, trigger: latest.MessageId,
-		mode: mode, forOthers: forOthers, dir: dir, branch: branch, model: d.model(ctx, false), swarmKey: swarmKey, prompt: prompt,
+		mode: mode, forOthers: forOthers, dir: dir, branch: branch, repo: c.repo, model: d.model(ctx, false), swarmKey: swarmKey, prompt: prompt,
 		tokenFile: tokenFile, queued: queued, answered: answered,
 		usage: &usage,
 	}, log)
@@ -416,6 +459,7 @@ type execTurn struct {
 	forOthers bool   // work mode for someone else (a handoff, #173): always isolated, never with the owner's permission opt-in
 	dir       string // where it runs: the home folder, or a work session's worktree
 	branch    string // the worktree's branch; "" when it runs in the home folder
+	repo      string // the repo it works in (HUB_REPO), a normalised remote; "" for none
 	model     string // the model to run on; "" for the harness's own default
 	tokenFile string // HUB_TOKEN_FILE: the session's own token (a runner), else the daemon's agent token file
 	// A sub-agent's turn (#175) has its own prompt and label, and reports what it cost.
@@ -478,8 +522,8 @@ func (d *Daemon) exec(ctx context.Context, t execTurn) (denied []string, err err
 		"HUB_SERVER=" + d.cfg.Server, "HUB_TOKEN_FILE=" + tokenFile, "HUB_HARNESS=" + r.Harness,
 		"HUB_SESSION_LABEL=" + label, "HUB_TRIGGER=" + t.trigger,
 	}
-	if d.cfg.Repo != "" {
-		hubVars = append(hubVars, "HUB_REPO="+d.cfg.Repo)
+	if t.repo != "" {
+		hubVars = append(hubVars, "HUB_REPO="+t.repo)
 	}
 	if t.swarmKey != "" {
 		hubVars = append(hubVars, "HUB_SWARM_KEY="+t.swarmKey)

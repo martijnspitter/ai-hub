@@ -171,9 +171,9 @@ The section of a **Thread**'s panel that counts its **Topics** per bucket and li
 prints the counts and the topics.
 _Avoid_: checklist
 
-**Task** (parked):
-A step of work with state that an **Agent** claims with a lease, works and completes with evidence. Built, but parked
-(ADR-0010 amendment): a **Swarm**'s steps are its **Sub-agents**' briefs, and what people see as still open is a
+**Task** (parked, leaving the product):
+A step of work with state that an **Agent** claims with a lease. Nothing in the web, the CLI or the hub skill uses
+tasks any more (#514; the server follows in #515): a **Swarm**'s steps are its **Sub-agents**' briefs, and what people see as still open is a
 thread's open points. Use a **Handoff** to ask an agent to do something.
 _Avoid_: ticket, issue, to-do
 

@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -22,11 +23,12 @@ import (
 
 func newDaemonCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
 	var (
-		harness, home, workdir, bin, permissionMode, isolation, claudeTokenFile string
-		model, subAgentModel                                                    string
-		allowDomains                                                            []string
-		maxParallel, maxSubAgents                                               int
-		limitWindow, freshFor                                                   time.Duration
+		harness, workdir, bin, permissionMode, isolation, claudeTokenFile, reposDir string
+		homeArgs                                                                    []string
+		model, subAgentModel                                                        string
+		allowDomains                                                                []string
+		maxParallel, maxSubAgents                                                   int
+		limitWindow, freshFor                                                       time.Duration
 	)
 	cmd := &cobra.Command{
 		Use:   "daemon [--harness pi|claude-code]",
@@ -41,6 +43,12 @@ wakes it in work mode, with the harness's normal tools and your own setup, in a 
 agent/<thread>) when that is a git repo, so parallel threads don't collide. A message from anyone else wakes it in
 talk mode (read-only) in --home itself. Worktrees live in your user cache dir; those of finished sessions whose
 branch is merged or deleted are removed.
+One agent, several repos (#518): give --home once per repo (or HUB_DAEMON_HOMES=/a,/b; --repos-dir <dir> adds the git
+repos among a folder's direct children). The first is the default. The runner reports every home's repos (normalised
+remotes, never paths). Each wake picks its home by the repo the hub decides for the thread (the thread's repo, else its
+channel's, else your agent's preferred repo, else the first home): work mode gets a worktree of that repo, talk mode
+that repo's folder, and a resumed session goes back to the repo it started in. A thread whose repo no home has gets a
+note in the thread and no session.
 Claude Code in work mode: your own Claude settings and permission rules apply. Headless runs can't prompt, so under
 --claude-permission-mode acceptEdits (the default) file edits are allowed and bash commands only as your allow rules
 in ~/.claude/settings.json say: allow the test and build commands your agent uses there, or opt in to
@@ -102,15 +110,15 @@ shows waiting and you get one ask per pause.`,
 				return &exitError{code: ExitUsage, msg: "unknown --claude-permission-mode " + permissionMode, hint: "use acceptEdits or bypassPermissions"}
 			}
 			if workdir != "" {
-				home = workdir
+				homeArgs = []string{workdir}
 			}
 			sandbox, err := newSandboxConfig(cmd.Context(), isolation, recipe.Harness, claudeTokenFile, allowDomains)
 			if err != nil {
 				return err
 			}
-			dir, err := filepath.Abs(home)
+			dirs, err := daemonHomeDirs(homeArgs, cmd.Flags().Changed("home") || workdir != "", reposDir)
 			if err != nil {
-				return &exitError{code: ExitUsage, msg: err.Error()}
+				return err
 			}
 			creds, err := daemonCredentials(cmd.Context(), opts)
 			if err != nil {
@@ -124,14 +132,20 @@ shows waiting and you get one ask per pause.`,
 			if err := requireAgent(cmd.Context(), s); err != nil {
 				return err
 			}
-			repos := workdirRepos(cmd.Context(), dir)
+			homes := make([]daemon.Home, 0, len(dirs))
+			var repos []string
+			for _, dir := range dirs {
+				h := daemon.Home{Dir: dir, Repos: workdirRepos(cmd.Context(), dir)}
+				homes = append(homes, h)
+				for _, r := range h.Repos {
+					if !slices.Contains(repos, r) {
+						repos = append(repos, r)
+					}
+				}
+			}
 			var inventory *daemon.RunnerInventory
 			if creds.runnerID != "" {
 				inventory = runnerInventory(recipe, repos)
-			}
-			repo := ""
-			if len(repos) > 0 {
-				repo = repos[0]
 			}
 			var handler slog.Handler = slog.NewTextHandler(stderr, nil)
 			if opts.json {
@@ -140,17 +154,20 @@ shows waiting and you get one ask per pause.`,
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
 			d := daemon.New(daemon.Config{
-				API: s.api, Server: s.server, TokenFile: creds.tokenFile, SessionTokenDir: creds.tokenDir, Recipe: recipe, Home: dir, ClaudePermissionMode: permissionMode,
+				API: s.api, Server: s.server, TokenFile: creds.tokenFile, SessionTokenDir: creds.tokenDir, Recipe: recipe, Homes: homes, ClaudePermissionMode: permissionMode,
 				Isolation: sandbox.name, IsolationVersion: sandbox.version, ClaudeCredential: sandbox.claudeCredential, AllowDomains: allowDomains, Env: os.Environ(),
 				MaxParallel: maxParallel, FreshFor: freshFor, LimitWindow: limitWindow, Logger: slog.New(handler), Runner: inventory,
-				RunnerID: creds.runnerID, Repo: repo, Model: model, SubAgentModel: subAgentModel, MaxSubAgents: maxSubAgents, SwarmKeyFile: swarmKeyFile(),
+				RunnerID: creds.runnerID, Model: model, SubAgentModel: subAgentModel, MaxSubAgents: maxSubAgents, SwarmKeyFile: swarmKeyFile(),
 			})
 			return d.Run(ctx)
 		},
 	}
 	cmd.Flags().StringVar(&harness, "harness", daemon.Pi.Harness, "the harness to run: "+strings.Join(daemon.HarnessNames(), " or "))
 	cmd.Flags().StringVar(&bin, "harness-bin", "", "path to the harness's executable (default: pi or claude on PATH)")
-	cmd.Flags().StringVar(&home, "home", envOr("HUB_DAEMON_HOME", "."), "your agent's home folder: where it works from (env HUB_DAEMON_HOME; --workdir is the old name)")
+	cmd.Flags().StringArrayVar(&homeArgs, "home", nil, "your agent's home folder: where it works from; repeat it for one folder per repo, the first is the default "+
+		"(env HUB_DAEMON_HOME, or HUB_DAEMON_HOMES comma-separated; --workdir is the old name)")
+	cmd.Flags().StringVar(&reposDir, "repos-dir", envOr("HUB_DAEMON_REPOS_DIR", ""),
+		"a folder whose direct children that are git repos are homes too, after the --home folders (env HUB_DAEMON_REPOS_DIR)")
 	cmd.Flags().StringVar(&permissionMode, "claude-permission-mode", envOr("HUB_DAEMON_CLAUDE_PERMISSION_MODE", ""),
 		"Claude Code's permission mode in work mode: acceptEdits (default) or bypassPermissions (env HUB_DAEMON_CLAUDE_PERMISSION_MODE)")
 	cmd.Flags().StringVar(&workdir, "workdir", "", "the old name of --home")
@@ -172,6 +189,47 @@ shows waiting and you get one ask per pause.`,
 	cmd.Flags().DurationVar(&freshFor, "fresh-for", 12*time.Hour, "resume a thread's session idle up to this long, else start a new one")
 	cmd.AddCommand(newDaemonLoginCmd(opts, stdin, stdout, stderr))
 	return cmd
+}
+
+// daemonHomeDirs are the home folders of a daemon, absolute and without repeats, in order: the --home flags when any
+// were given, else HUB_DAEMON_HOMES (comma-separated) and HUB_DAEMON_HOME, else the working directory; then the git
+// repos among the direct children of reposDir (#518).
+func daemonHomeDirs(flags []string, flagGiven bool, reposDir string) ([]string, error) {
+	paths := flags
+	if !flagGiven {
+		paths = append(splitEnv("HUB_DAEMON_HOMES"), splitEnv("HUB_DAEMON_HOME")...)
+		if len(paths) == 0 && reposDir == "" {
+			paths = []string{"."}
+		}
+	}
+	if reposDir != "" {
+		children, err := os.ReadDir(reposDir)
+		if err != nil {
+			return nil, &exitError{code: ExitUsage, msg: "can't read --repos-dir: " + err.Error()}
+		}
+		for _, c := range children { // sorted by name
+			if _, err := os.Stat(filepath.Join(reposDir, c.Name(), ".git")); err == nil {
+				paths = append(paths, filepath.Join(reposDir, c.Name()))
+			}
+		}
+	}
+	var dirs []string
+	for _, p := range paths {
+		abs, err := filepath.Abs(p)
+		if err != nil {
+			return nil, &exitError{code: ExitUsage, msg: err.Error()}
+		}
+		if real, err := filepath.EvalSymlinks(abs); err == nil {
+			abs = real
+		}
+		if !slices.Contains(dirs, abs) {
+			dirs = append(dirs, abs)
+		}
+	}
+	if len(dirs) == 0 {
+		return nil, &exitError{code: ExitUsage, msg: "no home folder: --repos-dir " + reposDir + " has no git repos", hint: "give one with --home"}
+	}
+	return dirs, nil
 }
 
 // daemonCreds is what hub daemon acts with: an agent token from HUB_TOKEN / HUB_TOKEN_FILE, or the short-lived

@@ -38,10 +38,11 @@ export function MessageView({
 			aria-label={message.author.label}
 			data-unit={message.author.unit}
 			data-author={message.author.kind}
+			data-voice={message.author.voice}
 			className={
 				message.continued
-					? "group relative flex flex-col gap-1 border-(--unit) border-l-2 pt-1.5 pl-3"
-					: "group relative flex flex-col gap-1 border-(--unit) border-l-2 pl-3"
+					? "group relative flex flex-col gap-1 border-(--unit) border-l-2 pt-1.5 pl-3 data-[voice=agent]:[&>header]:text-[0.8125rem]"
+					: "group relative flex flex-col gap-1 border-(--unit) border-l-2 pl-3 data-[voice=agent]:[&>header]:text-[0.8125rem]"
 			}
 		>
 			{!message.continued && (

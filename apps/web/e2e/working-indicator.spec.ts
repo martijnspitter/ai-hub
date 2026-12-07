@@ -15,7 +15,6 @@ import {
 	mockLiveEventStream,
 	mockServerInfo,
 	mockSession,
-	mockTasks,
 	mockThread,
 	mockThreadActivity,
 	thread,
@@ -63,7 +62,6 @@ async function open(page: import("@playwright/test").Page) {
 	await mockServerInfo(page);
 	await mockSession(page);
 	await mockAgentPresence(page, () => "idle");
-	await mockTasks(page, () => []);
 	await mockChannels(page, [dev]);
 	await mockChannelThreads(page, dev, [thread(root, 0, "2026-12-01T10:05:00Z")]);
 	await mockThread(page, thread(root, 0, "2026-12-01T10:05:00Z"), [root]);
@@ -180,7 +178,6 @@ test("a thread read while an agent works shows it at once", async ({ page }) => 
 	await mockServerInfo(page);
 	await mockSession(page);
 	await mockAgentPresence(page, () => "idle");
-	await mockTasks(page, () => []);
 	await mockChannels(page, [dev]);
 	await mockChannelThreads(page, dev, [thread(root, 0, "2026-12-01T10:05:00Z")]);
 	await mockThread(page, thread(root, 0, "2026-12-01T10:05:00Z"), [root]);
@@ -207,7 +204,6 @@ async function openMine(page: import("@playwright/test").Page) {
 	await mockServerInfo(page);
 	await mockSession(page);
 	await mockAgentPresence(page, () => "idle");
-	await mockTasks(page, () => []);
 	await mockChannels(page, [dev]);
 	await mockChannelThreads(page, dev, [thread(myRoot, 0, "2026-12-01T10:05:00Z")]);
 	await mockThread(page, thread(myRoot, 0, "2026-12-01T10:05:00Z"), [myRoot]);

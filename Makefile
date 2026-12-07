@@ -17,7 +17,7 @@ HUB_ENV_FILE ?= $(HOME)/.config/ai-hub/hub.env
 
 .DEFAULT_GOAL := help
 
-.PHONY: seed preview gen-actions gen-tokens gen-icons assets docker db-reset install help setup web-add check lint lint-go lint-boundaries lint-web lint-api lint-api-compat lint-migrations lint-release gen-check fmt test test-go test-web e2e gen build build-web build-go dist release-notes release test-release dev dev-web db up down protect-main
+.PHONY: seed preview gen-actions gen-tokens gen-icons assets docker db-reset install help setup web-add check lint lint-go lint-boundaries lint-web lint-api lint-api-compat lint-migrations lint-release gen-check fmt test test-go test-web e2e gen build build-web build-go dist release-notes release test-release dev dev-web db up down protect-main review-baseline review-baseline-timings
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -146,7 +146,7 @@ gen-tokens: ## Regenerate apps/web/src/app/tokens.generated.css (design tokens a
 gen-icons: ## Regenerate apps/web/public/favicon.ico and apple-touch-icon.png from favicon.svg (the source; uses Playwright's Chromium)
 	$(PNPM) gen:icons
 
-concept-shots: ## Regenerate the narrow-screens concept's screenshots (docs/design/concepts/narrow, 390×844; uses Playwright's Chromium)
+concept-shots: ## Regenerate the concepts' screenshots (docs/design/concepts/narrow at 390×844 and diff-view at 1440×900; uses Playwright's Chromium)
 	$(PNPM) gen:concept-shots
 
 build: build-web ## Build web assets, then bin/hub (CLI, runner, TUI) and bin/hub-server (with the web app embedded)
@@ -244,3 +244,13 @@ down: ## Stop the Docker stack (keeps data)
 
 protect-main: ## Apply the main-branch ruleset on GitHub (needs GitHub Pro or a public repo)
 	gh api -X POST repos/{owner}/{repo}/rulesets --input .github/rulesets/protect-main.json
+
+# Architecture review baseline (#434): measured numbers, no opinions. Pinned tools via `go run`/`pnpm dlx`, nothing in go.mod or package.json.
+review-baseline: assets ## Measure the codebase (Go complexity/duplication/dead code/imports, web knip/cycles, API, events) into docs/reviews/2026-12/
+	$(HUB_DIR)/scripts/review-baseline/run.sh
+
+review-baseline-timings: assets ## Run the Go and Playwright suites for the slowest-tests tables (needs Docker; E2E_PORT must be free, never 8080)
+	mkdir -p docs/reviews/2026-12/raw
+	env $$(env | grep -o '^HUB_[A-Z_0-9]*' | sed 's/^/-u /') $(GO) test -race -json ./... > docs/reviews/2026-12/raw/gotest.json || true
+	env $$(env | grep -o '^HUB_[A-Z_0-9]*' | sed 's/^/-u /') PLAYWRIGHT_JSON_OUTPUT_NAME=$(CURDIR)/docs/reviews/2026-12/raw/playwright.json E2E_PORT=$${E2E_PORT:-4317} $(PNPM) exec playwright test --reporter=json > /dev/null || true
+	python3 $(HUB_DIR)/scripts/review-baseline/report.py $(CURDIR)
