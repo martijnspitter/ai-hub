@@ -91,13 +91,13 @@ func TestALimitedTurnWaitsAndResumesTheSameSession(t *testing.T) {
 		open := sessions(t, r.anna, msg.ThreadId, client.ThreadSessionStateWaiting)
 		return len(r.turnsIn(t, msg.ThreadId)) == 1 && len(open) == 1 && open[0].Note != nil
 	})
-	first := r.turnsIn(t, msg.ThreadId)[0]
+	first := waitFirst(t, "turnsIn", func() []Turn { return r.turnsIn(t, msg.ThreadId) })
 	s := openSession(t, r, msg.ThreadId)
 	if !first.Limited || !strings.Contains(*s.Note, "paused: usage limit until") || !strings.Contains(*s.Note, "resume_after=") {
 		t.Fatalf("limited %v, note %q", first.Limited, *s.Note)
 	}
 	eventually(t, "the owner was told", func() bool { return len(ownerAsks(t, r)) == 1 })
-	ask := ownerAsks(t, r)[0]
+	ask := waitFirst(t, "ownerAsks", func() []client.Ask { return ownerAsks(t, r) })
 	if !strings.Contains(ask.Question, "paused until") || !slicesEqual(ask.Options, "wait", "stop") || ask.ExpiresAt == nil {
 		t.Fatalf("the notice: %+v", ask)
 	}
@@ -235,7 +235,7 @@ func TestAResetBeyondTheWindowAsksWaitOrStop(t *testing.T) {
 	r, cfg, _ := limitRig(t, 1, "sub-agent", "FAKE_HARNESS_SWARM=start", "FAKE_HARNESS_LIMIT_RESET="+far)
 	swarm, _ := leadASwarm(t, r, cfg)
 	eventually(t, "the owner was asked", func() bool { return len(ownerAsks(t, r)) == 1 })
-	ask := ownerAsks(t, r)[0]
+	ask := waitFirst(t, "ownerAsks", func() []client.Ask { return ownerAsks(t, r) })
 	if !strings.Contains(ask.Question, "further away") || !slicesEqual(ask.Options, "wait", "stop") {
 		t.Fatalf("the question: %+v", ask)
 	}

@@ -71,7 +71,7 @@ func TestIsolatedTurnsRunInTheSandbox(t *testing.T) {
 			eventually(t, "the sandboxed agent answered Bob", func() bool {
 				return len(r.turnsIn(t, other.ThreadId)) == 1 && len(agentReplies(t, r.bob, other.ThreadId)) == 1
 			})
-			talk := r.turnsIn(t, other.ThreadId)[0]
+			talk := waitFirst(t, "turnsIn", func() []Turn { return r.turnsIn(t, other.ThreadId) })
 			if talk.Canary || talk.SecretInEnv || talk.Home != filepath.Join(cfg.SandboxRoot, "pi") {
 				t.Fatalf("the sandboxed turn: %+v", talk)
 			}
@@ -82,7 +82,7 @@ func TestIsolatedTurnsRunInTheSandbox(t *testing.T) {
 
 			own := dm(t, r.anna, "anna/agent", "Fix the flaky test")
 			eventually(t, "the agent answered Anna", func() bool { return len(r.turnsIn(t, own.ThreadId)) == 1 })
-			work := r.turnsIn(t, own.ThreadId)[0]
+			work := waitFirst(t, "turnsIn", func() []Turn { return r.turnsIn(t, own.ThreadId) })
 			if !work.Canary || !work.SecretInEnv {
 				t.Fatalf("the owner's own work mode ran in the sandbox: %+v", work)
 			}

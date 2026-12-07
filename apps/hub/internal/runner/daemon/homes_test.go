@@ -128,7 +128,7 @@ func TestAThreadWithRepoBWakesInBsWorktree(t *testing.T) {
 		t.Fatalf("the turn ran in %q (HUB_REPO %q), want a worktree of the api home", turn.Dir, turn.Repo)
 	}
 	eventually(t, "the session is recorded", func() bool { return len(sessions(t, h.anna, msg.Id)) == 1 })
-	if s := sessions(t, h.anna, msg.Id)[0]; s.Repo == nil || *s.Repo != repoAPI {
+	if s := waitFirst(t, "sessions", func() []client.ThreadSession { return sessions(t, h.anna, msg.Id) }); s.Repo == nil || *s.Repo != repoAPI {
 		t.Fatalf("the session's repo: %+v", s.Repo)
 	}
 
@@ -190,7 +190,7 @@ func TestAnUnknownRepoIsRefusedInTheThread(t *testing.T) {
 
 	msg := h.post(t, repoWeb, "Update the footer")
 	eventually(t, "the agent says it has no checkout", func() bool { return len(agentReplies(t, h.anna, msg.Id)) == 1 })
-	if reply := agentReplies(t, h.anna, msg.Id)[0]; !strings.Contains(reply, "no checkout of `"+repoWeb+"`") || strings.Contains(reply, h.web) || strings.Contains(reply, h.api) {
+	if reply := waitFirst(t, "agentReplies", func() []string { return agentReplies(t, h.anna, msg.Id) }); !strings.Contains(reply, "no checkout of `"+repoWeb+"`") || strings.Contains(reply, h.web) || strings.Contains(reply, h.api) {
 		t.Fatalf("the refusal: %q", reply)
 	}
 	if got := sessions(t, h.anna, msg.Id, client.ThreadSessionStateStarting, client.ThreadSessionStateWorking, client.ThreadSessionStateWaiting, client.ThreadSessionStateIdle); len(got) != 0 {

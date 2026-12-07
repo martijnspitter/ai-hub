@@ -66,7 +66,7 @@ func TestTheOwnersMessageRunsInWorkModeInAWorktreeAndOthersStayInTalkMode(t *tes
 	eventually(t, "the agent answered Anna", func() bool {
 		return len(r.turnsIn(t, own.ThreadId)) == 1 && len(agentReplies(t, r.anna, own.ThreadId)) == 1
 	})
-	work := r.turnsIn(t, own.ThreadId)[0]
+	work := waitFirst(t, "turnsIn", func() []Turn { return r.turnsIn(t, own.ThreadId) })
 	branch := "agent/" + own.ThreadId[len(own.ThreadId)-8:]
 	if !strings.HasPrefix(work.Dir, root) || gitIn(t, work.Dir, "branch", "--show-current") != branch {
 		t.Fatalf("the work turn ran in %q, want a worktree of %s on %s", work.Dir, home, branch)
@@ -93,7 +93,7 @@ func TestTheOwnersMessageRunsInWorkModeInAWorktreeAndOthersStayInTalkMode(t *tes
 	eventually(t, "the agent answered Bob", func() bool {
 		return len(r.turnsIn(t, other.ThreadId)) == 1 && len(agentReplies(t, r.bob, other.ThreadId)) == 1
 	})
-	talk := r.turnsIn(t, other.ThreadId)[0]
+	talk := waitFirst(t, "turnsIn", func() []Turn { return r.turnsIn(t, other.ThreadId) })
 	if talk.Dir != home || !slices.Contains(talk.Args, "dontAsk") || slices.Contains(talk.Args, "bypassPermissions") ||
 		slices.Contains(talk.Args, "acceptEdits") || !strings.Contains(talk.Prompt, "talk mode") {
 		t.Fatalf("talk mode's turn: %+v", talk)
@@ -111,7 +111,7 @@ func TestWorkModeRunsInTheHomeFolderWhenItIsNotAGitRepo(t *testing.T) {
 	run(t, cfg)
 	own := dm(t, r.anna, "anna/agent", "Tidy the docs")
 	eventually(t, "the agent answered", func() bool { return len(r.turnsIn(t, own.ThreadId)) == 1 })
-	turn := r.turnsIn(t, own.ThreadId)[0]
+	turn := waitFirst(t, "turnsIn", func() []Turn { return r.turnsIn(t, own.ThreadId) })
 	if turn.Dir != r.workdir || slices.Contains(turn.Args, "--no-mcp") || slices.Contains(turn.Args, "--tools") {
 		t.Fatalf("pi's work turn: %+v", turn)
 	}
@@ -131,7 +131,7 @@ func TestADeniedCommandInWorkModeLeavesTheSessionWaitingWithANote(t *testing.T) 
 		s := sessions(t, r.anna, own.ThreadId)
 		return len(s) == 1 && s[0].State == client.ThreadSessionStateWaiting && s[0].Note != nil
 	})
-	note := *sessions(t, r.anna, own.ThreadId)[0].Note
+	note := *waitFirst(t, "sessions", func() []client.ThreadSession { return sessions(t, r.anna, own.ThreadId) }).Note
 	if !strings.Contains(note, "- Bash: make test") || strings.Contains(note, token) || !strings.Contains(note, "[redacted]") {
 		t.Fatalf("the session's note: %q", note)
 	}

@@ -225,6 +225,18 @@ func itemState(t *testing.T, agent *client.ClientWithResponses, messageID string
 	return ""
 }
 
+// waitFirst waits until get returns a record, then returns the first one. A record that never comes fails the test
+// with a message instead of panicking on [0], which would abort the whole package and hide every later result (#464).
+func waitFirst[T any](t *testing.T, what string, get func() []T) T {
+	t.Helper()
+	var all []T
+	eventually(t, "there is a record from "+what, func() bool {
+		all = get()
+		return len(all) > 0
+	})
+	return all[0]
+}
+
 func eventually(t *testing.T, what string, cond func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(20 * time.Second)

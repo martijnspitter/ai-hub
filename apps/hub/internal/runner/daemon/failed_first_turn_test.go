@@ -70,7 +70,7 @@ func TestAFailedWorktreeOnAResumedSessionKeepsItResumable(t *testing.T) {
 	eventually(t, "the session is idle", func() bool {
 		return len(sessions(t, r.anna, m.ThreadId, client.ThreadSessionStateIdle)) == 1
 	})
-	first := r.turnsIn(t, m.ThreadId)[0]
+	first := waitFirst(t, "turnsIn", func() []Turn { return r.turnsIn(t, m.ThreadId) })
 
 	// The worktree is gone and can't be made again.
 	if out, err := os.ReadDir(root); err != nil || len(out) == 0 {
