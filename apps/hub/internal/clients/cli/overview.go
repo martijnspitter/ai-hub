@@ -15,6 +15,7 @@ import (
 func renderOverview(w io.Writer, o client.ThreadOverview, now time.Time, limit int) error {
 	p := &printer{w: w}
 	p.f("Thread %s · %s\n", o.ThreadId, o.State)
+	renderStatus(p, o.Status, now)
 
 	if len(o.Agents) == 0 {
 		p.f("Agents at work: none\n")
@@ -83,6 +84,39 @@ func renderOverview(w io.Writer, o client.ThreadOverview, now time.Time, limit i
 		}
 	}
 	return p.err
+}
+
+// renderStatus prints the thread's newest status card first (#302): title and state, goal, decisions and open points
+// with owner and state. Nothing when the thread has none.
+func renderStatus(p *printer, st *client.ThreadStatus, now time.Time) {
+	if st == nil {
+		return
+	}
+	c := st.Card
+	p.f("Status (%s, updated %s ago): %s · %s\n", st.MessageId, age(now.Sub(st.UpdatedAt)), c.State, c.Title)
+	if c.Goal != nil {
+		p.f("  Goal: %s\n", *c.Goal)
+	}
+	if c.Decisions != nil && len(*c.Decisions) > 0 {
+		p.f("  Decisions:\n")
+		for _, d := range *c.Decisions {
+			ref := ""
+			if d.MessageId != nil {
+				ref = " (" + *d.MessageId + ")"
+			}
+			p.f("    - %s%s\n", d.Text, ref)
+		}
+	}
+	if c.OpenPoints != nil && len(*c.OpenPoints) > 0 {
+		p.f("  Open points:\n")
+		for _, pt := range *c.OpenPoints {
+			owner := ""
+			if pt.Owner != nil {
+				owner = " (@" + pt.Owner.Handle + ")"
+			}
+			p.f("    [%s] %s%s\n", pt.State, pt.Text, owner)
+		}
+	}
 }
 
 func activityLine(e client.ThreadActivityEntry) string {

@@ -6338,6 +6338,10 @@ components:
         The `status@1` card: where a piece of work stands. Post it once when the work starts and edit that message
         (edit_message) as the work moves on, instead of posting a message per step. When it was last updated is the
         message's `edited_at`.
+
+        It also carries where the thread stands for someone who just arrived (the thread panel's Summary, and
+        `get_thread_overview`): the `goal` in one line, the `decisions` taken and the `open_points`. Keep them current
+        when a decision is made or a point changes.
       properties:
         title:
           type: string
@@ -6345,6 +6349,25 @@ components:
           maxLength: 200
         state:
           $ref: "#/components/schemas/StatusCardV1State"
+        goal:
+          type: string
+          minLength: 1
+          maxLength: 300
+          description: What the work is for, on one line.
+        decisions:
+          type: array
+          minItems: 1
+          maxItems: 20
+          description: What was decided, oldest first.
+          items:
+            $ref: "#/components/schemas/StatusCardV1Decision"
+        open_points:
+          type: array
+          minItems: 1
+          maxItems: 20
+          description: What is still open, or was, with who has it.
+          items:
+            $ref: "#/components/schemas/StatusCardV1OpenPoint"
         steps:
           type: array
           minItems: 1
@@ -6366,6 +6389,50 @@ components:
           link:
             label: "PR #92"
             url: https://github.com/acme/web-app/pull/92
+          goal: Let people fix a typo in a message after posting it.
+          decisions:
+            - text: Only the author edits, and only until the thread closes.
+              message_id: msg_01jd7k6n9fexbr5q2w8y3zt4hr
+            - text: Edits notify nobody.
+          open_points:
+            - text: Should the web show an "edited" mark?
+              owner:
+                id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                handle: anna
+                display_name: Anna
+              state: open
+            - text: Spec and domain
+              state: done
+    StatusCardV1Decision:
+      type: object
+      additionalProperties: false
+      required: [text]
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 300
+        message_id:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: The message in the thread where it was decided (`msg_…`).
+    StatusCardV1OpenPoint:
+      type: object
+      additionalProperties: false
+      required: [text, state]
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 300
+        owner:
+          $ref: "#/components/schemas/HandoffCardV1Actor"
+          description: Who has the point, a person or an agent (as `requester` of `handoff@1`).
+        state:
+          type: string
+          enum: [open, in_progress, done, stuck]
+          x-enum-varnames: [StatusCardV1OpenPointStateOpen, StatusCardV1OpenPointStateInProgress, StatusCardV1OpenPointStateDone, StatusCardV1OpenPointStateStuck]
     StatusCardV1State:
       type: string
       enum: [working, blocked, done, failed]
@@ -7757,6 +7824,8 @@ components:
         thread_id:
           type: string
           description: The thread's id (its root message).
+        status:
+          $ref: "#/components/schemas/ThreadStatus"
         state:
           type: string
           enum: [open, closed, archived]
@@ -7792,6 +7861,23 @@ components:
             more:
               type: boolean
               description: There were more entries than `activity_limit`.
+    ThreadStatus:
+      type: object
+      additionalProperties: false
+      required: [message_id, card, updated_at]
+      description: |
+        The thread's newest `status@1` card (the Summary of the thread panel): the one whose message was posted or edited
+        last, among the root and the newest replies. Absent when the thread has none.
+      properties:
+        message_id:
+          type: string
+          description: The message with the card.
+        card:
+          $ref: "#/components/schemas/StatusCardV1"
+        updated_at:
+          type: string
+          format: date-time
+          description: When the message was posted, or last edited.
     ThreadWaitingOn:
       type: object
       additionalProperties: false

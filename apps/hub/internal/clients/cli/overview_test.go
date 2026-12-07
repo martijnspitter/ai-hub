@@ -22,6 +22,15 @@ func TestRenderOverviewGolden(t *testing.T) {
 		References:   []client.ThreadReference{{Kind: "pull_request", Label: "acme/web-app#42", State: "merged", Title: &title}, {Kind: "either", Label: "acme/web-app#9", State: "unknown"}},
 		Participants: []client.Actor{anna, annas},
 	}
+	goal, decided := "Show where a thread stands", "msg_9"
+	decisions := []client.StatusCardV1Decision{{Text: "Extend the status card", MessageId: &decided}, {Text: "No new card type"}}
+	points := []client.StatusCardV1OpenPoint{
+		{Text: "Web part", State: client.StatusCardV1OpenPointStateInProgress, Owner: &client.HandoffCardV1Actor{Id: "usr_anna", Handle: "anna", DisplayName: "Anna"}},
+		{Text: "Name it", State: client.StatusCardV1OpenPointStateOpen},
+	}
+	o.Status = &client.ThreadStatus{MessageId: "msg_3", UpdatedAt: now.Add(-2 * time.Hour), Card: client.StatusCardV1{
+		Title: "#302 summary", State: client.StatusCardV1StateWorking, Goal: &goal, Decisions: &decisions, OpenPoints: &points,
+	}}
 	o.Activity.Items = []client.ThreadActivityEntry{
 		{Type: "task_updated", At: now.Add(-10 * time.Minute), SubjectId: "tsk_2", Title: "Add the column", State: &done, Actor: &annas},
 		{Type: "ask_asked", At: now.Add(-3 * time.Hour), SubjectId: "ask_1", Title: "May I merge #12?", Actor: &annas},
@@ -32,6 +41,14 @@ func TestRenderOverviewGolden(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := `Thread msg_1 · open
+Status (msg_3, updated 2h ago): working · #302 summary
+  Goal: Show where a thread stands
+  Decisions:
+    - Extend the status card (msg_9)
+    - No new card type
+  Open points:
+    [in_progress] Web part (@anna)
+    [open] Name it
 Agents at work:
   @anna/agent working for 5m
 Waiting on:

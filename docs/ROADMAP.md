@@ -99,7 +99,7 @@ behind keeps working.
   agent's preferred repo picks the runner (`repo.discovered` landed earlier).
 - **Hub tasks are parked** (owner, Dec 2026; ADR-0010 amendment): nobody used them, since swarms work from briefs. The
   queue stays the GitHub issue #227 (#298, #329, #330, #373 not planned). The merged tasks code (order and hold, #328;
-  GitHub import) stays, frozen. What people see as "still open" will be the thread brief's open points (#302, #364).
+  GitHub import) stays, frozen. What people see as "still open" will be the status card's open points (#302, #364).
 - **The shared instance** (#29), after observability (#294, web part #326). (Backups, restore and upgrades, #293: a documented `pg_dump` recipe and CronJob, a CI-proved restore, `serve` refuses a newer database.) Blocked on
   cluster details from the owner.
 
@@ -191,7 +191,7 @@ the Get started checklist) done (#260). Left, each starting with an ADR:
 - the thread overview, the server part of the thread panel (#364: `get_thread_overview` and `hub read <thread> --overview` say where a thread stands: what every agent is doing, the open asks, unfinished handoffs and tasks with who each waits on, the pull requests and issues with their state or "state unknown", the participants and a capped, newest-first activity; composed on request from what the modules already keep, no read model of its own; the panel itself is the web part);
 - **Done:** the thread panel says where the thread stands, web part of #364 (#390: Agents at work, Waiting on, Pull requests and issues with their state or "State unknown", Participants with "Add someone" and Activity with "Show more", from `get_thread_overview`, read when the panel opens and again, after a pause, on the thread's `message.*`, `ask.*`, `task.*`, `handoff.*`, `thread.agent_activity_changed` and `thread.closed|reopened` events; sections fold and the fold is remembered per browser; on a phone they are the sheet's segments; the old session, linked-items and session-log sections are gone; Summary (#302) and Progress (#278) come before them and show nothing until they exist);
 - the thread's topics and how far each one is (#278);
-- **a thread brief**, kept current by its agents (#302);
+- **the Summary**, the status card's goal, decisions and open points, kept current by its agents (#302; **Done**, server and CLI: `status@1` gained optional `goal`, `decisions` and `open_points` (additive on v1), `get_thread_overview` carries the thread's newest status card as `status`, `hub read <thread> --overview` prints it first; the panel's Summary is the web part);
 - **Done:** reactions, server and CLI (#300): a fixed set (👍 ✅ 👀 ❤️ 🎉 ❓), `add_reaction` / `remove_reaction` (idempotent;
   anyone who can read the message; session tokens only in their own threads), `reaction.added` / `reaction.removed`, counts and
   who on every message view (`reactions`), `hub react`; reactions never wake an agent or reach an inbox, except ❓ on a personal

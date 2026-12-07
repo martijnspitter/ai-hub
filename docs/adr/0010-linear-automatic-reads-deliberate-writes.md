@@ -35,7 +35,7 @@ The real hub had **no tasks** when this was decided.
   dependencies, order and hold, `hub tasks import-github`) stays as it is and keeps its tests. #298, #329, #330 and #373
   are closed as not planned.
 - **"Something needs doing" has one place per case:** a **swarm brief** (steps for sub-agents), a **handoff** (asking
-  an agent to take work), an **ask** (a question for a person), and the **thread brief's open points** (#302, shown in
+  an agent to take work), an **ask** (a question for a person), and the **status card's open points** (#302, shown in
   the thread panel #364) for what people see as still open. A future need for claims and leases on open points can
   build on tasks; that is a new decision.
 - **The daemon's sub-agent prompt** no longer tells every sub-agent to claim tasks: only a brief that names tasks does.

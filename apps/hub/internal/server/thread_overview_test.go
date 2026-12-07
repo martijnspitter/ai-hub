@@ -113,3 +113,33 @@ func TestThreadOverviewIsAsInvisibleAsTheThread(t *testing.T) {
 		t.Fatalf("a stranger's overview of a direct thread: %d %s", r.StatusCode(), r.Body)
 	}
 }
+
+// TestThreadOverviewCarriesTheNewestStatusCard covers #302: the status card's goal, decisions and open points come with
+// the overview, the edited card wins, a thread without one has none (a stranger's 404 is the test above).
+func TestThreadOverviewCarriesTheNewestStatusCard(t *testing.T) {
+	ctx := context.Background()
+	base := startServer(t, true)
+	bob, _ := signIn(t, base, "bob@acme.test", "Bob", false)
+	createChannel(t, bob, "dev")
+	root := post(t, bob, "dev", "Start")
+	if o := threadOverview(t, bob, root.Id).JSON200; o == nil || o.Status != nil {
+		t.Fatalf("a thread without a status card: %+v", o)
+	}
+	card := []client.CardInput{cardInput(t, "status", 1, `{"title":"#302","state":"working","goal":"Show where it stands","decisions":[{"text":"Extend the status card"}],"open_points":[{"text":"Web part","state":"open"}]}`)}
+	r, err := bob.ReplyToThreadWithResponse(ctx, root.Id, &client.ReplyToThreadParams{IdempotencyKey: key()}, client.ReplyToThreadRequest{Body: "Status", Cards: &card})
+	if err != nil || r.JSON201 == nil {
+		t.Fatalf("reply with a status card: %v %s", err, r.Body)
+	}
+	st := threadOverview(t, bob, root.Id).JSON200.Status
+	if st == nil || st.MessageId != r.JSON201.Id || st.Card.Goal == nil || *st.Card.Goal != "Show where it stands" ||
+		st.Card.Decisions == nil || len(*st.Card.Decisions) != 1 || st.Card.OpenPoints == nil || (*st.Card.OpenPoints)[0].State != "open" {
+		t.Fatalf("status: %+v", st)
+	}
+	next := []client.CardInput{cardInput(t, "status", 1, `{"title":"#302","state":"done","goal":"Show where it stands","open_points":[{"text":"Web part","state":"done"}]}`)}
+	if e := editMessage(bob, r.JSON201.Id, `"1"`, client.EditMessageRequest{Cards: &next}); e.JSON200 == nil {
+		t.Fatalf("edit: %d %s", e.StatusCode(), e.Body)
+	}
+	if st := threadOverview(t, bob, root.Id).JSON200.Status; st == nil || st.Card.State != "done" || st.Card.Decisions != nil {
+		t.Fatalf("the edited card: %+v", st)
+	}
+}

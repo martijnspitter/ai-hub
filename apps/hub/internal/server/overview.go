@@ -25,7 +25,7 @@ func overviewSources(messaging *messagingapp.Service, activity *activityapp.Serv
 			for _, m := range p.Messages {
 				out.Messages = append(out.Messages, overviewapp.Message{
 					ID: m.Message.ID, Author: m.Author, Mentions: m.Mentions, Body: m.Message.Body, Cards: m.Cards,
-					CreatedAt: m.Message.CreatedAt, Deleted: m.Message.DeletedAt != nil,
+					CreatedAt: m.Message.CreatedAt, EditedAt: m.Message.EditedAt, Deleted: m.Message.DeletedAt != nil,
 				})
 			}
 			return out, nil
