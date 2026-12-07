@@ -2,6 +2,8 @@ import { defineCommandView } from "@/core/actions/command-view";
 import { HubApiClientToken } from "@/core/adapters/hub-api.adapter";
 import { type CommandBus, CommandBusToken } from "@/core/commands/command-bus";
 import type { Container } from "@/core/di/container";
+import { defineFeature } from "@/core/di/feature";
+import { handoffActions } from "./actions/handoff.action";
 import { createHandoffsAdapter, HandoffsAdapterToken } from "./adapters/handoffs.adapter";
 import {
 	ChangeHandoffDraftCommand,
@@ -13,6 +15,7 @@ import {
 } from "./commands/create-handoff.command";
 import { createListAgentsHandler, ListAgentsCommand } from "./commands/list-agents.command";
 import { HandoffsService, HandoffsServiceToken } from "./services/handoffs.service";
+import { handoffsReducer } from "./store/handoffs.slice";
 import { useHandoffAgentCommandView } from "./use-cases/use-handoff-agent-command-view.use-case";
 import { HandoffAgentDetailView } from "./views/handoff-agent-detail.view";
 
@@ -36,7 +39,7 @@ export const handoffAgentCommandView = defineCommandView({
 });
 
 /** Wires the handoffs feature (asking another person's agent for work from a thread) into the app container and bus. */
-export function registerHandoffsFeature(container: Container, bus: CommandBus): void {
+function registerHandoffsFeature(container: Container, bus: CommandBus): void {
 	container
 		.register(HandoffsAdapterToken, (c) => createHandoffsAdapter(c.resolve(HubApiClientToken)))
 		.register(HandoffsServiceToken, (c) => new HandoffsService(c.resolve(CommandBusToken)));
@@ -45,3 +48,12 @@ export function registerHandoffsFeature(container: Container, bus: CommandBus): 
 	bus.register(CreateHandoffCommand, createCreateHandoffHandler(adapter));
 	bus.register(ChangeHandoffDraftCommand, changeHandoffDraftHandler);
 }
+
+/** The feature, as `app/features.ts` lists it. */
+export const handoffsFeature = defineFeature({
+	name: "handoffs",
+	reducers: { handoffs: handoffsReducer },
+	actions: [...handoffActions],
+	commandViews: [handoffAgentCommandView],
+	register: ({ container, bus }) => registerHandoffsFeature(container, bus),
+});

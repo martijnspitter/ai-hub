@@ -7,5 +7,6 @@ export { linkActions } from "./actions/link.action";
 export { listActions } from "./actions/list.action";
 export { navigationActions } from "./actions/navigation.action";
 export { sidebarActions } from "./actions/sidebar.action";
+export { shellFeature } from "./shell.feature";
 export { AppShellView } from "./views/app-shell.view";
 export { NotFoundView } from "./views/not-found.view";

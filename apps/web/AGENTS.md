@@ -43,7 +43,7 @@ a failing test names the rule.
   that overtook them, so reducers merge (by id, newest wins) instead of replacing. Non-event data (server info) stores the response.
 - **Session:** `SessionGateView` renders the app only after `get_bootstrap` succeeds. Every projection slice resets on
   `signedOut`. Auth is the `hub_session` cookie; the API client sends `Hub-CSRF: 1` on every request (`packages/api/AGENTS.md`).
-- **i18n:** no hardcoded user-facing text. Copy is `core/i18n/en.ts`; Biome `noJsxLiterals` and `lint/no-hardcoded-ui-text.grit`
+- **i18n:** no hardcoded user-facing text. Copy is each feature's `i18n/en.ts` (`core/i18n/en.ts` for the few keys no feature owns), merged in `app/i18n.ts`; Biome `noJsxLiterals` and `lint/no-hardcoded-ui-text.grit`
   catch JSX text and `aria-label`/`title`/`placeholder`/`alt`/`label`, not strings a use case builds without `translate()`:
   reviewers check those. API problems are `problem.<code>` keys.
 - **Every user intent is an action, and every action is one command.** An action
@@ -67,7 +67,7 @@ a failing test names the rule.
   - **Publishing what is on screen:** a use case calls `IActionService.publish(scope, contexts, data)` (by view scope).
     Keybindings are chords (`g i`, `mod+k`); nothing fires while typing in a field unless the action says `whileTyping`.
   - **Optimistic commands** whose handler used its one dispatch are settled by middleware (`createSettleMiddleware`).
-  - **New action:** add it to the feature's `actions/`, export the array from `index.ts`, register it in `app/bootstrap.ts`, add
+  - **New action:** add it to the feature's `actions/`, list the array in `actions` of its `<feature>.feature.ts`, add
     its label (`actions.*`) and, for a new context, `keyboard.where.*` + `keyboard-help.mapper.ts`, test it in
     `actions/__tests__/`, run `make gen-actions` (`lint/actions-inventory.test.ts` fails while the inventory is stale).
 - **The command centre drill-down (command views).** A command that needs the person to **choose from or narrow a list** before
@@ -75,7 +75,7 @@ a failing test names the rule.
   `id`, `title`, `placeholder`, `source` (`local`: the command centre fuzzy-filters; `remote`: the feature's source answers,
   debounced and cancellable), optional `accessory` and `Detail`, `states` text and `useItems({ query, accessory })` returning
   `{ state, items, chips?, options? }`. Items carry actions as data (`{ actionId, data, label, stays? }`: `↵`, `⌘↵`, more in
-  `⌘K`), run through `IActionService`. Register the view in the feature's `index.ts` and `app/bootstrap.ts`. Open one with
+  `⌘K`), run through `IActionService`. Register the view in `commandViews` of the feature's `<feature>.feature.ts`. Open one with
   `OpenCommandViewCommand` or `commandCentre.open|push` with `view`; a deep-link route renders `CommandViewLinkView`. Not for
   a command that runs at once (an action in the root list) or a form with several fields (a dialog). `j`/`k` don't move the
   highlight while the search box has focus: the arrows do.
@@ -115,7 +115,7 @@ The pull request template carries the same list; tick what applies, say why for 
 - [ ] **Place:** the route is a place in `docs/design/05-information-architecture.md` (section 2 table and the `ia-routes` list; `lint/ia-routes.test.ts`), reload-safe URL, glossary-term title.
 - [ ] **Actions and keys:** every intent is an action (in `⌘K` and the `?` help); `make gen-actions` run.
 - [ ] **States:** empty (what lands here and the one next action), loading and error are designed, not blank.
-- [ ] **i18n:** no literal UI text, copy in `core/i18n/en.ts`.
+- [ ] **i18n:** no literal UI text, copy in the feature's `i18n/en.ts`.
 - [ ] **Themes:** checked in light, dark and high contrast (`make preview PR=<n>`; the CI artifact has screenshots, none are committed).
 - [ ] **Workshop:** each new shared component and its states are in `/workshop`.
 - [ ] **Docs:** the feature's section in `docs/design/web-features.md`.
@@ -125,10 +125,16 @@ The pull request template carries the same list; tick what applies, say why for 
 
 1. `src/features/<name>/{adapters,actions,commands,repositories,services,store,use-cases,views,types}` as needed, plus
    `index.ts` (public surface) and `<name>.feature.ts` (registers tokens and handlers).
-2. Register it in `app/bootstrap.ts`; add its reducer to `RootState` and `createAppStore` in `app/store.ts`.
-3. Projecting events? Export the types (`channelEventTypes`) and pass them to the SSE adapter in `app/bootstrap.ts`. Reset the
-   slice on `signedOut`; seed it from `bootstrapReceived` or a snapshot action if it needs history.
-4. Copy into `core/i18n/en.ts` as `<area>.<thing>` keys. Intents are actions (above).
+2. `<name>.feature.ts` exports `<name>Feature = defineFeature({ name, reducers, eventTypes, actions, commandViews, settlers,
+   register })` (`core/di/feature.ts`, every field optional); `index.ts` re-exports it. Add one line to `app/features.ts`:
+   `bootstrap.ts` (action registry, command views, SSE event types, settlers, `register`) and `store.ts` (`RootState` and the
+   reducers) iterate that list and are not edited for a feature. List order is registration order; `features.ts` says where
+   it matters. Only the workshop, loaded on demand, is wired in `bootstrap.ts`.
+3. Projecting events? Export the types (`channelEventTypes`) and list them as `eventTypes`. Reset the slice on `signedOut`;
+   seed it from `bootstrapReceived` or a snapshot action if it needs history.
+4. Copy into `features/<name>/i18n/en.ts` as `<area>.<thing>` keys, plus one import and one line in `app/i18n.ts` (it merges
+   the files into one typed bundle, so `TranslationKey` stays the union of every key, and throws on a duplicate key).
+   Intents are actions (above).
 
 ## Running things
 

@@ -2,7 +2,7 @@
 // card, and the empty states that point people to it.
 
 export { onboardingActions } from "./actions/onboarding.action";
-export { registerOnboardingFeature } from "./onboarding.feature";
+export { onboardingFeature } from "./onboarding.feature";
 export { type OnboardingRootState, onboardingReducer } from "./store/onboarding.slice";
 export { onboardingEventTypes } from "./store/onboarding-events";
 export { GetStartedView } from "./views/get-started.view";

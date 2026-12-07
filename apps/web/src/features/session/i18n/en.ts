@@ -1,0 +1,42 @@
+// English copy of the session feature. Merged into the app bundle in app/i18n.ts.
+export const en = {
+	"session.loading": "Connecting to the hub…",
+	"session.failed": "Couldn't reach the hub.",
+	"session.title": "Sign in",
+	"session.devDescription":
+		"This hub runs in dev mode: sign in with any email, no password needed.",
+	"session.email": "Email",
+	"session.displayName": "Display name",
+	"session.displayNameHint": "Optional. Used the first time you sign in.",
+	"session.signIn": "Sign in",
+	"session.signInWithGoogle": "Sign in with Google",
+	"session.or": "or",
+	"session.loadingProviders": "Loading sign-in options…",
+	"session.providersFailed": "Couldn't load the sign-in options.",
+	"session.noProviders":
+		"This hub has no way to sign in configured. Ask its admin to set up Google sign-in.",
+	"session.signingIn": "Signing in…",
+	"session.account": "Account",
+	"session.signOut": "Sign out",
+	"session.menu": "Account menu",
+	"session.settings": "Settings",
+	"session.profile": "Profile",
+	"session.profile.name": "Name",
+	"session.profile.handle": "Handle",
+	"session.profile.email": "Email",
+	"session.profile.nameLabel": "Display name",
+	"session.profile.nameHint": "What people see next to your messages.",
+	"session.profile.handleFixed":
+		"Your handle can't be changed, so mentions and links keep working.",
+	"session.profile.save": "Save name",
+	"session.profile.saving": "Saving…",
+	"session.profile.reloaded":
+		"Your profile changed somewhere else, so it was reloaded. Check your name and save again.",
+	"session.tail.copy": "Copy terminal command",
+	"session.tail.copied": "Copied. Run it",
+	"session.tail.copiedOn": "Copied. Run it on {runner}",
+	"session.tail.denied": "Couldn't copy: the browser refused the clipboard",
+	"actions.session.signOut": "Sign out",
+	"actions.session.setName": "Change my display name",
+	"actions.session.devSignIn": "Sign in with the dev login",
+} as const;

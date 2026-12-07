@@ -2,6 +2,6 @@
 // The handoff itself shows as the hub's handoff@1 card, which the chat feature draws.
 
 export { handoffActions } from "./actions/handoff.action";
-export { handoffAgentCommandView, registerHandoffsFeature } from "./handoffs.feature";
+export { handoffAgentCommandView, handoffsFeature } from "./handoffs.feature";
 export { type HandoffsRootState, handoffsReducer } from "./store/handoffs.slice";
 export { HandoffRequestView } from "./views/handoff-request.view";

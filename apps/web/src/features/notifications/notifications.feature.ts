@@ -4,6 +4,9 @@ import { StorageAdapterToken } from "@/core/adapters/storage.adapter";
 import type { CommandBus } from "@/core/commands/command-bus";
 import { CommandBusToken } from "@/core/commands/command-bus";
 import type { Container } from "@/core/di/container";
+import { defineFeature } from "@/core/di/feature";
+import { notificationsActions } from "./actions/notifications.action";
+import { pushActions } from "./actions/push.action";
 import { createBrowserNotifierAdapter, NotifierAdapterToken } from "./adapters/notifier.adapter";
 import { createPushBrowserAdapter, PushBrowserAdapterToken } from "./adapters/push-browser.adapter";
 import { createPushHubAdapter, PushHubAdapterToken } from "./adapters/push-hub.adapter";
@@ -40,12 +43,14 @@ import {
 	ShowInboxNotificationCommand,
 } from "./commands/show-inbox-notification.command";
 import { NotificationsService, NotificationsServiceToken } from "./services/notifications.service";
+import { notificationsReducer } from "./store/notifications.slice";
+import { pushReducer } from "./store/push.slice";
 
 /**
  * Wires the feature's notifier, service and command handlers into the app container and bus. `openPath` navigates
  * the app to a route (clicking a notification opens its thread).
  */
-export function registerNotificationsFeature(
+function registerNotificationsFeature(
 	container: Container,
 	bus: CommandBus,
 	openPath: (path: string) => void,
@@ -90,3 +95,12 @@ export function registerNotificationsFeature(
 		)
 		.register(ShowInboxNotificationCommand, createShowInboxNotificationHandler(notifier, openPath));
 }
+
+/** The feature, as `app/features.ts` lists it. */
+export const notificationsFeature = defineFeature({
+	name: "notifications",
+	reducers: { notifications: notificationsReducer, push: pushReducer },
+	actions: [...notificationsActions, ...pushActions],
+	register: ({ container, bus, openPath }) =>
+		registerNotificationsFeature(container, bus, openPath),
+});

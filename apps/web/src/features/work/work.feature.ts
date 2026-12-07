@@ -3,6 +3,9 @@ import { HubApiClientToken } from "@/core/adapters/hub-api.adapter";
 import type { CommandBus } from "@/core/commands/command-bus";
 import { CommandBusToken } from "@/core/commands/command-bus";
 import type { Container } from "@/core/di/container";
+import { defineFeature } from "@/core/di/feature";
+import { subAgentActions } from "./actions/sub-agent.action";
+import { workSessionActions } from "./actions/work-session.action";
 import { createWorkAdapter, WorkAdapterToken } from "./adapters/work.adapter";
 import {
 	ChangeStopConfirmationCommand,
@@ -18,6 +21,8 @@ import {
 	StopThreadSessionCommand,
 } from "./commands/stop-thread-session.command";
 import { WorkService, WorkServiceToken } from "./services/work.service";
+import { workReducer } from "./store/work.slice";
+import { workEventTypes } from "./store/work-events";
 import { useSessionsToStopCommandView } from "./use-cases/use-sessions-to-stop-command-view.use-case";
 import { useSubAgentsToStopCommandView } from "./use-cases/use-sub-agents-to-stop-command-view.use-case";
 import { SessionStopDetailView, SubAgentStopDetailView } from "./views/stop-detail.view";
@@ -56,7 +61,7 @@ export const subAgentsToStopCommandView = defineCommandView({
 });
 
 /** Wires the work feature (work in progress at a glance, #176) into the app container and bus. */
-export function registerWorkFeature(container: Container, bus: CommandBus): void {
+function registerWorkFeature(container: Container, bus: CommandBus): void {
 	container
 		.register(WorkAdapterToken, (c) => createWorkAdapter(c.resolve(HubApiClientToken)))
 		.register(WorkServiceToken, (c) => new WorkService(c.resolve(CommandBusToken)));
@@ -66,3 +71,13 @@ export function registerWorkFeature(container: Container, bus: CommandBus): void
 	bus.register(StopSubAgentCommand, createStopSubAgentHandler(adapter));
 	bus.register(ChangeStopConfirmationCommand, changeStopConfirmationHandler);
 }
+
+/** The feature, as `app/features.ts` lists it. */
+export const workFeature = defineFeature({
+	name: "work",
+	reducers: { work: workReducer },
+	eventTypes: workEventTypes,
+	actions: [...subAgentActions, ...workSessionActions],
+	commandViews: [sessionsToStopCommandView, subAgentsToStopCommandView],
+	register: ({ container, bus }) => registerWorkFeature(container, bus),
+});

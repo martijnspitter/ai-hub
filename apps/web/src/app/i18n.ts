@@ -1,0 +1,65 @@
+// The one English bundle: core's keys plus every feature's own (`features/<name>/i18n/en.ts`). `TranslationKey` is
+// the union of all their literal keys, so a typo is still a compile error. A key defined twice throws here, at startup
+// (and in the i18n test). Adding a feature's copy is one import and one line below.
+import { en as core } from "@/core/i18n/en";
+import { mergeTranslations, registerTranslations } from "@/core/i18n/translate";
+import { en as activity } from "@/features/activity/i18n/en";
+import { en as agent } from "@/features/agent/i18n/en";
+import { en as audit } from "@/features/audit/i18n/en";
+import { en as channels } from "@/features/channels/i18n/en";
+import { en as chat } from "@/features/chat/i18n/en";
+import { en as commandCentre } from "@/features/command-centre/i18n/en";
+import { en as handoffs } from "@/features/handoffs/i18n/en";
+import { en as inbox } from "@/features/inbox/i18n/en";
+import { en as notices } from "@/features/notices/i18n/en";
+import { en as notifications } from "@/features/notifications/i18n/en";
+import { en as onboarding } from "@/features/onboarding/i18n/en";
+import { en as profiles } from "@/features/profiles/i18n/en";
+import { en as repos } from "@/features/repos/i18n/en";
+import { en as search } from "@/features/search/i18n/en";
+import { en as serverInfo } from "@/features/server-info/i18n/en";
+import { en as session } from "@/features/session/i18n/en";
+import { en as settings } from "@/features/settings/i18n/en";
+import { en as shell } from "@/features/shell/i18n/en";
+import { en as swarms } from "@/features/swarms/i18n/en";
+import { en as theme } from "@/features/theme/i18n/en";
+import { en as threadOverview } from "@/features/thread-overview/i18n/en";
+import { en as usage } from "@/features/usage/i18n/en";
+import { en as work } from "@/features/work/i18n/en";
+import { en as workshop } from "@/features/workshop/i18n/en";
+
+export const translations = mergeTranslations(
+	core,
+	activity,
+	agent,
+	audit,
+	channels,
+	chat,
+	commandCentre,
+	handoffs,
+	inbox,
+	notices,
+	notifications,
+	onboarding,
+	profiles,
+	repos,
+	search,
+	serverInfo,
+	session,
+	settings,
+	shell,
+	swarms,
+	theme,
+	threadOverview,
+	usage,
+	work,
+	workshop,
+);
+
+type Translations = typeof translations;
+
+declare module "@/core/i18n/translate" {
+	interface TranslationCatalog extends Translations {}
+}
+
+registerTranslations(translations);
