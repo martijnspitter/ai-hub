@@ -2,8 +2,9 @@
 // come from the hub's `search` (debounced), the query's operators are chips, one dropdown says where, a detail pane shows
 // the best matching message on a wide screen, `↵` opens the thread at it, `Esc` goes back and then closes, and
 // `/search?q=` is a deep link into the view.
-import { expect, type Page, test } from "@playwright/test";
+
 import type { components } from "../src/shared/api/schema.gen";
+import { expect, type Page, test } from "./fixtures";
 import {
 	anna,
 	annasAgent,
@@ -73,6 +74,15 @@ test.beforeEach(async ({ page }) => {
 	await mockChannels(page, [dev, ops]);
 	await mockChannelThreads(page, dev, [thread(root, 40, "2026-12-01T10:40:00Z")]);
 	await mockThread(page, thread(root, 40, "2026-12-01T10:40:00Z"), [root, ...replies]);
+	// The detail pane of the direct hit reads its thread around the match.
+	const directRoot = message(
+		"msg_direct",
+		"msg_direct",
+		anna,
+		"A quiet word about the migration",
+		"2026-12-01T09:00:00Z",
+	);
+	await mockThread(page, thread(directRoot, 0, directRoot.created_at), [directRoot]);
 });
 
 const palette = (page: Page) => page.getByRole("dialog", { name: "Command centre" });

@@ -1,7 +1,7 @@
 // Browse, join or create channels as a view of the command centre (#448): `g c`, the root row and the sidebar's "+" open
 // it, the accessory narrows, `↵` opens (joining first when you are not in), `⌘↵` joins and stays, and the empty state
 // creates the channel the typed text names. Replaces the "+" picker dialog.
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./fixtures";
 import {
 	anna,
 	channel,

@@ -6,7 +6,7 @@
 // docs/screenshots/214-workshop-*.png with DOC_SCREENSHOTS=1 (UPDATE_WORKSHOP_BASELINES=1 records baselines).
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { expect, type Locator, type Page, type TestInfo, test } from "@playwright/test";
+import { expect, type Locator, type Page, type TestInfo, test } from "./fixtures";
 import { mockEventStream, mockServerInfo, mockSession } from "./hub-mocks";
 import { docScreenshotPath } from "./screenshots";
 

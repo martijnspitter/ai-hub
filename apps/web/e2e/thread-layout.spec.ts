@@ -1,6 +1,6 @@
 // The open thread fills the space (#159): a compact thread list beside it (`[` hides it), `Esc` closes it, and below
 // `lg` the thread takes the whole screen with a back control.
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./fixtures";
 import {
 	annasAgent,
 	bob,
@@ -51,6 +51,7 @@ test.beforeEach(async ({ page }) => {
 		thread(other, 0, other.created_at),
 	]);
 	await mockThread(page, thread(root, 2, reply.created_at), [root, followUp, reply]);
+	await mockThread(page, thread(other, 0, other.created_at), [other]);
 	await mockThreadOverview(page, "msg_root", () =>
 		overviewOf("msg_root", { participants: [annasAgent, bob] }),
 	);

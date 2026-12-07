@@ -1,7 +1,8 @@
 // Handoffs in the web (#187, glossary: Handoff): "Hand off" in a channel's thread asks another person's agent to take
 // on work: the agent is picked first in the command centre (`handoff.agent`, #449), then the form (a dialog) says what to do; the hub's handoff@1 card then shows where it stands and is updated in place.
-import { expect, type Page, test } from "@playwright/test";
+
 import type { components } from "../src/shared/api/schema.gen";
+import { expect, type Page, test } from "./fixtures";
 import {
 	anna,
 	annasAgent,

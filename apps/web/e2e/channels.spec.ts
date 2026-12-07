@@ -1,11 +1,13 @@
 // Live server changes arrive through the event stream: SSE adapter → eventsReceived(batch) → channels event reducer.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import {
 	anna,
 	bob,
+	channel,
 	channelCreated,
 	hubEvent,
 	memberJoined,
+	mockChannelThreads,
 	mockEventStream,
 	mockServerInfo,
 	mockSession,
@@ -14,6 +16,8 @@ import {
 test.beforeEach(async ({ page }) => {
 	await mockServerInfo(page);
 	await mockSession(page);
+	// #dev is in the sidebar, and a click on it reads its threads.
+	await mockChannelThreads(page, channel("dev"), []);
 });
 
 test("channels you create or join on the event stream appear in the sidebar, sorted; others' are only in the channels view", async ({

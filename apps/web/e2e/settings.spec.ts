@@ -1,6 +1,6 @@
 // Settings are their own place with their own sidebar (#283): the profile menu opens them, every section is a route with a
 // chord, Back (and Esc) returns to where you were, and a member never sees the Hub group.
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./fixtures";
 import {
 	bootstrapExample,
 	mockEventStream,

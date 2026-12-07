@@ -1,7 +1,8 @@
 // Undo after answering an ask (#292): an answer that can be undone is sent only after a few seconds; the toast offers
 // Undo (or mod+z), closing it sends at once, and an answer that can't be undone is confirmed and sent at once.
-import { expect, type Page, test } from "@playwright/test";
+
 import type { components } from "../src/shared/api/schema.gen";
+import { expect, type Page, test } from "./fixtures";
 import {
 	anna,
 	annasAgent,

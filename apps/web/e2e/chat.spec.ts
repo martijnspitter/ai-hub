@@ -1,6 +1,6 @@
 // Chat (#27): the always-visible composer, optimistic send confirmed by the event stream, problems on the message,
 // @ autocomplete with mention chips, sanitized Markdown, and starting a conversation.
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./fixtures";
 import {
 	anna,
 	annasAgent,

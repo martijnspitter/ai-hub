@@ -1,6 +1,6 @@
 // The Select and Combobox triggers follow the theme (#416): their background is the surface token in light, dark and high
 // contrast, on load and right after the theme changes (a transition must not leave a light box behind in a screenshot).
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./fixtures";
 import { mockEventStream, mockServerInfo, mockSession } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
 

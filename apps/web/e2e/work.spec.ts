@@ -1,7 +1,8 @@
 // Work in progress at a glance (#176): the home page shows your agent's sessions, what you wait on, who waits on you
 // and what finished, and follows them live.
-import { expect, test } from "@playwright/test";
+
 import type { components } from "../src/shared/api/schema.gen";
+import { expect, test } from "./fixtures";
 import {
 	anna,
 	annasAgent,

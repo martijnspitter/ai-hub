@@ -1,6 +1,7 @@
 // The keyboard system (#213): the command centre on Ctrl/⌘+K, keybindings with chords and contexts, the keyboard help.
-import { expect, type Page, test } from "@playwright/test";
+
 import type { components } from "../src/shared/api/schema.gen";
+import { expect, type Page, test } from "./fixtures";
 import {
 	anna,
 	annasAgent,
@@ -40,6 +41,7 @@ test.beforeEach(async ({ page }) => {
 	await mockEventStream(page);
 	await starSpaces(page, ops.id);
 	await mockChannels(page, [dev, ops]);
+	await mockChannelThreads(page, ops, []);
 	await mockChannelThreads(page, dev, [thread(root, 0, root.created_at)]);
 	await mockThread(page, thread(root, 0, root.created_at), [root]);
 });

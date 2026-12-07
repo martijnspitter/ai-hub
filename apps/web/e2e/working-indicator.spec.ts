@@ -1,6 +1,6 @@
 // What an agent is doing in a thread (#279): from "will pick this up" to a rotating "pondering…" until the reply
 // arrives, kept current by the hub's `thread.agent_activity_changed` events. Nothing polls.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import {
 	activityChanged,
 	anna,

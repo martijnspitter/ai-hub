@@ -1,6 +1,6 @@
 // Quiet polish from the D1 review (#228): toasts never cover what you type into, a thread reads like a document,
 // system high contrast follows the OS, and at most three toasts show at once.
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./fixtures";
 import {
 	annasAgent,
 	bob,

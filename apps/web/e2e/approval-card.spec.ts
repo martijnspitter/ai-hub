@@ -1,7 +1,8 @@
 // Approval cards (#90, ADR-0026): an ask shows as a card with buttons; an answer that can't be undone asks for a
 // confirmation first; the hub updates the card in place once it is answered.
-import { expect, test } from "@playwright/test";
+
 import type { components } from "../src/shared/api/schema.gen";
+import { expect, test } from "./fixtures";
 import {
 	anna,
 	annasAgent,

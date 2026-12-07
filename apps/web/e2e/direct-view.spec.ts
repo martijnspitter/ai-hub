@@ -1,7 +1,7 @@
 // "Start a direct conversation" as a view of the command centre (#447): `g d` and the root row open it, the people and
 // agents you can talk to are filtered as you type, the accessory narrows them, the detail pane shows the conversation
 // so far, `↵` opens the conversation, `Esc` closes. Replaces the "New" picker dialog.
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./fixtures";
 import {
 	anna,
 	bob,

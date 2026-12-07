@@ -1,6 +1,7 @@
 // The inbox (#27): what needs you, unread markers, jump to the thread, answer, mark done.
-import { expect, test } from "@playwright/test";
+
 import type { components } from "../src/shared/api/schema.gen";
+import { expect, test } from "./fixtures";
 import {
 	anna,
 	bob,

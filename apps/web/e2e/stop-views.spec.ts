@@ -1,8 +1,9 @@
 // Stop a session, stop a sub-agent and revoke a grant from anywhere (#450): three views of the command centre, each a
 // list of what can be stopped or revoked. `↵` on a session or sub-agent asks to confirm first; a grant is revoked at
 // once. The shortcut on a selection (`shift+x`) is unchanged.
-import { expect, type Page, test } from "@playwright/test";
+
 import type { components } from "../src/shared/api/schema.gen";
+import { expect, type Page, test } from "./fixtures";
 import {
 	anna,
 	annasAgent,
@@ -16,6 +17,7 @@ import {
 	mockRunners,
 	mockServerInfo,
 	mockSession,
+	mockThread,
 	mockThreadSessions,
 	mockWakeGrants,
 	mockWorkStatus,
@@ -157,6 +159,8 @@ test.beforeEach(async ({ page }) => {
 	await mockRunners(page, []);
 	await mockThreadSessions(page, []);
 	await mockWakeGrants(page, () => [grant]);
+	// Opening the thread from the command centre reads it.
+	await mockThread(page, thread(root, 0, "2026-12-01T10:05:00Z"), [root]);
 });
 
 test.describe("stop a session", () => {
@@ -268,6 +272,14 @@ test.describe("stop a session", () => {
 test.describe("stop a sub-agent", () => {
 	const setup = async (page: Page, swarms: () => Swarm[] = () => [swarm]) => {
 		await mockWorkStatus(page, () => [running], { swarms });
+		await page.route("**/v1/swarms/swm_1", (route) => route.fulfill({ json: swarm }));
+		for (const sub of swarm.sub_agents) {
+			const root = {
+				...message(sub.thread_id, sub.thread_id, annasAgent, sub.brief, sub.created_at),
+				channel_id: "spc_swarm",
+			};
+			await mockThread(page, { ...thread(root, 0, sub.updated_at), kind: "swarm" }, [root]);
+		}
 		const stopped: unknown[] = [];
 		await page.route("**/v1/swarms/swm_1/stop", (route) => {
 			stopped.push(route.request().postDataJSON());

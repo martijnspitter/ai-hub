@@ -1,5 +1,5 @@
 // Deleting messages (#99): a deleted message shows live as its tombstone, who deleted it, never what it said.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import {
 	anna,
 	annasAgent,

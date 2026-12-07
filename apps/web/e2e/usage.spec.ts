@@ -1,8 +1,9 @@
 // Cost visibility (#322): what your agent's sessions used, as numbers. On Work in progress per session and per swarm
 // (the Sessions place of #281 doesn't exist yet), and per day and week in Settings → My agent. A turn without a reported
 // cost is never shown as $0.
-import { expect, test } from "@playwright/test";
+
 import type { components } from "../src/shared/api/schema.gen";
+import { expect, test } from "./fixtures";
 import {
 	annasAgent,
 	hubEvent,

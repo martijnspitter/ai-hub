@@ -1,6 +1,6 @@
 // Onboarding S1 (#260): on an empty hub the home page offers the "Get started" checklist, the empty states point to it,
 // and its items tick themselves from the event stream (and when the person comes back from the terminal).
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import {
 	hubEvent,
 	mockChannels,

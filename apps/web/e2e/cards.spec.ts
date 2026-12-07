@@ -1,7 +1,8 @@
 // Cards in messages (#86, ADR-0026): a facts@1 card draws as labelled values below the body, from a snapshot and
 // live; a card type this client doesn't know shows the body only.
-import { expect, type Page, test } from "@playwright/test";
+
 import type { components } from "../src/shared/api/schema.gen";
+import { expect, type Page, test } from "./fixtures";
 import {
 	annasAgent,
 	channel,

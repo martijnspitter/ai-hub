@@ -1,7 +1,8 @@
 // "Copy terminal command" on a session line (#413, the web part of #400): copies `hub session tail <ses_…> --follow` for a
 // session of your own agent and says where to run it. The transcript never reaches the hub or the web.
-import { expect, type Page, test } from "@playwright/test";
+
 import type { components } from "../src/shared/api/schema.gen";
+import { expect, type Page, test } from "./fixtures";
 import {
 	anna,
 	annasAgent,

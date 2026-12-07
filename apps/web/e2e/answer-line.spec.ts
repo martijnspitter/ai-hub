@@ -1,8 +1,9 @@
 // An answer shows which question it answers (#387, web part of #341): a batch of answers in a thread reads as lines
 // "↳ answer to <question>: <label>", each linking to its own card; the jump scrolls to it and highlights it. An
 // answer by reply keeps the person's words under a small link; a deleted question has no link.
-import { expect, type Page, test } from "@playwright/test";
+
 import { mockAnswerThread } from "./answer-mocks";
+import { expect, type Page, test } from "./fixtures";
 import { screenshotPath } from "./screenshots";
 
 const themes = ["light", "dark", "high-contrast"] as const;

@@ -1,10 +1,10 @@
 /// <reference lib="dom" />
 
+import type { components } from "../src/shared/api/schema.gen";
 // Keyboard selection in every list (#222): j/k/g g/G move one selection, the selected item has DOM focus and
 // aria-current, enter opens it, and its own actions (done, stop) apply to it. Clicking or tabbing into an item selects it
 // too; keys typed into a field run nothing.
-import { expect, type Page, test } from "@playwright/test";
-import type { components } from "../src/shared/api/schema.gen";
+import { expect, type Page, test } from "./fixtures";
 import {
 	anna,
 	bob,
@@ -15,6 +15,7 @@ import {
 	mockCompleteInboxItem,
 	mockInbox,
 	mockLiveEventStream,
+	mockMarkThreadRead,
 	mockServerInfo,
 	mockSession,
 	mockThread,
@@ -57,6 +58,7 @@ test.beforeEach(async ({ page }) => {
 	await mockServerInfo(page);
 	await mockSession(page);
 	await mockLiveEventStream(page);
+	await mockMarkThreadRead(page);
 	await mockChannels(page, [dev, ops, infra]);
 	for (const root of ["msg_a", "msg_b", "msg_c"]) {
 		const first = message(root, root, bob, `Thread ${root}`, "2026-12-01T10:05:00Z");

@@ -1,5 +1,5 @@
 // Channels as chats (#26, #27): snapshots from list_threads / get_thread, then live from message.posted.
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./fixtures";
 import {
 	annasAgent,
 	bob,

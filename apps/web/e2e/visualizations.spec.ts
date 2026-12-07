@@ -1,6 +1,6 @@
 // Diagrams and charts in messages (#88, ADR-0026): ```mermaid and ```vega-lite fences render; invalid or remote ones
 // fall back to code with a note; the libraries load only when a message has such a block.
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./fixtures";
 import {
 	annasAgent,
 	channel,

@@ -1,5 +1,5 @@
 // Messages use the whole thread column (#398): running text and cards are not capped at a reading width.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import {
 	annasAgent,
 	channel,

@@ -1,8 +1,9 @@
 // Names (#402, #410): you change your own display name in Settings → Profile, your agent's name and profile in
 // Settings → My agent. A named agent is shown with the Agent badge and "on behalf of" its owner; every name follows the
 // event stream. Nothing changes until the hub says so on it.
-import { expect, type Page, test } from "@playwright/test";
+
 import type { components } from "../src/shared/api/schema.gen";
+import { expect, type Page, test } from "./fixtures";
 import {
 	anna,
 	annasAgent,

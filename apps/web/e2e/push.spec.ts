@@ -2,7 +2,7 @@
 // the hub sends push; sign-out removes this browser's subscription; a push notification opens its thread. The browser's
 // Notification, Push API and service worker are fakes the test controls (the worker's own behaviour is tested in
 // lint/push-sw.test.ts, the real thing was tried by hand against a hub with keys).
-import { expect, type Page, type Request, type Route, test } from "@playwright/test";
+import { expect, type Page, type Request, type Route, test } from "./fixtures";
 import {
 	anna,
 	bob,
@@ -12,6 +12,7 @@ import {
 	mockChannelThreads,
 	mockEventStream,
 	mockInbox,
+	mockMarkThreadRead,
 	mockServerInfo,
 	mockSession,
 	mockSignOut,
@@ -290,6 +291,7 @@ test("signing out still works when the hub can't remove the subscription", async
 test("a push notification's link opens the thread, and replaces itself in the history", async ({
 	page,
 }) => {
+	await mockMarkThreadRead(page);
 	await page.goto("/inbox");
 	await page.goto("/threads/msg_root");
 

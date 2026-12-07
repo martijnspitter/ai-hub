@@ -1,8 +1,9 @@
 // Narrow screens (#292, docs/design/04 §10a): the phone at 390×844, touch. The path that matters (inbox → answer an ask →
 // thread → reply), the drawer, the sheet and the command centre, each screenshotted in light, dark and high contrast.
-import { expect, type Page, test } from "@playwright/test";
+
 import type { components } from "../src/shared/api/schema.gen";
 import { mockAnswerThread } from "./answer-mocks";
+import { expect, type Page, test } from "./fixtures";
 import {
 	anna,
 	annasAgent,

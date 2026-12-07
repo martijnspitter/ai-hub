@@ -1,6 +1,6 @@
 // Pull requests, issues, comments and commits mentioned in a message are links (#267): full URLs and `owner/repo#12`
 // in their short form, new tab, never inside code; a bare `#12` stays text until the thread has a repo.
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./fixtures";
 import {
 	annasAgent,
 	channel,

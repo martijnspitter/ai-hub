@@ -1,6 +1,6 @@
 // Themes (#214): light, dark and high contrast come from one generator; the choice is kept per browser and is a command
 // (`set_theme`, `cycle_theme`) like every action. `system` follows the operating system.
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./fixtures";
 import { mockEventStream, mockServerInfo, mockSession } from "./hub-mocks";
 
 const themePicker = (page: Page) => page.getByRole("radiogroup", { name: "Theme" });

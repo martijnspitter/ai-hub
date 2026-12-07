@@ -1,6 +1,6 @@
 // A new hub version is noticed without a button (#284): the page re-reads `get_server_info` when the event stream
 // comes back (a restart always causes that), and offers Reload. It never reloads by itself, and a draft survives it.
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./fixtures";
 import {
 	annasAgent,
 	channel,
@@ -8,6 +8,7 @@ import {
 	mockChannels,
 	mockChannelThreads,
 	mockLiveEventStream,
+	mockSearch,
 	mockServerInfo,
 	mockSession,
 	mockThread,
@@ -70,6 +71,7 @@ test("the same version raises nothing", async ({ page }) => {
 
 test("Reload is in the command centre", async ({ page }) => {
 	await mockServerInfo(page, serverInfoExample);
+	await mockSearch(page, () => ({ data: [] })); // typing in the palette also searches messages, after a debounce
 	await page.goto("/channels/dev/threads/msg_root");
 
 	await expect(

@@ -1,6 +1,6 @@
 // Browser notifications (#100): opt-in per person, off by default; while on, a new inbox item raises a notification
 // when the app isn't in view, and clicking it opens the thread.
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./fixtures";
 import {
 	anna,
 	bob,

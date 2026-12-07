@@ -1,7 +1,8 @@
 // My agent (#16): its presence in conversations with agents (offline · queued), and the cockpit with its runners
 // and thread sessions, kept current by the event stream.
-import { expect, test } from "@playwright/test";
+
 import type { components } from "../src/shared/api/schema.gen";
+import { expect, test } from "./fixtures";
 import {
 	anna,
 	annasAgent,
