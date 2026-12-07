@@ -30,8 +30,7 @@ const emptyClass = "text-ink-muted text-sm";
 
 /**
  * The thread panel's sections, as the thread overview says them (#390): beside the thread each is a section that
- * folds; on a phone (`segments`) they are the sheet's segments. Summary (#302) and Progress (#278) come before these,
- * and show nothing until they exist. Everything it shows comes in the viewModel; a read that has nothing yet says
+ * folds; on a phone (`segments`) they are the sheet's segments. The Summary (#302) is the first. Everything it shows comes in the viewModel; a read that has nothing yet says
  * so, and a failed one says that and offers to try again.
  */
 export function ThreadOverviewBodyView({
@@ -61,6 +60,7 @@ export function ThreadOverviewBodyView({
 		);
 	}
 	const sections: ReadonlyArray<{ id: OverviewSectionId; body: ReactNode }> = [
+		{ id: "summary", body: <SummaryBody viewModel={viewModel} onJump={handlers.onJump} /> },
 		{ id: "agents", body: <AgentsBody viewModel={viewModel} /> },
 		{ id: "waiting", body: <WaitingBody viewModel={viewModel} /> },
 		{ id: "references", body: <ReferencesBody viewModel={viewModel} /> },
@@ -102,6 +102,82 @@ export function ThreadOverviewBodyView({
 				);
 			})}
 		</>
+	);
+}
+
+const jumpClass =
+	"rounded-control text-accent-strong hover:underline focus-visible:outline-2 focus-visible:outline-focus max-md:min-h-11";
+
+/** The thread's status card: title and state, goal, what was decided, what is open (owners as the author wrote them). */
+function SummaryBody({
+	viewModel,
+	onJump,
+}: {
+	viewModel: ThreadOverviewViewModel;
+	onJump: (messageId: string) => void;
+}) {
+	const { card, empty } = viewModel.summary;
+	if (!card) {
+		return <p className={emptyClass}>{empty}</p>;
+	}
+	return (
+		<div className="flex flex-col gap-3 text-sm" data-state={card.state.label}>
+			<div className="flex flex-col gap-1">
+				<span className="flex items-start gap-2">
+					<span className="min-w-0 break-words font-medium">{card.title}</span>
+					<Badge tone={card.state.tone}>{card.state.label}</Badge>
+				</span>
+				<span className="flex items-center gap-2 text-ink-muted text-xs">
+					<span>{card.updated}</span>
+					<button type="button" className={jumpClass} onClick={() => onJump(card.messageId)}>
+						{translate("overview.summary.jump")}
+					</button>
+				</span>
+			</div>
+			{card.goal && (
+				<div className="flex flex-col gap-0.5">
+					<h4 className="text-ink-muted text-xs">{translate("overview.summary.goal")}</h4>
+					<p className="break-words">{card.goal}</p>
+				</div>
+			)}
+			{card.decisions.length > 0 && (
+				<div className="flex flex-col gap-1">
+					<h4 className="text-ink-muted text-xs">{translate("overview.summary.decisions")}</h4>
+					<ul className="flex flex-col gap-1.5">
+						{card.decisions.map((d) => (
+							<li key={d.key} className="flex flex-col">
+								<span className="min-w-0 break-words">{d.text}</span>
+								{d.messageId !== null && (
+									<button
+										type="button"
+										className={`${jumpClass} self-start text-xs`}
+										onClick={() => onJump(d.messageId ?? "")}
+									>
+										{translate("overview.summary.jumpDecision")}
+									</button>
+								)}
+							</li>
+						))}
+					</ul>
+				</div>
+			)}
+			{card.openPoints.length > 0 && (
+				<div className="flex flex-col gap-1">
+					<h4 className="text-ink-muted text-xs">{translate("overview.summary.openPoints")}</h4>
+					<ul className="flex flex-col gap-1.5">
+						{card.openPoints.map((p) => (
+							<li key={p.key} className="flex flex-col gap-0.5">
+								<span className="flex items-start gap-2">
+									<Badge tone={p.state.tone}>{p.state.label}</Badge>
+									<span className="min-w-0 break-words">{p.text}</span>
+								</span>
+								{p.owner && <span className="text-ink-muted text-xs">{p.owner}</span>}
+							</li>
+						))}
+					</ul>
+				</div>
+			)}
+		</div>
 	);
 }
 

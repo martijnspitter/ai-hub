@@ -47,6 +47,34 @@ export interface ActivityEntry {
 	readonly state: string | null;
 }
 
+/** One thing a status card's author decided; `messageId` is where, when they said. */
+export interface StatusDecision {
+	readonly text: string;
+	readonly messageId: string | null;
+}
+
+/** One open point of a status card. `state` is as the card says it (a state a newer hub adds is kept). */
+export interface StatusOpenPoint {
+	readonly text: string;
+	readonly state: string;
+	/** The owner's display name, as the card's author wrote it. */
+	readonly owner: string | null;
+}
+
+/** The thread's newest status card (`status` of the overview, #302): the Summary. */
+export interface ThreadStatus {
+	/** The message that holds the card. */
+	readonly messageId: string;
+	readonly title: string;
+	/** `working`, `blocked`, `done`, `failed`; a state a newer hub adds is kept. */
+	readonly state: string;
+	readonly goal: string | null;
+	readonly decisions: readonly StatusDecision[];
+	readonly openPoints: readonly StatusOpenPoint[];
+	/** RFC 3339: when the message was posted or last edited. */
+	readonly updatedAt: string;
+}
+
 /** Where a thread stands now, as `get_thread_overview` says (#364). */
 export interface ThreadOverview {
 	readonly threadId: string;
@@ -55,13 +83,22 @@ export interface ThreadOverview {
 	readonly waitingOn: readonly WaitingOn[];
 	readonly references: readonly OverviewReference[];
 	readonly participants: readonly OverviewPerson[];
+	/** The newest status card; null when the thread has none. */
+	readonly status: ThreadStatus | null;
 	readonly activity: { readonly items: readonly ActivityEntry[]; readonly more: boolean };
 }
 
-/** The panel's sections, top to bottom. Summary (#302) and Progress (#278) have their places before these. */
-export type OverviewSectionId = "agents" | "waiting" | "references" | "participants" | "activity";
+/** The panel's sections, top to bottom. */
+export type OverviewSectionId =
+	| "summary"
+	| "agents"
+	| "waiting"
+	| "references"
+	| "participants"
+	| "activity";
 
 export const overviewSectionIds: readonly OverviewSectionId[] = [
+	"summary",
 	"agents",
 	"waiting",
 	"references",
@@ -83,6 +120,28 @@ export interface SectionViewModel {
 	readonly foldKey: string;
 	/** Said instead of the items; null while there are items. */
 	readonly empty: string | null;
+}
+
+/** The Summary: the status card as the panel says it. */
+export interface SummaryViewModel {
+	readonly messageId: string;
+	readonly title: string;
+	readonly state: { readonly label: string; readonly tone: BadgeTone };
+	readonly goal: string | null;
+	readonly decisions: readonly {
+		readonly key: string;
+		readonly text: string;
+		readonly messageId: string | null;
+	}[];
+	readonly openPoints: readonly {
+		readonly key: string;
+		readonly text: string;
+		readonly state: { readonly label: string; readonly tone: BadgeTone };
+		/** "Anna has it"; null when the card names nobody. */
+		readonly owner: string | null;
+	}[];
+	/** "Updated 2 hours ago". */
+	readonly updated: string;
 }
 
 export interface AgentRowViewModel {
@@ -138,6 +197,8 @@ export interface ThreadOverviewViewModel {
 	readonly status: "loading" | "ready" | "failed";
 	/** "Add someone" has a reply box to start a mention in. */
 	readonly canAddSomeone: boolean;
+	/** `card` is null while the thread has no status card (`empty` then says so). */
+	readonly summary: SectionViewModel & { readonly card: SummaryViewModel | null };
 	readonly agents: SectionViewModel & { readonly rows: readonly AgentRowViewModel[] };
 	readonly waiting: SectionViewModel & { readonly rows: readonly WaitingRowViewModel[] };
 	readonly references: SectionViewModel & { readonly rows: readonly ReferenceRowViewModel[] };

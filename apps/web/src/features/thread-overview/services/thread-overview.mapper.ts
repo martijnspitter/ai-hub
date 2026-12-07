@@ -1,4 +1,4 @@
-import { formatDateTime } from "@/core/i18n/format";
+import { formatDateTime, formatRelative } from "@/core/i18n/format";
 import { translate } from "@/core/i18n/translate";
 import { toActivityLines } from "@/features/activity";
 import { initialsOf, unitOf } from "@/shared/lib/author-mark";
@@ -13,8 +13,10 @@ import {
 	type PersonRowViewModel,
 	type ReferenceRowViewModel,
 	type SectionViewModel,
+	type SummaryViewModel,
 	type ThreadOverview,
 	type ThreadOverviewViewModel,
+	type ThreadStatus,
 	type WaitingOn,
 	type WaitingRowViewModel,
 } from "../types/overview.types";
@@ -38,6 +40,7 @@ export interface OverviewContext {
 }
 
 const titles: Record<OverviewSectionId, Parameters<typeof translate>[0]> = {
+	summary: "overview.summary",
 	agents: "overview.agents",
 	waiting: "overview.waiting",
 	references: "overview.references",
@@ -46,6 +49,7 @@ const titles: Record<OverviewSectionId, Parameters<typeof translate>[0]> = {
 };
 
 const empties: Record<OverviewSectionId, Parameters<typeof translate>[0]> = {
+	summary: "overview.summary.none",
 	agents: "overview.agents.none",
 	waiting: "overview.waiting.none",
 	references: "overview.references.none",
@@ -61,6 +65,51 @@ function section(id: OverviewSectionId, count: number, ctx: OverviewContext): Se
 		folded: ctx.folded.includes(foldKey),
 		foldKey,
 		empty: count === 0 ? translate(empties[id]) : null,
+	};
+}
+
+const cardStates: Record<string, { key: Parameters<typeof translate>[0]; tone: BadgeTone }> = {
+	working: { key: "overview.summary.state.working", tone: "accent" },
+	blocked: { key: "overview.summary.state.blocked", tone: "warning" },
+	done: { key: "overview.summary.state.done", tone: "success" },
+	failed: { key: "overview.summary.state.failed", tone: "danger" },
+};
+
+const pointStates: Record<string, { key: Parameters<typeof translate>[0]; tone: BadgeTone }> = {
+	open: { key: "overview.summary.point.open", tone: "neutral" },
+	in_progress: { key: "overview.summary.point.in_progress", tone: "accent" },
+	done: { key: "overview.summary.point.done", tone: "success" },
+	stuck: { key: "overview.summary.point.stuck", tone: "danger" },
+};
+
+/** The status card as the Summary says it; a point state we don't know reads as open, a card state as its own word. */
+export function summaryCard(status: ThreadStatus, now: number): SummaryViewModel {
+	const card = cardStates[status.state];
+	return {
+		messageId: status.messageId,
+		title: status.title,
+		state: card
+			? { label: translate(card.key), tone: card.tone }
+			: { label: status.state, tone: "neutral" },
+		goal: status.goal,
+		decisions: status.decisions.map((d, i) => ({
+			key: `${i}/${d.text}`,
+			text: d.text,
+			messageId: d.messageId,
+		})),
+		openPoints: status.openPoints.map((p, i) => {
+			const known = pointStates[p.state] ?? pointStates.open;
+			return {
+				key: `${i}/${p.text}`,
+				text: p.text,
+				state: {
+					label: translate(known?.key ?? "overview.summary.point.open"),
+					tone: known?.tone ?? "neutral",
+				},
+				owner: p.owner ? translate("overview.summary.owner", { name: p.owner }) : null,
+			};
+		}),
+		updated: translate("overview.summary.updated", { time: formatRelative(status.updatedAt, now) }),
 	};
 }
 
@@ -170,9 +219,8 @@ export function activityRow(entry: ActivityEntry): ActivityRowViewModel {
 }
 
 /**
- * The thread panel's sections from the hub's overview (#390), in the order they show: agents at work, what the thread
- * waits on, pull requests and issues, participants and the activity. Summary (#302) and Progress (#278) come before
- * them and have no section yet. An empty section says what is missing; "show more" appears while the hub has more
+ * The thread panel's sections from the hub's overview (#390), in the order they show: the Summary (the newest status
+ * card, #302), agents at work, what the thread waits on, pull requests and issues, participants and the activity. An empty section says what is missing; "show more" appears while the hub has more
  * activity and the API may be asked for it.
  */
 export function toThreadOverviewViewModel(
@@ -196,6 +244,10 @@ export function toThreadOverviewViewModel(
 	const activity = overview?.activity.items.map(activityRow) ?? [];
 	return {
 		canAddSomeone: ctx.canAddSomeone,
+		summary: {
+			...section("summary", overview?.status ? 1 : 0, ctx),
+			card: overview?.status ? summaryCard(overview.status, ctx.now) : null,
+		},
 		status: overview ? "ready" : ctx.load === "failed" ? "failed" : "loading",
 		agents: { ...section("agents", agents.length, ctx), rows: agents },
 		waiting: { ...section("waiting", waiting.length, ctx), rows: waiting },
