@@ -14,6 +14,9 @@ import (
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
 )
 
+// workSessionPage is how many sessions one page of the overview's session reads holds.
+const workSessionPage = 200
+
 // workSources gives the work overview (#176) what it reads of the other modules: your agent's sessions, the asks and
 // handoffs of your unit, and what the threads say.
 func workSources(directory auth.Directory, sessions *sessionsapp.Service, asks *asksapp.Service, messaging *messagingapp.Service) workapp.Sources {
@@ -51,10 +54,26 @@ func workSources(directory auth.Directory, sessions *sessionsapp.Service, asks *
 			return person, agent, nil
 		},
 		Sessions: func(ctx context.Context, agent auth.Profile, endedSince time.Time) ([]workapp.Session, error) {
-			views, _, err := sessions.List(ctx, actorOf(agent), "", sessionsdomain.AllStates, "", 200)
+			// Open sessions are listed explicitly and paged until the cursor is empty: an old one still working must
+			// not drop off a page of the newest (#492). Ended sessions stay one bounded page, the "done lately" part.
+			var views []sessionsapp.SessionView
+			cursor := ""
+			for {
+				page, next, err := sessions.List(ctx, actorOf(agent), "", sessionsdomain.OpenStates, cursor, workSessionPage)
+				if err != nil {
+					return nil, err
+				}
+				views = append(views, page...)
+				if next == "" {
+					break
+				}
+				cursor = next
+			}
+			ended, _, err := sessions.List(ctx, actorOf(agent), "", []string{sessionsdomain.StateEnded}, "", workSessionPage)
 			if err != nil {
 				return nil, err
 			}
+			views = append(views, ended...)
 			out := make([]workapp.Session, 0, len(views))
 			for _, v := range views {
 				s := v.Session

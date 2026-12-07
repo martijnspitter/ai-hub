@@ -2,8 +2,11 @@ package server_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/config"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/testpg"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
@@ -92,5 +95,44 @@ func TestWorkInProgressShowsSessionsAsksAndHandoffsOfTheUnit(t *testing.T) {
 	}
 	if it := workItem(t, workStatus(t, anna), session.Id); it.Section != client.WorkSectionDone || it.State != client.WorkStateDone || it.Stoppable {
 		t.Fatalf("an ended session: %+v", it)
+	}
+}
+
+// Work in progress lists every open session, however many newer ones there are (#492): an old session still working
+// must not drop off a page of the newest; ended ones stay bounded; another unit's sessions never show.
+func TestWorkInProgressListsAnOldOpenSessionBehindManyNewerOnes(t *testing.T) {
+	base, _ := startServerWith(t, true, testpg.Database(t), func(c *config.Config) { c.Limits.AgentWritesPerMinute = 0 })
+	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
+	annasAgent, _ := signIn(t, base, "anna@acme.test", "Anna", true)
+	bobsAgent, _ := signIn(t, base, "bob@acme.test", "Bob", true)
+	createChannel(t, anna, "dev")
+
+	oldest := startSession(t, annasAgent, post(t, anna, "dev", "@anna/agent a long job").Id, "claude-code", "r0", "daemon-1")
+	var newestEnded string
+	for i := 1; i <= 249; i++ {
+		s := startSession(t, annasAgent, post(t, anna, "dev", "@anna/agent small job").Id, "claude-code", fmt.Sprintf("r%d", i), "daemon-1")
+		if r := releaseSession(annasAgent, s.Id, "daemon-1", client.ReleaseThreadSessionStateEnded); r.JSON200 == nil {
+			t.Fatalf("end session %d: %s", i, r.Body)
+		}
+		newestEnded = s.Id
+	}
+	other := startSession(t, bobsAgent, post(t, anna, "dev", "@bob/agent not yours").Id, "claude-code", "rb", "daemon-2")
+
+	s := workStatus(t, anna)
+	if it := workItem(t, s, oldest.Id); it.Section != client.WorkSectionAgent || it.State != client.WorkStateWorking {
+		t.Fatalf("the oldest session: %+v", it)
+	}
+	workItem(t, s, newestEnded)
+	done := 0
+	for _, it := range s.Items {
+		if it.Id == other.Id {
+			t.Fatalf("another unit's session shows: %+v", it)
+		}
+		if it.Section == client.WorkSectionDone {
+			done++
+		}
+	}
+	if done == 0 || done > 200 {
+		t.Fatalf("ended sessions should be bounded to 200, got %d", done)
 	}
 }
