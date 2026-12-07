@@ -16,6 +16,7 @@ import {
 	thread,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
+import { quietPeriod } from "./settle";
 
 const dev = channel("dev", "Building the hub with the hub");
 const root = message(
@@ -64,7 +65,7 @@ test("a newer hub version after a reconnect shows a quiet Reload toast, and Relo
 test("the same version raises nothing", async ({ page }) => {
 	await mockServerInfo(page, serverInfoExample);
 	await page.goto("/channels/dev/threads/msg_root");
-	await page.waitForTimeout(500); // several reconnects
+	await quietPeriod(page); // several reconnects
 
 	await expect(toast(page)).toHaveCount(0);
 });
