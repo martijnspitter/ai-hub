@@ -44,7 +44,12 @@ import {
 	type PendingAnswersRootState,
 	pendingAnswersReducer,
 } from "@/features/inbox";
-import { type NotificationsRootState, notificationsReducer } from "@/features/notifications";
+import {
+	type NotificationsRootState,
+	notificationsReducer,
+	type PushRootState,
+	pushReducer,
+} from "@/features/notifications";
 import { type OnboardingRootState, onboardingReducer } from "@/features/onboarding";
 import { type ProfilesRootState, profilesReducer } from "@/features/profiles";
 import { type SearchRootState, searchReducer } from "@/features/search";
@@ -90,6 +95,7 @@ export type RootState = SyncRootState &
 	AskConfirmationsRootState &
 	PendingAnswersRootState &
 	NotificationsRootState &
+	PushRootState &
 	ThemeRootState &
 	AgentRootState &
 	ProfilesRootState &
@@ -134,6 +140,7 @@ export function createAppStore() {
 			askConfirmations: askConfirmationsReducer,
 			pendingAnswers: pendingAnswersReducer,
 			notifications: notificationsReducer,
+			push: pushReducer,
 			theme: themeReducer,
 			agent: agentReducer,
 			profiles: profilesReducer,
