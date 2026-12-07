@@ -25,6 +25,7 @@ const empty: ThreadOverview = {
 	waitingOn: [],
 	references: [],
 	participants: [],
+	status: null,
 	activity: { items: [], more: false },
 };
 
@@ -96,6 +97,7 @@ describe("toThreadOverviewViewModel", () => {
 
 		expect(vm.status).toBe("ready");
 		expect(vm.agents).toMatchObject({ rows: [], empty: "No agent is working on this thread." });
+		expect(vm.summary).toMatchObject({ card: null, empty: "The thread's status card fills this." });
 		expect(vm.waiting.empty).toBe("Nothing is waiting on anyone.");
 		expect(vm.references.empty).toBe("No pull requests or issues yet.");
 		expect(vm.participants.empty).toBe("Nobody has written here yet.");
@@ -121,12 +123,13 @@ describe("toThreadOverviewViewModel", () => {
 		expect(vm.activity.rows).toHaveLength(1);
 		expect(vm.activity.showMore).toBe("Show more");
 		expect([
+			vm.summary.id,
 			vm.agents.id,
 			vm.waiting.id,
 			vm.references.id,
 			vm.participants.id,
 			vm.activity.id,
-		]).toEqual(["agents", "waiting", "references", "participants", "activity"]);
+		]).toEqual(["summary", "agents", "waiting", "references", "participants", "activity"]);
 	});
 
 	it("reads an agent's state the way the working line does (a wake nobody picked up, someone else's queue)", () => {
@@ -291,5 +294,78 @@ describe("activityRow", () => {
 			"msg_9",
 		);
 		expect(activityRow(entry).messageId).toBeNull();
+	});
+});
+
+describe("the Summary", () => {
+	const status = {
+		messageId: "msg_status",
+		title: "Panel work",
+		state: "blocked",
+		goal: "Show where the thread stands",
+		decisions: [
+			{ text: "Reuse the jump action", messageId: "msg_5" },
+			{ text: "No editor", messageId: null },
+		],
+		openPoints: [
+			{ text: "Wording", state: "in_progress", owner: "Anna" },
+			{ text: "Colours", state: "stuck", owner: null },
+			{ text: "From the future", state: "paused", owner: null },
+		],
+		updatedAt: "2026-12-01T08:06:00Z",
+	};
+
+	it("shows a whole card: title, state, goal, decisions with their jumps, points with state and owner", () => {
+		const { summary } = toThreadOverviewViewModel({ ...empty, status }, ctx);
+
+		expect(summary.empty).toBeNull();
+		expect(summary.card).toEqual({
+			messageId: "msg_status",
+			title: "Panel work",
+			state: { label: "Blocked", tone: "warning" },
+			goal: "Show where the thread stands",
+			decisions: [
+				{ key: "0/Reuse the jump action", text: "Reuse the jump action", messageId: "msg_5" },
+				{ key: "1/No editor", text: "No editor", messageId: null },
+			],
+			openPoints: [
+				{
+					key: "0/Wording",
+					text: "Wording",
+					state: { label: "In progress", tone: "accent" },
+					owner: "Anna has it",
+				},
+				{
+					key: "1/Colours",
+					text: "Colours",
+					state: { label: "Stuck", tone: "danger" },
+					owner: null,
+				},
+				{
+					key: "2/From the future",
+					text: "From the future",
+					state: { label: "Open", tone: "neutral" },
+					owner: null,
+				},
+			],
+			updated: expect.stringMatching(/2 hours ago/),
+		});
+	});
+
+	it("keeps a card state it doesn't know as its own word, and a bare card has no goal or lists", () => {
+		const { summary } = toThreadOverviewViewModel(
+			{
+				...empty,
+				status: { ...status, state: "parked", goal: null, decisions: [], openPoints: [] },
+			},
+			ctx,
+		);
+
+		expect(summary.card).toMatchObject({
+			state: { label: "parked", tone: "neutral" },
+			goal: null,
+			decisions: [],
+			openPoints: [],
+		});
 	});
 });

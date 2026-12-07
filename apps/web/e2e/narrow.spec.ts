@@ -141,6 +141,27 @@ const busyOverview = overviewOf("msg_review", {
 		},
 	],
 	participants: [bob, annasAgent],
+	status: {
+		message_id: "msg_review",
+		updated_at: "2026-12-01T10:36:00Z",
+		card: {
+			title: "Thread panel",
+			state: "working",
+			goal: "The panel shows where the thread stands",
+			decisions: [
+				{ text: "Reuse the jump action", message_id: "msg_review" },
+				{ text: "No editor in the panel" },
+			],
+			open_points: [
+				{
+					text: "Wording of the empty line",
+					state: "in_progress",
+					owner: { id: "usr_anna", handle: "anna", display_name: "Anna" },
+				},
+				{ text: "Colours in high contrast", state: "stuck" },
+			],
+		},
+	},
 	activity: {
 		items: [
 			{
@@ -320,12 +341,18 @@ test("the sheet's sections are segments, and nothing in them is too small to tap
 
 	const segments = sheet.getByRole("tablist", { name: "Sections of the thread details" });
 	await expect(segments.getByRole("tab")).toHaveText([
+		"Summary",
 		"Agents",
 		"Waiting",
 		"Links",
 		"People",
 		"Activity",
 	]);
+	// Summary is the first segment.
+	await expect(sheet.getByText("The panel shows where the thread stands")).toBeVisible();
+	await expect(sheet.getByText("Anna has it")).toBeVisible();
+	await expectTouchTargets(page, sheet);
+	await segments.getByRole("tab", { name: "Agents" }).tap();
 	await expect(sheet.getByText("Anna's agent is working…")).toBeVisible();
 	await expectTouchTargets(page, sheet);
 
@@ -350,8 +377,12 @@ for (const theme of themes) {
 		await page.goto("/channels/dev/threads/msg_review");
 		await page.getByRole("link", { name: "Details" }).tap();
 		const sheet = page.getByRole("dialog", { name: "Thread details" });
-		await expect(sheet.getByText("Anna's agent is working…")).toBeVisible();
+		await expect(sheet.getByText("The panel shows where the thread stands")).toBeVisible();
 		await settled(sheet);
+		await page.screenshot({ path: screenshotPath(`302-sheet-summary-${theme}.png`) });
+		await sheet.getByRole("tab", { name: "Agents" }).tap();
+		await expect(sheet.getByText("Anna's agent is working…")).toBeVisible();
+		await page.waitForTimeout(400);
 		await page.screenshot({ path: screenshotPath(`390-sheet-agents-${theme}.png`) });
 		await sheet.getByRole("tab", { name: "Links" }).tap();
 		await expect(sheet.getByText("State unknown")).toBeVisible();

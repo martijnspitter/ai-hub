@@ -14,6 +14,7 @@ const overview: ThreadOverview = {
 	waitingOn: [],
 	references: [],
 	participants: [],
+	status: null,
 	activity: { items: [], more: false },
 };
 

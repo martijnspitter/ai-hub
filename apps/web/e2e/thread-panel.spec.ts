@@ -59,9 +59,7 @@ const asking = {
 	since: "2026-12-01T10:30:00Z",
 };
 
-test("an empty thread says what is missing in each section, and nothing about Summary or Progress", async ({
-	page,
-}) => {
+test("an empty thread says what is missing in each section, Summary included", async ({ page }) => {
 	await open(page, { current: overviewOf("msg_root") });
 
 	await expect(panel(page).getByText("No agent is working on this thread.")).toBeVisible();
@@ -69,7 +67,8 @@ test("an empty thread says what is missing in each section, and nothing about Su
 	await expect(panel(page).getByText("No pull requests or issues yet.")).toBeVisible();
 	await expect(panel(page).getByText("Nobody has written here yet.")).toBeVisible();
 	await expect(panel(page).getByText("Nothing has happened here yet.")).toBeVisible();
-	await expect(panel(page).getByText(/summary|progress/i)).toHaveCount(0);
+	await expect(panel(page).getByText("The thread's status card fills this.")).toBeVisible();
+	await expect(panel(page).getByText(/progress/i)).toHaveCount(0);
 	// The old sections are gone, not kept beside the new ones.
 	await expect(panel(page).getByText("Session log")).toHaveCount(0);
 	await expect(panel(page).getByText("Linked items")).toHaveCount(0);
@@ -330,6 +329,27 @@ for (const theme of themes) {
 					},
 				],
 				participants: [annasAgent, bob],
+				status: {
+					message_id: "msg_review",
+					updated_at: "2026-12-01T10:36:00Z",
+					card: {
+						title: "Thread panel",
+						state: "working",
+						goal: "The panel shows where the thread stands",
+						decisions: [
+							{ text: "Reuse the jump action", message_id: "msg_review" },
+							{ text: "No editor in the panel" },
+						],
+						open_points: [
+							{
+								text: "Wording of the empty line",
+								state: "in_progress",
+								owner: { id: "usr_anna", handle: "anna", display_name: "Anna" },
+							},
+							{ text: "Colours in high contrast", state: "stuck" },
+						],
+					},
+				},
 				activity: {
 					items: [
 						{
@@ -345,6 +365,53 @@ for (const theme of themes) {
 			}),
 		});
 		await expect(panel(page).getByText("Anna's agent is working…")).toBeVisible();
+		await expect(panel(page).getByText("Anna has it")).toBeVisible();
 		await page.screenshot({ path: screenshotPath(`390-thread-panel-${theme}.png`) });
 	});
 }
+
+test("the Summary shows the status card: goal, decisions that jump, points with state and owner, an unknown state as open (#302)", async ({
+	page,
+}) => {
+	await open(page, {
+		current: overviewOf("msg_root", {
+			status: {
+				message_id: "msg_reply",
+				updated_at: "2026-12-01T10:30:00Z",
+				card: {
+					title: "Thread panel",
+					state: "blocked",
+					goal: "Show where the thread stands",
+					decisions: [
+						{ text: "Reuse the jump action", message_id: "msg_root" },
+						{ text: "No editor" },
+					],
+					open_points: [
+						{
+							text: "Wording",
+							state: "in_progress",
+							owner: { id: "usr_anna", handle: "anna", display_name: "Anna" },
+						},
+						{ text: "Parked idea", state: "paused" as never },
+					],
+				},
+			},
+		}),
+	});
+	const summary = panel(page).locator('[data-section="summary"]');
+	await expect(summary.getByText("Thread panel")).toBeVisible();
+	await expect(summary.getByText("Blocked")).toBeVisible();
+	await expect(summary.getByText("Show where the thread stands")).toBeVisible();
+	await expect(summary.getByText("In progress")).toBeVisible();
+	await expect(summary.getByText("Anna has it")).toBeVisible();
+	await expect(summary.getByText("Updated")).toBeVisible();
+	await expect(summary.getByText("Open", { exact: true })).toBeVisible();
+	await expect(summary.getByText("The thread's status card fills this.")).toHaveCount(0);
+
+	// Only the decision that names a message has a jump.
+	await expect(summary.getByRole("button", { name: "Show where it was decided" })).toHaveCount(1);
+	await summary.getByRole("button", { name: "Show where it was decided" }).click();
+	await expect(page).toHaveURL(/message=msg_root/);
+	await summary.getByRole("button", { name: "Show the status card" }).click();
+	await expect(page).toHaveURL(/message=msg_reply/);
+});
