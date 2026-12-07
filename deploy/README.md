@@ -86,6 +86,11 @@ config file. Keep it with your other secrets; if you rotate it, people's browser
   removed. An item older than 10 minutes is not pushed (a hub that was down doesn't announce yesterday). A subscription is
   stored as events scoped to its person: the endpoint and keys are secrets of the person, and are never logged.
 
+- **In the web app:** a person turns it on per browser in Settings → Notifications ("When AI Hub is closed"; shown only
+  when the hub has keys). It needs a secure origin (https, or `localhost`): browsers give no service workers to plain
+  http. Signing out removes that browser's subscription. The app's service worker is `/push-sw.js`, served by the hub
+  with the web app; put no cache or proxy rule in front of it that rewrites it.
+
 ## Observability
 
 **Request log.** One structured line per request on stderr (JSON outside dev mode): `method`, `path`, `status`,

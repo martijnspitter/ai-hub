@@ -12,6 +12,12 @@ describe("nav.open", () => {
 		);
 	});
 
+	it("replaces the current history entry when asked, for a link that only resolves to another path", () => {
+		expect(open?.command(contextOf({ path: "/inbox", replace: "true" }))).toEqual(
+			NavigateCommand({ path: "/inbox", replace: true }),
+		);
+	});
+
 	it("creates nothing without a path (so the command centre doesn't list it)", () => {
 		expect(open?.command(emptyActionContext)).toBeNull();
 	});
