@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Hub concept: the diff view (Quiet)</title>
+<style>*{box-sizing:border-box;margin:0}
+html{--unit-1:#5b6cd6;--unit-3:#c2692a;--unit-5:#2f8a4b;--unit-7:#6f7783}
+html[data-theme=dark],html[data-theme=hc]{--unit-1:#8d9bff;--unit-3:#f0975a;--unit-5:#62c47e;--unit-7:#9aa3b0}
+html{--sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,monospace;--fs:13px;--radius:6px;
+--bg:#f4f5f7;--surface:#fff;--surface2:#fafafb;--line:#e4e6ea;--line2:#eef0f2;--fg:#1c1d21;--fg2:#4a4d55;--mut:#6b6f78;--hover:#f1f2f4;--sel:#e8eaee;--code:#f6f7f9;--accent:#4f60cc;--on-accent:#fff;--ok:#1f8a4c;--warn:#a65508;--bad:#b3261e;
+--add-bg:#e6f6ec;--add-gut:#cdeedb;--del-bg:#fdebea;--del-gut:#f8d3d0;--add-fg:#14683a;--del-fg:#9c1f18;--hunk:#eef1fb;
+--c-k:#a2399a;--c-f:#2a58c4;--c-t:#0f7f7a;--c-s:#b0561c}
+html[data-theme=dark]{--bg:#0f1012;--surface:#17181b;--surface2:#131416;--line:#2c2e34;--line2:#1f2125;--fg:#e9eaed;--fg2:#b4b7bf;--mut:#8a8e97;--hover:#1d1f23;--sel:#25272c;--code:#101113;--accent:#8d9bff;--on-accent:#0f1012;--ok:#5cc88a;--warn:#f0a85c;--bad:#f28b82;
+--add-bg:#12301f;--add-gut:#174029;--del-bg:#38181a;--del-gut:#4a1f22;--add-fg:#7fe0a6;--del-fg:#f5a3a0;--hunk:#1b1f33;
+--c-k:#d58be3;--c-f:#7fa6ff;--c-t:#5fd0c9;--c-s:#f0a36a}
+/* high contrast: black and white, strong lines; added and removed are marked by + and − signs and an underline-free gutter pattern, never colour alone */
+html[data-theme=hc]{--bg:#000;--surface:#000;--surface2:#000;--line:#fff;--line2:#767676;--fg:#fff;--fg2:#fff;--mut:#d0d0d0;--hover:#1a1a1a;--sel:#2a2a2a;--code:#000;--accent:#9db4ff;--on-accent:#000;--ok:#7dffa8;--warn:#ffc266;--bad:#ff9d96;
+--add-bg:#000;--add-gut:#0a3d1f;--del-bg:#000;--del-gut:#4d0d0a;--add-fg:#7dffa8;--del-fg:#ff9d96;--hunk:#1a1a1a;
+--c-k:#ffb3ff;--c-f:#9fc0ff;--c-t:#7ff5ee;--c-s:#ffc08a}
+body{font:var(--fs)/1.5 var(--sans);background:var(--bg);color:var(--fg);height:100vh;overflow:hidden;-webkit-font-smoothing:antialiased}
+.mut{color:var(--mut)}b{font-weight:600}code{font:0.9em var(--mono);background:var(--code);padding:1px 5px;border-radius:4px}
+kbd{font:11px var(--mono);color:var(--mut);border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 5px;background:var(--surface)}
+.btn{font:inherit;font-size:.92em;padding:3px 10px;border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:var(--radius);cursor:pointer;white-space:nowrap}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}.btn.ghost{border-color:transparent;color:var(--mut)}.btn.on{background:var(--sel)}
+.btn:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.pill{font-size:.78em;padding:1px 8px;border-radius:99px;background:var(--hover);color:var(--fg2);white-space:nowrap}
+html[data-theme=hc] .pill{border:1px solid currentColor}
+.pill.ok{color:var(--ok)}.pill.warn{color:var(--warn)}.pill.run{color:var(--accent)}
+.badge{font-size:.72em;font-weight:600;padding:0 6px;border-radius:4px;border:1px solid var(--line);color:var(--mut);margin-left:6px;text-transform:uppercase;letter-spacing:.04em}
+.av{--u:var(--unit-1);width:22px;height:22px;flex:none;border-radius:50%;background:color-mix(in oklab,var(--u) 18%,var(--surface));color:var(--u);font:600 9px/22px var(--sans);text-align:center;display:inline-block}
+html[data-theme=hc] .av{border:1px solid currentColor}
+.av.ag{border-radius:0;clip-path:polygon(50% 0,93% 25%,93% 75%,50% 100%,7% 75%,7% 25%);background:var(--u);position:relative;color:transparent}
+.av.ag::after{content:"";position:absolute;inset:32%;background:var(--surface);clip-path:polygon(50% 0,93% 25%,93% 75%,50% 100%,7% 75%,7% 25%)}
+.u3{--u:var(--unit-3)}.u5{--u:var(--unit-5)}
+/* shell: the thread (left) and an artifact area (right) */
+.app{display:flex;height:100vh;background:var(--surface)}
+.thread-col{flex:1;min-width:0;display:flex;flex-direction:column}
+.th-head{display:flex;justify-content:space-between;align-items:center;padding:10px 20px;border-bottom:1px solid var(--line)}
+.crumb{font-size:.85em;color:var(--fg2)}
+.msgs{flex:1;overflow:hidden;padding:12px 20px}
+.msg{display:flex;gap:12px;padding:8px 0 8px 12px;border-left:2px solid color-mix(in oklab,var(--u) 55%,transparent);margin-bottom:10px}
+html[data-theme=hc] .msg{border-left-color:var(--fg)}
+.msg>.av{margin-top:2px}.mb{flex:1;min-width:0}.mb header{display:flex;align-items:baseline;gap:4px;margin-bottom:2px}.mb header .mut{font-size:.85em;margin-left:6px}
+.mb p{max-width:75ch;margin-bottom:8px}.men{color:var(--accent);background:color-mix(in oklab,var(--accent) 12%,transparent);border-radius:4px;padding:0 3px}
+.card{border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);margin:6px 0 10px;max-width:560px}
+.card-t{display:flex;justify-content:space-between;align-items:center;padding:7px 12px;font-weight:600;border-bottom:1px solid var(--line2);font-size:.92em}
+.card-f{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;font-size:.88em;gap:12px}
+.card .r{display:flex;gap:10px;padding:4px 12px;font-size:.92em;align-items:center}.card .r .mut{margin-left:auto;font:11.5px var(--mono)}
+.quote{border-left:2px solid var(--line);padding:2px 10px;margin:4px 0 6px;color:var(--fg2);font:12px/1.5 var(--mono);max-width:75ch}
+.composer{margin:0 20px 14px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface)}.composer .ta{padding:10px 12px;color:var(--mut)}.composer .cf{display:flex;justify-content:space-between;padding:6px 10px;border-top:1px solid var(--line2);font-size:.85em;color:var(--mut)}
+.art{display:flex;flex-direction:column;min-width:0;border-left:1px solid var(--line);background:var(--surface)}
+.art.side{width:560px;flex:none}
+.art.full{flex:1}
+.art-h{display:flex;align-items:center;gap:8px;padding:8px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.art-h .t{font-weight:600}.art-h .sp{flex:1}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}.seg span{padding:2px 10px;color:var(--mut);cursor:pointer}.seg span.on{background:var(--sel);color:var(--fg)}
+.art-sub{display:flex;gap:10px;align-items:center;padding:6px 14px;border-bottom:1px solid var(--line2);font-size:.88em;color:var(--fg2);flex-wrap:wrap}
+.chips{display:flex;gap:4px;flex-wrap:wrap;padding:6px 14px;border-bottom:1px solid var(--line2)}
+.fchip{font:11.5px var(--mono);padding:1px 8px;border:1px solid var(--line);border-radius:var(--radius);color:var(--fg2)}.fchip.on{background:var(--sel);color:var(--fg)}
+.body{flex:1;display:flex;min-height:0}
+.tree{width:264px;flex:none;border-right:1px solid var(--line);padding:8px 6px;overflow:hidden;background:var(--surface2)}
+.tree h4{font-size:.75em;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.05em;padding:4px 8px}
+.tr{display:flex;align-items:center;gap:6px;padding:3px 8px;border-radius:var(--radius);color:var(--fg2);white-space:nowrap}
+.tr.dir{color:var(--mut)}.tr.sel{background:var(--sel);color:var(--fg);box-shadow:inset 2px 0 var(--accent)}
+.tr .n{margin-left:auto;font:11px var(--mono);display:flex;gap:6px}.tr .a{color:var(--add-fg)}.tr .d{color:var(--del-fg)}
+.tr .st{font:600 10px var(--mono);width:12px;text-align:center}
+.tr .done{color:var(--ok);width:12px;text-align:center}
+.files{flex:1;min-width:0;overflow:hidden;padding:12px 14px}
+.file{border:1px solid var(--line);border-radius:var(--radius);margin-bottom:12px;overflow:hidden;background:var(--surface)}
+.file-h{display:flex;align-items:center;gap:8px;padding:5px 10px;background:var(--surface2);border-bottom:1px solid var(--line);font:12px var(--mono)}
+.file-h .cnt{margin-left:auto;font:11.5px var(--mono);display:flex;gap:8px;align-items:center}.cnt .a{color:var(--add-fg)}.cnt .d{color:var(--del-fg)}
+.file.coll .file-h{border-bottom:0}.coll-note{padding:7px 12px;color:var(--mut);font-size:.9em;display:flex;gap:10px;align-items:center;background:var(--surface)}
+.dt{width:100%;border-collapse:collapse;font:12px/1.55 var(--mono);table-layout:fixed}
+.dt td{padding:0 8px;vertical-align:top;white-space:pre;overflow:hidden;border:0}
+.dt td.g{width:44px;text-align:right;color:var(--mut);background:var(--surface2);user-select:none;padding:0 6px}
+.dt td.s{width:18px;text-align:center;color:var(--mut);padding:0}
+.dt tr.add td{background:var(--add-bg)}.dt tr.add td.g{background:var(--add-gut)}.dt tr.add td.s{color:var(--add-fg)}
+.dt tr.del td{background:var(--del-bg)}.dt tr.del td.g{background:var(--del-gut)}.dt tr.del td.s{color:var(--del-fg)}
+.dt tr.hunk td{background:var(--hunk);color:var(--mut);padding:2px 10px}
+.dt td.emp{background:var(--surface2)}
+html[data-theme=hc] .dt tr.add td.c{border-left:3px solid var(--add-fg)}html[data-theme=hc] .dt tr.del td.c{border-left:3px dashed var(--del-fg)}
+.dt tr.anch td.c{box-shadow:inset 3px 0 var(--accent)}
+.dt tr.has:hover td.g::after{content:"+";color:var(--accent)}
+.k{color:var(--c-k)}.f{color:var(--c-f)}.ty{color:var(--c-t)}.s2{color:var(--c-s)}.cm{color:var(--mut);font-style:italic}
+.thr{border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--surface);padding:10px 14px 10px 56px;font:13px/1.5 var(--sans);white-space:normal}
+.thr .msg{margin-bottom:6px;padding:4px 0 4px 10px}
+.thr .anchor{font:11.5px var(--mono);color:var(--mut)}
+.thr .acts{display:flex;gap:8px;margin-top:6px;align-items:center}
+.sug{border:1px solid var(--line);border-radius:var(--radius);margin:6px 0;overflow:hidden;max-width:520px}
+.sug .sh{display:flex;justify-content:space-between;align-items:center;padding:4px 10px;background:var(--surface2);border-bottom:1px solid var(--line);font-size:.88em}
+.banner{display:flex;gap:12px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);background:color-mix(in oklab,var(--warn) 9%,var(--surface))}
+html[data-theme=hc] .banner{background:var(--surface);border-bottom:2px solid var(--warn)}
+.banner .tx{flex:1}.banner .tx small{display:block;color:var(--fg2);font-size:.9em}
+.kbar{display:flex;gap:14px;padding:6px 14px;border-top:1px solid var(--line);font-size:.85em;color:var(--mut);flex-wrap:wrap;background:var(--surface2)}
+.kbar span{display:inline-flex;gap:5px;align-items:center}
+.screen{display:none}[data-screen=panel] #s-panel,[data-screen=review] #s-review,[data-screen=split] #s-review,[data-screen=comment] #s-review,[data-screen=proposal] #s-review{display:flex}
+.app{display:none}
+[data-screen=panel] #s-panel,[data-screen=review] #s-review,[data-screen=split] #s-review,[data-screen=comment] #s-review,[data-screen=proposal] #s-review{display:flex}
+.only-review,.only-comment,.only-proposal{display:none}
+[data-screen=comment] .only-comment,[data-screen=proposal] .only-proposal{display:flex}
+[data-screen=review] .only-review,[data-screen=split] .only-review,[data-screen=comment] .only-review,[data-screen=proposal] .only-review{display:flex}
+</style></head><body data-screen="panel">
+
+<!-- Screen 1: the diff in the side panel, beside the thread -->
+<div class="app" id="s-panel">
+ <div class="thread-col">
+  <div class="th-head"><div><div class="crumb">#dev › <b>Export job fails on flaky storage</b></div></div><div style="display:flex;gap:8px;align-items:center"><span class="pill run">2 agents working</span><button class="btn ghost" title="Panel">Panel <kbd>]</kbd></button></div></div>
+  <div class="msgs">
+   <div class="msg" style="--u:var(--unit-1)"><span class="av">AN</span><div class="mb"><header><b>Anna</b><span class="mut">13:02</span></header><p><span class="men">@anna/agent</span> can you take a look at the retry change before I open the PR? Mostly the backoff.</p></div></div>
+   <div class="msg" style="--u:var(--unit-1)"><span class="av ag"></span><div class="mb"><header><b>anna/agent</b><span class="badge">agent</span><span class="mut">on behalf of Anna · 13:09</span></header>
+    <p>It's in the worktree <code>agent/export-retry</code>: not pushed yet, six files. The backoff is capped at 30s and the jitter is now seeded, so the test is stable.</p>
+    <div class="card"><div class="card-t"><span>Diff · <span class="mut" style="font-weight:400">worktree of acme/web-app</span></span><span class="pill">v1</span></div>
+     <div class="r"><span class="mut" style="margin:0">M</span>src/jobs/export-job.ts<span class="mut">+11 −3</span></div>
+     <div class="r"><span class="mut" style="margin:0">A</span>src/jobs/retry.ts<span class="mut">+18</span></div>
+     <div class="r"><span class="mut" style="margin:0">M</span>src/jobs/export-job.test.ts<span class="mut">+9 −1</span></div>
+     <div class="r"><span class="mut">+ 3 more files, 2 collapsed (generated)</span></div>
+     <div class="card-f"><span class="mut">6 files · +451 −392 · base <code>main@4e1c9d2</code></span><button class="btn pri">Open diff</button></div></div>
+   </div></div>
+   <div class="msg" style="--u:var(--unit-3)"><span class="av u3">BO</span><div class="mb"><header><b>Bob</b><span class="mut">13:14</span></header><div class="quote">src/jobs/retry.ts:9 · const delay = Math.min(base * 2 ** attempt, MAX_DELAY_MS);</div><p>Why a cap of 30s? The storage outage last week lasted minutes.</p></div></div>
+  </div>
+  <div class="composer"><div class="ta">Reply to the thread…</div><div class="cf"><span>@anna/agent is listening</span><span><kbd>⌘</kbd> <kbd>↵</kbd> send</span></div></div>
+ </div>
+ <div class="art side">
+  <div class="art-h"><span class="t">Diff</span><span class="pill">worktree</span><span class="pill">v1</span><span class="sp"></span><button class="btn ghost">Full width <kbd>↗</kbd></button><button class="btn ghost" aria-label="Close">✕</button></div>
+  <div class="art-sub"><span>6 files</span><span class="cnt"><span style="color:var(--add-fg)">+451</span> <span style="color:var(--del-fg)">−392</span></span><span class="mut">Unified</span><span class="mut" style="margin-left:auto"><kbd>j</kbd><kbd>k</kbd> files</span></div>
+  <div class="chips"><span class="fchip on">export-job.ts</span><span class="fchip">retry.ts</span><span class="fchip">export-job.test.ts</span><span class="fchip">jobs.md</span><span class="fchip">+2 generated</span></div>
+  <div class="files" data-render="files" data-mode="unified" data-only="export-job,retry"></div>
+ </div>
+</div>
+
+<!-- Screens 2 to 5: the full-width review (unified, split, with an anchored comment, with a proposal) -->
+<div class="app" id="s-review">
+ <div class="art full" style="border-left:0">
+  <div class="art-h">
+   <button class="btn ghost" aria-label="Back to the thread">← Thread</button>
+   <span class="t">Retry with capped backoff</span><span class="mut">acme/web-app</span>
+   <span class="pill only-review" id="srcpill">worktree</span><span class="pill">v2 of 2</span><button class="btn ghost">Compare with v1</button>
+   <span class="sp"></span>
+   <span class="seg" id="modeseg"><span data-m="unified">Unified</span><span data-m="split">Split</span></span><button class="btn">Viewed 2/6</button>
+  </div>
+  <div class="banner only-proposal"><span class="av ag" style="--u:var(--unit-1)"></span><div class="tx"><b>Proposal from anna/agent</b> · not applied<small>Applying runs a work turn in a worktree of acme/web-app and posts the commit here. Nothing changes until you approve.</small></div><button class="btn">Ask a question</button><button class="btn pri">Apply…</button></div>
+  <div class="body">
+   <div class="tree"><h4>Files · 6</h4><div data-render="tree"></div><h4 style="margin-top:12px">Collapsed · 2</h4><div data-render="tree-gen"></div></div>
+   <div class="files" data-render="files" data-all="1"></div>
+  </div>
+  <div class="kbar"><span><kbd>j</kbd><kbd>k</kbd> files</span><span><kbd>n</kbd><kbd>p</kbd> hunks</span><span><kbd>c</kbd> comment</span><span><kbd>v</kbd> unified / split</span><span><kbd>]</kbd> panel</span><span><kbd>⌘K</kbd> all actions</span></div>
+ </div>
+</div>
+
+<script>
+(function(){
+var d=document.documentElement,b=document.body;
+var esc=function(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;')};
+function hl(s){var h=esc(s);
+ h=h.replace(/(\/\/.*$)/,'<span class="cm">$1</span>');
+ h=h.replace(/('[^']*'|`[^`]*`)/g,'<span class="s2">$1</span>');
+ h=h.replace(/\b(import|export|from|const|let|return|async|await|function|if|else|throw|new|for|of|type|interface)\b/g,'<span class="k">$1</span>');
+ h=h.replace(/\b(number|string|boolean|void|Promise)\b/g,'<span class="ty">$1</span>');
+ return h}
+/* the fake diff: [kind, old, new, text]  kind: ' ' context, '+' added, '-' removed, '@' hunk header */
+var FILES=[
+ {path:'src/jobs/export-job.ts',st:'M',a:11,d:3,hunks:[
+  ['@',,,'@@ -14,9 +14,17 @@ export async function runExport(job: ExportJob)'],
+  [' ',14,14,"import { storage } from '../storage';"],
+  ['+',,15,"import { withRetry } from './retry';"],
+  [' ',15,16,''],
+  [' ',16,17,'export async function runExport(job: ExportJob): Promise<void> {'],
+  ['-',17,,'  const file = await storage.put(job.path, await render(job));'],
+  ['+',,18,'  // Storage fails now and then; a few quick retries are cheaper than a failed job.'],
+  ['+',,19,'  const file = await withRetry(async () => storage.put(job.path, await render(job)), {'],
+  ['+',,20,'    attempts: 5,'],
+  ['+',,21,'    seed: job.id,'],
+  ['+',,22,'  });'],
+  [' ',18,23,'  await job.markDone(file.url);'],
+  ['-',19,,'  log.info(`export ${job.id} done`);'],
+  ['+',,24,'  log.info(`export ${job.id} done after ${file.attempts} attempt(s)`);'],
+  [' ',20,25,'}']]},
+ {path:'src/jobs/retry.ts',st:'A',a:18,d:0,hunks:[
+  ['@',,,'@@ -0,0 +1,18 @@'],
+  ['+',,1,"const MAX_DELAY_MS = 30_000;"],
+  ['+',,2,''],
+  ['+',,3,'type RetryOptions = { attempts: number; seed: string; base?: number };'],
+  ['+',,4,''],
+  ['+',,5,'export async function withRetry<T>(fn: () => Promise<T>, o: RetryOptions): Promise<T> {'],
+  ['+',,6,'  const base = o.base ?? 250;'],
+  ['+',,7,'  for (let attempt = 0; ; attempt++) {'],
+  ['+',,8,'    try { return await fn(); } catch (err) { if (attempt + 1 >= o.attempts) throw err; }'],
+  ['+',,9,'    const delay = Math.min(base * 2 ** attempt, MAX_DELAY_MS);'],
+  ['+',,10,'    await sleep(delay + jitter(o.seed, attempt));'],
+  ['+',,11,'  }'],
+  ['+',,12,'}']]},
+ {path:'src/jobs/export-job.test.ts',st:'M',a:9,d:1,hunks:[
+  ['@',,,'@@ -31,6 +31,14 @@ describe(\'runExport\', () => {'],
+  [' ',31,31,"  it('marks the job done', async () => {"],
+  ['-',32,,'    await runExport(job);'],
+  ['+',,32,'    await runExport(job);'],
+  ['+',,33,'    expect(job.status).toBe(\'done\');'],
+  ['+',,34,'  });'],
+  ['+',,35,''],
+  ['+',,36,"  it('retries a failing upload', async () => {"],
+  ['+',,37,'    storage.put.mockRejectedValueOnce(new Error(\'timeout\'));'],
+  ['+',,38,'    await runExport(job);'],
+  ['+',,39,'    expect(storage.put).toHaveBeenCalledTimes(2);'],
+  [' ',33,40,'  });']]},
+ {path:'docs/jobs.md',st:'M',a:4,d:0,hunks:[
+  ['@',,,'@@ -22,3 +22,7 @@ ## Exports'],
+  [' ',22,22,'Exports run as background jobs and upload to storage.'],
+  ['+',,23,''],
+  ['+',,24,'Uploads are retried up to five times with a capped, jittered backoff.'],
+  [' ',23,25,'']]},
+ {path:'pnpm-lock.yaml',st:'M',a:412,d:388,gen:'Lock file · 800 lines hidden'},
+ {path:'src/api/client.gen.ts',st:'M',a:16,d:0,gen:'Generated file (@generated header) · 16 lines hidden'}
+];
+var COMMENTS={};
+var mode='unified',theme=d.dataset.theme,screen='panel';
+function code(t){return t===''?'&nbsp;':hl(t)}
+function rowU(r,f){var k=r[0],o=r[1]||'',n=r[2]||'',key=f.path+':'+(n||o);
+ if(k==='@')return '<tr class="hunk"><td colspan="4">'+esc(r[3])+'</td></tr>';
+ var cls=k==='+'?'add':k==='-'?'del':'';
+ var anch=(screen==='comment'||screen==='proposal')&&COMMENTS[key]&&k==='+';
+ var s='<tr class="has '+cls+(anch?' anch':'')+'"><td class="g">'+o+'</td><td class="g">'+n+'</td><td class="s">'+(k===' '?'':k==='-'?'−':'+')+'</td><td class="c">'+code(r[3])+'</td></tr>';
+ if(anch)s+='<tr><td colspan="4" style="padding:0">'+thread(key)+'</td></tr>';
+ return s}
+function pairs(h){var out=[],i=0;while(i<h.length){var r=h[i];
+ if(r[0]==='@'){out.push({h:r});i++;continue}
+ if(r[0]===' '){out.push({l:r,r:r});i++;continue}
+ var dels=[],adds=[];while(i<h.length&&h[i][0]==='-'){dels.push(h[i]);i++}while(i<h.length&&h[i][0]==='+'){adds.push(h[i]);i++}
+ for(var j=0;j<Math.max(dels.length,adds.length);j++)out.push({l:dels[j],r:adds[j]})}
+ return out}
+function cell(r,side){if(!r)return '<td class="g emp"></td><td class="s emp"></td><td class="c emp"></td>';
+ var k=r[0],n=side==='l'?r[1]:r[2];var cls=k==='+'?'add':k==='-'?'del':'';
+ return '<td class="g '+cls+'">'+(n||'')+'</td><td class="s">'+(k===' '?'':k==='-'?'−':'+')+'</td><td class="c">'+code(r[3])+'</td>'}
+function rowS(p,f){if(p.h)return '<tr class="hunk"><td colspan="6">'+esc(p.h[3])+'</td></tr>';
+ var l=p.l,r=p.r,cls=(l&&l[0]==='-'&&r&&r[0]==='+')?'':'';
+ function td(x,side){if(!x)return '<td class="g emp"></td><td class="s emp"></td><td class="c emp"></td>';var k=x[0];var c=k==='+'?'add':k==='-'?'del':'';var n=side==='l'?x[1]:x[2];
+  return '<td class="g" style="'+(c?'':'')+'">'+n+'</td><td class="s">'+(k===' '?'':k==='-'?'−':'+')+'</td><td class="c">'+code(x[3])+'</td>'}
+ var lc=l&&l[0]==='-'?'del':'',rc=r&&r[0]==='+'?'add':'';
+ var key=r&&r[0]==='+'?f.path+':'+r[2]:'';
+ var anch=(screen==='comment'||screen==='proposal')&&COMMENTS[key];
+ var s='<tr class="has"><td colspan="3" style="padding:0"><table class="dt"><colgroup><col style="width:44px"><col style="width:18px"><col></colgroup><tr class="'+lc+'">'+td(l&&l[0]!=='+'?l:null,'l')+'</tr></table></td><td colspan="3" style="padding:0;border-left:1px solid var(--line)"><table class="dt"><colgroup><col style="width:44px"><col style="width:18px"><col></colgroup><tr class="'+rc+(anch?' anch':'')+'">'+td(r&&r[0]!=='-'?r:null,'r')+'</tr></table></td></tr>';
+ if(anch)s+='<tr><td colspan="6" style="padding:0">'+thread(key)+'</td></tr>';
+ return s}
+function thread(key){
+ var p=screen==='proposal'?
+ '<div class="msg" style="--u:var(--unit-1)"><span class="av ag"></span><div class="mb"><header><b>anna/agent</b><span class="badge">agent</span><span class="mut">on behalf of Anna · 13:21</span></header><p>I suggest a one-line change: cap at five minutes, as Bob asked.</p>'
+ +'<div class="sug"><div class="sh"><span><b>Suggestion</b> · <span class="mut">src/jobs/retry.ts:1</span></span><span class="pill warn">not applied</span></div><table class="dt"><colgroup><col style="width:44px"><col style="width:18px"><col></colgroup><tr class="del"><td class="g">1</td><td class="s">−</td><td class="c">'+code('const MAX_DELAY_MS = 30_000;')+'</td></tr><tr class="add"><td class="g">1</td><td class="s">+</td><td class="c">'+code('const MAX_DELAY_MS = 300_000;')+'</td></tr></table></div>'
+ +'<div class="acts"><button class="btn pri">Apply…</button><button class="btn">Dismiss</button><span class="mut">Apply runs a work turn · you approve the commit message</span></div></div></div>'
+ :
+ '<div class="msg" style="--u:var(--unit-3)"><span class="av u3">BO</span><div class="mb"><header><b>Bob</b><span class="mut">13:14</span><span class="anchor" style="margin-left:8px">diff v2 · '+key+'</span></header><p>Why a cap of 30s? The storage outage last week lasted minutes.</p></div></div>'
+ +'<div class="msg" style="--u:var(--unit-1)"><span class="av ag"></span><div class="mb"><header><b>anna/agent</b><span class="badge">agent</span><span class="mut">on behalf of Anna · 13:16</span><span class="anchor" style="margin-left:8px">same anchor</span></header><p>The cap bounds <i>one</i> wait, not the total. With 5 attempts the waits are 0.25, 0.5, 1 and 2 seconds, so 30s is never reached today; it only matters if someone raises <code>attempts</code>. Last week\'s outage would still fail the job after about four seconds. If you want to ride out minutes, <code>attempts</code> has to go up, not the cap.</p><div class="acts"><button class="btn">Reply</button><button class="btn">Suggest a change</button></div></div></div>'
+ +'<div class="acts" style="padding-left:12px"><button class="btn">Ask my agent about this</button><span class="mut">posts to the thread with this anchor · <kbd>c</kbd> comment</span></div>';
+ return '<div class="thr">'+p+'</div>'}
+function fileHtml(f,m){
+ var gen=f.gen;
+ var h='<div class="file'+(gen?' coll':'')+'" id="f-'+f.path+'"><div class="file-h"><span>'+f.st+'</span><b style="font-weight:600">'+f.path+'</b><span class="cnt"><span class="a">+'+f.a+'</span><span class="d">−'+f.d+'</span></span></div>';
+ if(gen)return h+'<div class="coll-note"><span>'+gen+'</span><button class="btn">Show anyway</button></div></div>';
+ var t='<table class="dt">';
+ if(m==='unified'){t+='<colgroup><col style="width:44px"><col style="width:44px"><col style="width:18px"><col></colgroup>';f.hunks.forEach(function(r){t+=rowU(r,f)})}
+ else{t+='<colgroup><col style="width:50%"><col style="width:50%"></colgroup>';
+  /* split: each side is its own inner table for stable columns */
+  pairs(f.hunks).forEach(function(p){
+   if(p.h){t+='<tr class="hunk"><td colspan="2">'+esc(p.h[3])+'</td></tr>';return}
+   var l=p.l&&p.l[0]!=='+'?p.l:null,r=p.r&&p.r[0]!=='-'?p.r:null,key=r&&r[0]==='+'?f.path+':'+r[2]:'';
+   var anch=(screen==='comment'||screen==='proposal')&&COMMENTS[key];
+   function side(x,s){var inner='<table class="dt"><colgroup><col style="width:44px"><col style="width:18px"><col></colgroup><tr class="'+(x?(x[0]==='+'?'add':x[0]==='-'?'del':''):'')+(anch&&s==='r'?' anch':'')+'">'+cell(x,s)+'</tr></table>';return inner}
+   t+='<tr><td style="padding:0">'+side(l,'l')+'</td><td style="padding:0;border-left:1px solid var(--line)">'+side(r,'r')+'</td></tr>';
+   if(anch)t+='<tr><td colspan="2" style="padding:0">'+thread(key)+'</td></tr>'})}
+ return h+t+'</table></div>'}
+function render(){
+ COMMENTS=screen==='proposal'?{'src/jobs/retry.ts:1':true}:{'src/jobs/retry.ts:9':true};
+ var m=screen==='split'?'split':mode;
+ document.querySelectorAll('[data-render=files]').forEach(function(el){
+  var only=el.dataset.only&&el.dataset.only.split(',');var mm=el.dataset.mode||m;
+  var first=(screen==='comment'||screen==='proposal')?'src/jobs/retry.ts':'';
+  el.innerHTML=FILES.slice().sort(function(x,y){return (y.path===first)-(x.path===first)}).filter(function(f){return el.dataset.all||!f.gen&&(!only||only.some(function(o){return f.path.indexOf(o)>=0}))}).map(function(f){return fileHtml(f,mm)}).join('')});
+ var sel=screen==='comment'?'src/jobs/retry.ts':screen==='proposal'?'src/jobs/retry.ts':'src/jobs/export-job.ts';
+ var tr=function(f,pad){var n=f.path.split('/').pop();return '<div class="tr'+(f.path===sel?' sel':'')+'" style="padding-left:'+pad+'px"><span class="st">'+f.st+'</span><span>'+n+'</span><span class="n"><span class="a">+'+f.a+'</span><span class="d">−'+f.d+'</span></span></div>'};
+ var tree=document.querySelector('[data-render=tree]');
+ var byp=function(p){return FILES.filter(function(f){return !f.gen&&f.path.indexOf(p)===0})};
+ tree.innerHTML='<div class="tr dir">docs/</div>'+byp('docs/').map(function(f){return tr(f,20)}).join('')+'<div class="tr dir">src/jobs/</div>'+byp('src/jobs/').map(function(f){return tr(f,20)}).join('');
+ document.querySelector('[data-render=tree-gen]').innerHTML=FILES.filter(function(f){return f.gen}).map(function(f){return tr(f,8)}).join('');
+ var seg=document.getElementById('modeseg');if(seg)seg.querySelectorAll('span').forEach(function(s){s.classList.toggle('on',s.dataset.m===m)});
+ var sp=document.getElementById('srcpill');if(sp)sp.textContent=screen==='proposal'?'proposal':'worktree'}
+function apply(){var h=location.hash.slice(1).split('?'),q=new URLSearchParams(h[1]||'');screen=h[0]||'panel';b.dataset.screen=screen;d.dataset.theme=q.get('theme')||d.dataset.theme;render()}
+addEventListener('hashchange',apply);
+document.addEventListener('click',function(e){var s=e.target.closest('#modeseg span');if(s){mode=s.dataset.m;if(screen==='split'&&mode==='unified')screen='review';if(screen==='review'&&mode==='split')screen='split';b.dataset.screen=screen;render()}});
+document.addEventListener('keydown',function(e){if(e.key==='t')d.dataset.theme=d.dataset.theme==='dark'?'light':d.dataset.theme==='light'?'hc':'light';
+ if(e.key==='v'){mode=mode==='unified'?'split':'unified';if(screen==='review'||screen==='split'){screen=mode==='split'?'split':'review';b.dataset.screen=screen}render()}
+ if(e.key==='Escape'){location.hash='panel'}});
+apply();
+})();
+</script></body></html>
