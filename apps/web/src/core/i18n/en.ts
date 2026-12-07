@@ -30,6 +30,14 @@ export const en = {
 	"session.profile.name": "Name",
 	"session.profile.handle": "Handle",
 	"session.profile.email": "Email",
+	"session.profile.nameLabel": "Display name",
+	"session.profile.nameHint": "What people see next to your messages.",
+	"session.profile.handleFixed":
+		"Your handle can't be changed, so mentions and links keep working.",
+	"session.profile.save": "Save name",
+	"session.profile.saving": "Saving…",
+	"session.profile.reloaded":
+		"Your profile changed somewhere else, so it was reloaded. Check your name and save again.",
 	"settings.back": "Back to app",
 	"settings.nav": "Settings",
 	"settings.group.account": "Account",
@@ -42,8 +50,8 @@ export const en = {
 	"settings.section.notifications": "Notifications",
 	"settings.section.notifications.description":
 		"Whether this browser tells you about new inbox items.",
-	"settings.section.agent": "Agent",
-	"settings.section.agent.description": "How your agent works for you.",
+	"settings.section.agent": "My agent",
+	"settings.section.agent.description": "Its name and profile, and how it works for you.",
 	"settings.section.about": "About",
 	"settings.section.about.description": "The hub this app talks to.",
 	"settings.section.audit": "Audit log",
@@ -162,6 +170,8 @@ export const en = {
 	"author.you": "You",
 	"author.yourAgent": "Your agent",
 	"author.onBehalfOf": "on behalf of {owner}",
+	"author.onBehalfOfYou": "on behalf of you",
+	"author.namedYourAgent": "{agent} · on behalf of you",
 	"message.onBehalfOf": "{agent} · on behalf of {owner}",
 	"message.provenance": "{provenance} · {part}",
 	"message.session": "session {id}",
@@ -583,6 +593,11 @@ export const en = {
 	"profiles.preferredRepoLabel": "Preferred repo",
 	"profiles.preferredRepoHint":
 		"New threads of your agent work in this repo when the thread and its channel name none, for example github.com/acme/web-app. A repo one of your runners reported; empty for none.",
+	"profiles.editInSettings": "Edit in Settings",
+	"profiles.publicPage": "See how others see it",
+	"profiles.nameLabel": "Name",
+	"profiles.nameHint":
+		"A name of its own, such as Ziggy. Empty keeps the derived name. Its handle stays the same, and it always shows who it acts for.",
 	"profiles.save": "Save profile",
 	"profiles.saving": "Saving…",
 	"profiles.saveFailed": "Couldn't save the profile.",
@@ -783,6 +798,10 @@ export const en = {
 	"problem.invalid_handoff_repo": "The repo is at most 200 plain characters, without spaces.",
 	"problem.ask_question_locked":
 		"This is the question of an open ask: it can't be edited until the ask is answered or expires.",
+	"problem.name_taken": "That name is already used by a person or another agent. Pick another one.",
+	"problem.invalid_name": "Use 1 to 80 characters on a single line.",
+	"problem.user_version_mismatch":
+		"Your profile changed somewhere else, so it was reloaded. Check your name and save again.",
 	"problem.person_only": "Only you can do this, signed in as yourself: your agent can't.",
 	"problem.invalid_tag":
 		"Use at most 20 tags of lowercase letters, digits, dots, dashes, underscores or plus signs.",
@@ -856,6 +875,7 @@ export const en = {
 	"actions.grant.revoke": "Revoke a thread grant",
 	"actions.session.stop": "Stop a session",
 	"actions.session.signOut": "Sign out",
+	"actions.session.setName": "Change my display name",
 	"actions.session.devSignIn": "Sign in with the dev login",
 	"actions.theme.set": "Choose a theme",
 	"actions.theme.cycle": "Switch theme (system, light, dark, high contrast)",

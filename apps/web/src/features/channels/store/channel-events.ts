@@ -1,4 +1,5 @@
 import type { HubEvent } from "@/core/store/events";
+import { type NameChange, renamedActor } from "@/shared/lib/actor-names";
 import type {
 	Message,
 	MessageAnswers,
@@ -192,4 +193,32 @@ export function reacted(
 	}
 	const { reactions: _reactions, ...rest } = message;
 	return next.length > 0 ? { ...rest, reactions: next } : rest;
+}
+
+/**
+ * The message after someone was renamed (#402): its author, who reacted and who deleted it carry their names, so a
+ * rename shows in messages already read. The same message comes back when nobody in it changes.
+ */
+export function renamedMessage(message: Message, change: NameChange): Message {
+	const author = renamedActor(message.author, change);
+	const reactions = message.reactions?.map((reaction) => {
+		const actors = reaction.actors.map((actor) => renamedActor(actor, change));
+		return actors.some((actor, i) => actor !== reaction.actors[i])
+			? { ...reaction, actors }
+			: reaction;
+	});
+	const by = message.deleted ? renamedActor(message.deleted.by, change) : null;
+	const same =
+		author === message.author &&
+		(!reactions || reactions.every((reaction, i) => reaction === message.reactions?.[i])) &&
+		(!message.deleted || by === message.deleted.by);
+	if (same) {
+		return message;
+	}
+	return {
+		...message,
+		author,
+		...(reactions ? { reactions } : {}),
+		...(message.deleted && by ? { deleted: { ...message.deleted, by } } : {}),
+	};
 }

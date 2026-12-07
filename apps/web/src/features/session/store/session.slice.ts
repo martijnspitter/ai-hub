@@ -1,5 +1,8 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
-import { bootstrapReceived, signedOut } from "@/core/store/session";
+import { eventsReceived } from "@/core/store/events";
+import { nameChangeOf } from "@/core/store/name-changes";
+import { bootstrapReceived, meRefreshed, signedOut } from "@/core/store/session";
+import { derivedAgentName } from "@/shared/lib/actor-names";
 import type { Me } from "../types/session.types";
 
 /** `unknown` until the first bootstrap answers. */
@@ -27,6 +30,51 @@ const sessionSlice = createSlice({
 			.addCase(bootstrapReceived, (state, action) => {
 				state.status = "signedIn";
 				state.me = action.payload.me;
+			})
+			.addCase(meRefreshed, (state, action) => {
+				state.me = action.payload;
+			})
+			.addCase(eventsReceived, (state, action) => {
+				for (const event of action.payload) {
+					const rename = nameChangeOf(event);
+					if (!state.me || !rename) {
+						continue;
+					}
+					const { user, agent } = state.me;
+					if (rename.kind === "user" && rename.userId === user.id) {
+						// Every change of your profile is one version more: what the next change sends as `If-Match`.
+						const derived = agent.display_name === derivedAgentName(user.display_name);
+						state.me = {
+							...state.me,
+							user: {
+								...user,
+								display_name: rename.displayName,
+								version: (user.version ?? 1) + 1,
+							},
+							agent: derived
+								? { ...agent, display_name: derivedAgentName(rename.displayName) }
+								: agent,
+							acting_as:
+								state.me.acting_as.id === user.id
+									? { ...state.me.acting_as, display_name: rename.displayName }
+									: state.me.acting_as,
+						};
+					} else if (rename.kind === "agent" && rename.agentId === agent.id) {
+						const { custom_name: _old, ...rest } = agent;
+						state.me = {
+							...state.me,
+							agent: {
+								...rest,
+								display_name: rename.displayName,
+								...(rename.customName ? { custom_name: rename.customName } : {}),
+							},
+							acting_as:
+								state.me.acting_as.id === agent.id
+									? { ...state.me.acting_as, display_name: rename.displayName }
+									: state.me.acting_as,
+						};
+					}
+				}
 			})
 			.addCase(signedOut, (state) => ({
 				status: "signedOut",

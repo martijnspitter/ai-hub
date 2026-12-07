@@ -37,6 +37,8 @@ function run(getBootstrap: ISessionAdapter["getBootstrap"]) {
 		getBootstrap,
 		createDevSession: async () => {},
 		deleteSession: async () => {},
+		getMe: () => Promise.reject(new Error("unused")),
+		setMe: () => Promise.reject(new Error("unused")),
 	};
 	const stream: IEventStreamAdapter = { start: (cursor) => started.push(cursor), stop: () => {} };
 	const result = createGetBootstrapHandler(adapter, stream)(GetBootstrapCommand(), {

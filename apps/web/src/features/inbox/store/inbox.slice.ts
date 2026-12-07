@@ -1,6 +1,8 @@
 import { createAction, createEntityAdapter, createSelector, createSlice } from "@reduxjs/toolkit";
 import { eventsReceived, isEventOfType } from "@/core/store/events";
+import { nameChangeOf } from "@/core/store/name-changes";
 import { bootstrapReceived, signedOut } from "@/core/store/session";
+import { renamedMessage } from "@/features/channels";
 import { compareTimestamps } from "@/shared/lib/timestamps";
 import type {
 	AskClosedPayload,
@@ -108,6 +110,17 @@ const inboxSlice = createSlice({
 			})
 			.addCase(eventsReceived, (state, action) => {
 				for (const event of action.payload) {
+					const rename = nameChangeOf(event);
+					if (rename) {
+						// The message an item embeds carries its author's name (#402).
+						for (const item of Object.values(state.items.entities)) {
+							const message = item.message && renamedMessage(item.message, rename);
+							if (message && message !== item.message) {
+								items.updateOne(state.items, { id: item.id, changes: { message } });
+							}
+						}
+						continue;
+					}
 					if (isEventOfType<AskCreatedPayload>(event, ASK_CREATED)) {
 						const { ask_id, kind, options, message_id, irreversible } = event.payload;
 						state.asks[message_id] = {

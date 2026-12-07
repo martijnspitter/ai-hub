@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { bootstrapReceived, type HubBootstrap, signedOut } from "@/core/store/session";
+import { eventsReceived, type HubEvent } from "@/core/store/events";
+import { bootstrapReceived, type HubBootstrap, meRefreshed, signedOut } from "@/core/store/session";
 import { loginProvidersReceived, selectSession, sessionReducer } from "../session.slice";
 
 const bootstrapExample: HubBootstrap = {
@@ -54,5 +55,64 @@ describe("session slice", () => {
 		const loaded = sessionReducer(undefined, loginProvidersReceived(["dev", "google"]));
 		expect(loaded.providers).toEqual(["dev", "google"]);
 		expect(sessionReducer(loaded, signedOut()).providers).toEqual(["dev", "google"]);
+	});
+});
+
+describe("session slice names (#402)", () => {
+	const event = (type: string, payload: Record<string, unknown>): HubEvent => ({
+		seq: 2,
+		id: "evt_2",
+		type,
+		occurred_at: "2026-12-01T10:06:00Z",
+		actor: { type: "user", id: "usr_anna", handle: "anna", display_name: "Anna" },
+		subject: "x",
+		payload,
+	});
+	const signedIn = sessionReducer(undefined, bootstrapReceived(bootstrapExample));
+	const me = (state: ReturnType<typeof sessionReducer>) => selectSession({ session: state }).me;
+
+	it("renames you, follows with the derived agent name and counts a version", () => {
+		const next = sessionReducer(
+			signedIn,
+			eventsReceived([
+				event("user.profile_updated", { user_id: "usr_anna", display_name: "Chris" }),
+			]),
+		);
+		expect(me(next)?.user).toMatchObject({ display_name: "Chris", version: 2 });
+		expect(me(next)?.agent.display_name).toBe("Chris' agent");
+		expect(me(next)?.acting_as.display_name).toBe("Chris");
+	});
+
+	it("keeps an agent you named, and names it on agent.profile_updated", () => {
+		const named = sessionReducer(
+			signedIn,
+			eventsReceived([
+				event("agent.profile_updated", {
+					agent_id: "agt_anna",
+					display_name: "Ziggy",
+					name: "Ziggy",
+				}),
+			]),
+		);
+		expect(me(named)?.agent).toMatchObject({ display_name: "Ziggy", custom_name: "Ziggy" });
+		const renamed = sessionReducer(
+			named,
+			eventsReceived([
+				event("user.profile_updated", { user_id: "usr_anna", display_name: "Chris" }),
+			]),
+		);
+		expect(me(renamed)?.agent.display_name).toBe("Ziggy");
+		const derived = sessionReducer(
+			renamed,
+			eventsReceived([
+				event("agent.profile_updated", { agent_id: "agt_anna", display_name: "Chris' agent" }),
+			]),
+		);
+		expect(me(derived)?.agent.custom_name).toBeUndefined();
+	});
+
+	it("takes you as the hub says after a read again", () => {
+		const fresh = { ...bootstrapExample.me, user: { ...bootstrapExample.me.user, version: 7 } };
+		expect(me(sessionReducer(signedIn, meRefreshed(fresh)))?.user.version).toBe(7);
 	});
 });

@@ -1,15 +1,13 @@
 import { translate } from "@/core/i18n/translate";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
-import { fieldClass } from "@/shared/ui/field-styles";
-import { Input } from "@/shared/ui/input";
-import { Textarea } from "@/shared/ui/textarea";
+import { CommandLink } from "@/shared/ui/command-link";
 import { useAgentProfile } from "../use-cases/use-agent-profile.use-case";
 
-/** An agent's profile (glossary): its name, who it acts for, its expertise and repos. Its owner can edit it. */
+/** An agent's profile (glossary): its name, who it acts for, its expertise and repos. Its owner edits it in Settings. */
 export function AgentProfileView({ agentId }: { agentId: string }) {
 	const { viewModel, handlers } = useAgentProfile(agentId);
-	const { profile, form } = viewModel;
+	const { profile } = viewModel;
 	return (
 		<div className="flex max-w-3xl flex-col gap-6">
 			{viewModel.status === "loading" && (
@@ -21,10 +19,13 @@ export function AgentProfileView({ agentId }: { agentId: string }) {
 					<Button onClick={handlers.onRetry}>{translate("common.retry")}</Button>
 				</div>
 			)}
-			{profile && form && (
+			{profile && (
 				<>
 					<header className="flex flex-col gap-1">
-						<h1 className="font-semibold text-2xl">{profile.name}</h1>
+						<h1 className="flex items-center gap-2 font-semibold text-2xl">
+							{profile.name}
+							<Badge tone="accent">{translate("message.agent")}</Badge>
+						</h1>
 						<p className="text-ink-muted text-sm">{viewModel.handle}</p>
 						{viewModel.onBehalfOf && (
 							<p className="text-ink-muted text-sm">{viewModel.onBehalfOf}</p>
@@ -92,68 +93,14 @@ export function AgentProfileView({ agentId }: { agentId: string }) {
 					)}
 
 					{viewModel.canEdit && (
-						<section aria-labelledby="profile-edit" className="flex flex-col gap-2">
-							<h2
-								id="profile-edit"
-								className="font-semibold text-ink-muted text-sm uppercase tracking-wide"
+						<p>
+							<CommandLink
+								href={viewModel.editHref}
+								className="text-accent-strong text-sm hover:underline"
 							>
-								{translate("profiles.edit")}
-							</h2>
-							<p className="text-ink-muted text-sm">{translate("profiles.editHint")}</p>
-							<form className="flex flex-col gap-3" onSubmit={handlers.onSubmit}>
-								<label className="flex flex-col gap-1 text-sm">
-									<span className="font-medium">{translate("profiles.description")}</span>
-									<Input
-										type="text"
-										name="description"
-										maxLength={280}
-										value={form.description}
-										onChange={handlers.onDescriptionChange}
-									/>
-								</label>
-								<label htmlFor="profile-expertise" className="flex flex-col gap-1 text-sm">
-									<span className="font-medium">{translate("profiles.expertiseText")}</span>
-									<Textarea
-										id="profile-expertise"
-										className={fieldClass}
-										name="expertise"
-										rows={4}
-										maxLength={2000}
-										value={form.expertise}
-										onChange={handlers.onExpertiseChange}
-									/>
-								</label>
-								<label className="flex flex-col gap-1 text-sm">
-									<span className="font-medium">{translate("profiles.tagsLabel")}</span>
-									<Input
-										type="text"
-										name="tags"
-										value={form.tags}
-										onChange={handlers.onTagsChange}
-									/>
-									<span className="text-ink-muted text-xs">{translate("profiles.tagsHint")}</span>
-								</label>
-								<label className="flex flex-col gap-1 text-sm">
-									<span className="font-medium">{translate("profiles.preferredRepoLabel")}</span>
-									<Input
-										type="text"
-										name="preferred_repo"
-										maxLength={200}
-										value={form.preferredRepo}
-										onChange={handlers.onPreferredRepoChange}
-									/>
-									<span className="text-ink-muted text-xs">
-										{translate("profiles.preferredRepoHint")}
-									</span>
-								</label>
-								{viewModel.saveFailed && (
-									<p className="text-danger text-sm">{translate("profiles.saveFailed")}</p>
-								)}
-								<Button type="submit" variant="primary" disabled={!viewModel.canSave}>
-									{viewModel.saving ? translate("profiles.saving") : translate("profiles.save")}
-								</Button>
-							</form>
-						</section>
+								{translate("profiles.editInSettings")}
+							</CommandLink>
+						</p>
 					)}
 				</>
 			)}

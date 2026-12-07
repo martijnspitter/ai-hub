@@ -12,3 +12,10 @@ export interface DevLoginInput {
 	/** Used when the person is new; empty means the hub derives it from the email. */
 	readonly displayName: string;
 }
+
+/** What is typed into the Settings → Profile form; absent fields were not touched. */
+export interface ProfileForm {
+	readonly displayName?: string | undefined;
+	/** Why the last save was refused (the hub's hint, shown at the field), or that you were read again (412). */
+	readonly problem?: { readonly code: string; readonly hint: string } | null;
+}

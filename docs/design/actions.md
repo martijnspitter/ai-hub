@@ -46,6 +46,7 @@ link, with the values its command needs; it appears in the command centre only w
 | `search.openResultInPanel` | Open the thread in the side panel |  | `navigate` |
 | `search.copyLink` | Copy the link to the message |  | `copy_text` |
 | `session.devSignIn` | Sign in with the dev login |  | `create_dev_session` |
+| `session.setName` | Change my display name |  | `set_me` |
 | `session.signOut` | Sign out |  | `delete_session` |
 | `settings.profile` | Go to profile settings | `g s` | `open_settings` |
 | `settings.open` | Open settings | `mod+,` | `open_settings` |

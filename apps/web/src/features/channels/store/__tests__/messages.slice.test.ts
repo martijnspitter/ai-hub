@@ -377,3 +377,63 @@ describe("reactions (#359)", () => {
 		});
 	});
 });
+
+describe("messages slice names (#402)", () => {
+	const rename = (type: string, payload: Record<string, unknown>): HubEvent => ({
+		seq: 900,
+		id: "evt_900",
+		type,
+		occurred_at: "2026-12-01T10:09:00Z",
+		actor: bob,
+		subject: "x",
+		payload,
+	});
+	const annasAgent = {
+		type: "agent",
+		id: "agt_anna",
+		handle: "anna/agent",
+		display_name: "Anna's agent",
+		on_behalf_of: { type: "user", id: "usr_anna", handle: "anna", display_name: "Anna" },
+	} as const;
+	const byAgent: Message = {
+		...message("msg_agent", "2026-12-01T10:01:00Z", "By the agent"),
+		author: annasAgent,
+		reactions: [{ emoji: "👍", actors: [bob, annasAgent] }],
+	};
+	const authors = (state: ReturnType<typeof messagesReducer>) =>
+		selectThreadMessages({ messages: state }, "msg_root").map((m) => m.author.display_name);
+
+	it("renames a person in their messages and reactions, and the derived agent name with them", () => {
+		let state = messagesReducer(undefined, loaded(root, byAgent));
+		state = messagesReducer(
+			state,
+			eventsReceived([
+				rename("user.profile_updated", { user_id: "usr_anna", display_name: "Chris" }),
+			]),
+		);
+		const agentMessage = selectThreadMessages({ messages: state }, "msg_root")[1];
+		expect(agentMessage?.author).toMatchObject({
+			display_name: "Chris' agent",
+			on_behalf_of: { display_name: "Chris" },
+		});
+		expect(agentMessage?.reactions?.[0]?.actors.map((a) => a.display_name)).toEqual([
+			"Bob",
+			"Chris' agent",
+		]);
+		expect(authors(state)[0]).toBe("Bob");
+	});
+
+	it("names an agent from agent.profile_updated", () => {
+		const state = messagesReducer(
+			messagesReducer(undefined, loaded(root, byAgent)),
+			eventsReceived([
+				rename("agent.profile_updated", {
+					agent_id: "agt_anna",
+					display_name: "Ziggy",
+					name: "Ziggy",
+				}),
+			]),
+		);
+		expect(authors(state)).toEqual(["Bob", "Ziggy"]);
+	});
+});

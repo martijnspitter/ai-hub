@@ -7,6 +7,10 @@ import { createLoginAdapter, LoginAdapterToken } from "./adapters/login.adapter"
 import { createSessionAdapter, SessionAdapterToken } from "./adapters/session.adapter";
 import { ChangeDevLoginCommand, changeDevLoginHandler } from "./commands/change-dev-login.command";
 import {
+	ChangeProfileFormCommand,
+	changeProfileFormHandler,
+} from "./commands/change-profile-form.command";
+import {
 	CreateDevSessionCommand,
 	createCreateDevSessionHandler,
 } from "./commands/create-dev-session.command";
@@ -15,10 +19,12 @@ import {
 	DeleteSessionCommand,
 } from "./commands/delete-session.command";
 import { createGetBootstrapHandler, GetBootstrapCommand } from "./commands/get-bootstrap.command";
+import { createGetMeHandler, GetMeCommand } from "./commands/get-me.command";
 import {
 	createListLoginProvidersHandler,
 	ListLoginProvidersCommand,
 } from "./commands/list-login-providers.command";
+import { createSetMeHandler, SetMeCommand } from "./commands/set-me.command";
 import {
 	createTakeLoginErrorHandler,
 	TakeLoginErrorCommand,
@@ -40,5 +46,8 @@ export function registerSessionFeature(container: Container, bus: CommandBus): v
 		.register(DeleteSessionCommand, createDeleteSessionHandler(adapter, eventStream))
 		.register(ListLoginProvidersCommand, createListLoginProvidersHandler(login))
 		.register(TakeLoginErrorCommand, createTakeLoginErrorHandler(login))
-		.register(ChangeDevLoginCommand, changeDevLoginHandler);
+		.register(ChangeDevLoginCommand, changeDevLoginHandler)
+		.register(ChangeProfileFormCommand, changeProfileFormHandler)
+		.register(GetMeCommand, createGetMeHandler(adapter))
+		.register(SetMeCommand, createSetMeHandler(adapter));
 }

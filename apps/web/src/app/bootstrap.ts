@@ -92,7 +92,7 @@ import {
 } from "@/features/profiles";
 import { registerSearchFeature, searchActions, searchCommandView } from "@/features/search";
 import { registerServerInfoFeature } from "@/features/server-info";
-import { accountActions, registerSessionFeature } from "@/features/session";
+import { accountActions, registerSessionFeature, sessionEventTypes } from "@/features/session";
 import { registerSettingsFeature, settingsActions } from "@/features/settings";
 import {
 	appActions,
@@ -208,6 +208,7 @@ export function bootstrapApp() {
 					...inboxEventTypes,
 					...agentEventTypes,
 					...profilesEventTypes,
+					...sessionEventTypes,
 					...swarmsEventTypes,
 					...tasksEventTypes,
 					...activityEventTypes,
