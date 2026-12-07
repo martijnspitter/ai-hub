@@ -123,11 +123,6 @@ jobs:
       - run: make e2e
         env:
           DESIGN_SCREENSHOTS: "1"
-          UPDATE_WORKSHOP_BASELINES: "1" # TEMPORARY (#302): record the linux baselines
-      - uses: actions/upload-artifact@v7 # TEMPORARY (#302)
-        with:
-          name: workshop-baselines
-          path: apps/web/e2e/workshop.spec.ts-snapshots
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
