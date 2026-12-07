@@ -380,3 +380,102 @@ test("the search view reads in light, dark and high contrast", async ({ page }) 
 		await page.screenshot({ path: screenshotPath(`403-search-view-${theme}.png`) });
 	}
 });
+
+// #451: with nothing typed the search view lists recent threads (newest first) above the query help.
+const newer = message("msg_new", "msg_new", anna, "Release checklist", "2026-12-02T09:00:00Z");
+const recent = (page: Page) => results(page).getByRole("option");
+const help = (page: Page) => palette(page).getByText(/Type what you remember/);
+
+async function recentThreads(page: Page) {
+	await mockChannelThreads(page, dev, [
+		thread(root, 40, "2026-12-01T10:40:00Z"),
+		thread(newer, 0, "2026-12-02T09:00:00Z"),
+	]);
+	await mockThread(page, thread(newer, 0, "2026-12-02T09:00:00Z"), [newer]);
+}
+
+test("/ with nothing typed lists recent threads, newest first, with the help below", async ({
+	page,
+}) => {
+	await recentThreads(page);
+	await mockSearch(page, () => ({ data: [hit] }));
+	await page.goto("/channels/dev");
+	await expect(page.getByRole("link", { name: "#dev" }).first()).toBeVisible();
+	await page.keyboard.press("/");
+
+	await expect(breadcrumb(page)).toBeVisible();
+	await expect(recent(page)).toHaveCount(2);
+	await expect(recent(page).first()).toContainText("Release checklist");
+	await expect(recent(page).first()).toContainText("#dev");
+	await expect(recent(page).nth(1)).toContainText("Which migration do we run first?");
+	await expect(help(page)).toBeVisible();
+	await expect(palette(page).getByText("in:#dev: only that channel.")).toBeVisible();
+});
+
+test("Enter opens a recent thread and closes; ⌘↵ opens it in the panel and stays", async ({
+	page,
+}) => {
+	await recentThreads(page);
+	await page.goto("/channels/dev");
+	await expect(page.getByRole("link", { name: "#dev" }).first()).toBeVisible();
+	await page.keyboard.press("/");
+	await expect(recent(page).first()).toContainText("Release checklist");
+
+	await page.keyboard.press("ArrowDown");
+	await page.keyboard.press("Control+Enter");
+	await expect(page).toHaveURL(/\/channels\/dev\/threads\/msg_root\?panel=thread/);
+	await expect(palette(page)).toBeVisible();
+	await expect(recent(page)).toHaveCount(2);
+
+	await page.keyboard.press("ArrowUp");
+	await page.keyboard.press("Enter");
+	await expect(palette(page)).toBeHidden();
+	await expect(page).toHaveURL(/\/channels\/dev\/threads\/msg_new$/);
+});
+
+test("typing replaces the recents with results, clearing brings them back", async ({ page }) => {
+	await recentThreads(page);
+	await mockSearch(page, () => ({ data: [hit] }));
+	await page.goto("/channels/dev");
+	await expect(page.getByRole("link", { name: "#dev" }).first()).toBeVisible();
+	await page.keyboard.press("/");
+	await expect(recent(page)).toHaveCount(2);
+
+	await box(page).fill("migration");
+	await expect(recent(page)).toHaveCount(1);
+	await expect(resultRow(page)).toContainText("2 matches");
+	await expect(help(page)).toHaveCount(0);
+
+	await box(page).fill("");
+	await expect(recent(page)).toHaveCount(2);
+	await expect(recent(page).first()).toContainText("Release checklist");
+	await expect(help(page)).toBeVisible();
+});
+
+test("recent threads show on the home page (one quiet read) and on a phone, in every theme", async ({
+	page,
+}) => {
+	const asked = await mockSearch(page, () => ({ data: [hit, directHit] }));
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto("/");
+	await expect(page.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
+	await page.keyboard.press("/");
+	await expect(recent(page)).toHaveCount(2);
+	await expect(recent(page).first()).toContainText("Which migration do we run first?");
+	await expect(recent(page).first()).toContainText("#dev");
+	expect(asked).toEqual(["is:open"]);
+	await expect(help(page)).toBeVisible();
+	await expect(
+		palette(page).getByRole("region", { name: "The best matching message" }),
+	).toHaveCount(0);
+	await page.screenshot({ path: screenshotPath("451-recent-narrow.png") });
+
+	await page.setViewportSize({ width: 1280, height: 800 });
+	for (const theme of ["light", "dark", "high-contrast"]) {
+		await page.evaluate(
+			(value) => document.documentElement.setAttribute("data-theme", value),
+			theme,
+		);
+		await page.screenshot({ path: screenshotPath(`451-recent-${theme}.png`) });
+	}
+});

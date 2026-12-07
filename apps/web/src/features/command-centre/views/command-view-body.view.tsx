@@ -78,7 +78,7 @@ export function CommandViewBodyView({ definition }: { definition: CommandViewDef
 			)}
 			<div className="flex min-h-0 flex-1">
 				<div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-					{viewModel.notice && (
+					{viewModel.notice && viewModel.notice.kind !== "idle" && (
 						<div role={viewModel.notice.role} className="flex flex-col gap-2 px-4 py-6 text-sm">
 							<p
 								className={cx(viewModel.notice.role === "alert" ? "text-danger" : "text-ink-muted")}
@@ -109,6 +109,22 @@ export function CommandViewBodyView({ definition }: { definition: CommandViewDef
 							</Autocomplete.Item>
 						)}
 					</Autocomplete.List>
+					{viewModel.notice?.kind === "idle" && (
+						<div role={viewModel.notice.role} className="flex flex-col gap-2 px-4 py-6 text-sm">
+							<p
+								className={cx(viewModel.notice.role === "alert" ? "text-danger" : "text-ink-muted")}
+							>
+								{viewModel.notice.title}
+							</p>
+							{viewModel.notice.help.length > 0 && (
+								<ul className="flex list-disc flex-col gap-1 pl-5 text-ink-muted">
+									{viewModel.notice.help.map((line) => (
+										<li key={line}>{line}</li>
+									))}
+								</ul>
+							)}
+						</div>
+					)}
 				</div>
 				{viewModel.detail && Detail && (
 					<aside className="w-80 shrink-0 overflow-y-auto border-line border-l">

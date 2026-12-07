@@ -947,6 +947,7 @@ export const en = {
 
 	"search.placeholder": 'Words, "phrases", in:#dev, from:@anna…',
 	"search.idle": "Type what you remember. Add filters to narrow it down:",
+	"search.recent.hint": "{where} · {when}",
 	"search.help.words":
 		'Words all have to match, in any order; "a phrase" in quotes, -word to leave one out, a or b for either.',
 	"search.help.in": "in:#dev: only that channel.",

@@ -3,10 +3,16 @@ import type { CommandViewData, CommandViewInput } from "@/core/actions/command-v
 import { useInjected } from "@/core/di/use-injected";
 import { useRequestStatusRepository } from "@/core/repositories/use-request-status.repository";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
-import { useChannelsRepository } from "@/features/channels";
-import { useConversationsRepository } from "@/features/chat";
+import { useChannelsRepository, useThreadsRepository } from "@/features/channels";
+import { useChatMeRepository, useConversationsRepository } from "@/features/chat";
 import { useSearchResultsRepository } from "../repositories/use-search.repository";
-import { toSearchRequestQuery, toSearchViewData } from "../services/search.mapper";
+import {
+	maxRecentThreads,
+	recentQuery,
+	toRecentThreadItems,
+	toSearchRequestQuery,
+	toSearchViewData,
+} from "../services/search.mapper";
 import { pageHits, SearchServiceToken } from "../services/search.service";
 
 /**
@@ -21,14 +27,22 @@ export function useSearchCommandView({ query, accessory }: CommandViewInput): Co
 	const channels = useChannelsRepository();
 	const results = useSearchResultsRepository(scope);
 	const status = useRequestStatusRepository(scope, "search");
-	const { self } = useConversationsRepository();
+	const { conversations, self, actors } = useConversationsRepository();
+	const me = useChatMeRepository();
+	const threads = useThreadsRepository();
 	const sent = toSearchRequestQuery(query, accessory);
 
 	useEffect(() => {
-		service.loadResultsSoon(scope, sent, pageHits);
+		service.loadResultsSoon(
+			scope,
+			sent === "" ? recentQuery : sent,
+			sent === "" ? maxRecentThreads : pageHits,
+		);
 		return () => service.loadResultsSoon(scope, "");
 	}, [service, scope, sent]);
 	useEffect(() => () => void scopes.end(scope), [scopes, scope]);
+
+	const origin = window.location.origin;
 
 	return toSearchViewData({
 		results,
@@ -37,6 +51,20 @@ export function useSearchCommandView({ query, accessory }: CommandViewInput): Co
 		where: accessory,
 		channelNames: channels.map((channel) => channel.name),
 		selfId: self?.id ?? null,
-		origin: window.location.origin,
+		origin,
+		// Only the idle state lists them: nothing to compute once a query is typed.
+		recents:
+			sent === ""
+				? toRecentThreadItems({
+						channels,
+						conversations,
+						self,
+						actors,
+						me,
+						threads,
+						origin,
+						found: results?.query === recentQuery ? results.hits : [],
+					})
+				: [],
 	});
 }
