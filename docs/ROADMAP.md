@@ -15,6 +15,7 @@ The order follows the owner's priorities: agents at work, then connected, then t
 | **M0 · Foundation** ✅ | The hub works for coordination and is used to build itself | |
 | **M1 · MVP** (only the first release left) | The hub works end to end for us, in versioned releases with `hub` and `hub-server` apart | #19 |
 | **M2 · Agents at work** (in progress) | Agents build: your own agent with full rights, others' work isolated, tasks and swarms, work in progress visible | #20 |
+| **C1 · Consolidation** (next, after round 4) | A firm grip on the codebase again: review, simplify, refactor, guard, document | #433 |
 | **M3 · Connected** | GitHub and Linear in the hub, your agent as your assistant, remote agents, extensions | #21 |
 | **M4 · Workspace** | The thread grows into a workspace: artifacts, editing together | #170 |
 | **M5 · Open** | Other teams onboard themselves; ready for anyone to install | #22 |
@@ -111,6 +112,19 @@ behind keeps working.
 
 **Done when:** a feature goes from a thread to a merged pull request with several agents working tasks in parallel,
 and the team can follow it live. **Not in M2:** remote agents, extensions, integrations.
+
+## C1 · Consolidation (next, after round 4)
+**Why (owner, Dec 2026):** "I'm worried that we're losing our grip on the codebase." 211 PRs in about nine days, written
+mostly by agents and reviewed one at a time. Nobody has reviewed the whole. Before the connectors are built on top:
+1. an **architecture review**, measured, with findings the owner approves (#434);
+2. **remove what nobody uses** (YAGNI), with the owner deciding per item (hub tasks, the frozen TUI, unused API; #435);
+3. the **refactors** the review calls for, behaviour-preserving;
+4. a **test suite** that makes refactoring safe (#437);
+5. **guardrails** in `make lint` (#436);
+6. **documentation** that matches the code, with a drift check (#438).
+
+**Done when:** the approved findings are done or filed, the guardrails and the drift check run in CI, and the owner
+says the grip is back.
 
 ## M3 · Connected
 **Goal:** the hub knows what happens around the code, and teams can extend it.
