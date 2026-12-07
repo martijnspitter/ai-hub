@@ -224,6 +224,12 @@ The pull request template carries the same list; tick what applies, say why for 
 - **The e2e build records commands:** `playwright.config.ts` builds with `VITE_COMMAND_SPY=1`, which makes
   `app/bootstrap.ts` push the type of every command that ran (never payloads) onto `window.__hubCommands`: assert
   "a click navigated through the bus" with it (`e2e/actions.spec.ts`).
+- **No fixed waits, no `.first()` on role queries in e2e:** wait on state (`expect(...)`, `expect.poll`,
+  `waitForResponse`, or `animationsDone`/`renderSettled`/`quietPeriod` from `e2e/settle.ts`), never `waitForTimeout`
+  (a lint test forbids it). `getByRole(...).first()` picks one of several matches silently; name the one you mean
+  (`name`, `within`). 55 existing uses are counted per file in `lint/e2e-fixtures.test.ts` and can't grow. CI retries
+  once, so a flaky test is a green run: the `web` job lists them in its summary (`make e2e-flaky`) and fails over a
+  budget of 1.
 - **Playwright runs against `vite preview` with no API proxy:** mock every `/v1` call (`e2e/hub-mocks.ts`, typed from
   `schema.gen.ts`); `mockSession` signs the page in. Playwright answers a request only as a whole, so
   `mockLiveEventStream` publishes events on the browser's next reconnect (a short `retry`). `make dev-web` proxies `/v1`

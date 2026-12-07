@@ -22,6 +22,7 @@ import {
 	overviewOf,
 	thread,
 } from "./hub-mocks";
+import { quietPeriod, renderSettled } from "./settle";
 
 const dev = channel("dev", "Building the hub with the hub");
 const root = message(
@@ -67,16 +68,16 @@ async function countReads(page: Page, during: () => Promise<void>) {
 	};
 	page.on("request", onRequest);
 	await during();
-	await page.waitForTimeout(500);
+	await quietPeriod(page);
 	page.off("request", onRequest);
 	return seen.filter((read) => !layoutOwned.test(read));
 }
 
 async function cross(page: Page) {
 	await page.setViewportSize({ width: 390, height: 844 });
-	await page.waitForTimeout(300);
+	await renderSettled(page);
 	await page.setViewportSize({ width: 1280, height: 800 });
-	await page.waitForTimeout(300);
+	await renderSettled(page);
 }
 
 test("a composer draft survives 1280 → 390 → 1280, and the resize reads nothing again", async ({
@@ -87,7 +88,7 @@ test("a composer draft survives 1280 → 390 → 1280, and the resize reads noth
 	const composer = page.getByRole("combobox").first();
 	await composer.fill("a half-written reply");
 	await expect(page.getByRole("region", { name: "Thread" })).toBeVisible();
-	await page.waitForTimeout(500);
+	await renderSettled(page);
 
 	const reads = await countReads(page, () => cross(page));
 	await expect(page.getByRole("combobox").first()).toHaveValue("a half-written reply");
@@ -135,7 +136,7 @@ test("a settings form draft (your name) survives the breakpoint", async ({ page 
 	await page.goto("/settings/profile");
 	const name = page.getByLabel(/^Name|Display name/).first();
 	await name.fill("Anna B.");
-	await page.waitForTimeout(500);
+	await renderSettled(page);
 
 	const reads = await countReads(page, () => cross(page));
 	await expect(page.getByLabel(/^Name|Display name/).first()).toHaveValue("Anna B.");
@@ -151,8 +152,12 @@ test("a command-centre query survives the breakpoint, and reads nothing again", 
 	await expect(page.getByRole("link", { name: "#dev" }).first()).toBeVisible();
 	await page.keyboard.press("Control+k");
 	const box = page.getByRole("combobox", { name: "Search actions, places and messages" });
+	const searched = page.waitForRequest(
+		(request) => new URL(request.url()).pathname === "/v1/search",
+	);
 	await box.fill("inbox");
-	await page.waitForTimeout(500);
+	await searched; // the debounced search is out before we count what a resize reads
+	await renderSettled(page);
 
 	const reads = await countReads(page, () => cross(page));
 	await expect(

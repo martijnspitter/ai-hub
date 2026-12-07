@@ -24,6 +24,7 @@ import {
 	thread,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
+import { animationsDone } from "./settle";
 
 type WorkItem = components["schemas"]["WorkItem"];
 type Swarm = components["schemas"]["Swarm"];
@@ -263,7 +264,7 @@ test.describe("stop a session", () => {
 			await page.screenshot({ path: screenshotPath(`450-sessions-${theme}.png`) });
 			await page.keyboard.press("Enter");
 			await expect(page.getByRole("dialog", { name: "Stop this session?" })).toBeVisible();
-			await page.waitForTimeout(400); // the dialog fades in
+			await animationsDone(page); // the dialog fades in
 			await page.screenshot({ path: screenshotPath(`450-stop-confirm-${theme}.png`) });
 		});
 	}

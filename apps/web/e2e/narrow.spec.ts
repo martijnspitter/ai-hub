@@ -27,6 +27,7 @@ import {
 	thread,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
+import { animationsDone, nextFrames } from "./settle";
 
 type InboxItem = components["schemas"]["InboxItem"];
 type Ask = components["schemas"]["Ask"];
@@ -273,7 +274,7 @@ async function settled(locator: ReturnType<Page["locator"]>) {
 	await expect
 		.poll(async () => {
 			const first = await locator.boundingBox();
-			await locator.page().waitForTimeout(120);
+			await nextFrames(locator.page(), 8);
 			const second = await locator.boundingBox();
 			return JSON.stringify(first) === JSON.stringify(second);
 		})
@@ -449,11 +450,11 @@ for (const theme of themes) {
 		await page.screenshot({ path: screenshotPath(`302-sheet-summary-${theme}.png`) });
 		await sheet.getByRole("tab", { name: "Agents" }).tap();
 		await expect(sheet.getByText("Anna's agent is working…")).toBeVisible();
-		await page.waitForTimeout(400);
+		await animationsDone(page);
 		await page.screenshot({ path: screenshotPath(`390-sheet-agents-${theme}.png`) });
 		await sheet.getByRole("tab", { name: "Links" }).tap();
 		await expect(sheet.getByText("State unknown")).toBeVisible();
-		await page.waitForTimeout(400); // the tab indicator slides
+		await animationsDone(page); // the tab indicator slides
 		await page.screenshot({ path: screenshotPath(`390-sheet-links-${theme}.png`) });
 	});
 }

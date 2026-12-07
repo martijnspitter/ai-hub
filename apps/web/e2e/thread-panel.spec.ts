@@ -20,6 +20,7 @@ import {
 	thread,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
+import { quietPeriod } from "./settle";
 
 const dev = channel("dev", "Building the hub with the hub");
 const root = message(
@@ -81,7 +82,7 @@ test("the panel updates live when a session starts, an ask is answered and a PR 
 	const { stream, requests } = await open(page, overview);
 	await expect(panel(page).getByText("No agent is working on this thread.")).toBeVisible();
 	// Read once when the panel opened, and not again without an event.
-	await page.waitForTimeout(800);
+	await quietPeriod(page);
 	expect(requests).toHaveLength(1);
 
 	// A session starts.
@@ -181,12 +182,12 @@ test("a burst of events is one read", async ({ page }) => {
 	stream.publish(hubEvent(2, "ask.answered", "thread:msg_root", { thread_id: "msg_root" }));
 	stream.publish(hubEvent(3, "handoff.requested", "thread:msg_root", { thread_id: "msg_root" }));
 	await expect.poll(() => requests.length).toBe(2);
-	await page.waitForTimeout(1000);
+	await quietPeriod(page);
 	expect(requests).toHaveLength(2);
 
 	// Another thread's event is not this panel's business.
 	stream.publish(hubEvent(4, "ask.created", "thread:msg_other", { thread_id: "msg_other" }));
-	await page.waitForTimeout(1000);
+	await quietPeriod(page);
 	expect(requests).toHaveLength(2);
 });
 
