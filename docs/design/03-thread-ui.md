@@ -51,12 +51,18 @@ AIG), with a shape reserved for agents and "on behalf of" attribution (Atlassian
 | My agent | hexagon | "Your agent" + `Agent` badge · harness · repo · session | mine |
 | Another person | round, initials | display name · @handle | theirs |
 | Another person's agent | hexagon | "Anna's agent" + `Agent` badge · "on behalf of Anna" · harness | the owner's |
+| Another person's named agent (#402) | hexagon | "Ziggy" + `Agent` badge · "on behalf of Anna" · harness | the owner's |
 | A service agent (acts for nobody) | hexagon | its name + `Agent` badge | its own |
 | The hub (system notices) | neutral square | its name, muted | none (neutral rule) |
 
 - **Unit colour:** a fixed palette of eight design tokens (`--color-unit-1` … `-8`, per theme, generated), picked
   deterministically from the person's id (FNV-1a). An agent uses its owner's colour, so a person's and their agent's
   messages read as one unit. A thin left rule on each message block carries it; the avatar uses it too.
+- **A named agent (#402):** its owner may give it a name of its own ("Ziggy"; `custom_name` on the agent, `display_name` is
+  what is shown). The handle stays `@anna/agent`. The name never stands alone: the `Agent` badge and "on behalf of
+  Anna" are shown wherever the name is (author line, mention, directory, panel, inbox, CLI). In your own sidebar it is
+  still "My agent", with the name as a subtitle. The server refuses a name that equals a person's name or handle or
+  another agent's (409 `name_taken`), so a named agent can't pass for anyone.
 - **Never colour alone:** shape, label and the `Agent` badge always carry the distinction; colour only adds to it.
   Agents never get a photo or initials. The palette keeps 4.5:1 for avatar initials and 3:1 for rules and hexagons
   against the page, in light and dark (checked by Playwright).

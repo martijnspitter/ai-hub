@@ -34,11 +34,34 @@ type ProfileChange = domain.ProfileChange
 func (s *Service) UpdateAgentProfile(ctx context.Context, a auth.Actor, idemKey string, change ProfileChange) (AgentProfile, error) {
 	cmd := a.Command("set_agent_profile", idemKey, eventstore.HashRequest(change))
 	id, err := eventstore.Execute(ctx, s.events, cmd, func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
+		if change.Name != nil {
+			// A name is decided against every other name: no other command may commit between reading them and the
+			// append, or two owners could both take "Ziggy" (#402).
+			if err := eventstore.LockAppends(ctx, tx); err != nil {
+				return eventstore.Decision[string]{}, err
+			}
+		}
 		agent, err := store.New(tx).PersonalAgentOf(ctx, &a.UserID)
 		if err != nil {
 			return eventstore.Decision[string]{}, fmt.Errorf("personal agent of %s: %w", a.UserID, err)
 		}
-		events, err := domain.UpdateProfile(agent.ID, domain.Profile{Description: agent.Description, Expertise: agent.Expertise, Tags: agent.Tags, PreferredRepo: agent.PreferredRepo}, change)
+		profile := domain.Profile{Description: agent.Description, Expertise: agent.Expertise, Tags: agent.Tags, PreferredRepo: agent.PreferredRepo, CustomName: agent.CustomName}
+		if change.Name != nil { // only a name change needs to know the names around it
+			owner, err := store.New(tx).UserByID(ctx, a.UserID)
+			if err != nil {
+				return eventstore.Decision[string]{}, fmt.Errorf("owner %s: %w", a.UserID, err)
+			}
+			names, err := store.New(tx).TakenNames(ctx, agent.ID)
+			if err != nil {
+				return eventstore.Decision[string]{}, err
+			}
+			taken := make(map[string]bool, len(names))
+			for _, n := range names {
+				taken[domain.FoldName(n)] = true
+			}
+			profile.Owner = domain.NameContext{OwnerName: owner.DisplayName, Taken: taken}
+		}
+		events, err := domain.UpdateProfile(agent.ID, profile, change)
 		if err != nil {
 			return eventstore.Decision[string]{}, err
 		}

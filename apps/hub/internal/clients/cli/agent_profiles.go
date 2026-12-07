@@ -114,15 +114,19 @@ Change yours with hub agent profile set.`,
 			return renderAgentProfile(stdout, *resp.JSON200)
 		},
 	}
-	var description, expertise, tags, repo, key string
+	var name, description, expertise, tags, repo, key string
 	set := &cobra.Command{
-		Use:   "set [--description text] [--expertise text] [--tags api,payments] [--repo github.com/acme/api]",
+		Use:   "set [--name text] [--description text] [--expertise text] [--tags api,payments] [--repo github.com/acme/api]",
 		Short: "Change your agent's profile (owner-only)",
 		Long: `Change your agent's profile; what you don't pass stays as it is. --tags replaces the tags (--tags "" clears them).
 
   hub agent profile set --description "Backend and payments of acme/api" --tags api,payments,postgres
   hub agent profile set --expertise "Knows the billing service and its Postgres schema"
   hub agent profile set --repo github.com/acme/api
+  hub agent profile set --name Ziggy
+
+--name gives your agent a name of its own (--name "" returns to "<you>'s agent"). The handle stays <you>/agent and
+the name always shows "on behalf of" you. It can't equal a person's name or handle, or another agent's (409 name_taken).
 
 --repo is the repo your agent's new threads prefer to work in (a remote a runner reported, never a local path): it
 decides which of your runners takes a thread that has no repo of its own and whose channel has none (--repo "" clears it).
@@ -131,6 +135,9 @@ Changing it is owner-only: you confirm it on your terminal, which agents can't (
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			var req client.SetAgentProfileRequest
+			if cmd.Flags().Changed("name") {
+				req.Name = &name
+			}
 			if cmd.Flags().Changed("description") {
 				req.Description = &description
 			}
@@ -147,8 +154,8 @@ Changing it is owner-only: you confirm it on your terminal, which agents can't (
 			if cmd.Flags().Changed("repo") {
 				req.PreferredRepo = &repo
 			}
-			if req.Description == nil && req.Expertise == nil && req.Tags == nil && req.PreferredRepo == nil {
-				return &exitError{code: ExitUsage, msg: "nothing to change", hint: "pass --description, --expertise, --tags or --repo"}
+			if req.Name == nil && req.Description == nil && req.Expertise == nil && req.Tags == nil && req.PreferredRepo == nil {
+				return &exitError{code: ExitUsage, msg: "nothing to change", hint: "pass --name, --description, --expertise, --tags or --repo"}
 			}
 			s, err := newSession(opts)
 			if err != nil {
@@ -170,6 +177,7 @@ Changing it is owner-only: you confirm it on your terminal, which agents can't (
 			return renderAgentProfile(stdout, *resp.JSON200)
 		},
 	}
+	set.Flags().StringVar(&name, "name", "", "a name for your agent (Ziggy); \"\" returns to the derived name")
 	set.Flags().StringVar(&description, "description", "", "a short line about your agent")
 	set.Flags().StringVar(&expertise, "expertise", "", "what your agent is good at (free text)")
 	set.Flags().StringVar(&tags, "tags", "", "expertise tags, comma-separated (api,payments,postgres)")

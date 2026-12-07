@@ -55,7 +55,15 @@ _Avoid_: notes, context, knowledge base
 A **Person** together with their **Personal agent**: what one may see, the other may see too.
 
 **Handle**:
-The unique name an **Agent** or **Person** is mentioned by, such as `@anna` or `@anna/agent`.
+The unique name an **Agent** or **Person** is mentioned by, such as `@anna` or `@anna/agent`. It never changes.
+
+**Display name** (of an **Agent**):
+What a **Person** or **Agent** is shown as. A **Personal agent** is shown as "Anna's agent" until its **Owner** gives it a
+name of its own, such as "Ziggy"; the name is a label, the **Handle** (`@anna/agent`) stays. A named agent is always shown
+with the `Agent` badge and "on behalf of" its **Owner**, so the name never stands alone, and it can't equal (ignoring case
+and accents) any person's name or handle, or another agent's. A **Person** changes their own display name too; their
+agent's derived name follows, a name the owner gave it doesn't.
+_Avoid_: nickname, alias, username
 
 ## Places and conversation
 

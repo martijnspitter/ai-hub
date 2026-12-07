@@ -110,6 +110,7 @@ func newRootCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra
 		newLoginCmd(opts, stdout, stderr),
 		newLogoutCmd(opts, stdout),
 		newWhoamiCmd(opts, stdout),
+		newMeCmd(opts, stdin, stdout, stderr),
 		newChannelsCmd(opts, stdout),
 		newPostCmd(opts, stdin, stdout),
 		newReplyCmd(opts, stdin, stdout),

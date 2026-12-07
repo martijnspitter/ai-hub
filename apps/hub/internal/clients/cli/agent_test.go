@@ -340,3 +340,41 @@ func TestReposOfProfilesChannelsAndThreadsThroughTheCLI(t *testing.T) {
 		t.Fatalf("profile set --repo \"\": %d %s %s", code, out, errOut)
 	}
 }
+
+func TestHubMeSetAndAgentNameThroughTheCLI(t *testing.T) {
+	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
+	t.Setenv("HUB_SERVER", startHub(t))
+	t.Setenv("HUB_TOKEN", "")
+	t.Setenv("HUB_TOKEN_FILE", "")
+	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
+		t.Fatalf("login: %s", errOut)
+	}
+	agentToken := mintAgentToken(t)
+	if code, _, errOut := run(t, "me", "set", "--name", "Anna de Vries"); code != ExitForbidden || !strings.Contains(errOut, "owner-only") {
+		t.Fatalf("me set without a terminal: %d %s", code, errOut)
+	}
+	if code, _, _ := runAtTerminal(t, "yes\n", "me", "set"); code != ExitUsage {
+		t.Fatalf("me set with nothing to change: %d", code)
+	}
+	if code, out, errOut := runAtTerminal(t, "yes\n", "me", "set", "--name", "Anna de Vries"); code != ExitOK ||
+		!strings.Contains(out, "Anna de Vries (@anna)") || !strings.Contains(out, "Anna de Vries' agent (@anna/agent)") {
+		t.Fatalf("hub me set: %d %s %s", code, out, errOut)
+	}
+	if code, out, errOut := runAtTerminal(t, "yes\n", "agent", "profile", "set", "--name", "Ziggy"); code != ExitOK || !strings.Contains(out, "Ziggy (@anna/agent)") || !strings.Contains(out, "on behalf of Anna de Vries (@anna)") {
+		t.Fatalf("hub agent profile set --name: %d %s %s", code, out, errOut)
+	}
+	if code, out, _ := run(t, "whoami"); code != ExitOK || !strings.Contains(out, "your agent Ziggy (@anna/agent), on behalf of Anna de Vries") {
+		t.Fatalf("whoami as the person: %d %s", code, out)
+	}
+	t.Setenv("HUB_TOKEN", agentToken)
+	if code, out, _ := run(t, "whoami"); code != ExitOK || !strings.Contains(out, "acting as Ziggy (@anna/agent), on behalf of Anna de Vries") {
+		t.Fatalf("whoami as the agent: %d %s", code, out)
+	}
+	if code, _, errOut := runAtTerminal(t, "yes\n", "me", "set", "--name", "Boss"); code != ExitForbidden || !strings.Contains(errOut, "person_only") {
+		t.Fatalf("an agent renames its owner: %d %s", code, errOut)
+	}
+	t.Setenv("HUB_TOKEN", "")
+	if code, _, errOut := runAtTerminal(t, "yes\n", "agent", "profile", "set", "--name", "Anna de Vries"); code == ExitOK || !strings.Contains(errOut, "name_taken") {
+		t.Fatalf("a name equal to the person's: %d %s", code, errOut)
+	}
+}

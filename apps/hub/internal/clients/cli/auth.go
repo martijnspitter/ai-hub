@@ -256,6 +256,9 @@ func newWhoamiCmd(opts *options, stdout io.Writer) *cobra.Command {
 			if me.ActingAs.Type == client.ActorTypeAgent {
 				line += fmt.Sprintf("\n  acting as %s (@%s), on behalf of %s", me.ActingAs.DisplayName, me.ActingAs.Handle, me.User.DisplayName)
 			}
+			if me.ActingAs.Type != client.ActorTypeAgent && me.Agent.CustomName != nil {
+				line += fmt.Sprintf("\n  your agent %s (@%s), on behalf of %s", me.Agent.DisplayName, me.Agent.Handle, me.User.DisplayName)
+			}
 			if me.Via != nil {
 				var via []string
 				if me.Via.Credential != nil {

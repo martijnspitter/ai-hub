@@ -22,3 +22,23 @@ WHERE agents.deactivated_at IS NULL AND agents.id > sqlc.arg(after)::text
            WHERE r.agent_id = agents.id AND r.revoked_at IS NULL
              AND (rr = lower(sqlc.arg(repo)::text) OR right(rr, length(sqlc.arg(repo)::text) + 1) = '/' || lower(sqlc.arg(repo)::text))))
 ORDER BY agents.id LIMIT sqlc.arg(max_rows);
+
+-- name: SetAgentName :exec
+-- A named agent: display_name is what it is shown as, custom_name the owner's choice ('' = derived).
+UPDATE agents SET display_name = $2, custom_name = $3 WHERE id = $1;
+
+-- name: SetUserDisplayName :exec
+-- A person's own name (user.profile_updated); the version is the If-Match of set_me.
+UPDATE users SET display_name = $2, version = version + 1 WHERE id = $1;
+
+-- name: SetDerivedAgentName :exec
+-- The personal agent of a renamed person follows ("Anna's agent") unless its owner named it.
+UPDATE agents SET display_name = $2 WHERE owner_user_id = $1 AND kind = 'personal' AND custom_name = '';
+
+-- name: TakenNames :many
+-- Every name an agent's name must not equal (ignoring case and accents, decided by the domain): people's display
+-- names and handles, and the names and handles of the other agents.
+SELECT display_name AS name FROM users
+UNION ALL SELECT handle FROM users
+UNION ALL SELECT display_name FROM agents WHERE id <> sqlc.arg(agent_id)::text
+UNION ALL SELECT handle FROM agents WHERE id <> sqlc.arg(agent_id)::text;

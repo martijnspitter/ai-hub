@@ -1620,10 +1620,14 @@ type AddSubAgentRequest struct {
 type Agent struct {
 	CreatedAt time.Time `json:"created_at"`
 
+	// CustomName The name the owner gave the agent; absent while the name is derived.
+	CustomName *string `json:"custom_name,omitempty"`
+
 	// DeactivatedAt When the agent was deactivated (with its owner, deactivate_user); absent while it is active.
 	DeactivatedAt *time.Time `json:"deactivated_at,omitempty"`
 
-	// DisplayName e.g. "Anna's agent".
+	// DisplayName What the agent is shown as: the name its owner gave it (`custom_name`), else the derived "Anna's agent". Show it
+	// with the Agent badge and `on_behalf_of` (ADR-0027): the name never stands alone.
 	DisplayName string `json:"display_name"`
 
 	// Handle e.g. `anna/agent`.
@@ -2562,6 +2566,15 @@ type Me struct {
 	Via *Via `json:"via,omitempty"`
 }
 
+// MeChanged defines model for MeChanged.
+type MeChanged struct {
+	Agent Agent `json:"agent"`
+
+	// Seq Seq of the last event this call wrote; 0 when it changed nothing.
+	Seq  int64 `json:"seq"`
+	User User  `json:"user"`
+}
+
 // MeSession What the token of this request is limited to, present only for a session token (ADR-0034). Ids and words only,
 // never the token.
 type MeSession struct {
@@ -3241,6 +3254,11 @@ type SetAgentProfileRequest struct {
 	Description *string `json:"description,omitempty"`
 	Expertise   *string `json:"expertise,omitempty"`
 
+	// Name A name for your agent (1 to 80 characters), e.g. `Ziggy`; `""` returns to the derived name. 409 `name_taken`
+	// when it equals (ignoring case and accents) a person's display name or handle, or another agent's name or
+	// handle: a named agent can't pass for anyone else.
+	Name *string `json:"name,omitempty"`
+
 	// PreferredRepo The repo new threads of your agent prefer to work in (#291): a normalised remote (`github.com/acme/web-app`,
 	// never a local path) of a repo the hub knows (one a runner reported); `""` clears it. 422 `invalid_repo` for
 	// anything else than a remote, 422 `unknown_repo` for one no runner reported.
@@ -3252,6 +3270,11 @@ type SetAgentProfileRequest struct {
 type SetChannelRepoRequest struct {
 	// Repo A normalised remote the hub knows (`github.com/acme/web-app`); `""` clears the channel's repo.
 	Repo string `json:"repo"`
+}
+
+// SetMeRequest defines model for SetMeRequest.
+type SetMeRequest struct {
+	DisplayName string `json:"display_name"`
 }
 
 // SetNotifyRequest defines model for SetNotifyRequest.
@@ -4028,6 +4051,9 @@ type User struct {
 	// Id `usr_…`
 	Id   string   `json:"id"`
 	Role UserRole `json:"role"`
+
+	// Version Always present. Changes with every profile change (set_me); what `set_me` takes as `If-Match`. 1 until the first.
+	Version *int `json:"version,omitempty"`
 }
 
 // UserRole defines model for User.Role.
@@ -5041,6 +5067,27 @@ type DismissOnboardingParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// SetMeParams defines parameters for SetMe.
+type SetMeParams struct {
+	// IfMatch The `version` of the resource you read, as an entity tag (`"3"`): the write fails with 412 if it changed
+	// since (optimistic concurrency, ADR-0016).
+	IfMatch IfMatch `json:"If-Match"`
+
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // DeleteMessageParams defines parameters for DeleteMessage.
 type DeleteMessageParams struct {
 	// IfMatch The message's `version` as an entity tag, e.g. `"3"`. Without it, any version is deleted.
@@ -5855,6 +5902,9 @@ type SetAgentProfileJSONRequestBody = SetAgentProfileRequest
 // SetSwarmSettingsJSONRequestBody defines body for SetSwarmSettings for application/json ContentType.
 type SetSwarmSettingsJSONRequestBody = SetSwarmSettingsRequest
 
+// SetMeJSONRequestBody defines body for SetMe for application/json ContentType.
+type SetMeJSONRequestBody = SetMeRequest
+
 // EditMessageJSONRequestBody defines body for EditMessage for application/json ContentType.
 type EditMessageJSONRequestBody = EditMessageRequest
 
@@ -6483,6 +6533,9 @@ type ServerInterface interface {
 	// DismissOnboarding Hide my "Get started" checklist
 	// (POST /me/onboarding/dismiss)
 	DismissOnboarding(w http.ResponseWriter, r *http.Request, params DismissOnboardingParams)
+	// SetMe Change my display name
+	// (POST /me/profile)
+	SetMe(w http.ResponseWriter, r *http.Request, params SetMeParams)
 	// DeleteMessage Delete a message
 	// (DELETE /messages/{message_id})
 	DeleteMessage(w http.ResponseWriter, r *http.Request, messageId MessageId, params DeleteMessageParams)
@@ -11595,6 +11648,131 @@ func (siw *ServerInterfaceWrapper) DismissOnboarding(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// SetMe operation middleware
+func (siw *ServerInterfaceWrapper) SetMe(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetMeParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch IfMatch
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = IfMatch
+
+	} else {
+		err := fmt.Errorf("Header parameter If-Match is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "If-Match", Err: err})
+		return
+	}
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetMe(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DeleteMessage operation middleware
 func (siw *ServerInterfaceWrapper) DeleteMessage(w http.ResponseWriter, r *http.Request) {
 
@@ -16660,6 +16838,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/tasks/{task_id}/move", wrapper.MoveTask)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/tasks/{task_id}/cancel", wrapper.CancelTask)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/me/agent/wake-grants/{grant_id}", wrapper.RevokeWakeGrant)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/profile", wrapper.SetMe)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/agent/profile", wrapper.SetAgentProfile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/onboarding", wrapper.GetOnboarding)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/onboarding/dismiss", wrapper.DismissOnboarding)
@@ -19665,6 +19844,46 @@ func (response DismissOnboardingdefaultApplicationProblemPlusJSONResponse) Visit
 	return err
 }
 
+type SetMeRequestObject struct {
+	Params SetMeParams
+	Body   *SetMeJSONRequestBody
+}
+
+type SetMeResponseObject interface {
+	VisitSetMeResponse(w http.ResponseWriter) error
+}
+
+type SetMe200JSONResponse MeChanged
+
+func (response SetMe200JSONResponse) VisitSetMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetMedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SetMedefaultApplicationProblemPlusJSONResponse) VisitSetMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeleteMessageRequestObject struct {
 	MessageId MessageId `json:"message_id"`
 	Params    DeleteMessageParams
@@ -22199,6 +22418,9 @@ type StrictServerInterface interface {
 	// DismissOnboarding Hide my "Get started" checklist
 	// (POST /me/onboarding/dismiss)
 	DismissOnboarding(ctx context.Context, request DismissOnboardingRequestObject) (DismissOnboardingResponseObject, error)
+	// SetMe Change my display name
+	// (POST /me/profile)
+	SetMe(ctx context.Context, request SetMeRequestObject) (SetMeResponseObject, error)
 	// DeleteMessage Delete a message
 	// (DELETE /messages/{message_id})
 	DeleteMessage(ctx context.Context, request DeleteMessageRequestObject) (DeleteMessageResponseObject, error)
@@ -24414,6 +24636,39 @@ func (sh *strictHandler) DismissOnboarding(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DismissOnboardingResponseObject); ok {
 		if err := validResponse.VisitDismissOnboardingResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetMe operation middleware
+func (sh *strictHandler) SetMe(w http.ResponseWriter, r *http.Request, params SetMeParams) {
+	var request SetMeRequestObject
+
+	request.Params = params
+
+	var body SetMeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetMe(ctx, request.(SetMeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetMe")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetMeResponseObject); ok {
+		if err := validResponse.VisitSetMeResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

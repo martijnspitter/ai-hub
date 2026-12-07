@@ -1618,10 +1618,14 @@ type AddSubAgentRequest struct {
 type Agent struct {
 	CreatedAt time.Time `json:"created_at"`
 
+	// CustomName The name the owner gave the agent; absent while the name is derived.
+	CustomName *string `json:"custom_name,omitempty"`
+
 	// DeactivatedAt When the agent was deactivated (with its owner, deactivate_user); absent while it is active.
 	DeactivatedAt *time.Time `json:"deactivated_at,omitempty"`
 
-	// DisplayName e.g. "Anna's agent".
+	// DisplayName What the agent is shown as: the name its owner gave it (`custom_name`), else the derived "Anna's agent". Show it
+	// with the Agent badge and `on_behalf_of` (ADR-0027): the name never stands alone.
 	DisplayName string `json:"display_name"`
 
 	// Handle e.g. `anna/agent`.
@@ -2560,6 +2564,15 @@ type Me struct {
 	Via *Via `json:"via,omitempty"`
 }
 
+// MeChanged defines model for MeChanged.
+type MeChanged struct {
+	Agent Agent `json:"agent"`
+
+	// Seq Seq of the last event this call wrote; 0 when it changed nothing.
+	Seq  int64 `json:"seq"`
+	User User  `json:"user"`
+}
+
 // MeSession What the token of this request is limited to, present only for a session token (ADR-0034). Ids and words only,
 // never the token.
 type MeSession struct {
@@ -3239,6 +3252,11 @@ type SetAgentProfileRequest struct {
 	Description *string `json:"description,omitempty"`
 	Expertise   *string `json:"expertise,omitempty"`
 
+	// Name A name for your agent (1 to 80 characters), e.g. `Ziggy`; `""` returns to the derived name. 409 `name_taken`
+	// when it equals (ignoring case and accents) a person's display name or handle, or another agent's name or
+	// handle: a named agent can't pass for anyone else.
+	Name *string `json:"name,omitempty"`
+
 	// PreferredRepo The repo new threads of your agent prefer to work in (#291): a normalised remote (`github.com/acme/web-app`,
 	// never a local path) of a repo the hub knows (one a runner reported); `""` clears it. 422 `invalid_repo` for
 	// anything else than a remote, 422 `unknown_repo` for one no runner reported.
@@ -3250,6 +3268,11 @@ type SetAgentProfileRequest struct {
 type SetChannelRepoRequest struct {
 	// Repo A normalised remote the hub knows (`github.com/acme/web-app`); `""` clears the channel's repo.
 	Repo string `json:"repo"`
+}
+
+// SetMeRequest defines model for SetMeRequest.
+type SetMeRequest struct {
+	DisplayName string `json:"display_name"`
 }
 
 // SetNotifyRequest defines model for SetNotifyRequest.
@@ -4026,6 +4049,9 @@ type User struct {
 	// Id `usr_…`
 	Id   string   `json:"id"`
 	Role UserRole `json:"role"`
+
+	// Version Always present. Changes with every profile change (set_me); what `set_me` takes as `If-Match`. 1 until the first.
+	Version *int `json:"version,omitempty"`
 }
 
 // UserRole defines model for User.Role.
@@ -5039,6 +5065,27 @@ type DismissOnboardingParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// SetMeParams defines parameters for SetMe.
+type SetMeParams struct {
+	// IfMatch The `version` of the resource you read, as an entity tag (`"3"`): the write fails with 412 if it changed
+	// since (optimistic concurrency, ADR-0016).
+	IfMatch IfMatch `json:"If-Match"`
+
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // DeleteMessageParams defines parameters for DeleteMessage.
 type DeleteMessageParams struct {
 	// IfMatch The message's `version` as an entity tag, e.g. `"3"`. Without it, any version is deleted.
@@ -5852,6 +5899,9 @@ type SetAgentProfileJSONRequestBody = SetAgentProfileRequest
 
 // SetSwarmSettingsJSONRequestBody defines body for SetSwarmSettings for application/json ContentType.
 type SetSwarmSettingsJSONRequestBody = SetSwarmSettingsRequest
+
+// SetMeJSONRequestBody defines body for SetMe for application/json ContentType.
+type SetMeJSONRequestBody = SetMeRequest
 
 // EditMessageJSONRequestBody defines body for EditMessage for application/json ContentType.
 type EditMessageJSONRequestBody = EditMessageRequest
@@ -7321,6 +7371,10 @@ type ClientInterface interface {
 	// `person_only`, so an agent can't write its own profile (ADR-0027). Passing what is already there records
 	// nothing.
 	//
+	// `name` gives your agent a name of its own ("Ziggy"); `""` returns to the derived name ("Anna's agent"). The
+	// handle stays `<owner>/agent`, and wherever the name shows, `on_behalf_of` names you. 409 `name_taken` when it
+	// equals (ignoring case and accents) a person's display name or handle or another agent's name or handle.
+	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /me/agent/profile (the `SetAgentProfile` operationId).
@@ -7331,6 +7385,10 @@ type ClientInterface interface {
 	// Changes the fields you pass and keeps the rest; tags replace the old tags. Owner-only: an agent token gets 403
 	// `person_only`, so an agent can't write its own profile (ADR-0027). Passing what is already there records
 	// nothing.
+	//
+	// `name` gives your agent a name of its own ("Ziggy"); `""` returns to the derived name ("Anna's agent"). The
+	// handle stays `<owner>/agent`, and wherever the name shows, `on_behalf_of` names you. 409 `name_taken` when it
+	// equals (ignoring case and accents) a person's display name or handle or another agent's name or handle.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -7411,6 +7469,36 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /me/onboarding/dismiss (the `DismissOnboarding` operationId).
 	DismissOnboarding(ctx context.Context, params *DismissOnboardingParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetMeWithBody Change my display name
+	//
+	// Changes your own display name (1 to 80 characters, through the secret guard). Your handle never changes, so
+	// mentions, links and permissions stay stable. Person-only: an agent token gets 403 `person_only`, so an agent
+	// can't rename its owner (ADR-0027). `If-Match` is your `version` (from get_me), quoted (`"1"`): if it
+	// changed since, 412 `user_version_mismatch`. Passing the name you already have records nothing.
+	//
+	// Your agent's derived name follows ("Anna's agent"), unless its owner gave it a name of its own
+	// (set_agent_profile). A name you set here is never overwritten by the next sign-in.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /me/profile (the `SetMe` operationId).
+	SetMeWithBody(ctx context.Context, params *SetMeParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetMe Change my display name
+	//
+	// Changes your own display name (1 to 80 characters, through the secret guard). Your handle never changes, so
+	// mentions, links and permissions stay stable. Person-only: an agent token gets 403 `person_only`, so an agent
+	// can't rename its owner (ADR-0027). `If-Match` is your `version` (from get_me), quoted (`"1"`): if it
+	// changed since, 412 `user_version_mismatch`. Passing the name you already have records nothing.
+	//
+	// Your agent's derived name follows ("Anna's agent"), unless its owner gave it a name of its own
+	// (set_agent_profile). A name you set here is never overwritten by the next sign-in.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /me/profile (the `SetMe` operationId).
+	SetMe(ctx context.Context, params *SetMeParams, body SetMeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteMessage Delete a message
 	//
@@ -10402,6 +10490,10 @@ func (c *Client) SetAgentPolicy(ctx context.Context, params *SetAgentPolicyParam
 // `person_only`, so an agent can't write its own profile (ADR-0027). Passing what is already there records
 // nothing.
 //
+// `name` gives your agent a name of its own ("Ziggy"); `""` returns to the derived name ("Anna's agent"). The
+// handle stays `<owner>/agent`, and wherever the name shows, `on_behalf_of` names you. 409 `name_taken` when it
+// equals (ignoring case and accents) a person's display name or handle or another agent's name or handle.
+//
 // Takes any type of body and a specified content type.
 //
 // Corresponds with POST /me/agent/profile (the `SetAgentProfile` operationId).
@@ -10422,6 +10514,10 @@ func (c *Client) SetAgentProfileWithBody(ctx context.Context, params *SetAgentPr
 // Changes the fields you pass and keeps the rest; tags replace the old tags. Owner-only: an agent token gets 403
 // `person_only`, so an agent can't write its own profile (ADR-0027). Passing what is already there records
 // nothing.
+//
+// `name` gives your agent a name of its own ("Ziggy"); `""` returns to the derived name ("Anna's agent"). The
+// handle stays `<owner>/agent`, and wherever the name shows, `on_behalf_of` names you. 409 `name_taken` when it
+// equals (ignoring case and accents) a person's display name or handle or another agent's name or handle.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -10573,6 +10669,56 @@ func (c *Client) GetOnboarding(ctx context.Context, reqEditors ...RequestEditorF
 // Corresponds with POST /me/onboarding/dismiss (the `DismissOnboarding` operationId).
 func (c *Client) DismissOnboarding(ctx context.Context, params *DismissOnboardingParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewDismissOnboardingRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetMeWithBody Change my display name
+//
+// Changes your own display name (1 to 80 characters, through the secret guard). Your handle never changes, so
+// mentions, links and permissions stay stable. Person-only: an agent token gets 403 `person_only`, so an agent
+// can't rename its owner (ADR-0027). `If-Match` is your `version` (from get_me), quoted (`"1"`): if it
+// changed since, 412 `user_version_mismatch`. Passing the name you already have records nothing.
+//
+// Your agent's derived name follows ("Anna's agent"), unless its owner gave it a name of its own
+// (set_agent_profile). A name you set here is never overwritten by the next sign-in.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /me/profile (the `SetMe` operationId).
+func (c *Client) SetMeWithBody(ctx context.Context, params *SetMeParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetMeRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetMe Change my display name
+//
+// Changes your own display name (1 to 80 characters, through the secret guard). Your handle never changes, so
+// mentions, links and permissions stay stable. Person-only: an agent token gets 403 `person_only`, so an agent
+// can't rename its owner (ADR-0027). `If-Match` is your `version` (from get_me), quoted (`"1"`): if it
+// changed since, 412 `user_version_mismatch`. Passing the name you already have records nothing.
+//
+// Your agent's derived name follows ("Anna's agent"), unless its owner gave it a name of its own
+// (set_agent_profile). A name you set here is never overwritten by the next sign-in.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /me/profile (the `SetMe` operationId).
+func (c *Client) SetMe(ctx context.Context, params *SetMeParams, body SetMeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetMeRequest(c.Server, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -17369,6 +17515,101 @@ func NewDismissOnboardingRequest(server string, params *DismissOnboardingParams)
 	return req, nil
 }
 
+// NewSetMeRequest calls the generic SetMe builder with application/json body
+func NewSetMeRequest(server string, params *SetMeParams, body SetMeJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetMeRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewSetMeRequestWithBody constructs an http.Request for the SetMe method, with any body, and a specified content type
+func NewSetMeRequestWithBody(server string, params *SetMeParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/me/profile"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("If-Match", headerParam0)
+
+		var headerParam1 string
+
+		headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam1)
+
+		if params.HubHarness != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam2)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam3)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam4 string
+
+			headerParam4, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam4)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewDeleteMessageRequest constructs an http.Request for the DeleteMessage method
 func NewDeleteMessageRequest(server string, messageId MessageId, params *DeleteMessageParams) (*http.Request, error) {
 	var err error
@@ -22868,6 +23109,10 @@ type ClientWithResponsesInterface interface {
 	// `person_only`, so an agent can't write its own profile (ADR-0027). Passing what is already there records
 	// nothing.
 	//
+	// `name` gives your agent a name of its own ("Ziggy"); `""` returns to the derived name ("Anna's agent"). The
+	// handle stays `<owner>/agent`, and wherever the name shows, `on_behalf_of` names you. 409 `name_taken` when it
+	// equals (ignoring case and accents) a person's display name or handle or another agent's name or handle.
+	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /me/agent/profile (the `SetAgentProfile` operationId).
@@ -22878,6 +23123,10 @@ type ClientWithResponsesInterface interface {
 	// Changes the fields you pass and keeps the rest; tags replace the old tags. Owner-only: an agent token gets 403
 	// `person_only`, so an agent can't write its own profile (ADR-0027). Passing what is already there records
 	// nothing.
+	//
+	// `name` gives your agent a name of its own ("Ziggy"); `""` returns to the derived name ("Anna's agent"). The
+	// handle stays `<owner>/agent`, and wherever the name shows, `on_behalf_of` names you. 409 `name_taken` when it
+	// equals (ignoring case and accents) a person's display name or handle or another agent's name or handle.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -22968,6 +23217,36 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /me/onboarding/dismiss (the `DismissOnboarding` operationId).
 	DismissOnboardingWithResponse(ctx context.Context, params *DismissOnboardingParams, reqEditors ...RequestEditorFn) (*DismissOnboardingResponse, error)
+
+	// SetMeWithBodyWithResponse Change my display name
+	//
+	// Changes your own display name (1 to 80 characters, through the secret guard). Your handle never changes, so
+	// mentions, links and permissions stay stable. Person-only: an agent token gets 403 `person_only`, so an agent
+	// can't rename its owner (ADR-0027). `If-Match` is your `version` (from get_me), quoted (`"1"`): if it
+	// changed since, 412 `user_version_mismatch`. Passing the name you already have records nothing.
+	//
+	// Your agent's derived name follows ("Anna's agent"), unless its owner gave it a name of its own
+	// (set_agent_profile). A name you set here is never overwritten by the next sign-in.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /me/profile (the `SetMe` operationId).
+	SetMeWithBodyWithResponse(ctx context.Context, params *SetMeParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetMeResponse, error)
+
+	// SetMeWithResponse Change my display name
+	//
+	// Changes your own display name (1 to 80 characters, through the secret guard). Your handle never changes, so
+	// mentions, links and permissions stay stable. Person-only: an agent token gets 403 `person_only`, so an agent
+	// can't rename its owner (ADR-0027). `If-Match` is your `version` (from get_me), quoted (`"1"`): if it
+	// changed since, 412 `user_version_mismatch`. Passing the name you already have records nothing.
+	//
+	// Your agent's derived name follows ("Anna's agent"), unless its owner gave it a name of its own
+	// (set_agent_profile). A name you set here is never overwritten by the next sign-in.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /me/profile (the `SetMe` operationId).
+	SetMeWithResponse(ctx context.Context, params *SetMeParams, body SetMeJSONRequestBody, reqEditors ...RequestEditorFn) (*SetMeResponse, error)
 
 	// DeleteMessageWithResponse Delete a message
 	//
@@ -27704,6 +27983,54 @@ func (r DismissOnboardingResponse) ContentType() string {
 	return ""
 }
 
+type SetMeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *MeChanged
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetMeResponse) GetJSON200() *MeChanged {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetMeResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetMeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetMeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetMeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetMeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type DeleteMessageResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -32096,6 +32423,10 @@ func (c *ClientWithResponses) SetAgentPolicyWithResponse(ctx context.Context, pa
 // `person_only`, so an agent can't write its own profile (ADR-0027). Passing what is already there records
 // nothing.
 //
+// `name` gives your agent a name of its own ("Ziggy"); `""` returns to the derived name ("Anna's agent"). The
+// handle stays `<owner>/agent`, and wherever the name shows, `on_behalf_of` names you. 409 `name_taken` when it
+// equals (ignoring case and accents) a person's display name or handle or another agent's name or handle.
+//
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
 // Corresponds with POST /me/agent/profile (the `SetAgentProfile` operationId).
@@ -32112,6 +32443,10 @@ func (c *ClientWithResponses) SetAgentProfileWithBodyWithResponse(ctx context.Co
 // Changes the fields you pass and keeps the rest; tags replace the old tags. Owner-only: an agent token gets 403
 // `person_only`, so an agent can't write its own profile (ADR-0027). Passing what is already there records
 // nothing.
+//
+// `name` gives your agent a name of its own ("Ziggy"); `""` returns to the derived name ("Anna's agent"). The
+// handle stays `<owner>/agent`, and wherever the name shows, `on_behalf_of` names you. 409 `name_taken` when it
+// equals (ignoring case and accents) a person's display name or handle or another agent's name or handle.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32249,6 +32584,48 @@ func (c *ClientWithResponses) DismissOnboardingWithResponse(ctx context.Context,
 		return nil, err
 	}
 	return ParseDismissOnboardingResponse(rsp)
+}
+
+// SetMeWithBodyWithResponse Change my display name
+//
+// Changes your own display name (1 to 80 characters, through the secret guard). Your handle never changes, so
+// mentions, links and permissions stay stable. Person-only: an agent token gets 403 `person_only`, so an agent
+// can't rename its owner (ADR-0027). `If-Match` is your `version` (from get_me), quoted (`"1"`): if it
+// changed since, 412 `user_version_mismatch`. Passing the name you already have records nothing.
+//
+// Your agent's derived name follows ("Anna's agent"), unless its owner gave it a name of its own
+// (set_agent_profile). A name you set here is never overwritten by the next sign-in.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /me/profile (the `SetMe` operationId).
+func (c *ClientWithResponses) SetMeWithBodyWithResponse(ctx context.Context, params *SetMeParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetMeResponse, error) {
+	rsp, err := c.SetMeWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetMeResponse(rsp)
+}
+
+// SetMeWithResponse Change my display name
+//
+// Changes your own display name (1 to 80 characters, through the secret guard). Your handle never changes, so
+// mentions, links and permissions stay stable. Person-only: an agent token gets 403 `person_only`, so an agent
+// can't rename its owner (ADR-0027). `If-Match` is your `version` (from get_me), quoted (`"1"`): if it
+// changed since, 412 `user_version_mismatch`. Passing the name you already have records nothing.
+//
+// Your agent's derived name follows ("Anna's agent"), unless its owner gave it a name of its own
+// (set_agent_profile). A name you set here is never overwritten by the next sign-in.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /me/profile (the `SetMe` operationId).
+func (c *ClientWithResponses) SetMeWithResponse(ctx context.Context, params *SetMeParams, body SetMeJSONRequestBody, reqEditors ...RequestEditorFn) (*SetMeResponse, error) {
+	rsp, err := c.SetMe(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetMeResponse(rsp)
 }
 
 // DeleteMessageWithResponse Delete a message
@@ -36408,6 +36785,39 @@ func ParseDismissOnboardingResponse(rsp *http.Response) (*DismissOnboardingRespo
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest Onboarding
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetMeResponse parses an HTTP response from a SetMeWithResponse call
+func ParseSetMeResponse(rsp *http.Response) (*SetMeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetMeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest MeChanged
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

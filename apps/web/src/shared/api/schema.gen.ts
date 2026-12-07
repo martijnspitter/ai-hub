@@ -1950,6 +1950,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change my display name
+         * @description Changes your own display name (1 to 80 characters, through the secret guard). Your handle never changes, so
+         *     mentions, links and permissions stay stable. Person-only: an agent token gets 403 `person_only`, so an agent
+         *     can't rename its owner (ADR-0027). `If-Match` is your `version` (from get_me), quoted (`"1"`): if it
+         *     changed since, 412 `user_version_mismatch`. Passing the name you already have records nothing.
+         *
+         *     Your agent's derived name follows ("Anna's agent"), unless its owner gave it a name of its own
+         *     (set_agent_profile). A name you set here is never overwritten by the next sign-in.
+         */
+        post: operations["set_me"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/agent/profile": {
         parameters: {
             query?: never;
@@ -1964,6 +1990,10 @@ export interface paths {
          * @description Changes the fields you pass and keeps the rest; tags replace the old tags. Owner-only: an agent token gets 403
          *     `person_only`, so an agent can't write its own profile (ADR-0027). Passing what is already there records
          *     nothing.
+         *
+         *     `name` gives your agent a name of its own ("Ziggy"); `""` returns to the derived name ("Anna's agent"). The
+         *     handle stays `<owner>/agent`, and wherever the name shows, `on_behalf_of` names you. 409 `name_taken` when it
+         *     equals (ignoring case and accents) a person's display name or handle or another agent's name or handle.
          */
         post: operations["set_agent_profile"];
         delete?: never;
@@ -3463,6 +3493,8 @@ export interface components {
             avatar_url?: string;
             /** @enum {string} */
             role: "admin" | "member";
+            /** @description Always present. Changes with every profile change (set_me); what `set_me` takes as `If-Match`. 1 until the first. */
+            version?: number;
             /** Format: date-time */
             created_at: string;
             /**
@@ -3478,8 +3510,13 @@ export interface components {
             kind: "personal" | "service";
             /** @description e.g. `anna/agent`. */
             handle: string;
-            /** @description e.g. "Anna's agent". */
+            /**
+             * @description What the agent is shown as: the name its owner gave it (`custom_name`), else the derived "Anna's agent". Show it
+             *     with the Agent badge and `on_behalf_of` (ADR-0027): the name never stands alone.
+             */
             display_name: string;
+            /** @description The name the owner gave the agent; absent while the name is derived. */
+            custom_name?: string;
             /** @description The owner of a personal agent. */
             owner_user_id?: string;
             /** Format: date-time */
@@ -3511,6 +3548,12 @@ export interface components {
         };
         /** @description The fields to change; the others stay. */
         SetAgentProfileRequest: {
+            /**
+             * @description A name for your agent (1 to 80 characters), e.g. `Ziggy`; `""` returns to the derived name. 409 `name_taken`
+             *     when it equals (ignoring case and accents) a person's display name or handle, or another agent's name or
+             *     handle: a named agent can't pass for anyone else.
+             */
+            name?: string;
             description?: string;
             expertise?: string;
             tags?: string[];
@@ -3819,6 +3862,18 @@ export interface components {
             acting_as: components["schemas"]["Actor"];
             via?: components["schemas"]["Via"];
             session?: components["schemas"]["MeSession"];
+        };
+        SetMeRequest: {
+            display_name: string;
+        };
+        MeChanged: {
+            user: components["schemas"]["User"];
+            agent: components["schemas"]["Agent"];
+            /**
+             * Format: int64
+             * @description Seq of the last event this call wrote; 0 when it changed nothing.
+             */
+            seq: number;
         };
         /**
          * @description What the token of this request is limited to, present only for a session token (ADR-0034). Ids and words only,
@@ -5250,6 +5305,7 @@ export interface operations {
                      *           "display_name": "Anna",
                      *           "email": "anna@acme.test",
                      *           "role": "admin",
+                     *           "version": 1,
                      *           "created_at": "2026-12-01T10:00:00Z"
                      *         },
                      *         "agent": {
@@ -5460,6 +5516,7 @@ export interface operations {
                      *           "display_name": "Anna",
                      *           "email": "anna@acme.test",
                      *           "role": "admin",
+                     *           "version": 1,
                      *           "created_at": "2026-12-01T10:00:00Z"
                      *         },
                      *         "agent": {
@@ -5655,6 +5712,7 @@ export interface operations {
                      *           "display_name": "Anna",
                      *           "email": "anna@acme.test",
                      *           "role": "admin",
+                     *           "version": 1,
                      *           "created_at": "2026-12-01T10:00:00Z"
                      *         },
                      *         "agent": {
@@ -5729,6 +5787,7 @@ export interface operations {
                      *         "display_name": "Anna",
                      *         "email": "anna@acme.test",
                      *         "role": "admin",
+                     *         "version": 1,
                      *         "created_at": "2026-12-01T10:00:00Z"
                      *       },
                      *       "agent": {
@@ -5793,6 +5852,7 @@ export interface operations {
                      *           "display_name": "Anna",
                      *           "email": "anna@acme.test",
                      *           "role": "admin",
+                     *           "version": 1,
                      *           "created_at": "2026-12-01T10:00:00Z"
                      *         }
                      *       ],
@@ -7583,6 +7643,7 @@ export interface operations {
                      *           "display_name": "Anna",
                      *           "email": "anna@acme.test",
                      *           "role": "admin",
+                     *           "version": 1,
                      *           "created_at": "2026-12-01T10:00:00Z"
                      *         },
                      *         "agent": {
@@ -9921,6 +9982,76 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    set_me: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The `version` of the resource you read, as an entity tag (`"3"`): the write fails with 412 if it changed
+                 *     since (optimistic concurrency, ADR-0016).
+                 */
+                "If-Match": components["parameters"]["IfMatch"];
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "display_name": "Anna de Vries"
+                 *     }
+                 */
+                "application/json": components["schemas"]["SetMeRequest"];
+            };
+        };
+        responses: {
+            /** @description You and your agent as they are now, and the seq of the last event written (0 when nothing changed). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "user": {
+                     *         "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *         "handle": "anna",
+                     *         "display_name": "Anna de Vries",
+                     *         "email": "anna@acme.test",
+                     *         "role": "admin",
+                     *         "version": 2,
+                     *         "created_at": "2026-12-01T10:00:00Z"
+                     *       },
+                     *       "agent": {
+                     *         "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *         "kind": "personal",
+                     *         "handle": "anna/agent",
+                     *         "display_name": "Anna de Vries' agent",
+                     *         "owner_user_id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *         "created_at": "2026-12-01T10:00:00Z"
+                     *       },
+                     *       "seq": 1843
+                     *     }
+                     */
+                    "application/json": components["schemas"]["MeChanged"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     set_agent_profile: {
         parameters: {
             query?: never;
@@ -10574,6 +10705,7 @@ export interface operations {
                      *       "display_name": "Bob",
                      *       "email": "bob@acme.test",
                      *       "role": "member",
+                     *       "version": 1,
                      *       "created_at": "2026-12-01T10:00:00Z",
                      *       "deactivated_at": "2026-12-02T09:00:00Z"
                      *     }
@@ -10622,6 +10754,7 @@ export interface operations {
                      *       "display_name": "Bob",
                      *       "email": "bob@acme.test",
                      *       "role": "member",
+                     *       "version": 1,
                      *       "created_at": "2026-12-01T10:00:00Z"
                      *     }
                      */
@@ -10678,6 +10811,7 @@ export interface operations {
                      *       "display_name": "Bob",
                      *       "email": "bob@acme.test",
                      *       "role": "member",
+                     *       "version": 1,
                      *       "created_at": "2026-12-01T10:00:00Z"
                      *     }
                      */
