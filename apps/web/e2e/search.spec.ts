@@ -309,6 +309,56 @@ test("a narrow screen has the view without the detail pane", async ({ page }) =>
 	await expect(page).toHaveURL(/\/channels\/dev\/threads\/msg_root\?message=msg_r12$/);
 });
 
+test("on a phone the accessory has its own row and the query field keeps the width (#414)", async ({
+	page,
+}) => {
+	await mockSearch(page, () => ({ data: [hit] }));
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto("/search?q=migration");
+	const where = palette(page).getByRole("combobox", { name: "Where" });
+	await expect(where).toBeVisible();
+	const field = await palette(page)
+		.getByRole("combobox", { name: /Search/ })
+		.first()
+		.boundingBox();
+	const popup = await palette(page).boundingBox();
+	const whereBox = await where.boundingBox();
+	expect(field && popup && field.width >= popup.width / 2).toBe(true);
+	// The dropdown sits under the field, inside the bar's padding.
+	expect(field && whereBox && whereBox.y >= field.y + field.height).toBe(true);
+	expect(popup && whereBox && whereBox.x >= popup.x + 16).toBe(true);
+	await page.screenshot({ path: screenshotPath("414-accessory-narrow.png") });
+	for (const theme of ["light", "dark", "high-contrast"]) {
+		await page.evaluate(
+			(value) => document.documentElement.setAttribute("data-theme", value),
+			theme,
+		);
+		await page.screenshot({ path: screenshotPath(`414-accessory-narrow-${theme}.png`) });
+	}
+});
+
+test("on a wide screen the accessory keeps the bar's inner padding (#414)", async ({ page }) => {
+	await mockSearch(page, () => ({ data: [hit] }));
+	await page.goto("/search?q=migration");
+	const where = palette(page).getByRole("combobox", { name: "Where" });
+	await expect(where).toBeVisible();
+	const bar = await palette(page)
+		.getByRole("combobox", { name: /Search/ })
+		.first()
+		.boundingBox();
+	const popup = await palette(page).boundingBox();
+	const whereBox = await where.boundingBox();
+	expect(popup && whereBox && whereBox.x + whereBox.width <= popup.x + popup.width - 12).toBe(true);
+	expect(bar).not.toBeNull();
+	for (const theme of ["light", "dark", "high-contrast"]) {
+		await page.evaluate(
+			(value) => document.documentElement.setAttribute("data-theme", value),
+			theme,
+		);
+		await page.screenshot({ path: screenshotPath(`414-accessory-wide-${theme}.png`) });
+	}
+});
+
 test("a thread link without a message opens at its newest message, as before", async ({ page }) => {
 	await page.goto("/channels/dev/threads/msg_root");
 	await expect(page.locator('[data-focus-id="msg_r39"]')).toBeInViewport();

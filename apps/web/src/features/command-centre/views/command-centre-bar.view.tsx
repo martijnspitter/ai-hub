@@ -24,7 +24,7 @@ export function CommandCentreBarView({
 	children?: ReactNode;
 }) {
 	return (
-		<div className="flex items-center gap-2 border-line border-b pl-4">
+		<div className="flex flex-wrap items-center gap-x-2 border-line border-b pl-4">
 			{breadcrumb !== null && (
 				<span className="flex shrink-0 items-center gap-1 rounded-control bg-surface-sunken px-2 py-0.5 text-ink-muted text-sm">
 					{breadcrumb}
@@ -45,7 +45,12 @@ export function CommandCentreBarView({
 				}}
 				className="min-w-0 flex-1 bg-transparent py-3 text-base outline-none placeholder:text-ink-muted"
 			/>
-			{children}
+			{children && (
+				// A phone gives the accessory its own row under the box, so the box keeps the width.
+				<div className="flex items-center pr-4 max-md:order-last max-md:basis-full max-md:pb-2">
+					{children}
+				</div>
+			)}
 			<Dialog.Close
 				aria-label={translate("commandCentre.close")}
 				className="sr-only max-md:not-sr-only max-md:px-4 max-md:text-accent-strong max-md:text-base"
