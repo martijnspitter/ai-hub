@@ -7,7 +7,11 @@ export default defineConfig({
 	testDir: "e2e",
 	forbidOnly: !!process.env.CI,
 	retries: process.env.CI ? 1 : 0,
-	reporter: process.env.CI ? "github" : "list",
+	// CI also writes the JSON report that scripts/flaky-report.mjs (`make e2e-flaky`) reads: a test that passed on retry
+	// is otherwise a green run (#473).
+	reporter: process.env.CI
+		? [["github"], ["json", { outputFile: "test-results/results.json" }]]
+		: "list",
 	use: {
 		baseURL: `http://localhost:${port}`,
 		trace: "on-first-retry",

@@ -17,7 +17,7 @@ HUB_ENV_FILE ?= $(HOME)/.config/ai-hub/hub.env
 
 .DEFAULT_GOAL := help
 
-.PHONY: seed preview gen-actions gen-tokens gen-icons assets docker db-reset install help setup web-add check lint lint-go lint-boundaries lint-web lint-api lint-api-compat lint-migrations lint-release gen-check fmt test test-go test-web e2e gen build build-web build-go dist release-notes release test-release dev dev-web db up down protect-main review-baseline review-baseline-timings
+.PHONY: seed preview gen-actions gen-tokens gen-icons assets docker db-reset install help setup web-add check lint lint-go lint-boundaries lint-web lint-api lint-api-compat lint-migrations lint-release gen-check fmt test test-go test-web e2e e2e-flaky gen build build-web build-go dist release-notes release test-release dev dev-web db up down protect-main review-baseline review-baseline-timings
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -124,6 +124,9 @@ test-web:
 
 e2e: assets ## Playwright end-to-end tests (E2E_ARGS="--project=phone -g drawer" narrows the run)
 	$(PNPM) e2e $(E2E_ARGS)
+
+e2e-flaky: ## List the flaky tests of the last CI-style e2e run (CI=1 make e2e) and fail over the budget (E2E_FLAKY_BUDGET, default 1)
+	node apps/web/scripts/flaky-report.mjs apps/web/test-results/results.json
 
 GEN_PATHS := $(HUB_DIR)/internal/server/api $(HUB_DIR)/internal/shared/client $(HUB_DIR)/internal/server/previousapi $(HUB_DIR)/internal/server/modules apps/web/src/shared/api
 

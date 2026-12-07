@@ -123,6 +123,9 @@ jobs:
       - run: make e2e
         env:
           DESIGN_SCREENSHOTS: "1"
+      # retries: 1 makes a flaky test a green run; list them in the job summary and fail over the budget (#473).
+      - if: ${{ !cancelled() }}
+        run: make e2e-flaky
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
