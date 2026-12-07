@@ -121,7 +121,7 @@ and the team can follow it live. **Not in M2:** remote agents, extensions, integ
 **Why (owner, Dec 2026):** "I'm worried that we're losing our grip on the codebase." 211 PRs in about nine days, written
 mostly by agents and reviewed one at a time. Nobody has reviewed the whole. Before the connectors are built on top:
 1. an **architecture review**, measured, with findings the owner approves (#434);
-2. **remove what nobody uses** (YAGNI), with the owner deciding per item (hub tasks, the frozen TUI, unused API; #435);
+2. **remove what nobody uses** (YAGNI), with the owner deciding per item (hub tasks, unused API; #435);
 3. the **refactors** the review calls for, behaviour-preserving;
 4. a **test suite** that makes refactoring safe (#437);
 5. **guardrails** in `make lint` (#436);

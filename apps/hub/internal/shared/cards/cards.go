@@ -1,5 +1,5 @@
 // Package cards is the hub's card catalog (ADR-0026): for every card type@version, how its data is checked and its
-// text version for terminals and agents (the CLI, the TUI, agent framing, wake-ups). The schemas marked `x-card` in
+// text version for terminals and agents (the CLI, agent framing, wake-ups). The schemas marked `x-card` in
 // packages/api/openapi.yaml are the contract; TestCatalogMatchesTheSpec keeps this package in step with them.
 // Pure: stdlib and kernel only, so the messaging domain can use it.
 package cards

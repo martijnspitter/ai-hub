@@ -1,5 +1,5 @@
 // Package command wires the hub-server command tree: serve, healthcheck and init (ADR-0031). The hub binary has
-// no part in it; the CLI, runner and TUI live in internal/clients and internal/runner.
+// no part in it; the CLI and runner live in internal/clients and internal/runner.
 package command
 
 import (

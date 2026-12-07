@@ -49,7 +49,7 @@ lint: lint-api lint-api-compat lint-go lint-boundaries lint-web lint-migrations 
 lint-go: assets
 	$(GO_TOOL) golangci-lint run ./...
 
-# ADR-0031: the hub binary (CLI, runner, TUI) must not link server code. Fails if the dependency graph of ./cmd/hub
+# ADR-0031: the hub binary (CLI, runner) must not link server code. Fails if the dependency graph of ./cmd/hub
 # holds a package under internal/server or the migrations. Test dependencies don't count (go list -deps without -test).
 SERVER_PACKAGES := $(MODULE)/internal/server $(MODULE)/migrations
 lint-boundaries: assets ## Fail if the hub binary depends on a server package (ADR-0031)
@@ -149,7 +149,7 @@ gen-icons: ## Regenerate apps/web/public/favicon.ico and apple-touch-icon.png fr
 concept-shots: ## Regenerate the concepts' screenshots (docs/design/concepts/narrow at 390×844 and diff-view at 1440×900; uses Playwright's Chromium)
 	$(PNPM) gen:concept-shots
 
-build: build-web ## Build web assets, then bin/hub (CLI, runner, TUI) and bin/hub-server (with the web app embedded)
+build: build-web ## Build web assets, then bin/hub (CLI, runner) and bin/hub-server (with the web app embedded)
 	$(MAKE) build-go GO_TAGS=webembed
 
 # Also copies apps/web/dist into the hub's webembed package (gitignored), which embeds it with the webembed build tag.

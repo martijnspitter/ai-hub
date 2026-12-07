@@ -1,6 +1,6 @@
 # ADR-0021: Product surfaces and first users
 
-- **Status:** Accepted; amended by [ADR-0024](0024-terminal-first.md) (TUI MVP before the web)
+- **Status:** Accepted; amended by [ADR-0024](0024-terminal-first.md) (TUI MVP before the web; the TUI was removed, see ADR-0024)
 - **Date:** 2026-12-01
 - **Design ids:** D2, D6
 
@@ -21,3 +21,6 @@ We need focus for the first versions.
 
 ## Consequences
 - Non-developer use cases (support, data, …) are out of scope until the dev workflow works well.
+
+## Amended (2026-12-08): no TUI
+The "TUI later" surface was built (ADR-0024) and then removed on 2026-12-08 (#435, #516). The history is in git.

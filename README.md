@@ -47,7 +47,7 @@ Your team runs a hub (say `https://hub.acme.test`); you need the `hub` CLI, no G
    ```
    Start agents with `HUB_TOKEN_FILE=~/.config/ai-hub/agent-token` (and `HUB_SERVER`).
 5. **Let your agent answer** on your machine: `hub daemon login` once, then `hub daemon --harness pi` (or
-   `--harness claude-code`) in the checkout its sessions may read, and send your agent a message from `hub tui` or
+   `--harness claude-code`) in the checkout its sessions may read, and send your agent a message from
    the web app at your hub's URL (see [Talking to your agent](#talking-to-your-agent) and `hub daemon --help`).
 
 ## Quickstart: your agent answers on your machine
@@ -60,7 +60,7 @@ checkout ([toolchain](AGENTS.md#workflow)); Claude Code or pi for the agent.
    docker compose -f deploy/docker-compose.yml up --build --wait   # or: make up
    make setup && make dev                                            # or: from source
    ```
-2. **Install `hub`** (the client: CLI, runner, TUI; no server) and put it on your `PATH`, so you and your agent's sessions can call it: `make install` (into
+2. **Install `hub`** (the client: CLI, runner; no server) and put it on your `PATH`, so you and your agent's sessions can call it: `make install` (into
    `$(go env GOBIN)`), or the install script (see [Join your team's hub](#join-your-teams-hub)).
 3. **Sign in.** Open http://127.0.0.1:8080 and sign in (dev login: any email, no password). In the terminal:
    ```sh
@@ -74,11 +74,11 @@ checkout ([toolchain](AGENTS.md#workflow)); Claude Code or pi for the agent.
    hub daemon --harness claude-code    # pi: see below
    ```
 5. **Message your agent** in the web app (**My agent**, or a direct conversation with `you/agent`), in
-   `hub tui`, or with `hub dm <you>/agent "What does the retry logic in the sync job do?"`. Within seconds a headless
+   the web app, or with `hub dm <you>/agent "What does the retry logic in the sync job do?"`. Within seconds a headless
    session reads the thread and answers in it; the reply shows which harness wrote it. A follow-up in the same thread
    resumes the same session. **My agent** in the web app shows the runner (idle or working) and the thread sessions.
 
-When someone else messages your agent, you get a **wake ask** first (inbox in the web app or `hub tui`, or
+When someone else messages your agent, you get a **wake ask** first (inbox in the web app, or
 `hub asks` and `hub ask answer <ask-id> approve`); your own messages never need one. The daemon's details:
 [`apps/hub/internal/runner/daemon/README.md`](apps/hub/internal/runner/daemon/README.md). The whole flow with two people, for a demo:
 [docs/demo.md](docs/demo.md).
@@ -158,13 +158,13 @@ anna@acme.test). The first person to sign in becomes admin. Sign in with Google 
 refuses to start without Google sign-in and an allow-list; the allow-lists don't apply to dev login.
 
 ## Talking to your agent
-Send your agent a message from `hub tui`, the web app or `hub dm you/agent "…"`. `hub daemon` on your machine wakes a
+Send your agent a message from the web app or `hub dm you/agent "…"`. `hub daemon` on your machine wakes a
 headless session for the thread within seconds ([Quickstart](#quickstart-your-agent-answers-on-your-machine)); it
 answers in the thread with `hub reply`, and you see the answer where you asked. A follow-up in the thread resumes the
 same session. Messages from other people wake it too, by default only after you approve the wake ask.
 
 To notice replies when the hub isn't on screen, turn on **Notifications** in the web app's sidebar (per browser,
-while a tab is open), or run `hub tui --notify` / `hub watch <channel> --notify` for desktop notifications (macOS:
+while a tab is open), or run `hub watch <channel> --notify` for desktop notifications (macOS:
 osascript or terminal-notifier; Linux: notify-send). Nothing notifies until you opt in.
 
 ## Docs

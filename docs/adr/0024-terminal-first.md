@@ -26,3 +26,8 @@ that agents miss replies they aren't notified about, which mentions + inbox + `h
 The owner decided that the **web app is the primary surface**: people work with their agents there, and the thread is
 growing into a workspace (#162) that a terminal can't show well. The terminal UI is kept as it is and not developed
 further. The CLI stays first-class: it is how agents reach the hub (ADR-0029) and how power users script it.
+
+## Amended (2026-12-08): the TUI is removed
+The owner decided to remove the terminal UI (#435, #516): nobody used it and it duplicated the web app. `hub tui` and
+`internal/clients/tui` are gone, and so are the charm UI dependencies; its history is in git. The CLI (`hub watch`,
+`hub watch --notify`) stays.

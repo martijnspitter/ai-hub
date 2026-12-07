@@ -43,7 +43,6 @@ Each area has an `AGENTS.md` with its invariants and the pitfalls we already hit
 | a module (domain/app/store/httpapi), adding a module | [`apps/hub/internal/server/modules/AGENTS.md`](apps/hub/internal/server/modules/AGENTS.md) |
 | the write path, events, projectors, reactors | [`apps/hub/internal/server/platform/eventstore/AGENTS.md`](apps/hub/internal/server/platform/eventstore/AGENTS.md) |
 | the `hub` CLI | [`apps/hub/internal/clients/cli/AGENTS.md`](apps/hub/internal/clients/cli/AGENTS.md) |
-| the terminal UI (`hub tui`) | [`apps/hub/internal/clients/tui/AGENTS.md`](apps/hub/internal/clients/tui/AGENTS.md) |
 | the web app (layers, boundaries, i18n, design system) | [`apps/web/AGENTS.md`](apps/web/AGENTS.md) |
 | `hub daemon`: waking your agent's headless harness sessions (pi, Claude Code: recipes of flags, ADR-0029) | [`apps/hub/internal/runner/daemon/README.md`](apps/hub/internal/runner/daemon/README.md) |
 
@@ -68,10 +67,10 @@ How guidance is organised (root vs area files vs skills): [ADR-0023](docs/adr/00
 9. **No hardcoded user-facing strings** ([ADR-0019](docs/adr/0019-i18n-from-day-one.md)): always `translate(key)`.
 
 ## Backend (Go): [ADR-0014](docs/adr/0014-go-backend-typescript-web-single-binary.md), [ADR-0015](docs/adr/0015-postgres-event-sourced-modular-monolith.md)
-- Two binaries from one module ([ADR-0031](docs/adr/0031-the-server-never-ships-in-the-client.md)): `hub` (CLI, `daemon`, `tui`;
+- Two binaries from one module ([ADR-0031](docs/adr/0031-the-server-never-ships-in-the-client.md)): `hub` (CLI, `daemon`;
   what people and agents install) and `hub-server` (`serve`, `healthcheck`, `init`; web app embedded). Postgres is the only datastore.
 - `apps/hub/internal` is grouped by role: `server/` (modules, platform, api, webembed, command), `runner/` (daemon),
-  `clients/` (cli, tui, desktopnotify), `shared/` (pure packages both sides use: cards, runnerauth, termsafe, buildinfo, kernel, apispec,
+  `clients/` (cli, desktopnotify), `shared/` (pure packages both sides use: cards, runnerauth, termsafe, buildinfo, kernel, apispec,
   skills, exitcode, the generated client). The `hub` binary must not link server packages: `make lint-boundaries` and depguard
   enforce it (tests excepted).
 - Event-sourced modular monolith: `apps/hub/internal/server/modules/<module>/{domain,app,store,httpapi}` (see `apps/hub/internal/server/modules/AGENTS.md`).
