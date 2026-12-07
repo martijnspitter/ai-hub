@@ -1,7 +1,8 @@
 // The look shared by every text control (input, textarea, select trigger, combobox input): one place, so they match.
+// Only the border eases (hover); the background must not, or a theme change leaves a light box behind for 150ms (#416).
 export const fieldClass =
 	"w-full rounded-control border border-line bg-surface px-2.5 py-1.5 text-ink text-sm placeholder:text-ink-muted " +
-	"outline-none transition-colors hover:border-ink-muted focus-visible:border-focus focus-visible:outline-2 " +
+	"outline-none transition-[border-color] hover:border-ink-muted focus-visible:border-focus focus-visible:outline-2 " +
 	"focus-visible:outline-focus focus-visible:-outline-offset-1 disabled:pointer-events-none disabled:opacity-50 " +
 	"aria-invalid:border-danger data-[invalid]:border-danger";
 
