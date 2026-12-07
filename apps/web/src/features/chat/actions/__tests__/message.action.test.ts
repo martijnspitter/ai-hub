@@ -131,6 +131,20 @@ describe("the other message actions", () => {
 		});
 	});
 
+	it("conversation.start opens the conversation when asked to", () => {
+		expect(
+			action("conversation.start").command(contextOf({ handles: "bob", open: "true" })),
+		).toMatchObject({ payload: { handles: ["bob"], open: true } });
+	});
+
+	it("conversation.new opens the command centre in the direct view", () => {
+		expect(action("conversation.new").command(contextOf({}))).toMatchObject({
+			type: "open_command_view",
+			payload: { view: "chat.direct" },
+		});
+		expect(action("conversation.new").keybinding).toBe("g d");
+	});
+
 	it("conversation.loadOlderThreads pages back after a cursor", () => {
 		expect(
 			action("conversation.loadOlderThreads").command(

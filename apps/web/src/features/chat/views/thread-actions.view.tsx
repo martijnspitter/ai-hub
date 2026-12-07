@@ -10,6 +10,7 @@ export function ThreadActionsView({
 	moves,
 	state,
 	notify,
+	inChannel,
 }: {
 	threadId: string;
 	closePath: string;
@@ -18,7 +19,8 @@ export function ThreadActionsView({
 	moves: ThreadMoves;
 	state: string;
 	notify: string;
+	inChannel: boolean;
 }) {
-	useThreadActions(threadId, closePath, panelPath, listScope, moves, state, notify);
+	useThreadActions(threadId, closePath, panelPath, listScope, moves, state, notify, inChannel);
 	return null;
 }

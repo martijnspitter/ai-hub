@@ -32,6 +32,26 @@ const summary = (actor: Actor) => {
 	return { kind, name, handle, onBehalfOf, initials, shape, isAgent, unit, label };
 };
 
+describe("author voice (#398)", () => {
+	it("tints people (me included), quiets every agent and leaves the hub neutral", () => {
+		const voice = (actor: Actor) => toAuthorViewModel(actor, anna.id).voice;
+		expect(voice(anna)).toBe("person");
+		expect(voice(bob)).toBe("person");
+		expect(voice(annasAgent)).toBe("agent");
+		expect(voice(bobsAgent)).toBe("agent");
+		expect(voice(reviewer)).toBe("agent");
+		expect(voice(hub)).toBe("hub");
+	});
+
+	it("never leaves the distinction to colour: an agent always has a hexagon and a badge flag", () => {
+		for (const actor of [annasAgent, bobsAgent, reviewer]) {
+			const author = toAuthorViewModel(actor, anna.id);
+			expect(author.shape).toBe("hexagon");
+			expect(author.isAgent).toBe(true);
+		}
+	});
+});
+
 describe("toAuthorViewModel (#160)", () => {
 	it("tells me, my agent, another person and their agent apart, plus the hub", () => {
 		expect(summary(anna)).toEqual({

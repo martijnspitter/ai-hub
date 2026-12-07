@@ -53,6 +53,7 @@ export function ChatView({
 					moves={viewModel.thread.moves}
 					state={viewModel.thread.state}
 					notify={viewModel.thread.notify.mode}
+					inChannel={space.kind === "channel"}
 				/>
 				{!viewModel.thread.listHidden && (
 					<ThreadListView

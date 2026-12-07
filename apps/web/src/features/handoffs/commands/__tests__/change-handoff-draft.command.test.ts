@@ -9,7 +9,7 @@ import {
 describe("ChangeHandoffDraftCommand handler", () => {
 	it("dispatches handoffDraftChanged exactly once", async () => {
 		const dispatched: UnknownAction[] = [];
-		const change = { scope: "s1", change: { what: "Add it" } };
+		const change = { threadId: "msg_1", change: { what: "Add it" } };
 
 		await changeHandoffDraftHandler(ChangeHandoffDraftCommand(change), {
 			dispatch: (action) => dispatched.push(action),

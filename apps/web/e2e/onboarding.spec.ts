@@ -176,7 +176,7 @@ test("dismissing hides the checklist from the home page; the page keeps working"
 	await expect(page.getByRole("region", { name: "Get started" })).toHaveCount(0);
 });
 
-test("the channel step opens the channels picker", async ({ page }) => {
+test("the channel step opens the channels view of the command centre", async ({ page }) => {
 	await mockLiveEventStream(page);
 	await mockOnboarding(page, () => day1);
 	await mockChannels(page, []);
@@ -185,5 +185,7 @@ test("the channel step opens the channels picker", async ({ page }) => {
 	const step = page.locator('[data-step="channel"]');
 	await step.getByRole("button", { name: "Browse channels" }).click();
 
-	await expect(page.getByRole("dialog", { name: "Channels" })).toBeVisible();
+	const palette = page.getByRole("dialog", { name: "Command centre" });
+	await expect(palette.getByText("Channels", { exact: true })).toBeVisible();
+	await expect(palette.getByRole("combobox", { name: "Show" })).toBeVisible();
 });

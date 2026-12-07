@@ -1,6 +1,8 @@
+import type { CommandViewData, CommandViewItem } from "@/core/actions/command-view";
 import type { ListRow } from "@/core/actions/use-list-selection";
 import { formatDateTime } from "@/core/i18n/format";
 import { translate } from "@/core/i18n/translate";
+import { paths } from "@/shared/lib/paths";
 import { shortRepo } from "@/shared/lib/repos";
 import { compareTimestamps } from "@/shared/lib/timestamps";
 import type { BadgeTone } from "@/shared/ui/badge";
@@ -195,4 +197,58 @@ export function toCockpitRows(
 			itemData: { grantId: grant.id },
 		})),
 	];
+}
+
+/**
+ * The items of the `agent.grants` view (#450): your active thread grants, soonest to expire first, label = the thread's
+ * title (its id while the thread isn't loaded), hint = who may wake your agent and since when. `↵` revokes at once (a
+ * grant can be made again), `⌘K` opens the thread.
+ */
+export function toGrantsViewData(input: {
+	readonly grants: readonly WakeGrant[] | null;
+	readonly titles: Readonly<Record<string, string>>;
+	/** Where a thread opens, for those the app already knows in a channel; the others open through `/threads/<id>`. */
+	readonly threadPaths?: Readonly<Record<string, string>>;
+	readonly now: number;
+	readonly state: "loading" | "ready" | "failed";
+}): CommandViewData {
+	const { grants, titles, threadPaths = {}, now, state } = input;
+	if (!grants) {
+		return { state: state === "ready" ? "loading" : state, items: [] };
+	}
+	const items = grants
+		.filter((g) => Date.parse(g.expiresAt) > now)
+		.sort((a, b) => compareTimestamps(a.expiresAt, b.expiresAt))
+		.map((g): CommandViewItem => {
+			const sender = translate("agent.grant.sender", {
+				name: g.sender.displayName,
+				handle: g.sender.handle,
+			});
+			const granted = translate("agent.grant.granted", { time: formatDateTime(g.createdAt) });
+			return {
+				id: g.id,
+				label: titles[g.threadId] || translate("agent.session.thread", { thread: g.threadId }),
+				hint: `${sender} · ${granted}`,
+				actions: {
+					primary: {
+						actionId: "grant.revoke",
+						data: { grantId: g.id },
+						label: "actions.grant.revoke",
+					},
+					more: [
+						{
+							actionId: "nav.open",
+							data: { path: threadPaths[g.threadId] ?? paths.thread(g.threadId) },
+							label: "actions.stop.openThread",
+						},
+					],
+				},
+				detail: {
+					sender,
+					granted,
+					expires: translate("agent.grant.expires", { time: formatDateTime(g.expiresAt) }),
+				},
+			};
+		});
+	return { state: "ready", items };
 }

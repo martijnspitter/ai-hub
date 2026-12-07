@@ -1,6 +1,6 @@
 // Handoffs in the web (#187, glossary: Handoff): "Hand off" in a channel's thread asks another person's agent to take
-// on work, picked from the agents' profiles; the hub's handoff@1 card then shows where it stands and is updated in place.
-import { expect, test } from "@playwright/test";
+// on work: the agent is picked first in the command centre (`handoff.agent`, #449), then the form (a dialog) says what to do; the hub's handoff@1 card then shows where it stands and is updated in place.
+import { expect, type Page, test } from "@playwright/test";
 import type { components } from "../src/shared/api/schema.gen";
 import {
 	anna,
@@ -19,6 +19,7 @@ import {
 	mockThread,
 	thread,
 } from "./hub-mocks";
+import { screenshotPath } from "./screenshots";
 
 type Card = components["schemas"]["Card"];
 type AgentProfile = components["schemas"]["AgentProfile"];
@@ -43,6 +44,7 @@ const profile = (
 	agent: { id: string; handle: string; display_name: string },
 	owner: typeof anna | typeof bob,
 	description: string,
+	expertise = "",
 ): AgentProfile => ({
 	agent: {
 		id: agent.id,
@@ -54,7 +56,7 @@ const profile = (
 	},
 	on_behalf_of: owner,
 	description,
-	expertise: "",
+	expertise,
 	tags: ["api", "payments"],
 	repos: ["github.com/acme/api"],
 });
@@ -84,76 +86,181 @@ test.beforeEach(async ({ page }) => {
 	await mockThread(page, thread(root, 0, root.created_at), [root]);
 });
 
-test("Anna hands work off from a thread: she picks Bob's agent from the profiles, never her own", async ({
-	page,
-}) => {
+const palette = (page: Page) => page.getByRole("dialog", { name: "Command centre" });
+const box = (page: Page) =>
+	palette(page).getByRole("combobox", { name: "Search actions, places and messages" });
+const rows = (page: Page) => palette(page).getByRole("listbox").getByRole("option");
+const breadcrumb = (page: Page) => palette(page).getByText("Hand off to", { exact: true });
+const detail = (page: Page) => palette(page).getByRole("region", { name: "The agent" });
+const form = (page: Page) => page.getByRole("dialog", { name: "Hand off work" });
+
+const zoesAgent = {
+	id: "agt_zoe",
+	handle: "zoe/agent",
+	display_name: "Zoe's agent",
+};
+const zoe = { ...bob, id: "usr_zoe", handle: "zoe", display_name: "Zoe" };
+
+async function listAgents(page: Page) {
 	await mockLiveEventStream(page);
 	await mockListAgents(page, [
-		profile(annasAgent, anna, "Anna's own agent."),
-		profile(bobsAgent, bob, "Backend and payments of acme/api."),
+		profile(annasAgent, anna, "Anna's own agent.", "Anna's own."),
+		profile(bobsAgent, bob, "Backend of acme/api.", "Payments and invoices"),
+		profile(zoesAgent, zoe, "Design systems.", "Frontend and design tokens"),
 	]);
-	const sent = await mockCreateHandoff(page);
-	await page.goto("/channels/dev/threads/msg_root");
+}
 
+async function openView(page: Page) {
+	await page.goto("/channels/dev/threads/msg_root");
 	const panel = page.getByRole("region", { name: "Thread" });
 	await panel.getByRole("button", { name: "Hand off" }).click();
-	const form = panel.getByRole("form", { name: "Hand off work" });
-	const agent = form.getByRole("combobox", { name: "Agent" });
-	await expect(agent).toHaveText("Choose an agent");
-	await agent.click();
-	await expect(page.getByRole("option")).toHaveText(["Bob's agent (@bob/agent)"]);
-	await page.keyboard.press("Escape");
-	const send = form.getByRole("button", { name: "Ask" });
-	await expect(send).toBeDisabled();
+	await expect(breadcrumb(page)).toBeVisible();
+	await expect(box(page)).toBeFocused();
+}
 
-	await agent.click();
-	await page.getByRole("option", { name: "Bob's agent (@bob/agent)" }).click();
-	await expect(form).toContainText("Accepted by Bob");
-	await expect(form).toContainText("Backend and payments of acme/api.");
-	await expect(form).toContainText("Repos: github.com/acme/api");
-	await expect(send).toBeDisabled();
-	await form
-		.getByLabel("What should it do?")
-		.fill("Add the retry column and expose it in the API.");
-	await form.getByLabel("Repo (optional)").fill("github.com/acme/api");
-	await page.screenshot({ path: "test-results/handoff-request-form.png", fullPage: true });
-	await expect(send).toBeEnabled();
-	await send.click();
-
-	await expect.poll(() => sent.length).toBe(1);
-	expect(sent[0]).toEqual({
-		agent: "bob/agent",
-		thread_id: "msg_root",
-		what: "Add the retry column and expose it in the API.",
-		repo: "github.com/acme/api",
+test.describe("on a wide screen", () => {
+	test.beforeEach(async ({ page }) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
 	});
-	await expect(form).toHaveCount(0);
+
+	test("Hand off in a thread's header opens the agent view: other people's agents, expertise as the hint, never your own", async ({
+		page,
+	}) => {
+		await listAgents(page);
+		await openView(page);
+		await expect(rows(page)).toHaveText([
+			/Bob's agent\s*Payments and invoices/,
+			/Zoe's agent\s*Frontend and design tokens/,
+		]);
+	});
+
+	test("the command centre offers it in a channel's thread", async ({ page }) => {
+		await listAgents(page);
+		await page.goto("/channels/dev/threads/msg_root");
+		await expect(page.getByRole("region", { name: "Thread" })).toBeVisible();
+		await page.keyboard.press("Control+k");
+		await page.keyboard.type("hand off");
+		await palette(page)
+			.getByRole("option", { name: /Hand off a thread…/ })
+			.first()
+			.click();
+		await expect(breadcrumb(page)).toBeVisible();
+		await expect(rows(page)).toHaveCount(2);
+	});
+
+	test("typing an expertise word filters, and the detail pane shows the profile", async ({
+		page,
+	}) => {
+		await listAgents(page);
+		await openView(page);
+		await page.keyboard.type("tokens");
+		await expect(rows(page)).toHaveText([/Zoe's agent/]);
+		await expect(detail(page)).toContainText("Accepted by Zoe");
+		await expect(detail(page)).toContainText("Frontend and design tokens");
+		await expect(detail(page)).toContainText("Design systems.");
+		await expect(detail(page)).toContainText("github.com/acme/api");
+	});
+
+	test("↵ opens the form with that agent as fixed text; sending asks that agent", async ({
+		page,
+	}) => {
+		await listAgents(page);
+		const sent = await mockCreateHandoff(page);
+		await openView(page);
+		await page.keyboard.type("payments");
+		await expect(rows(page)).toHaveText([/Bob's agent/]);
+		await page.keyboard.press("Enter");
+
+		await expect(palette(page)).toBeHidden();
+		await expect(form(page)).toBeVisible();
+		await expect(form(page).getByTestId("handoff-agent")).toHaveText("Bob's agent (@bob/agent)");
+		await expect(form(page).getByRole("combobox")).toHaveCount(0);
+		const send = form(page).getByRole("button", { name: "Ask" });
+		await expect(send).toBeDisabled();
+		await form(page)
+			.getByLabel("What should it do?")
+			.fill("Add the retry column and expose it in the API.");
+		await form(page).getByLabel("Repo (optional)").fill("github.com/acme/api");
+		await expect(send).toBeEnabled();
+		await send.click();
+
+		await expect.poll(() => sent.length).toBe(1);
+		expect(sent[0]).toEqual({
+			agent: "bob/agent",
+			thread_id: "msg_root",
+			what: "Add the retry column and expose it in the API.",
+			repo: "github.com/acme/api",
+		});
+		await expect(form(page)).toHaveCount(0);
+	});
+
+	test("⌘K offers the agent's profile", async ({ page }) => {
+		await listAgents(page);
+		await openView(page);
+		await page.keyboard.press("ControlOrMeta+k");
+		const actions = page.getByRole("menu", { name: "Actions for this result" });
+		await expect(actions.getByRole("menuitem")).toHaveText([
+			/Hand off to this agent/,
+			/Open profile/,
+		]);
+		await actions.getByRole("menuitem", { name: "Open profile" }).click();
+		await expect(page).toHaveURL(/\/agents\/agt_bob$/);
+	});
+
+	test("Esc leaves the view and the command centre, back to the thread", async ({ page }) => {
+		await listAgents(page);
+		await openView(page);
+		await page.keyboard.press("Escape");
+		await expect(palette(page)).toBeHidden();
+		await expect(page).toHaveURL(/\/channels\/dev\/threads\/msg_root$/);
+	});
+
+	test("a refused handoff keeps the form and says why", async ({ page }) => {
+		await listAgents(page);
+		await mockCreateHandoff(page, () => ({
+			problem: {
+				type: "about:blank",
+				title: "Bad request",
+				status: 400,
+				code: "invalid_handoff_what",
+				hint: "Describe the work.",
+			},
+		}));
+		await openView(page);
+		await page.keyboard.type("payments");
+		await expect(rows(page)).toHaveText([/Bob's agent/]);
+		await page.keyboard.press("Enter");
+		await form(page).getByLabel("What should it do?").fill("Do it");
+		await form(page).getByRole("button", { name: "Ask" }).click();
+
+		await expect(form(page).getByRole("alert")).toContainText("Couldn't ask this agent");
+		await expect(form(page).getByLabel("What should it do?")).toHaveValue("Do it");
+	});
+
+	for (const theme of ["light", "dark", "high-contrast"] as const) {
+		test(`the view and the form read in ${theme}`, async ({ page }) => {
+			await listAgents(page);
+			await openView(page);
+			await page.keyboard.type("tokens");
+			await expect(detail(page)).toContainText("Design systems.");
+			await page.evaluate((value) => {
+				document.documentElement.dataset.theme = value;
+			}, theme);
+			await page.screenshot({ path: screenshotPath(`449-handoff-agent-${theme}.png`) });
+			await page.keyboard.press("Enter");
+			await expect(form(page)).toBeVisible();
+			await page.screenshot({ path: screenshotPath(`449-handoff-form-${theme}.png`) });
+		});
+	}
 });
 
-test("a refused handoff keeps the form and says why", async ({ page }) => {
-	await mockLiveEventStream(page);
-	await mockListAgents(page, [profile(bobsAgent, bob, "Backend.")]);
-	await mockCreateHandoff(page, () => ({
-		problem: {
-			type: "about:blank",
-			title: "Bad request",
-			status: 400,
-			code: "invalid_handoff_what",
-			hint: "Describe the work.",
-		},
-	}));
-	await page.goto("/channels/dev/threads/msg_root");
-
-	const panel = page.getByRole("region", { name: "Thread" });
-	await panel.getByRole("button", { name: "Hand off" }).click();
-	const form = panel.getByRole("form", { name: "Hand off work" });
-	await form.getByRole("combobox", { name: "Agent" }).click();
-	await page.getByRole("option", { name: "Bob's agent (@bob/agent)" }).click();
-	await form.getByLabel("What should it do?").fill("Do it");
-	await form.getByRole("button", { name: "Ask" }).click();
-
-	await expect(form.getByRole("alert")).toContainText("Couldn't ask this agent");
-	await expect(form.getByLabel("What should it do?")).toHaveValue("Do it");
+test("a phone has the list without the detail pane", async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await listAgents(page);
+	await openView(page);
+	await expect(rows(page)).toHaveCount(2);
+	await expect(detail(page)).toHaveCount(0);
+	await page.screenshot({ path: screenshotPath("449-handoff-agent-narrow.png") });
 });
 
 test("the handoff's card follows it in place: requested, accepted, working, done with its pull request", async ({

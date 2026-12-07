@@ -78,9 +78,9 @@ describe("onboarding mapper", () => {
 		});
 	});
 
-	it("opens the channels picker from the channel step, which has no page of its own", () => {
+	it("opens the channels view from the channel step, which has no page of its own", () => {
 		const step = stepViewModel({ key: "channel", required: false, done: false, commands: [] });
-		expect(step.action).toEqual({ id: "picker.channels", label: "Browse channels" });
+		expect(step.action).toEqual({ id: "channel.browse", label: "Browse channels" });
 		expect(step.link).toBeNull();
 		expect(
 			stepViewModel({ key: "invite", required: false, done: false, commands: [] }).action,

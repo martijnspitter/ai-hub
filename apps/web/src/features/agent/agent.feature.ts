@@ -1,3 +1,4 @@
+import { defineCommandView } from "@/core/actions/command-view";
 import { createClipboardAdapter } from "@/core/adapters/clipboard.adapter";
 import { HubApiClientToken } from "@/core/adapters/hub-api.adapter";
 import type { CommandBus } from "@/core/commands/command-bus";
@@ -26,6 +27,26 @@ import {
 	RevokeWakeGrantCommand,
 } from "./commands/revoke-wake-grant.command";
 import { AgentService, AgentServiceToken } from "./services/agent.service";
+import { useGrantsCommandView } from "./use-cases/use-grants-command-view.use-case";
+import { GrantDetailView } from "./views/grant-detail.view";
+
+/**
+ * "Revoke a grant…" as a view of the command centre (#450): your active thread grants. `↵` revokes at once (a grant can
+ * be made again, so no confirmation), `⌘K` opens the thread.
+ */
+export const grantsCommandView = defineCommandView({
+	id: "agent.grants",
+	title: "commandCentre.view.grants",
+	placeholder: "agent.grantView.placeholder",
+	source: "local",
+	Detail: GrantDetailView,
+	states: {
+		empty: "agent.grantView.empty",
+		loading: "agent.grantView.loading",
+		failed: "agent.grantView.failed",
+	},
+	useItems: useGrantsCommandView,
+});
 
 /** Wires the agent feature (presence, the "my agent" cockpit, thread grants) into the app container and bus. */
 export function registerAgentFeature(container: Container, bus: CommandBus): void {

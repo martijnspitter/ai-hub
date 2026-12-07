@@ -18,13 +18,25 @@ export const channelActions = [
 		id: "channel.join",
 		label: "actions.channel.join",
 		where: "global",
-		command: ({ data }) => (data.channel ? JoinChannelCommand({ channel: data.channel }) : null),
+		command: ({ data }) =>
+			data.channel
+				? JoinChannelCommand({
+						channel: data.channel,
+						...(data.open === "true" ? { open: true } : {}),
+					})
+				: null,
 	}),
 	defineAction({
 		id: "channel.create",
 		label: "actions.channel.create",
 		where: "global",
 		command: ({ data }) =>
-			data.name ? CreateChannelCommand({ name: data.name, topic: data.topic ?? "" }) : null,
+			data.name
+				? CreateChannelCommand({
+						name: data.name,
+						topic: data.topic ?? "",
+						...(data.open === "true" ? { open: true } : {}),
+					})
+				: null,
 	}),
 ];

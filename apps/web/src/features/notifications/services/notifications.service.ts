@@ -1,14 +1,17 @@
-import type { CommandResult } from "@/core/commands/command";
+import { type CommandResult, withQuietFailure } from "@/core/commands/command";
 import type { ICommandBus } from "@/core/commands/command-bus";
 import { createToken } from "@/core/di/container";
 import { type TranslationKey, translate } from "@/core/i18n/translate";
 import type { InboxItemKind } from "@/features/inbox";
+import { GetPushConfigCommand } from "../commands/get-push-config.command";
 import { LoadNotificationSettingsCommand } from "../commands/load-notification-settings.command";
 import { ShowInboxNotificationCommand } from "../commands/show-inbox-notification.command";
 import type { InboxArrivalRecord, InboxNotification } from "../types/notifications.types";
 
 export interface INotificationsService {
 	loadSettings(): Promise<CommandResult<void>>;
+	/** Reads whether the hub sends Web Push and what this browser can do for `userId`, in the background: a failure shows no notice (the option just stays hidden). */
+	loadPush(userId: string): Promise<CommandResult<void>>;
 	/** Shows a new inbox item (once its message is known). */
 	notify(record: InboxArrivalRecord): Promise<CommandResult<void>>;
 }
@@ -55,6 +58,10 @@ export class NotificationsService implements INotificationsService {
 
 	loadSettings(): Promise<CommandResult<void>> {
 		return this.#bus.execute(LoadNotificationSettingsCommand());
+	}
+
+	loadPush(userId: string): Promise<CommandResult<void>> {
+		return this.#bus.execute(withQuietFailure(GetPushConfigCommand({ userId })));
 	}
 
 	notify(record: InboxArrivalRecord): Promise<CommandResult<void>> {

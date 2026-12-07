@@ -42,10 +42,10 @@ function linkOf(key: string): StepViewModel["link"] {
 	}
 }
 
-/** The action that does a step in the app, when it is one (the channels picker has no route since #282). */
+/** The action that does a step in the app, when it is one (the channels view of the command centre has no route). */
 function actionOf(key: string): StepViewModel["action"] {
 	return key === "channel"
-		? { id: "picker.channels", label: translate("onboarding.action.channel") }
+		? { id: "channel.browse", label: translate("onboarding.action.channel") }
 		: null;
 }
 

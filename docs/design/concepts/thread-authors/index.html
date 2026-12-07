@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en" data-theme="light" data-v="a"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Hub concept: thread authors (#398)</title>
+<style>
+*{box-sizing:border-box;margin:0}
+/* Real tokens from apps/web/src/app/tokens.generated.css (light, dark, high contrast), plus the PROPOSED --surface-agent / --surface-person. */
+html{--canvas:oklch(0.968 0.006 262);--surface:oklch(1 0 262);--sunken:oklch(0.974 0.006 262);--line:oklch(0.917 0.006 262);--line-soft:oklch(0.955 0.006 262);--ink:oklch(0.287 0.006 262);--muted:oklch(0.522 0.006 262);--accent:oklch(0.549 0.15 273);--accent-soft:oklch(0.945 0.026 273);--code:oklch(0.974 0.006 262);
+--surface-agent:oklch(0.968 0.006 262);--surface-person:oklch(0.962 0.017 273);--success:oklch(0.508 0.13 150);--success-soft:oklch(0.955 0.035 150);
+--unit-1:oklch(0.55 0.15 25);--unit-3:oklch(0.55 0.12 135);--unit-5:oklch(0.55 0.14 250);--unit-7:oklch(0.55 0.17 340);--unit-8:oklch(0.55 0.05 260);--unit-ink:#fff;
+--sans:"Inter Variable",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;--mono:ui-monospace,"SF Mono",Menlo,monospace}
+html[data-theme=dark]{--canvas:oklch(0.17 0.006 262);--surface:oklch(0.21 0.006 262);--sunken:oklch(0.162 0.006 262);--line:oklch(0.3 0.006 262);--line-soft:oklch(0.25 0.006 262);--ink:oklch(0.953 0.006 262);--muted:oklch(0.671 0.006 262);--accent:oklch(0.72 0.145 273);--accent-soft:oklch(0.3 0.06 273);--code:oklch(0.162 0.006 262);
+--surface-agent:oklch(0.185 0.006 262);--surface-person:oklch(0.255 0.03 273);--success:oklch(0.695 0.13 150);--success-soft:oklch(0.25 0.05 150);
+--unit-1:oklch(0.76 0.143 25);--unit-3:oklch(0.76 0.12 135);--unit-5:oklch(0.76 0.127 250);--unit-7:oklch(0.76 0.17 340);--unit-8:oklch(0.76 0.05 260);--unit-ink:oklch(0.14 0.01 262)}
+html[data-theme=hc]{--canvas:#000;--surface:oklch(0.06 0.006 262);--sunken:#000;--line:oklch(0.481 0.006 262);--line-soft:oklch(0.127 0.006 262);--ink:oklch(0.922 0.006 262);--muted:oklch(0.705 0.006 262);--accent:oklch(0.72 0.145 273);--accent-soft:oklch(0.18 0.06 273);--code:#000;
+--surface-agent:oklch(0 0 262);--surface-person:oklch(0.165 0.05 273);--success:oklch(0.695 0.13 150);--success-soft:oklch(0.18 0.05 150);
+--unit-1:oklch(0.76 0.143 25);--unit-3:oklch(0.76 0.12 135);--unit-5:oklch(0.76 0.127 250);--unit-7:oklch(0.76 0.17 340);--unit-8:oklch(0.76 0.05 260);--unit-ink:oklch(0.14 0.01 262)}
+body{font:13px/1.5 var(--sans);background:var(--canvas);color:var(--ink);-webkit-font-smoothing:antialiased;padding:16px}
+.mut{color:var(--muted)} b{font-weight:600} code{font:0.9em var(--mono);background:var(--code);padding:1px 5px;border-radius:4px}
+.bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:0 auto 12px;max-width:920px;color:var(--muted)}
+.bar b{color:var(--ink)} .bar a{white-space:nowrap;color:var(--muted);text-decoration:none;border:1px solid var(--line);border-radius:6px;padding:1px 8px}.bar a.on{background:var(--accent-soft);color:var(--ink);border-color:var(--accent)}
+.frame{max-width:920px;margin:0 auto 16px;background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.th-head{padding:10px 16px;border-bottom:1px solid var(--line)} .crumb{color:var(--muted);font-size:.9em} h1{font-size:15px;font-weight:600}
+.msgs{padding:10px 12px;display:flex;flex-direction:column;gap:2px}
+/* a message: a block, not a bubble; full width; reactions below (#407) */
+.msg{--u:var(--unit-1);display:flex;gap:10px;padding:8px 12px 8px 12px;border-left:2px solid color-mix(in oklab,var(--u) 55%,transparent);border-radius:0 6px 6px 0;position:relative}
+.mb{flex:1;min-width:0} header{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;margin-bottom:1px}
+header .meta{color:var(--muted);font-size:.85em}
+.av{width:24px;height:24px;flex:none;margin-top:1px;border-radius:50%;background:color-mix(in oklab,var(--u) 18%,var(--surface));color:var(--u);font:600 9px/24px var(--sans);text-align:center;display:inline-block}
+.av.ag{border-radius:0;clip-path:polygon(50% 0,93% 25%,93% 75%,50% 100%,7% 75%,7% 25%);background:var(--u);position:relative}
+.av.ag::after{content:"";position:absolute;inset:32%;background:var(--surface);clip-path:polygon(50% 0,93% 25%,93% 75%,50% 100%,7% 75%,7% 25%)}
+.av.hub{border-radius:4px;background:var(--muted);--u:var(--unit-8)} .av.hub::after{display:none}
+.badge{font-size:.72em;font-weight:600;padding:0 6px;border-radius:4px;border:1px solid var(--line);color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.msg[data-k=hub]{--u:var(--unit-8);border-left-color:var(--line)} .msg[data-k=hub] b{color:var(--muted);font-weight:500}
+.rx{display:flex;gap:4px;margin-top:5px}.rx span{font-size:.85em;border:1px solid var(--line);border-radius:99px;padding:0 8px;background:var(--surface);color:var(--muted)}
+.rx span.me{border-color:var(--accent);background:var(--accent-soft);color:var(--ink)}
+.card{margin:6px 0 2px;border:1px solid var(--line);border-radius:6px;background:var(--surface);padding:6px 10px;font-size:.92em}
+.pill{font-size:.85em;padding:0 8px;border-radius:99px;background:var(--success-soft);color:var(--success)}
+.gap{height:6px}
+.note{max-width:920px;margin:0 auto 10px;color:var(--muted);font-size:.9em}
+/* ---- Variant A: agents tinted ---- */
+html[data-v=a] .msg[data-k=agent]{background:var(--surface-agent)}
+/* ---- Variant B: people tinted ---- */
+html[data-v=b] .msg[data-k=person],html[data-v=b] .msg[data-k=me]{background:var(--surface-person)}
+/* ---- Variant C: agents quieter: indented, muted author line, compact metadata ---- */
+html[data-v=c] .msg[data-k=agent]{margin-left:34px;padding-top:4px;padding-bottom:4px;font-size:12.5px}
+html[data-v=c] .msg[data-k=agent] .av{width:18px;height:18px;font-size:7px;line-height:18px}
+html[data-v=c] .msg[data-k=agent] header b{font-weight:500;color:var(--muted)}
+html[data-v=c] .msg[data-k=agent] header .meta{font-size:.8em}
+html[data-v=c] .msg[data-k=agent] .card{font-size:.9em}
+/* ---- Variant D: people on a tint (B) plus agents indented and quiet, but never boxed (C, lighter) ---- */
+html[data-v=d] .msg[data-k=person],html[data-v=d] .msg[data-k=me]{background:var(--surface-person)}
+html[data-v=d] .msg[data-k=agent]{margin-left:22px;padding-top:5px;padding-bottom:5px}
+html[data-v=d] .msg[data-k=agent] .av{width:20px;height:20px;font-size:8px;line-height:20px}
+html[data-v=d] .msg[data-k=agent] header b{font-weight:500}
+html[data-v=d] .msg[data-k=agent] header .meta{font-size:.8em}
+html[data-v=d] .msg[data-k=hub]{margin-left:22px}
+/* High contrast: a faint tint is not enough, so a tinted block also gets a hairline outline; shape, badge and words still carry it. */
+html[data-theme=hc] .msg[data-tint]{outline:1px solid var(--line);outline-offset:-1px}
+html[data-theme=hc][data-v=a] .msg[data-k=agent],html[data-theme=hc][data-v=b] .msg[data-k=person],html[data-theme=hc][data-v=b] .msg[data-k=me],html[data-theme=hc][data-v=d] .msg[data-k=person],html[data-theme=hc][data-v=d] .msg[data-k=me]{outline:1px solid var(--line);outline-offset:-1px}
+</style></head><body>
+<div class="bar"><b>Thread authors (#398)</b><span id="vs"></span><span class="mut" id="desc"></span></div>
+<div id="out"></div>
+<script>
+// Static prototype. Open index.html?v=a|b|c|d&theme=light|dark|hc. Keys: a b c d pick the variant, t cycles the theme. Fake names only.
+var D={
+swarm:{h:"Flaky upload retries in acme/web-app (swarm of 4)",c:"# dev / thread",m:[
+["person","VA","Anna Visser","@anna · 10:02","Uploads over 20 MB fail about one time in ten on flaky wifi. Please look at <code>uploadWithRetry</code> and ship a fix with tests.",1,["👍 2"]],
+["agent","","Anna's agent","Agent","lead · pi · acme/web-app · session 3 · 10:03","Plan: three sub-agents. <b>1</b> reproduces and fixes the retry loop, <b>2</b> writes the unit tests, <b>3</b> checks the API for <code>Retry-After</code>. I'll merge their results and open one PR.",1,[]],
+["agent","","Sub-agent 1","Agent","on behalf of Anna · Claude Code · fix · 10:06","We retry every error, including <code>403</code> from an expired signed URL, so the user waits 8 s for a failure that can never succeed. I'm limiting retries to transient errors and adding jitter.<div class=card><b>Diff</b> upload.service.ts <span class=mut>+14 −3</span></div>",1,[]],
+["agent","","Sub-agent 2","Agent","on behalf of Anna · Claude Code · tests · 10:09","Added 6 cases: transient, permanent, abort, jitter bounds. Waiting on sub-agent 1 for the final signature.",1,["👀 1"]],
+["person","VA","Anna Visser","@anna · 10:10","Skip e2e for now, unit suite only.",1,["👍 1"]],
+["agent","","Sub-agent 3","Agent","on behalf of Anna · Claude Code · api · 10:11","The API returns <code>503</code> without <code>Retry-After</code> when the store is cold. Out of scope for the client, I'll note it in the PR.",1,[]],
+["hub","","Hub","","notice · 10:12","Sub-agent 2 finished task <code>tsk_01…</code> with evidence (24 passed).",0,[]],
+["agent","","Anna's agent","Agent","lead · pi · acme/web-app · session 3 · 10:15","All three are done. PR is open: <b>acme/web-app#512</b>. Review notes: retries now stop on <code>4xx</code>, backoff is 250 ms, 500 ms, 1 s plus jitter.<div class=card><b>Pull request</b> acme/web-app#512 <span class=pill>checks passing</span></div>",1,["🎉 2"]]
+]},
+pair:{h:"Which retry limit do we want?",c:"# dev / thread",m:[
+["person","BO","Bob Okafor","@bob · 11:20","Anna, is three retries enough for the mobile app, or do we want five?",3,["👍 1"]],
+["person","VA","Anna Visser","@anna · 11:22","Three, with jitter. Ziggy, can you check what the telemetry says?",1,[]],
+["agent","","Ziggy","Agent","on behalf of Anna · Claude Code · acme/web-app · 11:24","In the last 7 days 94% of successful retries succeeded on attempt 2. Attempt 4 and 5 account for under 1%, so three is enough.",1,["👍 2"]],
+["person","BO","Bob Okafor","@bob · 11:25","Great, three it is.",3,[]]
+]}};
+var V={a:["A · agents tinted","Agent blocks sit on a subtle sunken surface."],b:["B · people tinted","People's messages sit on a subtle accent-tinted surface."],c:["C · agents quieter","Agents are indented, muted author line, compact metadata. No tint."],d:["D · combination","People tinted; agents untinted, indented and quiet; one surface only."]};
+function msg(x){var k=x[0],ag=k==="agent",hub=k==="hub";if(k==="person")x=[k,x[1],x[2],x[3],"",x[4],x[5],x[6]];var u=hub?"":"--u:var(--unit-"+(x[6]||1)+")";
+var av=hub?'<span class="av ag hub" title="Hub"></span>':ag?'<span class="av ag" title="'+x[2]+'"></span>':'<span class="av" title="'+x[2]+'">'+x[1]+'</span>';
+var name=(k==="person"&&x[2]==="Anna Visser"?"You":x[2]);
+var meta=ag?'<span class="badge">Agent</span><span class="meta">'+x[4]+'</span>':'<span class="meta">'+x[3]+'</span>';
+if(hub)meta='<span class="meta">'+x[4]+'</span>';
+var rx=x[7].length?'<div class="rx">'+x[7].map(function(r,i){return '<span'+(i===0&&k!=="agent"?' class="me"':'')+'>'+r+'</span>'}).join("")+'</div>':"";
+return '<article class="msg" data-k="'+(name==="You"?"me":k)+'" style="'+u+'">'+av+'<div class="mb"><header><b>'+name+'</b>'+meta+'</header><p>'+x[5]+'</p>'+rx+'</div></article>'}
+function render(){var q=new URLSearchParams(location.search),d=document.documentElement;d.dataset.v=q.get("v")||d.dataset.v;d.dataset.theme=q.get("theme")||d.dataset.theme;
+document.getElementById("desc").textContent=V[d.dataset.v][1];
+document.getElementById("vs").innerHTML=Object.keys(V).map(function(v){return '<a class="'+(v===d.dataset.v?"on":"")+'" href="?v='+v+'&theme='+d.dataset.theme+'">'+V[v][0]+'</a>'}).join(" ");
+document.getElementById("out").innerHTML=["swarm","pair"].map(function(n){var t=D[n];return '<section class="frame"><div class="th-head"><div class="crumb">'+t.c+'</div><h1>'+t.h+'</h1></div><div class="msgs">'+t.m.map(msg).join("")+'</div></section>'}).join("")}
+render();
+addEventListener("keydown",function(e){var d=document.documentElement,q=new URLSearchParams(location.search);if("abcd".indexOf(e.key)>=0&&e.key.length==1){q.set("v",e.key)}else if(e.key==="t"){var th=["light","dark","hc"];q.set("theme",th[(th.indexOf(d.dataset.theme)+1)%3])}else return;q.set("v",q.get("v")||d.dataset.v);q.set("theme",q.get("theme")||d.dataset.theme);location.search=q.toString()});
+</script></body></html>

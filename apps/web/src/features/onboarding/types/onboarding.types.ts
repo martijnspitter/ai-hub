@@ -43,6 +43,6 @@ export interface StepViewModel {
 	readonly commands: readonly CommandViewModel[];
 	/** Where the step is done in the app, when it is (not in a terminal). */
 	readonly link: { readonly href: string; readonly label: string } | null;
-	/** An action of the app that does the step (it has no page: `picker.channels` opens the channels picker). */
+	/** An action of the app that does the step (it has no page: `channel.browse` opens the command centre in the channels view). */
 	readonly action: { readonly id: string; readonly label: string } | null;
 }

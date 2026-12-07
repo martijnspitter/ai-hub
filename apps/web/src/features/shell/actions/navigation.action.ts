@@ -3,12 +3,19 @@ import { NavigateCommand } from "@/core/commands/navigate.command";
 
 /** Going to the app's main places, from anywhere. */
 export const navigationActions = [
-	// What a link, the command centre's places and a notification run: `path` is in the context's data.
+	// What a link, the command centre's places and a notification run: `path` is in the context's data; `replace` ("true")
+	// takes the place of the current history entry (a link that resolves to another path, `/threads/$threadId`).
 	defineAction({
 		id: "nav.open",
 		label: "actions.nav.open",
 		where: "global",
-		command: ({ data }) => (data.path ? NavigateCommand({ path: data.path }) : null),
+		command: ({ data }) =>
+			data.path
+				? NavigateCommand({
+						path: data.path,
+						...(data.replace === "true" ? { replace: true } : {}),
+					})
+				: null,
 	}),
 	defineAction({
 		id: "nav.work",
