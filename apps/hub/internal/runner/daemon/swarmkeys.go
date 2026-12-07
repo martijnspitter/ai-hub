@@ -44,6 +44,7 @@ type swarmKeyEntry struct {
 	Key        string      `json:"swarm_key,omitempty"`
 	LeadThread string      `json:"lead_thread,omitempty"`
 	LeadSpace  string      `json:"lead_space,omitempty"`
+	Repo       string      `json:"repo,omitempty"` // the repo the lead works in: its sub-agents work in a worktree of the same one (#518)
 }
 
 // swarmKeyFor issues a key for a turn in this mode, or "" when the turn mustn't start swarms: only the owner's own
@@ -253,5 +254,25 @@ func (d *Daemon) saveSwarmKeys() {
 		if err = writePrivate(d.cfg.SwarmKeyFile, string(raw)); err != nil {
 			d.log.Warn("couldn't save the swarm keys; a restart forgets them", "error", err)
 		}
+	}
+}
+
+// setLeadRepo remembers the repo the lead of the swarm with this key works in, so its sub-agents go to the same repo.
+func (d *Daemon) setLeadRepo(key, repo string) {
+	if key == "" || repo == "" {
+		return
+	}
+	hash := hashSwarmKey(key)
+	d.mu.Lock()
+	e, ok := d.swarmKeys[hash]
+	if ok && e.Repo != repo {
+		e.Repo = repo
+		d.swarmKeys[hash] = e
+	} else {
+		ok = false
+	}
+	d.mu.Unlock()
+	if ok {
+		d.saveSwarmKeys()
 	}
 }
