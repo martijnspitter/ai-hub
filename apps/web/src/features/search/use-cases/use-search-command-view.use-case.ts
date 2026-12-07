@@ -13,7 +13,7 @@ import {
 	toSearchRequestQuery,
 	toSearchViewData,
 } from "../services/search.mapper";
-import { pageHits, SearchServiceToken } from "../services/search.service";
+import { pageHits, recentScope, SearchServiceToken } from "../services/search.service";
 
 /**
  * The items of the command centre's search view (#403): what the hub finds for the typed query, narrowed by the "where"
@@ -32,15 +32,33 @@ export function useSearchCommandView({ query, accessory }: CommandViewInput): Co
 	const threads = useThreadsRepository();
 	const sent = toSearchRequestQuery(query, accessory);
 
+	const idle = sent === "";
+	const held = useSearchResultsRepository(recentScope);
+	const recentFound = held?.query === recentQuery;
+
 	useEffect(() => {
-		service.loadResultsSoon(
-			scope,
-			sent === "" ? recentQuery : sent,
-			sent === "" ? maxRecentThreads : pageHits,
-		);
+		if (idle) {
+			return;
+		}
+		service.loadResultsSoon(scope, sent, pageHits);
 		return () => service.loadResultsSoon(scope, "");
-	}, [service, scope, sent]);
-	useEffect(() => () => void scopes.end(scope), [scopes, scope]);
+	}, [service, scope, sent, idle]);
+	// The recents are read once and kept in the store under a scope of their own: the layout switch remounts this view,
+	// and what was read stays until the last view that held the scope is gone.
+	useEffect(() => {
+		const release = service.changeScopeHold(recentScope);
+		return () => {
+			release();
+			void scopes.end(scope);
+		};
+	}, [service, scopes, scope]);
+	useEffect(() => {
+		if (!idle || recentFound) {
+			return;
+		}
+		service.loadResultsSoon(recentScope, recentQuery, maxRecentThreads);
+		return () => service.loadResultsSoon(recentScope, "");
+	}, [service, idle, recentFound]);
 
 	const origin = window.location.origin;
 
@@ -63,7 +81,7 @@ export function useSearchCommandView({ query, accessory }: CommandViewInput): Co
 						me,
 						threads,
 						origin,
-						found: results?.query === recentQuery ? results.hits : [],
+						found: recentFound && held ? held.hits : [],
 					})
 				: [],
 	});

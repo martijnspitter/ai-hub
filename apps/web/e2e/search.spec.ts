@@ -452,6 +452,17 @@ test("typing replaces the recents with results, clearing brings them back", asyn
 	await expect(help(page)).toBeVisible();
 });
 
+test("/ opened at desktop width straight away lists the recents, read once", async ({ page }) => {
+	const asked = await mockSearch(page, () => ({ data: [hit, directHit] }));
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await page.goto("/");
+	await expect(page.getByRole("link", { name: "Work in progress" })).toBeVisible();
+	await page.keyboard.press("/");
+	await expect(recent(page)).toHaveCount(2);
+	await expect(help(page)).toBeVisible();
+	expect(asked).toEqual(["is:open"]);
+});
+
 test("recent threads show on the home page (one quiet read) and on a phone, in every theme", async ({
 	page,
 }) => {
@@ -476,6 +487,11 @@ test("recent threads show on the home page (one quiet read) and on a phone, in e
 			(value) => document.documentElement.setAttribute("data-theme", value),
 			theme,
 		);
+		// The recents survive the layout switch (#451): asserted before each picture, not only before the resize.
+		await expect(recent(page)).toHaveCount(2);
+		await expect(recent(page).first()).toContainText("Which migration do we run first?");
+		await expect(help(page)).toBeVisible();
+		expect(asked).toEqual(["is:open"]);
 		await page.screenshot({ path: screenshotPath(`451-recent-${theme}.png`) });
 	}
 });
