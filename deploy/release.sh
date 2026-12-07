@@ -16,6 +16,8 @@ sha=$(git rev-parse origin/main)
 git show "$sha:docs/releases/$version.md" >/dev/null 2>&1 ||
 	die "docs/releases/$version.md is not on origin/main" "(merge the summary first: RELEASING.md)"
 
+sh "$(dirname "$0")/check-ci.sh" "$sha" || die "refusing to tag $version: the required checks of $(git rev-parse --short "$sha") are not green"
+
 echo "Release notes for $version:"
 echo
 sh "$(dirname "$0")/changelog.sh" "$version" --to "$sha" --require-summary

@@ -98,7 +98,7 @@ lint-migrations: ## Fail if a migration on main was changed, or a new one isn't 
 # Pinned like the tools in apps/hub/tools/go.mod; `go run …@version` because actionlint's YAML library conflicts with theirs.
 ACTIONLINT := go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
 SHELLCHECK_IMAGE := koalaman/shellcheck:v0.11.0
-SHELL_SCRIPTS := deploy/install.sh deploy/changelog.sh deploy/changelog_test.sh deploy/release.sh apps/hub/scripts/dev.sh apps/hub/scripts/preview.sh apps/hub/scripts/api-compat.sh apps/hub/scripts/api-compat_test.sh apps/hub/scripts/preview_test.sh .github/scripts/roadmap-check.sh .github/scripts/roadmap-check_test.sh
+SHELL_SCRIPTS := deploy/install.sh deploy/changelog.sh deploy/changelog_test.sh deploy/check-ci.sh deploy/check-ci_test.sh deploy/release.sh apps/hub/scripts/dev.sh apps/hub/scripts/preview.sh apps/hub/scripts/api-compat.sh apps/hub/scripts/api-compat_test.sh apps/hub/scripts/preview_test.sh .github/scripts/roadmap-check.sh .github/scripts/roadmap-check_test.sh
 lint-release: ## Lint the GitHub workflows (actionlint) and the install script (shellcheck)
 	@$(ACTIONLINT)
 	@if command -v shellcheck >/dev/null 2>&1; then shellcheck $(SHELL_SCRIPTS); \
@@ -120,6 +120,7 @@ test-go: assets
 
 test-release: ## Tests of the release scripts (deploy/changelog.sh, api-compat.sh) and preview.sh
 	sh deploy/changelog_test.sh
+	sh deploy/check-ci_test.sh
 	$(HUB_DIR)/scripts/api-compat_test.sh $(GO_TOOL) oasdiff
 	bash $(HUB_DIR)/scripts/preview_test.sh
 
