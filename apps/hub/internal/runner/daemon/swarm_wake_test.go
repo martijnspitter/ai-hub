@@ -84,7 +84,7 @@ func TestARestartedDaemonStillWakesTheLead(t *testing.T) {
 		list := swarms(t, r.anna)
 		return len(list) == 1 && len(list[0].SubAgents) == 1 && len(r.turnsIn(t, own.ThreadId)) == 1
 	})
-	swarm := swarms(t, r.anna)[0]
+	swarm := waitFirst(t, "swarms", func() []client.Swarm { return swarms(t, r.anna) })
 	stop()
 	run(t, cfg)
 	eventually(t, "the restarted daemon woke the lead with the same key", func() bool {

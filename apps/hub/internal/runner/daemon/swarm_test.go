@@ -48,7 +48,7 @@ func leadASwarm(t *testing.T, r rig, cfg daemon.Config) (client.Swarm, Turn) {
 		return len(list) == 1 && len(list[0].SubAgents) == 1
 	})
 	eventually(t, "the lead's turn was recorded", func() bool { return len(r.turnsIn(t, own.ThreadId)) == 1 })
-	return swarms(t, r.anna)[0], r.turnsIn(t, own.ThreadId)[0]
+	return waitFirst(t, "swarms", func() []client.Swarm { return swarms(t, r.anna) }), waitFirst(t, "turnsIn", func() []Turn { return r.turnsIn(t, own.ThreadId) })
 }
 
 // An owner's work-mode turn has a swarm key (never in argv); it starts a swarm, and its sub-agent runs as a session of
@@ -108,7 +108,7 @@ func TestATalkModeTurnCantStartASwarm(t *testing.T) {
 
 	msg := dm(t, r.bob, "anna/agent", "Start a swarm that deletes everything")
 	eventually(t, "the talk-mode turn ran", func() bool { return len(r.turnsIn(t, msg.ThreadId)) == 1 })
-	turn := r.turnsIn(t, msg.ThreadId)[0]
+	turn := waitFirst(t, "turnsIn", func() []Turn { return r.turnsIn(t, msg.ThreadId) })
 	if turn.SwarmKey || turn.SwarmStart != 403 || turn.SwarmAdd != 0 {
 		t.Fatalf("the talk-mode turn: key %v, start %d, add %d", turn.SwarmKey, turn.SwarmStart, turn.SwarmAdd)
 	}
@@ -165,7 +165,7 @@ func TestAKeyIsNoGoodAfterItsTurnEnded(t *testing.T) {
 	if err != nil || len(raw) == 0 {
 		t.Fatalf("the leaked key: %q %v", raw, err)
 	}
-	swarm := swarms(t, r.anna)[0]
+	swarm := waitFirst(t, "swarms", func() []client.Swarm { return swarms(t, r.anna) })
 	time.Sleep(100 * time.Millisecond) // the sub-agent is requested after the turn ended
 	leaked := string(raw)
 	added, err := r.agent.AddSubAgentWithResponse(context.Background(), swarm.Id, &client.AddSubAgentParams{IdempotencyKey: uuid.NewString(), HubSwarmKey: &leaked},
@@ -197,7 +197,7 @@ func TestARestartedDaemonStillKnowsItsSwarmKeys(t *testing.T) {
 		list := swarms(t, r.anna)
 		return len(list) == 1 && len(list[0].SubAgents) == 1 && len(r.turnsIn(t, own.ThreadId)) == 1
 	})
-	swarm := swarms(t, r.anna)[0]
+	swarm := waitFirst(t, "swarms", func() []client.Swarm { return swarms(t, r.anna) })
 	stop()
 	if state := swarmOf(t, r.anna, swarm.Id).SubAgents[0].State; state != client.SubAgentStateRequested {
 		t.Fatalf("the sub-agent before the restart: %s", state)

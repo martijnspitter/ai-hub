@@ -54,7 +54,7 @@ func TestARunnersSessionGetsATokenOfItsOwnThatEndsWithTheTurn(t *testing.T) {
 	// Bob's message wakes Anna's agent for talk: a `thread` token.
 	question := channelOrDM(t, r)
 	eventually(t, "the agent answered", func() bool { return len(agentReplies(t, r.bob, question.ThreadId)) == 1 })
-	turn := turnsOf(t, r, cfg)[0]
+	turn := waitFirst(t, "turnsOf", func() []Turn { return turnsOf(t, r, cfg) })
 	if turn.TokenFile == "" || filepath.Dir(turn.TokenFile) != cfg.SessionTokenDir || turn.TokenFile == cfg.TokenFile || turn.TokenInEnv {
 		t.Fatalf("the session's token file: %+v (runner's %s)", turn, cfg.TokenFile)
 	}
@@ -99,7 +99,7 @@ func TestTheOwnersTurnGetsAnAgentToken(t *testing.T) {
 	run(t, cfg)
 	own := dm(t, r.anna, "anna/agent", "Look at the importer")
 	eventually(t, "the agent answered", func() bool { return len(agentReplies(t, r.anna, own.ThreadId)) == 1 })
-	turn := turnsOf(t, r, cfg)[0]
+	turn := waitFirst(t, "turnsOf", func() []Turn { return turnsOf(t, r, cfg) })
 	if turn.ProbeThread != http.StatusCreated || turn.ProbeRunners != http.StatusForbidden {
 		t.Fatalf("an owner turn: reply elsewhere %d (want 201), runner administration %d (want 403)", turn.ProbeThread, turn.ProbeRunners)
 	}
@@ -116,7 +116,7 @@ func TestARunningTurnsTokenFileIsRewrittenByRenewal(t *testing.T) {
 	question := channelOrDM(t, r)
 	// The reply after the sleep reads the file again: it works only with the renewed token.
 	eventually(t, "the agent answered", func() bool { return len(agentReplies(t, r.bob, question.ThreadId)) == 1 })
-	turn := turnsOf(t, r, cfg)[0]
+	turn := waitFirst(t, "turnsOf", func() []Turn { return turnsOf(t, r, cfg) })
 	if turn.TokenHash == "" || turn.TokenHashEnd == "" || turn.TokenHash == turn.TokenHashEnd {
 		t.Fatalf("renewal didn't rewrite the token file: start %q end %q", turn.TokenHash, turn.TokenHashEnd)
 	}

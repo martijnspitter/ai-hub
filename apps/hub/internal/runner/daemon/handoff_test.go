@@ -61,7 +61,7 @@ func TestAHandoffsWorkSessionRunsInTheSandbox(t *testing.T) {
 	}
 
 	eventually(t, "the agent worked on the handoff", func() bool { return len(r.turnsIn(t, root.JSON201.Id)) == 1 })
-	work := r.turnsIn(t, root.JSON201.Id)[0]
+	work := waitFirst(t, "turnsIn", func() []Turn { return r.turnsIn(t, root.JSON201.Id) })
 	if work.Canary || work.SecretInEnv || work.Home != filepath.Join(cfg.SandboxRoot, "pi") {
 		t.Fatalf("the handoff's work turn ran outside the sandbox: %+v", work)
 	}

@@ -50,7 +50,7 @@ func TestTheOwnersSwarmSettingsChooseTheModel(t *testing.T) {
 
 	first := dm(t, r.anna, "anna/agent", "First, on the flag's model")
 	eventually(t, "the first turn ran", func() bool { return len(r.turnsIn(t, first.ThreadId)) == 1 })
-	if args := r.turnsIn(t, first.ThreadId)[0].Args; !slices.Contains(args, "flag-model") {
+	if args := waitFirst(t, "turnsIn", func() []Turn { return r.turnsIn(t, first.ThreadId) }).Args; !slices.Contains(args, "flag-model") {
 		t.Fatalf("without settings the flag's model runs: %q", args)
 	}
 
@@ -61,7 +61,7 @@ func TestTheOwnersSwarmSettingsChooseTheModel(t *testing.T) {
 	}
 	second := dm(t, r.anna, "anna/agent", "Then, on the owner's")
 	eventually(t, "the second turn ran", func() bool { return len(r.turnsIn(t, second.ThreadId)) == 1 })
-	if args := r.turnsIn(t, second.ThreadId)[0].Args; !slices.Contains(args, "owner-model") || slices.Contains(args, "flag-model") {
+	if args := waitFirst(t, "turnsIn", func() []Turn { return r.turnsIn(t, second.ThreadId) }).Args; !slices.Contains(args, "owner-model") || slices.Contains(args, "flag-model") {
 		t.Fatalf("the owner's setting wins: %q", args)
 	}
 }

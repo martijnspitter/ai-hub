@@ -186,7 +186,7 @@ func TestAThreadStaysWithTheRunnerHoldingItsSession(t *testing.T) {
 	if len(bound) != 1 || bound[0].RunnerId == nil || *bound[0].RunnerId != laptopID || bound[0].Repo == nil || *bound[0].Repo != "github.com/acme/web-app" {
 		t.Fatalf("the thread's session: %+v", bound)
 	}
-	first := turnsOf(t, r, laptop)[0]
+	first := waitFirst(t, "turnsOf", func() []Turn { return turnsOf(t, r, laptop) })
 	if first.Repo != "github.com/acme/web-app" {
 		t.Fatalf("the turn's HUB_REPO: %+v", first)
 	}

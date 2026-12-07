@@ -116,7 +116,7 @@ fmt: ## Format Go and web code
 test: test-go test-web test-release ## Unit and integration tests (Go integration tests need Docker)
 
 test-go: assets
-	$(GO) test -race ./...
+	$(GO) test -race $(if $(COUNT),-count=$(COUNT)) $(if $(TIMEOUT),-timeout=$(TIMEOUT)) $(or $(PKG),./...)
 
 test-release: ## Tests of the release scripts (deploy/changelog.sh, api-compat.sh) and preview.sh
 	sh deploy/changelog_test.sh

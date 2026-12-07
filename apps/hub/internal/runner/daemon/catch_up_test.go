@@ -18,7 +18,7 @@ func TestANewSessionOnAnOngoingThreadIsToldToCatchUp(t *testing.T) {
 
 	question := dm(t, r.anna, "anna/agent", "Start on the migration")
 	eventually(t, "the first wake ran", func() bool { return len(r.turnsIn(t, question.ThreadId)) == 1 })
-	first := r.turnsIn(t, question.ThreadId)[0]
+	first := waitFirst(t, "turnsIn", func() []Turn { return r.turnsIn(t, question.ThreadId) })
 	if first.Prompt != daemon.ClaudeCode.WorkPrompt(question.ThreadId, question.ChannelId, "", daemon.FirstWake) || first.Resumed {
 		t.Fatalf("the first wake of a thread: %+v", first)
 	}
