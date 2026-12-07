@@ -11,7 +11,6 @@ import (
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/activity/domain"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/activity/store"
-	messagingdomain "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/domain"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
 )
@@ -132,7 +131,7 @@ func (s *Service) OfThread(ctx context.Context, a auth.Actor, ref string) (threa
 		return "", nil, err
 	}
 	if !ok {
-		return "", nil, messagingdomain.ErrThreadNotFound
+		return "", nil, domain.ErrThreadNotFound
 	}
 	rows, err := s.q.ActivityOfThread(ctx, threadID)
 	if err != nil {

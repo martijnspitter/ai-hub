@@ -7,6 +7,11 @@ import (
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
 
+// ErrThreadNotFound is what a reader gets for a thread that doesn't exist or that they can't see. It carries the same
+// code as messaging's, so the problem document is the same (activity doesn't import messaging, ADR-0015).
+var ErrThreadNotFound = kernel.NotFound("thread_not_found", "no thread or message with this id",
+	"List a channel's threads with GET /v1/channels/{channel}/threads (hub read <channel>).")
+
 // TypeChanged is the event type: an agent's activity in a thread changed.
 const TypeChanged = "thread.agent_activity_changed"
 
