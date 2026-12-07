@@ -1,10 +1,23 @@
 import { translate } from "@/core/i18n/translate";
 import { derivedAgentName } from "@/shared/lib/actor-names";
 import { initialsOf, unitOf } from "@/shared/lib/author-mark";
-import type { AuthorKind, AuthorViewModel } from "../types/author.types";
+import type { AuthorKind, AuthorViewModel, AuthorVoice } from "../types/author.types";
 import type { Actor } from "../types/chat.types";
 
 export { initialsOf, unitCount, unitOf } from "@/shared/lib/author-mark";
+
+function voiceOf(kind: AuthorKind): AuthorVoice {
+	switch (kind) {
+		case "me":
+		case "person":
+			return "person";
+		case "myAgent":
+		case "agent":
+			return "agent";
+		case "system":
+			return "hub";
+	}
+}
 
 function kindOf(actor: Actor, meId: string | null): AuthorKind {
 	switch (actor.type) {
@@ -22,10 +35,15 @@ function kindOf(actor: Actor, meId: string | null): AuthorKind {
  * person's agent (or a service agent, which acts for nobody), or the hub (#160, ADR-0005, ADR-0027).
  */
 export function toAuthorViewModel(actor: Actor, meId: string | null): AuthorViewModel {
-	return { ...authorOf(actor, meId), agentId: actor.type === "agent" ? actor.id : null };
+	const author = authorOf(actor, meId);
+	return {
+		...author,
+		voice: voiceOf(author.kind),
+		agentId: actor.type === "agent" ? actor.id : null,
+	};
 }
 
-function authorOf(actor: Actor, meId: string | null): Omit<AuthorViewModel, "agentId"> {
+function authorOf(actor: Actor, meId: string | null): Omit<AuthorViewModel, "agentId" | "voice"> {
 	const kind = kindOf(actor, meId);
 	const owner = actor.on_behalf_of;
 	const handle = translate("actor.handle", { handle: actor.handle });

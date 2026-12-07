@@ -1,6 +1,6 @@
 # Thread authors: telling people and agents apart at a glance (#398, part 1)
 
-A **study and four prototypes**. Nothing here changes the app; the owner picks a variant and the build follows.
+**Decided: variant D** (owner, Dec 8; built in #398, see [03](../../03-thread-ui.md) §2 and [04](../../04-design-language.md) §9). A **study and four prototypes**; the other variants are kept as the record.
 
 Open `index.html`. Pick the variant with `?v=a|b|c|d` (or the keys `a` `b` `c` `d`) and the theme with `&theme=light|dark|hc` (key `t` cycles). It is self-contained: no build step, no fonts, no CDN. Colours are the real values from `apps/web/src/app/tokens.generated.css`, plus the **proposed** `surface-agent` and `surface-person` below. Every page shows the same two threads on the real layout (full width, reactions below the message, #407): a long **swarm thread** (lead, three sub-agents, one short message from Anna in between, a hub notice) and a short **person-to-person thread** with a named agent ("Ziggy · Agent · on behalf of Anna"). All names are fake.
 
