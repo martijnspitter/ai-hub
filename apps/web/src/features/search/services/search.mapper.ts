@@ -1,6 +1,13 @@
 import type { CommandViewData, CommandViewItem } from "@/core/actions/command-view";
 import { formatDateTime } from "@/core/i18n/format";
 import { translate } from "@/core/i18n/translate";
+import type { Actor, Channel, ThreadSummary } from "@/features/channels";
+import {
+	type ChatMe,
+	conversationLabel,
+	type DirectConversation,
+	toThreadTitle,
+} from "@/features/chat";
 import { panelValue, withPanel } from "@/shared/lib/panel";
 import { paths } from "@/shared/lib/paths";
 import { parseSearchQuery, removeSearchChip, type SearchChip } from "@/shared/lib/search-query";
@@ -17,24 +24,29 @@ import type {
 /** The query as a person typed it, trimmed: what is sent, and what an empty search is. */
 export const cleanQuery = (query: string) => query.trim();
 
-/** The thread a hit is in, opened at its matching message. A swarm channel is read-only and has no message to open. */
-export function hitPath(hit: SearchHit, selfId: string | null): string {
-	const { space, threadId, messageId } = hit;
+/** The thread a hit is in, with no message to scroll to. A swarm channel is read-only: its page. */
+export function hitThreadPath(hit: SearchHit, selfId: string | null): string {
+	const { space, threadId } = hit;
 	switch (space.kind) {
 		case "channel":
-			return space.name
-				? paths.atMessage(paths.channelThread(space.name, threadId), messageId)
-				: paths.work;
+			return space.name ? paths.channelThread(space.name, threadId) : paths.work;
 		case "direct":
-			return paths.atMessage(
-				space.id === selfId
-					? paths.meThread(threadId)
-					: paths.conversationThread(space.id, threadId),
-				messageId,
-			);
+			return space.id === selfId
+				? paths.meThread(threadId)
+				: paths.conversationThread(space.id, threadId);
 		default:
 			return space.kind === "swarm" ? paths.swarm(space.id) : paths.work;
 	}
+}
+
+/** The thread a hit is in, opened at its matching message. A swarm channel is read-only and has no message to open. */
+export function hitPath(hit: SearchHit, selfId: string | null): string {
+	const path = hitThreadPath(hit, selfId);
+	return hit.space.kind === "channel" || hit.space.kind === "direct"
+		? path === paths.work
+			? path
+			: paths.atMessage(path, hit.messageId)
+		: path;
 }
 
 function whereLabel(hit: SearchHit): string {
@@ -123,6 +135,122 @@ export function toWhereOptions(channelNames: readonly string[]) {
 	];
 }
 
+export interface RecentThreadsInput {
+	readonly channels: readonly Channel[];
+	readonly conversations: readonly DirectConversation[];
+	readonly self: DirectConversation | null;
+	readonly actors: Readonly<Record<string, Actor>>;
+	readonly me: ChatMe | null;
+	readonly threads: readonly ThreadSummary[];
+	readonly origin: string;
+	/**
+	 * What the quiet read of the idle state found (`recentQuery`): threads the app hasn't loaded yet, such as on a fresh
+	 * page. The app's own threads win where both know one.
+	 */
+	readonly found?: readonly SearchHit[];
+}
+
+/** How many recent threads the idle search view lists. */
+export const maxRecentThreads = 10;
+/** The one quiet read of the idle state: operators only, so every open thread, the latest activity first. */
+export const recentQuery = "is:open";
+
+interface Recent {
+	readonly id: string;
+	readonly label: string;
+	readonly where: string;
+	readonly path: string;
+	readonly at: string;
+}
+
+function recentItem(recent: Recent, origin: string): CommandViewItem {
+	const { path } = recent;
+	return {
+		id: recent.id,
+		label: recent.label,
+		hint: translate("search.recent.hint", { where: recent.where, when: formatDateTime(recent.at) }),
+		actions: {
+			primary: {
+				actionId: "search.openResult",
+				data: { path },
+				label: "actions.search.openResult",
+			},
+			secondary: {
+				actionId: "search.openResultInPanel",
+				data: { path: withPanel(path, panelValue.thread) },
+				label: "actions.search.openResultInPanel",
+				stays: true,
+			},
+			more: [
+				{
+					actionId: "search.copyLink",
+					data: { text: `${origin}${path}` },
+					label: "actions.search.copyLink",
+					stays: true,
+				},
+			],
+		},
+	};
+}
+
+/**
+ * The idle state of the search view: your latest threads in your channels and conversations, newest activity first (archived
+ * ones are put away), at most ten, each hinted with its space ("#dev", "Direct with Bob") and its last activity.
+ */
+export function toRecentThreadItems(input: RecentThreadsInput): CommandViewItem[] {
+	const { channels, conversations, self, actors, me, threads, origin, found = [] } = input;
+	const spaces = new Map<string, { label: string; path: (threadId: string) => string }>();
+	for (const channel of channels) {
+		spaces.set(channel.id, {
+			label: translate("channels.name", { name: channel.name }),
+			path: (threadId) => paths.channelThread(channel.name, threadId),
+		});
+	}
+	for (const conversation of conversations) {
+		const isSelf = conversation.id === self?.id;
+		spaces.set(conversation.id, {
+			label: isSelf ? translate("nav.me") : conversationLabel(conversation, actors, me),
+			path: (threadId) =>
+				isSelf ? paths.meThread(threadId) : paths.conversationThread(conversation.id, threadId),
+		});
+	}
+	const recents = new Map<string, Recent>();
+	for (const summary of threads) {
+		const space = spaces.get(summary.channelId);
+		const title = toThreadTitle(summary.root);
+		if (summary.state !== "archived" && space && title !== "") {
+			recents.set(summary.id, {
+				id: summary.id,
+				label: title,
+				where: space.label,
+				path: space.path(summary.id),
+				at: summary.lastActivityAt,
+			});
+		}
+	}
+	for (const hit of found) {
+		const path = hitThreadPath(hit, self?.id ?? null);
+		if (
+			!recents.has(hit.threadId) &&
+			hit.title !== "" &&
+			path !== paths.work &&
+			hit.state !== "archived"
+		) {
+			recents.set(hit.threadId, {
+				id: hit.threadId,
+				label: hit.title,
+				where: whereLabel(hit),
+				path,
+				at: hit.lastActivityAt,
+			});
+		}
+	}
+	return [...recents.values()]
+		.sort((a, b) => b.at.localeCompare(a.at))
+		.slice(0, maxRecentThreads)
+		.map((recent) => recentItem(recent, origin));
+}
+
 /** A hit as a row of the command centre's search view, with the actions `↵`, `⌘↵` and `⌘K` run on it. */
 export function toSearchViewItem(
 	hit: SearchHit,
@@ -175,11 +303,13 @@ export interface SearchViewInput {
 	readonly channelNames: readonly string[];
 	readonly selfId: string | null;
 	readonly origin: string;
+	/** The rows of the idle state: recent threads. */
+	readonly recents?: readonly CommandViewItem[];
 }
 
 /** What the search view lists for the typed query and the "where" dropdown. */
 export function toSearchViewData(input: SearchViewInput): CommandViewData {
-	const { results, status, query, where, channelNames, selfId, origin } = input;
+	const { results, status, query, where, channelNames, selfId, origin, recents = [] } = input;
 	const base = {
 		chips: toChipViewModels(query).map((chip) => ({
 			key: chip.key,
@@ -190,7 +320,7 @@ export function toSearchViewData(input: SearchViewInput): CommandViewData {
 	};
 	const sent = toSearchRequestQuery(query, where);
 	if (sent === "") {
-		return { ...base, state: "idle", items: [] };
+		return { ...base, state: "idle", items: recents };
 	}
 	const state = toSearchState(results, status, sent);
 	const hits =
