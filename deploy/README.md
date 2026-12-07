@@ -61,6 +61,31 @@ The rebuild is a safety net, not a step the restore needs: the dump holds the re
 events, `pg_dump`, `pg_restore` into a new database, compare every table, start a hub, rebuild, compare again. Restore
 the attachments folder next to it. **Practise a restore before you rely on the backups.**
 
+## Web Push (#104)
+Push notifications reach a person's browser when no tab is open (a mention, a direct message, an ask, a followed thread:
+the same items that land in their inbox; a muted thread never pushes). It is **off unless the hub has VAPID keys**, and
+the hub works the same without them (the tab notifies). `hub-server init` generates the pair into the env file it
+writes; to add push to a hub that has none, generate a pair and set both:
+
+```sh
+HUB_VAPID_PUBLIC_KEY=<public key, base64url>     # what browsers subscribe with; served by GET /v1/me/push
+HUB_VAPID_PRIVATE_KEY=<private key, base64url>   # a secret: environment only, never logged or served
+```
+
+Both or neither (the hub refuses to start with one, or with a pair that doesn't match). The private key can't be set in a
+config file. Keep it with your other secrets; if you rotate it, people's browsers need to opt in again.
+
+- **What is sent:** a pointer only, the thread id, the kind of item and the name "AI Hub", encrypted for the browser
+  (RFC 8291) and signed with your key. Never a message's content: push services are third parties.
+- **Egress:** the hub calls the browsers' push services over https (port 443): `fcm.googleapis.com` (Chrome, Edge, Android),
+  `*.push.services.mozilla.com` (Firefox), `*.push.apple.com` (Safari, iOS). Allow them in your egress rules; with an
+  egress proxy set `HTTPS_PROXY`. The hub refuses to push to loopback, private or link-local addresses (a person registers
+  the endpoint, so it could otherwise point into your network), and follows no redirects.
+- **Delivery:** sent by a reactor after the item is committed, a few seconds at most behind. A failing push service is
+  retried twice, then dropped (the item stays in the inbox). A subscription the push service reports gone (404 or 410) is
+  removed. An item older than 10 minutes is not pushed (a hub that was down doesn't announce yesterday). A subscription is
+  stored as events scoped to its person: the endpoint and keys are secrets of the person, and are never logged.
+
 ## Observability
 
 **Request log.** One structured line per request on stderr (JSON outside dev mode): `method`, `path`, `status`,

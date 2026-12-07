@@ -13,6 +13,8 @@ function run(deleteSession: ISessionAdapter["deleteSession"]) {
 		getBootstrap: async () => null,
 		createDevSession: async () => {},
 		deleteSession,
+		getMe: () => Promise.reject(new Error("unused")),
+		setMe: () => Promise.reject(new Error("unused")),
 	};
 	const stream: IEventStreamAdapter = {
 		start: () => {},

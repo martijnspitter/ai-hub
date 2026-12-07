@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	webpush "github.com/SherClockHolmes/webpush-go"
 	"github.com/charmbracelet/x/term"
 	"github.com/spf13/cobra"
 
@@ -31,7 +32,8 @@ func newInitCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra
 		Use:   "init",
 		Short: "Set up a hosted hub: public URL, Google sign-in, who may join, database",
 		Long: `Set up a hosted hub, step by step at your terminal: its public URL, the two Google sign-in clients (with
-the exact redirect URI to register), who may join (the allow-list) and the database. It writes the server's
+the exact redirect URI to register), who may join (the allow-list) and the database. It also generates the Web Push
+(VAPID) key pair, so people can opt in to push notifications; delete both HUB_VAPID_* lines to turn push off. It writes the server's
 configuration as HUB_* variables to an env file readable only by you (default: ~/.config/ai-hub/hub.env, the file
 make dev loads; $HUB_CONFIG_DIR/hub.env when that's set), never into a git repository, and never prints a secret
 back. With --kubernetes-secret it prints a Kubernetes Secret manifest to stdout instead (redirect it to a file or
@@ -324,6 +326,13 @@ func (s *initSession) ask(container bool) ([]hubSetting, error) {
 		p.say("  %s\n", problem)
 	}
 
+	// Web Push (#104) needs no questions: a fresh key pair, so that the opt-in in Settings works on a new hub. Without
+	// the pair the hub runs fine and only the tab notifies (ADR-0009). Delete both lines to turn push off.
+	vapidPrivate, vapidPublic, err := webpush.GenerateVAPIDKeys()
+	if err != nil {
+		return nil, fmt.Errorf("generate Web Push (VAPID) keys: %w", err)
+	}
+
 	settings := []hubSetting{
 		{name: "HUB_PUBLIC_URL", value: public},
 		{name: "HUB_HTTP_ADDR", value: addr},
@@ -332,6 +341,8 @@ func (s *initSession) ask(container bool) ([]hubSetting, error) {
 		{name: "HUB_GOOGLE_CLIENT_SECRET", value: webSecret, secret: true},
 		{name: "HUB_GOOGLE_DEVICE_CLIENT_ID", value: deviceID},
 		{name: "HUB_GOOGLE_DEVICE_CLIENT_SECRET", value: deviceSecret, secret: true},
+		{name: "HUB_VAPID_PUBLIC_KEY", value: vapidPublic},
+		{name: "HUB_VAPID_PRIVATE_KEY", value: vapidPrivate, secret: true},
 	}
 	if domains != "" {
 		settings = append(settings, hubSetting{name: "HUB_ALLOWED_DOMAINS", value: domains})

@@ -6,7 +6,7 @@ import {
 } from "@/core/adapters/hub-api.adapter";
 import { createToken } from "@/core/di/container";
 import type { HubBootstrap } from "@/core/store/session";
-import type { DevLoginInput } from "../types/session.types";
+import type { DevLoginInput, Me } from "../types/session.types";
 
 export interface ISessionAdapter {
 	/** The bootstrap snapshot, or null when the browser has no (valid) session. */
@@ -15,6 +15,10 @@ export interface ISessionAdapter {
 	createDevSession(input: DevLoginInput): Promise<void>;
 	/** Ends the session and clears its cookie. */
 	deleteSession(): Promise<void>;
+	/** You as the hub knows you now (`get_me`). */
+	getMe(): Promise<Me>;
+	/** Changes your display name (`set_me`); `version` is the `user.version` you read, sent as `If-Match`. */
+	setMe(displayName: string, version: number, key: string): Promise<void>;
 }
 
 export const SessionAdapterToken = createToken<ISessionAdapter>("SessionAdapter");
@@ -42,5 +46,14 @@ export function createSessionAdapter(client: HubApiClient): ISessionAdapter {
 			);
 		},
 		deleteSession: () => unwrapNoContent(client.DELETE("/auth/session")),
+		getMe: () => unwrap(client.GET("/me")),
+		async setMe(displayName, version, key) {
+			await unwrap(
+				client.POST("/me/profile", {
+					params: { header: { "If-Match": `"${version}"`, "Idempotency-Key": key } },
+					body: { display_name: displayName },
+				}),
+			);
+		},
 	};
 }

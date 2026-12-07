@@ -1,6 +1,9 @@
 package config
 
 import (
+	"crypto/ecdh"
+	"crypto/rand"
+	"encoding/base64"
 	"os"
 	"path/filepath"
 	"strings"
@@ -196,5 +199,62 @@ func TestMetricsListenerIsOffByDefault(t *testing.T) {
 	cfg, err = Load(LoadOptions{LookupEnv: env(map[string]string{"HUB_DATABASE_URL": "x", "HUB_METRICS_ADDR": "127.0.0.1:9090"}), Overrides: Overrides{Dev: ptr(true)}})
 	if err != nil || cfg.HTTP.MetricsAddr != "127.0.0.1:9090" {
 		t.Fatalf("metrics addr = %q, err %v", cfg.HTTP.MetricsAddr, err)
+	}
+}
+
+// vapidPair generates a key pair the way hub-server init does (never a real credential).
+func vapidPair(t *testing.T) (private, public string) {
+	t.Helper()
+	k, err := ecdh.P256().GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return base64.RawURLEncoding.EncodeToString(k.Bytes()), base64.RawURLEncoding.EncodeToString(k.PublicKey().Bytes())
+}
+
+func TestWebPushIsOffWithoutKeysAndOnWithAMatchingPair(t *testing.T) {
+	base := map[string]string{"HUB_DATABASE_URL": "x"}
+	cfg, err := Load(LoadOptions{LookupEnv: env(base), Overrides: Overrides{Dev: ptr(true)}})
+	if err != nil || cfg.Push.Enabled() {
+		t.Fatalf("no keys: push on %v, %v", cfg.Push.Enabled(), err)
+	}
+	private, public := vapidPair(t)
+	cfg, err = Load(LoadOptions{LookupEnv: env(with(base, map[string]string{"HUB_VAPID_PUBLIC_KEY": public, "HUB_VAPID_PRIVATE_KEY": private})), Overrides: Overrides{Dev: ptr(true)}})
+	if err != nil || !cfg.Push.Enabled() || cfg.Push.VAPIDPublicKey != public || cfg.Push.VAPIDPrivateKey != private {
+		t.Fatalf("a pair: %+v, %v", cfg.Push.Enabled(), err)
+	}
+}
+
+func TestWebPushKeysMustComeAsAMatchingPairAndNeverAppearInErrors(t *testing.T) {
+	private, public := vapidPair(t)
+	otherPrivate, _ := vapidPair(t)
+	for name, keys := range map[string]map[string]string{
+		"only the public key":  {"HUB_VAPID_PUBLIC_KEY": public},
+		"only the private key": {"HUB_VAPID_PRIVATE_KEY": private},
+		"a mismatched pair":    {"HUB_VAPID_PUBLIC_KEY": public, "HUB_VAPID_PRIVATE_KEY": otherPrivate},
+		"not base64":           {"HUB_VAPID_PUBLIC_KEY": public, "HUB_VAPID_PRIVATE_KEY": "***"},
+		"swapped":              {"HUB_VAPID_PUBLIC_KEY": private, "HUB_VAPID_PRIVATE_KEY": public},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := Load(LoadOptions{LookupEnv: env(with(map[string]string{"HUB_DATABASE_URL": "x"}, keys)), Overrides: Overrides{Dev: ptr(true)}})
+			if !IsValidationError(err) {
+				t.Fatalf("want a validation error, got %v", err)
+			}
+			for _, secret := range []string{private, otherPrivate} {
+				if strings.Contains(err.Error(), secret) {
+					t.Fatalf("the error shows a private key: %v", err)
+				}
+			}
+		})
+	}
+}
+
+func TestTheVAPIDPrivateKeyCannotComeFromTheConfigFile(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "hub.yaml")
+	if err := os.WriteFile(file, []byte("push:\n  vapid_private_key: abc\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(LoadOptions{File: file, LookupEnv: env(nil)}); err == nil {
+		t.Fatal("a private key in a file that may be committed must be refused")
 	}
 }

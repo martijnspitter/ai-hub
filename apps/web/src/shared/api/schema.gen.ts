@@ -2050,6 +2050,82 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/push": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Is Web Push on, and the key a browser subscribes with
+         * @description Whether this hub sends Web Push notifications (#104) and the VAPID public key a browser passes to
+         *     `pushManager.subscribe({ applicationServerKey })`. Push is on only when the operator set `HUB_VAPID_PUBLIC_KEY`
+         *     and `HUB_VAPID_PRIVATE_KEY` (`hub-server init` generates them); without them `enabled` is false, `public_key` is
+         *     empty and add_push_subscription is refused: the hub works the same, in the tab only (ADR-0009). The public key
+         *     is public; the private key never leaves the server.
+         */
+        get: operations["get_push_config"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/push/subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn on push notifications on this browser
+         * @description Registers the browser's push subscription (what `PushSubscription.toJSON()` gives) for you, so inbox items that
+         *     notify you (a mention, a direct message, a reply, an ask, a thread or channel you follow; never a muted one) also
+         *     reach it when no tab is open. What the hub sends is only a pointer (the thread id and the kind of item), never
+         *     message content, because push services are third parties; the web app's service worker opens the thread.
+         *     Registering the same browser again changes nothing (you get its id back); with new keys it replaces the old
+         *     subscription; a browser another person used moves to you. At most 20 browsers per person (409
+         *     `push_subscription_limit`). 409 `push_not_configured` when the hub has no VAPID keys (see get_push_config), 422
+         *     `invalid_push_subscription` for an endpoint that is not an https URL or for malformed keys. The hub only ever pushes
+         *     to public addresses (an endpoint on its own network is accepted but never called). The endpoint and keys are secrets: events carry them for your own unit only, and the hub never logs
+         *     them. Owner-only (ADR-0027): agent tokens get 403 `person_only`.
+         */
+        post: operations["add_push_subscription"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/push/subscriptions/{subscription_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Turn off push notifications on a browser
+         * @description Removes one of your push subscriptions; nothing is pushed to that browser any more. Someone else's subscription,
+         *     or one that doesn't exist, is 404 `push_subscription_not_found` (you can't tell them apart). The hub also removes
+         *     a subscription by itself when the push service reports it gone (404 or 410). Owner-only (ADR-0027): agent tokens
+         *     get 403 `person_only`.
+         */
+        delete: operations["remove_push_subscription"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/agent/swarm-settings": {
         parameters: {
             query?: never;
@@ -3563,6 +3639,31 @@ export interface components {
              *     anything else than a remote, 422 `unknown_repo` for one no runner reported.
              */
             preferred_repo?: string;
+        };
+        /** @description Whether the hub sends Web Push, and the public key a browser subscribes with. */
+        PushConfig: {
+            /** @description True when the hub has VAPID keys. */
+            enabled: boolean;
+            /** @description The VAPID public key (base64url, the `applicationServerKey`); empty when `enabled` is false. */
+            public_key: string;
+        };
+        /** @description A browser's push subscription, as `PushSubscription.toJSON()` gives it (`expirationTime` may be left out). */
+        AddPushSubscriptionRequest: {
+            /** @description The push service's URL for this browser (https). A secret, because whoever has it may push to the browser. */
+            endpoint: string;
+            keys: {
+                /** @description The browser's public key (base64url, 65 bytes). */
+                p256dh: string;
+                /** @description The browser's auth secret (base64url, 16 bytes). */
+                auth: string;
+            };
+        };
+        /** @description A browser of yours that may be pushed to. The endpoint and keys are never returned. */
+        PushSubscription: {
+            /** @description Subscription id (`psh_…`). */
+            id: string;
+            /** Format: date-time */
+            created_at: string;
         };
         /** @description A person's "Get started" checklist (glossary: Onboarding checklist). */
         Onboarding: {
@@ -10273,6 +10374,102 @@ export interface operations {
                      */
                     "application/json": components["schemas"]["Onboarding"];
                 };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    get_push_config: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The push configuration. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushConfig"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    add_push_subscription: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "endpoint": "https://push.example.test/send/Zm9yLWRvY3Mtb25seQ",
+                 *       "keys": {
+                 *         "p256dh": "BEl6ZmFrZS1wMjU2ZGgtcHVibGljLWtleS1mb3ItZG9jcy1vbmx5LW5vdC1yZWFsLTAxMjM0NTY3ODlhYmM",
+                 *         "auth": "ZmFrZS1hdXRoLTE2Ynl0"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["AddPushSubscriptionRequest"];
+            };
+        };
+        responses: {
+            /** @description Subscribed. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "psh_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *       "created_at": "2026-12-09T10:00:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["PushSubscription"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    remove_push_subscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Subscription id (`psh_…`) from add_push_subscription. */
+                subscription_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Problem"];
         };

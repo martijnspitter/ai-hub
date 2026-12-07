@@ -14,6 +14,7 @@ import {
 	mockSession,
 	mockSetAgentProfile,
 	mockThreadSessions,
+	mockUsage,
 	mockUsers,
 	mockWakeGrants,
 	user,
@@ -125,13 +126,23 @@ test("the owner writes their agent's profile from My agent, and the page follows
 	await mockRunners(page, []);
 	await mockThreadSessions(page, []);
 	await mockWakeGrants(page);
+	await mockUsage(page);
+	await page.route("**/v1/me/agent/swarm-settings", (route) =>
+		route.fulfill({
+			json: { model: "", sub_agent_model: "", max_sub_agents: 0, hub_max_sub_agents: 4 },
+		}),
+	);
 	await mockAgentProfiles(page, (id) => (id === annasAgent.id ? annasProfile : undefined));
 	const sent = await mockSetAgentProfile(page, () => annasProfile);
 
 	await page.goto("/sessions");
 	await page.getByRole("link", { name: "Profile" }).click();
 	await expect(page.getByRole("heading", { name: "Anna's agent" })).toBeVisible();
-	await expect(page.getByText("Tell your org what your agent is good at.")).toBeVisible();
+	// The public page reads only; the owner edits in Settings, the one place to do it (#402).
+	await expect(page.getByRole("button", { name: "Save profile" })).toHaveCount(0);
+	await page.getByRole("link", { name: "Edit in Settings" }).click();
+	await expect(page).toHaveURL(/\/settings\/agent$/);
+	await expect(page.getByText("Everyone on this hub can read this.")).toBeVisible();
 
 	const save = page.getByRole("button", { name: "Save profile" });
 	await expect(save).toBeDisabled();
@@ -144,7 +155,7 @@ test("the owner writes their agent's profile from My agent, and the page follows
 		.toEqual([{ description: "Frontend of acme/web-app.", tags: ["web", "design-system"] }]);
 
 	// Nothing changes until the hub says so on the event stream.
-	await expect(page.getByText("Tell your org what your agent is good at.")).toBeVisible();
+	await expect(save).toBeEnabled();
 	stream.publish(
 		hubEvent(1, "agent.profile_updated", "agent:agt_anna", {
 			agent_id: annasAgent.id,
@@ -153,11 +164,7 @@ test("the owner writes their agent's profile from My agent, and the page follows
 			tags: ["design-system", "web"],
 		}),
 	);
-	await expect(page.getByText("Frontend of acme/web-app.", { exact: true }).first()).toBeVisible();
-	await expect(page.getByRole("list", { name: "Tags" }).getByRole("listitem")).toHaveText([
-		"design-system",
-		"web",
-	]);
 	await expect(save).toBeDisabled();
+	await expect(page.getByLabel("Tags (comma-separated)")).toHaveValue("web, design-system");
 	await page.screenshot({ path: "test-results/agent-profile-own.png", fullPage: true });
 });

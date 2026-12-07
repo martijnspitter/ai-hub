@@ -1,5 +1,6 @@
 import { createEntityAdapter, createSelector, createSlice } from "@reduxjs/toolkit";
 import { eventsReceived, isEventOfType } from "@/core/store/events";
+import { nameChangeOf } from "@/core/store/name-changes";
 import { signedOut } from "@/core/store/session";
 import { compareTimestamps } from "@/shared/lib/timestamps";
 import type {
@@ -23,6 +24,7 @@ import {
 	REACTION_ADDED,
 	REACTION_REMOVED,
 	reacted,
+	renamedMessage,
 	tombstone,
 } from "./channel-events";
 import { threadLoaded } from "./snapshots";
@@ -49,6 +51,16 @@ const messagesSlice = createSlice({
 			})
 			.addCase(eventsReceived, (state, action) => {
 				for (const event of action.payload) {
+					const rename = nameChangeOf(event);
+					if (rename) {
+						for (const message of Object.values(state.entities)) {
+							const next = renamedMessage(message, rename);
+							if (next !== message) {
+								messages.setOne(state, next);
+							}
+						}
+						continue;
+					}
 					if (isEventOfType<MessagePostedPayload>(event, MESSAGE_POSTED)) {
 						messages.addOne(state, messageFromEvent(event));
 					} else if (isEventOfType<MessageEditedPayload>(event, MESSAGE_EDITED)) {

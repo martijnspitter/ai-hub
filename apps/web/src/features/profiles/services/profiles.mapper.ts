@@ -16,6 +16,7 @@ function normalised(tags: readonly string[]): string {
 /** The form's values: what was typed, else what the profile says. */
 export function profileForm(profile: AgentProfile, draft: ProfileDraft | null) {
 	return {
+		name: draft?.name ?? profile.customName,
 		description: draft?.description ?? profile.description,
 		expertise: draft?.expertise ?? profile.expertise,
 		tags: draft?.tags ?? profile.tags.join(", "),
@@ -28,6 +29,7 @@ export function profileChange(profile: AgentProfile, draft: ProfileDraft | null)
 	const form = profileForm(profile, draft);
 	const tags = parseTags(form.tags);
 	return {
+		...(form.name.trim() !== profile.customName ? { name: form.name.trim() } : {}),
 		...(form.description.trim() !== profile.description
 			? { description: form.description.trim() }
 			: {}),
@@ -42,9 +44,15 @@ export function profileChange(profile: AgentProfile, draft: ProfileDraft | null)
 /** What `profile.save` needs, as the action context's data: only the fields that changed (tags comma-separated). */
 export function toProfileSaveContext(change: ProfileChange): Record<string, string> {
 	return {
+		...(change.name !== undefined ? { name: change.name } : {}),
 		...(change.description !== undefined ? { description: change.description } : {}),
 		...(change.expertise !== undefined ? { expertise: change.expertise } : {}),
 		...(change.tags !== undefined ? { tags: change.tags.join(",") } : {}),
 		...(change.preferredRepo !== undefined ? { preferredRepo: change.preferredRepo } : {}),
 	};
+}
+
+/** The hub's reason a name was refused (`name_taken`), to show at the name field; null when there is none. */
+export function nameProblem(draft: ProfileDraft | null): string | null {
+	return draft?.problem?.code === "name_taken" ? draft.problem.hint : null;
 }

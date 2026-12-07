@@ -7,7 +7,7 @@ const annasAgent: Actor = {
 	type: "agent",
 	id: "agt_anna",
 	handle: "anna/agent",
-	display_name: "Anna's agent",
+	display_name: "Anna de Vries' agent",
 	on_behalf_of: anna,
 };
 const bob: Actor = { type: "user", id: "usr_bob", handle: "bob", display_name: "Bob" };
@@ -55,6 +55,13 @@ describe("toAuthorViewModel (#160)", () => {
 			isAgent: true,
 			unit: unitOf(anna.id),
 			label: "Your agent",
+		});
+		// An agent you named (#402) shows its name, never alone: with "on behalf of you".
+		expect(summary({ ...annasAgent, display_name: "Ziggy" })).toMatchObject({
+			kind: "myAgent",
+			name: "Ziggy",
+			onBehalfOf: "on behalf of you",
+			label: "Ziggy · on behalf of you",
 		});
 		expect(summary(bob)).toEqual({
 			kind: "person",

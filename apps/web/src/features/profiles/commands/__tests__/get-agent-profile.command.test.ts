@@ -7,8 +7,9 @@ import { createGetAgentProfileHandler, GetAgentProfileCommand } from "../get-age
 const profile: AgentProfile = {
 	agentId: "agt_bob",
 	name: "Bob's agent",
+	customName: "",
 	handle: "bob/agent",
-	onBehalfOf: { name: "Bob", handle: "bob" },
+	onBehalfOf: { id: "usr_bob", name: "Bob", handle: "bob" },
 	description: "Backend",
 	expertise: "",
 	tags: ["api"],

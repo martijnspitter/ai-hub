@@ -52,6 +52,8 @@ import { type ServerInfoRootState, serverInfoReducer } from "@/features/server-i
 import {
 	type DevLoginRootState,
 	devLoginReducer,
+	type ProfileFormRootState,
+	profileFormReducer,
 	type SessionRootState,
 	sessionReducer,
 } from "@/features/session";
@@ -75,6 +77,7 @@ export type RootState = SyncRootState &
 	SessionRootState &
 	SettingsRootState &
 	DevLoginRootState &
+	ProfileFormRootState &
 	ChannelsRootState &
 	ThreadsRootState &
 	MessagesRootState &
@@ -118,6 +121,7 @@ export function createAppStore() {
 			session: sessionReducer,
 			settings: settingsReducer,
 			devLogin: devLoginReducer,
+			profileForm: profileFormReducer,
 			channels: channelsReducer,
 			threads: threadsReducer,
 			messages: messagesReducer,

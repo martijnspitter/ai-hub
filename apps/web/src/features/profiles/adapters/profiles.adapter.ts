@@ -20,9 +20,10 @@ function toProfile(p: ApiProfile): AgentProfile {
 	return {
 		agentId: p.agent.id,
 		name: p.agent.display_name,
+		customName: p.agent.custom_name ?? "",
 		handle: p.agent.handle,
 		onBehalfOf: p.on_behalf_of
-			? { name: p.on_behalf_of.display_name, handle: p.on_behalf_of.handle }
+			? { id: p.on_behalf_of.id, name: p.on_behalf_of.display_name, handle: p.on_behalf_of.handle }
 			: null,
 		description: p.description,
 		expertise: p.expertise,
@@ -59,6 +60,7 @@ export function createProfilesAdapter(client: HubApiClient): IProfilesAdapter {
 				client.POST("/me/agent/profile", {
 					params: { header: { "Idempotency-Key": key } },
 					body: {
+						...(change.name !== undefined ? { name: change.name } : {}),
 						...(change.description !== undefined ? { description: change.description } : {}),
 						...(change.expertise !== undefined ? { expertise: change.expertise } : {}),
 						...(change.tags !== undefined ? { tags: [...change.tags] } : {}),

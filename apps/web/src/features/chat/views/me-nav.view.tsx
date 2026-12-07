@@ -16,6 +16,9 @@ export function MeNavView() {
 			<span className="flex items-center gap-2 truncate">
 				<Icon name="agent" />
 				<span className="truncate">{viewModel.label}</span>
+				{viewModel.subtitle && (
+					<span className="truncate text-ink-muted text-xs">{viewModel.subtitle}</span>
+				)}
 			</span>
 			{viewModel.unread > 0 && (
 				<Badge tone="accent" aria-label={translate("chat.unread", { count: viewModel.unread })}>

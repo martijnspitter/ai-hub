@@ -167,7 +167,7 @@ test("the owner sets how the agent's swarms run", async ({ page }) => {
 	await expect(page).toHaveURL(/\/settings\/agent$/);
 	await expect(page.getByRole("heading", { level: 1, name: "Agent" })).toBeVisible();
 
-	const save = page.getByRole("button", { name: "Save" });
+	const save = page.getByRole("button", { name: "Save", exact: true });
 	await expect(save).toBeDisabled();
 	await page.getByLabel("Model for your agent's own turns").fill("claude-opus-4-5");
 	await page.getByLabel("Model for its sub-agents").fill("claude-sonnet-4-5");

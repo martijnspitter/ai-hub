@@ -1,7 +1,9 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import { eventsReceived, isEventOfType } from "@/core/store/events";
+import { nameChangeOf } from "@/core/store/name-changes";
 import { bootstrapReceived, signedOut } from "@/core/store/session";
 import { viewScopeEnded } from "@/core/store/view-scope";
+import { type NameChange, renamedActor } from "@/shared/lib/actor-names";
 import type { AgentFilter, AgentProfile, ProfileDraft } from "../types/profiles.types";
 import { AGENT_PROFILE_UPDATED, type AgentProfileUpdatedPayload } from "./profiles-events";
 
@@ -59,6 +61,12 @@ const profilesSlice = createSlice({
 			})
 			.addCase(eventsReceived, (state, action) => {
 				for (const event of action.payload) {
+					const rename = nameChangeOf(event);
+					if (rename) {
+						for (const [id, profile] of Object.entries(state.profiles)) {
+							state.profiles[id] = renamedProfile(profile, rename);
+						}
+					}
 					if (isEventOfType<AgentProfileUpdatedPayload>(event, AGENT_PROFILE_UPDATED)) {
 						const { agent_id, description, expertise, tags, preferred_repo } = event.payload;
 						const known = state.profiles[agent_id];
@@ -76,6 +84,33 @@ const profilesSlice = createSlice({
 			});
 	},
 });
+
+/** The profile after a rename (#402): the agent's name, and the owner's wherever the profile names them. */
+function renamedProfile(profile: AgentProfile, change: NameChange): AgentProfile {
+	const owner = profile.onBehalfOf;
+	const actor = renamedActor(
+		{
+			id: profile.agentId,
+			display_name: profile.name,
+			...(owner ? { on_behalf_of: { id: owner.id, display_name: owner.name } } : {}),
+		},
+		change,
+	);
+	const customName =
+		change.kind === "agent" && change.agentId === profile.agentId
+			? change.customName
+			: profile.customName;
+	if (actor.display_name === profile.name && actor.on_behalf_of?.display_name === owner?.name) {
+		return customName === profile.customName ? profile : { ...profile, customName };
+	}
+	return {
+		...profile,
+		name: actor.display_name,
+		customName,
+		onBehalfOf:
+			owner && actor.on_behalf_of ? { ...owner, name: actor.on_behalf_of.display_name } : owner,
+	};
+}
 
 export const { agentProfileLoaded, agentDirectoryLoaded, profileDraftChanged } =
 	profilesSlice.actions;

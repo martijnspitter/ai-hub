@@ -6,6 +6,8 @@ package config
 
 import (
 	"bytes"
+	"crypto/ecdh"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"net"
@@ -30,6 +32,41 @@ type Config struct {
 	Log              Log      `yaml:"log"`
 	Auth             Auth     `yaml:"auth"`
 	Limits           Limits   `yaml:"limits"`
+	Push             Push     `yaml:"push"`
+}
+
+// Push configures Web Push (#104, ADR-0009): off unless the operator sets both VAPID keys, which `hub-server init`
+// generates. The private key is a secret like the Google client secrets: environment only, never logged or served.
+type Push struct {
+	// VAPIDPublicKey is the public key browsers subscribe with (HUB_VAPID_PUBLIC_KEY), base64url.
+	VAPIDPublicKey string `yaml:"vapid_public_key"`
+	// VAPIDPrivateKey signs the pushes (HUB_VAPID_PRIVATE_KEY), base64url. Never part of any output.
+	VAPIDPrivateKey string `yaml:"-"`
+}
+
+// Enabled reports whether the hub sends Web Push.
+func (p Push) Enabled() bool { return p.VAPIDPublicKey != "" && p.VAPIDPrivateKey != "" }
+
+// ValidateVAPID checks that the private key is a P-256 key and the public key is its public half, so a swapped or
+// truncated pair fails at start instead of at the first push. The error never contains either key.
+func ValidateVAPID(publicKey, privateKey string) error {
+	decode := func(s string) ([]byte, error) { return base64.RawURLEncoding.DecodeString(strings.TrimRight(s, "=")) }
+	priv, err := decode(privateKey)
+	if err != nil {
+		return errors.New("HUB_VAPID_PRIVATE_KEY is not base64url")
+	}
+	pub, err := decode(publicKey)
+	if err != nil {
+		return errors.New("HUB_VAPID_PUBLIC_KEY is not base64url")
+	}
+	k, err := ecdh.P256().NewPrivateKey(priv)
+	if err != nil {
+		return errors.New("HUB_VAPID_PRIVATE_KEY is not a P-256 key (32 bytes, base64url)")
+	}
+	if !bytes.Equal(k.PublicKey().Bytes(), pub) {
+		return errors.New("HUB_VAPID_PUBLIC_KEY does not belong to HUB_VAPID_PRIVATE_KEY")
+	}
+	return nil
 }
 
 // Limits are the hub's rate limits (#95).
@@ -195,6 +232,9 @@ func applyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 		"HUB_GOOGLE_DEVICE_CLIENT_ID":     &cfg.Auth.Google.DeviceClientID,
 		"HUB_GOOGLE_DEVICE_CLIENT_SECRET": &cfg.Auth.Google.DeviceClientSecret,
 		"HUB_GOOGLE_ISSUER":               &cfg.Auth.Google.Issuer,
+
+		"HUB_VAPID_PUBLIC_KEY":  &cfg.Push.VAPIDPublicKey,
+		"HUB_VAPID_PRIVATE_KEY": &cfg.Push.VAPIDPrivateKey,
 	}
 	for key, dst := range strs {
 		if v, ok := lookup(key); ok {
@@ -347,6 +387,15 @@ func (c Config) Validate() error {
 	}
 
 	p = append(p, c.Auth.problems(c.Dev)...)
+
+	switch {
+	case (c.Push.VAPIDPublicKey == "") != (c.Push.VAPIDPrivateKey == ""):
+		p = append(p, "Web Push needs both HUB_VAPID_PUBLIC_KEY and HUB_VAPID_PRIVATE_KEY (hub-server init generates the pair), or neither")
+	case c.Push.Enabled():
+		if err := ValidateVAPID(c.Push.VAPIDPublicKey, c.Push.VAPIDPrivateKey); err != nil {
+			p = append(p, err.Error())
+		}
+	}
 
 	switch c.Log.Level {
 	case "debug", "info", "warn", "error":

@@ -1,5 +1,6 @@
 import { createSlice } from "@reduxjs/toolkit";
 import { eventsReceived, isEventOfType } from "@/core/store/events";
+import { nameChangeOf } from "@/core/store/name-changes";
 import { signedOut } from "@/core/store/session";
 import type { Person } from "../types/chat.types";
 import { USER_JOINED, type UserJoinedPayload } from "./chat-events";
@@ -29,6 +30,13 @@ const peopleSlice = createSlice({
 			})
 			.addCase(eventsReceived, (state, action) => {
 				for (const event of action.payload) {
+					const rename = nameChangeOf(event);
+					if (rename?.kind === "user") {
+						state.items = state.items.map((person) =>
+							person.id === rename.userId ? { ...person, displayName: rename.displayName } : person,
+						);
+						continue;
+					}
 					if (!isEventOfType<UserJoinedPayload>(event, USER_JOINED)) {
 						continue;
 					}

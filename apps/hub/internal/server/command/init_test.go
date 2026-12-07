@@ -120,6 +120,16 @@ func TestHubInitWritesTheServerConfigurationReadableOnlyByItsOwner(t *testing.T)
 			t.Errorf("hub.env: %s isn't what was answered", k)
 		}
 	}
+	// A fresh Web Push key pair is generated (#104): the private one is never shown, and the pair matches.
+	if env["HUB_VAPID_PUBLIC_KEY"] == "" || env["HUB_VAPID_PRIVATE_KEY"] == "" || strings.Contains(out+errOut, env["HUB_VAPID_PRIVATE_KEY"]) {
+		t.Errorf("VAPID keys: public %q, private set %v, or the private key was shown", env["HUB_VAPID_PUBLIC_KEY"], env["HUB_VAPID_PRIVATE_KEY"] != "")
+	}
+	if err := config.ValidateVAPID(env["HUB_VAPID_PUBLIC_KEY"], env["HUB_VAPID_PRIVATE_KEY"]); err != nil {
+		t.Errorf("generated VAPID keys: %v", err)
+	}
+	if !strings.Contains(errOut, "HUB_VAPID_PRIVATE_KEY=(set, hidden)") {
+		t.Errorf("stderr should list the private key as hidden:\n%s", errOut)
+	}
 	// The server accepts it as it is.
 	if _, err := config.Load(config.LoadOptions{LookupEnv: func(k string) (string, bool) { v, ok := env[k]; return v, ok }}); err != nil {
 		t.Fatalf("the server refuses the written configuration: %v", err)

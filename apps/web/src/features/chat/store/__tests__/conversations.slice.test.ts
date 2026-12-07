@@ -120,3 +120,35 @@ describe("conversations slice", () => {
 		expect(selectConversations(root(conversationsReducer(state, signedOut())))).toEqual([]);
 	});
 });
+
+describe("conversations slice names (#402)", () => {
+	it("renames the profiles it knows and who you are, and keeps an agent you named", () => {
+		const renamed = [
+			event(
+				"user.profile_updated",
+				{ user_id: "usr_anna", display_name: "Chris" },
+				"2026-12-01T10:10:00Z",
+			),
+		];
+		const signedIn = conversationsReducer(undefined, bootstrapReceived(bootstrap));
+		const next = conversationsReducer(signedIn, eventsReceived(renamed));
+		expect(selectActors(root(next))["usr_anna"]?.display_name).toBe("Chris");
+		expect(selectActors(root(next))["agt_anna"]?.display_name).toBe("Chris' agent");
+		expect(next.me?.user.display_name).toBe("Chris");
+		expect(next.me?.actor.display_name).toBe("Chris");
+
+		const named = conversationsReducer(
+			signedIn,
+			eventsReceived([
+				event(
+					"agent.profile_updated",
+					{ agent_id: "agt_anna", display_name: "Ziggy", name: "Ziggy" },
+					"2026-12-01T10:09:00Z",
+				),
+			]),
+		);
+		const then = conversationsReducer(named, eventsReceived(renamed));
+		expect(then.me?.agent.display_name).toBe("Ziggy");
+		expect(selectActors(root(then))["agt_anna"]?.display_name).toBe("Ziggy");
+	});
+});

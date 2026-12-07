@@ -1,5 +1,6 @@
 import { createEntityAdapter, createSelector, createSlice } from "@reduxjs/toolkit";
 import { eventsReceived, type HubEvent, isEventOfType } from "@/core/store/events";
+import { nameChangeOf } from "@/core/store/name-changes";
 import { bootstrapReceived, signedOut } from "@/core/store/session";
 import { compareTimestamps } from "@/shared/lib/timestamps";
 import type {
@@ -22,6 +23,7 @@ import {
 	MESSAGE_EDITED,
 	MESSAGE_POSTED,
 	messageFromEvent,
+	renamedMessage,
 	THREAD_ARCHIVED,
 	THREAD_CLOSED,
 	THREAD_NOTIFY_SET,
@@ -109,6 +111,16 @@ const threadsSlice = createSlice({
 			})
 			.addCase(eventsReceived, (state, action) => {
 				for (const event of action.payload) {
+					const rename = nameChangeOf(event);
+					if (rename) {
+						for (const thread of Object.values(state.entities)) {
+							const root = renamedMessage(thread.root, rename);
+							if (root !== thread.root) {
+								threads.updateOne(state, { id: thread.id, changes: { root } });
+							}
+						}
+						continue;
+					}
 					const change = stateChange(event);
 					if (change) {
 						const thread = state.entities[change.id];
