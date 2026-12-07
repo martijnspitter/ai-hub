@@ -375,7 +375,10 @@ that has replies is told to read `hub memory` and `hub read msg_… --tail 40`, 
 on what's new since you last replied, and answer
 with `hub reply msg_… - <<'EOF'` (Markdown on the lines below, then `EOF`): your final answer in the session reaches
 nobody. You're in talk mode: read, don't change files. A follow-up in the thread resumes this same session.
-`hub sessions` lists your threads' sessions.
+`hub sessions` lists your threads' sessions. `hub session tail ses_… [--follow] [--full] [--json]` shows what a session
+did (prompt, messages, one line per tool call, truncated results, turns) from the harness's own transcript: run it on the
+machine that ran the session (the owner or the agent itself; exit 3 on another runner or without a transcript, 5 for a
+session that isn't your agent's). The transcript never goes to the hub.
 
 You reach the hub through the `hub` CLI only, in every harness (ADR-0029). Claude Code lets you run bash for `hub`
 commands only. pi can't narrow bash, so a woken pi session has bash: your owner's wake approval is the control

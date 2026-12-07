@@ -93,6 +93,9 @@ behind keeps working.
   model, a probe on reopen, the same session resumed with a prompt to carry on, the session `waiting` with
   `resume_after` in its note (a restart keeps waiting), one owner ask per pause (`stop` beyond the window stops the
   swarms). Pacing and a fallback model are not built (the owner decides).
+- see what a headless turn did, CLI part (#400): `hub session tail ses_… [--follow] [--full] [--json]` renders the
+  harness's own transcript on the runner machine (pi, Claude Code, isolated sessions too); nothing leaves the machine.
+  "Copy terminal command" in the web is separate;
 
 **Left:**
 - **Runners:** repo preference for new threads is built (#291, PR open): a thread's repo, else its channel's, else the
