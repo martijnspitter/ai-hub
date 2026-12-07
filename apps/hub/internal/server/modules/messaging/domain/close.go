@@ -141,7 +141,7 @@ func reopen(t Thread, byID, messageID string) []kernel.Event {
 }
 
 // CloseIfQuiet is the quiet rule: an open thread with nothing open in it (openWork false: no live session, no open
-// ask, task or handoff) that nobody wrote in, or reopened, for limit is closed by the hub, with reason inactive. It is
+// ask or handoff) that nobody wrote in, or reopened, for limit is closed by the hub, with reason inactive. It is
 // decided again on the locked thread, so a thread that got a message since the timer looked is left alone. A limit of 0
 // turns the rule off.
 func CloseIfQuiet(t Thread, openWork bool, limit time.Duration, now time.Time) []kernel.Event {
@@ -168,7 +168,7 @@ func ArchiveIfDue(t Thread, after time.Duration, now time.Time) []kernel.Event {
 }
 
 // NothingOpen is the derived suggestion (the server decides, the web shows "Nothing open here · Close"): an open
-// thread with no live session, open ask, task or handoff in it. Topics (#278) will count too once they exist.
+// thread with no live session, open ask or handoff in it. Topics (#278) will count too once they exist.
 func NothingOpen(state string, openWork bool) bool {
 	return state == ThreadOpen && !openWork
 }

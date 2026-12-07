@@ -11,13 +11,13 @@ export interface OverviewPerson {
 	readonly ownerId: string | null;
 }
 
-/** An open ask, an unfinished handoff or an open task, and who it waits on. */
+/** An open ask, or an unfinished handoff, and who it waits on. */
 export interface WaitingOn {
-	/** `ask`, `handoff` or `task`; a kind a newer hub adds is kept as it is. */
+	/** `ask` or `handoff`; a kind a newer hub adds is kept as it is. */
 	readonly kind: string;
 	readonly id: string;
 	readonly title: string;
-	/** The item's own state (`open`, `requested`, `claimed`…). */
+	/** The item's own state (`open`, `requested`, `working`…). */
 	readonly state: string;
 	readonly who: readonly OverviewPerson[];
 	/** RFC 3339. */
@@ -41,7 +41,7 @@ export interface ActivityEntry {
 	/** RFC 3339. */
 	readonly at: string;
 	readonly actor: OverviewPerson | null;
-	/** The ask, handoff, task, agent or message the entry is about (a message for `reference_linked`). */
+	/** The ask, handoff, agent or message the entry is about (a message for `reference_linked`). */
 	readonly subjectId: string;
 	readonly title: string;
 	readonly state: string | null;

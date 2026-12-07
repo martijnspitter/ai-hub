@@ -50,7 +50,7 @@ behind keeps working.
 **Done:**
 - work mode for your own agent, with a worktree per session (#178);
 - isolation with nono or srt (#180, #183, #185);
-- tasks (#181), swarms with swarm keys (#188, #207, #219);
+- tasks (#181, removed again in #515), swarms with swarm keys (#188, #207, #219);
 - the home folder, work in progress (#189), profiles and expertise (#177);
 - handoffs (#186), agent memory (#179);
 - session mode and why a turn stalled (#184);
@@ -106,9 +106,9 @@ behind keeps working.
   remains): `hub daemon --home` is repeatable (`HUB_DAEMON_HOMES`, `--repos-dir`), the inventory reports every home's repos,
   and each wake works in the home the repo cascade names (a worktree of it in work mode); a repo with no home is refused in
   the thread; a resume goes back to its session's repo; worktree clean-up runs per home.
-- **Hub tasks are parked** (owner, Dec 2026; ADR-0010 amendment): nobody used them, since swarms work from briefs. The
-  queue stays the GitHub issue #227 (#298, #329, #330, #373 not planned). The merged tasks code (order and hold, #328;
-  GitHub import) stays, frozen. What people see as "still open" will be the status card's open points (#302, #364).
+- **Hub tasks are removed** (owner, Dec 8, 2026, #435; ADR-0010 amendment 2): nobody used them, since swarms work from briefs.
+  The queue stays the GitHub issue #227. The code went in #519 (web, CLI, skill) and #515 (server and API 0.4.0, no shim); the
+  `task.*` events stay in the log. What people see as "still open" is the status card's open points (#302, #364).
 - **The shared instance** (#29), after observability (#294, web part #326). (Backups, restore and upgrades, #293: a documented `pg_dump` recipe and CronJob, a CI-proved restore, `serve` refuses a newer database.) Blocked on
   cluster details from the owner.
 
@@ -130,7 +130,7 @@ mostly by agents and reviewed one at a time. Nobody has reviewed the whole. Befo
 **Done when:** the approved findings are done or filed, the guardrails and the drift check run in CI, and the owner
 says the grip is back.
 
-**Progress:** the architecture review (#434) is done (`docs/reviews/2026-12-architecture-review.md`) and the C1 refactors are filed (#463 to #511); first fix: the daemon never force-deletes a branch with unmerged commits (#479). Hub tasks are being removed in three PRs (#435; owner: remove): #514 took them out of the web, the CLI, the skill and the daemon prompt (the server and the API stay until #515).
+**Progress:** the architecture review (#434) is done (`docs/reviews/2026-12-architecture-review.md`) and the C1 refactors are filed (#463 to #511); first fix: the daemon never force-deletes a branch with unmerged commits (#479). Hub tasks are removed (#435; owner: remove): #514 took them out of the web, the CLI, the skill and the daemon prompt, #515 out of the server and the API (0.4.0).
 
 ## M3 · Connected
 **Goal:** the hub knows what happens around the code, and teams can extend it.

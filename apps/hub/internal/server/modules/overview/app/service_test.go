@@ -53,18 +53,13 @@ func TestAnAnsweredAskLeavesWaitingOnAndShowsInTheActivity(t *testing.T) {
 	}
 }
 
-func TestHandoffsAndTasksWaitOnWhoHasThem(t *testing.T) {
+func TestHandoffsWaitOnWhoHasThem(t *testing.T) {
 	o := Derive(Input{
 		Thread: Thread{ID: "msg_1", State: "open"},
 		Handoffs: []Handoff{
 			{ID: "hnd_1", What: "Review", State: "requested", Requester: annas, Agent: bobs, Owner: bob, CreatedAt: at(1), UpdatedAt: at(1)},
 			{ID: "hnd_2", What: "Fix", State: "working", Requester: annas, Agent: bobs, Owner: bob, CreatedAt: at(2), UpdatedAt: at(3)},
 			{ID: "hnd_3", What: "Old", State: "done", Requester: annas, Agent: bobs, Owner: bob, CreatedAt: at(0), UpdatedAt: at(4)},
-		},
-		Tasks: []Task{
-			{ID: "tsk_1", Title: "Add column", State: "claimed", Creator: anna, Claimer: &bobs, CreatedAt: at(1), UpdatedAt: at(6)},
-			{ID: "tsk_2", Title: "Nobody's", State: "open", Creator: anna, CreatedAt: at(2), UpdatedAt: at(2)},
-			{ID: "tsk_3", Title: "Done", State: "done", Creator: anna, CreatedAt: at(2), UpdatedAt: at(7)},
 		},
 	}, 50)
 	got := map[string][]string{}
@@ -75,7 +70,7 @@ func TestHandoffsAndTasksWaitOnWhoHasThem(t *testing.T) {
 		}
 		got[w.ID] = who
 	}
-	want := map[string][]string{"hnd_1": {"bob"}, "hnd_2": {"bob/agent"}, "tsk_1": {"bob/agent"}, "tsk_2": nil}
+	want := map[string][]string{"hnd_1": {"bob"}, "hnd_2": {"bob/agent"}}
 	if len(got) != len(want) {
 		t.Fatalf("waiting on: %v", got)
 	}

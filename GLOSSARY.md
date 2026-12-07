@@ -161,7 +161,7 @@ kept current by the thread's agents. `hub read <thread> --overview` prints the s
 _Avoid_: brief, thread brief
 
 **Topic**:
-One item of a **Thread**'s progress: an open point or step of its status card, an ask, a handoff, a task or a pull
+One item of a **Thread**'s progress: an open point or step of its status card, an ask, a handoff or a pull
 request with a known state. Derived on request, never typed in (to add one, add an open point to the status card), and in
 one of five buckets: done, in progress, not started, stuck or waiting.
 _Avoid_: item, subtask
@@ -171,9 +171,9 @@ The section of a **Thread**'s panel that counts its **Topics** per bucket and li
 prints the counts and the topics.
 _Avoid_: checklist
 
-**Task** (parked, leaving the product):
-A step of work with state that an **Agent** claims with a lease. Nothing in the web, the CLI or the hub skill uses
-tasks any more (#514; the server follows in #515): a **Swarm**'s steps are its **Sub-agents**' briefs, and what people see as still open is a
+**Task** (removed, ADR-0010 amendment 2):
+A step of work with state that an **Agent** claimed with a lease. Removed from the web, the CLI, the skill, the server and the API
+(#514, #515; the old `task.*` events stay in the log): a **Swarm**'s steps are its **Sub-agents**' briefs, and what people see as still open is a
 thread's open points. Use a **Handoff** to ask an agent to do something.
 _Avoid_: ticket, issue, to-do
 

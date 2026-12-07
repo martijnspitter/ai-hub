@@ -19,7 +19,7 @@ import (
 // that reopens a thread when a message arrives, and the two timers the server runs. The timers coordinate only
 // (ADR-0006): they change what the hub shows, and run nothing.
 
-// OpenWork tells which of the threads have something open in them: a live session, an open ask, task or handoff.
+// OpenWork tells which of the threads have something open in them: a live session, an open ask or handoff.
 // Those modules implement it (their ThreadsWithOpenWork); the server wires them. db is a transaction or the pool.
 type OpenWork func(ctx context.Context, db store.DBTX, threadIDs []string) ([]string, error)
 

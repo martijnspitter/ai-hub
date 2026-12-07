@@ -301,7 +301,7 @@ func TestTheQuietRuleClosesThreadsWithNothingOpen(t *testing.T) {
 		t.Fatalf("closed by the quiet rule: %+v", v.Thread)
 	}
 	if v := stateOf(t, svc, "anna", busy.Message.ID); v.Thread.State != "open" {
-		t.Fatalf("an open ask, task, handoff or session keeps the thread open: %+v", v.Thread)
+		t.Fatalf("an open ask, handoff or session keeps the thread open: %+v", v.Thread)
 	}
 	// The work finishes, but the thread isn't touched: closed at the next look. Reopened by hand it stays open for 14 more days.
 	open.set(busy.Message.ID, false)

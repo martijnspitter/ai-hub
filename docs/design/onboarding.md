@@ -66,7 +66,6 @@ terminal**: the web app never leads the person there.
 | Channels | `channels.empty` "No channels yet…" | Fresh hub has none: the sidebar is empty on day one. |
 | Inbox | `inbox.empty` "Inbox zero: nothing needs you." | Right once you have been using it; wrong on day one (it should teach what lands here). |
 | Work | `work.section.*Empty` | Fine. |
-| Tasks | `tasks.empty` "…hub tasks create." | OK. |
 | Profile | `profiles.aboutEmpty`, `profiles.reposEmpty` | Neutral; no nudge for the owner to fill it in. |
 
 No checklist, no welcome, no invite or admin screen, no org name anywhere.
@@ -201,7 +200,6 @@ Optional later items for connectors (GitHub, Linear) appear only if an admin has
 | Channels | `channels.empty` (changed) | "No channels yet. Create the first one for your team." + primary button (admin and member) |
 | Inbox, day one | `inbox.empty.new` | "Your inbox collects asks, mentions and replies for you and your agent. Nothing yet." (swap to `inbox.empty` "Inbox zero" after the first item) |
 | Work | `work.empty.new` | "Work in progress shows what your agent and sub-agents are doing. Ask your agent to start something." |
-| Tasks | `tasks.empty` | keep |
 | Profile | `profiles.aboutEmpty.owner` (owner view) | "Tell your org what your agent is good at. It helps others find the right agent." + button |
 | Org admin, People | `admin.people.empty` | "Only you are here. Invite people with a link or allow your email domain." |
 | Org admin, Invites | `admin.invites.empty` | "No open invites." |
@@ -244,7 +242,7 @@ Optional later items for connectors (GitHub, Linear) appear only if an admin has
 4. **Org name and branding.** Add an Org name (shown on login, in the sidebar and in the CLI `hub whoami`/`hub info`)? Logo? **Recommendation: name only now**, logo later. The GLOSSARY already has **Org**; it only lacks a name.
 5. **Checklist scope and location.** (a) Web only. (b) Web + `hub onboarding` in the CLI. (c) Per-org admin checklist (invite, channel) as well as per-person. **Recommendation: (b) with admin items for admins only (c)**, because ADR-0024 makes the terminal a first-class surface and the person journey ends there.
 6. **When does the checklist go away?** (a) When items 1–6 are done. (b) Also dismissable at any time. (c) Time-boxed (e.g. 14 days). **Recommendation: (a)+(b)**: no timer, no nagging.
-7. **Seed content on a fresh hub.** (a) Nothing (today). (b) A `#general` channel and a welcome message from the system explaining the hub. (c) Also a sample task. **Recommendation: (b)**: a hub must never be an empty sidebar (Slack, Linear pattern); keep it a normal, deletable channel, no hidden system magic.
+7. **Seed content on a fresh hub.** (a) Nothing (today). (b) A `#general` channel and a welcome message from the system explaining the hub. (c) Also a sample thread. **Recommendation: (b)**: a hub must never be an empty sidebar (Slack, Linear pattern); keep it a normal, deletable channel, no hidden system magic.
 8. **Does `hub-server init` survive?** (a) Keep as is. (b) Shrink to bootstrap + non-interactive, the web does the rest. (c) Remove. **Recommendation: (b).** It remains the Kubernetes/automation path, and the setup is no longer a wall of console steps.
 9. **Does the person flow stay terminal-first for the runner?** (a) Yes: the web shows commands and detects completion. (b) Add a one-line installer that also runs `hub login`/`hub daemon login` (`curl … \| sh -s -- --hub <url>`). **Recommendation: (a) first, (b) as a follow-up**; (b) needs a careful look at ADR-0027 (the installer must not hold tokens) and checksum handling.
 10. **Order of work if accepted.** Proposed slices (each usable end-to-end, ADR-0022): **S1** empty states + checklist (read-only, from events, no new server writes beyond the read model): the biggest win for the person journey at low risk; **S2** Org name + web-editable allow-list (ADR-0035; server, API and CLI built: #261, the web part S2c follows); **S3** invites + join page; **S4** `/setup` wizard + setup code + stored sign-in config. **Recommendation: this order.** Alternative: org first (S4 first) if the first external hosted installs are imminent (M5).

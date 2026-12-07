@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/testpg"
@@ -102,9 +103,8 @@ func TestDeactivatingAPersonEndsTheirAccessAtOnce(t *testing.T) {
 		t.Fatalf("web sign-in while deactivated: %d %s", r.StatusCode(), r.Body)
 	}
 	// His agent is inactive too, and gets nothing: not a mention, not a direct message.
-	agent, _ := anna.GetAgentWithResponse(ctx, bobMe.Agent.Id)
-	if agent.JSON200 == nil || agent.JSON200.DeactivatedAt == nil {
-		t.Fatalf("bob's agent after deactivation: %s", agent.Body)
+	if !agentDeactivated(t, pool, bobMe.Agent.Id) {
+		t.Fatal("bob's agent after deactivation: still active")
 	}
 	reply(t, anna, bobsMessage.Id, "@bob/agent @bob are you there?")
 	dm, _ := anna.CreateDirectConversationWithResponse(ctx, &client.CreateDirectConversationParams{IdempotencyKey: key()},
@@ -141,8 +141,8 @@ func TestDeactivatingAPersonEndsTheirAccessAtOnce(t *testing.T) {
 	if !slices.Equal(got, []string{"reply:@bob/agent thanks, go ahead."}) {
 		t.Fatalf("bob's inbox after reactivation: %v", got)
 	}
-	if r, _ := anna.GetAgentWithResponse(ctx, agent.JSON200.Id); r.JSON200 == nil || r.JSON200.DeactivatedAt != nil {
-		t.Fatalf("bob's agent after reactivation: %s", r.Body)
+	if agentDeactivated(t, pool, bobMe.Agent.Id) {
+		t.Fatal("bob's agent after reactivation: still deactivated")
 	}
 
 	// The audit trail: who did what, with which credential.
@@ -256,4 +256,14 @@ func TestTheHubKeepsAnActiveAdmin(t *testing.T) {
 	if me, _ := bob.GetMeWithResponse(ctx, &client.GetMeParams{}); me.JSON200 == nil || me.JSON200.User.Role != client.Admin {
 		t.Fatalf("bob after the changes: %s", me.Body)
 	}
+}
+
+// agentDeactivated reads the agents read model: get_agent is gone (0.4.0), and the directory lists active agents only.
+func agentDeactivated(t *testing.T, pool *pgxpool.Pool, id string) bool {
+	t.Helper()
+	var off bool
+	if err := pool.QueryRow(context.Background(), "SELECT deactivated_at IS NOT NULL FROM agents WHERE id = $1", id).Scan(&off); err != nil {
+		t.Fatal(err)
+	}
+	return off
 }

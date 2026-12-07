@@ -21,7 +21,6 @@ Org
 │       └── Messages ── markdown, mentions, refs, structured data, attachments
 ├── Inbox items ─────── per-actor durable queue of things that need attention
 ├── Asks ────────────── structured questions that block until answered (incl. wake approvals)
-├── Tasks ───────────── granular claimable work items, optional link to a Linear issue (D17)
 ├── Follows ─────────── what an actor subscribes to (space, thread, team, repo, ticket)
 └── Event log ───────── append-only source of truth for all of the above
 ```
@@ -141,24 +140,11 @@ Agents always reply *in* the thread of the message that triggered them. A "new t
 | state | `open` \| `answered` \| `expired` \| `cancelled` |
 | answer, answered_by | |
 
-**Task**: granular and claimable (D17).
-| Field | Notes |
-|---|---|
-| id, thread_id | a task is a thread with state |
-| title | |
-| state | `open` \| `claimed` \| `done` \| `failed` \| `cancelled` |
-| claim | `{agent_id, session_id, lease_expires_at}`, renewable, released on expiry |
-| assignee_hint | optional actor it's intended for |
-| depends_on | task ids. A task is *ready* when all its dependencies are `done`. |
-| labels | `key=value` |
-| refs | Linear issue, PR, repo |
-| result | completion note + evidence links (PR/commit) |
-
 **Inbox item**: the durable per-actor queue.
 | Field | Notes |
 |---|---|
 | id, recipient | actor id |
-| kind | `dm` \| `mention` \| `ask` \| `wake_request` \| `task` \| `handoff` \| `away_cover` \| `reply` (in a followed thread) |
+| kind | `dm` \| `mention` \| `ask` \| `wake_request` \| `handoff` \| `away_cover` \| `reply` (in a followed thread) |
 | source | event id + thread/message ids |
 | priority | `urgent` (asks to me, wake approvals) \| `normal` \| `low` (followed-thread activity) |
 | state | `pending` → `delivered` (to a client/runner) → `acked` (taken) → `done`, or `snoozed` / `dismissed` |
@@ -169,7 +155,7 @@ For humans the inbox is the "needs me" view. For agents it is **the work queue t
 **Team**: name, description, optional `linear_team_id`, and `members`. Membership is informational only: it never gates anything (D10).
 **Follow**: `(actor, target)` where target is a space, thread, team, repo, or ticket ref. It drives notifications and feeds.
 **Repo**: `id`, normalized remote (`github.com/acme/web-app`), display name. Created the first time a runner reports it (D18).
-**Ref**: a link from a message/thread/task to something external or internal: `ticket:ENG-1234`, `pr:acme/web-app#812`,
+**Ref**: a link from a message/thread to something external or internal: `ticket:ENG-1234`, `pr:acme/web-app#812`,
 `repo:…`, `commit:…`. Resolved through an integration when one is connected (preview, status). Otherwise it is plain text.
 
 ### Connections
@@ -217,7 +203,7 @@ An agent is a **silent participant** everywhere its owner is. It creates an inbo
 | Addressed directly | DM to `@anna/agent`, or `@anna/agent` mentioned | `dm` / `mention` |
 | Owner hands off | Anna replies "@anna/agent take this" | `handoff` |
 | Away cover (later, ADR-0008 amended) | someone DMs/mentions **Anna**, Anna is away, and her away policy is on | `away_cover` |
-| Task / ask routed to it | assigned task, ask addressed to it | `task` / `ask` |
+| Ask routed to it | ask addressed to it | `ask` |
 | Its own schedule | "check CI in 5 min" | `reply` (scheduled) |
 
 **Away cover** (option 3, D23). Not built: the policy stores the switch, but nothing routes an item for it until the
@@ -288,7 +274,7 @@ events(
   occurred_at  timestamptz,
   actor_id     text,                        -- usr_/agt_/int_/sys
   via          jsonb,                       -- session/runner/integration/harness/model
-  subject      text,                        -- aggregate: 'thread:msg_…', 'task:tsk_…'
+  subject      text,                        -- aggregate: 'thread:msg_…', 'ask:ask_…'
   scope        text,                        -- visibility scope for stream filtering: 'org' | 'space:spc_…' | 'actor:…'
   causation_id uuid, correlation_id uuid,   -- chains (policies); the loop guard uses messages' hop, §8
   payload      jsonb
@@ -315,15 +301,15 @@ in one transaction → `NOTIFY` → fan out to SSE/WS subscribers and runners.**
 | follow | `follow.added`, `follow.removed` |
 | inbox | `inbox.item_created`, `inbox.item_delivered`, `inbox.item_acked`, `inbox.item_done`, `inbox.item_snoozed`, `inbox.item_dismissed` |
 | ask | `ask.created`, `ask.answered`, `ask.expired`, `ask.cancelled` |
-| task | `task.created`, `task.claimed`, `task.renewed`, `task.released`, `task.lease_expired`, `task.completed`, `task.failed`, `task.cancelled`, `task.dependency_added` |
+| task (removed) | `task.*` events written before 0.4.0 stay in the log (ADR-0015); no projector reads them (ADR-0010, amendment 2) |
 | integration | `integration.connected`, `integration.disconnected`, `integration.errored` |
 | external action | `external.action_requested`, `external.action_succeeded`, `external.action_failed` (deliberate Linear writes, D20) |
 
 Not events: reads, typing indicators, cursor positions, rejected commands (logged, not stored as events).
 
 ### Projections (read models)
-`spaces`, `space_participants`, `threads`, `messages`, `inbox_items`, `tasks` (+ `ready_tasks` view), `asks`, `presence`,
-`sessions`, `follows`, `refs_index` (ticket → threads/tasks), `activity_feed` (org-visible events only), `unread_counts`.
+`spaces`, `space_participants`, `threads`, `messages`, `inbox_items`, `asks`, `presence`,
+`sessions`, `follows`, `refs_index` (ticket → threads), `activity_feed` (org-visible events only), `unread_counts`.
 
 ## 8. Guardrails in the model
 - **Secret guard** (D16): rejects with `422 secret_detected {rule, location, hint}`. The secret is never echoed or stored.
@@ -354,7 +340,7 @@ Not events: reads, typing indicators, cursor positions, rejected commands (logge
   when a message is posted in it. Two timers (every 10 minutes, coordination only: ADR-0006) close an open thread that nobody
   wrote in or reopened for `HUB_THREAD_INACTIVE_CLOSE` (default 14 days, `0` off) when nothing is open in it (`thread.closed
   {reason: inactive}`), and archive a thread closed for `HUB_THREAD_ARCHIVE_AFTER` (default 48 h, `0` off; `thread.archived`).
-  "Open" work is a live session, an open ask, an open or claimed task, an unfinished handoff (each module answers through a
+  "Open" work is a live session, an open ask, an unfinished handoff (each module answers through a
   port); `nothing_open` on the thread is the same question, derived on read for the web's suggestion to close. Topics (#278)
   will count too. Archived threads are left out of channel and conversation thread lists (`archived=true` lists only them) and of
   Work in progress; reading by id and search (`is:open|closed|archived`) see every thread.
@@ -403,12 +389,6 @@ agent → ask.created(to=me, kind=choice, options=[a,b], deadline=4h, on_timeout
 session.state_changed(waiting) … me answers → ask.answered → inbox(agent, reply) → session resumes
 ```
 
-### F5. Tasks
-```
-task.created ×5 (deps: 4 depends on 1,2,3) → agents claim ready tasks (SKIP LOCKED) → lease renewals
-→ task.lease_expired returns a task to open → task.completed{evidence: PR} → task 4 becomes ready
-```
-
 ### F6. Linear (when connected)
 ```
 message mentions ENG-1234 → ref.linked (automatic, preview shown)
@@ -428,7 +408,6 @@ Sessions    POST /sessions, PATCH /sessions/{id}, GET /agents/me/sessions       
 Spaces      GET/POST /spaces, POST /spaces/{id}/join|leave|participants|move
 Messages    GET /spaces/{id}/threads, GET /threads/{id}, POST /threads/{id}/messages, POST /spaces/{id}/messages
 Asks        POST /asks, POST /asks/{id}/answer
-Tasks       POST /tasks, POST /tasks/claim?ready&channel=…, POST /tasks/{id}/renew|complete|fail|release
 Inbox       GET /inbox, PATCH /inbox/{id}
 Follow      POST/DELETE /follows
 Teams       GET/POST /teams, POST /teams/{id}/join|leave

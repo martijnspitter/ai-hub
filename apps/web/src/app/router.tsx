@@ -293,7 +293,7 @@ const agentProfileRoute = createRoute({
 	},
 });
 
-// The web has no task list until tasks have a user (ADR-0010, #405); the old path leads to the channel.
+// Tasks were removed (ADR-0010 amendment, #435); an old bookmark of a channel's task list leads to the channel.
 const channelTasksRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: "/channels/$channel/tasks",

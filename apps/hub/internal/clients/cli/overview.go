@@ -165,10 +165,6 @@ func activityLine(e client.ThreadActivityEntry) string {
 		return "handoff requested" + by + ": " + title
 	case "handoff_updated":
 		return "handoff " + state + by + ": " + title
-	case "task_created":
-		return "task created" + by + ": " + title
-	case "task_updated":
-		return "task " + state + by + ": " + title
 	case "reference_linked":
 		return "linked " + e.Title + by
 	case "agent_state":

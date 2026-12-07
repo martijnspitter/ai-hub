@@ -59,6 +59,57 @@ func (e AgentKind) Valid() bool {
 	}
 }
 
+// Defines values for AgentActivityState.
+const (
+	AgentActivityStateFailed        AgentActivityState = "failed"
+	AgentActivityStateNeedsApproval AgentActivityState = "needs_approval"
+	AgentActivityStateQueued        AgentActivityState = "queued"
+	AgentActivityStateStarting      AgentActivityState = "starting"
+	AgentActivityStateWaiting       AgentActivityState = "waiting"
+	AgentActivityStateWorking       AgentActivityState = "working"
+)
+
+// Valid indicates whether the value is a known member of the AgentActivityState enum.
+func (e AgentActivityState) Valid() bool {
+	switch e {
+	case AgentActivityStateFailed:
+		return true
+	case AgentActivityStateNeedsApproval:
+		return true
+	case AgentActivityStateQueued:
+		return true
+	case AgentActivityStateStarting:
+		return true
+	case AgentActivityStateWaiting:
+		return true
+	case AgentActivityStateWorking:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AnswerScopeRequestAnswer.
+const (
+	ScopeAnswerDeny      AnswerScopeRequestAnswer = "deny"
+	ScopeAnswerThread24h AnswerScopeRequestAnswer = "thread_24h"
+	ScopeAnswerTurn      AnswerScopeRequestAnswer = "turn"
+)
+
+// Valid indicates whether the value is a known member of the AnswerScopeRequestAnswer enum.
+func (e AnswerScopeRequestAnswer) Valid() bool {
+	switch e {
+	case ScopeAnswerDeny:
+		return true
+	case ScopeAnswerThread24h:
+		return true
+	case ScopeAnswerTurn:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ApiTokenKind.
 const (
 	ApiTokenKindAgent  ApiTokenKind = "agent"
@@ -167,6 +218,27 @@ func (e AskState) Valid() bool {
 	}
 }
 
+// Defines values for ChannelNotify.
+const (
+	ChannelNotifyFollowing ChannelNotify = "following"
+	ChannelNotifyMuted     ChannelNotify = "muted"
+	ChannelNotifyNormal    ChannelNotify = "normal"
+)
+
+// Valid indicates whether the value is a known member of the ChannelNotify enum.
+func (e ChannelNotify) Valid() bool {
+	switch e {
+	case ChannelNotifyFollowing:
+		return true
+	case ChannelNotifyMuted:
+		return true
+	case ChannelNotifyNormal:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreateAskRequestKind.
 const (
 	CreateAskKindApprove CreateAskRequestKind = "approve"
@@ -206,6 +278,102 @@ func (e DeviceLoginPendingStatus) Valid() bool {
 	}
 }
 
+// Defines values for FinishHandoffRequestOutcome.
+const (
+	FinishHandoffOutcomeDone   FinishHandoffRequestOutcome = "done"
+	FinishHandoffOutcomeFailed FinishHandoffRequestOutcome = "failed"
+)
+
+// Valid indicates whether the value is a known member of the FinishHandoffRequestOutcome enum.
+func (e FinishHandoffRequestOutcome) Valid() bool {
+	switch e {
+	case FinishHandoffOutcomeDone:
+		return true
+	case FinishHandoffOutcomeFailed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for HandoffCardV1Mode.
+const (
+	HandoffCardV1ModeTalk HandoffCardV1Mode = "talk"
+	HandoffCardV1ModeWork HandoffCardV1Mode = "work"
+)
+
+// Valid indicates whether the value is a known member of the HandoffCardV1Mode enum.
+func (e HandoffCardV1Mode) Valid() bool {
+	switch e {
+	case HandoffCardV1ModeTalk:
+		return true
+	case HandoffCardV1ModeWork:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for HandoffCardV1State.
+const (
+	HandoffCardV1StateAccepted  HandoffCardV1State = "accepted"
+	HandoffCardV1StateDeclined  HandoffCardV1State = "declined"
+	HandoffCardV1StateDone      HandoffCardV1State = "done"
+	HandoffCardV1StateFailed    HandoffCardV1State = "failed"
+	HandoffCardV1StateRequested HandoffCardV1State = "requested"
+	HandoffCardV1StateWorking   HandoffCardV1State = "working"
+)
+
+// Valid indicates whether the value is a known member of the HandoffCardV1State enum.
+func (e HandoffCardV1State) Valid() bool {
+	switch e {
+	case HandoffCardV1StateAccepted:
+		return true
+	case HandoffCardV1StateDeclined:
+		return true
+	case HandoffCardV1StateDone:
+		return true
+	case HandoffCardV1StateFailed:
+		return true
+	case HandoffCardV1StateRequested:
+		return true
+	case HandoffCardV1StateWorking:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for HandoffState.
+const (
+	HandoffStateAccepted  HandoffState = "accepted"
+	HandoffStateDeclined  HandoffState = "declined"
+	HandoffStateDone      HandoffState = "done"
+	HandoffStateFailed    HandoffState = "failed"
+	HandoffStateRequested HandoffState = "requested"
+	HandoffStateWorking   HandoffState = "working"
+)
+
+// Valid indicates whether the value is a known member of the HandoffState enum.
+func (e HandoffState) Valid() bool {
+	switch e {
+	case HandoffStateAccepted:
+		return true
+	case HandoffStateDeclined:
+		return true
+	case HandoffStateDone:
+		return true
+	case HandoffStateFailed:
+		return true
+	case HandoffStateRequested:
+		return true
+	case HandoffStateWorking:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HoldThreadSessionRequestState.
 const (
 	HoldThreadSessionStateIdle     HoldThreadSessionRequestState = "idle"
@@ -232,10 +400,12 @@ func (e HoldThreadSessionRequestState) Valid() bool {
 
 // Defines values for InboxItemKind.
 const (
-	InboxItemKindAsk     InboxItemKind = "ask"
-	InboxItemKindDM      InboxItemKind = "dm"
-	InboxItemKindMention InboxItemKind = "mention"
-	InboxItemKindReply   InboxItemKind = "reply"
+	InboxItemKindAsk      InboxItemKind = "ask"
+	InboxItemKindConfused InboxItemKind = "confused"
+	InboxItemKindDM       InboxItemKind = "dm"
+	InboxItemKindFollow   InboxItemKind = "follow"
+	InboxItemKindMention  InboxItemKind = "mention"
+	InboxItemKindReply    InboxItemKind = "reply"
 )
 
 // Valid indicates whether the value is a known member of the InboxItemKind enum.
@@ -243,7 +413,11 @@ func (e InboxItemKind) Valid() bool {
 	switch e {
 	case InboxItemKindAsk:
 		return true
+	case InboxItemKindConfused:
+		return true
 	case InboxItemKindDM:
+		return true
+	case InboxItemKindFollow:
 		return true
 	case InboxItemKindMention:
 		return true
@@ -275,6 +449,21 @@ func (e InboxItemState) Valid() bool {
 	case InboxItemStateDone:
 		return true
 	case InboxItemStatePending:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for InboxItemWakeReason.
+const (
+	InboxItemWakeReasonNoRunner InboxItemWakeReason = "no_runner"
+)
+
+// Valid indicates whether the value is a known member of the InboxItemWakeReason enum.
+func (e InboxItemWakeReason) Valid() bool {
+	switch e {
+	case InboxItemWakeReasonNoRunner:
 		return true
 	default:
 		return false
@@ -362,6 +551,117 @@ func (e LinkCardV1State) Valid() bool {
 	}
 }
 
+// Defines values for MeSessionScope.
+const (
+	MeSessionScopeAgent  MeSessionScope = "agent"
+	MeSessionScopeBrief  MeSessionScope = "brief"
+	MeSessionScopeThread MeSessionScope = "thread"
+)
+
+// Valid indicates whether the value is a known member of the MeSessionScope enum.
+func (e MeSessionScope) Valid() bool {
+	switch e {
+	case MeSessionScopeAgent:
+		return true
+	case MeSessionScopeBrief:
+		return true
+	case MeSessionScopeThread:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MessageAnswersKind.
+const (
+	Approve MessageAnswersKind = "approve"
+	Choice  MessageAnswersKind = "choice"
+	Text    MessageAnswersKind = "text"
+)
+
+// Valid indicates whether the value is a known member of the MessageAnswersKind enum.
+func (e MessageAnswersKind) Valid() bool {
+	switch e {
+	case Approve:
+		return true
+	case Choice:
+		return true
+	case Text:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NotifyKind.
+const (
+	NotifyKindChannel NotifyKind = "channel"
+	NotifyKindThread  NotifyKind = "thread"
+)
+
+// Valid indicates whether the value is a known member of the NotifyKind enum.
+func (e NotifyKind) Valid() bool {
+	switch e {
+	case NotifyKindChannel:
+		return true
+	case NotifyKindThread:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NotifyMode.
+const (
+	NotifyModeFollowing NotifyMode = "following"
+	NotifyModeMuted     NotifyMode = "muted"
+	NotifyModeNormal    NotifyMode = "normal"
+)
+
+// Valid indicates whether the value is a known member of the NotifyMode enum.
+func (e NotifyMode) Valid() bool {
+	switch e {
+	case NotifyModeFollowing:
+		return true
+	case NotifyModeMuted:
+		return true
+	case NotifyModeNormal:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReactionEmoji.
+const (
+	ReactionEmojiCheck    ReactionEmoji = "✅"
+	ReactionEmojiEyes     ReactionEmoji = "👀"
+	ReactionEmojiHeart    ReactionEmoji = "❤️"
+	ReactionEmojiQuestion ReactionEmoji = "❓"
+	ReactionEmojiTada     ReactionEmoji = "🎉"
+	ReactionEmojiThumbsUp ReactionEmoji = "👍"
+)
+
+// Valid indicates whether the value is a known member of the ReactionEmoji enum.
+func (e ReactionEmoji) Valid() bool {
+	switch e {
+	case ReactionEmojiCheck:
+		return true
+	case ReactionEmojiEyes:
+		return true
+	case ReactionEmojiHeart:
+		return true
+	case ReactionEmojiQuestion:
+		return true
+	case ReactionEmojiTada:
+		return true
+	case ReactionEmojiThumbsUp:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReleaseThreadSessionRequestState.
 const (
 	ReleaseThreadSessionStateEnded ReleaseThreadSessionRequestState = "ended"
@@ -374,6 +674,27 @@ func (e ReleaseThreadSessionRequestState) Valid() bool {
 	case ReleaseThreadSessionStateEnded:
 		return true
 	case ReleaseThreadSessionStateIdle:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RunnerIsolationName.
+const (
+	IsolationNone RunnerIsolationName = "none"
+	IsolationNono RunnerIsolationName = "nono"
+	IsolationSrt  RunnerIsolationName = "srt"
+)
+
+// Valid indicates whether the value is a known member of the RunnerIsolationName enum.
+func (e RunnerIsolationName) Valid() bool {
+	switch e {
+	case IsolationNone:
+		return true
+	case IsolationNono:
+		return true
+	case IsolationSrt:
 		return true
 	default:
 		return false
@@ -401,6 +722,129 @@ func (e RunnerPresence) Valid() bool {
 	}
 }
 
+// Defines values for ScopeDuration.
+const (
+	ScopeDurationThread24h ScopeDuration = "thread_24h"
+	ScopeDurationTurn      ScopeDuration = "turn"
+)
+
+// Valid indicates whether the value is a known member of the ScopeDuration enum.
+func (e ScopeDuration) Valid() bool {
+	switch e {
+	case ScopeDurationThread24h:
+		return true
+	case ScopeDurationTurn:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScopeRequestKind.
+const (
+	ScopeKindPostInChannel ScopeRequestKind = "post_in_channel"
+	ScopeKindReadThread    ScopeRequestKind = "read_thread"
+)
+
+// Valid indicates whether the value is a known member of the ScopeRequestKind enum.
+func (e ScopeRequestKind) Valid() bool {
+	switch e {
+	case ScopeKindPostInChannel:
+		return true
+	case ScopeKindReadThread:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScopeRequestState.
+const (
+	ScopeStateDenied  ScopeRequestState = "denied"
+	ScopeStateExpired ScopeRequestState = "expired"
+	ScopeStateGranted ScopeRequestState = "granted"
+	ScopeStateOpen    ScopeRequestState = "open"
+)
+
+// Valid indicates whether the value is a known member of the ScopeRequestState enum.
+func (e ScopeRequestState) Valid() bool {
+	switch e {
+	case ScopeStateDenied:
+		return true
+	case ScopeStateExpired:
+		return true
+	case ScopeStateGranted:
+		return true
+	case ScopeStateOpen:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SearchHitState.
+const (
+	SearchHitStateArchived SearchHitState = "archived"
+	SearchHitStateClosed   SearchHitState = "closed"
+	SearchHitStateOpen     SearchHitState = "open"
+)
+
+// Valid indicates whether the value is a known member of the SearchHitState enum.
+func (e SearchHitState) Valid() bool {
+	switch e {
+	case SearchHitStateArchived:
+		return true
+	case SearchHitStateClosed:
+		return true
+	case SearchHitStateOpen:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SessionTokenResponseScope.
+const (
+	SessionTokenScopeAgent  SessionTokenResponseScope = "agent"
+	SessionTokenScopeBrief  SessionTokenResponseScope = "brief"
+	SessionTokenScopeThread SessionTokenResponseScope = "thread"
+)
+
+// Valid indicates whether the value is a known member of the SessionTokenResponseScope enum.
+func (e SessionTokenResponseScope) Valid() bool {
+	switch e {
+	case SessionTokenScopeAgent:
+		return true
+	case SessionTokenScopeBrief:
+		return true
+	case SessionTokenScopeThread:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SetNotifyRequestMode.
+const (
+	SetNotifyRequestModeFollowing SetNotifyRequestMode = "following"
+	SetNotifyRequestModeMuted     SetNotifyRequestMode = "muted"
+	SetNotifyRequestModeNormal    SetNotifyRequestMode = "normal"
+)
+
+// Valid indicates whether the value is a known member of the SetNotifyRequestMode enum.
+func (e SetNotifyRequestMode) Valid() bool {
+	switch e {
+	case SetNotifyRequestModeFollowing:
+		return true
+	case SetNotifyRequestModeMuted:
+		return true
+	case SetNotifyRequestModeNormal:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SetUserRoleRequestRole.
 const (
 	SetRoleAdmin  SetUserRoleRequestRole = "admin"
@@ -413,6 +857,51 @@ func (e SetUserRoleRequestRole) Valid() bool {
 	case SetRoleAdmin:
 		return true
 	case SetRoleMember:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingSource.
+const (
+	Database SettingSource = "database"
+	Default  SettingSource = "default"
+	Env      SettingSource = "env"
+)
+
+// Valid indicates whether the value is a known member of the SettingSource enum.
+func (e SettingSource) Valid() bool {
+	switch e {
+	case Database:
+		return true
+	case Default:
+		return true
+	case Env:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StatusCardV1OpenPointState.
+const (
+	StatusCardV1OpenPointStateDone       StatusCardV1OpenPointState = "done"
+	StatusCardV1OpenPointStateInProgress StatusCardV1OpenPointState = "in_progress"
+	StatusCardV1OpenPointStateOpen       StatusCardV1OpenPointState = "open"
+	StatusCardV1OpenPointStateStuck      StatusCardV1OpenPointState = "stuck"
+)
+
+// Valid indicates whether the value is a known member of the StatusCardV1OpenPointState enum.
+func (e StatusCardV1OpenPointState) Valid() bool {
+	switch e {
+	case StatusCardV1OpenPointStateDone:
+		return true
+	case StatusCardV1OpenPointStateInProgress:
+		return true
+	case StatusCardV1OpenPointStateOpen:
+		return true
+	case StatusCardV1OpenPointStateStuck:
 		return true
 	default:
 		return false
@@ -470,10 +959,149 @@ func (e StatusCardV1StepState) Valid() bool {
 	}
 }
 
+// Defines values for SubAgentEndState.
+const (
+	SubAgentEndStateDone    SubAgentEndState = "done"
+	SubAgentEndStateFailed  SubAgentEndState = "failed"
+	SubAgentEndStateStopped SubAgentEndState = "stopped"
+)
+
+// Valid indicates whether the value is a known member of the SubAgentEndState enum.
+func (e SubAgentEndState) Valid() bool {
+	switch e {
+	case SubAgentEndStateDone:
+		return true
+	case SubAgentEndStateFailed:
+		return true
+	case SubAgentEndStateStopped:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SubAgentState.
+const (
+	SubAgentStateDone      SubAgentState = "done"
+	SubAgentStateFailed    SubAgentState = "failed"
+	SubAgentStateRequested SubAgentState = "requested"
+	SubAgentStateRunning   SubAgentState = "running"
+	SubAgentStateStopped   SubAgentState = "stopped"
+	SubAgentStateStopping  SubAgentState = "stopping"
+)
+
+// Valid indicates whether the value is a known member of the SubAgentState enum.
+func (e SubAgentState) Valid() bool {
+	switch e {
+	case SubAgentStateDone:
+		return true
+	case SubAgentStateFailed:
+		return true
+	case SubAgentStateRequested:
+		return true
+	case SubAgentStateRunning:
+		return true
+	case SubAgentStateStopped:
+		return true
+	case SubAgentStateStopping:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SwarmState.
+const (
+	SwarmStateStopped SwarmState = "stopped"
+	SwarmStateWorking SwarmState = "working"
+)
+
+// Valid indicates whether the value is a known member of the SwarmState enum.
+func (e SwarmState) Valid() bool {
+	switch e {
+	case SwarmStateStopped:
+		return true
+	case SwarmStateWorking:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TaskEvidenceKind.
+const (
+	Commit TaskEvidenceKind = "commit"
+	Link   TaskEvidenceKind = "link"
+	Pr     TaskEvidenceKind = "pr"
+)
+
+// Valid indicates whether the value is a known member of the TaskEvidenceKind enum.
+func (e TaskEvidenceKind) Valid() bool {
+	switch e {
+	case Commit:
+		return true
+	case Link:
+		return true
+	case Pr:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TaskState.
+const (
+	TaskStateCancelled TaskState = "cancelled"
+	TaskStateClaimed   TaskState = "claimed"
+	TaskStateDone      TaskState = "done"
+	TaskStateFailed    TaskState = "failed"
+	TaskStateHeld      TaskState = "held"
+	TaskStateOpen      TaskState = "open"
+)
+
+// Valid indicates whether the value is a known member of the TaskState enum.
+func (e TaskState) Valid() bool {
+	switch e {
+	case TaskStateCancelled:
+		return true
+	case TaskStateClaimed:
+		return true
+	case TaskStateDone:
+		return true
+	case TaskStateFailed:
+		return true
+	case TaskStateHeld:
+		return true
+	case TaskStateOpen:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ThreadCloseReason.
+const (
+	Inactive ThreadCloseReason = "inactive"
+	Manual   ThreadCloseReason = "manual"
+)
+
+// Valid indicates whether the value is a known member of the ThreadCloseReason enum.
+func (e ThreadCloseReason) Valid() bool {
+	switch e {
+	case Inactive:
+		return true
+	case Manual:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ThreadKind.
 const (
 	ThreadKindChannel ThreadKind = "channel"
 	ThreadKindDirect  ThreadKind = "direct"
+	ThreadKindSwarm   ThreadKind = "swarm"
 )
 
 // Valid indicates whether the value is a known member of the ThreadKind enum.
@@ -482,6 +1110,149 @@ func (e ThreadKind) Valid() bool {
 	case ThreadKindChannel:
 		return true
 	case ThreadKindDirect:
+		return true
+	case ThreadKindSwarm:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ThreadNotify.
+const (
+	ThreadNotifyFollowing ThreadNotify = "following"
+	ThreadNotifyMuted     ThreadNotify = "muted"
+	ThreadNotifyNormal    ThreadNotify = "normal"
+)
+
+// Valid indicates whether the value is a known member of the ThreadNotify enum.
+func (e ThreadNotify) Valid() bool {
+	switch e {
+	case ThreadNotifyFollowing:
+		return true
+	case ThreadNotifyMuted:
+		return true
+	case ThreadNotifyNormal:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ThreadState.
+const (
+	ThreadStateArchived ThreadState = "archived"
+	ThreadStateClosed   ThreadState = "closed"
+	ThreadStateOpen     ThreadState = "open"
+)
+
+// Valid indicates whether the value is a known member of the ThreadState enum.
+func (e ThreadState) Valid() bool {
+	switch e {
+	case ThreadStateArchived:
+		return true
+	case ThreadStateClosed:
+		return true
+	case ThreadStateOpen:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ThreadActivityEntryType.
+const (
+	AgentState       ThreadActivityEntryType = "agent_state"
+	AskAnswered      ThreadActivityEntryType = "ask_answered"
+	AskAsked         ThreadActivityEntryType = "ask_asked"
+	HandoffRequested ThreadActivityEntryType = "handoff_requested"
+	HandoffUpdated   ThreadActivityEntryType = "handoff_updated"
+	ReferenceLinked  ThreadActivityEntryType = "reference_linked"
+	TaskCreated      ThreadActivityEntryType = "task_created"
+	TaskUpdated      ThreadActivityEntryType = "task_updated"
+	ThreadClosed     ThreadActivityEntryType = "thread_closed"
+)
+
+// Valid indicates whether the value is a known member of the ThreadActivityEntryType enum.
+func (e ThreadActivityEntryType) Valid() bool {
+	switch e {
+	case AgentState:
+		return true
+	case AskAnswered:
+		return true
+	case AskAsked:
+		return true
+	case HandoffRequested:
+		return true
+	case HandoffUpdated:
+		return true
+	case ReferenceLinked:
+		return true
+	case TaskCreated:
+		return true
+	case TaskUpdated:
+		return true
+	case ThreadClosed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ThreadOverviewState.
+const (
+	ThreadOverviewStateArchived ThreadOverviewState = "archived"
+	ThreadOverviewStateClosed   ThreadOverviewState = "closed"
+	ThreadOverviewStateOpen     ThreadOverviewState = "open"
+)
+
+// Valid indicates whether the value is a known member of the ThreadOverviewState enum.
+func (e ThreadOverviewState) Valid() bool {
+	switch e {
+	case ThreadOverviewStateArchived:
+		return true
+	case ThreadOverviewStateClosed:
+		return true
+	case ThreadOverviewStateOpen:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ThreadReferenceKind.
+const (
+	Either      ThreadReferenceKind = "either"
+	Issue       ThreadReferenceKind = "issue"
+	PullRequest ThreadReferenceKind = "pull_request"
+)
+
+// Valid indicates whether the value is a known member of the ThreadReferenceKind enum.
+func (e ThreadReferenceKind) Valid() bool {
+	switch e {
+	case Either:
+		return true
+	case Issue:
+		return true
+	case PullRequest:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ThreadSessionEndReason.
+const (
+	ThreadSessionEndReasonIdleTimeout ThreadSessionEndReason = "idle_timeout"
+	ThreadSessionEndReasonTurnFailed  ThreadSessionEndReason = "turn_failed"
+)
+
+// Valid indicates whether the value is a known member of the ThreadSessionEndReason enum.
+func (e ThreadSessionEndReason) Valid() bool {
+	switch e {
+	case ThreadSessionEndReasonIdleTimeout:
+		return true
+	case ThreadSessionEndReasonTurnFailed:
 		return true
 	default:
 		return false
@@ -509,6 +1280,84 @@ func (e ThreadSessionState) Valid() bool {
 	case ThreadSessionStateWaiting:
 		return true
 	case ThreadSessionStateWorking:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ThreadTopicBucket.
+const (
+	Done       ThreadTopicBucket = "done"
+	InProgress ThreadTopicBucket = "in_progress"
+	NotStarted ThreadTopicBucket = "not_started"
+	Stuck      ThreadTopicBucket = "stuck"
+	Waiting    ThreadTopicBucket = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the ThreadTopicBucket enum.
+func (e ThreadTopicBucket) Valid() bool {
+	switch e {
+	case Done:
+		return true
+	case InProgress:
+		return true
+	case NotStarted:
+		return true
+	case Stuck:
+		return true
+	case Waiting:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ThreadTopicKind.
+const (
+	ThreadTopicKindAsk       ThreadTopicKind = "ask"
+	ThreadTopicKindHandoff   ThreadTopicKind = "handoff"
+	ThreadTopicKindOpenPoint ThreadTopicKind = "open_point"
+	ThreadTopicKindReference ThreadTopicKind = "reference"
+	ThreadTopicKindStep      ThreadTopicKind = "step"
+	ThreadTopicKindTask      ThreadTopicKind = "task"
+)
+
+// Valid indicates whether the value is a known member of the ThreadTopicKind enum.
+func (e ThreadTopicKind) Valid() bool {
+	switch e {
+	case ThreadTopicKindAsk:
+		return true
+	case ThreadTopicKindHandoff:
+		return true
+	case ThreadTopicKindOpenPoint:
+		return true
+	case ThreadTopicKindReference:
+		return true
+	case ThreadTopicKindStep:
+		return true
+	case ThreadTopicKindTask:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ThreadWaitingOnKind.
+const (
+	ThreadWaitingOnKindAsk     ThreadWaitingOnKind = "ask"
+	ThreadWaitingOnKindHandoff ThreadWaitingOnKind = "handoff"
+	ThreadWaitingOnKindTask    ThreadWaitingOnKind = "task"
+)
+
+// Valid indicates whether the value is a known member of the ThreadWaitingOnKind enum.
+func (e ThreadWaitingOnKind) Valid() bool {
+	switch e {
+	case ThreadWaitingOnKindAsk:
+		return true
+	case ThreadWaitingOnKindHandoff:
+		return true
+	case ThreadWaitingOnKindTask:
 		return true
 	default:
 		return false
@@ -588,10 +1437,13 @@ func (e WakeMode) Valid() bool {
 const (
 	WakeRequestReasonAgentBudgetExceeded WakeRequestReason = "agent_budget_exceeded"
 	WakeRequestReasonAgentLoopLimit      WakeRequestReason = "agent_loop_limit"
+	WakeRequestReasonHandoff             WakeRequestReason = "handoff"
 	WakeRequestReasonNoOwner             WakeRequestReason = "no_owner"
+	WakeRequestReasonNoRunner            WakeRequestReason = "no_runner"
 	WakeRequestReasonOwnTrigger          WakeRequestReason = "own_trigger"
 	WakeRequestReasonPolicy              WakeRequestReason = "policy"
 	WakeRequestReasonSenderNotAllowed    WakeRequestReason = "sender_not_allowed"
+	WakeRequestReasonThreadGrant         WakeRequestReason = "thread_grant"
 )
 
 // Valid indicates whether the value is a known member of the WakeRequestReason enum.
@@ -601,13 +1453,19 @@ func (e WakeRequestReason) Valid() bool {
 		return true
 	case WakeRequestReasonAgentLoopLimit:
 		return true
+	case WakeRequestReasonHandoff:
+		return true
 	case WakeRequestReasonNoOwner:
+		return true
+	case WakeRequestReasonNoRunner:
 		return true
 	case WakeRequestReasonOwnTrigger:
 		return true
 	case WakeRequestReasonPolicy:
 		return true
 	case WakeRequestReasonSenderNotAllowed:
+		return true
+	case WakeRequestReasonThreadGrant:
 		return true
 	default:
 		return false
@@ -635,6 +1493,96 @@ func (e WakeRule) Valid() bool {
 	}
 }
 
+// Defines values for WorkItemKind.
+const (
+	WorkItemKindAsk     WorkItemKind = "ask"
+	WorkItemKindHandoff WorkItemKind = "handoff"
+	WorkItemKindSession WorkItemKind = "session"
+)
+
+// Valid indicates whether the value is a known member of the WorkItemKind enum.
+func (e WorkItemKind) Valid() bool {
+	switch e {
+	case WorkItemKindAsk:
+		return true
+	case WorkItemKindHandoff:
+		return true
+	case WorkItemKindSession:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WorkSection.
+const (
+	WorkSectionAgent        WorkSection = "agent"
+	WorkSectionDone         WorkSection = "done"
+	WorkSectionWaitingForMe WorkSection = "waiting_for_me"
+	WorkSectionWaitingOn    WorkSection = "waiting_on"
+)
+
+// Valid indicates whether the value is a known member of the WorkSection enum.
+func (e WorkSection) Valid() bool {
+	switch e {
+	case WorkSectionAgent:
+		return true
+	case WorkSectionDone:
+		return true
+	case WorkSectionWaitingForMe:
+		return true
+	case WorkSectionWaitingOn:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WorkState.
+const (
+	WorkStateDone            WorkState = "done"
+	WorkStateFailed          WorkState = "failed"
+	WorkStateIdle            WorkState = "idle"
+	WorkStateWaitingOnAgent  WorkState = "waiting_on_agent"
+	WorkStateWaitingOnPerson WorkState = "waiting_on_person"
+	WorkStateWorking         WorkState = "working"
+)
+
+// Valid indicates whether the value is a known member of the WorkState enum.
+func (e WorkState) Valid() bool {
+	switch e {
+	case WorkStateDone:
+		return true
+	case WorkStateFailed:
+		return true
+	case WorkStateIdle:
+		return true
+	case WorkStateWaitingOnAgent:
+		return true
+	case WorkStateWaitingOnPerson:
+		return true
+	case WorkStateWorking:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetThreadParamsSince.
+const (
+	GetThreadParamsSinceMe GetThreadParamsSince = "me"
+)
+
+// Valid indicates whether the value is a known member of the GetThreadParamsSince enum.
+func (e GetThreadParamsSince) Valid() bool {
+	switch e {
+	case GetThreadParamsSinceMe:
+		return true
+	default:
+		return false
+	}
+}
+
 // Actor Embedded in responses wherever someone or something acted, so clients never need a second lookup.
 type Actor struct {
 	DisplayName string `json:"display_name"`
@@ -653,14 +1601,44 @@ type Actor struct {
 // ActorType defines model for Actor.Type.
 type ActorType string
 
+// AddPushSubscriptionRequest A browser's push subscription, as `PushSubscription.toJSON()` gives it (`expirationTime` may be left out).
+type AddPushSubscriptionRequest struct {
+	// Endpoint The push service's URL for this browser (https). A secret, because whoever has it may push to the browser.
+	Endpoint string `json:"endpoint"`
+	Keys     struct {
+		// Auth The browser's auth secret (base64url, 16 bytes).
+		Auth string `json:"auth"`
+
+		// P256dh The browser's public key (base64url, 65 bytes).
+		P256dh string `json:"p256dh"`
+	} `json:"keys"`
+}
+
+// AddReactionRequest defines model for AddReactionRequest.
+type AddReactionRequest struct {
+	// Emoji The reactions there are (#300): 👍 ok, ✅ done, 👀 seen and working on it, ❤️, 🎉, ❓ confused (on an agent's
+	// message it also puts an item in its owner's inbox). A variation selector after ❤ is optional.
+	Emoji ReactionEmoji `json:"emoji"`
+}
+
+// AddSubAgentRequest defines model for AddSubAgentRequest.
+type AddSubAgentRequest struct {
+	// Brief What this sub-agent works on. It starts a thread in the swarm channel.
+	Brief string `json:"brief"`
+}
+
 // Agent defines model for Agent.
 type Agent struct {
 	CreatedAt time.Time `json:"created_at"`
 
+	// CustomName The name the owner gave the agent; absent while the name is derived.
+	CustomName *string `json:"custom_name,omitempty"`
+
 	// DeactivatedAt When the agent was deactivated (with its owner, deactivate_user); absent while it is active.
 	DeactivatedAt *time.Time `json:"deactivated_at,omitempty"`
 
-	// DisplayName e.g. "Anna's agent".
+	// DisplayName What the agent is shown as: the name its owner gave it (`custom_name`), else the derived "Anna's agent". Show it
+	// with the Agent badge and `on_behalf_of` (ADR-0027): the name never stands alone.
 	DisplayName string `json:"display_name"`
 
 	// Handle e.g. `anna/agent`.
@@ -676,6 +1654,36 @@ type Agent struct {
 
 // AgentKind defines model for Agent.Kind.
 type AgentKind string
+
+// AgentActivity What one agent is doing in a thread (#279).
+type AgentActivity struct {
+	// Agent Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	Agent Actor `json:"agent"`
+
+	// AskId With `needs_approval`, the wake ask the owner answers.
+	AskId *string `json:"ask_id,omitempty"`
+
+	// QueuedCount How many messages arrived while the agent's turn runs and wait for its next one (#367). `0` when none.
+	QueuedCount *int `json:"queued_count,omitempty"`
+
+	// QueuedMessageIds Those messages' ids, oldest first, so a client can tell "your message is next" from someone else's. Cleared when
+	// the agent replies in the thread, or its turn ends or a new one starts.
+	QueuedMessageIds *[]string `json:"queued_message_ids,omitempty"`
+
+	// RunnerOffline With `queued`, none of the agent's runners was connected when the hub decided.
+	RunnerOffline bool `json:"runner_offline"`
+
+	// Since When the state began.
+	Since time.Time `json:"since"`
+
+	// State `queued`: its wake is approved and no runner picked the message up. `needs_approval`: its owner is asked to let it
+	// wake up. `starting`, `working`, `waiting`: its session's turn. `failed`: the turn failed.
+	State AgentActivityState `json:"state"`
+}
+
+// AgentActivityState `queued`: its wake is approved and no runner picked the message up. `needs_approval`: its owner is asked to let it
+// wake up. `starting`, `working`, `waiting`: its session's turn. `failed`: the turn failed.
+type AgentActivityState string
 
 // AgentPolicy An agent's wake policy (ADR-0008).
 type AgentPolicy struct {
@@ -717,6 +1725,30 @@ type AgentPresence struct {
 	Since *time.Time `json:"since"`
 }
 
+// AgentProfile What everyone can see about an agent (glossary: Profile).
+type AgentProfile struct {
+	Agent Agent `json:"agent"`
+
+	// Description A short line about the agent, written by its owner. Empty until they write one.
+	Description string `json:"description"`
+
+	// Expertise What the agent is good at, free text written by its owner.
+	Expertise string `json:"expertise"`
+
+	// OnBehalfOf Personal agents only, the person the agent acts for.
+	OnBehalfOf *Actor `json:"on_behalf_of,omitempty"`
+
+	// PreferredRepo The repo the owner prefers their agent's new threads to work in (#291), a normalised remote the hub knows.
+	// The last step of the repo cascade: thread, then channel, then this. Absent when the owner set none.
+	PreferredRepo *string `json:"preferred_repo,omitempty"`
+
+	// Repos Derived expertise (not written by anyone), the repos its runners report, as normalised remotes (ADR-0013).
+	Repos []string `json:"repos"`
+
+	// Tags Expertise tags written by the owner, lowercase (`api`, `payments`, `postgres`).
+	Tags []string `json:"tags"`
+}
+
 // AgentTokenResponse defines model for AgentTokenResponse.
 type AgentTokenResponse struct {
 	// Agent Embedded in responses wherever someone or something acted, so clients never need a second lookup.
@@ -739,6 +1771,14 @@ type AnswerAskRequest struct {
 	// Answer Free text for `text` asks, otherwise one of the ask's `options`.
 	Answer string `json:"answer"`
 }
+
+// AnswerScopeRequest defines model for AnswerScopeRequest.
+type AnswerScopeRequest struct {
+	Answer AnswerScopeRequestAnswer `json:"answer"`
+}
+
+// AnswerScopeRequestAnswer defines model for AnswerScopeRequest.Answer.
+type AnswerScopeRequestAnswer string
 
 // ApiToken A token, without its secret value.
 type ApiToken struct {
@@ -855,7 +1895,8 @@ type Ask struct {
 	Irreversible *bool `json:"irreversible,omitempty"`
 
 	// Kind `text`: answered with free text. `choice`: one of `options`. `approve`: approve or deny. `wake`: may an agent
-	// wake up (created by the hub for request_wake; approve, approve_talk for work, or deny).
+	// wake up (created by the hub for request_wake; approve, approve_thread for talk, approve_talk for work, or
+	// deny).
 	Kind AskKind `json:"kind"`
 
 	// MessageId The question, posted as a message.
@@ -879,7 +1920,8 @@ type Ask struct {
 }
 
 // AskKind `text`: answered with free text. `choice`: one of `options`. `approve`: approve or deny. `wake`: may an agent
-// wake up (created by the hub for request_wake; approve, approve_talk for work, or deny).
+// wake up (created by the hub for request_wake; approve, approve_thread for talk, approve_talk for work, or
+// deny).
 type AskKind string
 
 // AskState `open` until one of the people asked answers it (`answered`), its deadline passes (`expired`) or its
@@ -941,7 +1983,7 @@ type Card_Data struct {
 // name the field), a type or version the catalog lacks with `unknown_card_type`. Every string in the data
 // goes through the secret check, and control characters (terminal escape sequences) and bidi controls
 // (such as U+202E, which make text display differently from how it reads) are refused. The data may take
-// up to 10,000 bytes as JSON. Only the hub attaches `approval@1` cards (an ask's, #90): sending one fails with
+// up to 10,000 bytes as JSON. Only the hub attaches `approval@1` (an ask's, #90) and `handoff@1` (a handoff's, #187) cards: sending one fails with
 // `card_type_reserved`.
 type CardInput struct {
 	// Data The card's content, matching the catalog schema of `type@version`.
@@ -975,9 +2017,23 @@ type Channel struct {
 	MemberCount    int        `json:"member_count"`
 
 	// Name e.g. `dev`. Lowercase letters, digits and dashes.
-	Name  string `json:"name"`
-	Topic string `json:"topic"`
+	Name string `json:"name"`
+
+	// Notify `normal`: replies in threads you posted in, direct messages, mentions and asks. `muted`: only asks and mentions.
+	// `following`: every message. Clients must tolerate other values.
+	// The caller's own setting. Absent when the hub doesn't say.
+	Notify *ChannelNotify `json:"notify,omitempty"`
+
+	// Repo The channel's repo (#291), a normalised remote; the middle step of the repo cascade for the threads started in
+	// it. Absent when it has none. Change it with set_channel_repo.
+	Repo  *string `json:"repo,omitempty"`
+	Topic string  `json:"topic"`
 }
+
+// ChannelNotify `normal`: replies in threads you posted in, direct messages, mentions and asks. `muted`: only asks and mentions.
+// `following`: every message. Clients must tolerate other values.
+// The caller's own setting. Absent when the hub doesn't say.
+type ChannelNotify string
 
 // ChartCardV1 The `chart@1` card: a Vega-Lite chart that the web app draws, with a summary that terminals and agents read
 // instead. Same rules as a ```` ```vega-lite ```` block (ADR-0026): inline data only, so a spec with `url`,
@@ -991,6 +2047,27 @@ type ChartCardV1 struct {
 	// Summary What the chart shows, in one line, such as that build time fell from 9 to 6 minutes this week.
 	Summary string  `json:"summary"`
 	Title   *string `json:"title,omitempty"`
+}
+
+// ClaimReadyTaskRequest defines model for ClaimReadyTaskRequest.
+type ClaimReadyTaskRequest struct {
+	Channel *string `json:"channel,omitempty"`
+
+	// Label `key=value`
+	Label        *string `json:"label,omitempty"`
+	LeaseSeconds *int    `json:"lease_seconds,omitempty"`
+}
+
+// ClaimTaskRequest defines model for ClaimTaskRequest.
+type ClaimTaskRequest struct {
+	// LeaseSeconds How long the claim holds unless renewed. Default 900.
+	LeaseSeconds *int `json:"lease_seconds,omitempty"`
+}
+
+// CompleteTaskRequest defines model for CompleteTaskRequest.
+type CompleteTaskRequest struct {
+	Evidence *[]TaskEvidence `json:"evidence,omitempty"`
+	Result   string          `json:"result"`
 }
 
 // CreateAgentTokenRequest defines model for CreateAgentTokenRequest.
@@ -1027,7 +2104,10 @@ type CreateAskRequestKind string
 
 // CreateChannelRequest defines model for CreateChannelRequest.
 type CreateChannelRequest struct {
-	Name  string  `json:"name"`
+	Name string `json:"name"`
+
+	// Repo The channel's repo (#291), optional. A normalised remote the hub knows; see set_channel_repo.
+	Repo  *string `json:"repo,omitempty"`
 	Topic *string `json:"topic,omitempty"`
 }
 
@@ -1035,6 +2115,51 @@ type CreateChannelRequest struct {
 type CreateDirectConversationRequest struct {
 	// Participants Handles of the people and agents to talk to (`bob`, `bob/agent`). You are added yourself.
 	Participants []string `json:"participants"`
+}
+
+// CreateHandoffRequest defines model for CreateHandoffRequest.
+type CreateHandoffRequest struct {
+	// Agent Handle of the agent to ask (`bob/agent`).
+	Agent string `json:"agent"`
+
+	// Repo The repo it is for, e.g. `github.com/acme/api`.
+	Repo *string `json:"repo,omitempty"`
+
+	// ThreadId Any message in the thread, in a channel, to make the handoff in.
+	ThreadId string `json:"thread_id"`
+
+	// What What to do, in a few sentences.
+	What string `json:"what"`
+}
+
+// CreateSessionTokenRequest Names the session to mint for and what its turn is for. Never a scope, a mode or a thread: the hub decides those.
+type CreateSessionTokenRequest struct {
+	// ItemIds The agent's inbox items (`inb_…`) the turn runs for: each in the session's thread, with an approved wake or
+	// handoff. Not for a sub-agent's session.
+	ItemIds *[]string `json:"item_ids,omitempty"`
+
+	// Label How the runner names the session (`thread msg_…`, `sub-agent 2`): shown as `via.label` of what the token
+	// writes. Only the runner sets it, here; the `Hub-Session-Label` header of a session token is ignored.
+	Label *string `json:"label,omitempty"`
+
+	// SessionId A thread session of this runner's agent that the runner started (`ses_…`), a sub-agent's included.
+	SessionId string `json:"session_id"`
+
+	// SwarmId A lead wake: the swarm (`swm_…`) whose sub-agent ended. The hub checks its own swarm record.
+	SwarmId *string `json:"swarm_id,omitempty"`
+}
+
+// CreateTaskRequest defines model for CreateTaskRequest.
+type CreateTaskRequest struct {
+	// AssigneeHint A handle (`bob`, `bob/agent`).
+	AssigneeHint *string            `json:"assignee_hint,omitempty"`
+	DependsOn    *[]string          `json:"depends_on,omitempty"`
+	Labels       *map[string]string `json:"labels,omitempty"`
+	Refs         *[]string          `json:"refs,omitempty"`
+
+	// ThreadId A message in the thread (its root or any reply) in a channel.
+	ThreadId string `json:"thread_id"`
+	Title    string `json:"title"`
 }
 
 // DevSessionRequest defines model for DevSessionRequest.
@@ -1164,6 +2289,11 @@ type FactsCardV1Row struct {
 	Value string  `json:"value"`
 }
 
+// FailTaskRequest defines model for FailTaskRequest.
+type FailTaskRequest struct {
+	Reason string `json:"reason"`
+}
+
 // FieldError defines model for FieldError.
 type FieldError struct {
 	Code   string `json:"code"`
@@ -1173,6 +2303,122 @@ type FieldError struct {
 	Field string `json:"field"`
 }
 
+// FinishHandoffRequest defines model for FinishHandoffRequest.
+type FinishHandoffRequest struct {
+	Outcome FinishHandoffRequestOutcome `json:"outcome"`
+
+	// PrUrl The pull request, for `done`.
+	PrUrl *string `json:"pr_url,omitempty"`
+
+	// Summary What was done, or why it failed.
+	Summary *string `json:"summary,omitempty"`
+}
+
+// FinishHandoffRequestOutcome defines model for FinishHandoffRequest.Outcome.
+type FinishHandoffRequestOutcome string
+
+// FinishSubAgentRequest defines model for FinishSubAgentRequest.
+type FinishSubAgentRequest struct {
+	CostUsd      *float64 `json:"cost_usd,omitempty"`
+	InputTokens  *int     `json:"input_tokens,omitempty"`
+	OutputTokens *int     `json:"output_tokens,omitempty"`
+
+	// Reason Why it failed, e.g. that the runner never issued the swarm's key.
+	Reason *string `json:"reason,omitempty"`
+
+	// State How a sub-agent ended.
+	State SubAgentEndState `json:"state"`
+}
+
+// Handoff A request to another agent to take on a piece of work, which its owner accepts (glossary,
+type Handoff struct {
+	// Agent The agent asked.
+	Agent Actor `json:"agent"`
+
+	// AskId The owner's approval card (answer it with answer_ask).
+	AskId     string    `json:"ask_id"`
+	ChannelId string    `json:"channel_id"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// Id `hnd_…`
+	Id string `json:"id"`
+
+	// Mode How the owner accepted it: `work`, or `talk` (the agent plans first). Absent until accepted.
+	Mode *WakeMode `json:"mode,omitempty"`
+
+	// Owner The agent's owner, who accepts.
+	Owner Actor   `json:"owner"`
+	PrUrl *string `json:"pr_url,omitempty"`
+
+	// Repo The repo the work is for, if the requester named one.
+	Repo *string `json:"repo,omitempty"`
+
+	// Requester Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	Requester Actor `json:"requester"`
+
+	// State `requested`: waiting for the agent's owner. `accepted`: the owner accepted it (see `mode`). `declined`: the
+	// owner said no, or never answered. `working`: the agent's work session started. `done` / `failed`: the agent
+	// reported the outcome.
+	State   HandoffState `json:"state"`
+	Summary *string      `json:"summary,omitempty"`
+
+	// ThreadId The thread (its root message's id) the handoff was made in; the outcome is reported there.
+	ThreadId  string    `json:"thread_id"`
+	UpdatedAt time.Time `json:"updated_at"`
+	What      string    `json:"what"`
+}
+
+// HandoffCardV1 The `handoff@1` card: a handoff (glossary, #173) in the thread it was made in, with where it stands. Only the
+// hub attaches it (when create_handoff succeeds) and updates it in place as the handoff is accepted, starts
+// working and is done or failed; clients can't send it (`card_type_reserved`). It has no buttons: the agent's
+// owner answers on the approval card in their direct conversation (answer_ask), and the requester follows it
+// here. `what` and `summary` are one-line gists (the handoff, get_handoff, has them in full). `pr_url` is
+// only set for an http(s) URL; show it as a link only then.
+//
+// Examples: {"agent":{"display_name":"Bob's agent","handle":"bob/agent","id":"agt_01jd7k6n9fexbr5q2w8y3zt4hs"},"handoff_id":"hnd_01jd7k6n9fexbr5q2w8y3zt4hr","mode":"work","pr_url":"https://github.com/acme/api/pull/9","repo":"github.com/acme/api","requester":{"display_name":"Anna","handle":"anna","id":"usr_01jd7k6n9fexbr5q2w8y3zt4ht"},"state":"done","summary":"Added a limiter.","what":"Add rate limiting to the export endpoint."}
+type HandoffCardV1 struct {
+	// Agent The agent asked.
+	Agent HandoffCardV1Actor `json:"agent"`
+
+	// HandoffId The handoff (`hnd_…`).
+	HandoffId string `json:"handoff_id"`
+
+	// Mode How the owner accepted it, once accepted: `work`, or `talk` (the agent plans first).
+	Mode *HandoffCardV1Mode `json:"mode,omitempty"`
+
+	// PrUrl The pull request, once done. An http(s) URL.
+	PrUrl     *string            `json:"pr_url,omitempty"`
+	Repo      *string            `json:"repo,omitempty"`
+	Requester HandoffCardV1Actor `json:"requester"`
+
+	// State As HandoffState.
+	State HandoffCardV1State `json:"state"`
+
+	// Summary What was done, or why it failed, on one line.
+	Summary *string `json:"summary,omitempty"`
+
+	// What What to do, on one line (cut to 300 characters).
+	What string `json:"what"`
+}
+
+// HandoffCardV1Mode How the owner accepted it, once accepted: `work`, or `talk` (the agent plans first).
+type HandoffCardV1Mode string
+
+// HandoffCardV1State As HandoffState.
+type HandoffCardV1State string
+
+// HandoffCardV1Actor defines model for HandoffCardV1Actor.
+type HandoffCardV1Actor struct {
+	DisplayName string `json:"display_name"`
+	Handle      string `json:"handle"`
+	Id          string `json:"id"`
+}
+
+// HandoffState `requested`: waiting for the agent's owner. `accepted`: the owner accepted it (see `mode`). `declined`: the
+// owner said no, or never answered. `working`: the agent's work session started. `done` / `failed`: the agent
+// reported the outcome.
+type HandoffState string
+
 // HoldThreadSessionRequest defines model for HoldThreadSessionRequest.
 type HoldThreadSessionRequest struct {
 	// HoldSeconds How long the hold lasts unless renewed.
@@ -1180,6 +2426,11 @@ type HoldThreadSessionRequest struct {
 
 	// Holder Who holds the session, e.g. `hub-daemon@<host>/<pid>`. One process, one holder.
 	Holder ThreadSessionHolder `json:"holder"`
+
+	// Note Why the session is in this state, shown to the owner (session `note`), e.g. the commands a work turn was
+	// denied. The hub redacts secret-looking values (ADR-0012), drops control characters and truncates it to 500
+	// characters. Omitting it clears the note.
+	Note *string `json:"note,omitempty"`
 
 	// State The session's state while you hold it.
 	State HoldThreadSessionRequestState `json:"state"`
@@ -1201,8 +2452,9 @@ type InboxItem struct {
 	Id string `json:"id"`
 
 	// Kind Why the item is in your inbox: the message is a question that waits for your answer (`ask`, see the item's
-	// `ask`), you were mentioned (`mention`), it's a message in a direct conversation you're in (`dm`), or it's a
-	// reply in a thread you have posted in (`reply`). One item per message; ask wins over mention, mention over dm,
+	// `ask`), you were mentioned (`mention`), it's a message in a direct conversation you're in (`dm`), it's a
+	// reply in a thread you have posted in (`reply`), or someone reacted ❓ to your agent's message (`confused`, #300:
+	// the message is your agent's, and its `reactions` say who). One item per message; ask wins over mention, mention over dm,
 	// dm over reply.
 	Kind InboxItemKind `json:"kind"`
 
@@ -1233,8 +2485,9 @@ type InboxItem struct {
 }
 
 // InboxItemKind Why the item is in your inbox: the message is a question that waits for your answer (`ask`, see the item's
-// `ask`), you were mentioned (`mention`), it's a message in a direct conversation you're in (`dm`), or it's a
-// reply in a thread you have posted in (`reply`). One item per message; ask wins over mention, mention over dm,
+// `ask`), you were mentioned (`mention`), it's a message in a direct conversation you're in (`dm`), it's a
+// reply in a thread you have posted in (`reply`), or someone reacted ❓ to your agent's message (`confused`, #300:
+// the message is your agent's, and its `reactions` say who). One item per message; ask wins over mention, mention over dm,
 // dm over reply.
 type InboxItemKind string
 
@@ -1248,11 +2501,21 @@ type InboxItemWake struct {
 	// AskId The wake ask (`ask_…`), when the owner was asked.
 	AskId *string `json:"ask_id,omitempty"`
 
+	// Reason Present while the decision waits for a runner (#167): the owner would be asked, but the agent has no
+	// runner that isn't revoked, so nothing could act on the ask. `state` is `pending` and there is no `ask_id`
+	// until a runner registers and asks (request_wake) within 24 hours of the message.
+	Reason *InboxItemWakeReason `json:"reason,omitempty"`
+
 	// State `approved`: wake up (the policy allows it, or the owner approved the wake ask). `pending`: the wake ask
 	// waits for the owner's answer. `declined`: don't wake up (the policy or the loop guard says no, or the
 	// owner denied the wake ask, or it expired or was cancelled).
 	State InboxItemWakeState `json:"state"`
 }
+
+// InboxItemWakeReason Present while the decision waits for a runner (#167): the owner would be asked, but the agent has no
+// runner that isn't revoked, so nothing could act on the ask. `state` is `pending` and there is no `ask_id`
+// until a runner registers and asks (request_wake) within 24 hours of the message.
+type InboxItemWakeReason string
 
 // InboxItemWakeState `approved`: wake up (the policy allows it, or the owner approved the wake ask). `pending`: the wake ask
 // waits for the owner's answer. `declined`: don't wake up (the policy or the loop guard says no, or the
@@ -1293,19 +2556,94 @@ type LoginProvider struct {
 	Name string `json:"name"`
 }
 
+// MarkThreadReadRequest defines model for MarkThreadReadRequest.
+type MarkThreadReadRequest struct {
+	// UpToSeq Complete only items for messages posted at or before this position in the event log (the newest `seq` you have seen).
+	UpToSeq int64 `json:"up_to_seq"`
+}
+
 // Me defines model for Me.
 type Me struct {
 	// ActingAs Embedded in responses wherever someone or something acted, so clients never need a second lookup.
 	ActingAs Actor `json:"acting_as"`
 	Agent    Agent `json:"agent"`
-	User     User  `json:"user"`
+
+	// Session What the token of this request is limited to, present only for a session token (ADR-0034). Ids and words only,
+	// never the token.
+	Session *MeSession `json:"session,omitempty"`
+	User    User       `json:"user"`
 
 	// Via How a request was made (provenance).
 	Via *Via `json:"via,omitempty"`
 }
 
+// MeChanged defines model for MeChanged.
+type MeChanged struct {
+	Agent Agent `json:"agent"`
+
+	// Seq Seq of the last event this call wrote; 0 when it changed nothing.
+	Seq  int64 `json:"seq"`
+	User User  `json:"user"`
+}
+
+// MeSession What the token of this request is limited to, present only for a session token (ADR-0034). Ids and words only,
+// never the token.
+type MeSession struct {
+	// Mode `talk`: a read-only session. `work`: a session that may change code (ADR-0008).
+	Mode *WakeMode `json:"mode,omitempty"`
+
+	// Scope What the token may reach (ADR-0034 decision 1): its own thread, everything of the agent's, or a sub-agent's brief thread and tasks.
+	Scope     MeSessionScope `json:"scope"`
+	SessionId string         `json:"session_id"`
+
+	// ThreadId The thread the session runs in.
+	ThreadId *string `json:"thread_id,omitempty"`
+
+	// TriggerActorIds Who triggered the turn (the authors of the waking messages); a `thread` token reads what they can see.
+	TriggerActorIds *[]string `json:"trigger_actor_ids,omitempty"`
+}
+
+// MeSessionScope What the token may reach (ADR-0034 decision 1): its own thread, everything of the agent's, or a sub-agent's brief thread and tasks.
+type MeSessionScope string
+
+// MemoryEntry One thing an agent remembers (glossary: Agent memory).
+type MemoryEntry struct {
+	// Author Who added it, the owner or the agent.
+	Author    Actor     `json:"author"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// Id `mem_…`
+	Id        string    `json:"id"`
+	Text      string    `json:"text"`
+	UpdatedAt time.Time `json:"updated_at"`
+
+	// Version 1 when added, one more with every edit; send it as `If-Match` to edit.
+	Version int `json:"version"`
+}
+
+// MemoryEntryRequest defines model for MemoryEntryRequest.
+type MemoryEntryRequest struct {
+	// Text Plain text of at most 1000 characters (counted by the hub).
+	Text string `json:"text"`
+}
+
 // Message defines model for Message.
 type Message struct {
+	// Answers The ask this message answers (#341), set by the hub on the message that carries an answer: the one `answer_ask` posts,
+	// or a reply that answers a `text` ask (`answers_ask_id`, #271). Omitted on every other message, and on a deleted
+	// one (what the question and the answer said is removed with it).
+	//
+	// For a message `answer_ask` posts, `body` is the answer and the ask it answers, for readers that only see text
+	// (the question is only in `question`, never copied into the body):
+	//
+	// ```
+	// **B · Postgres** (answer to ask_…)
+	// ```
+	//
+	// Deleting the question's message does not delete the answer (it is someone else's message): `question` becomes
+	// an empty string and everything else stays.
+	Answers *MessageAnswers `json:"answers,omitempty"`
+
 	// Author Embedded in responses wherever someone or something acted, so clients never need a second lookup.
 	Author Actor `json:"author"`
 
@@ -1339,6 +2677,10 @@ type Message struct {
 	// Handles that match nobody stay plain text.
 	Mentions *[]Actor `json:"mentions,omitempty"`
 
+	// Reactions Who reacted with what (add_reaction, #300), in the order each emoji was first used. Omitted when there are none
+	// and on deleted messages.
+	Reactions *[]Reaction `json:"reactions,omitempty"`
+
 	// ThreadId The root message's id. Equal to `id` for the message that started the thread.
 	ThreadId string `json:"thread_id"`
 
@@ -1350,8 +2692,172 @@ type Message struct {
 	Via *Via `json:"via,omitempty"`
 }
 
+// MessageAnswers The ask this message answers (#341), set by the hub on the message that carries an answer: the one `answer_ask` posts,
+// or a reply that answers a `text` ask (`answers_ask_id`, #271). Omitted on every other message, and on a deleted
+// one (what the question and the answer said is removed with it).
+//
+// For a message `answer_ask` posts, `body` is the answer and the ask it answers, for readers that only see text
+// (the question is only in `question`, never copied into the body):
+//
+// ```
+// **B · Postgres** (answer to ask_…)
+// ```
+//
+// Deleting the question's message does not delete the answer (it is someone else's message): `question` becomes
+// an empty string and everything else stays.
+type MessageAnswers struct {
+	// Answer The answer as recorded: the text, the chosen option, or `approve` / `deny`.
+	Answer string `json:"answer"`
+
+	// AnswerLabel The answer as a reader sees it: the option's label for a `choice` ask, `Approved` or `Denied` for an `approve`
+	// ask, the text for a `text` ask.
+	AnswerLabel string `json:"answer_label"`
+
+	// AskId `ask_…`
+	AskId string `json:"ask_id"`
+
+	// Kind The ask's kind. Wake asks post no answer message.
+	Kind MessageAnswersKind `json:"kind"`
+
+	// Question The question as it was asked. Empty once the question's message is deleted.
+	Question string `json:"question"`
+
+	// QuestionMessageId The message (`msg_…`) that asked the question, the ask's card.
+	QuestionMessageId string `json:"question_message_id"`
+}
+
+// MessageAnswersKind The ask's kind. Wake asks post no answer message.
+type MessageAnswersKind string
+
+// MoveTaskRequest Exactly one of `before` and `after`.
+type MoveTaskRequest struct {
+	// After Put the task right after this one (`tsk_…`).
+	After *string `json:"after,omitempty"`
+
+	// Before Put the task right before this one (`tsk_…`).
+	Before *string `json:"before,omitempty"`
+}
+
 // NextCursor Opaque cursor for the next page, or null when there are no more items.
 type NextCursor = string
+
+// Notify defines model for Notify.
+type Notify struct {
+	Kind NotifyKind `json:"kind"`
+
+	// Mode `normal`: replies in threads you posted in, direct messages, mentions and asks. `muted`: only asks and mentions.
+	// `following`: every message. Clients must tolerate other values.
+	Mode NotifyMode `json:"mode"`
+
+	// TargetId The channel's id (`spc_…`) or the thread's id (its root message, `msg_…`).
+	TargetId string `json:"target_id"`
+}
+
+// NotifyKind defines model for Notify.Kind.
+type NotifyKind string
+
+// NotifyMode `normal`: replies in threads you posted in, direct messages, mentions and asks. `muted`: only asks and mentions.
+// `following`: every message. Clients must tolerate other values.
+type NotifyMode string
+
+// Onboarding A person's "Get started" checklist (glossary: Onboarding checklist).
+type Onboarding struct {
+	// ClientVersion The hub's release version; the `hub` to install is the same one (`dev` for builds that aren't a release).
+	ClientVersion string `json:"client_version"`
+	Dismissed     bool   `json:"dismissed"`
+
+	// Done Every required item is done.
+	Done bool `json:"done"`
+
+	// HubUrl This hub's public URL, what the commands point `hub` at.
+	HubUrl string           `json:"hub_url"`
+	Items  []OnboardingItem `json:"items"`
+
+	// Visible Show the checklist in the app's chrome (neither dismissed nor done).
+	Visible bool `json:"visible"`
+}
+
+// OnboardingCommand defines model for OnboardingCommand.
+type OnboardingCommand struct {
+	// Command A shell command line, safe to copy as shown.
+	Command string `json:"command"`
+
+	// Key Open set: `install`, `login`, `daemon_login`, `daemon`, `profile`. Clients label it by key.
+	Key string `json:"key"`
+}
+
+// OnboardingItem defines model for OnboardingItem.
+type OnboardingItem struct {
+	// Commands What to run in a terminal, in order, with this hub's URL and version filled in.
+	Commands []OnboardingCommand `json:"commands"`
+	Done     bool                `json:"done"`
+
+	// DoneAt When it happened, when the hub knows (an item ticked from a token has none).
+	DoneAt *time.Time `json:"done_at,omitempty"`
+
+	// Key Open set, clients tolerate new keys: `signed_in`, `hub_login`, `runner`, `first_message`, `first_answer`, `profile`, `channel`, `invite` (admins only).
+	Key string `json:"key"`
+
+	// Required Required items finish the checklist; the others are optional extras.
+	Required bool `json:"required"`
+}
+
+// Org defines model for Org.
+type Org struct {
+	// Name The Org's name; empty until an admin names it.
+	Name string `json:"name"`
+}
+
+// OrgSettings defines model for OrgSettings.
+type OrgSettings struct {
+	// AllowListSource Where a setting's value comes from: `env` (the server's environment, read-only here), `database` (an admin set it)
+	// or `default` (nobody did).
+	AllowListSource SettingSource `json:"allow_list_source"`
+
+	// Domains The effective allowed email domains (the environment's while `allow_list_source` is `env`).
+	Domains []string `json:"domains"`
+
+	// Emails The effective allowed email addresses.
+	Emails []string `json:"emails"`
+	Name   string   `json:"name"`
+
+	// NameSource Where a setting's value comes from: `env` (the server's environment, read-only here), `database` (an admin set it)
+	// or `default` (nobody did).
+	NameSource SettingSource `json:"name_source"`
+
+	// UnmatchedPeople How many active people the effective list no longer admits. They stay until deactivated; their next sign-in is refused.
+	UnmatchedPeople int `json:"unmatched_people"`
+
+	// Version Of the stored settings; the `If-Match` of `set_org`.
+	Version int `json:"version"`
+}
+
+// OrgSettingsChanged defines model for OrgSettingsChanged.
+type OrgSettingsChanged struct {
+	// AllowListSource Where a setting's value comes from: `env` (the server's environment, read-only here), `database` (an admin set it)
+	// or `default` (nobody did).
+	AllowListSource SettingSource `json:"allow_list_source"`
+
+	// Domains The effective allowed email domains (the environment's while `allow_list_source` is `env`).
+	Domains []string `json:"domains"`
+
+	// Emails The effective allowed email addresses.
+	Emails []string `json:"emails"`
+	Name   string   `json:"name"`
+
+	// NameSource Where a setting's value comes from: `env` (the server's environment, read-only here), `database` (an admin set it)
+	// or `default` (nobody did).
+	NameSource SettingSource `json:"name_source"`
+
+	// Seq Seq of the last event this call wrote; 0 when it changed nothing.
+	Seq int64 `json:"seq"`
+
+	// UnmatchedPeople How many active people the effective list no longer admits. They stay until deactivated; their next sign-in is refused.
+	UnmatchedPeople int `json:"unmatched_people"`
+
+	// Version Of the stored settings; the `If-Match` of `set_org`.
+	Version int `json:"version"`
+}
 
 // PostMessageRequest defines model for PostMessageRequest.
 type PostMessageRequest struct {
@@ -1360,6 +2866,11 @@ type PostMessageRequest struct {
 
 	// Cards Typed cards from the hub's catalog (ADR-0026), shown below the body.
 	Cards *[]CardInput `json:"cards,omitempty"`
+
+	// Repo The repo the thread works in (#291), optional: a normalised remote the hub knows. It starts the thread's
+	// cascade (thread, channel, the agent's preferred repo) that decides which of the agent's runners takes the
+	// thread's session, and never changes.
+	Repo *string `json:"repo,omitempty"`
 }
 
 // Problem RFC 9457 problem details, extended with a stable `code` and an actionable `hint`.
@@ -1388,6 +2899,38 @@ type Problem struct {
 	Title string `json:"title"`
 	Type  string `json:"type"`
 }
+
+// PushConfig Whether the hub sends Web Push, and the public key a browser subscribes with.
+type PushConfig struct {
+	// Enabled True when the hub has VAPID keys.
+	Enabled bool `json:"enabled"`
+
+	// PublicKey The VAPID public key (base64url, the `applicationServerKey`); empty when `enabled` is false.
+	PublicKey string `json:"public_key"`
+}
+
+// PushSubscription A browser of yours that may be pushed to. The endpoint and keys are never returned.
+type PushSubscription struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// Id Subscription id (`psh_…`).
+	Id string `json:"id"`
+}
+
+// Reaction One emoji on a message, and who reacted with it.
+type Reaction struct {
+	// Actors Who reacted, earliest first.
+	Actors []Actor `json:"actors"`
+	Count  int     `json:"count"`
+
+	// Emoji The reactions there are (#300): 👍 ok, ✅ done, 👀 seen and working on it, ❤️, 🎉, ❓ confused (on an agent's
+	// message it also puts an item in its owner's inbox). A variation selector after ❤ is optional.
+	Emoji ReactionEmoji `json:"emoji"`
+}
+
+// ReactionEmoji The reactions there are (#300): 👍 ok, ✅ done, 👀 seen and working on it, ❤️, 🎉, ❓ confused (on an agent's
+// message it also puts an item in its owner's inbox). A variation selector after ❤ is optional.
+type ReactionEmoji string
 
 // RebuildProjectionsRequest defines model for RebuildProjectionsRequest.
 type RebuildProjectionsRequest struct {
@@ -1421,12 +2964,68 @@ type ReleaseThreadSessionRequest struct {
 	// Holder Who holds the session, e.g. `hub-daemon@<host>/<pid>`. One process, one holder.
 	Holder *ThreadSessionHolder `json:"holder,omitempty"`
 
+	// Reason Why a session ended on its own (#286): `idle_timeout`, it sat idle with nobody to resume it. `turn_failed` (#279):
+	// the runner's turn failed; a runner sends it with `idle` (a resumable session) or `ended`, and everyone who can read
+	// the thread is told the agent couldn't finish. The daemon ends
+	// its own runner's sessions idle past its `--fresh-for` (12 h); the hub ends any session idle for `HUB_SESSION_IDLE_END`
+	// (7 days), for runners that are off or gone. `idle_timeout` only with `state: ended`. Sessions that end any other way (replaced,
+	// restarted, stopped) have no reason.
+	Reason *ThreadSessionEndReason `json:"reason,omitempty"`
+
 	// State `idle`: resumable. `ended`: the thread's next wake-up starts a new session.
 	State ReleaseThreadSessionRequestState `json:"state"`
 }
 
 // ReleaseThreadSessionRequestState `idle`: resumable. `ended`: the thread's next wake-up starts a new session.
 type ReleaseThreadSessionRequestState string
+
+// ReplyToThreadRequest defines model for ReplyToThreadRequest.
+type ReplyToThreadRequest struct {
+	// AnswersAskId `ask_…`: the open `text` ask for you in this thread that this reply answers (#271). Owner-only: an agent token gets
+	// 403 `person_only`. Leave it out to reply without answering.
+	AnswersAskId *string `json:"answers_ask_id,omitempty"`
+
+	// Body Markdown. With cards, the summary line that clients without the card type show. When it answers an ask, this text is the answer.
+	Body string `json:"body"`
+
+	// Cards Typed cards from the hub's catalog (ADR-0026), shown below the body.
+	Cards *[]CardInput `json:"cards,omitempty"`
+}
+
+// ReportThreadSessionUsageRequest defines model for ReportThreadSessionUsageRequest.
+type ReportThreadSessionUsageRequest struct {
+	CacheReadTokens  *int64 `json:"cache_read_tokens,omitempty"`
+	CacheWriteTokens *int64 `json:"cache_write_tokens,omitempty"`
+
+	// CostUsd What the harness says the turn cost, in US dollars. Absent when it doesn't say.
+	CostUsd *float64 `json:"cost_usd,omitempty"`
+
+	// Holder Who holds the session, e.g. `hub-daemon@<host>/<pid>`. One process, one holder.
+	Holder      ThreadSessionHolder `json:"holder"`
+	InputTokens *int64              `json:"input_tokens,omitempty"`
+
+	// Model The model the harness says it ran on (an identifier, never text).
+	Model        *string `json:"model,omitempty"`
+	OutputTokens *int64  `json:"output_tokens,omitempty"`
+
+	// SwarmId The swarm the turn worked for (`swm_…`), for a sub-agent's turn.
+	SwarmId *string `json:"swarm_id,omitempty"`
+}
+
+// RequestScopeRequest defines model for RequestScopeRequest.
+type RequestScopeRequest struct {
+	// Duration `turn`: until the session's turn ends. `thread_24h`: the thread, until 24 hours after the grant.
+	Duration *ScopeDuration `json:"duration,omitempty"`
+
+	// Kind `read_thread` or `post_in_channel` (anything else is 403 `scope_not_askable`; `read_channel` is 422 `scope_not_needed`).
+	Kind string `json:"kind"`
+
+	// Reason Why, in the session's own words. Shown to the owner as untrusted text.
+	Reason string `json:"reason"`
+
+	// Target `read_thread`: any message in the thread. `post_in_channel`: the channel's name or id.
+	Target string `json:"target"`
+}
 
 // RequestWakeRequest defines model for RequestWakeRequest.
 type RequestWakeRequest struct {
@@ -1448,6 +3047,10 @@ type Runner struct {
 	// Id `run_…`
 	Id string `json:"id"`
 
+	// Isolation The sandbox a runner wraps its sessions in (ADR-0029, #152): `none`, or `nono` or `srt` (process sandboxes).
+	// Sessions that aren't the owner's own work mode run inside it. Omit in a status report to keep what it reported before.
+	Isolation RunnerIsolation `json:"isolation"`
+
 	// LastSeenAt When it last used one of its tokens; null if never.
 	LastSeenAt *time.Time `json:"last_seen_at"`
 
@@ -1463,6 +3066,18 @@ type Runner struct {
 	Repos []string `json:"repos"`
 }
 
+// RunnerIsolation The sandbox a runner wraps its sessions in (ADR-0029, #152): `none`, or `nono` or `srt` (process sandboxes).
+// Sessions that aren't the owner's own work mode run inside it. Omit in a status report to keep what it reported before.
+type RunnerIsolation struct {
+	Name RunnerIsolationName `json:"name"`
+
+	// Version The sandbox's version, e.g. `0.83.0`; empty for `none`.
+	Version *string `json:"version,omitempty"`
+}
+
+// RunnerIsolationName defines model for RunnerIsolation.Name.
+type RunnerIsolationName string
+
 // RunnerPresence `working`: connected, running a turn. `idle`: connected. `offline`: not connected.
 type RunnerPresence string
 
@@ -1470,6 +3085,10 @@ type RunnerPresence string
 type RunnerStatusRequest struct {
 	// Harnesses The harnesses it can run. Omit to keep what it reported before.
 	Harnesses *[]string `json:"harnesses,omitempty"`
+
+	// Isolation The sandbox a runner wraps its sessions in (ADR-0029, #152): `none`, or `nono` or `srt` (process sandboxes).
+	// Sessions that aren't the owner's own work mode run inside it. Omit in a status report to keep what it reported before.
+	Isolation *RunnerIsolation `json:"isolation,omitempty"`
 
 	// Presence `working`: connected, running a turn. `idle`: connected. `offline`: not connected.
 	Presence RunnerPresence `json:"presence"`
@@ -1484,12 +3103,108 @@ type RunnerTokenRequest struct {
 	Assertion string `json:"assertion"`
 }
 
+// ScopeDuration `turn`: until the session's turn ends. `thread_24h`: the thread, until 24 hours after the grant.
+type ScopeDuration string
+
+// ScopeRequest A session's ask for a wider scope (ADR-0034, Scope asks) and where it stands. Its approval card (`ask_id`) is
+// the owner's.
+type ScopeRequest struct {
+	// AskId The owner's approval card.
+	AskId     string    `json:"ask_id"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// Duration What the session asked for.
+	Duration ScopeDuration `json:"duration"`
+
+	// GrantExpiresAt The latest a grant lasts (24 hours after it was granted); a `turn` grant ends with its turn, sooner.
+	GrantExpiresAt *time.Time `json:"grant_expires_at,omitempty"`
+
+	// GrantedDuration What the owner chose, once granted.
+	GrantedDuration *ScopeDuration `json:"granted_duration,omitempty"`
+
+	// Id `scp_…`
+	Id string `json:"id"`
+
+	// Kind What is asked: read one thread, or post in one channel.
+	Kind ScopeRequestKind `json:"kind"`
+
+	// Owner Who answers.
+	Owner Actor `json:"owner"`
+
+	// SessionId The session that asked.
+	SessionId string `json:"session_id"`
+
+	// State `open` waits for the owner; `granted` is live; `denied`; `expired` means the turn ended unanswered, or the
+	// grant ended (its turn ended, 24 hours passed, the session was released).
+	State ScopeRequestState `json:"state"`
+
+	// Target The thread (its root message's id) or the channel (its id).
+	Target string `json:"target"`
+
+	// TargetLabel The channel's name, for `post_in_channel`.
+	TargetLabel *string `json:"target_label,omitempty"`
+
+	// ThreadId The session's thread.
+	ThreadId string `json:"thread_id"`
+
+	// TriggerActors Who triggered the turn the session asks in; the card shows them to the owner.
+	TriggerActors []Actor   `json:"trigger_actors"`
+	UpdatedAt     time.Time `json:"updated_at"`
+}
+
+// ScopeRequestKind What is asked: read one thread, or post in one channel.
+type ScopeRequestKind string
+
+// ScopeRequestState `open` waits for the owner; `granted` is live; `denied`; `expired` means the turn ended unanswered, or the
+// grant ended (its turn ended, 24 hours passed, the session was released).
+type ScopeRequestState string
+
+// SearchHit A thread that matches a search, with its best matching message as a snippet.
+type SearchHit struct {
+	LastActivityAt time.Time `json:"last_activity_at"`
+
+	// MatchCount How many messages of the thread match.
+	MatchCount int `json:"match_count"`
+
+	// MessageId The best matching message. `get_thread` with `around=<message_id>` reads the messages around it.
+	MessageId  string `json:"message_id"`
+	ReplyCount int    `json:"reply_count"`
+
+	// Snippet About 160 characters of that message around the match, on one line, with each match between `<mark>` and
+	// `</mark>` (the only markup: render everything else as text). `…` shows where it was cut.
+	Snippet string `json:"snippet"`
+	Space   struct {
+		// Id The channel's or conversation's `spc_…` id.
+		Id string `json:"id"`
+
+		// Kind `channel`, `direct` or `swarm`. Clients must tolerate other values.
+		Kind string `json:"kind"`
+
+		// Name The channel's name, for a channel.
+		Name *string `json:"name,omitempty"`
+	} `json:"space"`
+
+	// State The thread's state (#287). Clients must tolerate other values.
+	State SearchHitState `json:"state"`
+
+	// ThreadId The thread (its root message's id). Read it with `get_thread`.
+	ThreadId string `json:"thread_id"`
+
+	// Title The first line of the root message, at most 120 characters. Empty when the root was deleted.
+	Title string `json:"title"`
+}
+
+// SearchHitState The thread's state (#287). Clients must tolerate other values.
+type SearchHitState string
+
 // ServerInfo defines model for ServerInfo.
 type ServerInfo struct {
-	// ApiVersion Version of this API description (`info.version`), semver. A client built against API version `c` is
-	// compatible when `c` has the same major version, and before 1.0 also the same minor version (`0.1.x`
-	// talks to `0.1.y`, not to `0.2.0`). Breaking changes bump the major version (the minor before 1.0),
-	// additive ones the minor (the patch before 1.0).
+	// ApiVersion Version of this API description (`info.version`), semver. The hub serves clients built against its own API
+	// version and the previous one: a client built against API version `c` is accepted when `c` has the hub's
+	// major version or, from 1.0, the previous major version; before 1.0, when `c` has the hub's minor version
+	// or the previous one (a `0.2.x` hub accepts `0.2.y` and `0.1.y`, not `0.3.0` or `0.0.9`). A client newer
+	// than the hub is never accepted: upgrade the hub first. Breaking changes bump the major version (the minor
+	// before 1.0), additive ones the minor (the patch before 1.0).
 	ApiVersion string `json:"api_version"`
 
 	// Dev True when the hub runs in dev mode (local login, no real authentication).
@@ -1509,6 +3224,42 @@ type Session struct {
 	Me        Me        `json:"me"`
 }
 
+// SessionTokenResponse defines model for SessionTokenResponse.
+type SessionTokenResponse struct {
+	// ExpiresAt One hour from now; the daemon re-mints before then.
+	ExpiresAt time.Time `json:"expires_at"`
+
+	// Id `tok_…`.
+	Id string `json:"id"`
+
+	// Mode `talk`: a read-only session. `work`: a session that may change code (ADR-0008).
+	Mode WakeMode `json:"mode"`
+
+	// Scope How far the token reaches, derived by the hub from the session's trigger (ADR-0034 decision 1).
+	Scope SessionTokenResponseScope `json:"scope"`
+
+	// SessionId The thread session it is bound to.
+	SessionId string `json:"session_id"`
+
+	// ThreadId The session's thread; a sub-agent's brief thread.
+	ThreadId string `json:"thread_id"`
+
+	// Token Shown once. The daemon writes it to the session's own `HUB_TOKEN_FILE`; never to argv or logs.
+	Token string `json:"token"`
+
+	// TokenType How to send the token: `Authorization: Bearer <token>`.
+	TokenType TokenType `json:"token_type"`
+
+	// TriggerActorId Who triggered the turn (`thread` tokens): the author of the waking message, or who handed off. The first of trigger_actor_ids.
+	TriggerActorId *string `json:"trigger_actor_id,omitempty"`
+
+	// TriggerActorIds Every distinct actor that triggered the turn's items (`thread` tokens): the token reads what the agent and each of them can see.
+	TriggerActorIds *[]string `json:"trigger_actor_ids,omitempty"`
+}
+
+// SessionTokenResponseScope How far the token reaches, derived by the hub from the session's trigger (ADR-0034 decision 1).
+type SessionTokenResponseScope string
+
 // SetAgentPolicyRequest defines model for SetAgentPolicyRequest.
 type SetAgentPolicyRequest struct {
 	AgentThreadBudget *int `json:"agent_thread_budget,omitempty"`
@@ -1526,6 +3277,69 @@ type SetAgentPolicyRequest struct {
 	WakeWork *WakeRule `json:"wake_work,omitempty"`
 }
 
+// SetAgentProfileRequest The fields to change; the others stay.
+type SetAgentProfileRequest struct {
+	Description *string `json:"description,omitempty"`
+	Expertise   *string `json:"expertise,omitempty"`
+
+	// Name A name for your agent (1 to 80 characters), e.g. `Ziggy`; `""` returns to the derived name. 409 `name_taken`
+	// when it equals (ignoring case and accents) a person's display name or handle, or another agent's name or
+	// handle: a named agent can't pass for anyone else.
+	Name *string `json:"name,omitempty"`
+
+	// PreferredRepo The repo new threads of your agent prefer to work in (#291): a normalised remote (`github.com/acme/web-app`,
+	// never a local path) of a repo the hub knows (one a runner reported); `""` clears it. 422 `invalid_repo` for
+	// anything else than a remote, 422 `unknown_repo` for one no runner reported.
+	PreferredRepo *string   `json:"preferred_repo,omitempty"`
+	Tags          *[]string `json:"tags,omitempty"`
+}
+
+// SetChannelRepoRequest defines model for SetChannelRepoRequest.
+type SetChannelRepoRequest struct {
+	// Repo A normalised remote the hub knows (`github.com/acme/web-app`); `""` clears the channel's repo.
+	Repo string `json:"repo"`
+}
+
+// SetMeRequest defines model for SetMeRequest.
+type SetMeRequest struct {
+	DisplayName string `json:"display_name"`
+}
+
+// SetNotifyRequest defines model for SetNotifyRequest.
+type SetNotifyRequest struct {
+	// Mode `normal`: replies in threads you posted in, direct messages, mentions and asks. `muted`: only asks and mentions.
+	// `following`: every message. Clients must tolerate other values.
+	Mode SetNotifyRequestMode `json:"mode"`
+}
+
+// SetNotifyRequestMode `normal`: replies in threads you posted in, direct messages, mentions and asks. `muted`: only asks and mentions.
+// `following`: every message. Clients must tolerate other values.
+type SetNotifyRequestMode string
+
+// SetOrgRequest defines model for SetOrgRequest.
+type SetOrgRequest struct {
+	// Domains Replaces the allowed email domains (acme.test).
+	Domains *[]string `json:"domains,omitempty"`
+
+	// Emails Replaces the allowed email addresses.
+	Emails *[]string `json:"emails,omitempty"`
+
+	// Name The Org's name, 1 to 60 characters.
+	Name *string `json:"name,omitempty"`
+}
+
+// SetSwarmSettingsRequest defines model for SetSwarmSettingsRequest.
+type SetSwarmSettingsRequest struct {
+	// MaxSubAgents 0 clears it; at most the hub's limit.
+	MaxSubAgents *int `json:"max_sub_agents,omitempty"`
+
+	// Model Empty clears it.
+	Model *string `json:"model,omitempty"`
+
+	// SubAgentModel Empty clears it.
+	SubAgentModel *string `json:"sub_agent_model,omitempty"`
+}
+
 // SetUserRoleRequest defines model for SetUserRoleRequest.
 type SetUserRoleRequest struct {
 	// Role `admin` runs the hub; `member` doesn't.
@@ -1535,7 +3349,22 @@ type SetUserRoleRequest struct {
 // SetUserRoleRequestRole `admin` runs the hub; `member` doesn't.
 type SetUserRoleRequestRole string
 
-// StartThreadSessionRequest defines model for StartThreadSessionRequest.
+// SettingSource Where a setting's value comes from: `env` (the server's environment, read-only here), `database` (an admin set it)
+// or `default` (nobody did).
+type SettingSource string
+
+// StartSwarmRequest defines model for StartSwarmRequest.
+type StartSwarmRequest struct {
+	// MaxSubAgents At most this many sub-agents at work at once; capped by the hub's limit (`HUB_MAX_SUB_AGENTS`, default 4).
+	MaxSubAgents *int `json:"max_sub_agents,omitempty"`
+
+	// Title The job, in a few words.
+	Title string `json:"title"`
+}
+
+// StartThreadSessionRequest The hub decides the mode (ADR-0034 decision 3): leave `mode` out to take the mode the thread's wake or handoff was
+// approved for (`work` when approved for work, else `talk`). A `work` the hub didn't grant is 403
+// `mode_not_granted`; `talk` is always granted.
 type StartThreadSessionRequest struct {
 	// Harness The harness that runs it, e.g. `pi` or `claude-code`.
 	Harness string `json:"harness"`
@@ -1547,7 +3376,7 @@ type StartThreadSessionRequest struct {
 	Holder ThreadSessionHolder `json:"holder"`
 
 	// Mode `talk`: a read-only session. `work`: a session that may change code (ADR-0008).
-	Mode WakeMode `json:"mode"`
+	Mode *WakeMode `json:"mode,omitempty"`
 
 	// Repo The repo the session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
 	// ADR-0013). With a runner's token it must be one of the repos that runner reported; 422 `invalid_repo`
@@ -1565,15 +3394,35 @@ type StartThreadSessionRequest struct {
 // (edit_message) as the work moves on, instead of posting a message per step. When it was last updated is the
 // message's `edited_at`.
 //
-// Examples: {"link":{"label":"PR #92","url":"https://github.com/acme/web-app/pull/92"},"state":"working","steps":[{"state":"done","title":"Spec and domain"},{"state":"working","title":"CLI and web"},{"state":"pending","title":"Review"}],"title":"#87 edit messages"}
+// It also carries where the thread stands for someone who just arrived (the thread panel's Summary, and
+// `get_thread_overview`): the `goal` in one line, the `decisions` taken and the `open_points`. Keep them current
+// when a decision is made or a point changes.
+//
+// Examples: {"decisions":[{"message_id":"msg_01jd7k6n9fexbr5q2w8y3zt4hr","text":"Only the author edits, and only until the thread closes."},{"text":"Edits notify nobody."}],"goal":"Let people fix a typo in a message after posting it.","link":{"label":"PR #92","url":"https://github.com/acme/web-app/pull/92"},"open_points":[{"owner":{"display_name":"Anna","handle":"anna","id":"usr_01jd7k6n9fexbr5q2w8y3zt4hm"},"state":"open","text":"Should the web show an \"edited\" mark?"},{"state":"done","text":"Spec and domain"}],"state":"working","steps":[{"state":"done","title":"Spec and domain"},{"state":"working","title":"CLI and web"},{"state":"pending","title":"Review"}],"title":"#87 edit messages"}
 type StatusCardV1 struct {
+	// Decisions What was decided, oldest first.
+	Decisions *[]StatusCardV1Decision `json:"decisions,omitempty"`
+
+	// Goal What the work is for, on one line.
+	Goal *string `json:"goal,omitempty"`
+
 	// Link Where the work is, such as a pull request or an issue.
 	Link *StatusCardV1Link `json:"link,omitempty"`
+
+	// OpenPoints What is still open, or was, with who has it.
+	OpenPoints *[]StatusCardV1OpenPoint `json:"open_points,omitempty"`
 
 	// State Where the work stands.
 	State StatusCardV1State   `json:"state"`
 	Steps *[]StatusCardV1Step `json:"steps,omitempty"`
 	Title string              `json:"title"`
+}
+
+// StatusCardV1Decision defines model for StatusCardV1Decision.
+type StatusCardV1Decision struct {
+	// MessageId The message in the thread where it was decided (`msg_…`).
+	MessageId *string `json:"message_id,omitempty"`
+	Text      string  `json:"text"`
 }
 
 // StatusCardV1Link Where the work is, such as a pull request or an issue.
@@ -1583,6 +3432,17 @@ type StatusCardV1Link struct {
 	// Url An `http` or `https` URL.
 	Url string `json:"url"`
 }
+
+// StatusCardV1OpenPoint defines model for StatusCardV1OpenPoint.
+type StatusCardV1OpenPoint struct {
+	// Owner Who has the point, a person or an agent (as `requester` of `handoff@1`).
+	Owner *HandoffCardV1Actor        `json:"owner,omitempty"`
+	State StatusCardV1OpenPointState `json:"state"`
+	Text  string                     `json:"text"`
+}
+
+// StatusCardV1OpenPointState defines model for StatusCardV1OpenPoint.State.
+type StatusCardV1OpenPointState string
 
 // StatusCardV1State Where the work stands.
 type StatusCardV1State string
@@ -1596,6 +3456,94 @@ type StatusCardV1Step struct {
 // StatusCardV1StepState defines model for StatusCardV1Step.State.
 type StatusCardV1StepState string
 
+// StopSwarmRequest defines model for StopSwarmRequest.
+type StopSwarmRequest struct {
+	// SubAgent Stop only this sub-agent (its number); without it the whole swarm stops.
+	SubAgent *int `json:"sub_agent,omitempty"`
+}
+
+// SubAgent A sub-agent: a session of your agent that works part of a job in its own worktree. It is not an actor of its
+// own: it acts as your agent, so nobody can mention, message or wake it.
+type SubAgent struct {
+	Brief string `json:"brief"`
+
+	// CostUsd What it cost, when the harness reported it.
+	CostUsd     *float64  `json:"cost_usd"`
+	CreatedAt   time.Time `json:"created_at"`
+	InputTokens *int      `json:"input_tokens"`
+
+	// Label How it is named, "Anna's agent › sub-agent 2".
+	Label string `json:"label"`
+
+	// Number Its number in the swarm, from 1.
+	Number       int  `json:"number"`
+	OutputTokens *int `json:"output_tokens"`
+
+	// Reason Why it failed, when the runner says.
+	Reason *string `json:"reason"`
+
+	// RunnerId The runner that runs it; null until one took it.
+	RunnerId *string `json:"runner_id"`
+
+	// State `requested` (waiting for a runner) → `running` → `done` or `failed`; `stopping` once a stop was requested of a
+	// running one, then `stopped`.
+	State SubAgentState `json:"state"`
+
+	// ThreadId Its thread in the swarm channel, which starts with its brief.
+	ThreadId  string    `json:"thread_id"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// SubAgentEndState How a sub-agent ended.
+type SubAgentEndState string
+
+// SubAgentState `requested` (waiting for a runner) → `running` → `done` or `failed`; `stopping` once a stop was requested of a
+// running one, then `stopped`.
+type SubAgentState string
+
+// Swarm A personal agent and the sub-agents it runs together on one piece of work.
+type Swarm struct {
+	// Agent Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	Agent Actor `json:"agent"`
+
+	// ChannelId The swarm channel (`spc_…`). Read its threads with get_thread; it is in no channel list.
+	ChannelId string    `json:"channel_id"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// Id `swm_…`
+	Id string `json:"id"`
+
+	// KeyHash The SHA-256 (hex) of the swarm key it was started with. A runner runs sub-agents only for swarms whose hash matches a key it issued.
+	KeyHash string `json:"key_hash"`
+
+	// MaxSubAgents How many sub-agents may be at work at once.
+	MaxSubAgents int `json:"max_sub_agents"`
+
+	// State `working` until the swarm stops (its channel is archived then).
+	State     SwarmState `json:"state"`
+	SubAgents []SubAgent `json:"sub_agents"`
+	Title     string     `json:"title"`
+	UpdatedAt time.Time  `json:"updated_at"`
+}
+
+// SwarmSettings How an agent's swarms run. Empty and 0 are "not set".
+type SwarmSettings struct {
+	// HubMaxSubAgents The hub's limit (`HUB_MAX_SUB_AGENTS`), the most `max_sub_agents` may be.
+	HubMaxSubAgents int `json:"hub_max_sub_agents"`
+
+	// MaxSubAgents How many sub-agents a new swarm may have at work at once; 0 for the hub's limit.
+	MaxSubAgents int `json:"max_sub_agents"`
+
+	// Model The model the agent's own turns run on; empty for the daemon's default (`--model`).
+	Model string `json:"model"`
+
+	// SubAgentModel The model its sub-agents run on; empty for the daemon's default (`--sub-agent-model`).
+	SubAgentModel string `json:"sub_agent_model"`
+}
+
+// SwarmState `working` until the swarm stops (its channel is archived then).
+type SwarmState string
+
 // TableCardV1 The `table@1` card: columns and rows of short text, such as test timings. Every row has one cell per column.
 // Terminals print it as an aligned table; the TUI cuts columns that don't fit.
 //
@@ -1606,35 +3554,248 @@ type TableCardV1 struct {
 	Rows    [][]string `json:"rows"`
 }
 
+// Task Granular claimable work: a thread with state (ADR-0010).
+type Task struct {
+	// AssigneeHint Who the task is meant for, if anyone.
+	AssigneeHint *Actor `json:"assignee_hint,omitempty"`
+
+	// Channel Name of the channel.
+	Channel string `json:"channel"`
+
+	// Claim Present while the task is claimed.
+	Claim     *TaskClaim `json:"claim,omitempty"`
+	CreatedAt time.Time  `json:"created_at"`
+
+	// CreatedBy Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	CreatedBy Actor `json:"created_by"`
+
+	// DependsOn Ids of the tasks that must be done first.
+	DependsOn []string       `json:"depends_on"`
+	Evidence  []TaskEvidence `json:"evidence"`
+
+	// Id `tsk_…`
+	Id     string            `json:"id"`
+	Labels map[string]string `json:"labels"`
+
+	// QueuePosition The task's place among the tasks still to do (open, claimed or held), 1 first: the order `claim_ready_task`
+	// follows. Absent once the task is done, failed or cancelled.
+	QueuePosition *int `json:"queue_position,omitempty"`
+
+	// Ready Open and every task it depends on is done.
+	Ready bool     `json:"ready"`
+	Refs  []string `json:"refs"`
+
+	// Result The completion note, or the reason it failed.
+	Result *string `json:"result,omitempty"`
+
+	// State `open` → `claimed` (an agent holds a lease; back to `open` when it releases or the lease expires) → `done` or
+	// `failed`; `open` ⇄ `held` (put on hold, nobody claims it until resumed); `cancelled` from `open`, `claimed` or
+	// `held`. `done`, `failed` and `cancelled` are final.
+	State TaskState `json:"state"`
+
+	// ThreadId The thread (its root message's id) the task lives in.
+	ThreadId  string    `json:"thread_id"`
+	Title     string    `json:"title"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// TaskClaim defines model for TaskClaim.
+type TaskClaim struct {
+	// Agent Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	Agent     Actor     `json:"agent"`
+	ClaimedAt time.Time `json:"claimed_at"`
+
+	// LeaseExpiresAt The claim lapses then unless renewed; the task is open again.
+	LeaseExpiresAt time.Time `json:"lease_expires_at"`
+}
+
+// TaskEvidence defines model for TaskEvidence.
+type TaskEvidence struct {
+	Kind TaskEvidenceKind `json:"kind"`
+
+	// Ref A PR (`acme/api#812`), a commit (`acme/api@3f2a9c1`) or a URL.
+	Ref string `json:"ref"`
+}
+
+// TaskEvidenceKind defines model for TaskEvidence.Kind.
+type TaskEvidenceKind string
+
+// TaskState `open` → `claimed` (an agent holds a lease; back to `open` when it releases or the lease expires) → `done` or
+// `failed`; `open` ⇄ `held` (put on hold, nobody claims it until resumed); `cancelled` from `open`, `claimed` or
+// `held`. `done`, `failed` and `cancelled` are final.
+type TaskState string
+
 // Thread defines model for Thread.
 type Thread struct {
+	// ArchivedAt When it was archived. Absent unless `state` is `archived`.
+	ArchivedAt *time.Time `json:"archived_at,omitempty"`
+
 	// ChannelId The space (`spc_…`) the thread is in, a channel or a direct conversation.
 	ChannelId string `json:"channel_id"`
 
 	// ChannelName Empty for direct conversations.
 	ChannelName string `json:"channel_name"`
 
+	// CloseReason While `state` is `closed` or `archived`, why it was closed. Absent while open.
+	CloseReason *ThreadCloseReason `json:"close_reason,omitempty"`
+
+	// ClosedAt When it was closed. Absent while open.
+	ClosedAt *time.Time `json:"closed_at,omitempty"`
+
 	// Id The root message's id.
 	Id string `json:"id"`
 
-	// Kind Whether the thread is in a channel or a direct conversation.
+	// Kind Whether the thread is in a channel, a direct conversation or a swarm channel.
 	Kind           ThreadKind `json:"kind"`
 	LastActivityAt time.Time  `json:"last_activity_at"`
+
+	// NothingOpen The derived suggestion to close (the server decides): the thread is `open` and nothing is open in it, no live
+	// session, no open ask, task or handoff. A web client shows "Nothing open here · Close".
+	NothingOpen bool `json:"nothing_open"`
+
+	// Notify `normal`: replies in threads you posted in, direct messages, mentions and asks. `muted`: only asks and mentions.
+	// `following`: every message. Clients must tolerate other values.
+	// The caller's own setting. Absent when the hub doesn't say.
+	Notify *ThreadNotify `json:"notify,omitempty"`
 
 	// Participants Direct conversations only. Who is in the conversation.
 	Participants *[]Actor `json:"participants,omitempty"`
 	ReplyCount   int      `json:"reply_count"`
-	Root         Message  `json:"root"`
+
+	// Repo The repo the thread works in (#291), a normalised remote, set by its first message and never changed. Absent
+	// when it has none: the channel's repo, then the agent's preferred repo, decide instead.
+	Repo *string `json:"repo,omitempty"`
+	Root Message `json:"root"`
+
+	// State `open`, `closed` (someone closed it, or the hub did after a long quiet; see `close_reason`) or `archived` (it has been
+	// closed for 48 hours by default). A new message reopens a closed or archived thread (#287). Clients must tolerate other values.
+	State ThreadState `json:"state"`
 }
 
-// ThreadKind Whether the thread is in a channel or a direct conversation.
+// ThreadCloseReason While `state` is `closed` or `archived`, why it was closed. Absent while open.
+type ThreadCloseReason string
+
+// ThreadKind Whether the thread is in a channel, a direct conversation or a swarm channel.
 type ThreadKind string
+
+// ThreadNotify `normal`: replies in threads you posted in, direct messages, mentions and asks. `muted`: only asks and mentions.
+// `following`: every message. Clients must tolerate other values.
+// The caller's own setting. Absent when the hub doesn't say.
+type ThreadNotify string
+
+// ThreadState `open`, `closed` (someone closed it, or the hub did after a long quiet; see `close_reason`) or `archived` (it has been
+// closed for 48 hours by default). A new message reopens a closed or archived thread (#287). Clients must tolerate other values.
+type ThreadState string
+
+// ThreadActivityEntry defines model for ThreadActivityEntry.
+type ThreadActivityEntry struct {
+	// Actor Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	Actor *Actor    `json:"actor,omitempty"`
+	At    time.Time `json:"at"`
+
+	// State For `handoff_updated`, `task_updated` and `agent_state`, the state it moved to.
+	State *string `json:"state,omitempty"`
+
+	// SubjectId The ask, handoff, task, agent or message the entry is about.
+	SubjectId string `json:"subject_id"`
+
+	// Title The question, what the handoff is for, the task's title, the reference's label or the state (`working`, `done`, …) the item moved to.
+	Title string `json:"title"`
+
+	// Type Clients must tolerate other values.
+	Type ThreadActivityEntryType `json:"type"`
+}
+
+// ThreadActivityEntryType Clients must tolerate other values.
+type ThreadActivityEntryType string
+
+// ThreadOverview Where a thread stands now (#364), the sections of the thread panel.
+type ThreadOverview struct {
+	Activity struct {
+		Items []ThreadActivityEntry `json:"items"`
+
+		// More There were more entries than `activity_limit`.
+		More bool `json:"more"`
+	} `json:"activity"`
+
+	// Agents What the agents answering in the thread are doing now, as `get_thread_activity`; none when nobody is.
+	Agents       []AgentActivity `json:"agents"`
+	Participants []Actor         `json:"participants"`
+
+	// References The pull requests and issues of the thread, once each, in order of appearance.
+	References []ThreadReference `json:"references"`
+
+	// State As `Thread.state`. Clients must tolerate other values.
+	State ThreadOverviewState `json:"state"`
+
+	// Status The thread's newest `status@1` card (the Summary of the thread panel): the one whose message was posted or edited
+	// last, among the root and the newest replies. Absent when the thread has none.
+	Status *ThreadStatus `json:"status,omitempty"`
+
+	// ThreadId The thread's id (its root message).
+	ThreadId string `json:"thread_id"`
+
+	// Topics The thread's topics (#278), the Progress of the thread panel: a derived view, never typed in. Each item is one
+	// thing the thread is about, put in one of five buckets from its own state. Sources: the open points and steps of the
+	// newest status card, the asks (open: waiting; answered: done; expired and cancelled ones are no topic), the handoffs
+	// (requested: not started; accepted, working: in progress; done: done; failed: stuck; declined: no topic), the tasks
+	// (open: not started; claimed: in progress; held: waiting; done: done; failed: stuck; cancelled: no topic) and the
+	// pull requests and issues with a `link@1` card (open, draft: in progress; merged, closed: done). A reference
+	// without a card has no known state and is no topic. Nothing is merged: a point and the ask it is about are two topics.
+	Topics ThreadTopics `json:"topics"`
+
+	// WaitingOn Open asks, unfinished handoffs and open tasks of the thread, oldest first.
+	WaitingOn []ThreadWaitingOn `json:"waiting_on"`
+}
+
+// ThreadOverviewState As `Thread.state`. Clients must tolerate other values.
+type ThreadOverviewState string
+
+// ThreadRead defines model for ThreadRead.
+type ThreadRead struct {
+	// Completed How many items were marked `done`.
+	Completed int `json:"completed"`
+
+	// Seq Seq of the last event this call wrote; 0 when it completed nothing.
+	Seq int64 `json:"seq"`
+}
+
+// ThreadReference defines model for ThreadReference.
+type ThreadReference struct {
+	// Kind `either`: written as `owner/repo#12`, which is a pull request or an issue. Clients must tolerate other values.
+	Kind ThreadReferenceKind `json:"kind"`
+
+	// Label The short form, `acme/web-app#12`.
+	Label  string `json:"label"`
+	Number int    `json:"number"`
+
+	// Repo `acme/web-app`.
+	Repo string `json:"repo"`
+
+	// State `open`, `draft`, `merged` or `closed` from a `link@1` card; `unknown` without one. Clients must tolerate other values.
+	State string `json:"state"`
+
+	// Title From the `link@1` card, when there is one.
+	Title *string `json:"title,omitempty"`
+	Url   string  `json:"url"`
+}
+
+// ThreadReferenceKind `either`: written as `owner/repo#12`, which is a pull request or an issue. Clients must tolerate other values.
+type ThreadReferenceKind string
 
 // ThreadSession A harness session bound to a thread for an agent (ADR-0006). One per agent and thread at a time.
 type ThreadSession struct {
 	// Agent Embedded in responses wherever someone or something acted, so clients never need a second lookup.
 	Agent     Actor     `json:"agent"`
 	CreatedAt time.Time `json:"created_at"`
+
+	// EndReason Why a session ended on its own (#286): `idle_timeout`, it sat idle with nobody to resume it. `turn_failed` (#279):
+	// the runner's turn failed; a runner sends it with `idle` (a resumable session) or `ended`, and everyone who can read
+	// the thread is told the agent couldn't finish. The daemon ends
+	// its own runner's sessions idle past its `--fresh-for` (12 h); the hub ends any session idle for `HUB_SESSION_IDLE_END`
+	// (7 days), for runners that are off or gone. `idle_timeout` only with `state: ended`. Sessions that end any other way (replaced,
+	// restarted, stopped) have no reason.
+	EndReason *ThreadSessionEndReason `json:"end_reason,omitempty"`
 
 	// Harness The harness that runs it, e.g. `pi` or `claude-code`.
 	Harness string `json:"harness"`
@@ -1651,6 +3812,11 @@ type ThreadSession struct {
 	// Mode `talk`: a read-only session. `work`: a session that may change code (ADR-0008).
 	Mode WakeMode `json:"mode"`
 
+	// Note Why the session waits, when its holder reported it (`note` of hold_thread_session): e.g. the commands the
+	// harness was denied in work mode (#184). Secret-looking values are redacted and the text truncated by the hub.
+	// Absent when there is none; the next hold or release clears it.
+	Note *string `json:"note,omitempty"`
+
 	// Repo The repo the session works in, as a normalised remote (`github.com/acme/web-app`); null when it was started without one.
 	Repo *string `json:"repo"`
 
@@ -1665,12 +3831,24 @@ type ThreadSession struct {
 	// e.g. for an answer) → `idle` (between turns; resumable) → `ended` (replaced by a new session, or restarted).
 	State ThreadSessionState `json:"state"`
 
+	// StopRequested The owner asked the holder to stop the running turn (stop_thread_session). The holder sees it when it
+	// renews or reads the session, stops the harness and releases the session `ended`. False once released.
+	StopRequested bool `json:"stop_requested"`
+
 	// ThreadId The thread (its root message's id).
 	ThreadId string `json:"thread_id"`
 
 	// UpdatedAt When it was last held, released or reported on.
 	UpdatedAt time.Time `json:"updated_at"`
 }
+
+// ThreadSessionEndReason Why a session ended on its own (#286): `idle_timeout`, it sat idle with nobody to resume it. `turn_failed` (#279):
+// the runner's turn failed; a runner sends it with `idle` (a resumable session) or `ended`, and everyone who can read
+// the thread is told the agent couldn't finish. The daemon ends
+// its own runner's sessions idle past its `--fresh-for` (12 h); the hub ends any session idle for `HUB_SESSION_IDLE_END`
+// (7 days), for runners that are off or gone. `idle_timeout` only with `state: ended`. Sessions that end any other way (replaced,
+// restarted, stopped) have no reason.
+type ThreadSessionEndReason string
 
 // ThreadSessionHoldSeconds How long the hold lasts unless renewed.
 type ThreadSessionHoldSeconds = int
@@ -1681,6 +3859,103 @@ type ThreadSessionHolder = string
 // ThreadSessionState `starting` (just bound, its first turn is about to run) → `working` (a turn runs) / `waiting` (a turn waits,
 // e.g. for an answer) → `idle` (between turns; resumable) → `ended` (replaced by a new session, or restarted).
 type ThreadSessionState string
+
+// ThreadStatus The thread's newest `status@1` card (the Summary of the thread panel): the one whose message was posted or edited
+// last, among the root and the newest replies. Absent when the thread has none.
+type ThreadStatus struct {
+	// Card The `status@1` card: where a piece of work stands. Post it once when the work starts and edit that message
+	// (edit_message) as the work moves on, instead of posting a message per step. When it was last updated is the
+	// message's `edited_at`.
+	//
+	// It also carries where the thread stands for someone who just arrived (the thread panel's Summary, and
+	// `get_thread_overview`): the `goal` in one line, the `decisions` taken and the `open_points`. Keep them current
+	// when a decision is made or a point changes.
+	//
+	//
+	// Examples: {"decisions":[{"message_id":"msg_01jd7k6n9fexbr5q2w8y3zt4hr","text":"Only the author edits, and only until the thread closes."},{"text":"Edits notify nobody."}],"goal":"Let people fix a typo in a message after posting it.","link":{"label":"PR #92","url":"https://github.com/acme/web-app/pull/92"},"open_points":[{"owner":{"display_name":"Anna","handle":"anna","id":"usr_01jd7k6n9fexbr5q2w8y3zt4hm"},"state":"open","text":"Should the web show an \"edited\" mark?"},{"state":"done","text":"Spec and domain"}],"state":"working","steps":[{"state":"done","title":"Spec and domain"},{"state":"working","title":"CLI and web"},{"state":"pending","title":"Review"}],"title":"#87 edit messages"}
+	Card StatusCardV1 `json:"card"`
+
+	// MessageId The message with the card.
+	MessageId string `json:"message_id"`
+
+	// UpdatedAt When the message was posted, or last edited.
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// ThreadTopic defines model for ThreadTopic.
+type ThreadTopic struct {
+	// Bucket Clients must tolerate other values.
+	Bucket ThreadTopicBucket `json:"bucket"`
+
+	// Id Where to jump to: the message with the status card (open points, steps), the message that first linked the item (references), or the `ask_…`, `hnd_…` or `tsk_…` id.
+	Id string `json:"id"`
+
+	// Kind Clients must tolerate other values.
+	Kind ThreadTopicKind `json:"kind"`
+
+	// MessageId For an ask or a handoff, its message in the thread, when known (jump there without a lookup). Absent otherwise.
+	MessageId *string `json:"message_id,omitempty"`
+
+	// State The source's own state (`in_progress`; `pending`; `open`; `requested`; `claimed`; `merged`, …).
+	State string `json:"state"`
+	Title string `json:"title"`
+
+	// Who Who has it, or who it waits on, when known. Empty otherwise.
+	Who []Actor `json:"who"`
+}
+
+// ThreadTopicBucket Clients must tolerate other values.
+type ThreadTopicBucket string
+
+// ThreadTopicKind Clients must tolerate other values.
+type ThreadTopicKind string
+
+// ThreadTopicCounts How many topics are in each bucket; `total` is their sum.
+type ThreadTopicCounts struct {
+	Done       int `json:"done"`
+	InProgress int `json:"in_progress"`
+	NotStarted int `json:"not_started"`
+	Stuck      int `json:"stuck"`
+	Total      int `json:"total"`
+	Waiting    int `json:"waiting"`
+}
+
+// ThreadTopics The thread's topics (#278), the Progress of the thread panel: a derived view, never typed in. Each item is one
+// thing the thread is about, put in one of five buckets from its own state. Sources: the open points and steps of the
+// newest status card, the asks (open: waiting; answered: done; expired and cancelled ones are no topic), the handoffs
+// (requested: not started; accepted, working: in progress; done: done; failed: stuck; declined: no topic), the tasks
+// (open: not started; claimed: in progress; held: waiting; done: done; failed: stuck; cancelled: no topic) and the
+// pull requests and issues with a `link@1` card (open, draft: in progress; merged, closed: done). A reference
+// without a card has no known state and is no topic. Nothing is merged: a point and the ask it is about are two topics.
+type ThreadTopics struct {
+	// Counts How many topics are in each bucket; `total` is their sum.
+	Counts ThreadTopicCounts `json:"counts"`
+
+	// Items Status card points and steps first (in card order), then asks, handoffs, tasks and references (in order of appearance).
+	Items []ThreadTopic `json:"items"`
+}
+
+// ThreadWaitingOn defines model for ThreadWaitingOn.
+type ThreadWaitingOn struct {
+	// Id `ask_…`, `hnd_…` or `tsk_…`.
+	Id string `json:"id"`
+
+	// Kind Clients must tolerate other values.
+	Kind  ThreadWaitingOnKind `json:"kind"`
+	Since time.Time           `json:"since"`
+
+	// State The item's own state (`open`; `requested`, `accepted`, `working`; `open`, `claimed`, `held`).
+	State string `json:"state"`
+
+	// Title The question, what the handoff is for, or the task's title.
+	Title string `json:"title"`
+
+	// Who Who it waits on. Empty for an open task nobody claimed.
+	Who []Actor `json:"who"`
+}
+
+// ThreadWaitingOnKind Clients must tolerate other values.
+type ThreadWaitingOnKind string
 
 // TokenResponse defines model for TokenResponse.
 type TokenResponse struct {
@@ -1696,6 +3971,97 @@ type TokenResponse struct {
 
 // TokenType How to send the token: `Authorization: Bearer <token>`.
 type TokenType string
+
+// Usage defines model for Usage.
+type Usage struct {
+	// Agent Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	Agent Actor `json:"agent"`
+
+	// ByDay Per UTC day, newest first.
+	ByDay []UsageDay `json:"by_day"`
+
+	// BySession Per thread session, the most recent first.
+	BySession []UsageSession `json:"by_session"`
+
+	// BySwarm Per swarm (only turns that said which), the most recent first.
+	BySwarm []UsageSwarm `json:"by_swarm"`
+	Since   time.Time    `json:"since"`
+	Total   UsageTotals  `json:"total"`
+	Until   time.Time    `json:"until"`
+}
+
+// UsageDay defines model for UsageDay.
+type UsageDay struct {
+	CacheReadTokens  int64 `json:"cache_read_tokens"`
+	CacheWriteTokens int64 `json:"cache_write_tokens"`
+
+	// CostUsd The sum of the costs the harness reported.
+	CostUsd      float64            `json:"cost_usd"`
+	Day          openapi_types.Date `json:"day"`
+	InputTokens  int64              `json:"input_tokens"`
+	OutputTokens int64              `json:"output_tokens"`
+
+	// Turns How many turns were reported.
+	Turns int64 `json:"turns"`
+
+	// TurnsWithoutCost Turns whose harness reported no cost, so `cost_usd` doesn't include them.
+	TurnsWithoutCost int64 `json:"turns_without_cost"`
+}
+
+// UsageSession defines model for UsageSession.
+type UsageSession struct {
+	CacheReadTokens  int64 `json:"cache_read_tokens"`
+	CacheWriteTokens int64 `json:"cache_write_tokens"`
+
+	// CostUsd The sum of the costs the harness reported.
+	CostUsd      float64 `json:"cost_usd"`
+	Harness      string  `json:"harness"`
+	InputTokens  int64   `json:"input_tokens"`
+	OutputTokens int64   `json:"output_tokens"`
+	SessionId    string  `json:"session_id"`
+	ThreadId     string  `json:"thread_id"`
+
+	// Turns How many turns were reported.
+	Turns int64 `json:"turns"`
+
+	// TurnsWithoutCost Turns whose harness reported no cost, so `cost_usd` doesn't include them.
+	TurnsWithoutCost int64 `json:"turns_without_cost"`
+}
+
+// UsageSwarm defines model for UsageSwarm.
+type UsageSwarm struct {
+	CacheReadTokens  int64 `json:"cache_read_tokens"`
+	CacheWriteTokens int64 `json:"cache_write_tokens"`
+
+	// CostUsd The sum of the costs the harness reported.
+	CostUsd      float64 `json:"cost_usd"`
+	InputTokens  int64   `json:"input_tokens"`
+	OutputTokens int64   `json:"output_tokens"`
+	SwarmId      string  `json:"swarm_id"`
+
+	// Turns How many turns were reported.
+	Turns int64 `json:"turns"`
+
+	// TurnsWithoutCost Turns whose harness reported no cost, so `cost_usd` doesn't include them.
+	TurnsWithoutCost int64 `json:"turns_without_cost"`
+}
+
+// UsageTotals defines model for UsageTotals.
+type UsageTotals struct {
+	CacheReadTokens  int64 `json:"cache_read_tokens"`
+	CacheWriteTokens int64 `json:"cache_write_tokens"`
+
+	// CostUsd The sum of the costs the harness reported.
+	CostUsd      float64 `json:"cost_usd"`
+	InputTokens  int64   `json:"input_tokens"`
+	OutputTokens int64   `json:"output_tokens"`
+
+	// Turns How many turns were reported.
+	Turns int64 `json:"turns"`
+
+	// TurnsWithoutCost Turns whose harness reported no cost, so `cost_usd` doesn't include them.
+	TurnsWithoutCost int64 `json:"turns_without_cost"`
+}
 
 // User defines model for User.
 type User struct {
@@ -1713,6 +4079,9 @@ type User struct {
 	// Id `usr_…`
 	Id   string   `json:"id"`
 	Role UserRole `json:"role"`
+
+	// Version Always present. Changes with every profile change (set_me); what `set_me` takes as `If-Match`. 1 until the first.
+	Version *int `json:"version,omitempty"`
 }
 
 // UserRole defines model for User.Role.
@@ -1729,16 +4098,48 @@ type Via struct {
 	// Label Free-form session label, e.g. the task at hand.
 	Label *string `json:"label,omitempty"`
 
+	// Mode The mode of the session the agent wrote this from: `talk` or `work` (ADR-0008, #184). The hub decides it from
+	// the agent's held session of the thread the message is in; no header or body field sets it. Absent when the
+	// hub doesn't know a session for the write (a new thread, a person, a session that isn't running a turn).
+	Mode *WakeMode `json:"mode,omitempty"`
+
 	// Repo The repo the session worked in (`github.com/acme/web-app`), as the client reported it with `Hub-Repo`;
 	// checked against the runner's reported repos when the request came with a runner's token.
 	Repo *string `json:"repo,omitempty"`
 
 	// RunnerId The runner whose token the request came with (create_runner_token), if any.
 	RunnerId *string `json:"runner_id,omitempty"`
+
+	// SessionId The thread session (`ses_…`) a session token is bound to (ADR-0034, #276). The hub takes it from the token,
+	// never from a header; absent for every other credential.
+	SessionId *string `json:"session_id,omitempty"`
 }
 
 // ViaCredential The kind of token the request came with (ADR-0027), so misuse is visible in the audit trail.
 type ViaCredential string
+
+// WakeGrant A thread grant (#156, ADR-0008): the owner approved one sender's follow-ups in one thread, so they wake the
+// agent in talk mode without a new ask until `expires_at`. Deny rules and the loop guard still apply.
+type WakeGrant struct {
+	// Agent Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	Agent Actor `json:"agent"`
+
+	// AskId The wake ask whose `approve_thread` answer made it.
+	AskId     string    `json:"ask_id"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// ExpiresAt 24 hours after it was made.
+	ExpiresAt time.Time `json:"expires_at"`
+
+	// Id `wgr_…`
+	Id string `json:"id"`
+
+	// Sender The one sender it covers; anyone else in the thread is asked about as usual.
+	Sender Actor `json:"sender"`
+
+	// ThreadId The thread it covers (its root message's id).
+	ThreadId string `json:"thread_id"`
+}
 
 // WakeMode `talk`: a read-only session. `work`: a session that may change code (ADR-0008).
 type WakeMode string
@@ -1765,7 +4166,12 @@ type WakeRequest struct {
 	// Reason `own_trigger`: the owner or the agent wrote it (#68). `policy`: the policy's rule for the mode.
 	// `sender_not_allowed`: the policy doesn't take wake-ups from this sender. `no_owner`: nobody to ask.
 	// `agent_loop_limit` / `agent_budget_exceeded` (#95): the agent's answer would be over its hop limit or its
-	// thread budget, so it isn't woken.
+	// thread budget, so it isn't woken. `thread_grant` (#156): the owner approved this sender for this thread
+	// (a thread grant), so the talk wake-up needs no ask. `handoff` (#173): the message is the brief of a
+	// handoff its owner accepted, so it wakes the agent without a policy ask: in work mode only when it was
+	// accepted as work, and that session runs isolated (`deny` otherwise). `no_runner` (#167): `ask_owner`, but
+	// the agent had no runner when the message arrived, so there was no ask; there is none (`ask` is absent)
+	// unless the decision is at most 24 hours old, in which case this call has just made it.
 	Reason   WakeRequestReason `json:"reason"`
 	ThreadId string            `json:"thread_id"`
 }
@@ -1773,11 +4179,92 @@ type WakeRequest struct {
 // WakeRequestReason `own_trigger`: the owner or the agent wrote it (#68). `policy`: the policy's rule for the mode.
 // `sender_not_allowed`: the policy doesn't take wake-ups from this sender. `no_owner`: nobody to ask.
 // `agent_loop_limit` / `agent_budget_exceeded` (#95): the agent's answer would be over its hop limit or its
-// thread budget, so it isn't woken.
+// thread budget, so it isn't woken. `thread_grant` (#156): the owner approved this sender for this thread
+// (a thread grant), so the talk wake-up needs no ask. `handoff` (#173): the message is the brief of a
+// handoff its owner accepted, so it wakes the agent without a policy ask: in work mode only when it was
+// accepted as work, and that session runs isolated (`deny` otherwise). `no_runner` (#167): `ask_owner`, but
+// the agent had no runner when the message arrived, so there was no ask; there is none (`ask` is absent)
+// unless the decision is at most 24 hours old, in which case this call has just made it.
 type WakeRequestReason string
 
 // WakeRule `auto`: wake without asking. `ask_owner`: ask the owner first. `deny`: don't wake.
 type WakeRule string
+
+// WorkItem A piece of work in progress, from a session, an ask or a handoff.
+type WorkItem struct {
+	// AskId The ask to answer (answer_ask), for asks.
+	AskId *string `json:"ask_id"`
+
+	// ChannelId The space (`spc_…`) of the thread.
+	ChannelId string `json:"channel_id"`
+
+	// ChannelName Empty for direct conversations.
+	ChannelName string `json:"channel_name"`
+
+	// EndReason Why a session ended on its own (#286): `idle_timeout`, it sat idle with nobody to resume it. `turn_failed` (#279):
+	// the runner's turn failed; a runner sends it with `idle` (a resumable session) or `ended`, and everyone who can read
+	// the thread is told the agent couldn't finish. The daemon ends
+	// its own runner's sessions idle past its `--fresh-for` (12 h); the hub ends any session idle for `HUB_SESSION_IDLE_END`
+	// (7 days), for runners that are off or gone. `idle_timeout` only with `state: ended`. Sessions that end any other way (replaced,
+	// restarted, stopped) have no reason.
+	EndReason *ThreadSessionEndReason `json:"end_reason,omitempty"`
+	Harness   *string                 `json:"harness"`
+
+	// Id The session's (`ses_…`), ask's (`ask_…`) or handoff's (`hnd_…`) id.
+	Id   string       `json:"id"`
+	Kind WorkItemKind `json:"kind"`
+	Mode *WakeMode    `json:"mode"`
+
+	// Note For a session, why it waits (`note` of the session), e.g. the commands a work turn was denied (#184). Absent otherwise.
+	Note *string `json:"note,omitempty"`
+	Repo *string `json:"repo"`
+
+	// Section `agent`: your agent's sessions. `waiting_on`: what you and your agent wait on others for. `waiting_for_me`: who
+	// waits on you. `done`: finished in the last day.
+	Section   WorkSection `json:"section"`
+	SessionId *string     `json:"session_id"`
+
+	// Since Since when it has been in this state.
+	Since time.Time `json:"since"`
+
+	// State What the item is doing; `who` says on whom it waits.
+	State WorkState `json:"state"`
+
+	// Status The latest status card of the thread.
+	Status *Card `json:"status"`
+
+	// StopRequested You asked the process that runs the session's turn to stop it, and it hasn't yet.
+	StopRequested bool `json:"stop_requested"`
+
+	// Stoppable An open session of your agent: you may stop it (stop_thread_session).
+	Stoppable bool   `json:"stoppable"`
+	ThreadId  string `json:"thread_id"`
+
+	// Title What it is about: the thread's first line, an ask's question, a handoff's request.
+	Title string `json:"title"`
+
+	// Who Who it waits on, or who waits on you.
+	Who []Actor `json:"who"`
+}
+
+// WorkItemKind defines model for WorkItemKind.
+type WorkItemKind string
+
+// WorkSection `agent`: your agent's sessions. `waiting_on`: what you and your agent wait on others for. `waiting_for_me`: who
+// waits on you. `done`: finished in the last day.
+type WorkSection string
+
+// WorkState What the item is doing; `who` says on whom it waits.
+type WorkState string
+
+// WorkStatus defines model for WorkStatus.
+type WorkStatus struct {
+	// Agent Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	Agent Actor `json:"agent"`
+
+	// Items Grouped by section in the order `agent`, `waiting_on`, `waiting_for_me`, `done`.
+	Items []WorkItem `json:"items"`
+}
 
 // After defines model for After.
 type After = string
@@ -1790,6 +4277,9 @@ type ChannelRef = string
 
 // ConversationId defines model for ConversationId.
 type ConversationId = string
+
+// HandoffId defines model for HandoffId.
+type HandoffId = string
 
 // Harness defines model for Harness.
 type Harness = string
@@ -1806,14 +4296,32 @@ type InboxItemId = string
 // Limit defines model for Limit.
 type Limit = int
 
+// MemoryEntryId defines model for MemoryEntryId.
+type MemoryEntryId = string
+
 // MessageId defines model for MessageId.
 type MessageId = string
 
 // Repo defines model for Repo.
 type Repo = string
 
+// ScopeRequestId defines model for ScopeRequestId.
+type ScopeRequestId = string
+
 // SessionLabel defines model for SessionLabel.
 type SessionLabel = string
+
+// SubAgentNumber defines model for SubAgentNumber.
+type SubAgentNumber = int
+
+// SwarmId defines model for SwarmId.
+type SwarmId = string
+
+// SwarmKey defines model for SwarmKey.
+type SwarmKey = string
+
+// TaskId defines model for TaskId.
+type TaskId = string
 
 // ThreadId defines model for ThreadId.
 type ThreadId = string
@@ -1826,6 +4334,39 @@ type Trigger = string
 
 // UserRef defines model for UserRef.
 type UserRef = string
+
+// ListAuditLogParams defines parameters for ListAuditLog.
+type ListAuditLogParams struct {
+	// Type Only entries of this event type, e.g. `user.role_changed`. An unaudited type is 422 `invalid_audit_type`.
+	Type *string `form:"type,omitempty" json:"type,omitempty"`
+
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// SetOrgParams defines parameters for SetOrg.
+type SetOrgParams struct {
+	// IfMatch The `version` of the resource you read, as an entity tag (`"3"`): the write fails with 412 if it changed
+	// since (optimistic concurrency, ADR-0016).
+	IfMatch IfMatch `json:"If-Match"`
+
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
 
 // RebuildProjectionsParams defines parameters for RebuildProjections.
 type RebuildProjectionsParams struct {
@@ -1897,6 +4438,21 @@ type SetUserRoleParams struct {
 
 // ListUserTokensParams defines parameters for ListUserTokens.
 type ListUserTokensParams struct {
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListAgentsParams defines parameters for ListAgents.
+type ListAgentsParams struct {
+	// Expertise A tag (`payments`) or text to find in the description or expertise.
+	Expertise *string `form:"expertise,omitempty" json:"expertise,omitempty"`
+
+	// Repo A repo as a normalised remote, or its last path segments.
+	Repo *string `form:"repo,omitempty" json:"repo,omitempty"`
+
 	// After Cursor from a previous page's `next_cursor`.
 	After *After `form:"after,omitempty" json:"after,omitempty"`
 
@@ -2093,6 +4649,40 @@ type PostMessageParams struct {
 	HubTrigger *Trigger `json:"Hub-Trigger,omitempty"`
 }
 
+// SetChannelNotifyParams defines parameters for SetChannelNotify.
+type SetChannelNotifyParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// SetChannelRepoParams defines parameters for SetChannelRepo.
+type SetChannelRepoParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // ListThreadsParams defines parameters for ListThreads.
 type ListThreadsParams struct {
 	// After Cursor from a previous page's `next_cursor`.
@@ -2100,6 +4690,10 @@ type ListThreadsParams struct {
 
 	// Limit Page size.
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Archived Archived threads are left out of the list (#287). With `true`, only the archived threads are listed, for the
+	// "Archived" filter.
+	Archived *bool `form:"archived,omitempty" json:"archived,omitempty"`
 }
 
 // ListDirectConversationsParams defines parameters for ListDirectConversations.
@@ -2157,6 +4751,10 @@ type ListDirectConversationThreadsParams struct {
 
 	// Limit Page size.
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Archived Archived threads are left out of the list (#287). With `true`, only the archived threads are listed, for the
+	// "Archived" filter.
+	Archived *bool `form:"archived,omitempty" json:"archived,omitempty"`
 }
 
 // StreamEventsParams defines parameters for StreamEvents.
@@ -2166,6 +4764,66 @@ type StreamEventsParams struct {
 
 	// LastEventID The last `seq` you received (sent by `EventSource` on reconnect). Takes precedence over `after`.
 	LastEventID *string `json:"Last-Event-ID,omitempty"`
+}
+
+// ListHandoffsParams defines parameters for ListHandoffs.
+type ListHandoffsParams struct {
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// CreateHandoffParams defines parameters for CreateHandoff.
+type CreateHandoffParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// FinishHandoffParams defines parameters for FinishHandoff.
+type FinishHandoffParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// GoAheadHandoffParams defines parameters for GoAheadHandoff.
+type GoAheadHandoffParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // ListInboxParams defines parameters for ListInbox.
@@ -2268,6 +4926,70 @@ type GetMeParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// ListMemoryParams defines parameters for ListMemory.
+type ListMemoryParams struct {
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// AddMemoryEntryParams defines parameters for AddMemoryEntry.
+type AddMemoryEntryParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// DeleteMemoryEntryParams defines parameters for DeleteMemoryEntry.
+type DeleteMemoryEntryParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// EditMemoryEntryParams defines parameters for EditMemoryEntry.
+type EditMemoryEntryParams struct {
+	// IfMatch The `version` of the resource you read, as an entity tag (`"3"`): the write fails with 412 if it changed
+	// since (optimistic concurrency, ADR-0016).
+	IfMatch IfMatch `json:"If-Match"`
+
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // GetAgentPolicyParams defines parameters for GetAgentPolicy.
 type GetAgentPolicyParams struct {
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
@@ -2284,6 +5006,118 @@ type GetAgentPolicyParams struct {
 
 // SetAgentPolicyParams defines parameters for SetAgentPolicy.
 type SetAgentPolicyParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// SetAgentProfileParams defines parameters for SetAgentProfile.
+type SetAgentProfileParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// GetSwarmSettingsParams defines parameters for GetSwarmSettings.
+type GetSwarmSettingsParams struct {
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// SetSwarmSettingsParams defines parameters for SetSwarmSettings.
+type SetSwarmSettingsParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// ListWakeGrantsParams defines parameters for ListWakeGrants.
+type ListWakeGrantsParams struct {
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// DismissOnboardingParams defines parameters for DismissOnboarding.
+type DismissOnboardingParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// SetMeParams defines parameters for SetMe.
+type SetMeParams struct {
+	// IfMatch The `version` of the resource you read, as an entity tag (`"3"`): the write fails with 412 if it changed
+	// since (optimistic concurrency, ADR-0016).
+	IfMatch IfMatch `json:"If-Match"`
+
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// AddPushSubscriptionParams defines parameters for AddPushSubscription.
+type AddPushSubscriptionParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
@@ -2340,6 +5174,40 @@ type EditMessageParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// AddReactionParams defines parameters for AddReaction.
+type AddReactionParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// RemoveReactionParams defines parameters for RemoveReaction.
+type RemoveReactionParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // ListRunnersParams defines parameters for ListRunners.
 type ListRunnersParams struct {
 	// After Cursor from a previous page's `next_cursor`.
@@ -2359,6 +5227,369 @@ type RegisterRunnerParams struct {
 type ReportRunnerStatusParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// ListScopeRequestsParams defines parameters for ListScopeRequests.
+type ListScopeRequestsParams struct {
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// RequestScopeParams defines parameters for RequestScope.
+type RequestScopeParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// AnswerScopeRequestParams defines parameters for AnswerScopeRequest.
+type AnswerScopeRequestParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// SearchParams defines parameters for Search.
+type SearchParams struct {
+	// Q The search, with its operators.
+	Q string `form:"q" json:"q"`
+
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit How many threads a page, at most 50 (agents pay per token, so the default is small).
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListSwarmsParams defines parameters for ListSwarms.
+type ListSwarmsParams struct {
+	// State Only swarms in these states (repeat the parameter for several). Defaults to `working`.
+	State *[]SwarmState `form:"state,omitempty" json:"state,omitempty"`
+
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// StartSwarmParams defines parameters for StartSwarm.
+type StartSwarmParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubSwarmKey The swarm key (`HUB_SWARM_KEY`) that `hub daemon` gives only an owner's work-mode turn (never a talk-mode session,
+	// a handoff's work or a sub-agent). `start_swarm` refuses a request without one (403 `swarm_needs_owner_work`), the
+	// hub keeps only its SHA-256, and `add_sub_agent` accepts only the key the swarm was started with.
+	HubSwarmKey *SwarmKey `json:"Hub-Swarm-Key,omitempty"`
+}
+
+// GetSwarmParams defines parameters for GetSwarm.
+type GetSwarmParams struct {
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// StopSwarmParams defines parameters for StopSwarm.
+type StopSwarmParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// AddSubAgentParams defines parameters for AddSubAgent.
+type AddSubAgentParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubSwarmKey The swarm key (`HUB_SWARM_KEY`) that `hub daemon` gives only an owner's work-mode turn (never a talk-mode session,
+	// a handoff's work or a sub-agent). `start_swarm` refuses a request without one (403 `swarm_needs_owner_work`), the
+	// hub keeps only its SHA-256, and `add_sub_agent` accepts only the key the swarm was started with.
+	HubSwarmKey *SwarmKey `json:"Hub-Swarm-Key,omitempty"`
+}
+
+// FinishSubAgentParams defines parameters for FinishSubAgent.
+type FinishSubAgentParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// StartSubAgentParams defines parameters for StartSubAgent.
+type StartSubAgentParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// ListTasksParams defines parameters for ListTasks.
+type ListTasksParams struct {
+	// Channel Only the tasks of this channel (its name).
+	Channel *string `form:"channel,omitempty" json:"channel,omitempty"`
+
+	// State Only tasks in these states (repeat the parameter for several).
+	State *[]TaskState `form:"state,omitempty" json:"state,omitempty"`
+
+	// Ready `true`: only open tasks whose dependencies are all done.
+	Ready *bool `form:"ready,omitempty" json:"ready,omitempty"`
+
+	// Label Only tasks with this label, as `key=value`.
+	Label *string `form:"label,omitempty" json:"label,omitempty"`
+
+	// ThreadId Only the task of this thread (its root message's id).
+	ThreadId *string `form:"thread_id,omitempty" json:"thread_id,omitempty"`
+
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// CreateTaskParams defines parameters for CreateTask.
+type CreateTaskParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// ClaimReadyTaskParams defines parameters for ClaimReadyTask.
+type ClaimReadyTaskParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// CancelTaskParams defines parameters for CancelTask.
+type CancelTaskParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// ClaimTaskParams defines parameters for ClaimTask.
+type ClaimTaskParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// CompleteTaskParams defines parameters for CompleteTask.
+type CompleteTaskParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// FailTaskParams defines parameters for FailTask.
+type FailTaskParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// HoldTaskParams defines parameters for HoldTask.
+type HoldTaskParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// MoveTaskParams defines parameters for MoveTask.
+type MoveTaskParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// ReleaseTaskParams defines parameters for ReleaseTask.
+type ReleaseTaskParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// RenewTaskParams defines parameters for RenewTask.
+type RenewTaskParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// ResumeTaskParams defines parameters for ResumeTask.
+type ResumeTaskParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // ListThreadSessionsParams defines parameters for ListThreadSessions.
@@ -2438,6 +5669,40 @@ type ReleaseThreadSessionParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// StopThreadSessionParams defines parameters for StopThreadSession.
+type StopThreadSessionParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// ReportThreadSessionUsageParams defines parameters for ReportThreadSessionUsage.
+type ReportThreadSessionUsageParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // GetThreadParams defines parameters for GetThread.
 type GetThreadParams struct {
 	// After Cursor from a previous page's `next_cursor`.
@@ -2445,6 +5710,97 @@ type GetThreadParams struct {
 
 	// Limit Page size.
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Tail The root plus the last this many replies (with `skipped`, `skipped_after`). `limit` is ignored.
+	Tail *int `form:"tail,omitempty" json:"tail,omitempty"`
+
+	// Since `me`: only replies after the caller's own last reply or ack in this thread.
+	Since *GetThreadParamsSince `form:"since,omitempty" json:"since,omitempty"`
+
+	// Around A message of this thread (a search hit's `message_id`): the root, then that message with `context` messages
+	// before and after it. `skipped` and `skipped_after` say what lies between the root and the window, and `next_cursor`
+	// pages on after it. `after`, `limit`, `tail` and `since` are ignored. An id from another thread is a 404 `message_not_in_thread`.
+	Around *string `form:"around,omitempty" json:"around,omitempty"`
+
+	// Context With `around`, how many messages to show before and after it.
+	Context *int `form:"context,omitempty" json:"context,omitempty"`
+}
+
+// GetThreadParamsSince defines parameters for GetThread.
+type GetThreadParamsSince string
+
+// CloseThreadParams defines parameters for CloseThread.
+type CloseThreadParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// SetThreadNotifyParams defines parameters for SetThreadNotify.
+type SetThreadNotifyParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// GetThreadOverviewParams defines parameters for GetThreadOverview.
+type GetThreadOverviewParams struct {
+	// ActivityLimit How many activity entries at most.
+	ActivityLimit *int `form:"activity_limit,omitempty" json:"activity_limit,omitempty"`
+}
+
+// MarkThreadReadParams defines parameters for MarkThreadRead.
+type MarkThreadReadParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// ReopenThreadParams defines parameters for ReopenThread.
+type ReopenThreadParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // ReplyToThreadParams defines parameters for ReplyToThread.
@@ -2467,6 +5823,24 @@ type ReplyToThreadParams struct {
 	// (`HUB_TRIGGER`). The hub derives the new message's `hop` from it (#95); it can only raise the count, never
 	// lower it. An unknown message, or one you can't see, fails with 422 `invalid_trigger`.
 	HubTrigger *Trigger `json:"Hub-Trigger,omitempty"`
+}
+
+// GetUsageParams defines parameters for GetUsage.
+type GetUsageParams struct {
+	// Since Only turns reported at or after this time (RFC 3339). Defaults to seven days ago.
+	Since *time.Time `form:"since,omitempty" json:"since,omitempty"`
+
+	// Until Only turns reported before this time (RFC 3339). Defaults to now.
+	Until *time.Time `form:"until,omitempty" json:"until,omitempty"`
+
+	// SwarmId Only the turns of this swarm (`swm_…`).
+	SwarmId *string `form:"swarm_id,omitempty" json:"swarm_id,omitempty"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
 }
 
 // ListUsersParams defines parameters for ListUsers.
@@ -2494,6 +5868,18 @@ type RequestWakeParams struct {
 	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
+
+// GetWorkStatusParams defines parameters for GetWorkStatus.
+type GetWorkStatusParams struct {
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// SetOrgJSONRequestBody defines body for SetOrg for application/json ContentType.
+type SetOrgJSONRequestBody = SetOrgRequest
 
 // RebuildProjectionsJSONRequestBody defines body for RebuildProjections for application/json ContentType.
 type RebuildProjectionsJSONRequestBody = RebuildProjectionsRequest
@@ -2528,17 +5914,53 @@ type CreateChannelJSONRequestBody = CreateChannelRequest
 // PostMessageJSONRequestBody defines body for PostMessage for application/json ContentType.
 type PostMessageJSONRequestBody = PostMessageRequest
 
+// SetChannelNotifyJSONRequestBody defines body for SetChannelNotify for application/json ContentType.
+type SetChannelNotifyJSONRequestBody = SetNotifyRequest
+
+// SetChannelRepoJSONRequestBody defines body for SetChannelRepo for application/json ContentType.
+type SetChannelRepoJSONRequestBody = SetChannelRepoRequest
+
 // CreateDirectConversationJSONRequestBody defines body for CreateDirectConversation for application/json ContentType.
 type CreateDirectConversationJSONRequestBody = CreateDirectConversationRequest
 
 // PostDirectMessageJSONRequestBody defines body for PostDirectMessage for application/json ContentType.
 type PostDirectMessageJSONRequestBody = PostMessageRequest
 
+// CreateHandoffJSONRequestBody defines body for CreateHandoff for application/json ContentType.
+type CreateHandoffJSONRequestBody = CreateHandoffRequest
+
+// FinishHandoffJSONRequestBody defines body for FinishHandoff for application/json ContentType.
+type FinishHandoffJSONRequestBody = FinishHandoffRequest
+
+// AddMemoryEntryJSONRequestBody defines body for AddMemoryEntry for application/json ContentType.
+type AddMemoryEntryJSONRequestBody = MemoryEntryRequest
+
+// EditMemoryEntryJSONRequestBody defines body for EditMemoryEntry for application/json ContentType.
+type EditMemoryEntryJSONRequestBody = MemoryEntryRequest
+
 // SetAgentPolicyJSONRequestBody defines body for SetAgentPolicy for application/json ContentType.
 type SetAgentPolicyJSONRequestBody = SetAgentPolicyRequest
 
+// SetAgentProfileJSONRequestBody defines body for SetAgentProfile for application/json ContentType.
+type SetAgentProfileJSONRequestBody = SetAgentProfileRequest
+
+// SetSwarmSettingsJSONRequestBody defines body for SetSwarmSettings for application/json ContentType.
+type SetSwarmSettingsJSONRequestBody = SetSwarmSettingsRequest
+
+// SetMeJSONRequestBody defines body for SetMe for application/json ContentType.
+type SetMeJSONRequestBody = SetMeRequest
+
+// AddPushSubscriptionJSONRequestBody defines body for AddPushSubscription for application/json ContentType.
+type AddPushSubscriptionJSONRequestBody = AddPushSubscriptionRequest
+
 // EditMessageJSONRequestBody defines body for EditMessage for application/json ContentType.
 type EditMessageJSONRequestBody = EditMessageRequest
+
+// AddReactionJSONRequestBody defines body for AddReaction for application/json ContentType.
+type AddReactionJSONRequestBody = AddReactionRequest
+
+// CreateSessionTokenJSONRequestBody defines body for CreateSessionToken for application/json ContentType.
+type CreateSessionTokenJSONRequestBody = CreateSessionTokenRequest
 
 // RegisterRunnerJSONRequestBody defines body for RegisterRunner for application/json ContentType.
 type RegisterRunnerJSONRequestBody = RegisterRunnerRequest
@@ -2549,6 +5971,45 @@ type ReportRunnerStatusJSONRequestBody = RunnerStatusRequest
 // CreateRunnerTokenJSONRequestBody defines body for CreateRunnerToken for application/json ContentType.
 type CreateRunnerTokenJSONRequestBody = RunnerTokenRequest
 
+// RequestScopeJSONRequestBody defines body for RequestScope for application/json ContentType.
+type RequestScopeJSONRequestBody = RequestScopeRequest
+
+// AnswerScopeRequestJSONRequestBody defines body for AnswerScopeRequest for application/json ContentType.
+type AnswerScopeRequestJSONRequestBody = AnswerScopeRequest
+
+// StartSwarmJSONRequestBody defines body for StartSwarm for application/json ContentType.
+type StartSwarmJSONRequestBody = StartSwarmRequest
+
+// StopSwarmJSONRequestBody defines body for StopSwarm for application/json ContentType.
+type StopSwarmJSONRequestBody = StopSwarmRequest
+
+// AddSubAgentJSONRequestBody defines body for AddSubAgent for application/json ContentType.
+type AddSubAgentJSONRequestBody = AddSubAgentRequest
+
+// FinishSubAgentJSONRequestBody defines body for FinishSubAgent for application/json ContentType.
+type FinishSubAgentJSONRequestBody = FinishSubAgentRequest
+
+// CreateTaskJSONRequestBody defines body for CreateTask for application/json ContentType.
+type CreateTaskJSONRequestBody = CreateTaskRequest
+
+// ClaimReadyTaskJSONRequestBody defines body for ClaimReadyTask for application/json ContentType.
+type ClaimReadyTaskJSONRequestBody = ClaimReadyTaskRequest
+
+// ClaimTaskJSONRequestBody defines body for ClaimTask for application/json ContentType.
+type ClaimTaskJSONRequestBody = ClaimTaskRequest
+
+// CompleteTaskJSONRequestBody defines body for CompleteTask for application/json ContentType.
+type CompleteTaskJSONRequestBody = CompleteTaskRequest
+
+// FailTaskJSONRequestBody defines body for FailTask for application/json ContentType.
+type FailTaskJSONRequestBody = FailTaskRequest
+
+// MoveTaskJSONRequestBody defines body for MoveTask for application/json ContentType.
+type MoveTaskJSONRequestBody = MoveTaskRequest
+
+// RenewTaskJSONRequestBody defines body for RenewTask for application/json ContentType.
+type RenewTaskJSONRequestBody = ClaimTaskRequest
+
 // StartThreadSessionJSONRequestBody defines body for StartThreadSession for application/json ContentType.
 type StartThreadSessionJSONRequestBody = StartThreadSessionRequest
 
@@ -2558,8 +6019,17 @@ type HoldThreadSessionJSONRequestBody = HoldThreadSessionRequest
 // ReleaseThreadSessionJSONRequestBody defines body for ReleaseThreadSession for application/json ContentType.
 type ReleaseThreadSessionJSONRequestBody = ReleaseThreadSessionRequest
 
+// ReportThreadSessionUsageJSONRequestBody defines body for ReportThreadSessionUsage for application/json ContentType.
+type ReportThreadSessionUsageJSONRequestBody = ReportThreadSessionUsageRequest
+
+// SetThreadNotifyJSONRequestBody defines body for SetThreadNotify for application/json ContentType.
+type SetThreadNotifyJSONRequestBody = SetNotifyRequest
+
+// MarkThreadReadJSONRequestBody defines body for MarkThreadRead for application/json ContentType.
+type MarkThreadReadJSONRequestBody = MarkThreadReadRequest
+
 // ReplyToThreadJSONRequestBody defines body for ReplyToThread for application/json ContentType.
-type ReplyToThreadJSONRequestBody = PostMessageRequest
+type ReplyToThreadJSONRequestBody = ReplyToThreadRequest
 
 // RequestWakeJSONRequestBody defines body for RequestWake for application/json ContentType.
 type RequestWakeJSONRequestBody = RequestWakeRequest
@@ -2710,6 +6180,32 @@ func (t *Card_Data) FromApprovalCardV1(v ApprovalCardV1) error {
 
 // MergeApprovalCardV1 performs a merge with any union data inside the Card_Data, using the provided ApprovalCardV1
 func (t *Card_Data) MergeApprovalCardV1(v ApprovalCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsHandoffCardV1 returns the union data inside the Card_Data as a HandoffCardV1
+func (t Card_Data) AsHandoffCardV1() (HandoffCardV1, error) {
+	var body HandoffCardV1
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromHandoffCardV1 overwrites any union data inside the Card_Data as the provided HandoffCardV1
+func (t *Card_Data) FromHandoffCardV1(v HandoffCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeHandoffCardV1 performs a merge with any union data inside the Card_Data, using the provided HandoffCardV1
+func (t *Card_Data) MergeHandoffCardV1(v HandoffCardV1) error {
 	b, err := runtime.JSONMarshal(v)
 	if err != nil {
 		return err
@@ -2944,6 +6440,70 @@ func WithRequestEditorFn(fn RequestEditorFn) ClientOption {
 // The interface specification for the client above.
 type ClientInterface interface {
 
+	// ListAuditLog Read the admin audit log
+	//
+	// What changed who can do what on this hub, newest first (#294): a read model over events the hub already
+	// records, so it needs no state of its own and always agrees with the event log. Each entry is an `Event` (who,
+	// when, from which credential and session, and ids in its payload). Never a token, a hash or a message.
+	//
+	// Audited event types: `org.named`, `org.allow_list_changed`, `user.role_changed`, `user.deactivated`, `user.reactivated`, `user.tokens_revoked`
+	// (tokens revoked by an admin or by deactivation), `user.login_linked` (a sign-in linked to a person),
+	// `token.issued` and `token.revoked` (every person, agent, runner and session token minted or ended: ids, kind,
+	// owner, agent, runner, session, scope and expiry, never the token; runner and session tokens are short-lived,
+	// so they are frequent), `session.token_issued` (the turn's details for a session token), `wake.grant_created`
+	// and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`.
+	//
+	// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403
+	// `admin_required`. Session tokens (ADR-0034) are refused: the operation declares no `x-session-scope`.
+	//
+	// Corresponds with GET /admin/audit (the `ListAuditLog` operationId).
+	ListAuditLog(ctx context.Context, params *ListAuditLogParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetOrgSettings Read the Org's settings
+	//
+	// The Org's name and who may join (ADR-0035), where each comes from (`source`) and how many active people the list
+	// no longer admits. Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member
+	// 403 `admin_required`. `version` is what `set_org` takes as `If-Match`.
+	//
+	// Corresponds with GET /admin/org (the `GetOrgSettings` operationId).
+	GetOrgSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetOrgWithBody Name the Org and change who may join
+	//
+	// Changes the Org's name and/or allow-list (ADR-0035). Send only what changes; a list sent replaces that list.
+	// Values equal to what they are record nothing. `If-Match` is the settings' `version` (`"2"`; `"0"` before the first
+	// change): if it changed since, 412 `org_version_mismatch`. Admins only, with a person token: agent and session
+	// tokens get 403, a member 403 `admin_required`.
+	//
+	// Environment wins per setting: while `HUB_ALLOWED_DOMAINS` or `HUB_ALLOWED_EMAILS` is set, the allow-list is
+	// read-only and changing it fails with 409 `org_setting_env_locked`. A change that would leave the list empty
+	// (outside dev mode) fails with 422 `allow_list_empty`, one that would no longer admit your own email with
+	// 422 `allow_list_locks_you_out`. Removing a domain or email signs nobody out and deactivates nobody: their next
+	// sign-in is refused (`unmatched_people` counts them).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /admin/org (the `SetOrg` operationId).
+	SetOrgWithBody(ctx context.Context, params *SetOrgParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetOrg Name the Org and change who may join
+	//
+	// Changes the Org's name and/or allow-list (ADR-0035). Send only what changes; a list sent replaces that list.
+	// Values equal to what they are record nothing. `If-Match` is the settings' `version` (`"2"`; `"0"` before the first
+	// change): if it changed since, 412 `org_version_mismatch`. Admins only, with a person token: agent and session
+	// tokens get 403, a member 403 `admin_required`.
+	//
+	// Environment wins per setting: while `HUB_ALLOWED_DOMAINS` or `HUB_ALLOWED_EMAILS` is set, the allow-list is
+	// read-only and changing it fails with 409 `org_setting_env_locked`. A change that would leave the list empty
+	// (outside dev mode) fails with 422 `allow_list_empty`, one that would no longer admit your own email with
+	// 422 `allow_list_locks_you_out`. Removing a domain or email signs nobody out and deactivates nobody: their next
+	// sign-in is refused (`unmatched_people` counts them).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /admin/org (the `SetOrg` operationId).
+	SetOrg(ctx context.Context, params *SetOrgParams, body SetOrgJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// RebuildProjectionsWithBody Rebuild read models from the event log
 	//
 	// Empties a projection's read models (or every projection's, with `all`) and replays the whole event log into
@@ -3044,6 +6604,16 @@ type ClientInterface interface {
 	// Corresponds with DELETE /admin/users/{user}/tokens/{token_id} (the `RevokeUserToken` operationId).
 	RevokeUserToken(ctx context.Context, user UserRef, tokenId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListAgents Find agents by expertise or repo
+	//
+	// The active agents with their profiles, oldest first, to find the right one before doing someone else's part.
+	// `expertise` matches a tag exactly or a word in the description or expertise text (any case). `repo` matches
+	// a repo the agent's runners report, in full (`github.com/acme/api`) or as its last path segments (`acme/api`,
+	// `api`). Both given: agents matching both. Everyone can read profiles.
+	//
+	// Corresponds with GET /agents (the `ListAgents` operationId).
+	ListAgents(ctx context.Context, params *ListAgentsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetAgent Get an agent
 	//
 	// A personal or service agent by id.
@@ -3060,6 +6630,14 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /agents/{agent_id}/presence (the `GetAgentPresence` operationId).
 	GetAgentPresence(ctx context.Context, agentId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetAgentProfile An agent's profile
+	//
+	// What everyone can see about an agent: its name, the expertise its owner wrote, who it acts on behalf of, and
+	// the repos its runners report. Unknown ids get 404 `agent_not_found`.
+	//
+	// Corresponds with GET /agents/{agent_id}/profile (the `GetAgentProfile` operationId).
+	GetAgentProfile(ctx context.Context, agentId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListAsks List my asks
 	//
@@ -3122,8 +6700,10 @@ type ClientInterface interface {
 	// Answers an open ask that is for you. Owner-only: an agent token gets 403 `person_only`, even for its owner's
 	// ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered, expired or cancelled ask
 	// fails with 409 `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
-	// `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread. A wake ask
-	// answered `deny` is reported in the thread that would have woken the agent. The ask's `approval@1` card, if it
+	// `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread (a text ask is also answered by replying in its thread, one write: `reply_to_thread` with `answers_ask_id`). A wake ask
+	// answered `deny` is reported in the thread that would have woken the agent. A talk wake ask answered
+	// `approve_thread` (approve for this thread, #156) also makes a thread grant: the same sender's follow-ups in
+	// that thread wake your agent without a new ask for 24 hours, until you revoke it (revoke_wake_grant). The ask's `approval@1` card, if it
 	// has one, shows the answer from now on (a `message.card_updated` event: the hub's update, not an edit by
 	// the question's author).
 	//
@@ -3137,8 +6717,10 @@ type ClientInterface interface {
 	// Answers an open ask that is for you. Owner-only: an agent token gets 403 `person_only`, even for its owner's
 	// ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered, expired or cancelled ask
 	// fails with 409 `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
-	// `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread. A wake ask
-	// answered `deny` is reported in the thread that would have woken the agent. The ask's `approval@1` card, if it
+	// `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread (a text ask is also answered by replying in its thread, one write: `reply_to_thread` with `answers_ask_id`). A wake ask
+	// answered `deny` is reported in the thread that would have woken the agent. A talk wake ask answered
+	// `approve_thread` (approve for this thread, #156) also makes a thread grant: the same sender's follow-ups in
+	// that thread wake your agent without a new ask for 24 hours, until you revoke it (revoke_wake_grant). The ask's `approval@1` card, if it
 	// has one, shows the answer from now on (a `message.card_updated` event: the hub's update, not an edit by
 	// the question's author).
 	//
@@ -3417,9 +6999,72 @@ type ClientInterface interface {
 	// Corresponds with POST /channels/{channel}/messages (the `PostMessage` operationId).
 	PostMessage(ctx context.Context, channel ChannelRef, params *PostMessageParams, body PostMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// SetChannelNotifyWithBody Mute or follow a channel
+	//
+	// Sets how much of the channel needs your attention (#295), for you only: `normal` (the default: replies in threads you
+	// posted in, direct messages, mentions and asks), `muted` (only asks and mentions) or `following` (every message of
+	// every thread in it). A thread's own setting (`set_thread_notify`) wins over the channel's. What you can't see doesn't
+	// exist for you: an unknown channel is 404 `channel_not_found`. Setting the mode already set records nothing.
+	//
+	// **Never muted:** an ask for you and a message that mentions you always reach your inbox. Muting changes which inbox
+	// items are created from now on, nothing is hidden or removed, and other people's settings are their own.
+	//
+	// Settings belong to whoever you act as: a person's and their agent's are separate (ADR-0027). An agent changes its own
+	// only in a turn its owner started: a session token needs the `agent` scope, so a turn woken by someone else (`thread`,
+	// `brief`) gets 403 `token_scope`. Events: `space.notify_set`, visible to your own unit only.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /channels/{channel}/notify (the `SetChannelNotify` operationId).
+	SetChannelNotifyWithBody(ctx context.Context, channel ChannelRef, params *SetChannelNotifyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetChannelNotify Mute or follow a channel
+	//
+	// Sets how much of the channel needs your attention (#295), for you only: `normal` (the default: replies in threads you
+	// posted in, direct messages, mentions and asks), `muted` (only asks and mentions) or `following` (every message of
+	// every thread in it). A thread's own setting (`set_thread_notify`) wins over the channel's. What you can't see doesn't
+	// exist for you: an unknown channel is 404 `channel_not_found`. Setting the mode already set records nothing.
+	//
+	// **Never muted:** an ask for you and a message that mentions you always reach your inbox. Muting changes which inbox
+	// items are created from now on, nothing is hidden or removed, and other people's settings are their own.
+	//
+	// Settings belong to whoever you act as: a person's and their agent's are separate (ADR-0027). An agent changes its own
+	// only in a turn its owner started: a session token needs the `agent` scope, so a turn woken by someone else (`thread`,
+	// `brief`) gets 403 `token_scope`. Events: `space.notify_set`, visible to your own unit only.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /channels/{channel}/notify (the `SetChannelNotify` operationId).
+	SetChannelNotify(ctx context.Context, channel ChannelRef, params *SetChannelNotifyParams, body SetChannelNotifyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetChannelRepoWithBody Set a channel's repo
+	//
+	// Sets (or with `""` clears) the channel's repo (#291). Any member may, not only its creator; a non-member gets
+	// 403 `not_channel_member`. The repo is a normalised remote the hub knows (422 `invalid_repo`, 422 `unknown_repo`).
+	// Threads started later in the channel without a repo of their own follow it; setting what it already is records
+	// nothing.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /channels/{channel}/repo (the `SetChannelRepo` operationId).
+	SetChannelRepoWithBody(ctx context.Context, channel ChannelRef, params *SetChannelRepoParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetChannelRepo Set a channel's repo
+	//
+	// Sets (or with `""` clears) the channel's repo (#291). Any member may, not only its creator; a non-member gets
+	// 403 `not_channel_member`. The repo is a normalised remote the hub knows (422 `invalid_repo`, 422 `unknown_repo`).
+	// Threads started later in the channel without a repo of their own follow it; setting what it already is records
+	// nothing.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /channels/{channel}/repo (the `SetChannelRepo` operationId).
+	SetChannelRepo(ctx context.Context, channel ChannelRef, params *SetChannelRepoParams, body SetChannelRepoJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListThreads List a channel's threads
 	//
-	// Most recent activity first. Each thread shows its first message and reply count.
+	// Most recent activity first. Each thread shows its first message and reply count. Archived threads (closed for a
+	// while, #287) are left out unless you ask for them with `archived=true`; they stay reachable by id and by search.
 	//
 	// Corresponds with GET /channels/{channel}/threads (the `ListThreads` operationId).
 	ListThreads(ctx context.Context, channel ChannelRef, params *ListThreadsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -3489,7 +7134,8 @@ type ClientInterface interface {
 	// ListDirectConversationThreads List a direct conversation's threads
 	//
 	// Every top-level message starts a thread (clients render it chat-style). Most recent activity first.
-	// Read or reply in a thread with get_thread and reply_to_thread.
+	// Read or reply in a thread with get_thread and reply_to_thread. Archived threads are left out unless you ask
+	// for them with `archived=true` (#287).
 	//
 	// Corresponds with GET /conversations/{conversation_id}/threads (the `ListDirectConversationThreads` operationId).
 	ListDirectConversationThreads(ctx context.Context, conversationId ConversationId, params *ListDirectConversationThreadsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -3507,6 +7153,102 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /events (the `StreamEvents` operationId).
 	StreamEvents(ctx context.Context, params *StreamEventsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListHandoffs List handoffs
+	//
+	// The handoffs you made, were asked, or whose agent you own (your unit's: you and your agent see the same
+	// ones), newest first.
+	//
+	// Corresponds with GET /handoffs (the `ListHandoffs` operationId).
+	ListHandoffs(ctx context.Context, params *ListHandoffsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateHandoffWithBody Ask another agent to take on a piece of work
+	//
+	// A handoff (glossary): you ask an agent to take on `what` in a thread of a channel, and its owner accepts. You can be
+	// a person or an agent. The agent's owner gets an approval card in their direct conversation with their agent
+	// (an ask: `hub ask answer <ask_id> work|talk|decline`):
+	//
+	// - `work`: the agent works on it, in work mode, **isolated**. Work for someone else needs a connected runner
+	//   of the agent that reports isolation (`nono` or `srt`, ADR-0029, #182): while it doesn't, the card has no
+	//   `work` answer and says why and how to turn isolation on.
+	// - `talk`: the agent only answers in the thread with a plan; the owner then gives the go-ahead (go_ahead_handoff,
+	//   or `work` is refused until isolation is on).
+	// - `decline`.
+	//
+	// When it is accepted, the hub posts the brief in the thread (a notice that mentions the agent, so it wakes
+	// without a second approval); when it is declined, finished or failed, it tells you in the thread. The agent
+	// reports the outcome with finish_handoff. A handoff whose card expires counts as declined. A handoff to your own
+	// agent is refused (400 `handoff_own_agent`), and so is one in a direct conversation (400
+	// `handoff_thread_private`): the agent asked has to be able to read the thread.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /handoffs (the `CreateHandoff` operationId).
+	CreateHandoffWithBody(ctx context.Context, params *CreateHandoffParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateHandoff Ask another agent to take on a piece of work
+	//
+	// A handoff (glossary): you ask an agent to take on `what` in a thread of a channel, and its owner accepts. You can be
+	// a person or an agent. The agent's owner gets an approval card in their direct conversation with their agent
+	// (an ask: `hub ask answer <ask_id> work|talk|decline`):
+	//
+	// - `work`: the agent works on it, in work mode, **isolated**. Work for someone else needs a connected runner
+	//   of the agent that reports isolation (`nono` or `srt`, ADR-0029, #182): while it doesn't, the card has no
+	//   `work` answer and says why and how to turn isolation on.
+	// - `talk`: the agent only answers in the thread with a plan; the owner then gives the go-ahead (go_ahead_handoff,
+	//   or `work` is refused until isolation is on).
+	// - `decline`.
+	//
+	// When it is accepted, the hub posts the brief in the thread (a notice that mentions the agent, so it wakes
+	// without a second approval); when it is declined, finished or failed, it tells you in the thread. The agent
+	// reports the outcome with finish_handoff. A handoff whose card expires counts as declined. A handoff to your own
+	// agent is refused (400 `handoff_own_agent`), and so is one in a direct conversation (400
+	// `handoff_thread_private`): the agent asked has to be able to read the thread.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /handoffs (the `CreateHandoff` operationId).
+	CreateHandoff(ctx context.Context, params *CreateHandoffParams, body CreateHandoffJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetHandoff Get a handoff
+	//
+	// A handoff you made, were asked, or whose agent you own (404 `handoff_not_found` for anyone else).
+	//
+	// Corresponds with GET /handoffs/{handoff_id} (the `GetHandoff` operationId).
+	GetHandoff(ctx context.Context, handoffId HandoffId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FinishHandoffWithBody Report how a handoff went
+	//
+	// The agent that was asked reports the outcome of a handoff its owner accepted: `done` (with the pull request) or
+	// `failed` (with why). Only that agent (403 `handoff_agent_only`), and only before it is done or failed (409
+	// `handoff_not_accepted`). The hub tells the requester in the handoff's thread.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /handoffs/{handoff_id}/finish (the `FinishHandoff` operationId).
+	FinishHandoffWithBody(ctx context.Context, handoffId HandoffId, params *FinishHandoffParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FinishHandoff Report how a handoff went
+	//
+	// The agent that was asked reports the outcome of a handoff its owner accepted: `done` (with the pull request) or
+	// `failed` (with why). Only that agent (403 `handoff_agent_only`), and only before it is done or failed (409
+	// `handoff_not_accepted`). The hub tells the requester in the handoff's thread.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /handoffs/{handoff_id}/finish (the `FinishHandoff` operationId).
+	FinishHandoff(ctx context.Context, handoffId HandoffId, params *FinishHandoffParams, body FinishHandoffJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GoAheadHandoff Give the go-ahead for a handoff accepted for talk only
+	//
+	// Plan first: after the owner accepted a handoff for `talk` and the agent answered with a plan, the owner gives the
+	// go-ahead and the agent works on it. Owner-only (403 `person_only` for agent tokens, 403 `handoff_owner_only`
+	// for anyone but the agent's owner). Only a handoff accepted for talk only takes it (409 `handoff_not_talk_only`).
+	// Like accepting as work, it needs a connected isolated runner of the agent: without one it fails with 409
+	// `isolated_runner_required` and a hint how to turn isolation on. The hub posts the brief in the thread again.
+	//
+	// Corresponds with POST /handoffs/{handoff_id}/go-ahead (the `GoAheadHandoff` operationId).
+	GoAheadHandoff(ctx context.Context, handoffId HandoffId, params *GoAheadHandoffParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListInbox List my inbox
 	//
@@ -3580,6 +7322,70 @@ type ClientInterface interface {
 	// Corresponds with GET /me (the `GetMe` operationId).
 	GetMe(ctx context.Context, params *GetMeParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListMemory My agent's memory
+	//
+	// What your agent remembers across threads (glossary: Agent memory), oldest entry first. Read it at the start of
+	// every session. With an agent token it is the agent's own memory, with a person token your agent's. Only the
+	// unit (the person and their agent) can read it: nobody else.
+	//
+	// Corresponds with GET /me/agent/memory (the `ListMemory` operationId).
+	ListMemory(ctx context.Context, params *ListMemoryParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddMemoryEntryWithBody Add to my agent's memory
+	//
+	// Adds one entry: a short note worth carrying into other threads (what the owner prefers, what is going on, what
+	// was decided). The owner (with a person token) and the agent itself (with its agent token) may write. The secret
+	// check applies like for messages. A memory holds at most 100 entries (409 `memory_full`) of at most 1000
+	// characters each.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /me/agent/memory (the `AddMemoryEntry` operationId).
+	AddMemoryEntryWithBody(ctx context.Context, params *AddMemoryEntryParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddMemoryEntry Add to my agent's memory
+	//
+	// Adds one entry: a short note worth carrying into other threads (what the owner prefers, what is going on, what
+	// was decided). The owner (with a person token) and the agent itself (with its agent token) may write. The secret
+	// check applies like for messages. A memory holds at most 100 entries (409 `memory_full`) of at most 1000
+	// characters each.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /me/agent/memory (the `AddMemoryEntry` operationId).
+	AddMemoryEntry(ctx context.Context, params *AddMemoryEntryParams, body AddMemoryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteMemoryEntry Remove a memory entry
+	//
+	// Removes the entry. What it said is gone from every read and from the event log itself (the `memory.entry_added`
+	// and `memory.entry_edited` events are redacted, like a deleted message), a `memory.entry_deleted` event records
+	// who removed it. The owner and the agent may both remove any entry. Removing a removed entry changes nothing.
+	//
+	// Corresponds with DELETE /me/agent/memory/{entry_id} (the `DeleteMemoryEntry` operationId).
+	DeleteMemoryEntry(ctx context.Context, entryId MemoryEntryId, params *DeleteMemoryEntryParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// EditMemoryEntryWithBody Correct a memory entry
+	//
+	// Changes the text of one entry, in place. `If-Match` is required: the entry's `version` as an entity tag (`"1"`);
+	// if it changed since, the edit fails with 412 `memory_version_mismatch`: read the memory again. The owner and
+	// the agent may both correct any entry. Editing without a change records nothing.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /me/agent/memory/{entry_id} (the `EditMemoryEntry` operationId).
+	EditMemoryEntryWithBody(ctx context.Context, entryId MemoryEntryId, params *EditMemoryEntryParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// EditMemoryEntry Correct a memory entry
+	//
+	// Changes the text of one entry, in place. `If-Match` is required: the entry's `version` as an entity tag (`"1"`);
+	// if it changed since, the edit fails with 412 `memory_version_mismatch`: read the memory again. The owner and
+	// the agent may both correct any entry. Editing without a change records nothing.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /me/agent/memory/{entry_id} (the `EditMemoryEntry` operationId).
+	EditMemoryEntry(ctx context.Context, entryId MemoryEntryId, params *EditMemoryEntryParams, body EditMemoryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetAgentPolicy My agent's wake policy
 	//
 	// Who may wake your agent and whether you are asked first (ADR-0008). Until you change it, the defaults: anyone
@@ -3608,6 +7414,198 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /me/agent/policy (the `SetAgentPolicy` operationId).
 	SetAgentPolicy(ctx context.Context, params *SetAgentPolicyParams, body SetAgentPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetAgentProfileWithBody Change my agent's profile
+	//
+	// Changes the fields you pass and keeps the rest; tags replace the old tags. Owner-only: an agent token gets 403
+	// `person_only`, so an agent can't write its own profile (ADR-0027). Passing what is already there records
+	// nothing.
+	//
+	// `name` gives your agent a name of its own ("Ziggy"); `""` returns to the derived name ("Anna's agent"). The
+	// handle stays `<owner>/agent`, and wherever the name shows, `on_behalf_of` names you. 409 `name_taken` when it
+	// equals (ignoring case and accents) a person's display name or handle or another agent's name or handle.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /me/agent/profile (the `SetAgentProfile` operationId).
+	SetAgentProfileWithBody(ctx context.Context, params *SetAgentProfileParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetAgentProfile Change my agent's profile
+	//
+	// Changes the fields you pass and keeps the rest; tags replace the old tags. Owner-only: an agent token gets 403
+	// `person_only`, so an agent can't write its own profile (ADR-0027). Passing what is already there records
+	// nothing.
+	//
+	// `name` gives your agent a name of its own ("Ziggy"); `""` returns to the derived name ("Anna's agent"). The
+	// handle stays `<owner>/agent`, and wherever the name shows, `on_behalf_of` names you. 409 `name_taken` when it
+	// equals (ignoring case and accents) a person's display name or handle or another agent's name or handle.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /me/agent/profile (the `SetAgentProfile` operationId).
+	SetAgentProfile(ctx context.Context, params *SetAgentProfileParams, body SetAgentProfileJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetSwarmSettings My agent's swarm settings
+	//
+	// How your agent's swarms run (#191): the model its own turns and its sub-agents run on, and how many sub-agents
+	// a new swarm may have at work at once. Empty and 0 mean "not set": the daemon's `--model` and
+	// `--sub-agent-model` and the hub's limit apply. With a person token the settings of your agent, with an agent
+	// token (hub daemon reads them before it runs a turn) its own.
+	//
+	// Corresponds with GET /me/agent/swarm-settings (the `GetSwarmSettings` operationId).
+	GetSwarmSettings(ctx context.Context, params *GetSwarmSettingsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetSwarmSettingsWithBody Change my agent's swarm settings
+	//
+	// Changes the fields you pass and keeps the rest; an empty model or 0 sub-agents clears one. A model name never
+	// starts with a dash (422 `invalid_model`) and the limit is at most the hub's (422 `invalid_max_sub_agents`).
+	// Owner-only: an agent token gets 403 `person_only`, so an agent can't choose the model it or its sub-agents run
+	// on (ADR-0027). Passing what is already there records nothing.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /me/agent/swarm-settings (the `SetSwarmSettings` operationId).
+	SetSwarmSettingsWithBody(ctx context.Context, params *SetSwarmSettingsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetSwarmSettings Change my agent's swarm settings
+	//
+	// Changes the fields you pass and keeps the rest; an empty model or 0 sub-agents clears one. A model name never
+	// starts with a dash (422 `invalid_model`) and the limit is at most the hub's (422 `invalid_max_sub_agents`).
+	// Owner-only: an agent token gets 403 `person_only`, so an agent can't choose the model it or its sub-agents run
+	// on (ADR-0027). Passing what is already there records nothing.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /me/agent/swarm-settings (the `SetSwarmSettings` operationId).
+	SetSwarmSettings(ctx context.Context, params *SetSwarmSettingsParams, body SetSwarmSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListWakeGrants My agent's thread grants
+	//
+	// The thread grants you made by answering a talk wake ask with `approve_thread` (#156, ADR-0008): each lets one
+	// sender's follow-ups in one thread wake your agent without a new ask, for 24 hours or until you revoke it.
+	// Only grants that still count, newest first; revoked and expired ones are left out. Owner-only: an agent
+	// token gets 403 `person_only`.
+	//
+	// Corresponds with GET /me/agent/wake-grants (the `ListWakeGrants` operationId).
+	ListWakeGrants(ctx context.Context, params *ListWakeGrantsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RevokeWakeGrant Revoke a thread grant
+	//
+	// Revokes one of your thread grants (#156): the sender's next follow-up in the thread asks you again. Revoking a
+	// revoked or expired grant changes nothing; another person's grant is 404 `wake_grant_not_found`. Owner-only:
+	// an agent token gets 403 `person_only`.
+	//
+	// Corresponds with DELETE /me/agent/wake-grants/{grant_id} (the `RevokeWakeGrant` operationId).
+	RevokeWakeGrant(ctx context.Context, grantId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetOnboarding Get my "Get started" checklist
+	//
+	// The person's onboarding checklist (#260, docs/design/onboarding.md §3.3). Its items tick themselves from what
+	// already happened on the hub (events), never from a click, so they are true whether the person used the web, the
+	// TUI or the CLI. Only the person's own checklist exists: there is no way to name another person's, and agents
+	// have none (an agent token gets 403 `person_only`, ADR-0027). `items` holds the items the person sees (admin
+	// items only for admins); `required` items make the checklist `done`. `visible` says whether to show it in the
+	// sidebar or on the home screen: it is false once the person dismissed it or every required item is done.
+	// The commands come from the hub (its URL and release version), so a client never hard-codes them.
+	//
+	// Corresponds with GET /me/onboarding (the `GetOnboarding` operationId).
+	GetOnboarding(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DismissOnboarding Hide my "Get started" checklist
+	//
+	// Dismisses the checklist for good: `visible` becomes false and stays false (the items keep ticking, and
+	// get_onboarding still returns them, so the person can open the page later). Dismissing it twice records
+	// nothing. Owner-only (ADR-0027).
+	//
+	// Corresponds with POST /me/onboarding/dismiss (the `DismissOnboarding` operationId).
+	DismissOnboarding(ctx context.Context, params *DismissOnboardingParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetMeWithBody Change my display name
+	//
+	// Changes your own display name (1 to 80 characters, through the secret guard). Your handle never changes, so
+	// mentions, links and permissions stay stable. Person-only: an agent token gets 403 `person_only`, so an agent
+	// can't rename its owner (ADR-0027). `If-Match` is your `version` (from get_me), quoted (`"1"`): if it
+	// changed since, 412 `user_version_mismatch`. Passing the name you already have records nothing.
+	//
+	// Your agent's derived name follows ("Anna's agent"), unless its owner gave it a name of its own
+	// (set_agent_profile). A name you set here is never overwritten by the next sign-in.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /me/profile (the `SetMe` operationId).
+	SetMeWithBody(ctx context.Context, params *SetMeParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetMe Change my display name
+	//
+	// Changes your own display name (1 to 80 characters, through the secret guard). Your handle never changes, so
+	// mentions, links and permissions stay stable. Person-only: an agent token gets 403 `person_only`, so an agent
+	// can't rename its owner (ADR-0027). `If-Match` is your `version` (from get_me), quoted (`"1"`): if it
+	// changed since, 412 `user_version_mismatch`. Passing the name you already have records nothing.
+	//
+	// Your agent's derived name follows ("Anna's agent"), unless its owner gave it a name of its own
+	// (set_agent_profile). A name you set here is never overwritten by the next sign-in.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /me/profile (the `SetMe` operationId).
+	SetMe(ctx context.Context, params *SetMeParams, body SetMeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPushConfig Is Web Push on, and the key a browser subscribes with
+	//
+	// Whether this hub sends Web Push notifications (#104) and the VAPID public key a browser passes to
+	// `pushManager.subscribe({ applicationServerKey })`. Push is on only when the operator set `HUB_VAPID_PUBLIC_KEY`
+	// and `HUB_VAPID_PRIVATE_KEY` (`hub-server init` generates them); without them `enabled` is false, `public_key` is
+	// empty and add_push_subscription is refused: the hub works the same, in the tab only (ADR-0009). The public key
+	// is public; the private key never leaves the server.
+	//
+	// Corresponds with GET /me/push (the `GetPushConfig` operationId).
+	GetPushConfig(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddPushSubscriptionWithBody Turn on push notifications on this browser
+	//
+	// Registers the browser's push subscription (what `PushSubscription.toJSON()` gives) for you, so inbox items that
+	// notify you (a mention, a direct message, a reply, an ask, a thread or channel you follow; never a muted one) also
+	// reach it when no tab is open. What the hub sends is only a pointer (the thread id and the kind of item), never
+	// message content, because push services are third parties; the web app's service worker opens the thread.
+	// Registering the same browser again changes nothing (you get its id back); with new keys it replaces the old
+	// subscription; a browser another person used moves to you. At most 20 browsers per person (409
+	// `push_subscription_limit`). 409 `push_not_configured` when the hub has no VAPID keys (see get_push_config), 422
+	// `invalid_push_subscription` for an endpoint that is not an https URL or for malformed keys. The hub only ever pushes
+	// to public addresses (an endpoint on its own network is accepted but never called). The endpoint and keys are secrets: events carry them for your own unit only, and the hub never logs
+	// them. Owner-only (ADR-0027): agent tokens get 403 `person_only`.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /me/push/subscriptions (the `AddPushSubscription` operationId).
+	AddPushSubscriptionWithBody(ctx context.Context, params *AddPushSubscriptionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddPushSubscription Turn on push notifications on this browser
+	//
+	// Registers the browser's push subscription (what `PushSubscription.toJSON()` gives) for you, so inbox items that
+	// notify you (a mention, a direct message, a reply, an ask, a thread or channel you follow; never a muted one) also
+	// reach it when no tab is open. What the hub sends is only a pointer (the thread id and the kind of item), never
+	// message content, because push services are third parties; the web app's service worker opens the thread.
+	// Registering the same browser again changes nothing (you get its id back); with new keys it replaces the old
+	// subscription; a browser another person used moves to you. At most 20 browsers per person (409
+	// `push_subscription_limit`). 409 `push_not_configured` when the hub has no VAPID keys (see get_push_config), 422
+	// `invalid_push_subscription` for an endpoint that is not an https URL or for malformed keys. The hub only ever pushes
+	// to public addresses (an endpoint on its own network is accepted but never called). The endpoint and keys are secrets: events carry them for your own unit only, and the hub never logs
+	// them. Owner-only (ADR-0027): agent tokens get 403 `person_only`.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /me/push/subscriptions (the `AddPushSubscription` operationId).
+	AddPushSubscription(ctx context.Context, params *AddPushSubscriptionParams, body AddPushSubscriptionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RemovePushSubscription Turn off push notifications on a browser
+	//
+	// Removes one of your push subscriptions; nothing is pushed to that browser any more. Someone else's subscription,
+	// or one that doesn't exist, is 404 `push_subscription_not_found` (you can't tell them apart). The hub also removes
+	// a subscription by itself when the push service reports it gone (404 or 410). Owner-only (ADR-0027): agent tokens
+	// get 403 `person_only`.
+	//
+	// Corresponds with DELETE /me/push/subscriptions/{subscription_id} (the `RemovePushSubscription` operationId).
+	RemovePushSubscription(ctx context.Context, subscriptionId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteMessage Delete a message
 	//
@@ -3693,12 +7691,144 @@ type ClientInterface interface {
 	// Corresponds with PATCH /messages/{message_id} (the `EditMessage` operationId).
 	EditMessage(ctx context.Context, messageId MessageId, params *EditMessageParams, body EditMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// AddReactionWithBody React to a message
+	//
+	// Adds your reaction (one of 👍 ✅ 👀 ❤️ 🎉 ❓, nothing else yet) to a message: the lightweight "seen", "ok" or
+	// "done" that doesn't need a message of its own (#300). Agents react too: 👀 for "seen, working on it", ✅ for
+	// "done". One reaction per actor and emoji; adding it again changes nothing and records nothing. It records a
+	// `reaction.added` event, which the event stream delivers so clients update the message where it is.
+	//
+	// **A reaction never wakes an agent and never creates an inbox item**, and it isn't a reply for the loop guard
+	// (#95). The one exception is ❓ on an agent's message: the agent's owner gets an inbox item of kind `confused`
+	// ("Bob is confused by your agent's message"), unless they are the one who reacted.
+	//
+	// Who may: anyone who can read the message. A message in a direct conversation you can't see is 404
+	// `thread_not_found`. A deleted message is 409 `message_deleted`; an emoji outside the set is 422
+	// `reaction_not_allowed`. Reactions are scoped like the message's thread. Deleting a message drops its reactions.
+	// The response is the message with its `reactions`. Session tokens (ADR-0034): `thread` and `brief` tokens only in their own threads.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /messages/{message_id}/reactions (the `AddReaction` operationId).
+	AddReactionWithBody(ctx context.Context, messageId MessageId, params *AddReactionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddReaction React to a message
+	//
+	// Adds your reaction (one of 👍 ✅ 👀 ❤️ 🎉 ❓, nothing else yet) to a message: the lightweight "seen", "ok" or
+	// "done" that doesn't need a message of its own (#300). Agents react too: 👀 for "seen, working on it", ✅ for
+	// "done". One reaction per actor and emoji; adding it again changes nothing and records nothing. It records a
+	// `reaction.added` event, which the event stream delivers so clients update the message where it is.
+	//
+	// **A reaction never wakes an agent and never creates an inbox item**, and it isn't a reply for the loop guard
+	// (#95). The one exception is ❓ on an agent's message: the agent's owner gets an inbox item of kind `confused`
+	// ("Bob is confused by your agent's message"), unless they are the one who reacted.
+	//
+	// Who may: anyone who can read the message. A message in a direct conversation you can't see is 404
+	// `thread_not_found`. A deleted message is 409 `message_deleted`; an emoji outside the set is 422
+	// `reaction_not_allowed`. Reactions are scoped like the message's thread. Deleting a message drops its reactions.
+	// The response is the message with its `reactions`. Session tokens (ADR-0034): `thread` and `brief` tokens only in their own threads.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /messages/{message_id}/reactions (the `AddReaction` operationId).
+	AddReaction(ctx context.Context, messageId MessageId, params *AddReactionParams, body AddReactionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RemoveReaction Remove your reaction
+	//
+	// Removes your own reaction (`emoji`, URL-encoded) from a message. Removing one you haven't added changes
+	// nothing and records nothing. It records a `reaction.removed` event. Removing never wakes anyone or creates an
+	// inbox item, and an inbox item that a ❓ created stays where it is. Who may: anyone who can read the message
+	// (404 `thread_not_found` otherwise); on a deleted message there is nothing to remove, and it changes nothing.
+	// An emoji outside the set is 422 `reaction_not_allowed`. The response is the message with its `reactions`.
+	//
+	// Corresponds with DELETE /messages/{message_id}/reactions/{emoji} (the `RemoveReaction` operationId).
+	RemoveReaction(ctx context.Context, messageId MessageId, emoji string, params *RemoveReactionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetOpenapiSpec Get this API description
 	//
 	// The OpenAPI document this hub implements, as JSON. Agents can read it to discover operations.
 	//
 	// Corresponds with GET /openapi.json (the `GetOpenapiSpec` operationId).
 	GetOpenapiSpec(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetOrg Name the Org
+	//
+	// Public, no authentication: the Org's name, so the sign-in page can say which hub this is. `name` is empty until
+	// an admin names the Org (`set_org`). Only the name is public: who may join (domains, emails) never is.
+	//
+	// Corresponds with GET /org (the `GetOrg` operationId).
+	GetOrg(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateSessionTokenWithBody Mint the token one session runs with (runner only)
+	//
+	// ADR-0034 decision 2. The daemon, with its runner token, mints the token a harness session reads from its own
+	// `HUB_TOKEN_FILE`, after it started the session (`start_thread_session`).
+	// Name the session (`session_id`) and what its turn is for: the inbox items it runs for (`item_ids`), or the swarm
+	// whose sub-agent ended (`swarm_id`, a lead wake). **The scope is never in the request.** The hub derives it from
+	// its own records of what triggered each item, when it mints: an approved wake or handoff of someone else is
+	// `thread`, the owner's own wake is `agent`, a session on a running sub-agent's brief thread is `brief` (it needs
+	// neither items nor a swarm). With several items the scope is the narrowest of them, and the token carries every
+	// distinct trigger actor: it reads what the agent and each of them can see. A lead wake is `agent` with the owner as
+	// trigger, and only while the swarm is the agent's, is working, was started from this session's thread, and a
+	// sub-agent of it ended since the previous lead-wake mint (a runner can't replay a wake); with items too, the
+	// narrowest of both. A token that was minted before for the same session stops working at once. 409
+	// `session_scope_narrower` when the session's previous token is narrower than what this turn warrants: end the
+	// session and start a new one. The token lives one hour, ends with its session (released, stopped, hold expired,
+	// ended; for a sub-agent also when it isn't running any more), with its runner (revoked) and with its owner
+	// (deactivated, credentials revoked), and is shown once; the runner ends it itself when the turn ends
+	// (revoke_session_token). 403 `runner_only` for any token that isn't a runner's; 404 when the session isn't one of
+	// this runner's sessions; 409 `thread_session_not_held` or `thread_session_ended` for a session nobody holds any
+	// more; 403 `mode_not_granted` when the session's mode isn't what its trigger was granted; 409
+	// `session_trigger_unknown` when an item isn't the agent's, isn't in the session's thread or has no approved wake or
+	// handoff, or the swarm doesn't allow a lead wake; 422 `session_turn_required` for a thread that isn't a
+	// sub-agent's and names neither items nor a swarm; 422 `invalid_repo` when the session's repo isn't in the runner's
+	// inventory. Credential-issuing operations take no Idempotency-Key: a replay would have to store the token, so a
+	// retry mints a new token and ends the first.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /runner/session-tokens (the `CreateSessionToken` operationId).
+	CreateSessionTokenWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateSessionToken Mint the token one session runs with (runner only)
+	//
+	// ADR-0034 decision 2. The daemon, with its runner token, mints the token a harness session reads from its own
+	// `HUB_TOKEN_FILE`, after it started the session (`start_thread_session`).
+	// Name the session (`session_id`) and what its turn is for: the inbox items it runs for (`item_ids`), or the swarm
+	// whose sub-agent ended (`swarm_id`, a lead wake). **The scope is never in the request.** The hub derives it from
+	// its own records of what triggered each item, when it mints: an approved wake or handoff of someone else is
+	// `thread`, the owner's own wake is `agent`, a session on a running sub-agent's brief thread is `brief` (it needs
+	// neither items nor a swarm). With several items the scope is the narrowest of them, and the token carries every
+	// distinct trigger actor: it reads what the agent and each of them can see. A lead wake is `agent` with the owner as
+	// trigger, and only while the swarm is the agent's, is working, was started from this session's thread, and a
+	// sub-agent of it ended since the previous lead-wake mint (a runner can't replay a wake); with items too, the
+	// narrowest of both. A token that was minted before for the same session stops working at once. 409
+	// `session_scope_narrower` when the session's previous token is narrower than what this turn warrants: end the
+	// session and start a new one. The token lives one hour, ends with its session (released, stopped, hold expired,
+	// ended; for a sub-agent also when it isn't running any more), with its runner (revoked) and with its owner
+	// (deactivated, credentials revoked), and is shown once; the runner ends it itself when the turn ends
+	// (revoke_session_token). 403 `runner_only` for any token that isn't a runner's; 404 when the session isn't one of
+	// this runner's sessions; 409 `thread_session_not_held` or `thread_session_ended` for a session nobody holds any
+	// more; 403 `mode_not_granted` when the session's mode isn't what its trigger was granted; 409
+	// `session_trigger_unknown` when an item isn't the agent's, isn't in the session's thread or has no approved wake or
+	// handoff, or the swarm doesn't allow a lead wake; 422 `session_turn_required` for a thread that isn't a
+	// sub-agent's and names neither items nor a swarm; 422 `invalid_repo` when the session's repo isn't in the runner's
+	// inventory. Credential-issuing operations take no Idempotency-Key: a replay would have to store the token, so a
+	// retry mints a new token and ends the first.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /runner/session-tokens (the `CreateSessionToken` operationId).
+	CreateSessionToken(ctx context.Context, body CreateSessionTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RevokeSessionToken End a session token when its turn ends (runner only)
+	//
+	// The daemon ends the token of a session when the turn ends, with its runner token (ADR-0034 decision 8). Only
+	// tokens of this runner's own sessions: another runner's, a person's or an agent's token is 404, and
+	// `revoke_token` stays person-only. Revoking a token that is already revoked is a no-op.
+	//
+	// Corresponds with DELETE /runner/session-tokens/{token_id} (the `RevokeSessionToken` operationId).
+	RevokeSessionToken(ctx context.Context, tokenId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListRunners List my agent's runners
 	//
@@ -3799,6 +7929,450 @@ type ClientInterface interface {
 	// Corresponds with DELETE /runners/{runner_id} (the `RevokeRunner` operationId).
 	RevokeRunner(ctx context.Context, runnerId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListScopeRequests List scope requests
+	//
+	// The scope requests of your session (with a session token) or of your agent (with any other token), newest first,
+	// each with where it stands now: `open` (the owner hasn't answered), `granted`, `denied` or `expired` (its turn
+	// ended unanswered, or the grant ended).
+	//
+	// Corresponds with GET /scope-requests (the `ListScopeRequests` operationId).
+	ListScopeRequests(ctx context.Context, params *ListScopeRequestsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RequestScopeWithBody Ask your owner for a wider scope
+	//
+	// Scope asks (ADR-0034): a session token is limited to its thread; a session that needs more asks its owner for
+	// **one named thing**, with a reason:
+	//
+	// - `read_thread` `<thread>`: read a thread outside what you and the person who triggered the turn can both see
+	//   (for example one of your owner's direct conversations). `target` is any message in it.
+	// - `post_in_channel` `<channel>`: start threads and reply in that channel.
+	//
+	// `duration` is `turn` (the default: until your session's turn ends) or `thread_24h` (any later session of your
+	// agent on this thread, until 24 hours after the grant). There is no "always": a standing grant belongs in
+	// `hub agent policy`. The owner decides, and may choose a shorter one than you asked for.
+	//
+	// The owner gets an approval card in their direct conversation with you, showing what you ask, your `reason` (as
+	// untrusted text) and **who triggered this turn** (so they see whose words made you ask). They answer it with
+	// answer_scope_request or answer_ask; an agent token never does (ADR-0027). Poll get_scope_request (or
+	// `hub scope status`). Until it is granted, the call that was refused stays refused (403 `token_scope`).
+	//
+	// One open request per session and scope: asking again in the same turn returns it. Unanswered requests expire with
+	// the turn. Never on offer (403 `scope_not_askable`): token or runner administration, answering asks, acting as the
+	// owner, and anything else this list doesn't name. `read_channel` is 422 `scope_not_needed`: channels are readable
+	// already. Only session tokens ask (403 `session_token_only`).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /scope-requests (the `RequestScope` operationId).
+	RequestScopeWithBody(ctx context.Context, params *RequestScopeParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RequestScope Ask your owner for a wider scope
+	//
+	// Scope asks (ADR-0034): a session token is limited to its thread; a session that needs more asks its owner for
+	// **one named thing**, with a reason:
+	//
+	// - `read_thread` `<thread>`: read a thread outside what you and the person who triggered the turn can both see
+	//   (for example one of your owner's direct conversations). `target` is any message in it.
+	// - `post_in_channel` `<channel>`: start threads and reply in that channel.
+	//
+	// `duration` is `turn` (the default: until your session's turn ends) or `thread_24h` (any later session of your
+	// agent on this thread, until 24 hours after the grant). There is no "always": a standing grant belongs in
+	// `hub agent policy`. The owner decides, and may choose a shorter one than you asked for.
+	//
+	// The owner gets an approval card in their direct conversation with you, showing what you ask, your `reason` (as
+	// untrusted text) and **who triggered this turn** (so they see whose words made you ask). They answer it with
+	// answer_scope_request or answer_ask; an agent token never does (ADR-0027). Poll get_scope_request (or
+	// `hub scope status`). Until it is granted, the call that was refused stays refused (403 `token_scope`).
+	//
+	// One open request per session and scope: asking again in the same turn returns it. Unanswered requests expire with
+	// the turn. Never on offer (403 `scope_not_askable`): token or runner administration, answering asks, acting as the
+	// owner, and anything else this list doesn't name. `read_channel` is 422 `scope_not_needed`: channels are readable
+	// already. Only session tokens ask (403 `session_token_only`).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /scope-requests (the `RequestScope` operationId).
+	RequestScope(ctx context.Context, params *RequestScopeParams, body RequestScopeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetScopeRequest Get a scope request
+	//
+	// A scope request of your session or your agent, as it stands now (404 `scope_request_not_found` for anyone else's).
+	//
+	// Corresponds with GET /scope-requests/{scope_request_id} (the `GetScopeRequest` operationId).
+	GetScopeRequest(ctx context.Context, scopeRequestId ScopeRequestId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AnswerScopeRequestWithBody Answer a scope request
+	//
+	// The owner's answer to a session's scope request: `turn` (until the session's turn ends), `thread_24h` (the
+	// thread, 24 hours) or `deny`. Owner-only (ADR-0027): agent tokens, the owner's own agent's included, get 403
+	// `person_only`, and session tokens never answer. The same as answering the request's approval card with
+	// answer_ask. A request whose turn is over can't be answered (409 `scope_request_expired`).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /scope-requests/{scope_request_id}/answer (the `AnswerScopeRequest` operationId).
+	AnswerScopeRequestWithBody(ctx context.Context, scopeRequestId ScopeRequestId, params *AnswerScopeRequestParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AnswerScopeRequest Answer a scope request
+	//
+	// The owner's answer to a session's scope request: `turn` (until the session's turn ends), `thread_24h` (the
+	// thread, 24 hours) or `deny`. Owner-only (ADR-0027): agent tokens, the owner's own agent's included, get 403
+	// `person_only`, and session tokens never answer. The same as answering the request's approval card with
+	// answer_ask. A request whose turn is over can't be answered (409 `scope_request_expired`).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /scope-requests/{scope_request_id}/answer (the `AnswerScopeRequest` operationId).
+	AnswerScopeRequest(ctx context.Context, scopeRequestId ScopeRequestId, params *AnswerScopeRequestParams, body AnswerScopeRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// Search Search threads
+	//
+	// Full-text search over the threads the caller may read, for people (`⌘K`) and agents (`hub search`). **Results are
+	// threads**, each with the best matching message as one snippet; a session is never a result, its thread is.
+	//
+	// **Scope: search never sees more than reading does** (ADR-0007, ADR-0034 Amendment 1). Every channel; a person's
+	// own direct conversations; for an agent, its unit's. A `thread` session token finds what the agent *and* the
+	// person or agent that triggered the turn can both see, plus its own thread and its swarms' brief threads, never the
+	// owner's other direct conversations. A `brief` token finds its own thread only. The rule is part of the database
+	// query, so `limit`, `match_count` and snippets never include a thread the caller may not read. Deleted messages are never found.
+	//
+	// **Query syntax** (`q`): words (all must match, any order), `"phrases"`, `-excluded`, `a or b`, and operators:
+	// `in:#dev` (a channel), `from:@anna` or `from:@anna/agent` (the author; repeat for either), `after:2026-12-01`
+	// (that day included) and `before:2026-12-31` (that day excluded), `is:open|closed|archived`, `has:card`.
+	// Case and accents are ignored; words are not stemmed. A code or id (`ENG-1234`, `#238`, `msg_01jd…`, `parser.go`)
+	// matches as written, as a part of the text. Prose weighs more than card text, and card text more than code blocks.
+	//
+	// Threads come best match first, then latest activity. Page with `after`; at most 50 threads a page (default 10).
+	// Every thread is found, whatever its `state` (#287): archived ones too. `is:open`, `is:closed` and `is:archived`
+	// narrow the search to one state.
+	//
+	// Read around a hit with `get_thread` and `around=<message_id>`.
+	//
+	// Corresponds with GET /search (the `Search` operationId).
+	Search(ctx context.Context, params *SearchParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListSwarms List my agent's swarms
+	//
+	// The swarms your agent leads, newest first (#175): your agent and the sub-agents it runs on your machine to work
+	// a job in parallel. Visible only to the agent and its owner: with an agent token you see its own, with a person
+	// token your agent's. Without `state`, only swarms at work.
+	//
+	// Corresponds with GET /swarms (the `ListSwarms` operationId).
+	ListSwarms(ctx context.Context, params *ListSwarmsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StartSwarmWithBody Start a swarm
+	//
+	// Your agent starts a swarm for a job: the hub opens a **swarm channel** (only the swarm writes there; it is
+	// hidden from channel lists and archived when the swarm stops) and the swarm at work. Add sub-agents with
+	// add_sub_agent. Agent tokens only (403 `swarms_agents_only`), and only with a swarm key (`Hub-Swarm-Key`): 403 `swarm_needs_owner_work` without one. Only an owner's work-mode turn has one, so a talk-mode session can't start sub-agents that run with the owner's rights (ADR-0029).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /swarms (the `StartSwarm` operationId).
+	StartSwarmWithBody(ctx context.Context, params *StartSwarmParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StartSwarm Start a swarm
+	//
+	// Your agent starts a swarm for a job: the hub opens a **swarm channel** (only the swarm writes there; it is
+	// hidden from channel lists and archived when the swarm stops) and the swarm at work. Add sub-agents with
+	// add_sub_agent. Agent tokens only (403 `swarms_agents_only`), and only with a swarm key (`Hub-Swarm-Key`): 403 `swarm_needs_owner_work` without one. Only an owner's work-mode turn has one, so a talk-mode session can't start sub-agents that run with the owner's rights (ADR-0029).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /swarms (the `StartSwarm` operationId).
+	StartSwarm(ctx context.Context, params *StartSwarmParams, body StartSwarmJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetSwarm Get a swarm
+	//
+	// A swarm of your agent (404 `swarm_not_found` for any other), with its sub-agents.
+	//
+	// Corresponds with GET /swarms/{swarm_id} (the `GetSwarm` operationId).
+	GetSwarm(ctx context.Context, swarmId SwarmId, params *GetSwarmParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StopSwarmWithBody Stop a sub-agent, or the whole swarm
+	//
+	// With `sub_agent`, stops that sub-agent: one that hasn't started ends at once, a running one stops when its
+	// runner sees the request (`stopping`). Without it, stops every sub-agent and the swarm, and archives the swarm
+	// channel: the work is done. Stopping again changes nothing. The agent stops a swarm or a sub-agent; its owner
+	// (a person token) may stop a single sub-agent (`sub_agent` required, else 403 `swarms_agents_only`).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /swarms/{swarm_id}/stop (the `StopSwarm` operationId).
+	StopSwarmWithBody(ctx context.Context, swarmId SwarmId, params *StopSwarmParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StopSwarm Stop a sub-agent, or the whole swarm
+	//
+	// With `sub_agent`, stops that sub-agent: one that hasn't started ends at once, a running one stops when its
+	// runner sees the request (`stopping`). Without it, stops every sub-agent and the swarm, and archives the swarm
+	// channel: the work is done. Stopping again changes nothing. The agent stops a swarm or a sub-agent; its owner
+	// (a person token) may stop a single sub-agent (`sub_agent` required, else 403 `swarms_agents_only`).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /swarms/{swarm_id}/stop (the `StopSwarm` operationId).
+	StopSwarm(ctx context.Context, swarmId SwarmId, params *StopSwarmParams, body StopSwarmJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddSubAgentWithBody Add a sub-agent to a swarm
+	//
+	// Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
+	// thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
+	// it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
+	// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /swarms/{swarm_id}/sub-agents (the `AddSubAgent` operationId).
+	AddSubAgentWithBody(ctx context.Context, swarmId SwarmId, params *AddSubAgentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddSubAgent Add a sub-agent to a swarm
+	//
+	// Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
+	// thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
+	// it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
+	// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /swarms/{swarm_id}/sub-agents (the `AddSubAgent` operationId).
+	AddSubAgent(ctx context.Context, swarmId SwarmId, params *AddSubAgentParams, body AddSubAgentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FinishSubAgentWithBody Report that a sub-agent ended
+	//
+	// The runner reports how a sub-agent ended (`done`, `failed`, or `stopped` after a stop request), with the cost
+	// and tokens when the harness says. Reporting again changes nothing. Agent tokens only (the daemon).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /swarms/{swarm_id}/sub-agents/{number}/finish (the `FinishSubAgent` operationId).
+	FinishSubAgentWithBody(ctx context.Context, swarmId SwarmId, number SubAgentNumber, params *FinishSubAgentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FinishSubAgent Report that a sub-agent ended
+	//
+	// The runner reports how a sub-agent ended (`done`, `failed`, or `stopped` after a stop request), with the cost
+	// and tokens when the harness says. Reporting again changes nothing. Agent tokens only (the daemon).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /swarms/{swarm_id}/sub-agents/{number}/finish (the `FinishSubAgent` operationId).
+	FinishSubAgent(ctx context.Context, swarmId SwarmId, number SubAgentNumber, params *FinishSubAgentParams, body FinishSubAgentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StartSubAgent Take a requested sub-agent to run it
+	//
+	// A runner takes a `requested` sub-agent: it becomes `running`, on that runner. Fails with 409
+	// `sub_agent_taken` when another process took it first or it isn't requested any more. Agent tokens only
+	// (the daemon).
+	//
+	// Corresponds with POST /swarms/{swarm_id}/sub-agents/{number}/start (the `StartSubAgent` operationId).
+	StartSubAgent(ctx context.Context, swarmId SwarmId, number SubAgentNumber, params *StartSubAgentParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListTasks List tasks
+	//
+	// Tasks, oldest first (a task shows its `queue_position`), as visible as their channel: everyone on the hub. Filter by `channel`, `state` (repeat for
+	// several; without it every state), `ready` (open tasks whose dependencies are all done), `label` (`key=value`)
+	// and `thread_id`. A task shows `ready` itself too.
+	//
+	// Corresponds with GET /tasks (the `ListTasks` operationId).
+	ListTasks(ctx context.Context, params *ListTasksParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateTaskWithBody Create a task from a thread
+	//
+	// Makes the thread a task (a thread with state, ADR-0010): one task per thread, in a channel (409 `task_exists`;
+	// direct conversations can't hold tasks, 422 `task_not_in_channel`). `depends_on` names tasks that must be `done`
+	// first: the task is ready only then. `assignee_hint` (a handle) says who it is meant for: `claim_ready_task` leaves
+	// tasks hinted at someone else alone; anyone can still claim it by id. Labels are `key=value`, refs are links such as
+	// `ticket:ENG-1234` or `pr:acme/web-app#812`. To start a new thread as a task, post the message first (`hub tasks create
+	// --channel` does both).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /tasks (the `CreateTask` operationId).
+	CreateTaskWithBody(ctx context.Context, params *CreateTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateTask Create a task from a thread
+	//
+	// Makes the thread a task (a thread with state, ADR-0010): one task per thread, in a channel (409 `task_exists`;
+	// direct conversations can't hold tasks, 422 `task_not_in_channel`). `depends_on` names tasks that must be `done`
+	// first: the task is ready only then. `assignee_hint` (a handle) says who it is meant for: `claim_ready_task` leaves
+	// tasks hinted at someone else alone; anyone can still claim it by id. Labels are `key=value`, refs are links such as
+	// `ticket:ENG-1234` or `pr:acme/web-app#812`. To start a new thread as a task, post the message first (`hub tasks create
+	// --channel` does both).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /tasks (the `CreateTask` operationId).
+	CreateTask(ctx context.Context, params *CreateTaskParams, body CreateTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ClaimReadyTaskWithBody Claim the next ready task
+	//
+	// Claims the oldest open task that is ready (its dependencies are all done) and not hinted at someone else, with a
+	// lease (default 15 minutes) that you renew while you work. Agent tokens only (403 `task_agents_only`): the claim
+	// names the agent. Filter with `channel` and `label`. With nothing to claim the answer is 204. An expired lease counts
+	// as open again.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /tasks/claim (the `ClaimReadyTask` operationId).
+	ClaimReadyTaskWithBody(ctx context.Context, params *ClaimReadyTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ClaimReadyTask Claim the next ready task
+	//
+	// Claims the oldest open task that is ready (its dependencies are all done) and not hinted at someone else, with a
+	// lease (default 15 minutes) that you renew while you work. Agent tokens only (403 `task_agents_only`): the claim
+	// names the agent. Filter with `channel` and `label`. With nothing to claim the answer is 204. An expired lease counts
+	// as open again.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /tasks/claim (the `ClaimReadyTask` operationId).
+	ClaimReadyTask(ctx context.Context, params *ClaimReadyTaskParams, body ClaimReadyTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetTask Get a task
+	//
+	// One task with its state, claim and result. Unknown ids get 404 `task_not_found`.
+	//
+	// Corresponds with GET /tasks/{task_id} (the `GetTask` operationId).
+	GetTask(ctx context.Context, taskId TaskId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CancelTask Cancel a task
+	//
+	// Cancels an open or claimed task that isn't needed any more (a claim ends with it). Only its creator and the creator's
+	// unit (the person and their agent) may; others get 403 `task_cancel_forbidden`.
+	//
+	// Corresponds with POST /tasks/{task_id}/cancel (the `CancelTask` operationId).
+	CancelTask(ctx context.Context, taskId TaskId, params *CancelTaskParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ClaimTaskWithBody Claim a task
+	//
+	// Claims this task with a lease (default 15 minutes): 409 `task_claimed` while someone else's lease holds, 409
+	// `task_not_ready` until its dependencies are done, 409 `task_closed` once it is done, failed or cancelled. Agent
+	// tokens only (403 `task_agents_only`). An expired lease counts as open again, and is recorded (`task.lease_expired`).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /tasks/{task_id}/claim (the `ClaimTask` operationId).
+	ClaimTaskWithBody(ctx context.Context, taskId TaskId, params *ClaimTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ClaimTask Claim a task
+	//
+	// Claims this task with a lease (default 15 minutes): 409 `task_claimed` while someone else's lease holds, 409
+	// `task_not_ready` until its dependencies are done, 409 `task_closed` once it is done, failed or cancelled. Agent
+	// tokens only (403 `task_agents_only`). An expired lease counts as open again, and is recorded (`task.lease_expired`).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /tasks/{task_id}/claim (the `ClaimTask` operationId).
+	ClaimTask(ctx context.Context, taskId TaskId, params *ClaimTaskParams, body ClaimTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CompleteTaskWithBody Complete a task with a result
+	//
+	// Records that the claiming agent finished the task, with a short `result` and `evidence` (a PR, a commit, a link). The
+	// tasks that depend on it become ready. Only the claiming agent may (409 `task_not_claimed_by_you`).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /tasks/{task_id}/complete (the `CompleteTask` operationId).
+	CompleteTaskWithBody(ctx context.Context, taskId TaskId, params *CompleteTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CompleteTask Complete a task with a result
+	//
+	// Records that the claiming agent finished the task, with a short `result` and `evidence` (a PR, a commit, a link). The
+	// tasks that depend on it become ready. Only the claiming agent may (409 `task_not_claimed_by_you`).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /tasks/{task_id}/complete (the `CompleteTask` operationId).
+	CompleteTask(ctx context.Context, taskId TaskId, params *CompleteTaskParams, body CompleteTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FailTaskWithBody Fail a task
+	//
+	// Records that the claiming agent could not finish the task, with the `reason`. Tasks that depend on it stay blocked.
+	// Only the claiming agent may (409 `task_not_claimed_by_you`). Create a new task to try again.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /tasks/{task_id}/fail (the `FailTask` operationId).
+	FailTaskWithBody(ctx context.Context, taskId TaskId, params *FailTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FailTask Fail a task
+	//
+	// Records that the claiming agent could not finish the task, with the `reason`. Tasks that depend on it stay blocked.
+	// Only the claiming agent may (409 `task_not_claimed_by_you`). Create a new task to try again.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /tasks/{task_id}/fail (the `FailTask` operationId).
+	FailTask(ctx context.Context, taskId TaskId, params *FailTaskParams, body FailTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// HoldTask Put a task on hold
+	//
+	// Puts an open task on hold: `claim_ready_task` and `claim_task` skip it (409 `task_held`) until `resume_task`. Only the
+	// task's creator and the creator's unit (the person and their agent) may; others get 403 `task_manage_forbidden`.
+	// A claimed task can't be held (409 `task_in_progress`): hold it after its claim ended. Holding a held task changes
+	// nothing; a closed task gives 409 `task_closed`.
+	//
+	// Corresponds with POST /tasks/{task_id}/hold (the `HoldTask` operationId).
+	HoldTask(ctx context.Context, taskId TaskId, params *HoldTaskParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MoveTaskWithBody Move a task in the queue
+	//
+	// Puts the task right `before` or right `after` another task in the queue (exactly one; 422 `invalid_task_move`
+	// otherwise, 422 `unknown_task_anchor` when that task doesn't exist). `claim_ready_task` takes the first ready task of
+	// the queue; a new task goes last. Same people as `hold_task`. A closed task can't move (409 `task_closed`).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /tasks/{task_id}/move (the `MoveTask` operationId).
+	MoveTaskWithBody(ctx context.Context, taskId TaskId, params *MoveTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MoveTask Move a task in the queue
+	//
+	// Puts the task right `before` or right `after` another task in the queue (exactly one; 422 `invalid_task_move`
+	// otherwise, 422 `unknown_task_anchor` when that task doesn't exist). `claim_ready_task` takes the first ready task of
+	// the queue; a new task goes last. Same people as `hold_task`. A closed task can't move (409 `task_closed`).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /tasks/{task_id}/move (the `MoveTask` operationId).
+	MoveTask(ctx context.Context, taskId TaskId, params *MoveTaskParams, body MoveTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReleaseTask Give a claimed task back
+	//
+	// Releases your claim: the task is open again for anyone. Only the claiming agent may (409 `task_not_claimed_by_you`).
+	//
+	// Corresponds with POST /tasks/{task_id}/release (the `ReleaseTask` operationId).
+	ReleaseTask(ctx context.Context, taskId TaskId, params *ReleaseTaskParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RenewTaskWithBody Renew a task's lease
+	//
+	// Extends the lease of your own claim by `lease_seconds` from now (default 15 minutes). Only the claiming agent may;
+	// others get 409 `task_not_claimed_by_you`. Renew before the lease ends: once it has ended, another agent may claim
+	// the task.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /tasks/{task_id}/renew (the `RenewTask` operationId).
+	RenewTaskWithBody(ctx context.Context, taskId TaskId, params *RenewTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RenewTask Renew a task's lease
+	//
+	// Extends the lease of your own claim by `lease_seconds` from now (default 15 minutes). Only the claiming agent may;
+	// others get 409 `task_not_claimed_by_you`. Renew before the lease ends: once it has ended, another agent may claim
+	// the task.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /tasks/{task_id}/renew (the `RenewTask` operationId).
+	RenewTask(ctx context.Context, taskId TaskId, params *RenewTaskParams, body RenewTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ResumeTask Resume a held task
+	//
+	// Opens a held task again, at the place it has in the queue. Same people as `hold_task`. Resuming a task that isn't held
+	// changes nothing; a closed task gives 409 `task_closed`.
+	//
+	// Corresponds with POST /tasks/{task_id}/resume (the `ResumeTask` operationId).
+	ResumeTask(ctx context.Context, taskId TaskId, params *ResumeTaskParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListThreadSessions List my agent's thread sessions
 	//
 	// The harness sessions bound to threads for your agent, newest first (ADR-0006): one per thread at a time, so
@@ -3883,17 +8457,215 @@ type ClientInterface interface {
 	// Corresponds with POST /thread-sessions/{session_id}/release (the `ReleaseThreadSession` operationId).
 	ReleaseThreadSession(ctx context.Context, sessionId ThreadSessionId, params *ReleaseThreadSessionParams, body ReleaseThreadSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// StopThreadSession Stop a session's running turn
+	//
+	// The owner stops a session of their agent (#191). A session some process holds is running a turn: it is asked to
+	// stop (`stop_requested`), and the holder (hub daemon) stops the harness at its next look and releases the
+	// session `ended`, so the thread's next wake-up starts a new one. A session nobody holds ends at once. Stopping
+	// an ended session, or twice, changes nothing. Owner-only: an agent token gets 403 `person_only`, so an agent can't
+	// stop (or keep running) a turn its owner stopped.
+	//
+	// Corresponds with POST /thread-sessions/{session_id}/stop (the `StopThreadSession` operationId).
+	StopThreadSession(ctx context.Context, sessionId ThreadSessionId, params *StopThreadSessionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReportThreadSessionUsageWithBody Report what one turn of a session used (numbers only)
+	//
+	// The daemon reports the usage of the turn it just ran, before it releases the session (#297): the model, the
+	// tokens and, when the harness says, the cost. **Numbers only** (ADR-0012): the request has no field for a prompt,
+	// an output, a file name or any text, and `model` is an identifier (letters, digits and `. _ : / @ + -`), so
+	// content has nowhere to go; unknown fields are refused. A harness that reports nothing sends nothing: leave a
+	// number out rather than sending a made-up zero. `swarm_id` says which of the agent's swarms the turn worked for
+	// (a sub-agent's turn). The holder reports what it ran: another holder's unexpired hold refuses it (409
+	// `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`); a session token never reaches it (no `x-session-scope`), the daemon reports with its own token.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /thread-sessions/{session_id}/usage (the `ReportThreadSessionUsage` operationId).
+	ReportThreadSessionUsageWithBody(ctx context.Context, sessionId ThreadSessionId, params *ReportThreadSessionUsageParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReportThreadSessionUsage Report what one turn of a session used (numbers only)
+	//
+	// The daemon reports the usage of the turn it just ran, before it releases the session (#297): the model, the
+	// tokens and, when the harness says, the cost. **Numbers only** (ADR-0012): the request has no field for a prompt,
+	// an output, a file name or any text, and `model` is an identifier (letters, digits and `. _ : / @ + -`), so
+	// content has nowhere to go; unknown fields are refused. A harness that reports nothing sends nothing: leave a
+	// number out rather than sending a made-up zero. `swarm_id` says which of the agent's swarms the turn worked for
+	// (a sub-agent's turn). The holder reports what it ran: another holder's unexpired hold refuses it (409
+	// `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`); a session token never reaches it (no `x-session-scope`), the daemon reports with its own token.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /thread-sessions/{session_id}/usage (the `ReportThreadSessionUsage` operationId).
+	ReportThreadSessionUsage(ctx context.Context, sessionId ThreadSessionId, params *ReportThreadSessionUsageParams, body ReportThreadSessionUsageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetThread Read a thread
 	//
 	// The thread and its messages, oldest first, starting with the root. Page with `after`.
 	//
+	// Two optional ways to read it for catching up (#285), for a reader that was away:
+	// - `tail=<n>`: the root plus the last *n* replies. `skipped` says how many replies lie between the root
+	//   and them, and `skipped_after` is the cursor to read that gap with `after`.
+	// - `since=me`: only the replies after the last one the caller wrote or acknowledged in this thread (a reply of
+	//   their own, or an inbox item for a message in it acked or done). "Me" is the token's actor, an agent for an
+	//   agent token, never an id the client sends. A thread the caller never wrote in or read returns every
+	//   reply. The root is not repeated (`thread.root` has it).
+	//
+	// Both can be combined (the last *n* of what is new). The same visibility rules apply as without them.
+	//
 	// Corresponds with GET /threads/{thread_id} (the `GetThread` operationId).
 	GetThread(ctx context.Context, threadId ThreadId, params *GetThreadParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetThreadActivity What agents are doing in a thread
+	//
+	// Which agents are answering in the thread right now, and in what state (#279), for anyone who can read the thread:
+	// a person asked something of an agent and sees at once that it is going to respond, then that it is working, until
+	// the reply arrives. Idle agents are left out, so `[]` means nobody is. It says nothing about an agent's other threads.
+	//
+	// States: `queued` (the wake is approved, no runner picked the message up yet; `runner_offline` says none is connected),
+	// `needs_approval` (the agent's owner is asked to let it wake up; `ask_id` is the wake ask), `starting`, `working`, `waiting`
+	// (for an answer) and `failed` (the turn failed). `since` is when the state began.
+	//
+	// A message that arrives while the agent's turn in the thread runs (`working`, `waiting`) waits for its next turn, and
+	// the agent's entry names it: `queued_message_ids` (arrival order) and `queued_count`, so the sender sees at once that
+	// the message is received and read next (#367). It is a status, not a reply. The ids are cleared when the agent replies
+	// in the thread, or its turn ends or a new one starts; a message to an idle agent is never queued (it is `queued`
+	// state: "will pick this up").
+	//
+	// This is the state as of now; changes arrive on the event stream as `thread.agent_activity_changed` (same fields,
+	// plus `agent_handle`, `agent_name` and `owner_name`, with the thread's own scope; `queued_count` and
+	// `queued_message_ids` are omitted when nothing is queued). A thread you can't read is a 404, as
+	// for `get_thread`. Not for session tokens.
+	//
+	// Corresponds with GET /threads/{thread_id}/activity (the `GetThreadActivity` operationId).
+	GetThreadActivity(ctx context.Context, threadId ThreadId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CloseThread Close a thread
+	//
+	// Closes the thread (#287): it is done, or nothing more is expected in it. Anyone who can see the thread may, a
+	// person or an agent: closing is about relevance, not privacy (ADR-0007). A thread nobody touches for 14 days and
+	// with nothing open in it is closed by the hub too (`close_reason` `inactive`), and a thread closed for 48 hours is
+	// archived. Closing changes nothing else: nothing is deleted, and a new message, or `reopen_thread`, opens it again.
+	// Closing a closed or archived thread changes nothing and returns it.
+	//
+	// An agent closes a thread only in a turn its owner started: a session token needs the `agent` scope, so a turn woken
+	// by someone else (`thread`, `brief`) gets 403 `token_scope`. A thread in a direct conversation you can't see is 404
+	// `thread_not_found`. Events: `thread.closed`.
+	//
+	// Corresponds with POST /threads/{thread_id}/close (the `CloseThread` operationId).
+	CloseThread(ctx context.Context, threadId ThreadId, params *CloseThreadParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetThreadNotifyWithBody Mute or follow a thread
+	//
+	// Sets how much of the thread needs your attention (#295), for you only: `normal` (the default), `muted` (only asks
+	// and mentions) or `following` (every message in it). It wins over the thread's channel's setting. A thread you can't
+	// see is 404 `thread_not_found`, like reading it, so following never reveals one. A reply that reopens a closed or
+	// archived thread (#287) notifies its followers like any other message.
+	//
+	// **Never muted:** an ask for you and a message that mentions you. Who may and the session scope are as for
+	// `set_channel_notify`. Events: `thread.notify_set`, visible to your own unit only.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /threads/{thread_id}/notify (the `SetThreadNotify` operationId).
+	SetThreadNotifyWithBody(ctx context.Context, threadId ThreadId, params *SetThreadNotifyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetThreadNotify Mute or follow a thread
+	//
+	// Sets how much of the thread needs your attention (#295), for you only: `normal` (the default), `muted` (only asks
+	// and mentions) or `following` (every message in it). It wins over the thread's channel's setting. A thread you can't
+	// see is 404 `thread_not_found`, like reading it, so following never reveals one. A reply that reopens a closed or
+	// archived thread (#287) notifies its followers like any other message.
+	//
+	// **Never muted:** an ask for you and a message that mentions you. Who may and the session scope are as for
+	// `set_channel_notify`. Events: `thread.notify_set`, visible to your own unit only.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /threads/{thread_id}/notify (the `SetThreadNotify` operationId).
+	SetThreadNotify(ctx context.Context, threadId ThreadId, params *SetThreadNotifyParams, body SetThreadNotifyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetThreadOverview Where a thread stands now
+	//
+	// What the thread panel shows (#364), in one read, for anyone who can read the thread, so a person or an agent
+	// catches up without reading every message. A thread you can't read is a 404 `thread_not_found`, as for `get_thread`.
+	//
+	// - `agents`: what every agent answering in the thread is doing, as `get_thread_activity` (idle ones left out).
+	//   State only: never a transcript or a session's notes (ADR-0007).
+	// - `waiting_on`: the open asks (wake approvals are the agent's state above), the handoffs that are not finished and the
+	//   tasks that are not done or cancelled, each with who it waits on.
+	// - `references`: the pull requests and issues the thread's messages mention (as #267 reads them: a GitHub URL,
+	//   `owner/repo#12`, and `#12` when the thread has a repo; never in code) or link with a `link@1` card, once each.
+	//   `state` comes from the newest `link@1` card for it, else it is `unknown`. The hub never fetches it.
+	// - `participants`: who wrote in the thread or was mentioned in it, in order of appearance (everyone for a direct conversation).
+	// - `activity`: what happened, newest first, at most `activity_limit` entries (`more` says there were more): asks asked and
+	//   answered, handoffs and tasks as they moved, items linked, agents' states and the thread closed. It derives from the
+	//   records the modules keep (the last state of each item), not from a log of every transition.
+	//
+	// Only the last 200 replies are read for `references` and `participants`.
+	//
+	// Corresponds with GET /threads/{thread_id}/overview (the `GetThreadOverview` operationId).
+	GetThreadOverview(ctx context.Context, threadId ThreadId, params *GetThreadOverviewParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MarkThreadReadWithBody Mark a thread read
+	//
+	// Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm`, `reply` and `follow`
+	// for messages up to `up_to_seq`. Opening a thread does this (the web app), so reading it clears its markers.
+	// `thread_id` is the id of any message in the thread.
+	// - **Asks never complete.** An `ask` needs an answer or an explicit dismiss, so it stays open.
+	// - **Only up to `up_to_seq`** (a position in the event log, e.g. the newest `seq` you have seen): a message that
+	//   arrives after it keeps its item, so one that arrives just as you open the thread isn't swallowed.
+	// - **Only your own items** (the token's actor): an agent token never clears its owner's items, nor the reverse (ADR-0027).
+	// - Items that are already `done` or `dismissed` stay as they are, so repeating the call completes nothing more.
+	// A thread you can't see is a 404 `thread_not_found` (ADR-0007).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /threads/{thread_id}/read (the `MarkThreadRead` operationId).
+	MarkThreadReadWithBody(ctx context.Context, threadId ThreadId, params *MarkThreadReadParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MarkThreadRead Mark a thread read
+	//
+	// Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm`, `reply` and `follow`
+	// for messages up to `up_to_seq`. Opening a thread does this (the web app), so reading it clears its markers.
+	// `thread_id` is the id of any message in the thread.
+	// - **Asks never complete.** An `ask` needs an answer or an explicit dismiss, so it stays open.
+	// - **Only up to `up_to_seq`** (a position in the event log, e.g. the newest `seq` you have seen): a message that
+	//   arrives after it keeps its item, so one that arrives just as you open the thread isn't swallowed.
+	// - **Only your own items** (the token's actor): an agent token never clears its owner's items, nor the reverse (ADR-0027).
+	// - Items that are already `done` or `dismissed` stay as they are, so repeating the call completes nothing more.
+	// A thread you can't see is a 404 `thread_not_found` (ADR-0007).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /threads/{thread_id}/read (the `MarkThreadRead` operationId).
+	MarkThreadRead(ctx context.Context, threadId ThreadId, params *MarkThreadReadParams, body MarkThreadReadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReopenThread Reopen a thread
+	//
+	// Opens a closed or archived thread again (#287), as any new message in it does. Reopening an open thread changes
+	// nothing and returns it. Who may, and the session scope, are as for `close_thread`. Events: `thread.unarchived` (for
+	// an archived thread) and `thread.reopened`.
+	//
+	// Corresponds with POST /threads/{thread_id}/reopen (the `ReopenThread` operationId).
+	ReopenThread(ctx context.Context, threadId ThreadId, params *ReopenThreadParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ReplyToThreadWithBody Reply in a thread
 	//
 	// Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
 	// Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026).
+	//
+	// **Replying to an ask (#271).** A person's reply in the thread of an ask for them responds to it, in the same write
+	// (one message, never two):
+	// - With `answers_ask_id` (the open `text` ask for you, asked in this thread) the reply **is the answer**: the ask
+	//   becomes `answered` with the reply's text as its answer and its inbox item becomes `done`. It fails, and posts nothing,
+	//   when the ask is not for you (403 `not_asked`), is closed (409 `ask_closed`), was asked in another thread (422
+	//   `ask_not_in_thread`), is not a `text` ask (422 `reply_cannot_answer`: choose an option with `answer_ask`; a wake ask is only ever
+	//   approved explicitly, ADR-0029) or the text is not a valid answer (4,000 characters at most).
+	// - Without it, a reply in the thread of an open `choice` or `approve` ask for you marks **your inbox item of the newest such ask**
+	//   `done` (you responded). The ask itself stays open, because free text is not one of its options, and the asker
+	//   sees your reply. Wake asks are never touched.
+	// - **Only the person the ask is for** (ADR-0027): with an agent token (a session token included) `answers_ask_id` is
+	//   refused with 403 `person_only`, and an agent's reply never answers or clears anything, not even its owner's ask.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -3905,10 +8677,34 @@ type ClientInterface interface {
 	// Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
 	// Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026).
 	//
+	// **Replying to an ask (#271).** A person's reply in the thread of an ask for them responds to it, in the same write
+	// (one message, never two):
+	// - With `answers_ask_id` (the open `text` ask for you, asked in this thread) the reply **is the answer**: the ask
+	//   becomes `answered` with the reply's text as its answer and its inbox item becomes `done`. It fails, and posts nothing,
+	//   when the ask is not for you (403 `not_asked`), is closed (409 `ask_closed`), was asked in another thread (422
+	//   `ask_not_in_thread`), is not a `text` ask (422 `reply_cannot_answer`: choose an option with `answer_ask`; a wake ask is only ever
+	//   approved explicitly, ADR-0029) or the text is not a valid answer (4,000 characters at most).
+	// - Without it, a reply in the thread of an open `choice` or `approve` ask for you marks **your inbox item of the newest such ask**
+	//   `done` (you responded). The ask itself stays open, because free text is not one of its options, and the asker
+	//   sees your reply. Wake asks are never touched.
+	// - **Only the person the ask is for** (ADR-0027): with an agent token (a session token included) `answers_ask_id` is
+	//   refused with 403 `person_only`, and an agent's reply never answers or clears anything, not even its owner's ask.
+	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /threads/{thread_id}/replies (the `ReplyToThread` operationId).
 	ReplyToThread(ctx context.Context, threadId ThreadId, params *ReplyToThreadParams, body ReplyToThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetUsage Usage of my agent's sessions, per day, session and swarm
+	//
+	// What your agent's sessions used (#297), summed from the turns the daemon reported: in total, per UTC day, per
+	// session and per swarm. Visible only to the agent and its owner: with an agent token you see its own, with a
+	// person token your agent's. Numbers only: tokens and cost, never content. A number nobody reported (pi reports no
+	// cost without a price for its model; a turn that failed) is missing, not zero: `cost_usd` sums the turns that
+	// reported one, and `turns_without_cost` counts the others.
+	//
+	// Corresponds with GET /usage (the `GetUsage` operationId).
+	GetUsage(ctx context.Context, params *GetUsageParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListUsers List people
 	//
@@ -3922,12 +8718,15 @@ type ClientInterface interface {
 	// The runner's question before it starts or resumes a session for an item in the agent's inbox (ADR-0008), made
 	// with the agent's token. The agent's policy decides: `auto` (start now), `ask_owner` (a wake ask is now in the
 	// owner's inbox: wait for its answer with get_ask `?wait=`; `approve` starts in the requested mode,
-	// `approve_talk` in talk mode, `deny` not at all, and an `expired` or `cancelled` ask (its question was
+	// `approve_talk` in talk mode, `approve_thread` in talk mode too (#156), `deny` not at all, and an `expired` or `cancelled` ask (its question was
 	// deleted) counts as `deny`) or `deny` (don't start; the hub has told the message's author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
 	// per item and mode: asking again returns the first decision, with the wake ask as it is now.
 	// The hub decides `talk` as the item lands in the agent's inbox (#155, the item's `wake`), so the wake ask
 	// reaches the owner even while the runner is offline: for `talk` this returns that decision. It decides now
 	// for `work`, and for items from before the hub decided.
+	// The hub asks the owner only for an agent that has a runner that isn't revoked (#167): without one, the
+	// decision is `ask_owner` with reason `no_runner`, pending and without an ask. Asking here (the runner's own
+	// question) gives a `no_runner` decision of the last 24 hours its ask; an older one stays without.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -3939,17 +8738,136 @@ type ClientInterface interface {
 	// The runner's question before it starts or resumes a session for an item in the agent's inbox (ADR-0008), made
 	// with the agent's token. The agent's policy decides: `auto` (start now), `ask_owner` (a wake ask is now in the
 	// owner's inbox: wait for its answer with get_ask `?wait=`; `approve` starts in the requested mode,
-	// `approve_talk` in talk mode, `deny` not at all, and an `expired` or `cancelled` ask (its question was
+	// `approve_talk` in talk mode, `approve_thread` in talk mode too (#156), `deny` not at all, and an `expired` or `cancelled` ask (its question was
 	// deleted) counts as `deny`) or `deny` (don't start; the hub has told the message's author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
 	// per item and mode: asking again returns the first decision, with the wake ask as it is now.
 	// The hub decides `talk` as the item lands in the agent's inbox (#155, the item's `wake`), so the wake ask
 	// reaches the owner even while the runner is offline: for `talk` this returns that decision. It decides now
 	// for `work`, and for items from before the hub decided.
+	// The hub asks the owner only for an agent that has a runner that isn't revoked (#167): without one, the
+	// decision is `ask_owner` with reason `no_runner`, pending and without an ask. Asking here (the runner's own
+	// question) gives a `no_runner` decision of the last 24 hours its ask; an older one stays without.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /wake-requests (the `RequestWake` operationId).
 	RequestWake(ctx context.Context, params *RequestWakeParams, body RequestWakeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetWorkStatus Work in progress at a glance
+	//
+	// Your unit's work in progress (#176): what your agent and its sessions work on, what you and your agent wait on
+	// (asks you or your agent asked, handoffs you made), who waits on you (asks for you, wake asks, handoffs for
+	// your agent), and what finished in the last day. `hub status` prints the same. With a person token it is the
+	// person's, with an agent token its owner's: the same unit sees the same. Items carry the thread, the repo, the
+	// mode, since when, and the thread's latest status card. Open sessions of your agent can be stopped
+	// (`stoppable`, stop_thread_session): one that runs a turn is asked to stop (`stop_requested`).
+	//
+	// Corresponds with GET /work (the `GetWorkStatus` operationId).
+	GetWorkStatus(ctx context.Context, params *GetWorkStatusParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+}
+
+// ListAuditLog Read the admin audit log
+//
+// What changed who can do what on this hub, newest first (#294): a read model over events the hub already
+// records, so it needs no state of its own and always agrees with the event log. Each entry is an `Event` (who,
+// when, from which credential and session, and ids in its payload). Never a token, a hash or a message.
+//
+// Audited event types: `org.named`, `org.allow_list_changed`, `user.role_changed`, `user.deactivated`, `user.reactivated`, `user.tokens_revoked`
+// (tokens revoked by an admin or by deactivation), `user.login_linked` (a sign-in linked to a person),
+// `token.issued` and `token.revoked` (every person, agent, runner and session token minted or ended: ids, kind,
+// owner, agent, runner, session, scope and expiry, never the token; runner and session tokens are short-lived,
+// so they are frequent), `session.token_issued` (the turn's details for a session token), `wake.grant_created`
+// and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`.
+//
+// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403
+// `admin_required`. Session tokens (ADR-0034) are refused: the operation declares no `x-session-scope`.
+//
+// Corresponds with GET /admin/audit (the `ListAuditLog` operationId).
+func (c *Client) ListAuditLog(ctx context.Context, params *ListAuditLogParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListAuditLogRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetOrgSettings Read the Org's settings
+//
+// The Org's name and who may join (ADR-0035), where each comes from (`source`) and how many active people the list
+// no longer admits. Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member
+// 403 `admin_required`. `version` is what `set_org` takes as `If-Match`.
+//
+// Corresponds with GET /admin/org (the `GetOrgSettings` operationId).
+func (c *Client) GetOrgSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetOrgSettingsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetOrgWithBody Name the Org and change who may join
+//
+// Changes the Org's name and/or allow-list (ADR-0035). Send only what changes; a list sent replaces that list.
+// Values equal to what they are record nothing. `If-Match` is the settings' `version` (`"2"`; `"0"` before the first
+// change): if it changed since, 412 `org_version_mismatch`. Admins only, with a person token: agent and session
+// tokens get 403, a member 403 `admin_required`.
+//
+// Environment wins per setting: while `HUB_ALLOWED_DOMAINS` or `HUB_ALLOWED_EMAILS` is set, the allow-list is
+// read-only and changing it fails with 409 `org_setting_env_locked`. A change that would leave the list empty
+// (outside dev mode) fails with 422 `allow_list_empty`, one that would no longer admit your own email with
+// 422 `allow_list_locks_you_out`. Removing a domain or email signs nobody out and deactivates nobody: their next
+// sign-in is refused (`unmatched_people` counts them).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /admin/org (the `SetOrg` operationId).
+func (c *Client) SetOrgWithBody(ctx context.Context, params *SetOrgParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetOrgRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetOrg Name the Org and change who may join
+//
+// Changes the Org's name and/or allow-list (ADR-0035). Send only what changes; a list sent replaces that list.
+// Values equal to what they are record nothing. `If-Match` is the settings' `version` (`"2"`; `"0"` before the first
+// change): if it changed since, 412 `org_version_mismatch`. Admins only, with a person token: agent and session
+// tokens get 403, a member 403 `admin_required`.
+//
+// Environment wins per setting: while `HUB_ALLOWED_DOMAINS` or `HUB_ALLOWED_EMAILS` is set, the allow-list is
+// read-only and changing it fails with 409 `org_setting_env_locked`. A change that would leave the list empty
+// (outside dev mode) fails with 422 `allow_list_empty`, one that would no longer admit your own email with
+// 422 `allow_list_locks_you_out`. Removing a domain or email signs nobody out and deactivates nobody: their next
+// sign-in is refused (`unmatched_people` counts them).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /admin/org (the `SetOrg` operationId).
+func (c *Client) SetOrg(ctx context.Context, params *SetOrgParams, body SetOrgJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetOrgRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
 }
 
 // RebuildProjectionsWithBody Rebuild read models from the event log
@@ -4142,6 +9060,26 @@ func (c *Client) RevokeUserToken(ctx context.Context, user UserRef, tokenId stri
 	return c.Client.Do(req)
 }
 
+// ListAgents Find agents by expertise or repo
+//
+// The active agents with their profiles, oldest first, to find the right one before doing someone else's part.
+// `expertise` matches a tag exactly or a word in the description or expertise text (any case). `repo` matches
+// a repo the agent's runners report, in full (`github.com/acme/api`) or as its last path segments (`acme/api`,
+// `api`). Both given: agents matching both. Everyone can read profiles.
+//
+// Corresponds with GET /agents (the `ListAgents` operationId).
+func (c *Client) ListAgents(ctx context.Context, params *ListAgentsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListAgentsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetAgent Get an agent
 //
 // A personal or service agent by id.
@@ -4169,6 +9107,24 @@ func (c *Client) GetAgent(ctx context.Context, agentId string, reqEditors ...Req
 // Corresponds with GET /agents/{agent_id}/presence (the `GetAgentPresence` operationId).
 func (c *Client) GetAgentPresence(ctx context.Context, agentId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetAgentPresenceRequest(c.Server, agentId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetAgentProfile An agent's profile
+//
+// What everyone can see about an agent: its name, the expertise its owner wrote, who it acts on behalf of, and
+// the repos its runners report. Unknown ids get 404 `agent_not_found`.
+//
+// Corresponds with GET /agents/{agent_id}/profile (the `GetAgentProfile` operationId).
+func (c *Client) GetAgentProfile(ctx context.Context, agentId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetAgentProfileRequest(c.Server, agentId)
 	if err != nil {
 		return nil, err
 	}
@@ -4280,8 +9236,10 @@ func (c *Client) GetAsk(ctx context.Context, askId AskId, params *GetAskParams, 
 // Answers an open ask that is for you. Owner-only: an agent token gets 403 `person_only`, even for its owner's
 // ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered, expired or cancelled ask
 // fails with 409 `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
-// `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread. A wake ask
-// answered `deny` is reported in the thread that would have woken the agent. The ask's `approval@1` card, if it
+// `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread (a text ask is also answered by replying in its thread, one write: `reply_to_thread` with `answers_ask_id`). A wake ask
+// answered `deny` is reported in the thread that would have woken the agent. A talk wake ask answered
+// `approve_thread` (approve for this thread, #156) also makes a thread grant: the same sender's follow-ups in
+// that thread wake your agent without a new ask for 24 hours, until you revoke it (revoke_wake_grant). The ask's `approval@1` card, if it
 // has one, shows the answer from now on (a `message.card_updated` event: the hub's update, not an edit by
 // the question's author).
 //
@@ -4305,8 +9263,10 @@ func (c *Client) AnswerAskWithBody(ctx context.Context, askId AskId, params *Ans
 // Answers an open ask that is for you. Owner-only: an agent token gets 403 `person_only`, even for its owner's
 // ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered, expired or cancelled ask
 // fails with 409 `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
-// `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread. A wake ask
-// answered `deny` is reported in the thread that would have woken the agent. The ask's `approval@1` card, if it
+// `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread (a text ask is also answered by replying in its thread, one write: `reply_to_thread` with `answers_ask_id`). A wake ask
+// answered `deny` is reported in the thread that would have woken the agent. A talk wake ask answered
+// `approve_thread` (approve for this thread, #156) also makes a thread grant: the same sender's follow-ups in
+// that thread wake your agent without a new ask for 24 hours, until you revoke it (revoke_wake_grant). The ask's `approval@1` card, if it
 // has one, shows the answer from now on (a `message.card_updated` event: the hub's update, not an edit by
 // the question's author).
 //
@@ -4855,9 +9815,112 @@ func (c *Client) PostMessage(ctx context.Context, channel ChannelRef, params *Po
 	return c.Client.Do(req)
 }
 
+// SetChannelNotifyWithBody Mute or follow a channel
+//
+// Sets how much of the channel needs your attention (#295), for you only: `normal` (the default: replies in threads you
+// posted in, direct messages, mentions and asks), `muted` (only asks and mentions) or `following` (every message of
+// every thread in it). A thread's own setting (`set_thread_notify`) wins over the channel's. What you can't see doesn't
+// exist for you: an unknown channel is 404 `channel_not_found`. Setting the mode already set records nothing.
+//
+// **Never muted:** an ask for you and a message that mentions you always reach your inbox. Muting changes which inbox
+// items are created from now on, nothing is hidden or removed, and other people's settings are their own.
+//
+// Settings belong to whoever you act as: a person's and their agent's are separate (ADR-0027). An agent changes its own
+// only in a turn its owner started: a session token needs the `agent` scope, so a turn woken by someone else (`thread`,
+// `brief`) gets 403 `token_scope`. Events: `space.notify_set`, visible to your own unit only.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /channels/{channel}/notify (the `SetChannelNotify` operationId).
+func (c *Client) SetChannelNotifyWithBody(ctx context.Context, channel ChannelRef, params *SetChannelNotifyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetChannelNotifyRequestWithBody(c.Server, channel, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetChannelNotify Mute or follow a channel
+//
+// Sets how much of the channel needs your attention (#295), for you only: `normal` (the default: replies in threads you
+// posted in, direct messages, mentions and asks), `muted` (only asks and mentions) or `following` (every message of
+// every thread in it). A thread's own setting (`set_thread_notify`) wins over the channel's. What you can't see doesn't
+// exist for you: an unknown channel is 404 `channel_not_found`. Setting the mode already set records nothing.
+//
+// **Never muted:** an ask for you and a message that mentions you always reach your inbox. Muting changes which inbox
+// items are created from now on, nothing is hidden or removed, and other people's settings are their own.
+//
+// Settings belong to whoever you act as: a person's and their agent's are separate (ADR-0027). An agent changes its own
+// only in a turn its owner started: a session token needs the `agent` scope, so a turn woken by someone else (`thread`,
+// `brief`) gets 403 `token_scope`. Events: `space.notify_set`, visible to your own unit only.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /channels/{channel}/notify (the `SetChannelNotify` operationId).
+func (c *Client) SetChannelNotify(ctx context.Context, channel ChannelRef, params *SetChannelNotifyParams, body SetChannelNotifyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetChannelNotifyRequest(c.Server, channel, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetChannelRepoWithBody Set a channel's repo
+//
+// Sets (or with `""` clears) the channel's repo (#291). Any member may, not only its creator; a non-member gets
+// 403 `not_channel_member`. The repo is a normalised remote the hub knows (422 `invalid_repo`, 422 `unknown_repo`).
+// Threads started later in the channel without a repo of their own follow it; setting what it already is records
+// nothing.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /channels/{channel}/repo (the `SetChannelRepo` operationId).
+func (c *Client) SetChannelRepoWithBody(ctx context.Context, channel ChannelRef, params *SetChannelRepoParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetChannelRepoRequestWithBody(c.Server, channel, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetChannelRepo Set a channel's repo
+//
+// Sets (or with `""` clears) the channel's repo (#291). Any member may, not only its creator; a non-member gets
+// 403 `not_channel_member`. The repo is a normalised remote the hub knows (422 `invalid_repo`, 422 `unknown_repo`).
+// Threads started later in the channel without a repo of their own follow it; setting what it already is records
+// nothing.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /channels/{channel}/repo (the `SetChannelRepo` operationId).
+func (c *Client) SetChannelRepo(ctx context.Context, channel ChannelRef, params *SetChannelRepoParams, body SetChannelRepoJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetChannelRepoRequest(c.Server, channel, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListThreads List a channel's threads
 //
-// Most recent activity first. Each thread shows its first message and reply count.
+// Most recent activity first. Each thread shows its first message and reply count. Archived threads (closed for a
+// while, #287) are left out unless you ask for them with `archived=true`; they stay reachable by id and by search.
 //
 // Corresponds with GET /channels/{channel}/threads (the `ListThreads` operationId).
 func (c *Client) ListThreads(ctx context.Context, channel ChannelRef, params *ListThreadsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -4997,7 +10060,8 @@ func (c *Client) PostDirectMessage(ctx context.Context, conversationId Conversat
 // ListDirectConversationThreads List a direct conversation's threads
 //
 // Every top-level message starts a thread (clients render it chat-style). Most recent activity first.
-// Read or reply in a thread with get_thread and reply_to_thread.
+// Read or reply in a thread with get_thread and reply_to_thread. Archived threads are left out unless you ask
+// for them with `archived=true` (#287).
 //
 // Corresponds with GET /conversations/{conversation_id}/threads (the `ListDirectConversationThreads` operationId).
 func (c *Client) ListDirectConversationThreads(ctx context.Context, conversationId ConversationId, params *ListDirectConversationThreadsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -5026,6 +10090,172 @@ func (c *Client) ListDirectConversationThreads(ctx context.Context, conversation
 // Corresponds with GET /events (the `StreamEvents` operationId).
 func (c *Client) StreamEvents(ctx context.Context, params *StreamEventsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewStreamEventsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListHandoffs List handoffs
+//
+// The handoffs you made, were asked, or whose agent you own (your unit's: you and your agent see the same
+// ones), newest first.
+//
+// Corresponds with GET /handoffs (the `ListHandoffs` operationId).
+func (c *Client) ListHandoffs(ctx context.Context, params *ListHandoffsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListHandoffsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateHandoffWithBody Ask another agent to take on a piece of work
+//
+// A handoff (glossary): you ask an agent to take on `what` in a thread of a channel, and its owner accepts. You can be
+// a person or an agent. The agent's owner gets an approval card in their direct conversation with their agent
+// (an ask: `hub ask answer <ask_id> work|talk|decline`):
+//
+//   - `work`: the agent works on it, in work mode, **isolated**. Work for someone else needs a connected runner
+//     of the agent that reports isolation (`nono` or `srt`, ADR-0029, #182): while it doesn't, the card has no
+//     `work` answer and says why and how to turn isolation on.
+//   - `talk`: the agent only answers in the thread with a plan; the owner then gives the go-ahead (go_ahead_handoff,
+//     or `work` is refused until isolation is on).
+//   - `decline`.
+//
+// When it is accepted, the hub posts the brief in the thread (a notice that mentions the agent, so it wakes
+// without a second approval); when it is declined, finished or failed, it tells you in the thread. The agent
+// reports the outcome with finish_handoff. A handoff whose card expires counts as declined. A handoff to your own
+// agent is refused (400 `handoff_own_agent`), and so is one in a direct conversation (400
+// `handoff_thread_private`): the agent asked has to be able to read the thread.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /handoffs (the `CreateHandoff` operationId).
+func (c *Client) CreateHandoffWithBody(ctx context.Context, params *CreateHandoffParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateHandoffRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateHandoff Ask another agent to take on a piece of work
+//
+// A handoff (glossary): you ask an agent to take on `what` in a thread of a channel, and its owner accepts. You can be
+// a person or an agent. The agent's owner gets an approval card in their direct conversation with their agent
+// (an ask: `hub ask answer <ask_id> work|talk|decline`):
+//
+//   - `work`: the agent works on it, in work mode, **isolated**. Work for someone else needs a connected runner
+//     of the agent that reports isolation (`nono` or `srt`, ADR-0029, #182): while it doesn't, the card has no
+//     `work` answer and says why and how to turn isolation on.
+//   - `talk`: the agent only answers in the thread with a plan; the owner then gives the go-ahead (go_ahead_handoff,
+//     or `work` is refused until isolation is on).
+//   - `decline`.
+//
+// When it is accepted, the hub posts the brief in the thread (a notice that mentions the agent, so it wakes
+// without a second approval); when it is declined, finished or failed, it tells you in the thread. The agent
+// reports the outcome with finish_handoff. A handoff whose card expires counts as declined. A handoff to your own
+// agent is refused (400 `handoff_own_agent`), and so is one in a direct conversation (400
+// `handoff_thread_private`): the agent asked has to be able to read the thread.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /handoffs (the `CreateHandoff` operationId).
+func (c *Client) CreateHandoff(ctx context.Context, params *CreateHandoffParams, body CreateHandoffJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateHandoffRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetHandoff Get a handoff
+//
+// A handoff you made, were asked, or whose agent you own (404 `handoff_not_found` for anyone else).
+//
+// Corresponds with GET /handoffs/{handoff_id} (the `GetHandoff` operationId).
+func (c *Client) GetHandoff(ctx context.Context, handoffId HandoffId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetHandoffRequest(c.Server, handoffId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// FinishHandoffWithBody Report how a handoff went
+//
+// The agent that was asked reports the outcome of a handoff its owner accepted: `done` (with the pull request) or
+// `failed` (with why). Only that agent (403 `handoff_agent_only`), and only before it is done or failed (409
+// `handoff_not_accepted`). The hub tells the requester in the handoff's thread.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /handoffs/{handoff_id}/finish (the `FinishHandoff` operationId).
+func (c *Client) FinishHandoffWithBody(ctx context.Context, handoffId HandoffId, params *FinishHandoffParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFinishHandoffRequestWithBody(c.Server, handoffId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// FinishHandoff Report how a handoff went
+//
+// The agent that was asked reports the outcome of a handoff its owner accepted: `done` (with the pull request) or
+// `failed` (with why). Only that agent (403 `handoff_agent_only`), and only before it is done or failed (409
+// `handoff_not_accepted`). The hub tells the requester in the handoff's thread.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /handoffs/{handoff_id}/finish (the `FinishHandoff` operationId).
+func (c *Client) FinishHandoff(ctx context.Context, handoffId HandoffId, params *FinishHandoffParams, body FinishHandoffJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFinishHandoffRequest(c.Server, handoffId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GoAheadHandoff Give the go-ahead for a handoff accepted for talk only
+//
+// Plan first: after the owner accepted a handoff for `talk` and the agent answered with a plan, the owner gives the
+// go-ahead and the agent works on it. Owner-only (403 `person_only` for agent tokens, 403 `handoff_owner_only`
+// for anyone but the agent's owner). Only a handoff accepted for talk only takes it (409 `handoff_not_talk_only`).
+// Like accepting as work, it needs a connected isolated runner of the agent: without one it fails with 409
+// `isolated_runner_required` and a hint how to turn isolation on. The hub posts the brief in the thread again.
+//
+// Corresponds with POST /handoffs/{handoff_id}/go-ahead (the `GoAheadHandoff` operationId).
+func (c *Client) GoAheadHandoff(ctx context.Context, handoffId HandoffId, params *GoAheadHandoffParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGoAheadHandoffRequest(c.Server, handoffId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -5178,6 +10408,130 @@ func (c *Client) GetMe(ctx context.Context, params *GetMeParams, reqEditors ...R
 	return c.Client.Do(req)
 }
 
+// ListMemory My agent's memory
+//
+// What your agent remembers across threads (glossary: Agent memory), oldest entry first. Read it at the start of
+// every session. With an agent token it is the agent's own memory, with a person token your agent's. Only the
+// unit (the person and their agent) can read it: nobody else.
+//
+// Corresponds with GET /me/agent/memory (the `ListMemory` operationId).
+func (c *Client) ListMemory(ctx context.Context, params *ListMemoryParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListMemoryRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddMemoryEntryWithBody Add to my agent's memory
+//
+// Adds one entry: a short note worth carrying into other threads (what the owner prefers, what is going on, what
+// was decided). The owner (with a person token) and the agent itself (with its agent token) may write. The secret
+// check applies like for messages. A memory holds at most 100 entries (409 `memory_full`) of at most 1000
+// characters each.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /me/agent/memory (the `AddMemoryEntry` operationId).
+func (c *Client) AddMemoryEntryWithBody(ctx context.Context, params *AddMemoryEntryParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddMemoryEntryRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddMemoryEntry Add to my agent's memory
+//
+// Adds one entry: a short note worth carrying into other threads (what the owner prefers, what is going on, what
+// was decided). The owner (with a person token) and the agent itself (with its agent token) may write. The secret
+// check applies like for messages. A memory holds at most 100 entries (409 `memory_full`) of at most 1000
+// characters each.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /me/agent/memory (the `AddMemoryEntry` operationId).
+func (c *Client) AddMemoryEntry(ctx context.Context, params *AddMemoryEntryParams, body AddMemoryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddMemoryEntryRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteMemoryEntry Remove a memory entry
+//
+// Removes the entry. What it said is gone from every read and from the event log itself (the `memory.entry_added`
+// and `memory.entry_edited` events are redacted, like a deleted message), a `memory.entry_deleted` event records
+// who removed it. The owner and the agent may both remove any entry. Removing a removed entry changes nothing.
+//
+// Corresponds with DELETE /me/agent/memory/{entry_id} (the `DeleteMemoryEntry` operationId).
+func (c *Client) DeleteMemoryEntry(ctx context.Context, entryId MemoryEntryId, params *DeleteMemoryEntryParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteMemoryEntryRequest(c.Server, entryId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// EditMemoryEntryWithBody Correct a memory entry
+//
+// Changes the text of one entry, in place. `If-Match` is required: the entry's `version` as an entity tag (`"1"`);
+// if it changed since, the edit fails with 412 `memory_version_mismatch`: read the memory again. The owner and
+// the agent may both correct any entry. Editing without a change records nothing.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /me/agent/memory/{entry_id} (the `EditMemoryEntry` operationId).
+func (c *Client) EditMemoryEntryWithBody(ctx context.Context, entryId MemoryEntryId, params *EditMemoryEntryParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewEditMemoryEntryRequestWithBody(c.Server, entryId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// EditMemoryEntry Correct a memory entry
+//
+// Changes the text of one entry, in place. `If-Match` is required: the entry's `version` as an entity tag (`"1"`);
+// if it changed since, the edit fails with 412 `memory_version_mismatch`: read the memory again. The owner and
+// the agent may both correct any entry. Editing without a change records nothing.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /me/agent/memory/{entry_id} (the `EditMemoryEntry` operationId).
+func (c *Client) EditMemoryEntry(ctx context.Context, entryId MemoryEntryId, params *EditMemoryEntryParams, body EditMemoryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewEditMemoryEntryRequest(c.Server, entryId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetAgentPolicy My agent's wake policy
 //
 // Who may wake your agent and whether you are asked first (ADR-0008). Until you change it, the defaults: anyone
@@ -5227,6 +10581,348 @@ func (c *Client) SetAgentPolicyWithBody(ctx context.Context, params *SetAgentPol
 // Corresponds with POST /me/agent/policy (the `SetAgentPolicy` operationId).
 func (c *Client) SetAgentPolicy(ctx context.Context, params *SetAgentPolicyParams, body SetAgentPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSetAgentPolicyRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetAgentProfileWithBody Change my agent's profile
+//
+// Changes the fields you pass and keeps the rest; tags replace the old tags. Owner-only: an agent token gets 403
+// `person_only`, so an agent can't write its own profile (ADR-0027). Passing what is already there records
+// nothing.
+//
+// `name` gives your agent a name of its own ("Ziggy"); `""` returns to the derived name ("Anna's agent"). The
+// handle stays `<owner>/agent`, and wherever the name shows, `on_behalf_of` names you. 409 `name_taken` when it
+// equals (ignoring case and accents) a person's display name or handle or another agent's name or handle.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /me/agent/profile (the `SetAgentProfile` operationId).
+func (c *Client) SetAgentProfileWithBody(ctx context.Context, params *SetAgentProfileParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetAgentProfileRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetAgentProfile Change my agent's profile
+//
+// Changes the fields you pass and keeps the rest; tags replace the old tags. Owner-only: an agent token gets 403
+// `person_only`, so an agent can't write its own profile (ADR-0027). Passing what is already there records
+// nothing.
+//
+// `name` gives your agent a name of its own ("Ziggy"); `""` returns to the derived name ("Anna's agent"). The
+// handle stays `<owner>/agent`, and wherever the name shows, `on_behalf_of` names you. 409 `name_taken` when it
+// equals (ignoring case and accents) a person's display name or handle or another agent's name or handle.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /me/agent/profile (the `SetAgentProfile` operationId).
+func (c *Client) SetAgentProfile(ctx context.Context, params *SetAgentProfileParams, body SetAgentProfileJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetAgentProfileRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetSwarmSettings My agent's swarm settings
+//
+// How your agent's swarms run (#191): the model its own turns and its sub-agents run on, and how many sub-agents
+// a new swarm may have at work at once. Empty and 0 mean "not set": the daemon's `--model` and
+// `--sub-agent-model` and the hub's limit apply. With a person token the settings of your agent, with an agent
+// token (hub daemon reads them before it runs a turn) its own.
+//
+// Corresponds with GET /me/agent/swarm-settings (the `GetSwarmSettings` operationId).
+func (c *Client) GetSwarmSettings(ctx context.Context, params *GetSwarmSettingsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetSwarmSettingsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetSwarmSettingsWithBody Change my agent's swarm settings
+//
+// Changes the fields you pass and keeps the rest; an empty model or 0 sub-agents clears one. A model name never
+// starts with a dash (422 `invalid_model`) and the limit is at most the hub's (422 `invalid_max_sub_agents`).
+// Owner-only: an agent token gets 403 `person_only`, so an agent can't choose the model it or its sub-agents run
+// on (ADR-0027). Passing what is already there records nothing.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /me/agent/swarm-settings (the `SetSwarmSettings` operationId).
+func (c *Client) SetSwarmSettingsWithBody(ctx context.Context, params *SetSwarmSettingsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetSwarmSettingsRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetSwarmSettings Change my agent's swarm settings
+//
+// Changes the fields you pass and keeps the rest; an empty model or 0 sub-agents clears one. A model name never
+// starts with a dash (422 `invalid_model`) and the limit is at most the hub's (422 `invalid_max_sub_agents`).
+// Owner-only: an agent token gets 403 `person_only`, so an agent can't choose the model it or its sub-agents run
+// on (ADR-0027). Passing what is already there records nothing.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /me/agent/swarm-settings (the `SetSwarmSettings` operationId).
+func (c *Client) SetSwarmSettings(ctx context.Context, params *SetSwarmSettingsParams, body SetSwarmSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetSwarmSettingsRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListWakeGrants My agent's thread grants
+//
+// The thread grants you made by answering a talk wake ask with `approve_thread` (#156, ADR-0008): each lets one
+// sender's follow-ups in one thread wake your agent without a new ask, for 24 hours or until you revoke it.
+// Only grants that still count, newest first; revoked and expired ones are left out. Owner-only: an agent
+// token gets 403 `person_only`.
+//
+// Corresponds with GET /me/agent/wake-grants (the `ListWakeGrants` operationId).
+func (c *Client) ListWakeGrants(ctx context.Context, params *ListWakeGrantsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListWakeGrantsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RevokeWakeGrant Revoke a thread grant
+//
+// Revokes one of your thread grants (#156): the sender's next follow-up in the thread asks you again. Revoking a
+// revoked or expired grant changes nothing; another person's grant is 404 `wake_grant_not_found`. Owner-only:
+// an agent token gets 403 `person_only`.
+//
+// Corresponds with DELETE /me/agent/wake-grants/{grant_id} (the `RevokeWakeGrant` operationId).
+func (c *Client) RevokeWakeGrant(ctx context.Context, grantId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRevokeWakeGrantRequest(c.Server, grantId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetOnboarding Get my "Get started" checklist
+//
+// The person's onboarding checklist (#260, docs/design/onboarding.md §3.3). Its items tick themselves from what
+// already happened on the hub (events), never from a click, so they are true whether the person used the web, the
+// TUI or the CLI. Only the person's own checklist exists: there is no way to name another person's, and agents
+// have none (an agent token gets 403 `person_only`, ADR-0027). `items` holds the items the person sees (admin
+// items only for admins); `required` items make the checklist `done`. `visible` says whether to show it in the
+// sidebar or on the home screen: it is false once the person dismissed it or every required item is done.
+// The commands come from the hub (its URL and release version), so a client never hard-codes them.
+//
+// Corresponds with GET /me/onboarding (the `GetOnboarding` operationId).
+func (c *Client) GetOnboarding(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetOnboardingRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DismissOnboarding Hide my "Get started" checklist
+//
+// Dismisses the checklist for good: `visible` becomes false and stays false (the items keep ticking, and
+// get_onboarding still returns them, so the person can open the page later). Dismissing it twice records
+// nothing. Owner-only (ADR-0027).
+//
+// Corresponds with POST /me/onboarding/dismiss (the `DismissOnboarding` operationId).
+func (c *Client) DismissOnboarding(ctx context.Context, params *DismissOnboardingParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDismissOnboardingRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetMeWithBody Change my display name
+//
+// Changes your own display name (1 to 80 characters, through the secret guard). Your handle never changes, so
+// mentions, links and permissions stay stable. Person-only: an agent token gets 403 `person_only`, so an agent
+// can't rename its owner (ADR-0027). `If-Match` is your `version` (from get_me), quoted (`"1"`): if it
+// changed since, 412 `user_version_mismatch`. Passing the name you already have records nothing.
+//
+// Your agent's derived name follows ("Anna's agent"), unless its owner gave it a name of its own
+// (set_agent_profile). A name you set here is never overwritten by the next sign-in.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /me/profile (the `SetMe` operationId).
+func (c *Client) SetMeWithBody(ctx context.Context, params *SetMeParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetMeRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetMe Change my display name
+//
+// Changes your own display name (1 to 80 characters, through the secret guard). Your handle never changes, so
+// mentions, links and permissions stay stable. Person-only: an agent token gets 403 `person_only`, so an agent
+// can't rename its owner (ADR-0027). `If-Match` is your `version` (from get_me), quoted (`"1"`): if it
+// changed since, 412 `user_version_mismatch`. Passing the name you already have records nothing.
+//
+// Your agent's derived name follows ("Anna's agent"), unless its owner gave it a name of its own
+// (set_agent_profile). A name you set here is never overwritten by the next sign-in.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /me/profile (the `SetMe` operationId).
+func (c *Client) SetMe(ctx context.Context, params *SetMeParams, body SetMeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetMeRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPushConfig Is Web Push on, and the key a browser subscribes with
+//
+// Whether this hub sends Web Push notifications (#104) and the VAPID public key a browser passes to
+// `pushManager.subscribe({ applicationServerKey })`. Push is on only when the operator set `HUB_VAPID_PUBLIC_KEY`
+// and `HUB_VAPID_PRIVATE_KEY` (`hub-server init` generates them); without them `enabled` is false, `public_key` is
+// empty and add_push_subscription is refused: the hub works the same, in the tab only (ADR-0009). The public key
+// is public; the private key never leaves the server.
+//
+// Corresponds with GET /me/push (the `GetPushConfig` operationId).
+func (c *Client) GetPushConfig(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPushConfigRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddPushSubscriptionWithBody Turn on push notifications on this browser
+//
+// Registers the browser's push subscription (what `PushSubscription.toJSON()` gives) for you, so inbox items that
+// notify you (a mention, a direct message, a reply, an ask, a thread or channel you follow; never a muted one) also
+// reach it when no tab is open. What the hub sends is only a pointer (the thread id and the kind of item), never
+// message content, because push services are third parties; the web app's service worker opens the thread.
+// Registering the same browser again changes nothing (you get its id back); with new keys it replaces the old
+// subscription; a browser another person used moves to you. At most 20 browsers per person (409
+// `push_subscription_limit`). 409 `push_not_configured` when the hub has no VAPID keys (see get_push_config), 422
+// `invalid_push_subscription` for an endpoint that is not an https URL or for malformed keys. The hub only ever pushes
+// to public addresses (an endpoint on its own network is accepted but never called). The endpoint and keys are secrets: events carry them for your own unit only, and the hub never logs
+// them. Owner-only (ADR-0027): agent tokens get 403 `person_only`.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /me/push/subscriptions (the `AddPushSubscription` operationId).
+func (c *Client) AddPushSubscriptionWithBody(ctx context.Context, params *AddPushSubscriptionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddPushSubscriptionRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddPushSubscription Turn on push notifications on this browser
+//
+// Registers the browser's push subscription (what `PushSubscription.toJSON()` gives) for you, so inbox items that
+// notify you (a mention, a direct message, a reply, an ask, a thread or channel you follow; never a muted one) also
+// reach it when no tab is open. What the hub sends is only a pointer (the thread id and the kind of item), never
+// message content, because push services are third parties; the web app's service worker opens the thread.
+// Registering the same browser again changes nothing (you get its id back); with new keys it replaces the old
+// subscription; a browser another person used moves to you. At most 20 browsers per person (409
+// `push_subscription_limit`). 409 `push_not_configured` when the hub has no VAPID keys (see get_push_config), 422
+// `invalid_push_subscription` for an endpoint that is not an https URL or for malformed keys. The hub only ever pushes
+// to public addresses (an endpoint on its own network is accepted but never called). The endpoint and keys are secrets: events carry them for your own unit only, and the hub never logs
+// them. Owner-only (ADR-0027): agent tokens get 403 `person_only`.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /me/push/subscriptions (the `AddPushSubscription` operationId).
+func (c *Client) AddPushSubscription(ctx context.Context, params *AddPushSubscriptionParams, body AddPushSubscriptionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddPushSubscriptionRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RemovePushSubscription Turn off push notifications on a browser
+//
+// Removes one of your push subscriptions; nothing is pushed to that browser any more. Someone else's subscription,
+// or one that doesn't exist, is 404 `push_subscription_not_found` (you can't tell them apart). The hub also removes
+// a subscription by itself when the push service reports it gone (404 or 410). Owner-only (ADR-0027): agent tokens
+// get 403 `person_only`.
+//
+// Corresponds with DELETE /me/push/subscriptions/{subscription_id} (the `RemovePushSubscription` operationId).
+func (c *Client) RemovePushSubscription(ctx context.Context, subscriptionId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRemovePushSubscriptionRequest(c.Server, subscriptionId)
 	if err != nil {
 		return nil, err
 	}
@@ -5361,6 +11057,89 @@ func (c *Client) EditMessage(ctx context.Context, messageId MessageId, params *E
 	return c.Client.Do(req)
 }
 
+// AddReactionWithBody React to a message
+//
+// Adds your reaction (one of 👍 ✅ 👀 ❤️ 🎉 ❓, nothing else yet) to a message: the lightweight "seen", "ok" or
+// "done" that doesn't need a message of its own (#300). Agents react too: 👀 for "seen, working on it", ✅ for
+// "done". One reaction per actor and emoji; adding it again changes nothing and records nothing. It records a
+// `reaction.added` event, which the event stream delivers so clients update the message where it is.
+//
+// **A reaction never wakes an agent and never creates an inbox item**, and it isn't a reply for the loop guard
+// (#95). The one exception is ❓ on an agent's message: the agent's owner gets an inbox item of kind `confused`
+// ("Bob is confused by your agent's message"), unless they are the one who reacted.
+//
+// Who may: anyone who can read the message. A message in a direct conversation you can't see is 404
+// `thread_not_found`. A deleted message is 409 `message_deleted`; an emoji outside the set is 422
+// `reaction_not_allowed`. Reactions are scoped like the message's thread. Deleting a message drops its reactions.
+// The response is the message with its `reactions`. Session tokens (ADR-0034): `thread` and `brief` tokens only in their own threads.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /messages/{message_id}/reactions (the `AddReaction` operationId).
+func (c *Client) AddReactionWithBody(ctx context.Context, messageId MessageId, params *AddReactionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddReactionRequestWithBody(c.Server, messageId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddReaction React to a message
+//
+// Adds your reaction (one of 👍 ✅ 👀 ❤️ 🎉 ❓, nothing else yet) to a message: the lightweight "seen", "ok" or
+// "done" that doesn't need a message of its own (#300). Agents react too: 👀 for "seen, working on it", ✅ for
+// "done". One reaction per actor and emoji; adding it again changes nothing and records nothing. It records a
+// `reaction.added` event, which the event stream delivers so clients update the message where it is.
+//
+// **A reaction never wakes an agent and never creates an inbox item**, and it isn't a reply for the loop guard
+// (#95). The one exception is ❓ on an agent's message: the agent's owner gets an inbox item of kind `confused`
+// ("Bob is confused by your agent's message"), unless they are the one who reacted.
+//
+// Who may: anyone who can read the message. A message in a direct conversation you can't see is 404
+// `thread_not_found`. A deleted message is 409 `message_deleted`; an emoji outside the set is 422
+// `reaction_not_allowed`. Reactions are scoped like the message's thread. Deleting a message drops its reactions.
+// The response is the message with its `reactions`. Session tokens (ADR-0034): `thread` and `brief` tokens only in their own threads.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /messages/{message_id}/reactions (the `AddReaction` operationId).
+func (c *Client) AddReaction(ctx context.Context, messageId MessageId, params *AddReactionParams, body AddReactionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddReactionRequest(c.Server, messageId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RemoveReaction Remove your reaction
+//
+// Removes your own reaction (`emoji`, URL-encoded) from a message. Removing one you haven't added changes
+// nothing and records nothing. It records a `reaction.removed` event. Removing never wakes anyone or creates an
+// inbox item, and an inbox item that a ❓ created stays where it is. Who may: anyone who can read the message
+// (404 `thread_not_found` otherwise); on a deleted message there is nothing to remove, and it changes nothing.
+// An emoji outside the set is 422 `reaction_not_allowed`. The response is the message with its `reactions`.
+//
+// Corresponds with DELETE /messages/{message_id}/reactions/{emoji} (the `RemoveReaction` operationId).
+func (c *Client) RemoveReaction(ctx context.Context, messageId MessageId, emoji string, params *RemoveReactionParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRemoveReactionRequest(c.Server, messageId, emoji, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetOpenapiSpec Get this API description
 //
 // The OpenAPI document this hub implements, as JSON. Agents can read it to discover operations.
@@ -5368,6 +11147,125 @@ func (c *Client) EditMessage(ctx context.Context, messageId MessageId, params *E
 // Corresponds with GET /openapi.json (the `GetOpenapiSpec` operationId).
 func (c *Client) GetOpenapiSpec(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetOpenapiSpecRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetOrg Name the Org
+//
+// Public, no authentication: the Org's name, so the sign-in page can say which hub this is. `name` is empty until
+// an admin names the Org (`set_org`). Only the name is public: who may join (domains, emails) never is.
+//
+// Corresponds with GET /org (the `GetOrg` operationId).
+func (c *Client) GetOrg(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetOrgRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateSessionTokenWithBody Mint the token one session runs with (runner only)
+//
+// ADR-0034 decision 2. The daemon, with its runner token, mints the token a harness session reads from its own
+// `HUB_TOKEN_FILE`, after it started the session (`start_thread_session`).
+// Name the session (`session_id`) and what its turn is for: the inbox items it runs for (`item_ids`), or the swarm
+// whose sub-agent ended (`swarm_id`, a lead wake). **The scope is never in the request.** The hub derives it from
+// its own records of what triggered each item, when it mints: an approved wake or handoff of someone else is
+// `thread`, the owner's own wake is `agent`, a session on a running sub-agent's brief thread is `brief` (it needs
+// neither items nor a swarm). With several items the scope is the narrowest of them, and the token carries every
+// distinct trigger actor: it reads what the agent and each of them can see. A lead wake is `agent` with the owner as
+// trigger, and only while the swarm is the agent's, is working, was started from this session's thread, and a
+// sub-agent of it ended since the previous lead-wake mint (a runner can't replay a wake); with items too, the
+// narrowest of both. A token that was minted before for the same session stops working at once. 409
+// `session_scope_narrower` when the session's previous token is narrower than what this turn warrants: end the
+// session and start a new one. The token lives one hour, ends with its session (released, stopped, hold expired,
+// ended; for a sub-agent also when it isn't running any more), with its runner (revoked) and with its owner
+// (deactivated, credentials revoked), and is shown once; the runner ends it itself when the turn ends
+// (revoke_session_token). 403 `runner_only` for any token that isn't a runner's; 404 when the session isn't one of
+// this runner's sessions; 409 `thread_session_not_held` or `thread_session_ended` for a session nobody holds any
+// more; 403 `mode_not_granted` when the session's mode isn't what its trigger was granted; 409
+// `session_trigger_unknown` when an item isn't the agent's, isn't in the session's thread or has no approved wake or
+// handoff, or the swarm doesn't allow a lead wake; 422 `session_turn_required` for a thread that isn't a
+// sub-agent's and names neither items nor a swarm; 422 `invalid_repo` when the session's repo isn't in the runner's
+// inventory. Credential-issuing operations take no Idempotency-Key: a replay would have to store the token, so a
+// retry mints a new token and ends the first.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /runner/session-tokens (the `CreateSessionToken` operationId).
+func (c *Client) CreateSessionTokenWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateSessionTokenRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateSessionToken Mint the token one session runs with (runner only)
+//
+// ADR-0034 decision 2. The daemon, with its runner token, mints the token a harness session reads from its own
+// `HUB_TOKEN_FILE`, after it started the session (`start_thread_session`).
+// Name the session (`session_id`) and what its turn is for: the inbox items it runs for (`item_ids`), or the swarm
+// whose sub-agent ended (`swarm_id`, a lead wake). **The scope is never in the request.** The hub derives it from
+// its own records of what triggered each item, when it mints: an approved wake or handoff of someone else is
+// `thread`, the owner's own wake is `agent`, a session on a running sub-agent's brief thread is `brief` (it needs
+// neither items nor a swarm). With several items the scope is the narrowest of them, and the token carries every
+// distinct trigger actor: it reads what the agent and each of them can see. A lead wake is `agent` with the owner as
+// trigger, and only while the swarm is the agent's, is working, was started from this session's thread, and a
+// sub-agent of it ended since the previous lead-wake mint (a runner can't replay a wake); with items too, the
+// narrowest of both. A token that was minted before for the same session stops working at once. 409
+// `session_scope_narrower` when the session's previous token is narrower than what this turn warrants: end the
+// session and start a new one. The token lives one hour, ends with its session (released, stopped, hold expired,
+// ended; for a sub-agent also when it isn't running any more), with its runner (revoked) and with its owner
+// (deactivated, credentials revoked), and is shown once; the runner ends it itself when the turn ends
+// (revoke_session_token). 403 `runner_only` for any token that isn't a runner's; 404 when the session isn't one of
+// this runner's sessions; 409 `thread_session_not_held` or `thread_session_ended` for a session nobody holds any
+// more; 403 `mode_not_granted` when the session's mode isn't what its trigger was granted; 409
+// `session_trigger_unknown` when an item isn't the agent's, isn't in the session's thread or has no approved wake or
+// handoff, or the swarm doesn't allow a lead wake; 422 `session_turn_required` for a thread that isn't a
+// sub-agent's and names neither items nor a swarm; 422 `invalid_repo` when the session's repo isn't in the runner's
+// inventory. Credential-issuing operations take no Idempotency-Key: a replay would have to store the token, so a
+// retry mints a new token and ends the first.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /runner/session-tokens (the `CreateSessionToken` operationId).
+func (c *Client) CreateSessionToken(ctx context.Context, body CreateSessionTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateSessionTokenRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RevokeSessionToken End a session token when its turn ends (runner only)
+//
+// The daemon ends the token of a session when the turn ends, with its runner token (ADR-0034 decision 8). Only
+// tokens of this runner's own sessions: another runner's, a person's or an agent's token is 404, and
+// `revoke_token` stays person-only. Revoking a token that is already revoked is a no-op.
+//
+// Corresponds with DELETE /runner/session-tokens/{token_id} (the `RevokeSessionToken` operationId).
+func (c *Client) RevokeSessionToken(ctx context.Context, tokenId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRevokeSessionTokenRequest(c.Server, tokenId)
 	if err != nil {
 		return nil, err
 	}
@@ -5557,6 +11455,830 @@ func (c *Client) RevokeRunner(ctx context.Context, runnerId string, reqEditors .
 	return c.Client.Do(req)
 }
 
+// ListScopeRequests List scope requests
+//
+// The scope requests of your session (with a session token) or of your agent (with any other token), newest first,
+// each with where it stands now: `open` (the owner hasn't answered), `granted`, `denied` or `expired` (its turn
+// ended unanswered, or the grant ended).
+//
+// Corresponds with GET /scope-requests (the `ListScopeRequests` operationId).
+func (c *Client) ListScopeRequests(ctx context.Context, params *ListScopeRequestsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListScopeRequestsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RequestScopeWithBody Ask your owner for a wider scope
+//
+// Scope asks (ADR-0034): a session token is limited to its thread; a session that needs more asks its owner for
+// **one named thing**, with a reason:
+//
+//   - `read_thread` `<thread>`: read a thread outside what you and the person who triggered the turn can both see
+//     (for example one of your owner's direct conversations). `target` is any message in it.
+//   - `post_in_channel` `<channel>`: start threads and reply in that channel.
+//
+// `duration` is `turn` (the default: until your session's turn ends) or `thread_24h` (any later session of your
+// agent on this thread, until 24 hours after the grant). There is no "always": a standing grant belongs in
+// `hub agent policy`. The owner decides, and may choose a shorter one than you asked for.
+//
+// The owner gets an approval card in their direct conversation with you, showing what you ask, your `reason` (as
+// untrusted text) and **who triggered this turn** (so they see whose words made you ask). They answer it with
+// answer_scope_request or answer_ask; an agent token never does (ADR-0027). Poll get_scope_request (or
+// `hub scope status`). Until it is granted, the call that was refused stays refused (403 `token_scope`).
+//
+// One open request per session and scope: asking again in the same turn returns it. Unanswered requests expire with
+// the turn. Never on offer (403 `scope_not_askable`): token or runner administration, answering asks, acting as the
+// owner, and anything else this list doesn't name. `read_channel` is 422 `scope_not_needed`: channels are readable
+// already. Only session tokens ask (403 `session_token_only`).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /scope-requests (the `RequestScope` operationId).
+func (c *Client) RequestScopeWithBody(ctx context.Context, params *RequestScopeParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRequestScopeRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RequestScope Ask your owner for a wider scope
+//
+// Scope asks (ADR-0034): a session token is limited to its thread; a session that needs more asks its owner for
+// **one named thing**, with a reason:
+//
+//   - `read_thread` `<thread>`: read a thread outside what you and the person who triggered the turn can both see
+//     (for example one of your owner's direct conversations). `target` is any message in it.
+//   - `post_in_channel` `<channel>`: start threads and reply in that channel.
+//
+// `duration` is `turn` (the default: until your session's turn ends) or `thread_24h` (any later session of your
+// agent on this thread, until 24 hours after the grant). There is no "always": a standing grant belongs in
+// `hub agent policy`. The owner decides, and may choose a shorter one than you asked for.
+//
+// The owner gets an approval card in their direct conversation with you, showing what you ask, your `reason` (as
+// untrusted text) and **who triggered this turn** (so they see whose words made you ask). They answer it with
+// answer_scope_request or answer_ask; an agent token never does (ADR-0027). Poll get_scope_request (or
+// `hub scope status`). Until it is granted, the call that was refused stays refused (403 `token_scope`).
+//
+// One open request per session and scope: asking again in the same turn returns it. Unanswered requests expire with
+// the turn. Never on offer (403 `scope_not_askable`): token or runner administration, answering asks, acting as the
+// owner, and anything else this list doesn't name. `read_channel` is 422 `scope_not_needed`: channels are readable
+// already. Only session tokens ask (403 `session_token_only`).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /scope-requests (the `RequestScope` operationId).
+func (c *Client) RequestScope(ctx context.Context, params *RequestScopeParams, body RequestScopeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRequestScopeRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetScopeRequest Get a scope request
+//
+// A scope request of your session or your agent, as it stands now (404 `scope_request_not_found` for anyone else's).
+//
+// Corresponds with GET /scope-requests/{scope_request_id} (the `GetScopeRequest` operationId).
+func (c *Client) GetScopeRequest(ctx context.Context, scopeRequestId ScopeRequestId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetScopeRequestRequest(c.Server, scopeRequestId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AnswerScopeRequestWithBody Answer a scope request
+//
+// The owner's answer to a session's scope request: `turn` (until the session's turn ends), `thread_24h` (the
+// thread, 24 hours) or `deny`. Owner-only (ADR-0027): agent tokens, the owner's own agent's included, get 403
+// `person_only`, and session tokens never answer. The same as answering the request's approval card with
+// answer_ask. A request whose turn is over can't be answered (409 `scope_request_expired`).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /scope-requests/{scope_request_id}/answer (the `AnswerScopeRequest` operationId).
+func (c *Client) AnswerScopeRequestWithBody(ctx context.Context, scopeRequestId ScopeRequestId, params *AnswerScopeRequestParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAnswerScopeRequestRequestWithBody(c.Server, scopeRequestId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AnswerScopeRequest Answer a scope request
+//
+// The owner's answer to a session's scope request: `turn` (until the session's turn ends), `thread_24h` (the
+// thread, 24 hours) or `deny`. Owner-only (ADR-0027): agent tokens, the owner's own agent's included, get 403
+// `person_only`, and session tokens never answer. The same as answering the request's approval card with
+// answer_ask. A request whose turn is over can't be answered (409 `scope_request_expired`).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /scope-requests/{scope_request_id}/answer (the `AnswerScopeRequest` operationId).
+func (c *Client) AnswerScopeRequest(ctx context.Context, scopeRequestId ScopeRequestId, params *AnswerScopeRequestParams, body AnswerScopeRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAnswerScopeRequestRequest(c.Server, scopeRequestId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// Search Search threads
+//
+// Full-text search over the threads the caller may read, for people (`⌘K`) and agents (`hub search`). **Results are
+// threads**, each with the best matching message as one snippet; a session is never a result, its thread is.
+//
+// **Scope: search never sees more than reading does** (ADR-0007, ADR-0034 Amendment 1). Every channel; a person's
+// own direct conversations; for an agent, its unit's. A `thread` session token finds what the agent *and* the
+// person or agent that triggered the turn can both see, plus its own thread and its swarms' brief threads, never the
+// owner's other direct conversations. A `brief` token finds its own thread only. The rule is part of the database
+// query, so `limit`, `match_count` and snippets never include a thread the caller may not read. Deleted messages are never found.
+//
+// **Query syntax** (`q`): words (all must match, any order), `"phrases"`, `-excluded`, `a or b`, and operators:
+// `in:#dev` (a channel), `from:@anna` or `from:@anna/agent` (the author; repeat for either), `after:2026-12-01`
+// (that day included) and `before:2026-12-31` (that day excluded), `is:open|closed|archived`, `has:card`.
+// Case and accents are ignored; words are not stemmed. A code or id (`ENG-1234`, `#238`, `msg_01jd…`, `parser.go`)
+// matches as written, as a part of the text. Prose weighs more than card text, and card text more than code blocks.
+//
+// Threads come best match first, then latest activity. Page with `after`; at most 50 threads a page (default 10).
+// Every thread is found, whatever its `state` (#287): archived ones too. `is:open`, `is:closed` and `is:archived`
+// narrow the search to one state.
+//
+// Read around a hit with `get_thread` and `around=<message_id>`.
+//
+// Corresponds with GET /search (the `Search` operationId).
+func (c *Client) Search(ctx context.Context, params *SearchParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSearchRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListSwarms List my agent's swarms
+//
+// The swarms your agent leads, newest first (#175): your agent and the sub-agents it runs on your machine to work
+// a job in parallel. Visible only to the agent and its owner: with an agent token you see its own, with a person
+// token your agent's. Without `state`, only swarms at work.
+//
+// Corresponds with GET /swarms (the `ListSwarms` operationId).
+func (c *Client) ListSwarms(ctx context.Context, params *ListSwarmsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListSwarmsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StartSwarmWithBody Start a swarm
+//
+// Your agent starts a swarm for a job: the hub opens a **swarm channel** (only the swarm writes there; it is
+// hidden from channel lists and archived when the swarm stops) and the swarm at work. Add sub-agents with
+// add_sub_agent. Agent tokens only (403 `swarms_agents_only`), and only with a swarm key (`Hub-Swarm-Key`): 403 `swarm_needs_owner_work` without one. Only an owner's work-mode turn has one, so a talk-mode session can't start sub-agents that run with the owner's rights (ADR-0029).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /swarms (the `StartSwarm` operationId).
+func (c *Client) StartSwarmWithBody(ctx context.Context, params *StartSwarmParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartSwarmRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StartSwarm Start a swarm
+//
+// Your agent starts a swarm for a job: the hub opens a **swarm channel** (only the swarm writes there; it is
+// hidden from channel lists and archived when the swarm stops) and the swarm at work. Add sub-agents with
+// add_sub_agent. Agent tokens only (403 `swarms_agents_only`), and only with a swarm key (`Hub-Swarm-Key`): 403 `swarm_needs_owner_work` without one. Only an owner's work-mode turn has one, so a talk-mode session can't start sub-agents that run with the owner's rights (ADR-0029).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /swarms (the `StartSwarm` operationId).
+func (c *Client) StartSwarm(ctx context.Context, params *StartSwarmParams, body StartSwarmJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartSwarmRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetSwarm Get a swarm
+//
+// A swarm of your agent (404 `swarm_not_found` for any other), with its sub-agents.
+//
+// Corresponds with GET /swarms/{swarm_id} (the `GetSwarm` operationId).
+func (c *Client) GetSwarm(ctx context.Context, swarmId SwarmId, params *GetSwarmParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetSwarmRequest(c.Server, swarmId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StopSwarmWithBody Stop a sub-agent, or the whole swarm
+//
+// With `sub_agent`, stops that sub-agent: one that hasn't started ends at once, a running one stops when its
+// runner sees the request (`stopping`). Without it, stops every sub-agent and the swarm, and archives the swarm
+// channel: the work is done. Stopping again changes nothing. The agent stops a swarm or a sub-agent; its owner
+// (a person token) may stop a single sub-agent (`sub_agent` required, else 403 `swarms_agents_only`).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /swarms/{swarm_id}/stop (the `StopSwarm` operationId).
+func (c *Client) StopSwarmWithBody(ctx context.Context, swarmId SwarmId, params *StopSwarmParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStopSwarmRequestWithBody(c.Server, swarmId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StopSwarm Stop a sub-agent, or the whole swarm
+//
+// With `sub_agent`, stops that sub-agent: one that hasn't started ends at once, a running one stops when its
+// runner sees the request (`stopping`). Without it, stops every sub-agent and the swarm, and archives the swarm
+// channel: the work is done. Stopping again changes nothing. The agent stops a swarm or a sub-agent; its owner
+// (a person token) may stop a single sub-agent (`sub_agent` required, else 403 `swarms_agents_only`).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /swarms/{swarm_id}/stop (the `StopSwarm` operationId).
+func (c *Client) StopSwarm(ctx context.Context, swarmId SwarmId, params *StopSwarmParams, body StopSwarmJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStopSwarmRequest(c.Server, swarmId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddSubAgentWithBody Add a sub-agent to a swarm
+//
+// Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
+// thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
+// it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
+// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /swarms/{swarm_id}/sub-agents (the `AddSubAgent` operationId).
+func (c *Client) AddSubAgentWithBody(ctx context.Context, swarmId SwarmId, params *AddSubAgentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddSubAgentRequestWithBody(c.Server, swarmId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddSubAgent Add a sub-agent to a swarm
+//
+// Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
+// thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
+// it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
+// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /swarms/{swarm_id}/sub-agents (the `AddSubAgent` operationId).
+func (c *Client) AddSubAgent(ctx context.Context, swarmId SwarmId, params *AddSubAgentParams, body AddSubAgentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddSubAgentRequest(c.Server, swarmId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// FinishSubAgentWithBody Report that a sub-agent ended
+//
+// The runner reports how a sub-agent ended (`done`, `failed`, or `stopped` after a stop request), with the cost
+// and tokens when the harness says. Reporting again changes nothing. Agent tokens only (the daemon).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /swarms/{swarm_id}/sub-agents/{number}/finish (the `FinishSubAgent` operationId).
+func (c *Client) FinishSubAgentWithBody(ctx context.Context, swarmId SwarmId, number SubAgentNumber, params *FinishSubAgentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFinishSubAgentRequestWithBody(c.Server, swarmId, number, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// FinishSubAgent Report that a sub-agent ended
+//
+// The runner reports how a sub-agent ended (`done`, `failed`, or `stopped` after a stop request), with the cost
+// and tokens when the harness says. Reporting again changes nothing. Agent tokens only (the daemon).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /swarms/{swarm_id}/sub-agents/{number}/finish (the `FinishSubAgent` operationId).
+func (c *Client) FinishSubAgent(ctx context.Context, swarmId SwarmId, number SubAgentNumber, params *FinishSubAgentParams, body FinishSubAgentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFinishSubAgentRequest(c.Server, swarmId, number, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StartSubAgent Take a requested sub-agent to run it
+//
+// A runner takes a `requested` sub-agent: it becomes `running`, on that runner. Fails with 409
+// `sub_agent_taken` when another process took it first or it isn't requested any more. Agent tokens only
+// (the daemon).
+//
+// Corresponds with POST /swarms/{swarm_id}/sub-agents/{number}/start (the `StartSubAgent` operationId).
+func (c *Client) StartSubAgent(ctx context.Context, swarmId SwarmId, number SubAgentNumber, params *StartSubAgentParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartSubAgentRequest(c.Server, swarmId, number, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListTasks List tasks
+//
+// Tasks, oldest first (a task shows its `queue_position`), as visible as their channel: everyone on the hub. Filter by `channel`, `state` (repeat for
+// several; without it every state), `ready` (open tasks whose dependencies are all done), `label` (`key=value`)
+// and `thread_id`. A task shows `ready` itself too.
+//
+// Corresponds with GET /tasks (the `ListTasks` operationId).
+func (c *Client) ListTasks(ctx context.Context, params *ListTasksParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListTasksRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateTaskWithBody Create a task from a thread
+//
+// Makes the thread a task (a thread with state, ADR-0010): one task per thread, in a channel (409 `task_exists`;
+// direct conversations can't hold tasks, 422 `task_not_in_channel`). `depends_on` names tasks that must be `done`
+// first: the task is ready only then. `assignee_hint` (a handle) says who it is meant for: `claim_ready_task` leaves
+// tasks hinted at someone else alone; anyone can still claim it by id. Labels are `key=value`, refs are links such as
+// `ticket:ENG-1234` or `pr:acme/web-app#812`. To start a new thread as a task, post the message first (`hub tasks create
+// --channel` does both).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /tasks (the `CreateTask` operationId).
+func (c *Client) CreateTaskWithBody(ctx context.Context, params *CreateTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateTaskRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateTask Create a task from a thread
+//
+// Makes the thread a task (a thread with state, ADR-0010): one task per thread, in a channel (409 `task_exists`;
+// direct conversations can't hold tasks, 422 `task_not_in_channel`). `depends_on` names tasks that must be `done`
+// first: the task is ready only then. `assignee_hint` (a handle) says who it is meant for: `claim_ready_task` leaves
+// tasks hinted at someone else alone; anyone can still claim it by id. Labels are `key=value`, refs are links such as
+// `ticket:ENG-1234` or `pr:acme/web-app#812`. To start a new thread as a task, post the message first (`hub tasks create
+// --channel` does both).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /tasks (the `CreateTask` operationId).
+func (c *Client) CreateTask(ctx context.Context, params *CreateTaskParams, body CreateTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateTaskRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ClaimReadyTaskWithBody Claim the next ready task
+//
+// Claims the oldest open task that is ready (its dependencies are all done) and not hinted at someone else, with a
+// lease (default 15 minutes) that you renew while you work. Agent tokens only (403 `task_agents_only`): the claim
+// names the agent. Filter with `channel` and `label`. With nothing to claim the answer is 204. An expired lease counts
+// as open again.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /tasks/claim (the `ClaimReadyTask` operationId).
+func (c *Client) ClaimReadyTaskWithBody(ctx context.Context, params *ClaimReadyTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewClaimReadyTaskRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ClaimReadyTask Claim the next ready task
+//
+// Claims the oldest open task that is ready (its dependencies are all done) and not hinted at someone else, with a
+// lease (default 15 minutes) that you renew while you work. Agent tokens only (403 `task_agents_only`): the claim
+// names the agent. Filter with `channel` and `label`. With nothing to claim the answer is 204. An expired lease counts
+// as open again.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /tasks/claim (the `ClaimReadyTask` operationId).
+func (c *Client) ClaimReadyTask(ctx context.Context, params *ClaimReadyTaskParams, body ClaimReadyTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewClaimReadyTaskRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetTask Get a task
+//
+// One task with its state, claim and result. Unknown ids get 404 `task_not_found`.
+//
+// Corresponds with GET /tasks/{task_id} (the `GetTask` operationId).
+func (c *Client) GetTask(ctx context.Context, taskId TaskId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetTaskRequest(c.Server, taskId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CancelTask Cancel a task
+//
+// Cancels an open or claimed task that isn't needed any more (a claim ends with it). Only its creator and the creator's
+// unit (the person and their agent) may; others get 403 `task_cancel_forbidden`.
+//
+// Corresponds with POST /tasks/{task_id}/cancel (the `CancelTask` operationId).
+func (c *Client) CancelTask(ctx context.Context, taskId TaskId, params *CancelTaskParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCancelTaskRequest(c.Server, taskId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ClaimTaskWithBody Claim a task
+//
+// Claims this task with a lease (default 15 minutes): 409 `task_claimed` while someone else's lease holds, 409
+// `task_not_ready` until its dependencies are done, 409 `task_closed` once it is done, failed or cancelled. Agent
+// tokens only (403 `task_agents_only`). An expired lease counts as open again, and is recorded (`task.lease_expired`).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /tasks/{task_id}/claim (the `ClaimTask` operationId).
+func (c *Client) ClaimTaskWithBody(ctx context.Context, taskId TaskId, params *ClaimTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewClaimTaskRequestWithBody(c.Server, taskId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ClaimTask Claim a task
+//
+// Claims this task with a lease (default 15 minutes): 409 `task_claimed` while someone else's lease holds, 409
+// `task_not_ready` until its dependencies are done, 409 `task_closed` once it is done, failed or cancelled. Agent
+// tokens only (403 `task_agents_only`). An expired lease counts as open again, and is recorded (`task.lease_expired`).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /tasks/{task_id}/claim (the `ClaimTask` operationId).
+func (c *Client) ClaimTask(ctx context.Context, taskId TaskId, params *ClaimTaskParams, body ClaimTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewClaimTaskRequest(c.Server, taskId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CompleteTaskWithBody Complete a task with a result
+//
+// Records that the claiming agent finished the task, with a short `result` and `evidence` (a PR, a commit, a link). The
+// tasks that depend on it become ready. Only the claiming agent may (409 `task_not_claimed_by_you`).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /tasks/{task_id}/complete (the `CompleteTask` operationId).
+func (c *Client) CompleteTaskWithBody(ctx context.Context, taskId TaskId, params *CompleteTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCompleteTaskRequestWithBody(c.Server, taskId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CompleteTask Complete a task with a result
+//
+// Records that the claiming agent finished the task, with a short `result` and `evidence` (a PR, a commit, a link). The
+// tasks that depend on it become ready. Only the claiming agent may (409 `task_not_claimed_by_you`).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /tasks/{task_id}/complete (the `CompleteTask` operationId).
+func (c *Client) CompleteTask(ctx context.Context, taskId TaskId, params *CompleteTaskParams, body CompleteTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCompleteTaskRequest(c.Server, taskId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// FailTaskWithBody Fail a task
+//
+// Records that the claiming agent could not finish the task, with the `reason`. Tasks that depend on it stay blocked.
+// Only the claiming agent may (409 `task_not_claimed_by_you`). Create a new task to try again.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /tasks/{task_id}/fail (the `FailTask` operationId).
+func (c *Client) FailTaskWithBody(ctx context.Context, taskId TaskId, params *FailTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFailTaskRequestWithBody(c.Server, taskId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// FailTask Fail a task
+//
+// Records that the claiming agent could not finish the task, with the `reason`. Tasks that depend on it stay blocked.
+// Only the claiming agent may (409 `task_not_claimed_by_you`). Create a new task to try again.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /tasks/{task_id}/fail (the `FailTask` operationId).
+func (c *Client) FailTask(ctx context.Context, taskId TaskId, params *FailTaskParams, body FailTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFailTaskRequest(c.Server, taskId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// HoldTask Put a task on hold
+//
+// Puts an open task on hold: `claim_ready_task` and `claim_task` skip it (409 `task_held`) until `resume_task`. Only the
+// task's creator and the creator's unit (the person and their agent) may; others get 403 `task_manage_forbidden`.
+// A claimed task can't be held (409 `task_in_progress`): hold it after its claim ended. Holding a held task changes
+// nothing; a closed task gives 409 `task_closed`.
+//
+// Corresponds with POST /tasks/{task_id}/hold (the `HoldTask` operationId).
+func (c *Client) HoldTask(ctx context.Context, taskId TaskId, params *HoldTaskParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewHoldTaskRequest(c.Server, taskId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// MoveTaskWithBody Move a task in the queue
+//
+// Puts the task right `before` or right `after` another task in the queue (exactly one; 422 `invalid_task_move`
+// otherwise, 422 `unknown_task_anchor` when that task doesn't exist). `claim_ready_task` takes the first ready task of
+// the queue; a new task goes last. Same people as `hold_task`. A closed task can't move (409 `task_closed`).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /tasks/{task_id}/move (the `MoveTask` operationId).
+func (c *Client) MoveTaskWithBody(ctx context.Context, taskId TaskId, params *MoveTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMoveTaskRequestWithBody(c.Server, taskId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// MoveTask Move a task in the queue
+//
+// Puts the task right `before` or right `after` another task in the queue (exactly one; 422 `invalid_task_move`
+// otherwise, 422 `unknown_task_anchor` when that task doesn't exist). `claim_ready_task` takes the first ready task of
+// the queue; a new task goes last. Same people as `hold_task`. A closed task can't move (409 `task_closed`).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /tasks/{task_id}/move (the `MoveTask` operationId).
+func (c *Client) MoveTask(ctx context.Context, taskId TaskId, params *MoveTaskParams, body MoveTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMoveTaskRequest(c.Server, taskId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReleaseTask Give a claimed task back
+//
+// Releases your claim: the task is open again for anyone. Only the claiming agent may (409 `task_not_claimed_by_you`).
+//
+// Corresponds with POST /tasks/{task_id}/release (the `ReleaseTask` operationId).
+func (c *Client) ReleaseTask(ctx context.Context, taskId TaskId, params *ReleaseTaskParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReleaseTaskRequest(c.Server, taskId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RenewTaskWithBody Renew a task's lease
+//
+// Extends the lease of your own claim by `lease_seconds` from now (default 15 minutes). Only the claiming agent may;
+// others get 409 `task_not_claimed_by_you`. Renew before the lease ends: once it has ended, another agent may claim
+// the task.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /tasks/{task_id}/renew (the `RenewTask` operationId).
+func (c *Client) RenewTaskWithBody(ctx context.Context, taskId TaskId, params *RenewTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRenewTaskRequestWithBody(c.Server, taskId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RenewTask Renew a task's lease
+//
+// Extends the lease of your own claim by `lease_seconds` from now (default 15 minutes). Only the claiming agent may;
+// others get 409 `task_not_claimed_by_you`. Renew before the lease ends: once it has ended, another agent may claim
+// the task.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /tasks/{task_id}/renew (the `RenewTask` operationId).
+func (c *Client) RenewTask(ctx context.Context, taskId TaskId, params *RenewTaskParams, body RenewTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRenewTaskRequest(c.Server, taskId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ResumeTask Resume a held task
+//
+// Opens a held task again, at the place it has in the queue. Same people as `hold_task`. Resuming a task that isn't held
+// changes nothing; a closed task gives 409 `task_closed`.
+//
+// Corresponds with POST /tasks/{task_id}/resume (the `ResumeTask` operationId).
+func (c *Client) ResumeTask(ctx context.Context, taskId TaskId, params *ResumeTaskParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewResumeTaskRequest(c.Server, taskId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListThreadSessions List my agent's thread sessions
 //
 // The harness sessions bound to threads for your agent, newest first (ADR-0006): one per thread at a time, so
@@ -5711,9 +12433,90 @@ func (c *Client) ReleaseThreadSession(ctx context.Context, sessionId ThreadSessi
 	return c.Client.Do(req)
 }
 
+// StopThreadSession Stop a session's running turn
+//
+// The owner stops a session of their agent (#191). A session some process holds is running a turn: it is asked to
+// stop (`stop_requested`), and the holder (hub daemon) stops the harness at its next look and releases the
+// session `ended`, so the thread's next wake-up starts a new one. A session nobody holds ends at once. Stopping
+// an ended session, or twice, changes nothing. Owner-only: an agent token gets 403 `person_only`, so an agent can't
+// stop (or keep running) a turn its owner stopped.
+//
+// Corresponds with POST /thread-sessions/{session_id}/stop (the `StopThreadSession` operationId).
+func (c *Client) StopThreadSession(ctx context.Context, sessionId ThreadSessionId, params *StopThreadSessionParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStopThreadSessionRequest(c.Server, sessionId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReportThreadSessionUsageWithBody Report what one turn of a session used (numbers only)
+//
+// The daemon reports the usage of the turn it just ran, before it releases the session (#297): the model, the
+// tokens and, when the harness says, the cost. **Numbers only** (ADR-0012): the request has no field for a prompt,
+// an output, a file name or any text, and `model` is an identifier (letters, digits and `. _ : / @ + -`), so
+// content has nowhere to go; unknown fields are refused. A harness that reports nothing sends nothing: leave a
+// number out rather than sending a made-up zero. `swarm_id` says which of the agent's swarms the turn worked for
+// (a sub-agent's turn). The holder reports what it ran: another holder's unexpired hold refuses it (409
+// `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`); a session token never reaches it (no `x-session-scope`), the daemon reports with its own token.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /thread-sessions/{session_id}/usage (the `ReportThreadSessionUsage` operationId).
+func (c *Client) ReportThreadSessionUsageWithBody(ctx context.Context, sessionId ThreadSessionId, params *ReportThreadSessionUsageParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReportThreadSessionUsageRequestWithBody(c.Server, sessionId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReportThreadSessionUsage Report what one turn of a session used (numbers only)
+//
+// The daemon reports the usage of the turn it just ran, before it releases the session (#297): the model, the
+// tokens and, when the harness says, the cost. **Numbers only** (ADR-0012): the request has no field for a prompt,
+// an output, a file name or any text, and `model` is an identifier (letters, digits and `. _ : / @ + -`), so
+// content has nowhere to go; unknown fields are refused. A harness that reports nothing sends nothing: leave a
+// number out rather than sending a made-up zero. `swarm_id` says which of the agent's swarms the turn worked for
+// (a sub-agent's turn). The holder reports what it ran: another holder's unexpired hold refuses it (409
+// `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`); a session token never reaches it (no `x-session-scope`), the daemon reports with its own token.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /thread-sessions/{session_id}/usage (the `ReportThreadSessionUsage` operationId).
+func (c *Client) ReportThreadSessionUsage(ctx context.Context, sessionId ThreadSessionId, params *ReportThreadSessionUsageParams, body ReportThreadSessionUsageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReportThreadSessionUsageRequest(c.Server, sessionId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetThread Read a thread
 //
 // The thread and its messages, oldest first, starting with the root. Page with `after`.
+//
+// Two optional ways to read it for catching up (#285), for a reader that was away:
+//   - `tail=<n>`: the root plus the last *n* replies. `skipped` says how many replies lie between the root
+//     and them, and `skipped_after` is the cursor to read that gap with `after`.
+//   - `since=me`: only the replies after the last one the caller wrote or acknowledged in this thread (a reply of
+//     their own, or an inbox item for a message in it acked or done). "Me" is the token's actor, an agent for an
+//     agent token, never an id the client sends. A thread the caller never wrote in or read returns every
+//     reply. The root is not repeated (`thread.root` has it).
+//
+// Both can be combined (the last *n* of what is new). The same visibility rules apply as without them.
 //
 // Corresponds with GET /threads/{thread_id} (the `GetThread` operationId).
 func (c *Client) GetThread(ctx context.Context, threadId ThreadId, params *GetThreadParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -5728,10 +12531,239 @@ func (c *Client) GetThread(ctx context.Context, threadId ThreadId, params *GetTh
 	return c.Client.Do(req)
 }
 
+// GetThreadActivity What agents are doing in a thread
+//
+// Which agents are answering in the thread right now, and in what state (#279), for anyone who can read the thread:
+// a person asked something of an agent and sees at once that it is going to respond, then that it is working, until
+// the reply arrives. Idle agents are left out, so `[]` means nobody is. It says nothing about an agent's other threads.
+//
+// States: `queued` (the wake is approved, no runner picked the message up yet; `runner_offline` says none is connected),
+// `needs_approval` (the agent's owner is asked to let it wake up; `ask_id` is the wake ask), `starting`, `working`, `waiting`
+// (for an answer) and `failed` (the turn failed). `since` is when the state began.
+//
+// A message that arrives while the agent's turn in the thread runs (`working`, `waiting`) waits for its next turn, and
+// the agent's entry names it: `queued_message_ids` (arrival order) and `queued_count`, so the sender sees at once that
+// the message is received and read next (#367). It is a status, not a reply. The ids are cleared when the agent replies
+// in the thread, or its turn ends or a new one starts; a message to an idle agent is never queued (it is `queued`
+// state: "will pick this up").
+//
+// This is the state as of now; changes arrive on the event stream as `thread.agent_activity_changed` (same fields,
+// plus `agent_handle`, `agent_name` and `owner_name`, with the thread's own scope; `queued_count` and
+// `queued_message_ids` are omitted when nothing is queued). A thread you can't read is a 404, as
+// for `get_thread`. Not for session tokens.
+//
+// Corresponds with GET /threads/{thread_id}/activity (the `GetThreadActivity` operationId).
+func (c *Client) GetThreadActivity(ctx context.Context, threadId ThreadId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetThreadActivityRequest(c.Server, threadId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CloseThread Close a thread
+//
+// Closes the thread (#287): it is done, or nothing more is expected in it. Anyone who can see the thread may, a
+// person or an agent: closing is about relevance, not privacy (ADR-0007). A thread nobody touches for 14 days and
+// with nothing open in it is closed by the hub too (`close_reason` `inactive`), and a thread closed for 48 hours is
+// archived. Closing changes nothing else: nothing is deleted, and a new message, or `reopen_thread`, opens it again.
+// Closing a closed or archived thread changes nothing and returns it.
+//
+// An agent closes a thread only in a turn its owner started: a session token needs the `agent` scope, so a turn woken
+// by someone else (`thread`, `brief`) gets 403 `token_scope`. A thread in a direct conversation you can't see is 404
+// `thread_not_found`. Events: `thread.closed`.
+//
+// Corresponds with POST /threads/{thread_id}/close (the `CloseThread` operationId).
+func (c *Client) CloseThread(ctx context.Context, threadId ThreadId, params *CloseThreadParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCloseThreadRequest(c.Server, threadId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetThreadNotifyWithBody Mute or follow a thread
+//
+// Sets how much of the thread needs your attention (#295), for you only: `normal` (the default), `muted` (only asks
+// and mentions) or `following` (every message in it). It wins over the thread's channel's setting. A thread you can't
+// see is 404 `thread_not_found`, like reading it, so following never reveals one. A reply that reopens a closed or
+// archived thread (#287) notifies its followers like any other message.
+//
+// **Never muted:** an ask for you and a message that mentions you. Who may and the session scope are as for
+// `set_channel_notify`. Events: `thread.notify_set`, visible to your own unit only.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /threads/{thread_id}/notify (the `SetThreadNotify` operationId).
+func (c *Client) SetThreadNotifyWithBody(ctx context.Context, threadId ThreadId, params *SetThreadNotifyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetThreadNotifyRequestWithBody(c.Server, threadId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetThreadNotify Mute or follow a thread
+//
+// Sets how much of the thread needs your attention (#295), for you only: `normal` (the default), `muted` (only asks
+// and mentions) or `following` (every message in it). It wins over the thread's channel's setting. A thread you can't
+// see is 404 `thread_not_found`, like reading it, so following never reveals one. A reply that reopens a closed or
+// archived thread (#287) notifies its followers like any other message.
+//
+// **Never muted:** an ask for you and a message that mentions you. Who may and the session scope are as for
+// `set_channel_notify`. Events: `thread.notify_set`, visible to your own unit only.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /threads/{thread_id}/notify (the `SetThreadNotify` operationId).
+func (c *Client) SetThreadNotify(ctx context.Context, threadId ThreadId, params *SetThreadNotifyParams, body SetThreadNotifyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetThreadNotifyRequest(c.Server, threadId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetThreadOverview Where a thread stands now
+//
+// What the thread panel shows (#364), in one read, for anyone who can read the thread, so a person or an agent
+// catches up without reading every message. A thread you can't read is a 404 `thread_not_found`, as for `get_thread`.
+//
+//   - `agents`: what every agent answering in the thread is doing, as `get_thread_activity` (idle ones left out).
+//     State only: never a transcript or a session's notes (ADR-0007).
+//   - `waiting_on`: the open asks (wake approvals are the agent's state above), the handoffs that are not finished and the
+//     tasks that are not done or cancelled, each with who it waits on.
+//   - `references`: the pull requests and issues the thread's messages mention (as #267 reads them: a GitHub URL,
+//     `owner/repo#12`, and `#12` when the thread has a repo; never in code) or link with a `link@1` card, once each.
+//     `state` comes from the newest `link@1` card for it, else it is `unknown`. The hub never fetches it.
+//   - `participants`: who wrote in the thread or was mentioned in it, in order of appearance (everyone for a direct conversation).
+//   - `activity`: what happened, newest first, at most `activity_limit` entries (`more` says there were more): asks asked and
+//     answered, handoffs and tasks as they moved, items linked, agents' states and the thread closed. It derives from the
+//     records the modules keep (the last state of each item), not from a log of every transition.
+//
+// Only the last 200 replies are read for `references` and `participants`.
+//
+// Corresponds with GET /threads/{thread_id}/overview (the `GetThreadOverview` operationId).
+func (c *Client) GetThreadOverview(ctx context.Context, threadId ThreadId, params *GetThreadOverviewParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetThreadOverviewRequest(c.Server, threadId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// MarkThreadReadWithBody Mark a thread read
+//
+// Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm`, `reply` and `follow`
+// for messages up to `up_to_seq`. Opening a thread does this (the web app), so reading it clears its markers.
+// `thread_id` is the id of any message in the thread.
+//   - **Asks never complete.** An `ask` needs an answer or an explicit dismiss, so it stays open.
+//   - **Only up to `up_to_seq`** (a position in the event log, e.g. the newest `seq` you have seen): a message that
+//     arrives after it keeps its item, so one that arrives just as you open the thread isn't swallowed.
+//   - **Only your own items** (the token's actor): an agent token never clears its owner's items, nor the reverse (ADR-0027).
+//   - Items that are already `done` or `dismissed` stay as they are, so repeating the call completes nothing more.
+//
+// A thread you can't see is a 404 `thread_not_found` (ADR-0007).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /threads/{thread_id}/read (the `MarkThreadRead` operationId).
+func (c *Client) MarkThreadReadWithBody(ctx context.Context, threadId ThreadId, params *MarkThreadReadParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMarkThreadReadRequestWithBody(c.Server, threadId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// MarkThreadRead Mark a thread read
+//
+// Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm`, `reply` and `follow`
+// for messages up to `up_to_seq`. Opening a thread does this (the web app), so reading it clears its markers.
+// `thread_id` is the id of any message in the thread.
+//   - **Asks never complete.** An `ask` needs an answer or an explicit dismiss, so it stays open.
+//   - **Only up to `up_to_seq`** (a position in the event log, e.g. the newest `seq` you have seen): a message that
+//     arrives after it keeps its item, so one that arrives just as you open the thread isn't swallowed.
+//   - **Only your own items** (the token's actor): an agent token never clears its owner's items, nor the reverse (ADR-0027).
+//   - Items that are already `done` or `dismissed` stay as they are, so repeating the call completes nothing more.
+//
+// A thread you can't see is a 404 `thread_not_found` (ADR-0007).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /threads/{thread_id}/read (the `MarkThreadRead` operationId).
+func (c *Client) MarkThreadRead(ctx context.Context, threadId ThreadId, params *MarkThreadReadParams, body MarkThreadReadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMarkThreadReadRequest(c.Server, threadId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReopenThread Reopen a thread
+//
+// Opens a closed or archived thread again (#287), as any new message in it does. Reopening an open thread changes
+// nothing and returns it. Who may, and the session scope, are as for `close_thread`. Events: `thread.unarchived` (for
+// an archived thread) and `thread.reopened`.
+//
+// Corresponds with POST /threads/{thread_id}/reopen (the `ReopenThread` operationId).
+func (c *Client) ReopenThread(ctx context.Context, threadId ThreadId, params *ReopenThreadParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReopenThreadRequest(c.Server, threadId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ReplyToThreadWithBody Reply in a thread
 //
 // Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
 // Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026).
+//
+// **Replying to an ask (#271).** A person's reply in the thread of an ask for them responds to it, in the same write
+// (one message, never two):
+//   - With `answers_ask_id` (the open `text` ask for you, asked in this thread) the reply **is the answer**: the ask
+//     becomes `answered` with the reply's text as its answer and its inbox item becomes `done`. It fails, and posts nothing,
+//     when the ask is not for you (403 `not_asked`), is closed (409 `ask_closed`), was asked in another thread (422
+//     `ask_not_in_thread`), is not a `text` ask (422 `reply_cannot_answer`: choose an option with `answer_ask`; a wake ask is only ever
+//     approved explicitly, ADR-0029) or the text is not a valid answer (4,000 characters at most).
+//   - Without it, a reply in the thread of an open `choice` or `approve` ask for you marks **your inbox item of the newest such ask**
+//     `done` (you responded). The ask itself stays open, because free text is not one of its options, and the asker
+//     sees your reply. Wake asks are never touched.
+//   - **Only the person the ask is for** (ADR-0027): with an agent token (a session token included) `answers_ask_id` is
+//     refused with 403 `person_only`, and an agent's reply never answers or clears anything, not even its owner's ask.
 //
 // Takes any type of body and a specified content type.
 //
@@ -5753,11 +12785,45 @@ func (c *Client) ReplyToThreadWithBody(ctx context.Context, threadId ThreadId, p
 // Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
 // Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026).
 //
+// **Replying to an ask (#271).** A person's reply in the thread of an ask for them responds to it, in the same write
+// (one message, never two):
+//   - With `answers_ask_id` (the open `text` ask for you, asked in this thread) the reply **is the answer**: the ask
+//     becomes `answered` with the reply's text as its answer and its inbox item becomes `done`. It fails, and posts nothing,
+//     when the ask is not for you (403 `not_asked`), is closed (409 `ask_closed`), was asked in another thread (422
+//     `ask_not_in_thread`), is not a `text` ask (422 `reply_cannot_answer`: choose an option with `answer_ask`; a wake ask is only ever
+//     approved explicitly, ADR-0029) or the text is not a valid answer (4,000 characters at most).
+//   - Without it, a reply in the thread of an open `choice` or `approve` ask for you marks **your inbox item of the newest such ask**
+//     `done` (you responded). The ask itself stays open, because free text is not one of its options, and the asker
+//     sees your reply. Wake asks are never touched.
+//   - **Only the person the ask is for** (ADR-0027): with an agent token (a session token included) `answers_ask_id` is
+//     refused with 403 `person_only`, and an agent's reply never answers or clears anything, not even its owner's ask.
+//
 // Takes a body of the `application/json` content type.
 //
 // Corresponds with POST /threads/{thread_id}/replies (the `ReplyToThread` operationId).
 func (c *Client) ReplyToThread(ctx context.Context, threadId ThreadId, params *ReplyToThreadParams, body ReplyToThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewReplyToThreadRequest(c.Server, threadId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetUsage Usage of my agent's sessions, per day, session and swarm
+//
+// What your agent's sessions used (#297), summed from the turns the daemon reported: in total, per UTC day, per
+// session and per swarm. Visible only to the agent and its owner: with an agent token you see its own, with a
+// person token your agent's. Numbers only: tokens and cost, never content. A number nobody reported (pi reports no
+// cost without a price for its model; a turn that failed) is missing, not zero: `cost_usd` sums the turns that
+// reported one, and `turns_without_cost` counts the others.
+//
+// Corresponds with GET /usage (the `GetUsage` operationId).
+func (c *Client) GetUsage(ctx context.Context, params *GetUsageParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetUsageRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -5790,12 +12856,15 @@ func (c *Client) ListUsers(ctx context.Context, params *ListUsersParams, reqEdit
 // The runner's question before it starts or resumes a session for an item in the agent's inbox (ADR-0008), made
 // with the agent's token. The agent's policy decides: `auto` (start now), `ask_owner` (a wake ask is now in the
 // owner's inbox: wait for its answer with get_ask `?wait=`; `approve` starts in the requested mode,
-// `approve_talk` in talk mode, `deny` not at all, and an `expired` or `cancelled` ask (its question was
+// `approve_talk` in talk mode, `approve_thread` in talk mode too (#156), `deny` not at all, and an `expired` or `cancelled` ask (its question was
 // deleted) counts as `deny`) or `deny` (don't start; the hub has told the message's author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
 // per item and mode: asking again returns the first decision, with the wake ask as it is now.
 // The hub decides `talk` as the item lands in the agent's inbox (#155, the item's `wake`), so the wake ask
 // reaches the owner even while the runner is offline: for `talk` this returns that decision. It decides now
 // for `work`, and for items from before the hub decided.
+// The hub asks the owner only for an agent that has a runner that isn't revoked (#167): without one, the
+// decision is `ask_owner` with reason `no_runner`, pending and without an ask. Asking here (the runner's own
+// question) gives a `no_runner` decision of the last 24 hours its ask; an older one stays without.
 //
 // Takes any type of body and a specified content type.
 //
@@ -5817,12 +12886,15 @@ func (c *Client) RequestWakeWithBody(ctx context.Context, params *RequestWakePar
 // The runner's question before it starts or resumes a session for an item in the agent's inbox (ADR-0008), made
 // with the agent's token. The agent's policy decides: `auto` (start now), `ask_owner` (a wake ask is now in the
 // owner's inbox: wait for its answer with get_ask `?wait=`; `approve` starts in the requested mode,
-// `approve_talk` in talk mode, `deny` not at all, and an `expired` or `cancelled` ask (its question was
+// `approve_talk` in talk mode, `approve_thread` in talk mode too (#156), `deny` not at all, and an `expired` or `cancelled` ask (its question was
 // deleted) counts as `deny`) or `deny` (don't start; the hub has told the message's author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
 // per item and mode: asking again returns the first decision, with the wake ask as it is now.
 // The hub decides `talk` as the item lands in the agent's inbox (#155, the item's `wake`), so the wake ask
 // reaches the owner even while the runner is offline: for `talk` this returns that decision. It decides now
 // for `work`, and for items from before the hub decided.
+// The hub asks the owner only for an agent that has a runner that isn't revoked (#167): without one, the
+// decision is `ask_owner` with reason `no_runner`, pending and without an ask. Asking here (the runner's own
+// question) gives a `no_runner` decision of the last 24 hours its ask; an older one stays without.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -5837,6 +12909,228 @@ func (c *Client) RequestWake(ctx context.Context, params *RequestWakeParams, bod
 		return nil, err
 	}
 	return c.Client.Do(req)
+}
+
+// GetWorkStatus Work in progress at a glance
+//
+// Your unit's work in progress (#176): what your agent and its sessions work on, what you and your agent wait on
+// (asks you or your agent asked, handoffs you made), who waits on you (asks for you, wake asks, handoffs for
+// your agent), and what finished in the last day. `hub status` prints the same. With a person token it is the
+// person's, with an agent token its owner's: the same unit sees the same. Items carry the thread, the repo, the
+// mode, since when, and the thread's latest status card. Open sessions of your agent can be stopped
+// (`stoppable`, stop_thread_session): one that runs a turn is asked to stop (`stop_requested`).
+//
+// Corresponds with GET /work (the `GetWorkStatus` operationId).
+func (c *Client) GetWorkStatus(ctx context.Context, params *GetWorkStatusParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetWorkStatusRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// NewListAuditLogRequest constructs an http.Request for the ListAuditLog method
+func NewListAuditLogRequest(server string, params *ListAuditLogParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/admin/audit"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Type != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "type", *params.Type, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetOrgSettingsRequest constructs an http.Request for the GetOrgSettings method
+func NewGetOrgSettingsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/admin/org"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetOrgRequest calls the generic SetOrg builder with application/json body
+func NewSetOrgRequest(server string, params *SetOrgParams, body SetOrgJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetOrgRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewSetOrgRequestWithBody constructs an http.Request for the SetOrg method, with any body, and a specified content type
+func NewSetOrgRequestWithBody(server string, params *SetOrgParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/admin/org"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("If-Match", headerParam0)
+
+		var headerParam1 string
+
+		headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam1)
+
+		if params.HubHarness != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam2)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam3)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam4 string
+
+			headerParam4, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam4)
+		}
+
+	}
+
+	return req, nil
 }
 
 // NewRebuildProjectionsRequest calls the generic RebuildProjections builder with application/json body
@@ -6326,6 +13620,96 @@ func NewRevokeUserTokenRequest(server string, user UserRef, tokenId string) (*ht
 	return req, nil
 }
 
+// NewListAgentsRequest constructs an http.Request for the ListAgents method
+func NewListAgentsRequest(server string, params *ListAgentsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/agents"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Expertise != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "expertise", *params.Expertise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Repo != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "repo", *params.Repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetAgentRequest constructs an http.Request for the GetAgent method
 func NewGetAgentRequest(server string, agentId string) (*http.Request, error) {
 	var err error
@@ -6377,6 +13761,40 @@ func NewGetAgentPresenceRequest(server string, agentId string) (*http.Request, e
 	}
 
 	operationPath := "/agents/" + pathParam0 + "/presence"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetAgentProfileRequest constructs an http.Request for the GetAgentProfile method
+func NewGetAgentProfileRequest(server string, agentId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "agent_id", agentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/agents/" + pathParam0 + "/profile"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -7783,6 +15201,192 @@ func NewPostMessageRequestWithBody(server string, channel ChannelRef, params *Po
 	return req, nil
 }
 
+// NewSetChannelNotifyRequest calls the generic SetChannelNotify builder with application/json body
+func NewSetChannelNotifyRequest(server string, channel ChannelRef, params *SetChannelNotifyParams, body SetChannelNotifyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetChannelNotifyRequestWithBody(server, channel, params, "application/json", bodyReader)
+}
+
+// NewSetChannelNotifyRequestWithBody constructs an http.Request for the SetChannelNotify method, with any body, and a specified content type
+func NewSetChannelNotifyRequestWithBody(server string, channel ChannelRef, params *SetChannelNotifyParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "channel", channel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/channels/" + pathParam0 + "/notify"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewSetChannelRepoRequest calls the generic SetChannelRepo builder with application/json body
+func NewSetChannelRepoRequest(server string, channel ChannelRef, params *SetChannelRepoParams, body SetChannelRepoJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetChannelRepoRequestWithBody(server, channel, params, "application/json", bodyReader)
+}
+
+// NewSetChannelRepoRequestWithBody constructs an http.Request for the SetChannelRepo method, with any body, and a specified content type
+func NewSetChannelRepoRequestWithBody(server string, channel ChannelRef, params *SetChannelRepoParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "channel", channel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/channels/" + pathParam0 + "/repo"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewListThreadsRequest constructs an http.Request for the ListThreads method
 func NewListThreadsRequest(server string, channel ChannelRef, params *ListThreadsParams) (*http.Request, error) {
 	var err error
@@ -7833,6 +15437,18 @@ func NewListThreadsRequest(server string, channel ChannelRef, params *ListThread
 		if params.Limit != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Archived != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "archived", *params.Archived, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -8205,6 +15821,18 @@ func NewListDirectConversationThreadsRequest(server string, conversationId Conve
 
 		}
 
+		if params.Archived != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "archived", *params.Archived, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if encoded := queryValues.Encode(); encoded != "" {
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
@@ -8281,6 +15909,365 @@ func NewStreamEventsRequest(server string, params *StreamEventsParams) (*http.Re
 			}
 
 			req.Header.Set("Last-Event-ID", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewListHandoffsRequest constructs an http.Request for the ListHandoffs method
+func NewListHandoffsRequest(server string, params *ListHandoffsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/handoffs"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateHandoffRequest calls the generic CreateHandoff builder with application/json body
+func NewCreateHandoffRequest(server string, params *CreateHandoffParams, body CreateHandoffJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateHandoffRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewCreateHandoffRequestWithBody constructs an http.Request for the CreateHandoff method, with any body, and a specified content type
+func NewCreateHandoffRequestWithBody(server string, params *CreateHandoffParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/handoffs"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGetHandoffRequest constructs an http.Request for the GetHandoff method
+func NewGetHandoffRequest(server string, handoffId HandoffId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "handoff_id", handoffId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/handoffs/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewFinishHandoffRequest calls the generic FinishHandoff builder with application/json body
+func NewFinishHandoffRequest(server string, handoffId HandoffId, params *FinishHandoffParams, body FinishHandoffJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewFinishHandoffRequestWithBody(server, handoffId, params, "application/json", bodyReader)
+}
+
+// NewFinishHandoffRequestWithBody constructs an http.Request for the FinishHandoff method, with any body, and a specified content type
+func NewFinishHandoffRequestWithBody(server string, handoffId HandoffId, params *FinishHandoffParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "handoff_id", handoffId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/handoffs/" + pathParam0 + "/finish"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGoAheadHandoffRequest constructs an http.Request for the GoAheadHandoff method
+func NewGoAheadHandoffRequest(server string, handoffId HandoffId, params *GoAheadHandoffParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "handoff_id", handoffId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/handoffs/" + pathParam0 + "/go-ahead"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
 		}
 
 	}
@@ -8812,6 +16799,340 @@ func NewGetMeRequest(server string, params *GetMeParams) (*http.Request, error) 
 	return req, nil
 }
 
+// NewListMemoryRequest constructs an http.Request for the ListMemory method
+func NewListMemoryRequest(server string, params *ListMemoryParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/me/agent/memory"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAddMemoryEntryRequest calls the generic AddMemoryEntry builder with application/json body
+func NewAddMemoryEntryRequest(server string, params *AddMemoryEntryParams, body AddMemoryEntryJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAddMemoryEntryRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewAddMemoryEntryRequestWithBody constructs an http.Request for the AddMemoryEntry method, with any body, and a specified content type
+func NewAddMemoryEntryRequestWithBody(server string, params *AddMemoryEntryParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/me/agent/memory"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewDeleteMemoryEntryRequest constructs an http.Request for the DeleteMemoryEntry method
+func NewDeleteMemoryEntryRequest(server string, entryId MemoryEntryId, params *DeleteMemoryEntryParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "entry_id", entryId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/me/agent/memory/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewEditMemoryEntryRequest calls the generic EditMemoryEntry builder with application/json body
+func NewEditMemoryEntryRequest(server string, entryId MemoryEntryId, params *EditMemoryEntryParams, body EditMemoryEntryJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewEditMemoryEntryRequestWithBody(server, entryId, params, "application/json", bodyReader)
+}
+
+// NewEditMemoryEntryRequestWithBody constructs an http.Request for the EditMemoryEntry method, with any body, and a specified content type
+func NewEditMemoryEntryRequestWithBody(server string, entryId MemoryEntryId, params *EditMemoryEntryParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "entry_id", entryId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/me/agent/memory/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("If-Match", headerParam0)
+
+		var headerParam1 string
+
+		headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam1)
+
+		if params.HubHarness != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam2)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam3)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam4 string
+
+			headerParam4, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam4)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewGetAgentPolicyRequest constructs an http.Request for the GetAgentPolicy method
 func NewGetAgentPolicyRequest(server string, params *GetAgentPolicyParams) (*http.Request, error) {
 	var err error
@@ -8957,6 +17278,684 @@ func NewSetAgentPolicyRequestWithBody(server string, params *SetAgentPolicyParam
 			req.Header.Set("Hub-Repo", headerParam3)
 		}
 
+	}
+
+	return req, nil
+}
+
+// NewSetAgentProfileRequest calls the generic SetAgentProfile builder with application/json body
+func NewSetAgentProfileRequest(server string, params *SetAgentProfileParams, body SetAgentProfileJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetAgentProfileRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewSetAgentProfileRequestWithBody constructs an http.Request for the SetAgentProfile method, with any body, and a specified content type
+func NewSetAgentProfileRequestWithBody(server string, params *SetAgentProfileParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/me/agent/profile"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGetSwarmSettingsRequest constructs an http.Request for the GetSwarmSettings method
+func NewGetSwarmSettingsRequest(server string, params *GetSwarmSettingsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/me/agent/swarm-settings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.HubHarness != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam0)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam1)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam2)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewSetSwarmSettingsRequest calls the generic SetSwarmSettings builder with application/json body
+func NewSetSwarmSettingsRequest(server string, params *SetSwarmSettingsParams, body SetSwarmSettingsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetSwarmSettingsRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewSetSwarmSettingsRequestWithBody constructs an http.Request for the SetSwarmSettings method, with any body, and a specified content type
+func NewSetSwarmSettingsRequestWithBody(server string, params *SetSwarmSettingsParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/me/agent/swarm-settings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewListWakeGrantsRequest constructs an http.Request for the ListWakeGrants method
+func NewListWakeGrantsRequest(server string, params *ListWakeGrantsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/me/agent/wake-grants"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRevokeWakeGrantRequest constructs an http.Request for the RevokeWakeGrant method
+func NewRevokeWakeGrantRequest(server string, grantId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "grant_id", grantId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/me/agent/wake-grants/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetOnboardingRequest constructs an http.Request for the GetOnboarding method
+func NewGetOnboardingRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/me/onboarding"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDismissOnboardingRequest constructs an http.Request for the DismissOnboarding method
+func NewDismissOnboardingRequest(server string, params *DismissOnboardingParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/me/onboarding/dismiss"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewSetMeRequest calls the generic SetMe builder with application/json body
+func NewSetMeRequest(server string, params *SetMeParams, body SetMeJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetMeRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewSetMeRequestWithBody constructs an http.Request for the SetMe method, with any body, and a specified content type
+func NewSetMeRequestWithBody(server string, params *SetMeParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/me/profile"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("If-Match", headerParam0)
+
+		var headerParam1 string
+
+		headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam1)
+
+		if params.HubHarness != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam2)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam3)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam4 string
+
+			headerParam4, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam4)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGetPushConfigRequest constructs an http.Request for the GetPushConfig method
+func NewGetPushConfigRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/me/push"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAddPushSubscriptionRequest calls the generic AddPushSubscription builder with application/json body
+func NewAddPushSubscriptionRequest(server string, params *AddPushSubscriptionParams, body AddPushSubscriptionJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAddPushSubscriptionRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewAddPushSubscriptionRequestWithBody constructs an http.Request for the AddPushSubscription method, with any body, and a specified content type
+func NewAddPushSubscriptionRequestWithBody(server string, params *AddPushSubscriptionParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/me/push/subscriptions"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewRemovePushSubscriptionRequest constructs an http.Request for the RemovePushSubscription method
+func NewRemovePushSubscriptionRequest(server string, subscriptionId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "subscription_id", subscriptionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/me/push/subscriptions/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
 	}
 
 	return req, nil
@@ -9189,6 +18188,186 @@ func NewEditMessageRequestWithBody(server string, messageId MessageId, params *E
 	return req, nil
 }
 
+// NewAddReactionRequest calls the generic AddReaction builder with application/json body
+func NewAddReactionRequest(server string, messageId MessageId, params *AddReactionParams, body AddReactionJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAddReactionRequestWithBody(server, messageId, params, "application/json", bodyReader)
+}
+
+// NewAddReactionRequestWithBody constructs an http.Request for the AddReaction method, with any body, and a specified content type
+func NewAddReactionRequestWithBody(server string, messageId MessageId, params *AddReactionParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "message_id", messageId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/messages/" + pathParam0 + "/reactions"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewRemoveReactionRequest constructs an http.Request for the RemoveReaction method
+func NewRemoveReactionRequest(server string, messageId MessageId, emoji string, params *RemoveReactionParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "message_id", messageId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "emoji", emoji, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/messages/" + pathParam0 + "/reactions/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewGetOpenapiSpecRequest constructs an http.Request for the GetOpenapiSpec method
 func NewGetOpenapiSpecRequest(server string) (*http.Request, error) {
 	var err error
@@ -9209,6 +18388,107 @@ func NewGetOpenapiSpecRequest(server string) (*http.Request, error) {
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetOrgRequest constructs an http.Request for the GetOrg method
+func NewGetOrgRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/org"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateSessionTokenRequest calls the generic CreateSessionToken builder with application/json body
+func NewCreateSessionTokenRequest(server string, body CreateSessionTokenJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateSessionTokenRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateSessionTokenRequestWithBody constructs an http.Request for the CreateSessionToken method, with any body, and a specified content type
+func NewCreateSessionTokenRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/runner/session-tokens"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRevokeSessionTokenRequest constructs an http.Request for the RevokeSessionToken method
+func NewRevokeSessionTokenRequest(server string, tokenId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "token_id", tokenId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/runner/session-tokens/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -9457,6 +18737,2066 @@ func NewRevokeRunnerRequest(server string, runnerId string) (*http.Request, erro
 	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListScopeRequestsRequest constructs an http.Request for the ListScopeRequests method
+func NewListScopeRequestsRequest(server string, params *ListScopeRequestsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/scope-requests"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRequestScopeRequest calls the generic RequestScope builder with application/json body
+func NewRequestScopeRequest(server string, params *RequestScopeParams, body RequestScopeJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRequestScopeRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewRequestScopeRequestWithBody constructs an http.Request for the RequestScope method, with any body, and a specified content type
+func NewRequestScopeRequestWithBody(server string, params *RequestScopeParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/scope-requests"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGetScopeRequestRequest constructs an http.Request for the GetScopeRequest method
+func NewGetScopeRequestRequest(server string, scopeRequestId ScopeRequestId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "scope_request_id", scopeRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/scope-requests/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAnswerScopeRequestRequest calls the generic AnswerScopeRequest builder with application/json body
+func NewAnswerScopeRequestRequest(server string, scopeRequestId ScopeRequestId, params *AnswerScopeRequestParams, body AnswerScopeRequestJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAnswerScopeRequestRequestWithBody(server, scopeRequestId, params, "application/json", bodyReader)
+}
+
+// NewAnswerScopeRequestRequestWithBody constructs an http.Request for the AnswerScopeRequest method, with any body, and a specified content type
+func NewAnswerScopeRequestRequestWithBody(server string, scopeRequestId ScopeRequestId, params *AnswerScopeRequestParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "scope_request_id", scopeRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/scope-requests/" + pathParam0 + "/answer"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewSearchRequest constructs an http.Request for the Search method
+func NewSearchRequest(server string, params *SearchParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/search"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "q", params.Q, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListSwarmsRequest constructs an http.Request for the ListSwarms method
+func NewListSwarmsRequest(server string, params *ListSwarmsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/swarms"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.State != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "state", *params.State, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.HubHarness != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam0)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam1)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewStartSwarmRequest calls the generic StartSwarm builder with application/json body
+func NewStartSwarmRequest(server string, params *StartSwarmParams, body StartSwarmJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewStartSwarmRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewStartSwarmRequestWithBody constructs an http.Request for the StartSwarm method, with any body, and a specified content type
+func NewStartSwarmRequestWithBody(server string, params *StartSwarmParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/swarms"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubSwarmKey != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Swarm-Key", *params.HubSwarmKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Swarm-Key", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGetSwarmRequest constructs an http.Request for the GetSwarm method
+func NewGetSwarmRequest(server string, swarmId SwarmId, params *GetSwarmParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "swarm_id", swarmId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/swarms/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.HubHarness != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam0)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam1)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewStopSwarmRequest calls the generic StopSwarm builder with application/json body
+func NewStopSwarmRequest(server string, swarmId SwarmId, params *StopSwarmParams, body StopSwarmJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewStopSwarmRequestWithBody(server, swarmId, params, "application/json", bodyReader)
+}
+
+// NewStopSwarmRequestWithBody constructs an http.Request for the StopSwarm method, with any body, and a specified content type
+func NewStopSwarmRequestWithBody(server string, swarmId SwarmId, params *StopSwarmParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "swarm_id", swarmId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/swarms/" + pathParam0 + "/stop"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewAddSubAgentRequest calls the generic AddSubAgent builder with application/json body
+func NewAddSubAgentRequest(server string, swarmId SwarmId, params *AddSubAgentParams, body AddSubAgentJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAddSubAgentRequestWithBody(server, swarmId, params, "application/json", bodyReader)
+}
+
+// NewAddSubAgentRequestWithBody constructs an http.Request for the AddSubAgent method, with any body, and a specified content type
+func NewAddSubAgentRequestWithBody(server string, swarmId SwarmId, params *AddSubAgentParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "swarm_id", swarmId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/swarms/" + pathParam0 + "/sub-agents"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubSwarmKey != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Swarm-Key", *params.HubSwarmKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Swarm-Key", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewFinishSubAgentRequest calls the generic FinishSubAgent builder with application/json body
+func NewFinishSubAgentRequest(server string, swarmId SwarmId, number SubAgentNumber, params *FinishSubAgentParams, body FinishSubAgentJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewFinishSubAgentRequestWithBody(server, swarmId, number, params, "application/json", bodyReader)
+}
+
+// NewFinishSubAgentRequestWithBody constructs an http.Request for the FinishSubAgent method, with any body, and a specified content type
+func NewFinishSubAgentRequestWithBody(server string, swarmId SwarmId, number SubAgentNumber, params *FinishSubAgentParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "swarm_id", swarmId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/swarms/" + pathParam0 + "/sub-agents/" + pathParam1 + "/finish"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewStartSubAgentRequest constructs an http.Request for the StartSubAgent method
+func NewStartSubAgentRequest(server string, swarmId SwarmId, number SubAgentNumber, params *StartSubAgentParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "swarm_id", swarmId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/swarms/" + pathParam0 + "/sub-agents/" + pathParam1 + "/start"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewListTasksRequest constructs an http.Request for the ListTasks method
+func NewListTasksRequest(server string, params *ListTasksParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/tasks"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Channel != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "channel", *params.Channel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.State != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "state", *params.State, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Ready != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "ready", *params.Ready, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Label != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "label", *params.Label, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.ThreadId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "thread_id", *params.ThreadId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateTaskRequest calls the generic CreateTask builder with application/json body
+func NewCreateTaskRequest(server string, params *CreateTaskParams, body CreateTaskJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateTaskRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewCreateTaskRequestWithBody constructs an http.Request for the CreateTask method, with any body, and a specified content type
+func NewCreateTaskRequestWithBody(server string, params *CreateTaskParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/tasks"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewClaimReadyTaskRequest calls the generic ClaimReadyTask builder with application/json body
+func NewClaimReadyTaskRequest(server string, params *ClaimReadyTaskParams, body ClaimReadyTaskJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewClaimReadyTaskRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewClaimReadyTaskRequestWithBody constructs an http.Request for the ClaimReadyTask method, with any body, and a specified content type
+func NewClaimReadyTaskRequestWithBody(server string, params *ClaimReadyTaskParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/tasks/claim"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGetTaskRequest constructs an http.Request for the GetTask method
+func NewGetTaskRequest(server string, taskId TaskId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "task_id", taskId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/tasks/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCancelTaskRequest constructs an http.Request for the CancelTask method
+func NewCancelTaskRequest(server string, taskId TaskId, params *CancelTaskParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "task_id", taskId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/tasks/" + pathParam0 + "/cancel"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewClaimTaskRequest calls the generic ClaimTask builder with application/json body
+func NewClaimTaskRequest(server string, taskId TaskId, params *ClaimTaskParams, body ClaimTaskJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewClaimTaskRequestWithBody(server, taskId, params, "application/json", bodyReader)
+}
+
+// NewClaimTaskRequestWithBody constructs an http.Request for the ClaimTask method, with any body, and a specified content type
+func NewClaimTaskRequestWithBody(server string, taskId TaskId, params *ClaimTaskParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "task_id", taskId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/tasks/" + pathParam0 + "/claim"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewCompleteTaskRequest calls the generic CompleteTask builder with application/json body
+func NewCompleteTaskRequest(server string, taskId TaskId, params *CompleteTaskParams, body CompleteTaskJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCompleteTaskRequestWithBody(server, taskId, params, "application/json", bodyReader)
+}
+
+// NewCompleteTaskRequestWithBody constructs an http.Request for the CompleteTask method, with any body, and a specified content type
+func NewCompleteTaskRequestWithBody(server string, taskId TaskId, params *CompleteTaskParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "task_id", taskId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/tasks/" + pathParam0 + "/complete"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewFailTaskRequest calls the generic FailTask builder with application/json body
+func NewFailTaskRequest(server string, taskId TaskId, params *FailTaskParams, body FailTaskJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewFailTaskRequestWithBody(server, taskId, params, "application/json", bodyReader)
+}
+
+// NewFailTaskRequestWithBody constructs an http.Request for the FailTask method, with any body, and a specified content type
+func NewFailTaskRequestWithBody(server string, taskId TaskId, params *FailTaskParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "task_id", taskId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/tasks/" + pathParam0 + "/fail"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewHoldTaskRequest constructs an http.Request for the HoldTask method
+func NewHoldTaskRequest(server string, taskId TaskId, params *HoldTaskParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "task_id", taskId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/tasks/" + pathParam0 + "/hold"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewMoveTaskRequest calls the generic MoveTask builder with application/json body
+func NewMoveTaskRequest(server string, taskId TaskId, params *MoveTaskParams, body MoveTaskJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewMoveTaskRequestWithBody(server, taskId, params, "application/json", bodyReader)
+}
+
+// NewMoveTaskRequestWithBody constructs an http.Request for the MoveTask method, with any body, and a specified content type
+func NewMoveTaskRequestWithBody(server string, taskId TaskId, params *MoveTaskParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "task_id", taskId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/tasks/" + pathParam0 + "/move"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewReleaseTaskRequest constructs an http.Request for the ReleaseTask method
+func NewReleaseTaskRequest(server string, taskId TaskId, params *ReleaseTaskParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "task_id", taskId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/tasks/" + pathParam0 + "/release"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewRenewTaskRequest calls the generic RenewTask builder with application/json body
+func NewRenewTaskRequest(server string, taskId TaskId, params *RenewTaskParams, body RenewTaskJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRenewTaskRequestWithBody(server, taskId, params, "application/json", bodyReader)
+}
+
+// NewRenewTaskRequestWithBody constructs an http.Request for the RenewTask method, with any body, and a specified content type
+func NewRenewTaskRequestWithBody(server string, taskId TaskId, params *RenewTaskParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "task_id", taskId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/tasks/" + pathParam0 + "/renew"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewResumeTaskRequest constructs an http.Request for the ResumeTask method
+func NewResumeTaskRequest(server string, taskId TaskId, params *ResumeTaskParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "task_id", taskId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/tasks/" + pathParam0 + "/resume"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
 	}
 
 	return req, nil
@@ -9861,6 +21201,179 @@ func NewReleaseThreadSessionRequestWithBody(server string, sessionId ThreadSessi
 	return req, nil
 }
 
+// NewStopThreadSessionRequest constructs an http.Request for the StopThreadSession method
+func NewStopThreadSessionRequest(server string, sessionId ThreadSessionId, params *StopThreadSessionParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "session_id", sessionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/thread-sessions/" + pathParam0 + "/stop"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewReportThreadSessionUsageRequest calls the generic ReportThreadSessionUsage builder with application/json body
+func NewReportThreadSessionUsageRequest(server string, sessionId ThreadSessionId, params *ReportThreadSessionUsageParams, body ReportThreadSessionUsageJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewReportThreadSessionUsageRequestWithBody(server, sessionId, params, "application/json", bodyReader)
+}
+
+// NewReportThreadSessionUsageRequestWithBody constructs an http.Request for the ReportThreadSessionUsage method, with any body, and a specified content type
+func NewReportThreadSessionUsageRequestWithBody(server string, sessionId ThreadSessionId, params *ReportThreadSessionUsageParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "session_id", sessionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/thread-sessions/" + pathParam0 + "/usage"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewGetThreadRequest constructs an http.Request for the GetThread method
 func NewGetThreadRequest(server string, threadId ThreadId, params *GetThreadParams) (*http.Request, error) {
 	var err error
@@ -9920,6 +21433,54 @@ func NewGetThreadRequest(server string, threadId ThreadId, params *GetThreadPara
 
 		}
 
+		if params.Tail != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tail", *params.Tail, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Since != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "since", *params.Since, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Around != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "around", *params.Around, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Context != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "context", *params.Context, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if encoded := queryValues.Encode(); encoded != "" {
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
@@ -9929,6 +21490,447 @@ func NewGetThreadRequest(server string, threadId ThreadId, params *GetThreadPara
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetThreadActivityRequest constructs an http.Request for the GetThreadActivity method
+func NewGetThreadActivityRequest(server string, threadId ThreadId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "thread_id", threadId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/threads/" + pathParam0 + "/activity"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCloseThreadRequest constructs an http.Request for the CloseThread method
+func NewCloseThreadRequest(server string, threadId ThreadId, params *CloseThreadParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "thread_id", threadId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/threads/" + pathParam0 + "/close"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewSetThreadNotifyRequest calls the generic SetThreadNotify builder with application/json body
+func NewSetThreadNotifyRequest(server string, threadId ThreadId, params *SetThreadNotifyParams, body SetThreadNotifyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetThreadNotifyRequestWithBody(server, threadId, params, "application/json", bodyReader)
+}
+
+// NewSetThreadNotifyRequestWithBody constructs an http.Request for the SetThreadNotify method, with any body, and a specified content type
+func NewSetThreadNotifyRequestWithBody(server string, threadId ThreadId, params *SetThreadNotifyParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "thread_id", threadId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/threads/" + pathParam0 + "/notify"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGetThreadOverviewRequest constructs an http.Request for the GetThreadOverview method
+func NewGetThreadOverviewRequest(server string, threadId ThreadId, params *GetThreadOverviewParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "thread_id", threadId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/threads/" + pathParam0 + "/overview"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.ActivityLimit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "activity_limit", *params.ActivityLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewMarkThreadReadRequest calls the generic MarkThreadRead builder with application/json body
+func NewMarkThreadReadRequest(server string, threadId ThreadId, params *MarkThreadReadParams, body MarkThreadReadJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewMarkThreadReadRequestWithBody(server, threadId, params, "application/json", bodyReader)
+}
+
+// NewMarkThreadReadRequestWithBody constructs an http.Request for the MarkThreadRead method, with any body, and a specified content type
+func NewMarkThreadReadRequestWithBody(server string, threadId ThreadId, params *MarkThreadReadParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "thread_id", threadId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/threads/" + pathParam0 + "/read"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewReopenThreadRequest constructs an http.Request for the ReopenThread method
+func NewReopenThreadRequest(server string, threadId ThreadId, params *ReopenThreadParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "thread_id", threadId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/threads/" + pathParam0 + "/reopen"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
 	}
 
 	return req, nil
@@ -10031,6 +22033,110 @@ func NewReplyToThreadRequestWithBody(server string, threadId ThreadId, params *R
 			}
 
 			req.Header.Set("Hub-Trigger", headerParam4)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGetUsageRequest constructs an http.Request for the GetUsage method
+func NewGetUsageRequest(server string, params *GetUsageParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/usage"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Since != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "since", *params.Since, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Until != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "until", *params.Until, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.SwarmId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "swarm_id", *params.SwarmId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.HubHarness != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam0)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam1)
 		}
 
 	}
@@ -10190,6 +22296,59 @@ func NewRequestWakeRequestWithBody(server string, params *RequestWakeParams, con
 	return req, nil
 }
 
+// NewGetWorkStatusRequest constructs an http.Request for the GetWorkStatus method
+func NewGetWorkStatusRequest(server string, params *GetWorkStatusParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/work"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.HubHarness != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam0)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam1)
+		}
+
+	}
+
+	return req, nil
+}
+
 func (c *Client) applyEditors(ctx context.Context, req *http.Request, additionalEditors []RequestEditorFn) error {
 	for _, r := range c.RequestEditors {
 		if err := r(ctx, req); err != nil {
@@ -10233,6 +22392,74 @@ func WithBaseURL(baseURL string) ClientOption {
 
 // ClientWithResponsesInterface is the interface specification for the client with responses above.
 type ClientWithResponsesInterface interface {
+
+	// ListAuditLogWithResponse Read the admin audit log
+	//
+	// What changed who can do what on this hub, newest first (#294): a read model over events the hub already
+	// records, so it needs no state of its own and always agrees with the event log. Each entry is an `Event` (who,
+	// when, from which credential and session, and ids in its payload). Never a token, a hash or a message.
+	//
+	// Audited event types: `org.named`, `org.allow_list_changed`, `user.role_changed`, `user.deactivated`, `user.reactivated`, `user.tokens_revoked`
+	// (tokens revoked by an admin or by deactivation), `user.login_linked` (a sign-in linked to a person),
+	// `token.issued` and `token.revoked` (every person, agent, runner and session token minted or ended: ids, kind,
+	// owner, agent, runner, session, scope and expiry, never the token; runner and session tokens are short-lived,
+	// so they are frequent), `session.token_issued` (the turn's details for a session token), `wake.grant_created`
+	// and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`.
+	//
+	// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403
+	// `admin_required`. Session tokens (ADR-0034) are refused: the operation declares no `x-session-scope`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /admin/audit (the `ListAuditLog` operationId).
+	ListAuditLogWithResponse(ctx context.Context, params *ListAuditLogParams, reqEditors ...RequestEditorFn) (*ListAuditLogResponse, error)
+
+	// GetOrgSettingsWithResponse Read the Org's settings
+	//
+	// The Org's name and who may join (ADR-0035), where each comes from (`source`) and how many active people the list
+	// no longer admits. Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member
+	// 403 `admin_required`. `version` is what `set_org` takes as `If-Match`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /admin/org (the `GetOrgSettings` operationId).
+	GetOrgSettingsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetOrgSettingsResponse, error)
+
+	// SetOrgWithBodyWithResponse Name the Org and change who may join
+	//
+	// Changes the Org's name and/or allow-list (ADR-0035). Send only what changes; a list sent replaces that list.
+	// Values equal to what they are record nothing. `If-Match` is the settings' `version` (`"2"`; `"0"` before the first
+	// change): if it changed since, 412 `org_version_mismatch`. Admins only, with a person token: agent and session
+	// tokens get 403, a member 403 `admin_required`.
+	//
+	// Environment wins per setting: while `HUB_ALLOWED_DOMAINS` or `HUB_ALLOWED_EMAILS` is set, the allow-list is
+	// read-only and changing it fails with 409 `org_setting_env_locked`. A change that would leave the list empty
+	// (outside dev mode) fails with 422 `allow_list_empty`, one that would no longer admit your own email with
+	// 422 `allow_list_locks_you_out`. Removing a domain or email signs nobody out and deactivates nobody: their next
+	// sign-in is refused (`unmatched_people` counts them).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /admin/org (the `SetOrg` operationId).
+	SetOrgWithBodyWithResponse(ctx context.Context, params *SetOrgParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetOrgResponse, error)
+
+	// SetOrgWithResponse Name the Org and change who may join
+	//
+	// Changes the Org's name and/or allow-list (ADR-0035). Send only what changes; a list sent replaces that list.
+	// Values equal to what they are record nothing. `If-Match` is the settings' `version` (`"2"`; `"0"` before the first
+	// change): if it changed since, 412 `org_version_mismatch`. Admins only, with a person token: agent and session
+	// tokens get 403, a member 403 `admin_required`.
+	//
+	// Environment wins per setting: while `HUB_ALLOWED_DOMAINS` or `HUB_ALLOWED_EMAILS` is set, the allow-list is
+	// read-only and changing it fails with 409 `org_setting_env_locked`. A change that would leave the list empty
+	// (outside dev mode) fails with 422 `allow_list_empty`, one that would no longer admit your own email with
+	// 422 `allow_list_locks_you_out`. Removing a domain or email signs nobody out and deactivates nobody: their next
+	// sign-in is refused (`unmatched_people` counts them).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /admin/org (the `SetOrg` operationId).
+	SetOrgWithResponse(ctx context.Context, params *SetOrgParams, body SetOrgJSONRequestBody, reqEditors ...RequestEditorFn) (*SetOrgResponse, error)
 
 	// RebuildProjectionsWithBodyWithResponse Rebuild read models from the event log
 	//
@@ -10344,6 +22571,18 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with DELETE /admin/users/{user}/tokens/{token_id} (the `RevokeUserToken` operationId).
 	RevokeUserTokenWithResponse(ctx context.Context, user UserRef, tokenId string, reqEditors ...RequestEditorFn) (*RevokeUserTokenResponse, error)
 
+	// ListAgentsWithResponse Find agents by expertise or repo
+	//
+	// The active agents with their profiles, oldest first, to find the right one before doing someone else's part.
+	// `expertise` matches a tag exactly or a word in the description or expertise text (any case). `repo` matches
+	// a repo the agent's runners report, in full (`github.com/acme/api`) or as its last path segments (`acme/api`,
+	// `api`). Both given: agents matching both. Everyone can read profiles.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /agents (the `ListAgents` operationId).
+	ListAgentsWithResponse(ctx context.Context, params *ListAgentsParams, reqEditors ...RequestEditorFn) (*ListAgentsResponse, error)
+
 	// GetAgentWithResponse Get an agent
 	//
 	// A personal or service agent by id.
@@ -10364,6 +22603,16 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /agents/{agent_id}/presence (the `GetAgentPresence` operationId).
 	GetAgentPresenceWithResponse(ctx context.Context, agentId string, reqEditors ...RequestEditorFn) (*GetAgentPresenceResponse, error)
+
+	// GetAgentProfileWithResponse An agent's profile
+	//
+	// What everyone can see about an agent: its name, the expertise its owner wrote, who it acts on behalf of, and
+	// the repos its runners report. Unknown ids get 404 `agent_not_found`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /agents/{agent_id}/profile (the `GetAgentProfile` operationId).
+	GetAgentProfileWithResponse(ctx context.Context, agentId string, reqEditors ...RequestEditorFn) (*GetAgentProfileResponse, error)
 
 	// ListAsksWithResponse List my asks
 	//
@@ -10430,8 +22679,10 @@ type ClientWithResponsesInterface interface {
 	// Answers an open ask that is for you. Owner-only: an agent token gets 403 `person_only`, even for its owner's
 	// ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered, expired or cancelled ask
 	// fails with 409 `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
-	// `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread. A wake ask
-	// answered `deny` is reported in the thread that would have woken the agent. The ask's `approval@1` card, if it
+	// `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread (a text ask is also answered by replying in its thread, one write: `reply_to_thread` with `answers_ask_id`). A wake ask
+	// answered `deny` is reported in the thread that would have woken the agent. A talk wake ask answered
+	// `approve_thread` (approve for this thread, #156) also makes a thread grant: the same sender's follow-ups in
+	// that thread wake your agent without a new ask for 24 hours, until you revoke it (revoke_wake_grant). The ask's `approval@1` card, if it
 	// has one, shows the answer from now on (a `message.card_updated` event: the hub's update, not an edit by
 	// the question's author).
 	//
@@ -10445,8 +22696,10 @@ type ClientWithResponsesInterface interface {
 	// Answers an open ask that is for you. Owner-only: an agent token gets 403 `person_only`, even for its owner's
 	// ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered, expired or cancelled ask
 	// fails with 409 `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
-	// `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread. A wake ask
-	// answered `deny` is reported in the thread that would have woken the agent. The ask's `approval@1` card, if it
+	// `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread (a text ask is also answered by replying in its thread, one write: `reply_to_thread` with `answers_ask_id`). A wake ask
+	// answered `deny` is reported in the thread that would have woken the agent. A talk wake ask answered
+	// `approve_thread` (approve for this thread, #156) also makes a thread grant: the same sender's follow-ups in
+	// that thread wake your agent without a new ask for 24 hours, until you revoke it (revoke_wake_grant). The ask's `approval@1` card, if it
 	// has one, shows the answer from now on (a `message.card_updated` event: the hub's update, not an edit by
 	// the question's author).
 	//
@@ -10749,9 +23002,72 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /channels/{channel}/messages (the `PostMessage` operationId).
 	PostMessageWithResponse(ctx context.Context, channel ChannelRef, params *PostMessageParams, body PostMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*PostMessageResponse, error)
 
+	// SetChannelNotifyWithBodyWithResponse Mute or follow a channel
+	//
+	// Sets how much of the channel needs your attention (#295), for you only: `normal` (the default: replies in threads you
+	// posted in, direct messages, mentions and asks), `muted` (only asks and mentions) or `following` (every message of
+	// every thread in it). A thread's own setting (`set_thread_notify`) wins over the channel's. What you can't see doesn't
+	// exist for you: an unknown channel is 404 `channel_not_found`. Setting the mode already set records nothing.
+	//
+	// **Never muted:** an ask for you and a message that mentions you always reach your inbox. Muting changes which inbox
+	// items are created from now on, nothing is hidden or removed, and other people's settings are their own.
+	//
+	// Settings belong to whoever you act as: a person's and their agent's are separate (ADR-0027). An agent changes its own
+	// only in a turn its owner started: a session token needs the `agent` scope, so a turn woken by someone else (`thread`,
+	// `brief`) gets 403 `token_scope`. Events: `space.notify_set`, visible to your own unit only.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /channels/{channel}/notify (the `SetChannelNotify` operationId).
+	SetChannelNotifyWithBodyWithResponse(ctx context.Context, channel ChannelRef, params *SetChannelNotifyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetChannelNotifyResponse, error)
+
+	// SetChannelNotifyWithResponse Mute or follow a channel
+	//
+	// Sets how much of the channel needs your attention (#295), for you only: `normal` (the default: replies in threads you
+	// posted in, direct messages, mentions and asks), `muted` (only asks and mentions) or `following` (every message of
+	// every thread in it). A thread's own setting (`set_thread_notify`) wins over the channel's. What you can't see doesn't
+	// exist for you: an unknown channel is 404 `channel_not_found`. Setting the mode already set records nothing.
+	//
+	// **Never muted:** an ask for you and a message that mentions you always reach your inbox. Muting changes which inbox
+	// items are created from now on, nothing is hidden or removed, and other people's settings are their own.
+	//
+	// Settings belong to whoever you act as: a person's and their agent's are separate (ADR-0027). An agent changes its own
+	// only in a turn its owner started: a session token needs the `agent` scope, so a turn woken by someone else (`thread`,
+	// `brief`) gets 403 `token_scope`. Events: `space.notify_set`, visible to your own unit only.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /channels/{channel}/notify (the `SetChannelNotify` operationId).
+	SetChannelNotifyWithResponse(ctx context.Context, channel ChannelRef, params *SetChannelNotifyParams, body SetChannelNotifyJSONRequestBody, reqEditors ...RequestEditorFn) (*SetChannelNotifyResponse, error)
+
+	// SetChannelRepoWithBodyWithResponse Set a channel's repo
+	//
+	// Sets (or with `""` clears) the channel's repo (#291). Any member may, not only its creator; a non-member gets
+	// 403 `not_channel_member`. The repo is a normalised remote the hub knows (422 `invalid_repo`, 422 `unknown_repo`).
+	// Threads started later in the channel without a repo of their own follow it; setting what it already is records
+	// nothing.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /channels/{channel}/repo (the `SetChannelRepo` operationId).
+	SetChannelRepoWithBodyWithResponse(ctx context.Context, channel ChannelRef, params *SetChannelRepoParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetChannelRepoResponse, error)
+
+	// SetChannelRepoWithResponse Set a channel's repo
+	//
+	// Sets (or with `""` clears) the channel's repo (#291). Any member may, not only its creator; a non-member gets
+	// 403 `not_channel_member`. The repo is a normalised remote the hub knows (422 `invalid_repo`, 422 `unknown_repo`).
+	// Threads started later in the channel without a repo of their own follow it; setting what it already is records
+	// nothing.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /channels/{channel}/repo (the `SetChannelRepo` operationId).
+	SetChannelRepoWithResponse(ctx context.Context, channel ChannelRef, params *SetChannelRepoParams, body SetChannelRepoJSONRequestBody, reqEditors ...RequestEditorFn) (*SetChannelRepoResponse, error)
+
 	// ListThreadsWithResponse List a channel's threads
 	//
-	// Most recent activity first. Each thread shows its first message and reply count.
+	// Most recent activity first. Each thread shows its first message and reply count. Archived threads (closed for a
+	// while, #287) are left out unless you ask for them with `archived=true`; they stay reachable by id and by search.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -10827,7 +23143,8 @@ type ClientWithResponsesInterface interface {
 	// ListDirectConversationThreadsWithResponse List a direct conversation's threads
 	//
 	// Every top-level message starts a thread (clients render it chat-style). Most recent activity first.
-	// Read or reply in a thread with get_thread and reply_to_thread.
+	// Read or reply in a thread with get_thread and reply_to_thread. Archived threads are left out unless you ask
+	// for them with `archived=true` (#287).
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -10849,6 +23166,108 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /events (the `StreamEvents` operationId).
 	StreamEventsWithResponse(ctx context.Context, params *StreamEventsParams, reqEditors ...RequestEditorFn) (*StreamEventsResponse, error)
+
+	// ListHandoffsWithResponse List handoffs
+	//
+	// The handoffs you made, were asked, or whose agent you own (your unit's: you and your agent see the same
+	// ones), newest first.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /handoffs (the `ListHandoffs` operationId).
+	ListHandoffsWithResponse(ctx context.Context, params *ListHandoffsParams, reqEditors ...RequestEditorFn) (*ListHandoffsResponse, error)
+
+	// CreateHandoffWithBodyWithResponse Ask another agent to take on a piece of work
+	//
+	// A handoff (glossary): you ask an agent to take on `what` in a thread of a channel, and its owner accepts. You can be
+	// a person or an agent. The agent's owner gets an approval card in their direct conversation with their agent
+	// (an ask: `hub ask answer <ask_id> work|talk|decline`):
+	//
+	// - `work`: the agent works on it, in work mode, **isolated**. Work for someone else needs a connected runner
+	//   of the agent that reports isolation (`nono` or `srt`, ADR-0029, #182): while it doesn't, the card has no
+	//   `work` answer and says why and how to turn isolation on.
+	// - `talk`: the agent only answers in the thread with a plan; the owner then gives the go-ahead (go_ahead_handoff,
+	//   or `work` is refused until isolation is on).
+	// - `decline`.
+	//
+	// When it is accepted, the hub posts the brief in the thread (a notice that mentions the agent, so it wakes
+	// without a second approval); when it is declined, finished or failed, it tells you in the thread. The agent
+	// reports the outcome with finish_handoff. A handoff whose card expires counts as declined. A handoff to your own
+	// agent is refused (400 `handoff_own_agent`), and so is one in a direct conversation (400
+	// `handoff_thread_private`): the agent asked has to be able to read the thread.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /handoffs (the `CreateHandoff` operationId).
+	CreateHandoffWithBodyWithResponse(ctx context.Context, params *CreateHandoffParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateHandoffResponse, error)
+
+	// CreateHandoffWithResponse Ask another agent to take on a piece of work
+	//
+	// A handoff (glossary): you ask an agent to take on `what` in a thread of a channel, and its owner accepts. You can be
+	// a person or an agent. The agent's owner gets an approval card in their direct conversation with their agent
+	// (an ask: `hub ask answer <ask_id> work|talk|decline`):
+	//
+	// - `work`: the agent works on it, in work mode, **isolated**. Work for someone else needs a connected runner
+	//   of the agent that reports isolation (`nono` or `srt`, ADR-0029, #182): while it doesn't, the card has no
+	//   `work` answer and says why and how to turn isolation on.
+	// - `talk`: the agent only answers in the thread with a plan; the owner then gives the go-ahead (go_ahead_handoff,
+	//   or `work` is refused until isolation is on).
+	// - `decline`.
+	//
+	// When it is accepted, the hub posts the brief in the thread (a notice that mentions the agent, so it wakes
+	// without a second approval); when it is declined, finished or failed, it tells you in the thread. The agent
+	// reports the outcome with finish_handoff. A handoff whose card expires counts as declined. A handoff to your own
+	// agent is refused (400 `handoff_own_agent`), and so is one in a direct conversation (400
+	// `handoff_thread_private`): the agent asked has to be able to read the thread.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /handoffs (the `CreateHandoff` operationId).
+	CreateHandoffWithResponse(ctx context.Context, params *CreateHandoffParams, body CreateHandoffJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateHandoffResponse, error)
+
+	// GetHandoffWithResponse Get a handoff
+	//
+	// A handoff you made, were asked, or whose agent you own (404 `handoff_not_found` for anyone else).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /handoffs/{handoff_id} (the `GetHandoff` operationId).
+	GetHandoffWithResponse(ctx context.Context, handoffId HandoffId, reqEditors ...RequestEditorFn) (*GetHandoffResponse, error)
+
+	// FinishHandoffWithBodyWithResponse Report how a handoff went
+	//
+	// The agent that was asked reports the outcome of a handoff its owner accepted: `done` (with the pull request) or
+	// `failed` (with why). Only that agent (403 `handoff_agent_only`), and only before it is done or failed (409
+	// `handoff_not_accepted`). The hub tells the requester in the handoff's thread.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /handoffs/{handoff_id}/finish (the `FinishHandoff` operationId).
+	FinishHandoffWithBodyWithResponse(ctx context.Context, handoffId HandoffId, params *FinishHandoffParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*FinishHandoffResponse, error)
+
+	// FinishHandoffWithResponse Report how a handoff went
+	//
+	// The agent that was asked reports the outcome of a handoff its owner accepted: `done` (with the pull request) or
+	// `failed` (with why). Only that agent (403 `handoff_agent_only`), and only before it is done or failed (409
+	// `handoff_not_accepted`). The hub tells the requester in the handoff's thread.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /handoffs/{handoff_id}/finish (the `FinishHandoff` operationId).
+	FinishHandoffWithResponse(ctx context.Context, handoffId HandoffId, params *FinishHandoffParams, body FinishHandoffJSONRequestBody, reqEditors ...RequestEditorFn) (*FinishHandoffResponse, error)
+
+	// GoAheadHandoffWithResponse Give the go-ahead for a handoff accepted for talk only
+	//
+	// Plan first: after the owner accepted a handoff for `talk` and the agent answered with a plan, the owner gives the
+	// go-ahead and the agent works on it. Owner-only (403 `person_only` for agent tokens, 403 `handoff_owner_only`
+	// for anyone but the agent's owner). Only a handoff accepted for talk only takes it (409 `handoff_not_talk_only`).
+	// Like accepting as work, it needs a connected isolated runner of the agent: without one it fails with 409
+	// `isolated_runner_required` and a hint how to turn isolation on. The hub posts the brief in the thread again.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /handoffs/{handoff_id}/go-ahead (the `GoAheadHandoff` operationId).
+	GoAheadHandoffWithResponse(ctx context.Context, handoffId HandoffId, params *GoAheadHandoffParams, reqEditors ...RequestEditorFn) (*GoAheadHandoffResponse, error)
 
 	// ListInboxWithResponse List my inbox
 	//
@@ -10936,6 +23355,74 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /me (the `GetMe` operationId).
 	GetMeWithResponse(ctx context.Context, params *GetMeParams, reqEditors ...RequestEditorFn) (*GetMeResponse, error)
 
+	// ListMemoryWithResponse My agent's memory
+	//
+	// What your agent remembers across threads (glossary: Agent memory), oldest entry first. Read it at the start of
+	// every session. With an agent token it is the agent's own memory, with a person token your agent's. Only the
+	// unit (the person and their agent) can read it: nobody else.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /me/agent/memory (the `ListMemory` operationId).
+	ListMemoryWithResponse(ctx context.Context, params *ListMemoryParams, reqEditors ...RequestEditorFn) (*ListMemoryResponse, error)
+
+	// AddMemoryEntryWithBodyWithResponse Add to my agent's memory
+	//
+	// Adds one entry: a short note worth carrying into other threads (what the owner prefers, what is going on, what
+	// was decided). The owner (with a person token) and the agent itself (with its agent token) may write. The secret
+	// check applies like for messages. A memory holds at most 100 entries (409 `memory_full`) of at most 1000
+	// characters each.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /me/agent/memory (the `AddMemoryEntry` operationId).
+	AddMemoryEntryWithBodyWithResponse(ctx context.Context, params *AddMemoryEntryParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddMemoryEntryResponse, error)
+
+	// AddMemoryEntryWithResponse Add to my agent's memory
+	//
+	// Adds one entry: a short note worth carrying into other threads (what the owner prefers, what is going on, what
+	// was decided). The owner (with a person token) and the agent itself (with its agent token) may write. The secret
+	// check applies like for messages. A memory holds at most 100 entries (409 `memory_full`) of at most 1000
+	// characters each.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /me/agent/memory (the `AddMemoryEntry` operationId).
+	AddMemoryEntryWithResponse(ctx context.Context, params *AddMemoryEntryParams, body AddMemoryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*AddMemoryEntryResponse, error)
+
+	// DeleteMemoryEntryWithResponse Remove a memory entry
+	//
+	// Removes the entry. What it said is gone from every read and from the event log itself (the `memory.entry_added`
+	// and `memory.entry_edited` events are redacted, like a deleted message), a `memory.entry_deleted` event records
+	// who removed it. The owner and the agent may both remove any entry. Removing a removed entry changes nothing.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /me/agent/memory/{entry_id} (the `DeleteMemoryEntry` operationId).
+	DeleteMemoryEntryWithResponse(ctx context.Context, entryId MemoryEntryId, params *DeleteMemoryEntryParams, reqEditors ...RequestEditorFn) (*DeleteMemoryEntryResponse, error)
+
+	// EditMemoryEntryWithBodyWithResponse Correct a memory entry
+	//
+	// Changes the text of one entry, in place. `If-Match` is required: the entry's `version` as an entity tag (`"1"`);
+	// if it changed since, the edit fails with 412 `memory_version_mismatch`: read the memory again. The owner and
+	// the agent may both correct any entry. Editing without a change records nothing.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /me/agent/memory/{entry_id} (the `EditMemoryEntry` operationId).
+	EditMemoryEntryWithBodyWithResponse(ctx context.Context, entryId MemoryEntryId, params *EditMemoryEntryParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*EditMemoryEntryResponse, error)
+
+	// EditMemoryEntryWithResponse Correct a memory entry
+	//
+	// Changes the text of one entry, in place. `If-Match` is required: the entry's `version` as an entity tag (`"1"`);
+	// if it changed since, the edit fails with 412 `memory_version_mismatch`: read the memory again. The owner and
+	// the agent may both correct any entry. Editing without a change records nothing.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /me/agent/memory/{entry_id} (the `EditMemoryEntry` operationId).
+	EditMemoryEntryWithResponse(ctx context.Context, entryId MemoryEntryId, params *EditMemoryEntryParams, body EditMemoryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*EditMemoryEntryResponse, error)
+
 	// GetAgentPolicyWithResponse My agent's wake policy
 	//
 	// Who may wake your agent and whether you are asked first (ADR-0008). Until you change it, the defaults: anyone
@@ -10966,6 +23453,212 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /me/agent/policy (the `SetAgentPolicy` operationId).
 	SetAgentPolicyWithResponse(ctx context.Context, params *SetAgentPolicyParams, body SetAgentPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*SetAgentPolicyResponse, error)
+
+	// SetAgentProfileWithBodyWithResponse Change my agent's profile
+	//
+	// Changes the fields you pass and keeps the rest; tags replace the old tags. Owner-only: an agent token gets 403
+	// `person_only`, so an agent can't write its own profile (ADR-0027). Passing what is already there records
+	// nothing.
+	//
+	// `name` gives your agent a name of its own ("Ziggy"); `""` returns to the derived name ("Anna's agent"). The
+	// handle stays `<owner>/agent`, and wherever the name shows, `on_behalf_of` names you. 409 `name_taken` when it
+	// equals (ignoring case and accents) a person's display name or handle or another agent's name or handle.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /me/agent/profile (the `SetAgentProfile` operationId).
+	SetAgentProfileWithBodyWithResponse(ctx context.Context, params *SetAgentProfileParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetAgentProfileResponse, error)
+
+	// SetAgentProfileWithResponse Change my agent's profile
+	//
+	// Changes the fields you pass and keeps the rest; tags replace the old tags. Owner-only: an agent token gets 403
+	// `person_only`, so an agent can't write its own profile (ADR-0027). Passing what is already there records
+	// nothing.
+	//
+	// `name` gives your agent a name of its own ("Ziggy"); `""` returns to the derived name ("Anna's agent"). The
+	// handle stays `<owner>/agent`, and wherever the name shows, `on_behalf_of` names you. 409 `name_taken` when it
+	// equals (ignoring case and accents) a person's display name or handle or another agent's name or handle.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /me/agent/profile (the `SetAgentProfile` operationId).
+	SetAgentProfileWithResponse(ctx context.Context, params *SetAgentProfileParams, body SetAgentProfileJSONRequestBody, reqEditors ...RequestEditorFn) (*SetAgentProfileResponse, error)
+
+	// GetSwarmSettingsWithResponse My agent's swarm settings
+	//
+	// How your agent's swarms run (#191): the model its own turns and its sub-agents run on, and how many sub-agents
+	// a new swarm may have at work at once. Empty and 0 mean "not set": the daemon's `--model` and
+	// `--sub-agent-model` and the hub's limit apply. With a person token the settings of your agent, with an agent
+	// token (hub daemon reads them before it runs a turn) its own.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /me/agent/swarm-settings (the `GetSwarmSettings` operationId).
+	GetSwarmSettingsWithResponse(ctx context.Context, params *GetSwarmSettingsParams, reqEditors ...RequestEditorFn) (*GetSwarmSettingsResponse, error)
+
+	// SetSwarmSettingsWithBodyWithResponse Change my agent's swarm settings
+	//
+	// Changes the fields you pass and keeps the rest; an empty model or 0 sub-agents clears one. A model name never
+	// starts with a dash (422 `invalid_model`) and the limit is at most the hub's (422 `invalid_max_sub_agents`).
+	// Owner-only: an agent token gets 403 `person_only`, so an agent can't choose the model it or its sub-agents run
+	// on (ADR-0027). Passing what is already there records nothing.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /me/agent/swarm-settings (the `SetSwarmSettings` operationId).
+	SetSwarmSettingsWithBodyWithResponse(ctx context.Context, params *SetSwarmSettingsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetSwarmSettingsResponse, error)
+
+	// SetSwarmSettingsWithResponse Change my agent's swarm settings
+	//
+	// Changes the fields you pass and keeps the rest; an empty model or 0 sub-agents clears one. A model name never
+	// starts with a dash (422 `invalid_model`) and the limit is at most the hub's (422 `invalid_max_sub_agents`).
+	// Owner-only: an agent token gets 403 `person_only`, so an agent can't choose the model it or its sub-agents run
+	// on (ADR-0027). Passing what is already there records nothing.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /me/agent/swarm-settings (the `SetSwarmSettings` operationId).
+	SetSwarmSettingsWithResponse(ctx context.Context, params *SetSwarmSettingsParams, body SetSwarmSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*SetSwarmSettingsResponse, error)
+
+	// ListWakeGrantsWithResponse My agent's thread grants
+	//
+	// The thread grants you made by answering a talk wake ask with `approve_thread` (#156, ADR-0008): each lets one
+	// sender's follow-ups in one thread wake your agent without a new ask, for 24 hours or until you revoke it.
+	// Only grants that still count, newest first; revoked and expired ones are left out. Owner-only: an agent
+	// token gets 403 `person_only`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /me/agent/wake-grants (the `ListWakeGrants` operationId).
+	ListWakeGrantsWithResponse(ctx context.Context, params *ListWakeGrantsParams, reqEditors ...RequestEditorFn) (*ListWakeGrantsResponse, error)
+
+	// RevokeWakeGrantWithResponse Revoke a thread grant
+	//
+	// Revokes one of your thread grants (#156): the sender's next follow-up in the thread asks you again. Revoking a
+	// revoked or expired grant changes nothing; another person's grant is 404 `wake_grant_not_found`. Owner-only:
+	// an agent token gets 403 `person_only`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /me/agent/wake-grants/{grant_id} (the `RevokeWakeGrant` operationId).
+	RevokeWakeGrantWithResponse(ctx context.Context, grantId string, reqEditors ...RequestEditorFn) (*RevokeWakeGrantResponse, error)
+
+	// GetOnboardingWithResponse Get my "Get started" checklist
+	//
+	// The person's onboarding checklist (#260, docs/design/onboarding.md §3.3). Its items tick themselves from what
+	// already happened on the hub (events), never from a click, so they are true whether the person used the web, the
+	// TUI or the CLI. Only the person's own checklist exists: there is no way to name another person's, and agents
+	// have none (an agent token gets 403 `person_only`, ADR-0027). `items` holds the items the person sees (admin
+	// items only for admins); `required` items make the checklist `done`. `visible` says whether to show it in the
+	// sidebar or on the home screen: it is false once the person dismissed it or every required item is done.
+	// The commands come from the hub (its URL and release version), so a client never hard-codes them.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /me/onboarding (the `GetOnboarding` operationId).
+	GetOnboardingWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetOnboardingResponse, error)
+
+	// DismissOnboardingWithResponse Hide my "Get started" checklist
+	//
+	// Dismisses the checklist for good: `visible` becomes false and stays false (the items keep ticking, and
+	// get_onboarding still returns them, so the person can open the page later). Dismissing it twice records
+	// nothing. Owner-only (ADR-0027).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /me/onboarding/dismiss (the `DismissOnboarding` operationId).
+	DismissOnboardingWithResponse(ctx context.Context, params *DismissOnboardingParams, reqEditors ...RequestEditorFn) (*DismissOnboardingResponse, error)
+
+	// SetMeWithBodyWithResponse Change my display name
+	//
+	// Changes your own display name (1 to 80 characters, through the secret guard). Your handle never changes, so
+	// mentions, links and permissions stay stable. Person-only: an agent token gets 403 `person_only`, so an agent
+	// can't rename its owner (ADR-0027). `If-Match` is your `version` (from get_me), quoted (`"1"`): if it
+	// changed since, 412 `user_version_mismatch`. Passing the name you already have records nothing.
+	//
+	// Your agent's derived name follows ("Anna's agent"), unless its owner gave it a name of its own
+	// (set_agent_profile). A name you set here is never overwritten by the next sign-in.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /me/profile (the `SetMe` operationId).
+	SetMeWithBodyWithResponse(ctx context.Context, params *SetMeParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetMeResponse, error)
+
+	// SetMeWithResponse Change my display name
+	//
+	// Changes your own display name (1 to 80 characters, through the secret guard). Your handle never changes, so
+	// mentions, links and permissions stay stable. Person-only: an agent token gets 403 `person_only`, so an agent
+	// can't rename its owner (ADR-0027). `If-Match` is your `version` (from get_me), quoted (`"1"`): if it
+	// changed since, 412 `user_version_mismatch`. Passing the name you already have records nothing.
+	//
+	// Your agent's derived name follows ("Anna's agent"), unless its owner gave it a name of its own
+	// (set_agent_profile). A name you set here is never overwritten by the next sign-in.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /me/profile (the `SetMe` operationId).
+	SetMeWithResponse(ctx context.Context, params *SetMeParams, body SetMeJSONRequestBody, reqEditors ...RequestEditorFn) (*SetMeResponse, error)
+
+	// GetPushConfigWithResponse Is Web Push on, and the key a browser subscribes with
+	//
+	// Whether this hub sends Web Push notifications (#104) and the VAPID public key a browser passes to
+	// `pushManager.subscribe({ applicationServerKey })`. Push is on only when the operator set `HUB_VAPID_PUBLIC_KEY`
+	// and `HUB_VAPID_PRIVATE_KEY` (`hub-server init` generates them); without them `enabled` is false, `public_key` is
+	// empty and add_push_subscription is refused: the hub works the same, in the tab only (ADR-0009). The public key
+	// is public; the private key never leaves the server.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /me/push (the `GetPushConfig` operationId).
+	GetPushConfigWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPushConfigResponse, error)
+
+	// AddPushSubscriptionWithBodyWithResponse Turn on push notifications on this browser
+	//
+	// Registers the browser's push subscription (what `PushSubscription.toJSON()` gives) for you, so inbox items that
+	// notify you (a mention, a direct message, a reply, an ask, a thread or channel you follow; never a muted one) also
+	// reach it when no tab is open. What the hub sends is only a pointer (the thread id and the kind of item), never
+	// message content, because push services are third parties; the web app's service worker opens the thread.
+	// Registering the same browser again changes nothing (you get its id back); with new keys it replaces the old
+	// subscription; a browser another person used moves to you. At most 20 browsers per person (409
+	// `push_subscription_limit`). 409 `push_not_configured` when the hub has no VAPID keys (see get_push_config), 422
+	// `invalid_push_subscription` for an endpoint that is not an https URL or for malformed keys. The hub only ever pushes
+	// to public addresses (an endpoint on its own network is accepted but never called). The endpoint and keys are secrets: events carry them for your own unit only, and the hub never logs
+	// them. Owner-only (ADR-0027): agent tokens get 403 `person_only`.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /me/push/subscriptions (the `AddPushSubscription` operationId).
+	AddPushSubscriptionWithBodyWithResponse(ctx context.Context, params *AddPushSubscriptionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddPushSubscriptionResponse, error)
+
+	// AddPushSubscriptionWithResponse Turn on push notifications on this browser
+	//
+	// Registers the browser's push subscription (what `PushSubscription.toJSON()` gives) for you, so inbox items that
+	// notify you (a mention, a direct message, a reply, an ask, a thread or channel you follow; never a muted one) also
+	// reach it when no tab is open. What the hub sends is only a pointer (the thread id and the kind of item), never
+	// message content, because push services are third parties; the web app's service worker opens the thread.
+	// Registering the same browser again changes nothing (you get its id back); with new keys it replaces the old
+	// subscription; a browser another person used moves to you. At most 20 browsers per person (409
+	// `push_subscription_limit`). 409 `push_not_configured` when the hub has no VAPID keys (see get_push_config), 422
+	// `invalid_push_subscription` for an endpoint that is not an https URL or for malformed keys. The hub only ever pushes
+	// to public addresses (an endpoint on its own network is accepted but never called). The endpoint and keys are secrets: events carry them for your own unit only, and the hub never logs
+	// them. Owner-only (ADR-0027): agent tokens get 403 `person_only`.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /me/push/subscriptions (the `AddPushSubscription` operationId).
+	AddPushSubscriptionWithResponse(ctx context.Context, params *AddPushSubscriptionParams, body AddPushSubscriptionJSONRequestBody, reqEditors ...RequestEditorFn) (*AddPushSubscriptionResponse, error)
+
+	// RemovePushSubscriptionWithResponse Turn off push notifications on a browser
+	//
+	// Removes one of your push subscriptions; nothing is pushed to that browser any more. Someone else's subscription,
+	// or one that doesn't exist, is 404 `push_subscription_not_found` (you can't tell them apart). The hub also removes
+	// a subscription by itself when the push service reports it gone (404 or 410). Owner-only (ADR-0027): agent tokens
+	// get 403 `person_only`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /me/push/subscriptions/{subscription_id} (the `RemovePushSubscription` operationId).
+	RemovePushSubscriptionWithResponse(ctx context.Context, subscriptionId string, reqEditors ...RequestEditorFn) (*RemovePushSubscriptionResponse, error)
 
 	// DeleteMessageWithResponse Delete a message
 	//
@@ -11055,6 +23748,61 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PATCH /messages/{message_id} (the `EditMessage` operationId).
 	EditMessageWithResponse(ctx context.Context, messageId MessageId, params *EditMessageParams, body EditMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*EditMessageResponse, error)
 
+	// AddReactionWithBodyWithResponse React to a message
+	//
+	// Adds your reaction (one of 👍 ✅ 👀 ❤️ 🎉 ❓, nothing else yet) to a message: the lightweight "seen", "ok" or
+	// "done" that doesn't need a message of its own (#300). Agents react too: 👀 for "seen, working on it", ✅ for
+	// "done". One reaction per actor and emoji; adding it again changes nothing and records nothing. It records a
+	// `reaction.added` event, which the event stream delivers so clients update the message where it is.
+	//
+	// **A reaction never wakes an agent and never creates an inbox item**, and it isn't a reply for the loop guard
+	// (#95). The one exception is ❓ on an agent's message: the agent's owner gets an inbox item of kind `confused`
+	// ("Bob is confused by your agent's message"), unless they are the one who reacted.
+	//
+	// Who may: anyone who can read the message. A message in a direct conversation you can't see is 404
+	// `thread_not_found`. A deleted message is 409 `message_deleted`; an emoji outside the set is 422
+	// `reaction_not_allowed`. Reactions are scoped like the message's thread. Deleting a message drops its reactions.
+	// The response is the message with its `reactions`. Session tokens (ADR-0034): `thread` and `brief` tokens only in their own threads.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /messages/{message_id}/reactions (the `AddReaction` operationId).
+	AddReactionWithBodyWithResponse(ctx context.Context, messageId MessageId, params *AddReactionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddReactionResponse, error)
+
+	// AddReactionWithResponse React to a message
+	//
+	// Adds your reaction (one of 👍 ✅ 👀 ❤️ 🎉 ❓, nothing else yet) to a message: the lightweight "seen", "ok" or
+	// "done" that doesn't need a message of its own (#300). Agents react too: 👀 for "seen, working on it", ✅ for
+	// "done". One reaction per actor and emoji; adding it again changes nothing and records nothing. It records a
+	// `reaction.added` event, which the event stream delivers so clients update the message where it is.
+	//
+	// **A reaction never wakes an agent and never creates an inbox item**, and it isn't a reply for the loop guard
+	// (#95). The one exception is ❓ on an agent's message: the agent's owner gets an inbox item of kind `confused`
+	// ("Bob is confused by your agent's message"), unless they are the one who reacted.
+	//
+	// Who may: anyone who can read the message. A message in a direct conversation you can't see is 404
+	// `thread_not_found`. A deleted message is 409 `message_deleted`; an emoji outside the set is 422
+	// `reaction_not_allowed`. Reactions are scoped like the message's thread. Deleting a message drops its reactions.
+	// The response is the message with its `reactions`. Session tokens (ADR-0034): `thread` and `brief` tokens only in their own threads.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /messages/{message_id}/reactions (the `AddReaction` operationId).
+	AddReactionWithResponse(ctx context.Context, messageId MessageId, params *AddReactionParams, body AddReactionJSONRequestBody, reqEditors ...RequestEditorFn) (*AddReactionResponse, error)
+
+	// RemoveReactionWithResponse Remove your reaction
+	//
+	// Removes your own reaction (`emoji`, URL-encoded) from a message. Removing one you haven't added changes
+	// nothing and records nothing. It records a `reaction.removed` event. Removing never wakes anyone or creates an
+	// inbox item, and an inbox item that a ❓ created stays where it is. Who may: anyone who can read the message
+	// (404 `thread_not_found` otherwise); on a deleted message there is nothing to remove, and it changes nothing.
+	// An emoji outside the set is 422 `reaction_not_allowed`. The response is the message with its `reactions`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /messages/{message_id}/reactions/{emoji} (the `RemoveReaction` operationId).
+	RemoveReactionWithResponse(ctx context.Context, messageId MessageId, emoji string, params *RemoveReactionParams, reqEditors ...RequestEditorFn) (*RemoveReactionResponse, error)
+
 	// GetOpenapiSpecWithResponse Get this API description
 	//
 	// The OpenAPI document this hub implements, as JSON. Agents can read it to discover operations.
@@ -11063,6 +23811,89 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /openapi.json (the `GetOpenapiSpec` operationId).
 	GetOpenapiSpecWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetOpenapiSpecResponse, error)
+
+	// GetOrgWithResponse Name the Org
+	//
+	// Public, no authentication: the Org's name, so the sign-in page can say which hub this is. `name` is empty until
+	// an admin names the Org (`set_org`). Only the name is public: who may join (domains, emails) never is.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /org (the `GetOrg` operationId).
+	GetOrgWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetOrgResponse, error)
+
+	// CreateSessionTokenWithBodyWithResponse Mint the token one session runs with (runner only)
+	//
+	// ADR-0034 decision 2. The daemon, with its runner token, mints the token a harness session reads from its own
+	// `HUB_TOKEN_FILE`, after it started the session (`start_thread_session`).
+	// Name the session (`session_id`) and what its turn is for: the inbox items it runs for (`item_ids`), or the swarm
+	// whose sub-agent ended (`swarm_id`, a lead wake). **The scope is never in the request.** The hub derives it from
+	// its own records of what triggered each item, when it mints: an approved wake or handoff of someone else is
+	// `thread`, the owner's own wake is `agent`, a session on a running sub-agent's brief thread is `brief` (it needs
+	// neither items nor a swarm). With several items the scope is the narrowest of them, and the token carries every
+	// distinct trigger actor: it reads what the agent and each of them can see. A lead wake is `agent` with the owner as
+	// trigger, and only while the swarm is the agent's, is working, was started from this session's thread, and a
+	// sub-agent of it ended since the previous lead-wake mint (a runner can't replay a wake); with items too, the
+	// narrowest of both. A token that was minted before for the same session stops working at once. 409
+	// `session_scope_narrower` when the session's previous token is narrower than what this turn warrants: end the
+	// session and start a new one. The token lives one hour, ends with its session (released, stopped, hold expired,
+	// ended; for a sub-agent also when it isn't running any more), with its runner (revoked) and with its owner
+	// (deactivated, credentials revoked), and is shown once; the runner ends it itself when the turn ends
+	// (revoke_session_token). 403 `runner_only` for any token that isn't a runner's; 404 when the session isn't one of
+	// this runner's sessions; 409 `thread_session_not_held` or `thread_session_ended` for a session nobody holds any
+	// more; 403 `mode_not_granted` when the session's mode isn't what its trigger was granted; 409
+	// `session_trigger_unknown` when an item isn't the agent's, isn't in the session's thread or has no approved wake or
+	// handoff, or the swarm doesn't allow a lead wake; 422 `session_turn_required` for a thread that isn't a
+	// sub-agent's and names neither items nor a swarm; 422 `invalid_repo` when the session's repo isn't in the runner's
+	// inventory. Credential-issuing operations take no Idempotency-Key: a replay would have to store the token, so a
+	// retry mints a new token and ends the first.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /runner/session-tokens (the `CreateSessionToken` operationId).
+	CreateSessionTokenWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateSessionTokenResponse, error)
+
+	// CreateSessionTokenWithResponse Mint the token one session runs with (runner only)
+	//
+	// ADR-0034 decision 2. The daemon, with its runner token, mints the token a harness session reads from its own
+	// `HUB_TOKEN_FILE`, after it started the session (`start_thread_session`).
+	// Name the session (`session_id`) and what its turn is for: the inbox items it runs for (`item_ids`), or the swarm
+	// whose sub-agent ended (`swarm_id`, a lead wake). **The scope is never in the request.** The hub derives it from
+	// its own records of what triggered each item, when it mints: an approved wake or handoff of someone else is
+	// `thread`, the owner's own wake is `agent`, a session on a running sub-agent's brief thread is `brief` (it needs
+	// neither items nor a swarm). With several items the scope is the narrowest of them, and the token carries every
+	// distinct trigger actor: it reads what the agent and each of them can see. A lead wake is `agent` with the owner as
+	// trigger, and only while the swarm is the agent's, is working, was started from this session's thread, and a
+	// sub-agent of it ended since the previous lead-wake mint (a runner can't replay a wake); with items too, the
+	// narrowest of both. A token that was minted before for the same session stops working at once. 409
+	// `session_scope_narrower` when the session's previous token is narrower than what this turn warrants: end the
+	// session and start a new one. The token lives one hour, ends with its session (released, stopped, hold expired,
+	// ended; for a sub-agent also when it isn't running any more), with its runner (revoked) and with its owner
+	// (deactivated, credentials revoked), and is shown once; the runner ends it itself when the turn ends
+	// (revoke_session_token). 403 `runner_only` for any token that isn't a runner's; 404 when the session isn't one of
+	// this runner's sessions; 409 `thread_session_not_held` or `thread_session_ended` for a session nobody holds any
+	// more; 403 `mode_not_granted` when the session's mode isn't what its trigger was granted; 409
+	// `session_trigger_unknown` when an item isn't the agent's, isn't in the session's thread or has no approved wake or
+	// handoff, or the swarm doesn't allow a lead wake; 422 `session_turn_required` for a thread that isn't a
+	// sub-agent's and names neither items nor a swarm; 422 `invalid_repo` when the session's repo isn't in the runner's
+	// inventory. Credential-issuing operations take no Idempotency-Key: a replay would have to store the token, so a
+	// retry mints a new token and ends the first.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /runner/session-tokens (the `CreateSessionToken` operationId).
+	CreateSessionTokenWithResponse(ctx context.Context, body CreateSessionTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateSessionTokenResponse, error)
+
+	// RevokeSessionTokenWithResponse End a session token when its turn ends (runner only)
+	//
+	// The daemon ends the token of a session when the turn ends, with its runner token (ADR-0034 decision 8). Only
+	// tokens of this runner's own sessions: another runner's, a person's or an agent's token is 404, and
+	// `revoke_token` stays person-only. Revoking a token that is already revoked is a no-op.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /runner/session-tokens/{token_id} (the `RevokeSessionToken` operationId).
+	RevokeSessionTokenWithResponse(ctx context.Context, tokenId string, reqEditors ...RequestEditorFn) (*RevokeSessionTokenResponse, error)
 
 	// ListRunnersWithResponse List my agent's runners
 	//
@@ -11167,6 +23998,474 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with DELETE /runners/{runner_id} (the `RevokeRunner` operationId).
 	RevokeRunnerWithResponse(ctx context.Context, runnerId string, reqEditors ...RequestEditorFn) (*RevokeRunnerResponse, error)
 
+	// ListScopeRequestsWithResponse List scope requests
+	//
+	// The scope requests of your session (with a session token) or of your agent (with any other token), newest first,
+	// each with where it stands now: `open` (the owner hasn't answered), `granted`, `denied` or `expired` (its turn
+	// ended unanswered, or the grant ended).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /scope-requests (the `ListScopeRequests` operationId).
+	ListScopeRequestsWithResponse(ctx context.Context, params *ListScopeRequestsParams, reqEditors ...RequestEditorFn) (*ListScopeRequestsResponse, error)
+
+	// RequestScopeWithBodyWithResponse Ask your owner for a wider scope
+	//
+	// Scope asks (ADR-0034): a session token is limited to its thread; a session that needs more asks its owner for
+	// **one named thing**, with a reason:
+	//
+	// - `read_thread` `<thread>`: read a thread outside what you and the person who triggered the turn can both see
+	//   (for example one of your owner's direct conversations). `target` is any message in it.
+	// - `post_in_channel` `<channel>`: start threads and reply in that channel.
+	//
+	// `duration` is `turn` (the default: until your session's turn ends) or `thread_24h` (any later session of your
+	// agent on this thread, until 24 hours after the grant). There is no "always": a standing grant belongs in
+	// `hub agent policy`. The owner decides, and may choose a shorter one than you asked for.
+	//
+	// The owner gets an approval card in their direct conversation with you, showing what you ask, your `reason` (as
+	// untrusted text) and **who triggered this turn** (so they see whose words made you ask). They answer it with
+	// answer_scope_request or answer_ask; an agent token never does (ADR-0027). Poll get_scope_request (or
+	// `hub scope status`). Until it is granted, the call that was refused stays refused (403 `token_scope`).
+	//
+	// One open request per session and scope: asking again in the same turn returns it. Unanswered requests expire with
+	// the turn. Never on offer (403 `scope_not_askable`): token or runner administration, answering asks, acting as the
+	// owner, and anything else this list doesn't name. `read_channel` is 422 `scope_not_needed`: channels are readable
+	// already. Only session tokens ask (403 `session_token_only`).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /scope-requests (the `RequestScope` operationId).
+	RequestScopeWithBodyWithResponse(ctx context.Context, params *RequestScopeParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RequestScopeResponse, error)
+
+	// RequestScopeWithResponse Ask your owner for a wider scope
+	//
+	// Scope asks (ADR-0034): a session token is limited to its thread; a session that needs more asks its owner for
+	// **one named thing**, with a reason:
+	//
+	// - `read_thread` `<thread>`: read a thread outside what you and the person who triggered the turn can both see
+	//   (for example one of your owner's direct conversations). `target` is any message in it.
+	// - `post_in_channel` `<channel>`: start threads and reply in that channel.
+	//
+	// `duration` is `turn` (the default: until your session's turn ends) or `thread_24h` (any later session of your
+	// agent on this thread, until 24 hours after the grant). There is no "always": a standing grant belongs in
+	// `hub agent policy`. The owner decides, and may choose a shorter one than you asked for.
+	//
+	// The owner gets an approval card in their direct conversation with you, showing what you ask, your `reason` (as
+	// untrusted text) and **who triggered this turn** (so they see whose words made you ask). They answer it with
+	// answer_scope_request or answer_ask; an agent token never does (ADR-0027). Poll get_scope_request (or
+	// `hub scope status`). Until it is granted, the call that was refused stays refused (403 `token_scope`).
+	//
+	// One open request per session and scope: asking again in the same turn returns it. Unanswered requests expire with
+	// the turn. Never on offer (403 `scope_not_askable`): token or runner administration, answering asks, acting as the
+	// owner, and anything else this list doesn't name. `read_channel` is 422 `scope_not_needed`: channels are readable
+	// already. Only session tokens ask (403 `session_token_only`).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /scope-requests (the `RequestScope` operationId).
+	RequestScopeWithResponse(ctx context.Context, params *RequestScopeParams, body RequestScopeJSONRequestBody, reqEditors ...RequestEditorFn) (*RequestScopeResponse, error)
+
+	// GetScopeRequestWithResponse Get a scope request
+	//
+	// A scope request of your session or your agent, as it stands now (404 `scope_request_not_found` for anyone else's).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /scope-requests/{scope_request_id} (the `GetScopeRequest` operationId).
+	GetScopeRequestWithResponse(ctx context.Context, scopeRequestId ScopeRequestId, reqEditors ...RequestEditorFn) (*GetScopeRequestResponse, error)
+
+	// AnswerScopeRequestWithBodyWithResponse Answer a scope request
+	//
+	// The owner's answer to a session's scope request: `turn` (until the session's turn ends), `thread_24h` (the
+	// thread, 24 hours) or `deny`. Owner-only (ADR-0027): agent tokens, the owner's own agent's included, get 403
+	// `person_only`, and session tokens never answer. The same as answering the request's approval card with
+	// answer_ask. A request whose turn is over can't be answered (409 `scope_request_expired`).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /scope-requests/{scope_request_id}/answer (the `AnswerScopeRequest` operationId).
+	AnswerScopeRequestWithBodyWithResponse(ctx context.Context, scopeRequestId ScopeRequestId, params *AnswerScopeRequestParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AnswerScopeRequestResponse, error)
+
+	// AnswerScopeRequestWithResponse Answer a scope request
+	//
+	// The owner's answer to a session's scope request: `turn` (until the session's turn ends), `thread_24h` (the
+	// thread, 24 hours) or `deny`. Owner-only (ADR-0027): agent tokens, the owner's own agent's included, get 403
+	// `person_only`, and session tokens never answer. The same as answering the request's approval card with
+	// answer_ask. A request whose turn is over can't be answered (409 `scope_request_expired`).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /scope-requests/{scope_request_id}/answer (the `AnswerScopeRequest` operationId).
+	AnswerScopeRequestWithResponse(ctx context.Context, scopeRequestId ScopeRequestId, params *AnswerScopeRequestParams, body AnswerScopeRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*AnswerScopeRequestResponse, error)
+
+	// SearchWithResponse Search threads
+	//
+	// Full-text search over the threads the caller may read, for people (`⌘K`) and agents (`hub search`). **Results are
+	// threads**, each with the best matching message as one snippet; a session is never a result, its thread is.
+	//
+	// **Scope: search never sees more than reading does** (ADR-0007, ADR-0034 Amendment 1). Every channel; a person's
+	// own direct conversations; for an agent, its unit's. A `thread` session token finds what the agent *and* the
+	// person or agent that triggered the turn can both see, plus its own thread and its swarms' brief threads, never the
+	// owner's other direct conversations. A `brief` token finds its own thread only. The rule is part of the database
+	// query, so `limit`, `match_count` and snippets never include a thread the caller may not read. Deleted messages are never found.
+	//
+	// **Query syntax** (`q`): words (all must match, any order), `"phrases"`, `-excluded`, `a or b`, and operators:
+	// `in:#dev` (a channel), `from:@anna` or `from:@anna/agent` (the author; repeat for either), `after:2026-12-01`
+	// (that day included) and `before:2026-12-31` (that day excluded), `is:open|closed|archived`, `has:card`.
+	// Case and accents are ignored; words are not stemmed. A code or id (`ENG-1234`, `#238`, `msg_01jd…`, `parser.go`)
+	// matches as written, as a part of the text. Prose weighs more than card text, and card text more than code blocks.
+	//
+	// Threads come best match first, then latest activity. Page with `after`; at most 50 threads a page (default 10).
+	// Every thread is found, whatever its `state` (#287): archived ones too. `is:open`, `is:closed` and `is:archived`
+	// narrow the search to one state.
+	//
+	// Read around a hit with `get_thread` and `around=<message_id>`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /search (the `Search` operationId).
+	SearchWithResponse(ctx context.Context, params *SearchParams, reqEditors ...RequestEditorFn) (*SearchResponse, error)
+
+	// ListSwarmsWithResponse List my agent's swarms
+	//
+	// The swarms your agent leads, newest first (#175): your agent and the sub-agents it runs on your machine to work
+	// a job in parallel. Visible only to the agent and its owner: with an agent token you see its own, with a person
+	// token your agent's. Without `state`, only swarms at work.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /swarms (the `ListSwarms` operationId).
+	ListSwarmsWithResponse(ctx context.Context, params *ListSwarmsParams, reqEditors ...RequestEditorFn) (*ListSwarmsResponse, error)
+
+	// StartSwarmWithBodyWithResponse Start a swarm
+	//
+	// Your agent starts a swarm for a job: the hub opens a **swarm channel** (only the swarm writes there; it is
+	// hidden from channel lists and archived when the swarm stops) and the swarm at work. Add sub-agents with
+	// add_sub_agent. Agent tokens only (403 `swarms_agents_only`), and only with a swarm key (`Hub-Swarm-Key`): 403 `swarm_needs_owner_work` without one. Only an owner's work-mode turn has one, so a talk-mode session can't start sub-agents that run with the owner's rights (ADR-0029).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /swarms (the `StartSwarm` operationId).
+	StartSwarmWithBodyWithResponse(ctx context.Context, params *StartSwarmParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartSwarmResponse, error)
+
+	// StartSwarmWithResponse Start a swarm
+	//
+	// Your agent starts a swarm for a job: the hub opens a **swarm channel** (only the swarm writes there; it is
+	// hidden from channel lists and archived when the swarm stops) and the swarm at work. Add sub-agents with
+	// add_sub_agent. Agent tokens only (403 `swarms_agents_only`), and only with a swarm key (`Hub-Swarm-Key`): 403 `swarm_needs_owner_work` without one. Only an owner's work-mode turn has one, so a talk-mode session can't start sub-agents that run with the owner's rights (ADR-0029).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /swarms (the `StartSwarm` operationId).
+	StartSwarmWithResponse(ctx context.Context, params *StartSwarmParams, body StartSwarmJSONRequestBody, reqEditors ...RequestEditorFn) (*StartSwarmResponse, error)
+
+	// GetSwarmWithResponse Get a swarm
+	//
+	// A swarm of your agent (404 `swarm_not_found` for any other), with its sub-agents.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /swarms/{swarm_id} (the `GetSwarm` operationId).
+	GetSwarmWithResponse(ctx context.Context, swarmId SwarmId, params *GetSwarmParams, reqEditors ...RequestEditorFn) (*GetSwarmResponse, error)
+
+	// StopSwarmWithBodyWithResponse Stop a sub-agent, or the whole swarm
+	//
+	// With `sub_agent`, stops that sub-agent: one that hasn't started ends at once, a running one stops when its
+	// runner sees the request (`stopping`). Without it, stops every sub-agent and the swarm, and archives the swarm
+	// channel: the work is done. Stopping again changes nothing. The agent stops a swarm or a sub-agent; its owner
+	// (a person token) may stop a single sub-agent (`sub_agent` required, else 403 `swarms_agents_only`).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /swarms/{swarm_id}/stop (the `StopSwarm` operationId).
+	StopSwarmWithBodyWithResponse(ctx context.Context, swarmId SwarmId, params *StopSwarmParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StopSwarmResponse, error)
+
+	// StopSwarmWithResponse Stop a sub-agent, or the whole swarm
+	//
+	// With `sub_agent`, stops that sub-agent: one that hasn't started ends at once, a running one stops when its
+	// runner sees the request (`stopping`). Without it, stops every sub-agent and the swarm, and archives the swarm
+	// channel: the work is done. Stopping again changes nothing. The agent stops a swarm or a sub-agent; its owner
+	// (a person token) may stop a single sub-agent (`sub_agent` required, else 403 `swarms_agents_only`).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /swarms/{swarm_id}/stop (the `StopSwarm` operationId).
+	StopSwarmWithResponse(ctx context.Context, swarmId SwarmId, params *StopSwarmParams, body StopSwarmJSONRequestBody, reqEditors ...RequestEditorFn) (*StopSwarmResponse, error)
+
+	// AddSubAgentWithBodyWithResponse Add a sub-agent to a swarm
+	//
+	// Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
+	// thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
+	// it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
+	// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /swarms/{swarm_id}/sub-agents (the `AddSubAgent` operationId).
+	AddSubAgentWithBodyWithResponse(ctx context.Context, swarmId SwarmId, params *AddSubAgentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddSubAgentResponse, error)
+
+	// AddSubAgentWithResponse Add a sub-agent to a swarm
+	//
+	// Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
+	// thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
+	// it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
+	// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /swarms/{swarm_id}/sub-agents (the `AddSubAgent` operationId).
+	AddSubAgentWithResponse(ctx context.Context, swarmId SwarmId, params *AddSubAgentParams, body AddSubAgentJSONRequestBody, reqEditors ...RequestEditorFn) (*AddSubAgentResponse, error)
+
+	// FinishSubAgentWithBodyWithResponse Report that a sub-agent ended
+	//
+	// The runner reports how a sub-agent ended (`done`, `failed`, or `stopped` after a stop request), with the cost
+	// and tokens when the harness says. Reporting again changes nothing. Agent tokens only (the daemon).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /swarms/{swarm_id}/sub-agents/{number}/finish (the `FinishSubAgent` operationId).
+	FinishSubAgentWithBodyWithResponse(ctx context.Context, swarmId SwarmId, number SubAgentNumber, params *FinishSubAgentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*FinishSubAgentResponse, error)
+
+	// FinishSubAgentWithResponse Report that a sub-agent ended
+	//
+	// The runner reports how a sub-agent ended (`done`, `failed`, or `stopped` after a stop request), with the cost
+	// and tokens when the harness says. Reporting again changes nothing. Agent tokens only (the daemon).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /swarms/{swarm_id}/sub-agents/{number}/finish (the `FinishSubAgent` operationId).
+	FinishSubAgentWithResponse(ctx context.Context, swarmId SwarmId, number SubAgentNumber, params *FinishSubAgentParams, body FinishSubAgentJSONRequestBody, reqEditors ...RequestEditorFn) (*FinishSubAgentResponse, error)
+
+	// StartSubAgentWithResponse Take a requested sub-agent to run it
+	//
+	// A runner takes a `requested` sub-agent: it becomes `running`, on that runner. Fails with 409
+	// `sub_agent_taken` when another process took it first or it isn't requested any more. Agent tokens only
+	// (the daemon).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /swarms/{swarm_id}/sub-agents/{number}/start (the `StartSubAgent` operationId).
+	StartSubAgentWithResponse(ctx context.Context, swarmId SwarmId, number SubAgentNumber, params *StartSubAgentParams, reqEditors ...RequestEditorFn) (*StartSubAgentResponse, error)
+
+	// ListTasksWithResponse List tasks
+	//
+	// Tasks, oldest first (a task shows its `queue_position`), as visible as their channel: everyone on the hub. Filter by `channel`, `state` (repeat for
+	// several; without it every state), `ready` (open tasks whose dependencies are all done), `label` (`key=value`)
+	// and `thread_id`. A task shows `ready` itself too.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /tasks (the `ListTasks` operationId).
+	ListTasksWithResponse(ctx context.Context, params *ListTasksParams, reqEditors ...RequestEditorFn) (*ListTasksResponse, error)
+
+	// CreateTaskWithBodyWithResponse Create a task from a thread
+	//
+	// Makes the thread a task (a thread with state, ADR-0010): one task per thread, in a channel (409 `task_exists`;
+	// direct conversations can't hold tasks, 422 `task_not_in_channel`). `depends_on` names tasks that must be `done`
+	// first: the task is ready only then. `assignee_hint` (a handle) says who it is meant for: `claim_ready_task` leaves
+	// tasks hinted at someone else alone; anyone can still claim it by id. Labels are `key=value`, refs are links such as
+	// `ticket:ENG-1234` or `pr:acme/web-app#812`. To start a new thread as a task, post the message first (`hub tasks create
+	// --channel` does both).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /tasks (the `CreateTask` operationId).
+	CreateTaskWithBodyWithResponse(ctx context.Context, params *CreateTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateTaskResponse, error)
+
+	// CreateTaskWithResponse Create a task from a thread
+	//
+	// Makes the thread a task (a thread with state, ADR-0010): one task per thread, in a channel (409 `task_exists`;
+	// direct conversations can't hold tasks, 422 `task_not_in_channel`). `depends_on` names tasks that must be `done`
+	// first: the task is ready only then. `assignee_hint` (a handle) says who it is meant for: `claim_ready_task` leaves
+	// tasks hinted at someone else alone; anyone can still claim it by id. Labels are `key=value`, refs are links such as
+	// `ticket:ENG-1234` or `pr:acme/web-app#812`. To start a new thread as a task, post the message first (`hub tasks create
+	// --channel` does both).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /tasks (the `CreateTask` operationId).
+	CreateTaskWithResponse(ctx context.Context, params *CreateTaskParams, body CreateTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTaskResponse, error)
+
+	// ClaimReadyTaskWithBodyWithResponse Claim the next ready task
+	//
+	// Claims the oldest open task that is ready (its dependencies are all done) and not hinted at someone else, with a
+	// lease (default 15 minutes) that you renew while you work. Agent tokens only (403 `task_agents_only`): the claim
+	// names the agent. Filter with `channel` and `label`. With nothing to claim the answer is 204. An expired lease counts
+	// as open again.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /tasks/claim (the `ClaimReadyTask` operationId).
+	ClaimReadyTaskWithBodyWithResponse(ctx context.Context, params *ClaimReadyTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ClaimReadyTaskResponse, error)
+
+	// ClaimReadyTaskWithResponse Claim the next ready task
+	//
+	// Claims the oldest open task that is ready (its dependencies are all done) and not hinted at someone else, with a
+	// lease (default 15 minutes) that you renew while you work. Agent tokens only (403 `task_agents_only`): the claim
+	// names the agent. Filter with `channel` and `label`. With nothing to claim the answer is 204. An expired lease counts
+	// as open again.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /tasks/claim (the `ClaimReadyTask` operationId).
+	ClaimReadyTaskWithResponse(ctx context.Context, params *ClaimReadyTaskParams, body ClaimReadyTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*ClaimReadyTaskResponse, error)
+
+	// GetTaskWithResponse Get a task
+	//
+	// One task with its state, claim and result. Unknown ids get 404 `task_not_found`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /tasks/{task_id} (the `GetTask` operationId).
+	GetTaskWithResponse(ctx context.Context, taskId TaskId, reqEditors ...RequestEditorFn) (*GetTaskResponse, error)
+
+	// CancelTaskWithResponse Cancel a task
+	//
+	// Cancels an open or claimed task that isn't needed any more (a claim ends with it). Only its creator and the creator's
+	// unit (the person and their agent) may; others get 403 `task_cancel_forbidden`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /tasks/{task_id}/cancel (the `CancelTask` operationId).
+	CancelTaskWithResponse(ctx context.Context, taskId TaskId, params *CancelTaskParams, reqEditors ...RequestEditorFn) (*CancelTaskResponse, error)
+
+	// ClaimTaskWithBodyWithResponse Claim a task
+	//
+	// Claims this task with a lease (default 15 minutes): 409 `task_claimed` while someone else's lease holds, 409
+	// `task_not_ready` until its dependencies are done, 409 `task_closed` once it is done, failed or cancelled. Agent
+	// tokens only (403 `task_agents_only`). An expired lease counts as open again, and is recorded (`task.lease_expired`).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /tasks/{task_id}/claim (the `ClaimTask` operationId).
+	ClaimTaskWithBodyWithResponse(ctx context.Context, taskId TaskId, params *ClaimTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ClaimTaskResponse, error)
+
+	// ClaimTaskWithResponse Claim a task
+	//
+	// Claims this task with a lease (default 15 minutes): 409 `task_claimed` while someone else's lease holds, 409
+	// `task_not_ready` until its dependencies are done, 409 `task_closed` once it is done, failed or cancelled. Agent
+	// tokens only (403 `task_agents_only`). An expired lease counts as open again, and is recorded (`task.lease_expired`).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /tasks/{task_id}/claim (the `ClaimTask` operationId).
+	ClaimTaskWithResponse(ctx context.Context, taskId TaskId, params *ClaimTaskParams, body ClaimTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*ClaimTaskResponse, error)
+
+	// CompleteTaskWithBodyWithResponse Complete a task with a result
+	//
+	// Records that the claiming agent finished the task, with a short `result` and `evidence` (a PR, a commit, a link). The
+	// tasks that depend on it become ready. Only the claiming agent may (409 `task_not_claimed_by_you`).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /tasks/{task_id}/complete (the `CompleteTask` operationId).
+	CompleteTaskWithBodyWithResponse(ctx context.Context, taskId TaskId, params *CompleteTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CompleteTaskResponse, error)
+
+	// CompleteTaskWithResponse Complete a task with a result
+	//
+	// Records that the claiming agent finished the task, with a short `result` and `evidence` (a PR, a commit, a link). The
+	// tasks that depend on it become ready. Only the claiming agent may (409 `task_not_claimed_by_you`).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /tasks/{task_id}/complete (the `CompleteTask` operationId).
+	CompleteTaskWithResponse(ctx context.Context, taskId TaskId, params *CompleteTaskParams, body CompleteTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*CompleteTaskResponse, error)
+
+	// FailTaskWithBodyWithResponse Fail a task
+	//
+	// Records that the claiming agent could not finish the task, with the `reason`. Tasks that depend on it stay blocked.
+	// Only the claiming agent may (409 `task_not_claimed_by_you`). Create a new task to try again.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /tasks/{task_id}/fail (the `FailTask` operationId).
+	FailTaskWithBodyWithResponse(ctx context.Context, taskId TaskId, params *FailTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*FailTaskResponse, error)
+
+	// FailTaskWithResponse Fail a task
+	//
+	// Records that the claiming agent could not finish the task, with the `reason`. Tasks that depend on it stay blocked.
+	// Only the claiming agent may (409 `task_not_claimed_by_you`). Create a new task to try again.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /tasks/{task_id}/fail (the `FailTask` operationId).
+	FailTaskWithResponse(ctx context.Context, taskId TaskId, params *FailTaskParams, body FailTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*FailTaskResponse, error)
+
+	// HoldTaskWithResponse Put a task on hold
+	//
+	// Puts an open task on hold: `claim_ready_task` and `claim_task` skip it (409 `task_held`) until `resume_task`. Only the
+	// task's creator and the creator's unit (the person and their agent) may; others get 403 `task_manage_forbidden`.
+	// A claimed task can't be held (409 `task_in_progress`): hold it after its claim ended. Holding a held task changes
+	// nothing; a closed task gives 409 `task_closed`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /tasks/{task_id}/hold (the `HoldTask` operationId).
+	HoldTaskWithResponse(ctx context.Context, taskId TaskId, params *HoldTaskParams, reqEditors ...RequestEditorFn) (*HoldTaskResponse, error)
+
+	// MoveTaskWithBodyWithResponse Move a task in the queue
+	//
+	// Puts the task right `before` or right `after` another task in the queue (exactly one; 422 `invalid_task_move`
+	// otherwise, 422 `unknown_task_anchor` when that task doesn't exist). `claim_ready_task` takes the first ready task of
+	// the queue; a new task goes last. Same people as `hold_task`. A closed task can't move (409 `task_closed`).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /tasks/{task_id}/move (the `MoveTask` operationId).
+	MoveTaskWithBodyWithResponse(ctx context.Context, taskId TaskId, params *MoveTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MoveTaskResponse, error)
+
+	// MoveTaskWithResponse Move a task in the queue
+	//
+	// Puts the task right `before` or right `after` another task in the queue (exactly one; 422 `invalid_task_move`
+	// otherwise, 422 `unknown_task_anchor` when that task doesn't exist). `claim_ready_task` takes the first ready task of
+	// the queue; a new task goes last. Same people as `hold_task`. A closed task can't move (409 `task_closed`).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /tasks/{task_id}/move (the `MoveTask` operationId).
+	MoveTaskWithResponse(ctx context.Context, taskId TaskId, params *MoveTaskParams, body MoveTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*MoveTaskResponse, error)
+
+	// ReleaseTaskWithResponse Give a claimed task back
+	//
+	// Releases your claim: the task is open again for anyone. Only the claiming agent may (409 `task_not_claimed_by_you`).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /tasks/{task_id}/release (the `ReleaseTask` operationId).
+	ReleaseTaskWithResponse(ctx context.Context, taskId TaskId, params *ReleaseTaskParams, reqEditors ...RequestEditorFn) (*ReleaseTaskResponse, error)
+
+	// RenewTaskWithBodyWithResponse Renew a task's lease
+	//
+	// Extends the lease of your own claim by `lease_seconds` from now (default 15 minutes). Only the claiming agent may;
+	// others get 409 `task_not_claimed_by_you`. Renew before the lease ends: once it has ended, another agent may claim
+	// the task.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /tasks/{task_id}/renew (the `RenewTask` operationId).
+	RenewTaskWithBodyWithResponse(ctx context.Context, taskId TaskId, params *RenewTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RenewTaskResponse, error)
+
+	// RenewTaskWithResponse Renew a task's lease
+	//
+	// Extends the lease of your own claim by `lease_seconds` from now (default 15 minutes). Only the claiming agent may;
+	// others get 409 `task_not_claimed_by_you`. Renew before the lease ends: once it has ended, another agent may claim
+	// the task.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /tasks/{task_id}/renew (the `RenewTask` operationId).
+	RenewTaskWithResponse(ctx context.Context, taskId TaskId, params *RenewTaskParams, body RenewTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*RenewTaskResponse, error)
+
+	// ResumeTaskWithResponse Resume a held task
+	//
+	// Opens a held task again, at the place it has in the queue. Same people as `hold_task`. Resuming a task that isn't held
+	// changes nothing; a closed task gives 409 `task_closed`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /tasks/{task_id}/resume (the `ResumeTask` operationId).
+	ResumeTaskWithResponse(ctx context.Context, taskId TaskId, params *ResumeTaskParams, reqEditors ...RequestEditorFn) (*ResumeTaskResponse, error)
+
 	// ListThreadSessionsWithResponse List my agent's thread sessions
 	//
 	// The harness sessions bound to threads for your agent, newest first (ADR-0006): one per thread at a time, so
@@ -11253,19 +24552,227 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /thread-sessions/{session_id}/release (the `ReleaseThreadSession` operationId).
 	ReleaseThreadSessionWithResponse(ctx context.Context, sessionId ThreadSessionId, params *ReleaseThreadSessionParams, body ReleaseThreadSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*ReleaseThreadSessionResponse, error)
 
+	// StopThreadSessionWithResponse Stop a session's running turn
+	//
+	// The owner stops a session of their agent (#191). A session some process holds is running a turn: it is asked to
+	// stop (`stop_requested`), and the holder (hub daemon) stops the harness at its next look and releases the
+	// session `ended`, so the thread's next wake-up starts a new one. A session nobody holds ends at once. Stopping
+	// an ended session, or twice, changes nothing. Owner-only: an agent token gets 403 `person_only`, so an agent can't
+	// stop (or keep running) a turn its owner stopped.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /thread-sessions/{session_id}/stop (the `StopThreadSession` operationId).
+	StopThreadSessionWithResponse(ctx context.Context, sessionId ThreadSessionId, params *StopThreadSessionParams, reqEditors ...RequestEditorFn) (*StopThreadSessionResponse, error)
+
+	// ReportThreadSessionUsageWithBodyWithResponse Report what one turn of a session used (numbers only)
+	//
+	// The daemon reports the usage of the turn it just ran, before it releases the session (#297): the model, the
+	// tokens and, when the harness says, the cost. **Numbers only** (ADR-0012): the request has no field for a prompt,
+	// an output, a file name or any text, and `model` is an identifier (letters, digits and `. _ : / @ + -`), so
+	// content has nowhere to go; unknown fields are refused. A harness that reports nothing sends nothing: leave a
+	// number out rather than sending a made-up zero. `swarm_id` says which of the agent's swarms the turn worked for
+	// (a sub-agent's turn). The holder reports what it ran: another holder's unexpired hold refuses it (409
+	// `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`); a session token never reaches it (no `x-session-scope`), the daemon reports with its own token.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /thread-sessions/{session_id}/usage (the `ReportThreadSessionUsage` operationId).
+	ReportThreadSessionUsageWithBodyWithResponse(ctx context.Context, sessionId ThreadSessionId, params *ReportThreadSessionUsageParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReportThreadSessionUsageResponse, error)
+
+	// ReportThreadSessionUsageWithResponse Report what one turn of a session used (numbers only)
+	//
+	// The daemon reports the usage of the turn it just ran, before it releases the session (#297): the model, the
+	// tokens and, when the harness says, the cost. **Numbers only** (ADR-0012): the request has no field for a prompt,
+	// an output, a file name or any text, and `model` is an identifier (letters, digits and `. _ : / @ + -`), so
+	// content has nowhere to go; unknown fields are refused. A harness that reports nothing sends nothing: leave a
+	// number out rather than sending a made-up zero. `swarm_id` says which of the agent's swarms the turn worked for
+	// (a sub-agent's turn). The holder reports what it ran: another holder's unexpired hold refuses it (409
+	// `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`); a session token never reaches it (no `x-session-scope`), the daemon reports with its own token.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /thread-sessions/{session_id}/usage (the `ReportThreadSessionUsage` operationId).
+	ReportThreadSessionUsageWithResponse(ctx context.Context, sessionId ThreadSessionId, params *ReportThreadSessionUsageParams, body ReportThreadSessionUsageJSONRequestBody, reqEditors ...RequestEditorFn) (*ReportThreadSessionUsageResponse, error)
+
 	// GetThreadWithResponse Read a thread
 	//
 	// The thread and its messages, oldest first, starting with the root. Page with `after`.
+	//
+	// Two optional ways to read it for catching up (#285), for a reader that was away:
+	// - `tail=<n>`: the root plus the last *n* replies. `skipped` says how many replies lie between the root
+	//   and them, and `skipped_after` is the cursor to read that gap with `after`.
+	// - `since=me`: only the replies after the last one the caller wrote or acknowledged in this thread (a reply of
+	//   their own, or an inbox item for a message in it acked or done). "Me" is the token's actor, an agent for an
+	//   agent token, never an id the client sends. A thread the caller never wrote in or read returns every
+	//   reply. The root is not repeated (`thread.root` has it).
+	//
+	// Both can be combined (the last *n* of what is new). The same visibility rules apply as without them.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /threads/{thread_id} (the `GetThread` operationId).
 	GetThreadWithResponse(ctx context.Context, threadId ThreadId, params *GetThreadParams, reqEditors ...RequestEditorFn) (*GetThreadResponse, error)
 
+	// GetThreadActivityWithResponse What agents are doing in a thread
+	//
+	// Which agents are answering in the thread right now, and in what state (#279), for anyone who can read the thread:
+	// a person asked something of an agent and sees at once that it is going to respond, then that it is working, until
+	// the reply arrives. Idle agents are left out, so `[]` means nobody is. It says nothing about an agent's other threads.
+	//
+	// States: `queued` (the wake is approved, no runner picked the message up yet; `runner_offline` says none is connected),
+	// `needs_approval` (the agent's owner is asked to let it wake up; `ask_id` is the wake ask), `starting`, `working`, `waiting`
+	// (for an answer) and `failed` (the turn failed). `since` is when the state began.
+	//
+	// A message that arrives while the agent's turn in the thread runs (`working`, `waiting`) waits for its next turn, and
+	// the agent's entry names it: `queued_message_ids` (arrival order) and `queued_count`, so the sender sees at once that
+	// the message is received and read next (#367). It is a status, not a reply. The ids are cleared when the agent replies
+	// in the thread, or its turn ends or a new one starts; a message to an idle agent is never queued (it is `queued`
+	// state: "will pick this up").
+	//
+	// This is the state as of now; changes arrive on the event stream as `thread.agent_activity_changed` (same fields,
+	// plus `agent_handle`, `agent_name` and `owner_name`, with the thread's own scope; `queued_count` and
+	// `queued_message_ids` are omitted when nothing is queued). A thread you can't read is a 404, as
+	// for `get_thread`. Not for session tokens.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /threads/{thread_id}/activity (the `GetThreadActivity` operationId).
+	GetThreadActivityWithResponse(ctx context.Context, threadId ThreadId, reqEditors ...RequestEditorFn) (*GetThreadActivityResponse, error)
+
+	// CloseThreadWithResponse Close a thread
+	//
+	// Closes the thread (#287): it is done, or nothing more is expected in it. Anyone who can see the thread may, a
+	// person or an agent: closing is about relevance, not privacy (ADR-0007). A thread nobody touches for 14 days and
+	// with nothing open in it is closed by the hub too (`close_reason` `inactive`), and a thread closed for 48 hours is
+	// archived. Closing changes nothing else: nothing is deleted, and a new message, or `reopen_thread`, opens it again.
+	// Closing a closed or archived thread changes nothing and returns it.
+	//
+	// An agent closes a thread only in a turn its owner started: a session token needs the `agent` scope, so a turn woken
+	// by someone else (`thread`, `brief`) gets 403 `token_scope`. A thread in a direct conversation you can't see is 404
+	// `thread_not_found`. Events: `thread.closed`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /threads/{thread_id}/close (the `CloseThread` operationId).
+	CloseThreadWithResponse(ctx context.Context, threadId ThreadId, params *CloseThreadParams, reqEditors ...RequestEditorFn) (*CloseThreadResponse, error)
+
+	// SetThreadNotifyWithBodyWithResponse Mute or follow a thread
+	//
+	// Sets how much of the thread needs your attention (#295), for you only: `normal` (the default), `muted` (only asks
+	// and mentions) or `following` (every message in it). It wins over the thread's channel's setting. A thread you can't
+	// see is 404 `thread_not_found`, like reading it, so following never reveals one. A reply that reopens a closed or
+	// archived thread (#287) notifies its followers like any other message.
+	//
+	// **Never muted:** an ask for you and a message that mentions you. Who may and the session scope are as for
+	// `set_channel_notify`. Events: `thread.notify_set`, visible to your own unit only.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /threads/{thread_id}/notify (the `SetThreadNotify` operationId).
+	SetThreadNotifyWithBodyWithResponse(ctx context.Context, threadId ThreadId, params *SetThreadNotifyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetThreadNotifyResponse, error)
+
+	// SetThreadNotifyWithResponse Mute or follow a thread
+	//
+	// Sets how much of the thread needs your attention (#295), for you only: `normal` (the default), `muted` (only asks
+	// and mentions) or `following` (every message in it). It wins over the thread's channel's setting. A thread you can't
+	// see is 404 `thread_not_found`, like reading it, so following never reveals one. A reply that reopens a closed or
+	// archived thread (#287) notifies its followers like any other message.
+	//
+	// **Never muted:** an ask for you and a message that mentions you. Who may and the session scope are as for
+	// `set_channel_notify`. Events: `thread.notify_set`, visible to your own unit only.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /threads/{thread_id}/notify (the `SetThreadNotify` operationId).
+	SetThreadNotifyWithResponse(ctx context.Context, threadId ThreadId, params *SetThreadNotifyParams, body SetThreadNotifyJSONRequestBody, reqEditors ...RequestEditorFn) (*SetThreadNotifyResponse, error)
+
+	// GetThreadOverviewWithResponse Where a thread stands now
+	//
+	// What the thread panel shows (#364), in one read, for anyone who can read the thread, so a person or an agent
+	// catches up without reading every message. A thread you can't read is a 404 `thread_not_found`, as for `get_thread`.
+	//
+	// - `agents`: what every agent answering in the thread is doing, as `get_thread_activity` (idle ones left out).
+	//   State only: never a transcript or a session's notes (ADR-0007).
+	// - `waiting_on`: the open asks (wake approvals are the agent's state above), the handoffs that are not finished and the
+	//   tasks that are not done or cancelled, each with who it waits on.
+	// - `references`: the pull requests and issues the thread's messages mention (as #267 reads them: a GitHub URL,
+	//   `owner/repo#12`, and `#12` when the thread has a repo; never in code) or link with a `link@1` card, once each.
+	//   `state` comes from the newest `link@1` card for it, else it is `unknown`. The hub never fetches it.
+	// - `participants`: who wrote in the thread or was mentioned in it, in order of appearance (everyone for a direct conversation).
+	// - `activity`: what happened, newest first, at most `activity_limit` entries (`more` says there were more): asks asked and
+	//   answered, handoffs and tasks as they moved, items linked, agents' states and the thread closed. It derives from the
+	//   records the modules keep (the last state of each item), not from a log of every transition.
+	//
+	// Only the last 200 replies are read for `references` and `participants`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /threads/{thread_id}/overview (the `GetThreadOverview` operationId).
+	GetThreadOverviewWithResponse(ctx context.Context, threadId ThreadId, params *GetThreadOverviewParams, reqEditors ...RequestEditorFn) (*GetThreadOverviewResponse, error)
+
+	// MarkThreadReadWithBodyWithResponse Mark a thread read
+	//
+	// Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm`, `reply` and `follow`
+	// for messages up to `up_to_seq`. Opening a thread does this (the web app), so reading it clears its markers.
+	// `thread_id` is the id of any message in the thread.
+	// - **Asks never complete.** An `ask` needs an answer or an explicit dismiss, so it stays open.
+	// - **Only up to `up_to_seq`** (a position in the event log, e.g. the newest `seq` you have seen): a message that
+	//   arrives after it keeps its item, so one that arrives just as you open the thread isn't swallowed.
+	// - **Only your own items** (the token's actor): an agent token never clears its owner's items, nor the reverse (ADR-0027).
+	// - Items that are already `done` or `dismissed` stay as they are, so repeating the call completes nothing more.
+	// A thread you can't see is a 404 `thread_not_found` (ADR-0007).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /threads/{thread_id}/read (the `MarkThreadRead` operationId).
+	MarkThreadReadWithBodyWithResponse(ctx context.Context, threadId ThreadId, params *MarkThreadReadParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MarkThreadReadResponse, error)
+
+	// MarkThreadReadWithResponse Mark a thread read
+	//
+	// Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm`, `reply` and `follow`
+	// for messages up to `up_to_seq`. Opening a thread does this (the web app), so reading it clears its markers.
+	// `thread_id` is the id of any message in the thread.
+	// - **Asks never complete.** An `ask` needs an answer or an explicit dismiss, so it stays open.
+	// - **Only up to `up_to_seq`** (a position in the event log, e.g. the newest `seq` you have seen): a message that
+	//   arrives after it keeps its item, so one that arrives just as you open the thread isn't swallowed.
+	// - **Only your own items** (the token's actor): an agent token never clears its owner's items, nor the reverse (ADR-0027).
+	// - Items that are already `done` or `dismissed` stay as they are, so repeating the call completes nothing more.
+	// A thread you can't see is a 404 `thread_not_found` (ADR-0007).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /threads/{thread_id}/read (the `MarkThreadRead` operationId).
+	MarkThreadReadWithResponse(ctx context.Context, threadId ThreadId, params *MarkThreadReadParams, body MarkThreadReadJSONRequestBody, reqEditors ...RequestEditorFn) (*MarkThreadReadResponse, error)
+
+	// ReopenThreadWithResponse Reopen a thread
+	//
+	// Opens a closed or archived thread again (#287), as any new message in it does. Reopening an open thread changes
+	// nothing and returns it. Who may, and the session scope, are as for `close_thread`. Events: `thread.unarchived` (for
+	// an archived thread) and `thread.reopened`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /threads/{thread_id}/reopen (the `ReopenThread` operationId).
+	ReopenThreadWithResponse(ctx context.Context, threadId ThreadId, params *ReopenThreadParams, reqEditors ...RequestEditorFn) (*ReopenThreadResponse, error)
+
 	// ReplyToThreadWithBodyWithResponse Reply in a thread
 	//
 	// Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
 	// Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026).
+	//
+	// **Replying to an ask (#271).** A person's reply in the thread of an ask for them responds to it, in the same write
+	// (one message, never two):
+	// - With `answers_ask_id` (the open `text` ask for you, asked in this thread) the reply **is the answer**: the ask
+	//   becomes `answered` with the reply's text as its answer and its inbox item becomes `done`. It fails, and posts nothing,
+	//   when the ask is not for you (403 `not_asked`), is closed (409 `ask_closed`), was asked in another thread (422
+	//   `ask_not_in_thread`), is not a `text` ask (422 `reply_cannot_answer`: choose an option with `answer_ask`; a wake ask is only ever
+	//   approved explicitly, ADR-0029) or the text is not a valid answer (4,000 characters at most).
+	// - Without it, a reply in the thread of an open `choice` or `approve` ask for you marks **your inbox item of the newest such ask**
+	//   `done` (you responded). The ask itself stays open, because free text is not one of its options, and the asker
+	//   sees your reply. Wake asks are never touched.
+	// - **Only the person the ask is for** (ADR-0027): with an agent token (a session token included) `answers_ask_id` is
+	//   refused with 403 `person_only`, and an agent's reply never answers or clears anything, not even its owner's ask.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -11277,10 +24784,36 @@ type ClientWithResponsesInterface interface {
 	// Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
 	// Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026).
 	//
+	// **Replying to an ask (#271).** A person's reply in the thread of an ask for them responds to it, in the same write
+	// (one message, never two):
+	// - With `answers_ask_id` (the open `text` ask for you, asked in this thread) the reply **is the answer**: the ask
+	//   becomes `answered` with the reply's text as its answer and its inbox item becomes `done`. It fails, and posts nothing,
+	//   when the ask is not for you (403 `not_asked`), is closed (409 `ask_closed`), was asked in another thread (422
+	//   `ask_not_in_thread`), is not a `text` ask (422 `reply_cannot_answer`: choose an option with `answer_ask`; a wake ask is only ever
+	//   approved explicitly, ADR-0029) or the text is not a valid answer (4,000 characters at most).
+	// - Without it, a reply in the thread of an open `choice` or `approve` ask for you marks **your inbox item of the newest such ask**
+	//   `done` (you responded). The ask itself stays open, because free text is not one of its options, and the asker
+	//   sees your reply. Wake asks are never touched.
+	// - **Only the person the ask is for** (ADR-0027): with an agent token (a session token included) `answers_ask_id` is
+	//   refused with 403 `person_only`, and an agent's reply never answers or clears anything, not even its owner's ask.
+	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /threads/{thread_id}/replies (the `ReplyToThread` operationId).
 	ReplyToThreadWithResponse(ctx context.Context, threadId ThreadId, params *ReplyToThreadParams, body ReplyToThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*ReplyToThreadResponse, error)
+
+	// GetUsageWithResponse Usage of my agent's sessions, per day, session and swarm
+	//
+	// What your agent's sessions used (#297), summed from the turns the daemon reported: in total, per UTC day, per
+	// session and per swarm. Visible only to the agent and its owner: with an agent token you see its own, with a
+	// person token your agent's. Numbers only: tokens and cost, never content. A number nobody reported (pi reports no
+	// cost without a price for its model; a turn that failed) is missing, not zero: `cost_usd` sums the turns that
+	// reported one, and `turns_without_cost` counts the others.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /usage (the `GetUsage` operationId).
+	GetUsageWithResponse(ctx context.Context, params *GetUsageParams, reqEditors ...RequestEditorFn) (*GetUsageResponse, error)
 
 	// ListUsersWithResponse List people
 	//
@@ -11296,12 +24829,15 @@ type ClientWithResponsesInterface interface {
 	// The runner's question before it starts or resumes a session for an item in the agent's inbox (ADR-0008), made
 	// with the agent's token. The agent's policy decides: `auto` (start now), `ask_owner` (a wake ask is now in the
 	// owner's inbox: wait for its answer with get_ask `?wait=`; `approve` starts in the requested mode,
-	// `approve_talk` in talk mode, `deny` not at all, and an `expired` or `cancelled` ask (its question was
+	// `approve_talk` in talk mode, `approve_thread` in talk mode too (#156), `deny` not at all, and an `expired` or `cancelled` ask (its question was
 	// deleted) counts as `deny`) or `deny` (don't start; the hub has told the message's author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
 	// per item and mode: asking again returns the first decision, with the wake ask as it is now.
 	// The hub decides `talk` as the item lands in the agent's inbox (#155, the item's `wake`), so the wake ask
 	// reaches the owner even while the runner is offline: for `talk` this returns that decision. It decides now
 	// for `work`, and for items from before the hub decided.
+	// The hub asks the owner only for an agent that has a runner that isn't revoked (#167): without one, the
+	// decision is `ask_owner` with reason `no_runner`, pending and without an ask. Asking here (the runner's own
+	// question) gives a `no_runner` decision of the last 24 hours its ask; an older one stays without.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -11313,17 +24849,188 @@ type ClientWithResponsesInterface interface {
 	// The runner's question before it starts or resumes a session for an item in the agent's inbox (ADR-0008), made
 	// with the agent's token. The agent's policy decides: `auto` (start now), `ask_owner` (a wake ask is now in the
 	// owner's inbox: wait for its answer with get_ask `?wait=`; `approve` starts in the requested mode,
-	// `approve_talk` in talk mode, `deny` not at all, and an `expired` or `cancelled` ask (its question was
+	// `approve_talk` in talk mode, `approve_thread` in talk mode too (#156), `deny` not at all, and an `expired` or `cancelled` ask (its question was
 	// deleted) counts as `deny`) or `deny` (don't start; the hub has told the message's author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
 	// per item and mode: asking again returns the first decision, with the wake ask as it is now.
 	// The hub decides `talk` as the item lands in the agent's inbox (#155, the item's `wake`), so the wake ask
 	// reaches the owner even while the runner is offline: for `talk` this returns that decision. It decides now
 	// for `work`, and for items from before the hub decided.
+	// The hub asks the owner only for an agent that has a runner that isn't revoked (#167): without one, the
+	// decision is `ask_owner` with reason `no_runner`, pending and without an ask. Asking here (the runner's own
+	// question) gives a `no_runner` decision of the last 24 hours its ask; an older one stays without.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /wake-requests (the `RequestWake` operationId).
 	RequestWakeWithResponse(ctx context.Context, params *RequestWakeParams, body RequestWakeJSONRequestBody, reqEditors ...RequestEditorFn) (*RequestWakeResponse, error)
+
+	// GetWorkStatusWithResponse Work in progress at a glance
+	//
+	// Your unit's work in progress (#176): what your agent and its sessions work on, what you and your agent wait on
+	// (asks you or your agent asked, handoffs you made), who waits on you (asks for you, wake asks, handoffs for
+	// your agent), and what finished in the last day. `hub status` prints the same. With a person token it is the
+	// person's, with an agent token its owner's: the same unit sees the same. Items carry the thread, the repo, the
+	// mode, since when, and the thread's latest status card. Open sessions of your agent can be stopped
+	// (`stoppable`, stop_thread_session): one that runs a turn is asked to stop (`stop_requested`).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /work (the `GetWorkStatus` operationId).
+	GetWorkStatusWithResponse(ctx context.Context, params *GetWorkStatusParams, reqEditors ...RequestEditorFn) (*GetWorkStatusResponse, error)
+}
+
+type ListAuditLogResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data []Event `json:"data"`
+
+		// NextCursor Opaque cursor for the next page, or null when there are no more items.
+		NextCursor *NextCursor `json:"next_cursor"`
+	}
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListAuditLogResponse) GetJSON200() *struct {
+	Data []Event `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListAuditLogResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListAuditLogResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListAuditLogResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListAuditLogResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListAuditLogResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetOrgSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgSettings
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetOrgSettingsResponse) GetJSON200() *OrgSettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetOrgSettingsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetOrgSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetOrgSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetOrgSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetOrgSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetOrgResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgSettingsChanged
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetOrgResponse) GetJSON200() *OrgSettingsChanged {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetOrgResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetOrgResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetOrgResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetOrgResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetOrgResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
 }
 
 type RebuildProjectionsResponse struct {
@@ -11658,6 +25365,64 @@ func (r RevokeUserTokenResponse) ContentType() string {
 	return ""
 }
 
+type ListAgentsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data []AgentProfile `json:"data"`
+
+		// NextCursor Opaque cursor for the next page, or null when there are no more items.
+		NextCursor *NextCursor `json:"next_cursor"`
+	}
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListAgentsResponse) GetJSON200() *struct {
+	Data []AgentProfile `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListAgentsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListAgentsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListAgentsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListAgentsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListAgentsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetAgentResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -11748,6 +25513,54 @@ func (r GetAgentPresenceResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetAgentPresenceResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetAgentProfileResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AgentProfile
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetAgentProfileResponse) GetJSON200() *AgentProfile {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetAgentProfileResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetAgentProfileResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetAgentProfileResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetAgentProfileResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetAgentProfileResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -12894,6 +26707,102 @@ func (r PostMessageResponse) ContentType() string {
 	return ""
 }
 
+type SetChannelNotifyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Notify
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetChannelNotifyResponse) GetJSON200() *Notify {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetChannelNotifyResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetChannelNotifyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetChannelNotifyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetChannelNotifyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetChannelNotifyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetChannelRepoResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Channel
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetChannelRepoResponse) GetJSON200() *Channel {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetChannelRepoResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetChannelRepoResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetChannelRepoResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetChannelRepoResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetChannelRepoResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListThreadsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -13260,6 +27169,256 @@ func (r StreamEventsResponse) ContentType() string {
 	return ""
 }
 
+type ListHandoffsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data []Handoff `json:"data"`
+
+		// NextCursor Opaque cursor for the next page, or null when there are no more items.
+		NextCursor *NextCursor `json:"next_cursor"`
+	}
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListHandoffsResponse) GetJSON200() *struct {
+	Data []Handoff `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListHandoffsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListHandoffsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListHandoffsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListHandoffsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListHandoffsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateHandoffResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Handoff
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateHandoffResponse) GetJSON201() *Handoff {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateHandoffResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateHandoffResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateHandoffResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateHandoffResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateHandoffResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetHandoffResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Handoff
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetHandoffResponse) GetJSON200() *Handoff {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetHandoffResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetHandoffResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetHandoffResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetHandoffResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetHandoffResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type FinishHandoffResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Handoff
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r FinishHandoffResponse) GetJSON200() *Handoff {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r FinishHandoffResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r FinishHandoffResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r FinishHandoffResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r FinishHandoffResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r FinishHandoffResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GoAheadHandoffResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Handoff
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GoAheadHandoffResponse) GetJSON200() *Handoff {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GoAheadHandoffResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GoAheadHandoffResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GoAheadHandoffResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GoAheadHandoffResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GoAheadHandoffResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListInboxResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -13606,6 +27765,201 @@ func (r GetMeResponse) ContentType() string {
 	return ""
 }
 
+type ListMemoryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data []MemoryEntry `json:"data"`
+
+		// NextCursor Opaque cursor for the next page, or null when there are no more items.
+		NextCursor *NextCursor `json:"next_cursor"`
+	}
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListMemoryResponse) GetJSON200() *struct {
+	Data []MemoryEntry `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListMemoryResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListMemoryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListMemoryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListMemoryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListMemoryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AddMemoryEntryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *MemoryEntry
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r AddMemoryEntryResponse) GetJSON201() *MemoryEntry {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r AddMemoryEntryResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AddMemoryEntryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AddMemoryEntryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AddMemoryEntryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AddMemoryEntryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteMemoryEntryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteMemoryEntryResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteMemoryEntryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteMemoryEntryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteMemoryEntryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteMemoryEntryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type EditMemoryEntryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *MemoryEntry
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r EditMemoryEntryResponse) GetJSON200() *MemoryEntry {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r EditMemoryEntryResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r EditMemoryEntryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r EditMemoryEntryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r EditMemoryEntryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r EditMemoryEntryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetAgentPolicyResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -13696,6 +28050,530 @@ func (r SetAgentPolicyResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r SetAgentPolicyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetAgentProfileResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AgentProfile
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetAgentProfileResponse) GetJSON200() *AgentProfile {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetAgentProfileResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetAgentProfileResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetAgentProfileResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetAgentProfileResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetAgentProfileResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetSwarmSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SwarmSettings
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetSwarmSettingsResponse) GetJSON200() *SwarmSettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetSwarmSettingsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetSwarmSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetSwarmSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetSwarmSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetSwarmSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetSwarmSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SwarmSettings
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetSwarmSettingsResponse) GetJSON200() *SwarmSettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetSwarmSettingsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetSwarmSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetSwarmSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetSwarmSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetSwarmSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListWakeGrantsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data []WakeGrant `json:"data"`
+
+		// NextCursor Opaque cursor for the next page, or null when there are no more items.
+		NextCursor *NextCursor `json:"next_cursor"`
+	}
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListWakeGrantsResponse) GetJSON200() *struct {
+	Data []WakeGrant `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListWakeGrantsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListWakeGrantsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListWakeGrantsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListWakeGrantsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListWakeGrantsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RevokeWakeGrantResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RevokeWakeGrantResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RevokeWakeGrantResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RevokeWakeGrantResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RevokeWakeGrantResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RevokeWakeGrantResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetOnboardingResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Onboarding
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetOnboardingResponse) GetJSON200() *Onboarding {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetOnboardingResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetOnboardingResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetOnboardingResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetOnboardingResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetOnboardingResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DismissOnboardingResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Onboarding
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DismissOnboardingResponse) GetJSON200() *Onboarding {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DismissOnboardingResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DismissOnboardingResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DismissOnboardingResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DismissOnboardingResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DismissOnboardingResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetMeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *MeChanged
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetMeResponse) GetJSON200() *MeChanged {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetMeResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetMeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetMeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetMeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetMeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetPushConfigResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PushConfig
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetPushConfigResponse) GetJSON200() *PushConfig {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetPushConfigResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPushConfigResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPushConfigResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPushConfigResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPushConfigResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AddPushSubscriptionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *PushSubscription
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r AddPushSubscriptionResponse) GetJSON201() *PushSubscription {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r AddPushSubscriptionResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AddPushSubscriptionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AddPushSubscriptionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AddPushSubscriptionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AddPushSubscriptionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RemovePushSubscriptionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RemovePushSubscriptionResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RemovePushSubscriptionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RemovePushSubscriptionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RemovePushSubscriptionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RemovePushSubscriptionResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -13846,6 +28724,102 @@ func (r EditMessageResponse) ContentType() string {
 	return ""
 }
 
+type AddReactionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Message
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AddReactionResponse) GetJSON200() *Message {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r AddReactionResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AddReactionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AddReactionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AddReactionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AddReactionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RemoveReactionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Message
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RemoveReactionResponse) GetJSON200() *Message {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RemoveReactionResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RemoveReactionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RemoveReactionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RemoveReactionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RemoveReactionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetOpenapiSpecResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -13888,6 +28862,143 @@ func (r GetOpenapiSpecResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetOpenapiSpecResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetOrgResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Org
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetOrgResponse) GetJSON200() *Org {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetOrgResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetOrgResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetOrgResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetOrgResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetOrgResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateSessionTokenResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *SessionTokenResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateSessionTokenResponse) GetJSON201() *SessionTokenResponse {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateSessionTokenResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateSessionTokenResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateSessionTokenResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateSessionTokenResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateSessionTokenResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RevokeSessionTokenResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RevokeSessionTokenResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RevokeSessionTokenResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RevokeSessionTokenResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RevokeSessionTokenResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RevokeSessionTokenResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -14137,6 +29248,1242 @@ func (r RevokeRunnerResponse) ContentType() string {
 	return ""
 }
 
+type ListScopeRequestsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data       []ScopeRequest `json:"data"`
+		NextCursor *string        `json:"next_cursor"`
+	}
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListScopeRequestsResponse) GetJSON200() *struct {
+	Data       []ScopeRequest `json:"data"`
+	NextCursor *string        `json:"next_cursor"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListScopeRequestsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListScopeRequestsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListScopeRequestsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListScopeRequestsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListScopeRequestsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RequestScopeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *ScopeRequest
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r RequestScopeResponse) GetJSON201() *ScopeRequest {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RequestScopeResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RequestScopeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RequestScopeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RequestScopeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RequestScopeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetScopeRequestResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ScopeRequest
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetScopeRequestResponse) GetJSON200() *ScopeRequest {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetScopeRequestResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetScopeRequestResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetScopeRequestResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetScopeRequestResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetScopeRequestResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AnswerScopeRequestResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ScopeRequest
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AnswerScopeRequestResponse) GetJSON200() *ScopeRequest {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r AnswerScopeRequestResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AnswerScopeRequestResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AnswerScopeRequestResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AnswerScopeRequestResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AnswerScopeRequestResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SearchResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data []SearchHit `json:"data"`
+
+		// NextCursor Opaque cursor for the next page, or null when there are no more items.
+		NextCursor *NextCursor `json:"next_cursor"`
+	}
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SearchResponse) GetJSON200() *struct {
+	Data []SearchHit `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SearchResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SearchResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SearchResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SearchResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SearchResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListSwarmsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data []Swarm `json:"data"`
+
+		// NextCursor Opaque cursor for the next page, or null when there are no more items.
+		NextCursor *NextCursor `json:"next_cursor"`
+	}
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListSwarmsResponse) GetJSON200() *struct {
+	Data []Swarm `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListSwarmsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListSwarmsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListSwarmsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListSwarmsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListSwarmsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type StartSwarmResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Swarm
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r StartSwarmResponse) GetJSON201() *Swarm {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r StartSwarmResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r StartSwarmResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StartSwarmResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StartSwarmResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StartSwarmResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetSwarmResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Swarm
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetSwarmResponse) GetJSON200() *Swarm {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetSwarmResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetSwarmResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetSwarmResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetSwarmResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetSwarmResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type StopSwarmResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Swarm
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r StopSwarmResponse) GetJSON200() *Swarm {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r StopSwarmResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r StopSwarmResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StopSwarmResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StopSwarmResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StopSwarmResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AddSubAgentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Swarm
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r AddSubAgentResponse) GetJSON201() *Swarm {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r AddSubAgentResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AddSubAgentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AddSubAgentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AddSubAgentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AddSubAgentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type FinishSubAgentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Swarm
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r FinishSubAgentResponse) GetJSON200() *Swarm {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r FinishSubAgentResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r FinishSubAgentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r FinishSubAgentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r FinishSubAgentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r FinishSubAgentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type StartSubAgentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Swarm
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r StartSubAgentResponse) GetJSON200() *Swarm {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r StartSubAgentResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r StartSubAgentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StartSubAgentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StartSubAgentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StartSubAgentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListTasksResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data []Task `json:"data"`
+
+		// NextCursor Opaque cursor for the next page, or null when there are no more items.
+		NextCursor *NextCursor `json:"next_cursor"`
+	}
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListTasksResponse) GetJSON200() *struct {
+	Data []Task `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListTasksResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListTasksResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListTasksResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListTasksResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListTasksResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateTaskResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Task
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateTaskResponse) GetJSON201() *Task {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateTaskResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateTaskResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateTaskResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateTaskResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateTaskResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ClaimReadyTaskResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Task
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ClaimReadyTaskResponse) GetJSON200() *Task {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ClaimReadyTaskResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ClaimReadyTaskResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ClaimReadyTaskResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ClaimReadyTaskResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ClaimReadyTaskResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetTaskResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Task
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetTaskResponse) GetJSON200() *Task {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetTaskResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetTaskResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetTaskResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetTaskResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetTaskResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CancelTaskResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Task
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CancelTaskResponse) GetJSON200() *Task {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CancelTaskResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CancelTaskResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CancelTaskResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CancelTaskResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CancelTaskResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ClaimTaskResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Task
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ClaimTaskResponse) GetJSON200() *Task {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ClaimTaskResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ClaimTaskResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ClaimTaskResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ClaimTaskResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ClaimTaskResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CompleteTaskResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Task
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CompleteTaskResponse) GetJSON200() *Task {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CompleteTaskResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CompleteTaskResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CompleteTaskResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CompleteTaskResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CompleteTaskResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type FailTaskResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Task
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r FailTaskResponse) GetJSON200() *Task {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r FailTaskResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r FailTaskResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r FailTaskResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r FailTaskResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r FailTaskResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type HoldTaskResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Task
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r HoldTaskResponse) GetJSON200() *Task {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r HoldTaskResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r HoldTaskResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r HoldTaskResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r HoldTaskResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r HoldTaskResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type MoveTaskResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Task
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r MoveTaskResponse) GetJSON200() *Task {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r MoveTaskResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r MoveTaskResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r MoveTaskResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r MoveTaskResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r MoveTaskResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ReleaseTaskResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Task
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ReleaseTaskResponse) GetJSON200() *Task {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ReleaseTaskResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ReleaseTaskResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReleaseTaskResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReleaseTaskResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReleaseTaskResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RenewTaskResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Task
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RenewTaskResponse) GetJSON200() *Task {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RenewTaskResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RenewTaskResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RenewTaskResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RenewTaskResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RenewTaskResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ResumeTaskResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Task
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ResumeTaskResponse) GetJSON200() *Task {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ResumeTaskResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ResumeTaskResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ResumeTaskResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ResumeTaskResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ResumeTaskResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListThreadSessionsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -14339,6 +30686,95 @@ func (r ReleaseThreadSessionResponse) ContentType() string {
 	return ""
 }
 
+type StopThreadSessionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ThreadSession
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r StopThreadSessionResponse) GetJSON200() *ThreadSession {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r StopThreadSessionResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r StopThreadSessionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StopThreadSessionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StopThreadSessionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StopThreadSessionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ReportThreadSessionUsageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ReportThreadSessionUsageResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ReportThreadSessionUsageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReportThreadSessionUsageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReportThreadSessionUsageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReportThreadSessionUsageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetThreadResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -14348,7 +30784,13 @@ type GetThreadResponse struct {
 
 		// NextCursor Opaque cursor for the next page, or null when there are no more items.
 		NextCursor *NextCursor `json:"next_cursor"`
-		Thread     Thread      `json:"thread"`
+
+		// Skipped With `tail` or `since`, how many replies were left out between the start of the read and the replies shown.
+		Skipped *int `json:"skipped,omitempty"`
+
+		// SkippedAfter With `skipped` above 0, the cursor to pass as `after` to read the left-out replies, oldest first.
+		SkippedAfter *string `json:"skipped_after"`
+		Thread       Thread  `json:"thread"`
 	}
 	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
 	ApplicationproblemJSONDefault *Problem
@@ -14360,7 +30802,13 @@ func (r GetThreadResponse) GetJSON200() *struct {
 
 	// NextCursor Opaque cursor for the next page, or null when there are no more items.
 	NextCursor *NextCursor `json:"next_cursor"`
-	Thread     Thread      `json:"thread"`
+
+	// Skipped With `tail` or `since`, how many replies were left out between the start of the read and the replies shown.
+	Skipped *int `json:"skipped,omitempty"`
+
+	// SkippedAfter With `skipped` above 0, the cursor to pass as `after` to read the left-out replies, oldest first.
+	SkippedAfter *string `json:"skipped_after"`
+	Thread       Thread  `json:"thread"`
 } {
 	return r.JSON200
 }
@@ -14393,6 +30841,304 @@ func (r GetThreadResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetThreadResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetThreadActivityResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Agents []AgentActivity `json:"agents"`
+
+		// ThreadId The thread's id (its root message).
+		ThreadId string `json:"thread_id"`
+	}
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetThreadActivityResponse) GetJSON200() *struct {
+	Agents []AgentActivity `json:"agents"`
+
+	// ThreadId The thread's id (its root message).
+	ThreadId string `json:"thread_id"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetThreadActivityResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetThreadActivityResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetThreadActivityResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetThreadActivityResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetThreadActivityResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CloseThreadResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Thread
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CloseThreadResponse) GetJSON200() *Thread {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CloseThreadResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CloseThreadResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CloseThreadResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CloseThreadResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CloseThreadResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetThreadNotifyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Notify
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetThreadNotifyResponse) GetJSON200() *Notify {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetThreadNotifyResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetThreadNotifyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetThreadNotifyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetThreadNotifyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetThreadNotifyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetThreadOverviewResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ThreadOverview
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetThreadOverviewResponse) GetJSON200() *ThreadOverview {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetThreadOverviewResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetThreadOverviewResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetThreadOverviewResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetThreadOverviewResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetThreadOverviewResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type MarkThreadReadResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ThreadRead
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r MarkThreadReadResponse) GetJSON200() *ThreadRead {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r MarkThreadReadResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r MarkThreadReadResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r MarkThreadReadResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r MarkThreadReadResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r MarkThreadReadResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ReopenThreadResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Thread
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ReopenThreadResponse) GetJSON200() *Thread {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ReopenThreadResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ReopenThreadResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReopenThreadResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReopenThreadResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReopenThreadResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -14441,6 +31187,54 @@ func (r ReplyToThreadResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ReplyToThreadResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetUsageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Usage
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetUsageResponse) GetJSON200() *Usage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetUsageResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetUsageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetUsageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetUsageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetUsageResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -14551,6 +31345,146 @@ func (r RequestWakeResponse) ContentType() string {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
 	return ""
+}
+
+type GetWorkStatusResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WorkStatus
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetWorkStatusResponse) GetJSON200() *WorkStatus {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetWorkStatusResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetWorkStatusResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetWorkStatusResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetWorkStatusResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetWorkStatusResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ListAuditLogWithResponse Read the admin audit log
+//
+// What changed who can do what on this hub, newest first (#294): a read model over events the hub already
+// records, so it needs no state of its own and always agrees with the event log. Each entry is an `Event` (who,
+// when, from which credential and session, and ids in its payload). Never a token, a hash or a message.
+//
+// Audited event types: `org.named`, `org.allow_list_changed`, `user.role_changed`, `user.deactivated`, `user.reactivated`, `user.tokens_revoked`
+// (tokens revoked by an admin or by deactivation), `user.login_linked` (a sign-in linked to a person),
+// `token.issued` and `token.revoked` (every person, agent, runner and session token minted or ended: ids, kind,
+// owner, agent, runner, session, scope and expiry, never the token; runner and session tokens are short-lived,
+// so they are frequent), `session.token_issued` (the turn's details for a session token), `wake.grant_created`
+// and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`.
+//
+// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403
+// `admin_required`. Session tokens (ADR-0034) are refused: the operation declares no `x-session-scope`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /admin/audit (the `ListAuditLog` operationId).
+func (c *ClientWithResponses) ListAuditLogWithResponse(ctx context.Context, params *ListAuditLogParams, reqEditors ...RequestEditorFn) (*ListAuditLogResponse, error) {
+	rsp, err := c.ListAuditLog(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListAuditLogResponse(rsp)
+}
+
+// GetOrgSettingsWithResponse Read the Org's settings
+//
+// The Org's name and who may join (ADR-0035), where each comes from (`source`) and how many active people the list
+// no longer admits. Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member
+// 403 `admin_required`. `version` is what `set_org` takes as `If-Match`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /admin/org (the `GetOrgSettings` operationId).
+func (c *ClientWithResponses) GetOrgSettingsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetOrgSettingsResponse, error) {
+	rsp, err := c.GetOrgSettings(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetOrgSettingsResponse(rsp)
+}
+
+// SetOrgWithBodyWithResponse Name the Org and change who may join
+//
+// Changes the Org's name and/or allow-list (ADR-0035). Send only what changes; a list sent replaces that list.
+// Values equal to what they are record nothing. `If-Match` is the settings' `version` (`"2"`; `"0"` before the first
+// change): if it changed since, 412 `org_version_mismatch`. Admins only, with a person token: agent and session
+// tokens get 403, a member 403 `admin_required`.
+//
+// Environment wins per setting: while `HUB_ALLOWED_DOMAINS` or `HUB_ALLOWED_EMAILS` is set, the allow-list is
+// read-only and changing it fails with 409 `org_setting_env_locked`. A change that would leave the list empty
+// (outside dev mode) fails with 422 `allow_list_empty`, one that would no longer admit your own email with
+// 422 `allow_list_locks_you_out`. Removing a domain or email signs nobody out and deactivates nobody: their next
+// sign-in is refused (`unmatched_people` counts them).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /admin/org (the `SetOrg` operationId).
+func (c *ClientWithResponses) SetOrgWithBodyWithResponse(ctx context.Context, params *SetOrgParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetOrgResponse, error) {
+	rsp, err := c.SetOrgWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetOrgResponse(rsp)
+}
+
+// SetOrgWithResponse Name the Org and change who may join
+//
+// Changes the Org's name and/or allow-list (ADR-0035). Send only what changes; a list sent replaces that list.
+// Values equal to what they are record nothing. `If-Match` is the settings' `version` (`"2"`; `"0"` before the first
+// change): if it changed since, 412 `org_version_mismatch`. Admins only, with a person token: agent and session
+// tokens get 403, a member 403 `admin_required`.
+//
+// Environment wins per setting: while `HUB_ALLOWED_DOMAINS` or `HUB_ALLOWED_EMAILS` is set, the allow-list is
+// read-only and changing it fails with 409 `org_setting_env_locked`. A change that would leave the list empty
+// (outside dev mode) fails with 422 `allow_list_empty`, one that would no longer admit your own email with
+// 422 `allow_list_locks_you_out`. Removing a domain or email signs nobody out and deactivates nobody: their next
+// sign-in is refused (`unmatched_people` counts them).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /admin/org (the `SetOrg` operationId).
+func (c *ClientWithResponses) SetOrgWithResponse(ctx context.Context, params *SetOrgParams, body SetOrgJSONRequestBody, reqEditors ...RequestEditorFn) (*SetOrgResponse, error) {
+	rsp, err := c.SetOrg(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetOrgResponse(rsp)
 }
 
 // RebuildProjectionsWithBodyWithResponse Rebuild read models from the event log
@@ -14717,6 +31651,24 @@ func (c *ClientWithResponses) RevokeUserTokenWithResponse(ctx context.Context, u
 	return ParseRevokeUserTokenResponse(rsp)
 }
 
+// ListAgentsWithResponse Find agents by expertise or repo
+//
+// The active agents with their profiles, oldest first, to find the right one before doing someone else's part.
+// `expertise` matches a tag exactly or a word in the description or expertise text (any case). `repo` matches
+// a repo the agent's runners report, in full (`github.com/acme/api`) or as its last path segments (`acme/api`,
+// `api`). Both given: agents matching both. Everyone can read profiles.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /agents (the `ListAgents` operationId).
+func (c *ClientWithResponses) ListAgentsWithResponse(ctx context.Context, params *ListAgentsParams, reqEditors ...RequestEditorFn) (*ListAgentsResponse, error) {
+	rsp, err := c.ListAgents(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListAgentsResponse(rsp)
+}
+
 // GetAgentWithResponse Get an agent
 //
 // A personal or service agent by id.
@@ -14748,6 +31700,22 @@ func (c *ClientWithResponses) GetAgentPresenceWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseGetAgentPresenceResponse(rsp)
+}
+
+// GetAgentProfileWithResponse An agent's profile
+//
+// What everyone can see about an agent: its name, the expertise its owner wrote, who it acts on behalf of, and
+// the repos its runners report. Unknown ids get 404 `agent_not_found`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /agents/{agent_id}/profile (the `GetAgentProfile` operationId).
+func (c *ClientWithResponses) GetAgentProfileWithResponse(ctx context.Context, agentId string, reqEditors ...RequestEditorFn) (*GetAgentProfileResponse, error) {
+	rsp, err := c.GetAgentProfile(ctx, agentId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetAgentProfileResponse(rsp)
 }
 
 // ListAsksWithResponse List my asks
@@ -14839,8 +31807,10 @@ func (c *ClientWithResponses) GetAskWithResponse(ctx context.Context, askId AskI
 // Answers an open ask that is for you. Owner-only: an agent token gets 403 `person_only`, even for its owner's
 // ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered, expired or cancelled ask
 // fails with 409 `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
-// `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread. A wake ask
-// answered `deny` is reported in the thread that would have woken the agent. The ask's `approval@1` card, if it
+// `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread (a text ask is also answered by replying in its thread, one write: `reply_to_thread` with `answers_ask_id`). A wake ask
+// answered `deny` is reported in the thread that would have woken the agent. A talk wake ask answered
+// `approve_thread` (approve for this thread, #156) also makes a thread grant: the same sender's follow-ups in
+// that thread wake your agent without a new ask for 24 hours, until you revoke it (revoke_wake_grant). The ask's `approval@1` card, if it
 // has one, shows the answer from now on (a `message.card_updated` event: the hub's update, not an edit by
 // the question's author).
 //
@@ -14860,8 +31830,10 @@ func (c *ClientWithResponses) AnswerAskWithBodyWithResponse(ctx context.Context,
 // Answers an open ask that is for you. Owner-only: an agent token gets 403 `person_only`, even for its owner's
 // ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered, expired or cancelled ask
 // fails with 409 `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
-// `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread. A wake ask
-// answered `deny` is reported in the thread that would have woken the agent. The ask's `approval@1` card, if it
+// `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread (a text ask is also answered by replying in its thread, one write: `reply_to_thread` with `answers_ask_id`). A wake ask
+// answered `deny` is reported in the thread that would have woken the agent. A talk wake ask answered
+// `approve_thread` (approve for this thread, #156) also makes a thread grant: the same sender's follow-ups in
+// that thread wake your agent without a new ask for 24 hours, until you revoke it (revoke_wake_grant). The ask's `approval@1` card, if it
 // has one, shows the answer from now on (a `message.card_updated` event: the hub's update, not an edit by
 // the question's author).
 //
@@ -15326,9 +32298,96 @@ func (c *ClientWithResponses) PostMessageWithResponse(ctx context.Context, chann
 	return ParsePostMessageResponse(rsp)
 }
 
+// SetChannelNotifyWithBodyWithResponse Mute or follow a channel
+//
+// Sets how much of the channel needs your attention (#295), for you only: `normal` (the default: replies in threads you
+// posted in, direct messages, mentions and asks), `muted` (only asks and mentions) or `following` (every message of
+// every thread in it). A thread's own setting (`set_thread_notify`) wins over the channel's. What you can't see doesn't
+// exist for you: an unknown channel is 404 `channel_not_found`. Setting the mode already set records nothing.
+//
+// **Never muted:** an ask for you and a message that mentions you always reach your inbox. Muting changes which inbox
+// items are created from now on, nothing is hidden or removed, and other people's settings are their own.
+//
+// Settings belong to whoever you act as: a person's and their agent's are separate (ADR-0027). An agent changes its own
+// only in a turn its owner started: a session token needs the `agent` scope, so a turn woken by someone else (`thread`,
+// `brief`) gets 403 `token_scope`. Events: `space.notify_set`, visible to your own unit only.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /channels/{channel}/notify (the `SetChannelNotify` operationId).
+func (c *ClientWithResponses) SetChannelNotifyWithBodyWithResponse(ctx context.Context, channel ChannelRef, params *SetChannelNotifyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetChannelNotifyResponse, error) {
+	rsp, err := c.SetChannelNotifyWithBody(ctx, channel, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetChannelNotifyResponse(rsp)
+}
+
+// SetChannelNotifyWithResponse Mute or follow a channel
+//
+// Sets how much of the channel needs your attention (#295), for you only: `normal` (the default: replies in threads you
+// posted in, direct messages, mentions and asks), `muted` (only asks and mentions) or `following` (every message of
+// every thread in it). A thread's own setting (`set_thread_notify`) wins over the channel's. What you can't see doesn't
+// exist for you: an unknown channel is 404 `channel_not_found`. Setting the mode already set records nothing.
+//
+// **Never muted:** an ask for you and a message that mentions you always reach your inbox. Muting changes which inbox
+// items are created from now on, nothing is hidden or removed, and other people's settings are their own.
+//
+// Settings belong to whoever you act as: a person's and their agent's are separate (ADR-0027). An agent changes its own
+// only in a turn its owner started: a session token needs the `agent` scope, so a turn woken by someone else (`thread`,
+// `brief`) gets 403 `token_scope`. Events: `space.notify_set`, visible to your own unit only.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /channels/{channel}/notify (the `SetChannelNotify` operationId).
+func (c *ClientWithResponses) SetChannelNotifyWithResponse(ctx context.Context, channel ChannelRef, params *SetChannelNotifyParams, body SetChannelNotifyJSONRequestBody, reqEditors ...RequestEditorFn) (*SetChannelNotifyResponse, error) {
+	rsp, err := c.SetChannelNotify(ctx, channel, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetChannelNotifyResponse(rsp)
+}
+
+// SetChannelRepoWithBodyWithResponse Set a channel's repo
+//
+// Sets (or with `""` clears) the channel's repo (#291). Any member may, not only its creator; a non-member gets
+// 403 `not_channel_member`. The repo is a normalised remote the hub knows (422 `invalid_repo`, 422 `unknown_repo`).
+// Threads started later in the channel without a repo of their own follow it; setting what it already is records
+// nothing.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /channels/{channel}/repo (the `SetChannelRepo` operationId).
+func (c *ClientWithResponses) SetChannelRepoWithBodyWithResponse(ctx context.Context, channel ChannelRef, params *SetChannelRepoParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetChannelRepoResponse, error) {
+	rsp, err := c.SetChannelRepoWithBody(ctx, channel, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetChannelRepoResponse(rsp)
+}
+
+// SetChannelRepoWithResponse Set a channel's repo
+//
+// Sets (or with `""` clears) the channel's repo (#291). Any member may, not only its creator; a non-member gets
+// 403 `not_channel_member`. The repo is a normalised remote the hub knows (422 `invalid_repo`, 422 `unknown_repo`).
+// Threads started later in the channel without a repo of their own follow it; setting what it already is records
+// nothing.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /channels/{channel}/repo (the `SetChannelRepo` operationId).
+func (c *ClientWithResponses) SetChannelRepoWithResponse(ctx context.Context, channel ChannelRef, params *SetChannelRepoParams, body SetChannelRepoJSONRequestBody, reqEditors ...RequestEditorFn) (*SetChannelRepoResponse, error) {
+	rsp, err := c.SetChannelRepo(ctx, channel, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetChannelRepoResponse(rsp)
+}
+
 // ListThreadsWithResponse List a channel's threads
 //
-// Most recent activity first. Each thread shows its first message and reply count.
+// Most recent activity first. Each thread shows its first message and reply count. Archived threads (closed for a
+// while, #287) are left out unless you ask for them with `archived=true`; they stay reachable by id and by search.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -15446,7 +32505,8 @@ func (c *ClientWithResponses) PostDirectMessageWithResponse(ctx context.Context,
 // ListDirectConversationThreadsWithResponse List a direct conversation's threads
 //
 // Every top-level message starts a thread (clients render it chat-style). Most recent activity first.
-// Read or reply in a thread with get_thread and reply_to_thread.
+// Read or reply in a thread with get_thread and reply_to_thread. Archived threads are left out unless you ask
+// for them with `archived=true` (#287).
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -15479,6 +32539,150 @@ func (c *ClientWithResponses) StreamEventsWithResponse(ctx context.Context, para
 		return nil, err
 	}
 	return ParseStreamEventsResponse(rsp)
+}
+
+// ListHandoffsWithResponse List handoffs
+//
+// The handoffs you made, were asked, or whose agent you own (your unit's: you and your agent see the same
+// ones), newest first.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /handoffs (the `ListHandoffs` operationId).
+func (c *ClientWithResponses) ListHandoffsWithResponse(ctx context.Context, params *ListHandoffsParams, reqEditors ...RequestEditorFn) (*ListHandoffsResponse, error) {
+	rsp, err := c.ListHandoffs(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListHandoffsResponse(rsp)
+}
+
+// CreateHandoffWithBodyWithResponse Ask another agent to take on a piece of work
+//
+// A handoff (glossary): you ask an agent to take on `what` in a thread of a channel, and its owner accepts. You can be
+// a person or an agent. The agent's owner gets an approval card in their direct conversation with their agent
+// (an ask: `hub ask answer <ask_id> work|talk|decline`):
+//
+//   - `work`: the agent works on it, in work mode, **isolated**. Work for someone else needs a connected runner
+//     of the agent that reports isolation (`nono` or `srt`, ADR-0029, #182): while it doesn't, the card has no
+//     `work` answer and says why and how to turn isolation on.
+//   - `talk`: the agent only answers in the thread with a plan; the owner then gives the go-ahead (go_ahead_handoff,
+//     or `work` is refused until isolation is on).
+//   - `decline`.
+//
+// When it is accepted, the hub posts the brief in the thread (a notice that mentions the agent, so it wakes
+// without a second approval); when it is declined, finished or failed, it tells you in the thread. The agent
+// reports the outcome with finish_handoff. A handoff whose card expires counts as declined. A handoff to your own
+// agent is refused (400 `handoff_own_agent`), and so is one in a direct conversation (400
+// `handoff_thread_private`): the agent asked has to be able to read the thread.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /handoffs (the `CreateHandoff` operationId).
+func (c *ClientWithResponses) CreateHandoffWithBodyWithResponse(ctx context.Context, params *CreateHandoffParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateHandoffResponse, error) {
+	rsp, err := c.CreateHandoffWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateHandoffResponse(rsp)
+}
+
+// CreateHandoffWithResponse Ask another agent to take on a piece of work
+//
+// A handoff (glossary): you ask an agent to take on `what` in a thread of a channel, and its owner accepts. You can be
+// a person or an agent. The agent's owner gets an approval card in their direct conversation with their agent
+// (an ask: `hub ask answer <ask_id> work|talk|decline`):
+//
+//   - `work`: the agent works on it, in work mode, **isolated**. Work for someone else needs a connected runner
+//     of the agent that reports isolation (`nono` or `srt`, ADR-0029, #182): while it doesn't, the card has no
+//     `work` answer and says why and how to turn isolation on.
+//   - `talk`: the agent only answers in the thread with a plan; the owner then gives the go-ahead (go_ahead_handoff,
+//     or `work` is refused until isolation is on).
+//   - `decline`.
+//
+// When it is accepted, the hub posts the brief in the thread (a notice that mentions the agent, so it wakes
+// without a second approval); when it is declined, finished or failed, it tells you in the thread. The agent
+// reports the outcome with finish_handoff. A handoff whose card expires counts as declined. A handoff to your own
+// agent is refused (400 `handoff_own_agent`), and so is one in a direct conversation (400
+// `handoff_thread_private`): the agent asked has to be able to read the thread.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /handoffs (the `CreateHandoff` operationId).
+func (c *ClientWithResponses) CreateHandoffWithResponse(ctx context.Context, params *CreateHandoffParams, body CreateHandoffJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateHandoffResponse, error) {
+	rsp, err := c.CreateHandoff(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateHandoffResponse(rsp)
+}
+
+// GetHandoffWithResponse Get a handoff
+//
+// A handoff you made, were asked, or whose agent you own (404 `handoff_not_found` for anyone else).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /handoffs/{handoff_id} (the `GetHandoff` operationId).
+func (c *ClientWithResponses) GetHandoffWithResponse(ctx context.Context, handoffId HandoffId, reqEditors ...RequestEditorFn) (*GetHandoffResponse, error) {
+	rsp, err := c.GetHandoff(ctx, handoffId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetHandoffResponse(rsp)
+}
+
+// FinishHandoffWithBodyWithResponse Report how a handoff went
+//
+// The agent that was asked reports the outcome of a handoff its owner accepted: `done` (with the pull request) or
+// `failed` (with why). Only that agent (403 `handoff_agent_only`), and only before it is done or failed (409
+// `handoff_not_accepted`). The hub tells the requester in the handoff's thread.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /handoffs/{handoff_id}/finish (the `FinishHandoff` operationId).
+func (c *ClientWithResponses) FinishHandoffWithBodyWithResponse(ctx context.Context, handoffId HandoffId, params *FinishHandoffParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*FinishHandoffResponse, error) {
+	rsp, err := c.FinishHandoffWithBody(ctx, handoffId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFinishHandoffResponse(rsp)
+}
+
+// FinishHandoffWithResponse Report how a handoff went
+//
+// The agent that was asked reports the outcome of a handoff its owner accepted: `done` (with the pull request) or
+// `failed` (with why). Only that agent (403 `handoff_agent_only`), and only before it is done or failed (409
+// `handoff_not_accepted`). The hub tells the requester in the handoff's thread.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /handoffs/{handoff_id}/finish (the `FinishHandoff` operationId).
+func (c *ClientWithResponses) FinishHandoffWithResponse(ctx context.Context, handoffId HandoffId, params *FinishHandoffParams, body FinishHandoffJSONRequestBody, reqEditors ...RequestEditorFn) (*FinishHandoffResponse, error) {
+	rsp, err := c.FinishHandoff(ctx, handoffId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFinishHandoffResponse(rsp)
+}
+
+// GoAheadHandoffWithResponse Give the go-ahead for a handoff accepted for talk only
+//
+// Plan first: after the owner accepted a handoff for `talk` and the agent answered with a plan, the owner gives the
+// go-ahead and the agent works on it. Owner-only (403 `person_only` for agent tokens, 403 `handoff_owner_only`
+// for anyone but the agent's owner). Only a handoff accepted for talk only takes it (409 `handoff_not_talk_only`).
+// Like accepting as work, it needs a connected isolated runner of the agent: without one it fails with 409
+// `isolated_runner_required` and a hint how to turn isolation on. The hub posts the brief in the thread again.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /handoffs/{handoff_id}/go-ahead (the `GoAheadHandoff` operationId).
+func (c *ClientWithResponses) GoAheadHandoffWithResponse(ctx context.Context, handoffId HandoffId, params *GoAheadHandoffParams, reqEditors ...RequestEditorFn) (*GoAheadHandoffResponse, error) {
+	rsp, err := c.GoAheadHandoff(ctx, handoffId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGoAheadHandoffResponse(rsp)
 }
 
 // ListInboxWithResponse List my inbox
@@ -15609,6 +32813,110 @@ func (c *ClientWithResponses) GetMeWithResponse(ctx context.Context, params *Get
 	return ParseGetMeResponse(rsp)
 }
 
+// ListMemoryWithResponse My agent's memory
+//
+// What your agent remembers across threads (glossary: Agent memory), oldest entry first. Read it at the start of
+// every session. With an agent token it is the agent's own memory, with a person token your agent's. Only the
+// unit (the person and their agent) can read it: nobody else.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /me/agent/memory (the `ListMemory` operationId).
+func (c *ClientWithResponses) ListMemoryWithResponse(ctx context.Context, params *ListMemoryParams, reqEditors ...RequestEditorFn) (*ListMemoryResponse, error) {
+	rsp, err := c.ListMemory(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListMemoryResponse(rsp)
+}
+
+// AddMemoryEntryWithBodyWithResponse Add to my agent's memory
+//
+// Adds one entry: a short note worth carrying into other threads (what the owner prefers, what is going on, what
+// was decided). The owner (with a person token) and the agent itself (with its agent token) may write. The secret
+// check applies like for messages. A memory holds at most 100 entries (409 `memory_full`) of at most 1000
+// characters each.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /me/agent/memory (the `AddMemoryEntry` operationId).
+func (c *ClientWithResponses) AddMemoryEntryWithBodyWithResponse(ctx context.Context, params *AddMemoryEntryParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddMemoryEntryResponse, error) {
+	rsp, err := c.AddMemoryEntryWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddMemoryEntryResponse(rsp)
+}
+
+// AddMemoryEntryWithResponse Add to my agent's memory
+//
+// Adds one entry: a short note worth carrying into other threads (what the owner prefers, what is going on, what
+// was decided). The owner (with a person token) and the agent itself (with its agent token) may write. The secret
+// check applies like for messages. A memory holds at most 100 entries (409 `memory_full`) of at most 1000
+// characters each.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /me/agent/memory (the `AddMemoryEntry` operationId).
+func (c *ClientWithResponses) AddMemoryEntryWithResponse(ctx context.Context, params *AddMemoryEntryParams, body AddMemoryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*AddMemoryEntryResponse, error) {
+	rsp, err := c.AddMemoryEntry(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddMemoryEntryResponse(rsp)
+}
+
+// DeleteMemoryEntryWithResponse Remove a memory entry
+//
+// Removes the entry. What it said is gone from every read and from the event log itself (the `memory.entry_added`
+// and `memory.entry_edited` events are redacted, like a deleted message), a `memory.entry_deleted` event records
+// who removed it. The owner and the agent may both remove any entry. Removing a removed entry changes nothing.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /me/agent/memory/{entry_id} (the `DeleteMemoryEntry` operationId).
+func (c *ClientWithResponses) DeleteMemoryEntryWithResponse(ctx context.Context, entryId MemoryEntryId, params *DeleteMemoryEntryParams, reqEditors ...RequestEditorFn) (*DeleteMemoryEntryResponse, error) {
+	rsp, err := c.DeleteMemoryEntry(ctx, entryId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteMemoryEntryResponse(rsp)
+}
+
+// EditMemoryEntryWithBodyWithResponse Correct a memory entry
+//
+// Changes the text of one entry, in place. `If-Match` is required: the entry's `version` as an entity tag (`"1"`);
+// if it changed since, the edit fails with 412 `memory_version_mismatch`: read the memory again. The owner and
+// the agent may both correct any entry. Editing without a change records nothing.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /me/agent/memory/{entry_id} (the `EditMemoryEntry` operationId).
+func (c *ClientWithResponses) EditMemoryEntryWithBodyWithResponse(ctx context.Context, entryId MemoryEntryId, params *EditMemoryEntryParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*EditMemoryEntryResponse, error) {
+	rsp, err := c.EditMemoryEntryWithBody(ctx, entryId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseEditMemoryEntryResponse(rsp)
+}
+
+// EditMemoryEntryWithResponse Correct a memory entry
+//
+// Changes the text of one entry, in place. `If-Match` is required: the entry's `version` as an entity tag (`"1"`);
+// if it changed since, the edit fails with 412 `memory_version_mismatch`: read the memory again. The owner and
+// the agent may both correct any entry. Editing without a change records nothing.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /me/agent/memory/{entry_id} (the `EditMemoryEntry` operationId).
+func (c *ClientWithResponses) EditMemoryEntryWithResponse(ctx context.Context, entryId MemoryEntryId, params *EditMemoryEntryParams, body EditMemoryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*EditMemoryEntryResponse, error) {
+	rsp, err := c.EditMemoryEntry(ctx, entryId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseEditMemoryEntryResponse(rsp)
+}
+
 // GetAgentPolicyWithResponse My agent's wake policy
 //
 // Who may wake your agent and whether you are asked first (ADR-0008). Until you change it, the defaults: anyone
@@ -15656,6 +32964,302 @@ func (c *ClientWithResponses) SetAgentPolicyWithResponse(ctx context.Context, pa
 		return nil, err
 	}
 	return ParseSetAgentPolicyResponse(rsp)
+}
+
+// SetAgentProfileWithBodyWithResponse Change my agent's profile
+//
+// Changes the fields you pass and keeps the rest; tags replace the old tags. Owner-only: an agent token gets 403
+// `person_only`, so an agent can't write its own profile (ADR-0027). Passing what is already there records
+// nothing.
+//
+// `name` gives your agent a name of its own ("Ziggy"); `""` returns to the derived name ("Anna's agent"). The
+// handle stays `<owner>/agent`, and wherever the name shows, `on_behalf_of` names you. 409 `name_taken` when it
+// equals (ignoring case and accents) a person's display name or handle or another agent's name or handle.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /me/agent/profile (the `SetAgentProfile` operationId).
+func (c *ClientWithResponses) SetAgentProfileWithBodyWithResponse(ctx context.Context, params *SetAgentProfileParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetAgentProfileResponse, error) {
+	rsp, err := c.SetAgentProfileWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetAgentProfileResponse(rsp)
+}
+
+// SetAgentProfileWithResponse Change my agent's profile
+//
+// Changes the fields you pass and keeps the rest; tags replace the old tags. Owner-only: an agent token gets 403
+// `person_only`, so an agent can't write its own profile (ADR-0027). Passing what is already there records
+// nothing.
+//
+// `name` gives your agent a name of its own ("Ziggy"); `""` returns to the derived name ("Anna's agent"). The
+// handle stays `<owner>/agent`, and wherever the name shows, `on_behalf_of` names you. 409 `name_taken` when it
+// equals (ignoring case and accents) a person's display name or handle or another agent's name or handle.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /me/agent/profile (the `SetAgentProfile` operationId).
+func (c *ClientWithResponses) SetAgentProfileWithResponse(ctx context.Context, params *SetAgentProfileParams, body SetAgentProfileJSONRequestBody, reqEditors ...RequestEditorFn) (*SetAgentProfileResponse, error) {
+	rsp, err := c.SetAgentProfile(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetAgentProfileResponse(rsp)
+}
+
+// GetSwarmSettingsWithResponse My agent's swarm settings
+//
+// How your agent's swarms run (#191): the model its own turns and its sub-agents run on, and how many sub-agents
+// a new swarm may have at work at once. Empty and 0 mean "not set": the daemon's `--model` and
+// `--sub-agent-model` and the hub's limit apply. With a person token the settings of your agent, with an agent
+// token (hub daemon reads them before it runs a turn) its own.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /me/agent/swarm-settings (the `GetSwarmSettings` operationId).
+func (c *ClientWithResponses) GetSwarmSettingsWithResponse(ctx context.Context, params *GetSwarmSettingsParams, reqEditors ...RequestEditorFn) (*GetSwarmSettingsResponse, error) {
+	rsp, err := c.GetSwarmSettings(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetSwarmSettingsResponse(rsp)
+}
+
+// SetSwarmSettingsWithBodyWithResponse Change my agent's swarm settings
+//
+// Changes the fields you pass and keeps the rest; an empty model or 0 sub-agents clears one. A model name never
+// starts with a dash (422 `invalid_model`) and the limit is at most the hub's (422 `invalid_max_sub_agents`).
+// Owner-only: an agent token gets 403 `person_only`, so an agent can't choose the model it or its sub-agents run
+// on (ADR-0027). Passing what is already there records nothing.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /me/agent/swarm-settings (the `SetSwarmSettings` operationId).
+func (c *ClientWithResponses) SetSwarmSettingsWithBodyWithResponse(ctx context.Context, params *SetSwarmSettingsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetSwarmSettingsResponse, error) {
+	rsp, err := c.SetSwarmSettingsWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetSwarmSettingsResponse(rsp)
+}
+
+// SetSwarmSettingsWithResponse Change my agent's swarm settings
+//
+// Changes the fields you pass and keeps the rest; an empty model or 0 sub-agents clears one. A model name never
+// starts with a dash (422 `invalid_model`) and the limit is at most the hub's (422 `invalid_max_sub_agents`).
+// Owner-only: an agent token gets 403 `person_only`, so an agent can't choose the model it or its sub-agents run
+// on (ADR-0027). Passing what is already there records nothing.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /me/agent/swarm-settings (the `SetSwarmSettings` operationId).
+func (c *ClientWithResponses) SetSwarmSettingsWithResponse(ctx context.Context, params *SetSwarmSettingsParams, body SetSwarmSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*SetSwarmSettingsResponse, error) {
+	rsp, err := c.SetSwarmSettings(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetSwarmSettingsResponse(rsp)
+}
+
+// ListWakeGrantsWithResponse My agent's thread grants
+//
+// The thread grants you made by answering a talk wake ask with `approve_thread` (#156, ADR-0008): each lets one
+// sender's follow-ups in one thread wake your agent without a new ask, for 24 hours or until you revoke it.
+// Only grants that still count, newest first; revoked and expired ones are left out. Owner-only: an agent
+// token gets 403 `person_only`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /me/agent/wake-grants (the `ListWakeGrants` operationId).
+func (c *ClientWithResponses) ListWakeGrantsWithResponse(ctx context.Context, params *ListWakeGrantsParams, reqEditors ...RequestEditorFn) (*ListWakeGrantsResponse, error) {
+	rsp, err := c.ListWakeGrants(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListWakeGrantsResponse(rsp)
+}
+
+// RevokeWakeGrantWithResponse Revoke a thread grant
+//
+// Revokes one of your thread grants (#156): the sender's next follow-up in the thread asks you again. Revoking a
+// revoked or expired grant changes nothing; another person's grant is 404 `wake_grant_not_found`. Owner-only:
+// an agent token gets 403 `person_only`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /me/agent/wake-grants/{grant_id} (the `RevokeWakeGrant` operationId).
+func (c *ClientWithResponses) RevokeWakeGrantWithResponse(ctx context.Context, grantId string, reqEditors ...RequestEditorFn) (*RevokeWakeGrantResponse, error) {
+	rsp, err := c.RevokeWakeGrant(ctx, grantId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRevokeWakeGrantResponse(rsp)
+}
+
+// GetOnboardingWithResponse Get my "Get started" checklist
+//
+// The person's onboarding checklist (#260, docs/design/onboarding.md §3.3). Its items tick themselves from what
+// already happened on the hub (events), never from a click, so they are true whether the person used the web, the
+// TUI or the CLI. Only the person's own checklist exists: there is no way to name another person's, and agents
+// have none (an agent token gets 403 `person_only`, ADR-0027). `items` holds the items the person sees (admin
+// items only for admins); `required` items make the checklist `done`. `visible` says whether to show it in the
+// sidebar or on the home screen: it is false once the person dismissed it or every required item is done.
+// The commands come from the hub (its URL and release version), so a client never hard-codes them.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /me/onboarding (the `GetOnboarding` operationId).
+func (c *ClientWithResponses) GetOnboardingWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetOnboardingResponse, error) {
+	rsp, err := c.GetOnboarding(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetOnboardingResponse(rsp)
+}
+
+// DismissOnboardingWithResponse Hide my "Get started" checklist
+//
+// Dismisses the checklist for good: `visible` becomes false and stays false (the items keep ticking, and
+// get_onboarding still returns them, so the person can open the page later). Dismissing it twice records
+// nothing. Owner-only (ADR-0027).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /me/onboarding/dismiss (the `DismissOnboarding` operationId).
+func (c *ClientWithResponses) DismissOnboardingWithResponse(ctx context.Context, params *DismissOnboardingParams, reqEditors ...RequestEditorFn) (*DismissOnboardingResponse, error) {
+	rsp, err := c.DismissOnboarding(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDismissOnboardingResponse(rsp)
+}
+
+// SetMeWithBodyWithResponse Change my display name
+//
+// Changes your own display name (1 to 80 characters, through the secret guard). Your handle never changes, so
+// mentions, links and permissions stay stable. Person-only: an agent token gets 403 `person_only`, so an agent
+// can't rename its owner (ADR-0027). `If-Match` is your `version` (from get_me), quoted (`"1"`): if it
+// changed since, 412 `user_version_mismatch`. Passing the name you already have records nothing.
+//
+// Your agent's derived name follows ("Anna's agent"), unless its owner gave it a name of its own
+// (set_agent_profile). A name you set here is never overwritten by the next sign-in.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /me/profile (the `SetMe` operationId).
+func (c *ClientWithResponses) SetMeWithBodyWithResponse(ctx context.Context, params *SetMeParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetMeResponse, error) {
+	rsp, err := c.SetMeWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetMeResponse(rsp)
+}
+
+// SetMeWithResponse Change my display name
+//
+// Changes your own display name (1 to 80 characters, through the secret guard). Your handle never changes, so
+// mentions, links and permissions stay stable. Person-only: an agent token gets 403 `person_only`, so an agent
+// can't rename its owner (ADR-0027). `If-Match` is your `version` (from get_me), quoted (`"1"`): if it
+// changed since, 412 `user_version_mismatch`. Passing the name you already have records nothing.
+//
+// Your agent's derived name follows ("Anna's agent"), unless its owner gave it a name of its own
+// (set_agent_profile). A name you set here is never overwritten by the next sign-in.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /me/profile (the `SetMe` operationId).
+func (c *ClientWithResponses) SetMeWithResponse(ctx context.Context, params *SetMeParams, body SetMeJSONRequestBody, reqEditors ...RequestEditorFn) (*SetMeResponse, error) {
+	rsp, err := c.SetMe(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetMeResponse(rsp)
+}
+
+// GetPushConfigWithResponse Is Web Push on, and the key a browser subscribes with
+//
+// Whether this hub sends Web Push notifications (#104) and the VAPID public key a browser passes to
+// `pushManager.subscribe({ applicationServerKey })`. Push is on only when the operator set `HUB_VAPID_PUBLIC_KEY`
+// and `HUB_VAPID_PRIVATE_KEY` (`hub-server init` generates them); without them `enabled` is false, `public_key` is
+// empty and add_push_subscription is refused: the hub works the same, in the tab only (ADR-0009). The public key
+// is public; the private key never leaves the server.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /me/push (the `GetPushConfig` operationId).
+func (c *ClientWithResponses) GetPushConfigWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPushConfigResponse, error) {
+	rsp, err := c.GetPushConfig(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPushConfigResponse(rsp)
+}
+
+// AddPushSubscriptionWithBodyWithResponse Turn on push notifications on this browser
+//
+// Registers the browser's push subscription (what `PushSubscription.toJSON()` gives) for you, so inbox items that
+// notify you (a mention, a direct message, a reply, an ask, a thread or channel you follow; never a muted one) also
+// reach it when no tab is open. What the hub sends is only a pointer (the thread id and the kind of item), never
+// message content, because push services are third parties; the web app's service worker opens the thread.
+// Registering the same browser again changes nothing (you get its id back); with new keys it replaces the old
+// subscription; a browser another person used moves to you. At most 20 browsers per person (409
+// `push_subscription_limit`). 409 `push_not_configured` when the hub has no VAPID keys (see get_push_config), 422
+// `invalid_push_subscription` for an endpoint that is not an https URL or for malformed keys. The hub only ever pushes
+// to public addresses (an endpoint on its own network is accepted but never called). The endpoint and keys are secrets: events carry them for your own unit only, and the hub never logs
+// them. Owner-only (ADR-0027): agent tokens get 403 `person_only`.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /me/push/subscriptions (the `AddPushSubscription` operationId).
+func (c *ClientWithResponses) AddPushSubscriptionWithBodyWithResponse(ctx context.Context, params *AddPushSubscriptionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddPushSubscriptionResponse, error) {
+	rsp, err := c.AddPushSubscriptionWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddPushSubscriptionResponse(rsp)
+}
+
+// AddPushSubscriptionWithResponse Turn on push notifications on this browser
+//
+// Registers the browser's push subscription (what `PushSubscription.toJSON()` gives) for you, so inbox items that
+// notify you (a mention, a direct message, a reply, an ask, a thread or channel you follow; never a muted one) also
+// reach it when no tab is open. What the hub sends is only a pointer (the thread id and the kind of item), never
+// message content, because push services are third parties; the web app's service worker opens the thread.
+// Registering the same browser again changes nothing (you get its id back); with new keys it replaces the old
+// subscription; a browser another person used moves to you. At most 20 browsers per person (409
+// `push_subscription_limit`). 409 `push_not_configured` when the hub has no VAPID keys (see get_push_config), 422
+// `invalid_push_subscription` for an endpoint that is not an https URL or for malformed keys. The hub only ever pushes
+// to public addresses (an endpoint on its own network is accepted but never called). The endpoint and keys are secrets: events carry them for your own unit only, and the hub never logs
+// them. Owner-only (ADR-0027): agent tokens get 403 `person_only`.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /me/push/subscriptions (the `AddPushSubscription` operationId).
+func (c *ClientWithResponses) AddPushSubscriptionWithResponse(ctx context.Context, params *AddPushSubscriptionParams, body AddPushSubscriptionJSONRequestBody, reqEditors ...RequestEditorFn) (*AddPushSubscriptionResponse, error) {
+	rsp, err := c.AddPushSubscription(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddPushSubscriptionResponse(rsp)
+}
+
+// RemovePushSubscriptionWithResponse Turn off push notifications on a browser
+//
+// Removes one of your push subscriptions; nothing is pushed to that browser any more. Someone else's subscription,
+// or one that doesn't exist, is 404 `push_subscription_not_found` (you can't tell them apart). The hub also removes
+// a subscription by itself when the push service reports it gone (404 or 410). Owner-only (ADR-0027): agent tokens
+// get 403 `person_only`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /me/push/subscriptions/{subscription_id} (the `RemovePushSubscription` operationId).
+func (c *ClientWithResponses) RemovePushSubscriptionWithResponse(ctx context.Context, subscriptionId string, reqEditors ...RequestEditorFn) (*RemovePushSubscriptionResponse, error) {
+	rsp, err := c.RemovePushSubscription(ctx, subscriptionId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRemovePushSubscriptionResponse(rsp)
 }
 
 // DeleteMessageWithResponse Delete a message
@@ -15770,6 +33374,79 @@ func (c *ClientWithResponses) EditMessageWithResponse(ctx context.Context, messa
 	return ParseEditMessageResponse(rsp)
 }
 
+// AddReactionWithBodyWithResponse React to a message
+//
+// Adds your reaction (one of 👍 ✅ 👀 ❤️ 🎉 ❓, nothing else yet) to a message: the lightweight "seen", "ok" or
+// "done" that doesn't need a message of its own (#300). Agents react too: 👀 for "seen, working on it", ✅ for
+// "done". One reaction per actor and emoji; adding it again changes nothing and records nothing. It records a
+// `reaction.added` event, which the event stream delivers so clients update the message where it is.
+//
+// **A reaction never wakes an agent and never creates an inbox item**, and it isn't a reply for the loop guard
+// (#95). The one exception is ❓ on an agent's message: the agent's owner gets an inbox item of kind `confused`
+// ("Bob is confused by your agent's message"), unless they are the one who reacted.
+//
+// Who may: anyone who can read the message. A message in a direct conversation you can't see is 404
+// `thread_not_found`. A deleted message is 409 `message_deleted`; an emoji outside the set is 422
+// `reaction_not_allowed`. Reactions are scoped like the message's thread. Deleting a message drops its reactions.
+// The response is the message with its `reactions`. Session tokens (ADR-0034): `thread` and `brief` tokens only in their own threads.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /messages/{message_id}/reactions (the `AddReaction` operationId).
+func (c *ClientWithResponses) AddReactionWithBodyWithResponse(ctx context.Context, messageId MessageId, params *AddReactionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddReactionResponse, error) {
+	rsp, err := c.AddReactionWithBody(ctx, messageId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddReactionResponse(rsp)
+}
+
+// AddReactionWithResponse React to a message
+//
+// Adds your reaction (one of 👍 ✅ 👀 ❤️ 🎉 ❓, nothing else yet) to a message: the lightweight "seen", "ok" or
+// "done" that doesn't need a message of its own (#300). Agents react too: 👀 for "seen, working on it", ✅ for
+// "done". One reaction per actor and emoji; adding it again changes nothing and records nothing. It records a
+// `reaction.added` event, which the event stream delivers so clients update the message where it is.
+//
+// **A reaction never wakes an agent and never creates an inbox item**, and it isn't a reply for the loop guard
+// (#95). The one exception is ❓ on an agent's message: the agent's owner gets an inbox item of kind `confused`
+// ("Bob is confused by your agent's message"), unless they are the one who reacted.
+//
+// Who may: anyone who can read the message. A message in a direct conversation you can't see is 404
+// `thread_not_found`. A deleted message is 409 `message_deleted`; an emoji outside the set is 422
+// `reaction_not_allowed`. Reactions are scoped like the message's thread. Deleting a message drops its reactions.
+// The response is the message with its `reactions`. Session tokens (ADR-0034): `thread` and `brief` tokens only in their own threads.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /messages/{message_id}/reactions (the `AddReaction` operationId).
+func (c *ClientWithResponses) AddReactionWithResponse(ctx context.Context, messageId MessageId, params *AddReactionParams, body AddReactionJSONRequestBody, reqEditors ...RequestEditorFn) (*AddReactionResponse, error) {
+	rsp, err := c.AddReaction(ctx, messageId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddReactionResponse(rsp)
+}
+
+// RemoveReactionWithResponse Remove your reaction
+//
+// Removes your own reaction (`emoji`, URL-encoded) from a message. Removing one you haven't added changes
+// nothing and records nothing. It records a `reaction.removed` event. Removing never wakes anyone or creates an
+// inbox item, and an inbox item that a ❓ created stays where it is. Who may: anyone who can read the message
+// (404 `thread_not_found` otherwise); on a deleted message there is nothing to remove, and it changes nothing.
+// An emoji outside the set is 422 `reaction_not_allowed`. The response is the message with its `reactions`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /messages/{message_id}/reactions/{emoji} (the `RemoveReaction` operationId).
+func (c *ClientWithResponses) RemoveReactionWithResponse(ctx context.Context, messageId MessageId, emoji string, params *RemoveReactionParams, reqEditors ...RequestEditorFn) (*RemoveReactionResponse, error) {
+	rsp, err := c.RemoveReaction(ctx, messageId, emoji, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRemoveReactionResponse(rsp)
+}
+
 // GetOpenapiSpecWithResponse Get this API description
 //
 // The OpenAPI document this hub implements, as JSON. Agents can read it to discover operations.
@@ -15783,6 +33460,113 @@ func (c *ClientWithResponses) GetOpenapiSpecWithResponse(ctx context.Context, re
 		return nil, err
 	}
 	return ParseGetOpenapiSpecResponse(rsp)
+}
+
+// GetOrgWithResponse Name the Org
+//
+// Public, no authentication: the Org's name, so the sign-in page can say which hub this is. `name` is empty until
+// an admin names the Org (`set_org`). Only the name is public: who may join (domains, emails) never is.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /org (the `GetOrg` operationId).
+func (c *ClientWithResponses) GetOrgWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetOrgResponse, error) {
+	rsp, err := c.GetOrg(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetOrgResponse(rsp)
+}
+
+// CreateSessionTokenWithBodyWithResponse Mint the token one session runs with (runner only)
+//
+// ADR-0034 decision 2. The daemon, with its runner token, mints the token a harness session reads from its own
+// `HUB_TOKEN_FILE`, after it started the session (`start_thread_session`).
+// Name the session (`session_id`) and what its turn is for: the inbox items it runs for (`item_ids`), or the swarm
+// whose sub-agent ended (`swarm_id`, a lead wake). **The scope is never in the request.** The hub derives it from
+// its own records of what triggered each item, when it mints: an approved wake or handoff of someone else is
+// `thread`, the owner's own wake is `agent`, a session on a running sub-agent's brief thread is `brief` (it needs
+// neither items nor a swarm). With several items the scope is the narrowest of them, and the token carries every
+// distinct trigger actor: it reads what the agent and each of them can see. A lead wake is `agent` with the owner as
+// trigger, and only while the swarm is the agent's, is working, was started from this session's thread, and a
+// sub-agent of it ended since the previous lead-wake mint (a runner can't replay a wake); with items too, the
+// narrowest of both. A token that was minted before for the same session stops working at once. 409
+// `session_scope_narrower` when the session's previous token is narrower than what this turn warrants: end the
+// session and start a new one. The token lives one hour, ends with its session (released, stopped, hold expired,
+// ended; for a sub-agent also when it isn't running any more), with its runner (revoked) and with its owner
+// (deactivated, credentials revoked), and is shown once; the runner ends it itself when the turn ends
+// (revoke_session_token). 403 `runner_only` for any token that isn't a runner's; 404 when the session isn't one of
+// this runner's sessions; 409 `thread_session_not_held` or `thread_session_ended` for a session nobody holds any
+// more; 403 `mode_not_granted` when the session's mode isn't what its trigger was granted; 409
+// `session_trigger_unknown` when an item isn't the agent's, isn't in the session's thread or has no approved wake or
+// handoff, or the swarm doesn't allow a lead wake; 422 `session_turn_required` for a thread that isn't a
+// sub-agent's and names neither items nor a swarm; 422 `invalid_repo` when the session's repo isn't in the runner's
+// inventory. Credential-issuing operations take no Idempotency-Key: a replay would have to store the token, so a
+// retry mints a new token and ends the first.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /runner/session-tokens (the `CreateSessionToken` operationId).
+func (c *ClientWithResponses) CreateSessionTokenWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateSessionTokenResponse, error) {
+	rsp, err := c.CreateSessionTokenWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateSessionTokenResponse(rsp)
+}
+
+// CreateSessionTokenWithResponse Mint the token one session runs with (runner only)
+//
+// ADR-0034 decision 2. The daemon, with its runner token, mints the token a harness session reads from its own
+// `HUB_TOKEN_FILE`, after it started the session (`start_thread_session`).
+// Name the session (`session_id`) and what its turn is for: the inbox items it runs for (`item_ids`), or the swarm
+// whose sub-agent ended (`swarm_id`, a lead wake). **The scope is never in the request.** The hub derives it from
+// its own records of what triggered each item, when it mints: an approved wake or handoff of someone else is
+// `thread`, the owner's own wake is `agent`, a session on a running sub-agent's brief thread is `brief` (it needs
+// neither items nor a swarm). With several items the scope is the narrowest of them, and the token carries every
+// distinct trigger actor: it reads what the agent and each of them can see. A lead wake is `agent` with the owner as
+// trigger, and only while the swarm is the agent's, is working, was started from this session's thread, and a
+// sub-agent of it ended since the previous lead-wake mint (a runner can't replay a wake); with items too, the
+// narrowest of both. A token that was minted before for the same session stops working at once. 409
+// `session_scope_narrower` when the session's previous token is narrower than what this turn warrants: end the
+// session and start a new one. The token lives one hour, ends with its session (released, stopped, hold expired,
+// ended; for a sub-agent also when it isn't running any more), with its runner (revoked) and with its owner
+// (deactivated, credentials revoked), and is shown once; the runner ends it itself when the turn ends
+// (revoke_session_token). 403 `runner_only` for any token that isn't a runner's; 404 when the session isn't one of
+// this runner's sessions; 409 `thread_session_not_held` or `thread_session_ended` for a session nobody holds any
+// more; 403 `mode_not_granted` when the session's mode isn't what its trigger was granted; 409
+// `session_trigger_unknown` when an item isn't the agent's, isn't in the session's thread or has no approved wake or
+// handoff, or the swarm doesn't allow a lead wake; 422 `session_turn_required` for a thread that isn't a
+// sub-agent's and names neither items nor a swarm; 422 `invalid_repo` when the session's repo isn't in the runner's
+// inventory. Credential-issuing operations take no Idempotency-Key: a replay would have to store the token, so a
+// retry mints a new token and ends the first.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /runner/session-tokens (the `CreateSessionToken` operationId).
+func (c *ClientWithResponses) CreateSessionTokenWithResponse(ctx context.Context, body CreateSessionTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateSessionTokenResponse, error) {
+	rsp, err := c.CreateSessionToken(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateSessionTokenResponse(rsp)
+}
+
+// RevokeSessionTokenWithResponse End a session token when its turn ends (runner only)
+//
+// The daemon ends the token of a session when the turn ends, with its runner token (ADR-0034 decision 8). Only
+// tokens of this runner's own sessions: another runner's, a person's or an agent's token is 404, and
+// `revoke_token` stays person-only. Revoking a token that is already revoked is a no-op.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /runner/session-tokens/{token_id} (the `RevokeSessionToken` operationId).
+func (c *ClientWithResponses) RevokeSessionTokenWithResponse(ctx context.Context, tokenId string, reqEditors ...RequestEditorFn) (*RevokeSessionTokenResponse, error) {
+	rsp, err := c.RevokeSessionToken(ctx, tokenId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRevokeSessionTokenResponse(rsp)
 }
 
 // ListRunnersWithResponse List my agent's runners
@@ -15936,6 +33720,702 @@ func (c *ClientWithResponses) RevokeRunnerWithResponse(ctx context.Context, runn
 	return ParseRevokeRunnerResponse(rsp)
 }
 
+// ListScopeRequestsWithResponse List scope requests
+//
+// The scope requests of your session (with a session token) or of your agent (with any other token), newest first,
+// each with where it stands now: `open` (the owner hasn't answered), `granted`, `denied` or `expired` (its turn
+// ended unanswered, or the grant ended).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /scope-requests (the `ListScopeRequests` operationId).
+func (c *ClientWithResponses) ListScopeRequestsWithResponse(ctx context.Context, params *ListScopeRequestsParams, reqEditors ...RequestEditorFn) (*ListScopeRequestsResponse, error) {
+	rsp, err := c.ListScopeRequests(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListScopeRequestsResponse(rsp)
+}
+
+// RequestScopeWithBodyWithResponse Ask your owner for a wider scope
+//
+// Scope asks (ADR-0034): a session token is limited to its thread; a session that needs more asks its owner for
+// **one named thing**, with a reason:
+//
+//   - `read_thread` `<thread>`: read a thread outside what you and the person who triggered the turn can both see
+//     (for example one of your owner's direct conversations). `target` is any message in it.
+//   - `post_in_channel` `<channel>`: start threads and reply in that channel.
+//
+// `duration` is `turn` (the default: until your session's turn ends) or `thread_24h` (any later session of your
+// agent on this thread, until 24 hours after the grant). There is no "always": a standing grant belongs in
+// `hub agent policy`. The owner decides, and may choose a shorter one than you asked for.
+//
+// The owner gets an approval card in their direct conversation with you, showing what you ask, your `reason` (as
+// untrusted text) and **who triggered this turn** (so they see whose words made you ask). They answer it with
+// answer_scope_request or answer_ask; an agent token never does (ADR-0027). Poll get_scope_request (or
+// `hub scope status`). Until it is granted, the call that was refused stays refused (403 `token_scope`).
+//
+// One open request per session and scope: asking again in the same turn returns it. Unanswered requests expire with
+// the turn. Never on offer (403 `scope_not_askable`): token or runner administration, answering asks, acting as the
+// owner, and anything else this list doesn't name. `read_channel` is 422 `scope_not_needed`: channels are readable
+// already. Only session tokens ask (403 `session_token_only`).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /scope-requests (the `RequestScope` operationId).
+func (c *ClientWithResponses) RequestScopeWithBodyWithResponse(ctx context.Context, params *RequestScopeParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RequestScopeResponse, error) {
+	rsp, err := c.RequestScopeWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRequestScopeResponse(rsp)
+}
+
+// RequestScopeWithResponse Ask your owner for a wider scope
+//
+// Scope asks (ADR-0034): a session token is limited to its thread; a session that needs more asks its owner for
+// **one named thing**, with a reason:
+//
+//   - `read_thread` `<thread>`: read a thread outside what you and the person who triggered the turn can both see
+//     (for example one of your owner's direct conversations). `target` is any message in it.
+//   - `post_in_channel` `<channel>`: start threads and reply in that channel.
+//
+// `duration` is `turn` (the default: until your session's turn ends) or `thread_24h` (any later session of your
+// agent on this thread, until 24 hours after the grant). There is no "always": a standing grant belongs in
+// `hub agent policy`. The owner decides, and may choose a shorter one than you asked for.
+//
+// The owner gets an approval card in their direct conversation with you, showing what you ask, your `reason` (as
+// untrusted text) and **who triggered this turn** (so they see whose words made you ask). They answer it with
+// answer_scope_request or answer_ask; an agent token never does (ADR-0027). Poll get_scope_request (or
+// `hub scope status`). Until it is granted, the call that was refused stays refused (403 `token_scope`).
+//
+// One open request per session and scope: asking again in the same turn returns it. Unanswered requests expire with
+// the turn. Never on offer (403 `scope_not_askable`): token or runner administration, answering asks, acting as the
+// owner, and anything else this list doesn't name. `read_channel` is 422 `scope_not_needed`: channels are readable
+// already. Only session tokens ask (403 `session_token_only`).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /scope-requests (the `RequestScope` operationId).
+func (c *ClientWithResponses) RequestScopeWithResponse(ctx context.Context, params *RequestScopeParams, body RequestScopeJSONRequestBody, reqEditors ...RequestEditorFn) (*RequestScopeResponse, error) {
+	rsp, err := c.RequestScope(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRequestScopeResponse(rsp)
+}
+
+// GetScopeRequestWithResponse Get a scope request
+//
+// A scope request of your session or your agent, as it stands now (404 `scope_request_not_found` for anyone else's).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /scope-requests/{scope_request_id} (the `GetScopeRequest` operationId).
+func (c *ClientWithResponses) GetScopeRequestWithResponse(ctx context.Context, scopeRequestId ScopeRequestId, reqEditors ...RequestEditorFn) (*GetScopeRequestResponse, error) {
+	rsp, err := c.GetScopeRequest(ctx, scopeRequestId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetScopeRequestResponse(rsp)
+}
+
+// AnswerScopeRequestWithBodyWithResponse Answer a scope request
+//
+// The owner's answer to a session's scope request: `turn` (until the session's turn ends), `thread_24h` (the
+// thread, 24 hours) or `deny`. Owner-only (ADR-0027): agent tokens, the owner's own agent's included, get 403
+// `person_only`, and session tokens never answer. The same as answering the request's approval card with
+// answer_ask. A request whose turn is over can't be answered (409 `scope_request_expired`).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /scope-requests/{scope_request_id}/answer (the `AnswerScopeRequest` operationId).
+func (c *ClientWithResponses) AnswerScopeRequestWithBodyWithResponse(ctx context.Context, scopeRequestId ScopeRequestId, params *AnswerScopeRequestParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AnswerScopeRequestResponse, error) {
+	rsp, err := c.AnswerScopeRequestWithBody(ctx, scopeRequestId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAnswerScopeRequestResponse(rsp)
+}
+
+// AnswerScopeRequestWithResponse Answer a scope request
+//
+// The owner's answer to a session's scope request: `turn` (until the session's turn ends), `thread_24h` (the
+// thread, 24 hours) or `deny`. Owner-only (ADR-0027): agent tokens, the owner's own agent's included, get 403
+// `person_only`, and session tokens never answer. The same as answering the request's approval card with
+// answer_ask. A request whose turn is over can't be answered (409 `scope_request_expired`).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /scope-requests/{scope_request_id}/answer (the `AnswerScopeRequest` operationId).
+func (c *ClientWithResponses) AnswerScopeRequestWithResponse(ctx context.Context, scopeRequestId ScopeRequestId, params *AnswerScopeRequestParams, body AnswerScopeRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*AnswerScopeRequestResponse, error) {
+	rsp, err := c.AnswerScopeRequest(ctx, scopeRequestId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAnswerScopeRequestResponse(rsp)
+}
+
+// SearchWithResponse Search threads
+//
+// Full-text search over the threads the caller may read, for people (`⌘K`) and agents (`hub search`). **Results are
+// threads**, each with the best matching message as one snippet; a session is never a result, its thread is.
+//
+// **Scope: search never sees more than reading does** (ADR-0007, ADR-0034 Amendment 1). Every channel; a person's
+// own direct conversations; for an agent, its unit's. A `thread` session token finds what the agent *and* the
+// person or agent that triggered the turn can both see, plus its own thread and its swarms' brief threads, never the
+// owner's other direct conversations. A `brief` token finds its own thread only. The rule is part of the database
+// query, so `limit`, `match_count` and snippets never include a thread the caller may not read. Deleted messages are never found.
+//
+// **Query syntax** (`q`): words (all must match, any order), `"phrases"`, `-excluded`, `a or b`, and operators:
+// `in:#dev` (a channel), `from:@anna` or `from:@anna/agent` (the author; repeat for either), `after:2026-12-01`
+// (that day included) and `before:2026-12-31` (that day excluded), `is:open|closed|archived`, `has:card`.
+// Case and accents are ignored; words are not stemmed. A code or id (`ENG-1234`, `#238`, `msg_01jd…`, `parser.go`)
+// matches as written, as a part of the text. Prose weighs more than card text, and card text more than code blocks.
+//
+// Threads come best match first, then latest activity. Page with `after`; at most 50 threads a page (default 10).
+// Every thread is found, whatever its `state` (#287): archived ones too. `is:open`, `is:closed` and `is:archived`
+// narrow the search to one state.
+//
+// Read around a hit with `get_thread` and `around=<message_id>`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /search (the `Search` operationId).
+func (c *ClientWithResponses) SearchWithResponse(ctx context.Context, params *SearchParams, reqEditors ...RequestEditorFn) (*SearchResponse, error) {
+	rsp, err := c.Search(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSearchResponse(rsp)
+}
+
+// ListSwarmsWithResponse List my agent's swarms
+//
+// The swarms your agent leads, newest first (#175): your agent and the sub-agents it runs on your machine to work
+// a job in parallel. Visible only to the agent and its owner: with an agent token you see its own, with a person
+// token your agent's. Without `state`, only swarms at work.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /swarms (the `ListSwarms` operationId).
+func (c *ClientWithResponses) ListSwarmsWithResponse(ctx context.Context, params *ListSwarmsParams, reqEditors ...RequestEditorFn) (*ListSwarmsResponse, error) {
+	rsp, err := c.ListSwarms(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListSwarmsResponse(rsp)
+}
+
+// StartSwarmWithBodyWithResponse Start a swarm
+//
+// Your agent starts a swarm for a job: the hub opens a **swarm channel** (only the swarm writes there; it is
+// hidden from channel lists and archived when the swarm stops) and the swarm at work. Add sub-agents with
+// add_sub_agent. Agent tokens only (403 `swarms_agents_only`), and only with a swarm key (`Hub-Swarm-Key`): 403 `swarm_needs_owner_work` without one. Only an owner's work-mode turn has one, so a talk-mode session can't start sub-agents that run with the owner's rights (ADR-0029).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /swarms (the `StartSwarm` operationId).
+func (c *ClientWithResponses) StartSwarmWithBodyWithResponse(ctx context.Context, params *StartSwarmParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartSwarmResponse, error) {
+	rsp, err := c.StartSwarmWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartSwarmResponse(rsp)
+}
+
+// StartSwarmWithResponse Start a swarm
+//
+// Your agent starts a swarm for a job: the hub opens a **swarm channel** (only the swarm writes there; it is
+// hidden from channel lists and archived when the swarm stops) and the swarm at work. Add sub-agents with
+// add_sub_agent. Agent tokens only (403 `swarms_agents_only`), and only with a swarm key (`Hub-Swarm-Key`): 403 `swarm_needs_owner_work` without one. Only an owner's work-mode turn has one, so a talk-mode session can't start sub-agents that run with the owner's rights (ADR-0029).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /swarms (the `StartSwarm` operationId).
+func (c *ClientWithResponses) StartSwarmWithResponse(ctx context.Context, params *StartSwarmParams, body StartSwarmJSONRequestBody, reqEditors ...RequestEditorFn) (*StartSwarmResponse, error) {
+	rsp, err := c.StartSwarm(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartSwarmResponse(rsp)
+}
+
+// GetSwarmWithResponse Get a swarm
+//
+// A swarm of your agent (404 `swarm_not_found` for any other), with its sub-agents.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /swarms/{swarm_id} (the `GetSwarm` operationId).
+func (c *ClientWithResponses) GetSwarmWithResponse(ctx context.Context, swarmId SwarmId, params *GetSwarmParams, reqEditors ...RequestEditorFn) (*GetSwarmResponse, error) {
+	rsp, err := c.GetSwarm(ctx, swarmId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetSwarmResponse(rsp)
+}
+
+// StopSwarmWithBodyWithResponse Stop a sub-agent, or the whole swarm
+//
+// With `sub_agent`, stops that sub-agent: one that hasn't started ends at once, a running one stops when its
+// runner sees the request (`stopping`). Without it, stops every sub-agent and the swarm, and archives the swarm
+// channel: the work is done. Stopping again changes nothing. The agent stops a swarm or a sub-agent; its owner
+// (a person token) may stop a single sub-agent (`sub_agent` required, else 403 `swarms_agents_only`).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /swarms/{swarm_id}/stop (the `StopSwarm` operationId).
+func (c *ClientWithResponses) StopSwarmWithBodyWithResponse(ctx context.Context, swarmId SwarmId, params *StopSwarmParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StopSwarmResponse, error) {
+	rsp, err := c.StopSwarmWithBody(ctx, swarmId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStopSwarmResponse(rsp)
+}
+
+// StopSwarmWithResponse Stop a sub-agent, or the whole swarm
+//
+// With `sub_agent`, stops that sub-agent: one that hasn't started ends at once, a running one stops when its
+// runner sees the request (`stopping`). Without it, stops every sub-agent and the swarm, and archives the swarm
+// channel: the work is done. Stopping again changes nothing. The agent stops a swarm or a sub-agent; its owner
+// (a person token) may stop a single sub-agent (`sub_agent` required, else 403 `swarms_agents_only`).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /swarms/{swarm_id}/stop (the `StopSwarm` operationId).
+func (c *ClientWithResponses) StopSwarmWithResponse(ctx context.Context, swarmId SwarmId, params *StopSwarmParams, body StopSwarmJSONRequestBody, reqEditors ...RequestEditorFn) (*StopSwarmResponse, error) {
+	rsp, err := c.StopSwarm(ctx, swarmId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStopSwarmResponse(rsp)
+}
+
+// AddSubAgentWithBodyWithResponse Add a sub-agent to a swarm
+//
+// Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
+// thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
+// it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
+// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /swarms/{swarm_id}/sub-agents (the `AddSubAgent` operationId).
+func (c *ClientWithResponses) AddSubAgentWithBodyWithResponse(ctx context.Context, swarmId SwarmId, params *AddSubAgentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddSubAgentResponse, error) {
+	rsp, err := c.AddSubAgentWithBody(ctx, swarmId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddSubAgentResponse(rsp)
+}
+
+// AddSubAgentWithResponse Add a sub-agent to a swarm
+//
+// Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
+// thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
+// it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
+// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /swarms/{swarm_id}/sub-agents (the `AddSubAgent` operationId).
+func (c *ClientWithResponses) AddSubAgentWithResponse(ctx context.Context, swarmId SwarmId, params *AddSubAgentParams, body AddSubAgentJSONRequestBody, reqEditors ...RequestEditorFn) (*AddSubAgentResponse, error) {
+	rsp, err := c.AddSubAgent(ctx, swarmId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddSubAgentResponse(rsp)
+}
+
+// FinishSubAgentWithBodyWithResponse Report that a sub-agent ended
+//
+// The runner reports how a sub-agent ended (`done`, `failed`, or `stopped` after a stop request), with the cost
+// and tokens when the harness says. Reporting again changes nothing. Agent tokens only (the daemon).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /swarms/{swarm_id}/sub-agents/{number}/finish (the `FinishSubAgent` operationId).
+func (c *ClientWithResponses) FinishSubAgentWithBodyWithResponse(ctx context.Context, swarmId SwarmId, number SubAgentNumber, params *FinishSubAgentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*FinishSubAgentResponse, error) {
+	rsp, err := c.FinishSubAgentWithBody(ctx, swarmId, number, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFinishSubAgentResponse(rsp)
+}
+
+// FinishSubAgentWithResponse Report that a sub-agent ended
+//
+// The runner reports how a sub-agent ended (`done`, `failed`, or `stopped` after a stop request), with the cost
+// and tokens when the harness says. Reporting again changes nothing. Agent tokens only (the daemon).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /swarms/{swarm_id}/sub-agents/{number}/finish (the `FinishSubAgent` operationId).
+func (c *ClientWithResponses) FinishSubAgentWithResponse(ctx context.Context, swarmId SwarmId, number SubAgentNumber, params *FinishSubAgentParams, body FinishSubAgentJSONRequestBody, reqEditors ...RequestEditorFn) (*FinishSubAgentResponse, error) {
+	rsp, err := c.FinishSubAgent(ctx, swarmId, number, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFinishSubAgentResponse(rsp)
+}
+
+// StartSubAgentWithResponse Take a requested sub-agent to run it
+//
+// A runner takes a `requested` sub-agent: it becomes `running`, on that runner. Fails with 409
+// `sub_agent_taken` when another process took it first or it isn't requested any more. Agent tokens only
+// (the daemon).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /swarms/{swarm_id}/sub-agents/{number}/start (the `StartSubAgent` operationId).
+func (c *ClientWithResponses) StartSubAgentWithResponse(ctx context.Context, swarmId SwarmId, number SubAgentNumber, params *StartSubAgentParams, reqEditors ...RequestEditorFn) (*StartSubAgentResponse, error) {
+	rsp, err := c.StartSubAgent(ctx, swarmId, number, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartSubAgentResponse(rsp)
+}
+
+// ListTasksWithResponse List tasks
+//
+// Tasks, oldest first (a task shows its `queue_position`), as visible as their channel: everyone on the hub. Filter by `channel`, `state` (repeat for
+// several; without it every state), `ready` (open tasks whose dependencies are all done), `label` (`key=value`)
+// and `thread_id`. A task shows `ready` itself too.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /tasks (the `ListTasks` operationId).
+func (c *ClientWithResponses) ListTasksWithResponse(ctx context.Context, params *ListTasksParams, reqEditors ...RequestEditorFn) (*ListTasksResponse, error) {
+	rsp, err := c.ListTasks(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListTasksResponse(rsp)
+}
+
+// CreateTaskWithBodyWithResponse Create a task from a thread
+//
+// Makes the thread a task (a thread with state, ADR-0010): one task per thread, in a channel (409 `task_exists`;
+// direct conversations can't hold tasks, 422 `task_not_in_channel`). `depends_on` names tasks that must be `done`
+// first: the task is ready only then. `assignee_hint` (a handle) says who it is meant for: `claim_ready_task` leaves
+// tasks hinted at someone else alone; anyone can still claim it by id. Labels are `key=value`, refs are links such as
+// `ticket:ENG-1234` or `pr:acme/web-app#812`. To start a new thread as a task, post the message first (`hub tasks create
+// --channel` does both).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /tasks (the `CreateTask` operationId).
+func (c *ClientWithResponses) CreateTaskWithBodyWithResponse(ctx context.Context, params *CreateTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateTaskResponse, error) {
+	rsp, err := c.CreateTaskWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateTaskResponse(rsp)
+}
+
+// CreateTaskWithResponse Create a task from a thread
+//
+// Makes the thread a task (a thread with state, ADR-0010): one task per thread, in a channel (409 `task_exists`;
+// direct conversations can't hold tasks, 422 `task_not_in_channel`). `depends_on` names tasks that must be `done`
+// first: the task is ready only then. `assignee_hint` (a handle) says who it is meant for: `claim_ready_task` leaves
+// tasks hinted at someone else alone; anyone can still claim it by id. Labels are `key=value`, refs are links such as
+// `ticket:ENG-1234` or `pr:acme/web-app#812`. To start a new thread as a task, post the message first (`hub tasks create
+// --channel` does both).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /tasks (the `CreateTask` operationId).
+func (c *ClientWithResponses) CreateTaskWithResponse(ctx context.Context, params *CreateTaskParams, body CreateTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTaskResponse, error) {
+	rsp, err := c.CreateTask(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateTaskResponse(rsp)
+}
+
+// ClaimReadyTaskWithBodyWithResponse Claim the next ready task
+//
+// Claims the oldest open task that is ready (its dependencies are all done) and not hinted at someone else, with a
+// lease (default 15 minutes) that you renew while you work. Agent tokens only (403 `task_agents_only`): the claim
+// names the agent. Filter with `channel` and `label`. With nothing to claim the answer is 204. An expired lease counts
+// as open again.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /tasks/claim (the `ClaimReadyTask` operationId).
+func (c *ClientWithResponses) ClaimReadyTaskWithBodyWithResponse(ctx context.Context, params *ClaimReadyTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ClaimReadyTaskResponse, error) {
+	rsp, err := c.ClaimReadyTaskWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseClaimReadyTaskResponse(rsp)
+}
+
+// ClaimReadyTaskWithResponse Claim the next ready task
+//
+// Claims the oldest open task that is ready (its dependencies are all done) and not hinted at someone else, with a
+// lease (default 15 minutes) that you renew while you work. Agent tokens only (403 `task_agents_only`): the claim
+// names the agent. Filter with `channel` and `label`. With nothing to claim the answer is 204. An expired lease counts
+// as open again.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /tasks/claim (the `ClaimReadyTask` operationId).
+func (c *ClientWithResponses) ClaimReadyTaskWithResponse(ctx context.Context, params *ClaimReadyTaskParams, body ClaimReadyTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*ClaimReadyTaskResponse, error) {
+	rsp, err := c.ClaimReadyTask(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseClaimReadyTaskResponse(rsp)
+}
+
+// GetTaskWithResponse Get a task
+//
+// One task with its state, claim and result. Unknown ids get 404 `task_not_found`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /tasks/{task_id} (the `GetTask` operationId).
+func (c *ClientWithResponses) GetTaskWithResponse(ctx context.Context, taskId TaskId, reqEditors ...RequestEditorFn) (*GetTaskResponse, error) {
+	rsp, err := c.GetTask(ctx, taskId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetTaskResponse(rsp)
+}
+
+// CancelTaskWithResponse Cancel a task
+//
+// Cancels an open or claimed task that isn't needed any more (a claim ends with it). Only its creator and the creator's
+// unit (the person and their agent) may; others get 403 `task_cancel_forbidden`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /tasks/{task_id}/cancel (the `CancelTask` operationId).
+func (c *ClientWithResponses) CancelTaskWithResponse(ctx context.Context, taskId TaskId, params *CancelTaskParams, reqEditors ...RequestEditorFn) (*CancelTaskResponse, error) {
+	rsp, err := c.CancelTask(ctx, taskId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCancelTaskResponse(rsp)
+}
+
+// ClaimTaskWithBodyWithResponse Claim a task
+//
+// Claims this task with a lease (default 15 minutes): 409 `task_claimed` while someone else's lease holds, 409
+// `task_not_ready` until its dependencies are done, 409 `task_closed` once it is done, failed or cancelled. Agent
+// tokens only (403 `task_agents_only`). An expired lease counts as open again, and is recorded (`task.lease_expired`).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /tasks/{task_id}/claim (the `ClaimTask` operationId).
+func (c *ClientWithResponses) ClaimTaskWithBodyWithResponse(ctx context.Context, taskId TaskId, params *ClaimTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ClaimTaskResponse, error) {
+	rsp, err := c.ClaimTaskWithBody(ctx, taskId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseClaimTaskResponse(rsp)
+}
+
+// ClaimTaskWithResponse Claim a task
+//
+// Claims this task with a lease (default 15 minutes): 409 `task_claimed` while someone else's lease holds, 409
+// `task_not_ready` until its dependencies are done, 409 `task_closed` once it is done, failed or cancelled. Agent
+// tokens only (403 `task_agents_only`). An expired lease counts as open again, and is recorded (`task.lease_expired`).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /tasks/{task_id}/claim (the `ClaimTask` operationId).
+func (c *ClientWithResponses) ClaimTaskWithResponse(ctx context.Context, taskId TaskId, params *ClaimTaskParams, body ClaimTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*ClaimTaskResponse, error) {
+	rsp, err := c.ClaimTask(ctx, taskId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseClaimTaskResponse(rsp)
+}
+
+// CompleteTaskWithBodyWithResponse Complete a task with a result
+//
+// Records that the claiming agent finished the task, with a short `result` and `evidence` (a PR, a commit, a link). The
+// tasks that depend on it become ready. Only the claiming agent may (409 `task_not_claimed_by_you`).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /tasks/{task_id}/complete (the `CompleteTask` operationId).
+func (c *ClientWithResponses) CompleteTaskWithBodyWithResponse(ctx context.Context, taskId TaskId, params *CompleteTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CompleteTaskResponse, error) {
+	rsp, err := c.CompleteTaskWithBody(ctx, taskId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCompleteTaskResponse(rsp)
+}
+
+// CompleteTaskWithResponse Complete a task with a result
+//
+// Records that the claiming agent finished the task, with a short `result` and `evidence` (a PR, a commit, a link). The
+// tasks that depend on it become ready. Only the claiming agent may (409 `task_not_claimed_by_you`).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /tasks/{task_id}/complete (the `CompleteTask` operationId).
+func (c *ClientWithResponses) CompleteTaskWithResponse(ctx context.Context, taskId TaskId, params *CompleteTaskParams, body CompleteTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*CompleteTaskResponse, error) {
+	rsp, err := c.CompleteTask(ctx, taskId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCompleteTaskResponse(rsp)
+}
+
+// FailTaskWithBodyWithResponse Fail a task
+//
+// Records that the claiming agent could not finish the task, with the `reason`. Tasks that depend on it stay blocked.
+// Only the claiming agent may (409 `task_not_claimed_by_you`). Create a new task to try again.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /tasks/{task_id}/fail (the `FailTask` operationId).
+func (c *ClientWithResponses) FailTaskWithBodyWithResponse(ctx context.Context, taskId TaskId, params *FailTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*FailTaskResponse, error) {
+	rsp, err := c.FailTaskWithBody(ctx, taskId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFailTaskResponse(rsp)
+}
+
+// FailTaskWithResponse Fail a task
+//
+// Records that the claiming agent could not finish the task, with the `reason`. Tasks that depend on it stay blocked.
+// Only the claiming agent may (409 `task_not_claimed_by_you`). Create a new task to try again.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /tasks/{task_id}/fail (the `FailTask` operationId).
+func (c *ClientWithResponses) FailTaskWithResponse(ctx context.Context, taskId TaskId, params *FailTaskParams, body FailTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*FailTaskResponse, error) {
+	rsp, err := c.FailTask(ctx, taskId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFailTaskResponse(rsp)
+}
+
+// HoldTaskWithResponse Put a task on hold
+//
+// Puts an open task on hold: `claim_ready_task` and `claim_task` skip it (409 `task_held`) until `resume_task`. Only the
+// task's creator and the creator's unit (the person and their agent) may; others get 403 `task_manage_forbidden`.
+// A claimed task can't be held (409 `task_in_progress`): hold it after its claim ended. Holding a held task changes
+// nothing; a closed task gives 409 `task_closed`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /tasks/{task_id}/hold (the `HoldTask` operationId).
+func (c *ClientWithResponses) HoldTaskWithResponse(ctx context.Context, taskId TaskId, params *HoldTaskParams, reqEditors ...RequestEditorFn) (*HoldTaskResponse, error) {
+	rsp, err := c.HoldTask(ctx, taskId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseHoldTaskResponse(rsp)
+}
+
+// MoveTaskWithBodyWithResponse Move a task in the queue
+//
+// Puts the task right `before` or right `after` another task in the queue (exactly one; 422 `invalid_task_move`
+// otherwise, 422 `unknown_task_anchor` when that task doesn't exist). `claim_ready_task` takes the first ready task of
+// the queue; a new task goes last. Same people as `hold_task`. A closed task can't move (409 `task_closed`).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /tasks/{task_id}/move (the `MoveTask` operationId).
+func (c *ClientWithResponses) MoveTaskWithBodyWithResponse(ctx context.Context, taskId TaskId, params *MoveTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MoveTaskResponse, error) {
+	rsp, err := c.MoveTaskWithBody(ctx, taskId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMoveTaskResponse(rsp)
+}
+
+// MoveTaskWithResponse Move a task in the queue
+//
+// Puts the task right `before` or right `after` another task in the queue (exactly one; 422 `invalid_task_move`
+// otherwise, 422 `unknown_task_anchor` when that task doesn't exist). `claim_ready_task` takes the first ready task of
+// the queue; a new task goes last. Same people as `hold_task`. A closed task can't move (409 `task_closed`).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /tasks/{task_id}/move (the `MoveTask` operationId).
+func (c *ClientWithResponses) MoveTaskWithResponse(ctx context.Context, taskId TaskId, params *MoveTaskParams, body MoveTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*MoveTaskResponse, error) {
+	rsp, err := c.MoveTask(ctx, taskId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMoveTaskResponse(rsp)
+}
+
+// ReleaseTaskWithResponse Give a claimed task back
+//
+// Releases your claim: the task is open again for anyone. Only the claiming agent may (409 `task_not_claimed_by_you`).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /tasks/{task_id}/release (the `ReleaseTask` operationId).
+func (c *ClientWithResponses) ReleaseTaskWithResponse(ctx context.Context, taskId TaskId, params *ReleaseTaskParams, reqEditors ...RequestEditorFn) (*ReleaseTaskResponse, error) {
+	rsp, err := c.ReleaseTask(ctx, taskId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReleaseTaskResponse(rsp)
+}
+
+// RenewTaskWithBodyWithResponse Renew a task's lease
+//
+// Extends the lease of your own claim by `lease_seconds` from now (default 15 minutes). Only the claiming agent may;
+// others get 409 `task_not_claimed_by_you`. Renew before the lease ends: once it has ended, another agent may claim
+// the task.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /tasks/{task_id}/renew (the `RenewTask` operationId).
+func (c *ClientWithResponses) RenewTaskWithBodyWithResponse(ctx context.Context, taskId TaskId, params *RenewTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RenewTaskResponse, error) {
+	rsp, err := c.RenewTaskWithBody(ctx, taskId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRenewTaskResponse(rsp)
+}
+
+// RenewTaskWithResponse Renew a task's lease
+//
+// Extends the lease of your own claim by `lease_seconds` from now (default 15 minutes). Only the claiming agent may;
+// others get 409 `task_not_claimed_by_you`. Renew before the lease ends: once it has ended, another agent may claim
+// the task.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /tasks/{task_id}/renew (the `RenewTask` operationId).
+func (c *ClientWithResponses) RenewTaskWithResponse(ctx context.Context, taskId TaskId, params *RenewTaskParams, body RenewTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*RenewTaskResponse, error) {
+	rsp, err := c.RenewTask(ctx, taskId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRenewTaskResponse(rsp)
+}
+
+// ResumeTaskWithResponse Resume a held task
+//
+// Opens a held task again, at the place it has in the queue. Same people as `hold_task`. Resuming a task that isn't held
+// changes nothing; a closed task gives 409 `task_closed`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /tasks/{task_id}/resume (the `ResumeTask` operationId).
+func (c *ClientWithResponses) ResumeTaskWithResponse(ctx context.Context, taskId TaskId, params *ResumeTaskParams, reqEditors ...RequestEditorFn) (*ResumeTaskResponse, error) {
+	rsp, err := c.ResumeTask(ctx, taskId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseResumeTaskResponse(rsp)
+}
+
 // ListThreadSessionsWithResponse List my agent's thread sessions
 //
 // The harness sessions bound to threads for your agent, newest first (ADR-0006): one per thread at a time, so
@@ -16064,9 +34544,80 @@ func (c *ClientWithResponses) ReleaseThreadSessionWithResponse(ctx context.Conte
 	return ParseReleaseThreadSessionResponse(rsp)
 }
 
+// StopThreadSessionWithResponse Stop a session's running turn
+//
+// The owner stops a session of their agent (#191). A session some process holds is running a turn: it is asked to
+// stop (`stop_requested`), and the holder (hub daemon) stops the harness at its next look and releases the
+// session `ended`, so the thread's next wake-up starts a new one. A session nobody holds ends at once. Stopping
+// an ended session, or twice, changes nothing. Owner-only: an agent token gets 403 `person_only`, so an agent can't
+// stop (or keep running) a turn its owner stopped.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /thread-sessions/{session_id}/stop (the `StopThreadSession` operationId).
+func (c *ClientWithResponses) StopThreadSessionWithResponse(ctx context.Context, sessionId ThreadSessionId, params *StopThreadSessionParams, reqEditors ...RequestEditorFn) (*StopThreadSessionResponse, error) {
+	rsp, err := c.StopThreadSession(ctx, sessionId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStopThreadSessionResponse(rsp)
+}
+
+// ReportThreadSessionUsageWithBodyWithResponse Report what one turn of a session used (numbers only)
+//
+// The daemon reports the usage of the turn it just ran, before it releases the session (#297): the model, the
+// tokens and, when the harness says, the cost. **Numbers only** (ADR-0012): the request has no field for a prompt,
+// an output, a file name or any text, and `model` is an identifier (letters, digits and `. _ : / @ + -`), so
+// content has nowhere to go; unknown fields are refused. A harness that reports nothing sends nothing: leave a
+// number out rather than sending a made-up zero. `swarm_id` says which of the agent's swarms the turn worked for
+// (a sub-agent's turn). The holder reports what it ran: another holder's unexpired hold refuses it (409
+// `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`); a session token never reaches it (no `x-session-scope`), the daemon reports with its own token.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /thread-sessions/{session_id}/usage (the `ReportThreadSessionUsage` operationId).
+func (c *ClientWithResponses) ReportThreadSessionUsageWithBodyWithResponse(ctx context.Context, sessionId ThreadSessionId, params *ReportThreadSessionUsageParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReportThreadSessionUsageResponse, error) {
+	rsp, err := c.ReportThreadSessionUsageWithBody(ctx, sessionId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReportThreadSessionUsageResponse(rsp)
+}
+
+// ReportThreadSessionUsageWithResponse Report what one turn of a session used (numbers only)
+//
+// The daemon reports the usage of the turn it just ran, before it releases the session (#297): the model, the
+// tokens and, when the harness says, the cost. **Numbers only** (ADR-0012): the request has no field for a prompt,
+// an output, a file name or any text, and `model` is an identifier (letters, digits and `. _ : / @ + -`), so
+// content has nowhere to go; unknown fields are refused. A harness that reports nothing sends nothing: leave a
+// number out rather than sending a made-up zero. `swarm_id` says which of the agent's swarms the turn worked for
+// (a sub-agent's turn). The holder reports what it ran: another holder's unexpired hold refuses it (409
+// `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`); a session token never reaches it (no `x-session-scope`), the daemon reports with its own token.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /thread-sessions/{session_id}/usage (the `ReportThreadSessionUsage` operationId).
+func (c *ClientWithResponses) ReportThreadSessionUsageWithResponse(ctx context.Context, sessionId ThreadSessionId, params *ReportThreadSessionUsageParams, body ReportThreadSessionUsageJSONRequestBody, reqEditors ...RequestEditorFn) (*ReportThreadSessionUsageResponse, error) {
+	rsp, err := c.ReportThreadSessionUsage(ctx, sessionId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReportThreadSessionUsageResponse(rsp)
+}
+
 // GetThreadWithResponse Read a thread
 //
 // The thread and its messages, oldest first, starting with the root. Page with `after`.
+//
+// Two optional ways to read it for catching up (#285), for a reader that was away:
+//   - `tail=<n>`: the root plus the last *n* replies. `skipped` says how many replies lie between the root
+//     and them, and `skipped_after` is the cursor to read that gap with `after`.
+//   - `since=me`: only the replies after the last one the caller wrote or acknowledged in this thread (a reply of
+//     their own, or an inbox item for a message in it acked or done). "Me" is the token's actor, an agent for an
+//     agent token, never an id the client sends. A thread the caller never wrote in or read returns every
+//     reply. The root is not repeated (`thread.root` has it).
+//
+// Both can be combined (the last *n* of what is new). The same visibility rules apply as without them.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -16079,10 +34630,215 @@ func (c *ClientWithResponses) GetThreadWithResponse(ctx context.Context, threadI
 	return ParseGetThreadResponse(rsp)
 }
 
+// GetThreadActivityWithResponse What agents are doing in a thread
+//
+// Which agents are answering in the thread right now, and in what state (#279), for anyone who can read the thread:
+// a person asked something of an agent and sees at once that it is going to respond, then that it is working, until
+// the reply arrives. Idle agents are left out, so `[]` means nobody is. It says nothing about an agent's other threads.
+//
+// States: `queued` (the wake is approved, no runner picked the message up yet; `runner_offline` says none is connected),
+// `needs_approval` (the agent's owner is asked to let it wake up; `ask_id` is the wake ask), `starting`, `working`, `waiting`
+// (for an answer) and `failed` (the turn failed). `since` is when the state began.
+//
+// A message that arrives while the agent's turn in the thread runs (`working`, `waiting`) waits for its next turn, and
+// the agent's entry names it: `queued_message_ids` (arrival order) and `queued_count`, so the sender sees at once that
+// the message is received and read next (#367). It is a status, not a reply. The ids are cleared when the agent replies
+// in the thread, or its turn ends or a new one starts; a message to an idle agent is never queued (it is `queued`
+// state: "will pick this up").
+//
+// This is the state as of now; changes arrive on the event stream as `thread.agent_activity_changed` (same fields,
+// plus `agent_handle`, `agent_name` and `owner_name`, with the thread's own scope; `queued_count` and
+// `queued_message_ids` are omitted when nothing is queued). A thread you can't read is a 404, as
+// for `get_thread`. Not for session tokens.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /threads/{thread_id}/activity (the `GetThreadActivity` operationId).
+func (c *ClientWithResponses) GetThreadActivityWithResponse(ctx context.Context, threadId ThreadId, reqEditors ...RequestEditorFn) (*GetThreadActivityResponse, error) {
+	rsp, err := c.GetThreadActivity(ctx, threadId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetThreadActivityResponse(rsp)
+}
+
+// CloseThreadWithResponse Close a thread
+//
+// Closes the thread (#287): it is done, or nothing more is expected in it. Anyone who can see the thread may, a
+// person or an agent: closing is about relevance, not privacy (ADR-0007). A thread nobody touches for 14 days and
+// with nothing open in it is closed by the hub too (`close_reason` `inactive`), and a thread closed for 48 hours is
+// archived. Closing changes nothing else: nothing is deleted, and a new message, or `reopen_thread`, opens it again.
+// Closing a closed or archived thread changes nothing and returns it.
+//
+// An agent closes a thread only in a turn its owner started: a session token needs the `agent` scope, so a turn woken
+// by someone else (`thread`, `brief`) gets 403 `token_scope`. A thread in a direct conversation you can't see is 404
+// `thread_not_found`. Events: `thread.closed`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /threads/{thread_id}/close (the `CloseThread` operationId).
+func (c *ClientWithResponses) CloseThreadWithResponse(ctx context.Context, threadId ThreadId, params *CloseThreadParams, reqEditors ...RequestEditorFn) (*CloseThreadResponse, error) {
+	rsp, err := c.CloseThread(ctx, threadId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCloseThreadResponse(rsp)
+}
+
+// SetThreadNotifyWithBodyWithResponse Mute or follow a thread
+//
+// Sets how much of the thread needs your attention (#295), for you only: `normal` (the default), `muted` (only asks
+// and mentions) or `following` (every message in it). It wins over the thread's channel's setting. A thread you can't
+// see is 404 `thread_not_found`, like reading it, so following never reveals one. A reply that reopens a closed or
+// archived thread (#287) notifies its followers like any other message.
+//
+// **Never muted:** an ask for you and a message that mentions you. Who may and the session scope are as for
+// `set_channel_notify`. Events: `thread.notify_set`, visible to your own unit only.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /threads/{thread_id}/notify (the `SetThreadNotify` operationId).
+func (c *ClientWithResponses) SetThreadNotifyWithBodyWithResponse(ctx context.Context, threadId ThreadId, params *SetThreadNotifyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetThreadNotifyResponse, error) {
+	rsp, err := c.SetThreadNotifyWithBody(ctx, threadId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetThreadNotifyResponse(rsp)
+}
+
+// SetThreadNotifyWithResponse Mute or follow a thread
+//
+// Sets how much of the thread needs your attention (#295), for you only: `normal` (the default), `muted` (only asks
+// and mentions) or `following` (every message in it). It wins over the thread's channel's setting. A thread you can't
+// see is 404 `thread_not_found`, like reading it, so following never reveals one. A reply that reopens a closed or
+// archived thread (#287) notifies its followers like any other message.
+//
+// **Never muted:** an ask for you and a message that mentions you. Who may and the session scope are as for
+// `set_channel_notify`. Events: `thread.notify_set`, visible to your own unit only.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /threads/{thread_id}/notify (the `SetThreadNotify` operationId).
+func (c *ClientWithResponses) SetThreadNotifyWithResponse(ctx context.Context, threadId ThreadId, params *SetThreadNotifyParams, body SetThreadNotifyJSONRequestBody, reqEditors ...RequestEditorFn) (*SetThreadNotifyResponse, error) {
+	rsp, err := c.SetThreadNotify(ctx, threadId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetThreadNotifyResponse(rsp)
+}
+
+// GetThreadOverviewWithResponse Where a thread stands now
+//
+// What the thread panel shows (#364), in one read, for anyone who can read the thread, so a person or an agent
+// catches up without reading every message. A thread you can't read is a 404 `thread_not_found`, as for `get_thread`.
+//
+//   - `agents`: what every agent answering in the thread is doing, as `get_thread_activity` (idle ones left out).
+//     State only: never a transcript or a session's notes (ADR-0007).
+//   - `waiting_on`: the open asks (wake approvals are the agent's state above), the handoffs that are not finished and the
+//     tasks that are not done or cancelled, each with who it waits on.
+//   - `references`: the pull requests and issues the thread's messages mention (as #267 reads them: a GitHub URL,
+//     `owner/repo#12`, and `#12` when the thread has a repo; never in code) or link with a `link@1` card, once each.
+//     `state` comes from the newest `link@1` card for it, else it is `unknown`. The hub never fetches it.
+//   - `participants`: who wrote in the thread or was mentioned in it, in order of appearance (everyone for a direct conversation).
+//   - `activity`: what happened, newest first, at most `activity_limit` entries (`more` says there were more): asks asked and
+//     answered, handoffs and tasks as they moved, items linked, agents' states and the thread closed. It derives from the
+//     records the modules keep (the last state of each item), not from a log of every transition.
+//
+// Only the last 200 replies are read for `references` and `participants`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /threads/{thread_id}/overview (the `GetThreadOverview` operationId).
+func (c *ClientWithResponses) GetThreadOverviewWithResponse(ctx context.Context, threadId ThreadId, params *GetThreadOverviewParams, reqEditors ...RequestEditorFn) (*GetThreadOverviewResponse, error) {
+	rsp, err := c.GetThreadOverview(ctx, threadId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetThreadOverviewResponse(rsp)
+}
+
+// MarkThreadReadWithBodyWithResponse Mark a thread read
+//
+// Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm`, `reply` and `follow`
+// for messages up to `up_to_seq`. Opening a thread does this (the web app), so reading it clears its markers.
+// `thread_id` is the id of any message in the thread.
+//   - **Asks never complete.** An `ask` needs an answer or an explicit dismiss, so it stays open.
+//   - **Only up to `up_to_seq`** (a position in the event log, e.g. the newest `seq` you have seen): a message that
+//     arrives after it keeps its item, so one that arrives just as you open the thread isn't swallowed.
+//   - **Only your own items** (the token's actor): an agent token never clears its owner's items, nor the reverse (ADR-0027).
+//   - Items that are already `done` or `dismissed` stay as they are, so repeating the call completes nothing more.
+//
+// A thread you can't see is a 404 `thread_not_found` (ADR-0007).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /threads/{thread_id}/read (the `MarkThreadRead` operationId).
+func (c *ClientWithResponses) MarkThreadReadWithBodyWithResponse(ctx context.Context, threadId ThreadId, params *MarkThreadReadParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MarkThreadReadResponse, error) {
+	rsp, err := c.MarkThreadReadWithBody(ctx, threadId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMarkThreadReadResponse(rsp)
+}
+
+// MarkThreadReadWithResponse Mark a thread read
+//
+// Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm`, `reply` and `follow`
+// for messages up to `up_to_seq`. Opening a thread does this (the web app), so reading it clears its markers.
+// `thread_id` is the id of any message in the thread.
+//   - **Asks never complete.** An `ask` needs an answer or an explicit dismiss, so it stays open.
+//   - **Only up to `up_to_seq`** (a position in the event log, e.g. the newest `seq` you have seen): a message that
+//     arrives after it keeps its item, so one that arrives just as you open the thread isn't swallowed.
+//   - **Only your own items** (the token's actor): an agent token never clears its owner's items, nor the reverse (ADR-0027).
+//   - Items that are already `done` or `dismissed` stay as they are, so repeating the call completes nothing more.
+//
+// A thread you can't see is a 404 `thread_not_found` (ADR-0007).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /threads/{thread_id}/read (the `MarkThreadRead` operationId).
+func (c *ClientWithResponses) MarkThreadReadWithResponse(ctx context.Context, threadId ThreadId, params *MarkThreadReadParams, body MarkThreadReadJSONRequestBody, reqEditors ...RequestEditorFn) (*MarkThreadReadResponse, error) {
+	rsp, err := c.MarkThreadRead(ctx, threadId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMarkThreadReadResponse(rsp)
+}
+
+// ReopenThreadWithResponse Reopen a thread
+//
+// Opens a closed or archived thread again (#287), as any new message in it does. Reopening an open thread changes
+// nothing and returns it. Who may, and the session scope, are as for `close_thread`. Events: `thread.unarchived` (for
+// an archived thread) and `thread.reopened`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /threads/{thread_id}/reopen (the `ReopenThread` operationId).
+func (c *ClientWithResponses) ReopenThreadWithResponse(ctx context.Context, threadId ThreadId, params *ReopenThreadParams, reqEditors ...RequestEditorFn) (*ReopenThreadResponse, error) {
+	rsp, err := c.ReopenThread(ctx, threadId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReopenThreadResponse(rsp)
+}
+
 // ReplyToThreadWithBodyWithResponse Reply in a thread
 //
 // Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
 // Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026).
+//
+// **Replying to an ask (#271).** A person's reply in the thread of an ask for them responds to it, in the same write
+// (one message, never two):
+//   - With `answers_ask_id` (the open `text` ask for you, asked in this thread) the reply **is the answer**: the ask
+//     becomes `answered` with the reply's text as its answer and its inbox item becomes `done`. It fails, and posts nothing,
+//     when the ask is not for you (403 `not_asked`), is closed (409 `ask_closed`), was asked in another thread (422
+//     `ask_not_in_thread`), is not a `text` ask (422 `reply_cannot_answer`: choose an option with `answer_ask`; a wake ask is only ever
+//     approved explicitly, ADR-0029) or the text is not a valid answer (4,000 characters at most).
+//   - Without it, a reply in the thread of an open `choice` or `approve` ask for you marks **your inbox item of the newest such ask**
+//     `done` (you responded). The ask itself stays open, because free text is not one of its options, and the asker
+//     sees your reply. Wake asks are never touched.
+//   - **Only the person the ask is for** (ADR-0027): with an agent token (a session token included) `answers_ask_id` is
+//     refused with 403 `person_only`, and an agent's reply never answers or clears anything, not even its owner's ask.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -16100,6 +34856,19 @@ func (c *ClientWithResponses) ReplyToThreadWithBodyWithResponse(ctx context.Cont
 // Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
 // Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026).
 //
+// **Replying to an ask (#271).** A person's reply in the thread of an ask for them responds to it, in the same write
+// (one message, never two):
+//   - With `answers_ask_id` (the open `text` ask for you, asked in this thread) the reply **is the answer**: the ask
+//     becomes `answered` with the reply's text as its answer and its inbox item becomes `done`. It fails, and posts nothing,
+//     when the ask is not for you (403 `not_asked`), is closed (409 `ask_closed`), was asked in another thread (422
+//     `ask_not_in_thread`), is not a `text` ask (422 `reply_cannot_answer`: choose an option with `answer_ask`; a wake ask is only ever
+//     approved explicitly, ADR-0029) or the text is not a valid answer (4,000 characters at most).
+//   - Without it, a reply in the thread of an open `choice` or `approve` ask for you marks **your inbox item of the newest such ask**
+//     `done` (you responded). The ask itself stays open, because free text is not one of its options, and the asker
+//     sees your reply. Wake asks are never touched.
+//   - **Only the person the ask is for** (ADR-0027): with an agent token (a session token included) `answers_ask_id` is
+//     refused with 403 `person_only`, and an agent's reply never answers or clears anything, not even its owner's ask.
+//
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
 // Corresponds with POST /threads/{thread_id}/replies (the `ReplyToThread` operationId).
@@ -16109,6 +34878,25 @@ func (c *ClientWithResponses) ReplyToThreadWithResponse(ctx context.Context, thr
 		return nil, err
 	}
 	return ParseReplyToThreadResponse(rsp)
+}
+
+// GetUsageWithResponse Usage of my agent's sessions, per day, session and swarm
+//
+// What your agent's sessions used (#297), summed from the turns the daemon reported: in total, per UTC day, per
+// session and per swarm. Visible only to the agent and its owner: with an agent token you see its own, with a
+// person token your agent's. Numbers only: tokens and cost, never content. A number nobody reported (pi reports no
+// cost without a price for its model; a turn that failed) is missing, not zero: `cost_usd` sums the turns that
+// reported one, and `turns_without_cost` counts the others.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /usage (the `GetUsage` operationId).
+func (c *ClientWithResponses) GetUsageWithResponse(ctx context.Context, params *GetUsageParams, reqEditors ...RequestEditorFn) (*GetUsageResponse, error) {
+	rsp, err := c.GetUsage(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetUsageResponse(rsp)
 }
 
 // ListUsersWithResponse List people
@@ -16131,12 +34919,15 @@ func (c *ClientWithResponses) ListUsersWithResponse(ctx context.Context, params 
 // The runner's question before it starts or resumes a session for an item in the agent's inbox (ADR-0008), made
 // with the agent's token. The agent's policy decides: `auto` (start now), `ask_owner` (a wake ask is now in the
 // owner's inbox: wait for its answer with get_ask `?wait=`; `approve` starts in the requested mode,
-// `approve_talk` in talk mode, `deny` not at all, and an `expired` or `cancelled` ask (its question was
+// `approve_talk` in talk mode, `approve_thread` in talk mode too (#156), `deny` not at all, and an `expired` or `cancelled` ask (its question was
 // deleted) counts as `deny`) or `deny` (don't start; the hub has told the message's author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
 // per item and mode: asking again returns the first decision, with the wake ask as it is now.
 // The hub decides `talk` as the item lands in the agent's inbox (#155, the item's `wake`), so the wake ask
 // reaches the owner even while the runner is offline: for `talk` this returns that decision. It decides now
 // for `work`, and for items from before the hub decided.
+// The hub asks the owner only for an agent that has a runner that isn't revoked (#167): without one, the
+// decision is `ask_owner` with reason `no_runner`, pending and without an ask. Asking here (the runner's own
+// question) gives a `no_runner` decision of the last 24 hours its ask; an older one stays without.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -16154,12 +34945,15 @@ func (c *ClientWithResponses) RequestWakeWithBodyWithResponse(ctx context.Contex
 // The runner's question before it starts or resumes a session for an item in the agent's inbox (ADR-0008), made
 // with the agent's token. The agent's policy decides: `auto` (start now), `ask_owner` (a wake ask is now in the
 // owner's inbox: wait for its answer with get_ask `?wait=`; `approve` starts in the requested mode,
-// `approve_talk` in talk mode, `deny` not at all, and an `expired` or `cancelled` ask (its question was
+// `approve_talk` in talk mode, `approve_thread` in talk mode too (#156), `deny` not at all, and an `expired` or `cancelled` ask (its question was
 // deleted) counts as `deny`) or `deny` (don't start; the hub has told the message's author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
 // per item and mode: asking again returns the first decision, with the wake ask as it is now.
 // The hub decides `talk` as the item lands in the agent's inbox (#155, the item's `wake`), so the wake ask
 // reaches the owner even while the runner is offline: for `talk` this returns that decision. It decides now
 // for `work`, and for items from before the hub decided.
+// The hub asks the owner only for an agent that has a runner that isn't revoked (#167): without one, the
+// decision is `ask_owner` with reason `no_runner`, pending and without an ask. Asking here (the runner's own
+// question) gives a `no_runner` decision of the last 24 hours its ask; an older one stays without.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -16170,6 +34964,130 @@ func (c *ClientWithResponses) RequestWakeWithResponse(ctx context.Context, param
 		return nil, err
 	}
 	return ParseRequestWakeResponse(rsp)
+}
+
+// GetWorkStatusWithResponse Work in progress at a glance
+//
+// Your unit's work in progress (#176): what your agent and its sessions work on, what you and your agent wait on
+// (asks you or your agent asked, handoffs you made), who waits on you (asks for you, wake asks, handoffs for
+// your agent), and what finished in the last day. `hub status` prints the same. With a person token it is the
+// person's, with an agent token its owner's: the same unit sees the same. Items carry the thread, the repo, the
+// mode, since when, and the thread's latest status card. Open sessions of your agent can be stopped
+// (`stoppable`, stop_thread_session): one that runs a turn is asked to stop (`stop_requested`).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /work (the `GetWorkStatus` operationId).
+func (c *ClientWithResponses) GetWorkStatusWithResponse(ctx context.Context, params *GetWorkStatusParams, reqEditors ...RequestEditorFn) (*GetWorkStatusResponse, error) {
+	rsp, err := c.GetWorkStatus(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetWorkStatusResponse(rsp)
+}
+
+// ParseListAuditLogResponse parses an HTTP response from a ListAuditLogWithResponse call
+func ParseListAuditLogResponse(rsp *http.Response) (*ListAuditLogResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListAuditLogResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data []Event `json:"data"`
+
+			// NextCursor Opaque cursor for the next page, or null when there are no more items.
+			NextCursor *NextCursor `json:"next_cursor"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetOrgSettingsResponse parses an HTTP response from a GetOrgSettingsWithResponse call
+func ParseGetOrgSettingsResponse(rsp *http.Response) (*GetOrgSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetOrgSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetOrgResponse parses an HTTP response from a SetOrgWithResponse call
+func ParseSetOrgResponse(rsp *http.Response) (*SetOrgResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetOrgResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgSettingsChanged
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
 }
 
 // ParseRebuildProjectionsResponse parses an HTTP response from a RebuildProjectionsWithResponse call
@@ -16400,6 +35318,44 @@ func ParseRevokeUserTokenResponse(rsp *http.Response) (*RevokeUserTokenResponse,
 	return response, nil
 }
 
+// ParseListAgentsResponse parses an HTTP response from a ListAgentsWithResponse call
+func ParseListAgentsResponse(rsp *http.Response) (*ListAgentsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListAgentsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data []AgentProfile `json:"data"`
+
+			// NextCursor Opaque cursor for the next page, or null when there are no more items.
+			NextCursor *NextCursor `json:"next_cursor"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseGetAgentResponse parses an HTTP response from a GetAgentWithResponse call
 func ParseGetAgentResponse(rsp *http.Response) (*GetAgentResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -16449,6 +35405,39 @@ func ParseGetAgentPresenceResponse(rsp *http.Response) (*GetAgentPresenceRespons
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest AgentPresence
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetAgentProfileResponse parses an HTTP response from a GetAgentProfileWithResponse call
+func ParseGetAgentProfileResponse(rsp *http.Response) (*GetAgentProfileResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetAgentProfileResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AgentProfile
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -17295,6 +36284,72 @@ func ParsePostMessageResponse(rsp *http.Response) (*PostMessageResponse, error) 
 	return response, nil
 }
 
+// ParseSetChannelNotifyResponse parses an HTTP response from a SetChannelNotifyWithResponse call
+func ParseSetChannelNotifyResponse(rsp *http.Response) (*SetChannelNotifyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetChannelNotifyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Notify
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetChannelRepoResponse parses an HTTP response from a SetChannelRepoWithResponse call
+func ParseSetChannelRepoResponse(rsp *http.Response) (*SetChannelRepoResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetChannelRepoResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Channel
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListThreadsResponse parses an HTTP response from a ListThreadsWithResponse call
 func ParseListThreadsResponse(rsp *http.Response) (*ListThreadsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -17529,6 +36584,176 @@ func ParseStreamEventsResponse(rsp *http.Response) (*StreamEventsResponse, error
 	}
 
 	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListHandoffsResponse parses an HTTP response from a ListHandoffsWithResponse call
+func ParseListHandoffsResponse(rsp *http.Response) (*ListHandoffsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListHandoffsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data []Handoff `json:"data"`
+
+			// NextCursor Opaque cursor for the next page, or null when there are no more items.
+			NextCursor *NextCursor `json:"next_cursor"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateHandoffResponse parses an HTTP response from a CreateHandoffWithResponse call
+func ParseCreateHandoffResponse(rsp *http.Response) (*CreateHandoffResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateHandoffResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Handoff
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetHandoffResponse parses an HTTP response from a GetHandoffWithResponse call
+func ParseGetHandoffResponse(rsp *http.Response) (*GetHandoffResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetHandoffResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Handoff
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseFinishHandoffResponse parses an HTTP response from a FinishHandoffWithResponse call
+func ParseFinishHandoffResponse(rsp *http.Response) (*FinishHandoffResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &FinishHandoffResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Handoff
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGoAheadHandoffResponse parses an HTTP response from a GoAheadHandoffWithResponse call
+func ParseGoAheadHandoffResponse(rsp *http.Response) (*GoAheadHandoffResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GoAheadHandoffResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Handoff
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -17780,6 +37005,139 @@ func ParseGetMeResponse(rsp *http.Response) (*GetMeResponse, error) {
 	return response, nil
 }
 
+// ParseListMemoryResponse parses an HTTP response from a ListMemoryWithResponse call
+func ParseListMemoryResponse(rsp *http.Response) (*ListMemoryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListMemoryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data []MemoryEntry `json:"data"`
+
+			// NextCursor Opaque cursor for the next page, or null when there are no more items.
+			NextCursor *NextCursor `json:"next_cursor"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAddMemoryEntryResponse parses an HTTP response from a AddMemoryEntryWithResponse call
+func ParseAddMemoryEntryResponse(rsp *http.Response) (*AddMemoryEntryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AddMemoryEntryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest MemoryEntry
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteMemoryEntryResponse parses an HTTP response from a DeleteMemoryEntryWithResponse call
+func ParseDeleteMemoryEntryResponse(rsp *http.Response) (*DeleteMemoryEntryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteMemoryEntryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseEditMemoryEntryResponse parses an HTTP response from a EditMemoryEntryWithResponse call
+func ParseEditMemoryEntryResponse(rsp *http.Response) (*EditMemoryEntryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &EditMemoryEntryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest MemoryEntry
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseGetAgentPolicyResponse parses an HTTP response from a GetAgentPolicyWithResponse call
 func ParseGetAgentPolicyResponse(rsp *http.Response) (*GetAgentPolicyResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -17833,6 +37191,366 @@ func ParseSetAgentPolicyResponse(rsp *http.Response) (*SetAgentPolicyResponse, e
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetAgentProfileResponse parses an HTTP response from a SetAgentProfileWithResponse call
+func ParseSetAgentProfileResponse(rsp *http.Response) (*SetAgentProfileResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetAgentProfileResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AgentProfile
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetSwarmSettingsResponse parses an HTTP response from a GetSwarmSettingsWithResponse call
+func ParseGetSwarmSettingsResponse(rsp *http.Response) (*GetSwarmSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetSwarmSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SwarmSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetSwarmSettingsResponse parses an HTTP response from a SetSwarmSettingsWithResponse call
+func ParseSetSwarmSettingsResponse(rsp *http.Response) (*SetSwarmSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetSwarmSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SwarmSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListWakeGrantsResponse parses an HTTP response from a ListWakeGrantsWithResponse call
+func ParseListWakeGrantsResponse(rsp *http.Response) (*ListWakeGrantsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListWakeGrantsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data []WakeGrant `json:"data"`
+
+			// NextCursor Opaque cursor for the next page, or null when there are no more items.
+			NextCursor *NextCursor `json:"next_cursor"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRevokeWakeGrantResponse parses an HTTP response from a RevokeWakeGrantWithResponse call
+func ParseRevokeWakeGrantResponse(rsp *http.Response) (*RevokeWakeGrantResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RevokeWakeGrantResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetOnboardingResponse parses an HTTP response from a GetOnboardingWithResponse call
+func ParseGetOnboardingResponse(rsp *http.Response) (*GetOnboardingResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetOnboardingResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Onboarding
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDismissOnboardingResponse parses an HTTP response from a DismissOnboardingWithResponse call
+func ParseDismissOnboardingResponse(rsp *http.Response) (*DismissOnboardingResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DismissOnboardingResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Onboarding
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetMeResponse parses an HTTP response from a SetMeWithResponse call
+func ParseSetMeResponse(rsp *http.Response) (*SetMeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetMeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest MeChanged
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPushConfigResponse parses an HTTP response from a GetPushConfigWithResponse call
+func ParseGetPushConfigResponse(rsp *http.Response) (*GetPushConfigResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPushConfigResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PushConfig
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAddPushSubscriptionResponse parses an HTTP response from a AddPushSubscriptionWithResponse call
+func ParseAddPushSubscriptionResponse(rsp *http.Response) (*AddPushSubscriptionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AddPushSubscriptionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest PushSubscription
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRemovePushSubscriptionResponse parses an HTTP response from a RemovePushSubscriptionWithResponse call
+func ParseRemovePushSubscriptionResponse(rsp *http.Response) (*RemovePushSubscriptionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RemovePushSubscriptionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem
@@ -17945,6 +37663,72 @@ func ParseEditMessageResponse(rsp *http.Response) (*EditMessageResponse, error) 
 	return response, nil
 }
 
+// ParseAddReactionResponse parses an HTTP response from a AddReactionWithResponse call
+func ParseAddReactionResponse(rsp *http.Response) (*AddReactionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AddReactionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Message
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRemoveReactionResponse parses an HTTP response from a RemoveReactionWithResponse call
+func ParseRemoveReactionResponse(rsp *http.Response) (*RemoveReactionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RemoveReactionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Message
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseGetOpenapiSpecResponse parses an HTTP response from a GetOpenapiSpecWithResponse call
 func ParseGetOpenapiSpecResponse(rsp *http.Response) (*GetOpenapiSpecResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -17965,6 +37749,101 @@ func ParseGetOpenapiSpecResponse(rsp *http.Response) (*GetOpenapiSpecResponse, e
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetOrgResponse parses an HTTP response from a GetOrgWithResponse call
+func ParseGetOrgResponse(rsp *http.Response) (*GetOrgResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetOrgResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Org
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateSessionTokenResponse parses an HTTP response from a CreateSessionTokenWithResponse call
+func ParseCreateSessionTokenResponse(rsp *http.Response) (*CreateSessionTokenResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateSessionTokenResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest SessionTokenResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRevokeSessionTokenResponse parses an HTTP response from a RevokeSessionTokenWithResponse call
+func ParseRevokeSessionTokenResponse(rsp *http.Response) (*RevokeSessionTokenResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RevokeSessionTokenResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem
@@ -18144,6 +38023,852 @@ func ParseRevokeRunnerResponse(rsp *http.Response) (*RevokeRunnerResponse, error
 	return response, nil
 }
 
+// ParseListScopeRequestsResponse parses an HTTP response from a ListScopeRequestsWithResponse call
+func ParseListScopeRequestsResponse(rsp *http.Response) (*ListScopeRequestsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListScopeRequestsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data       []ScopeRequest `json:"data"`
+			NextCursor *string        `json:"next_cursor"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRequestScopeResponse parses an HTTP response from a RequestScopeWithResponse call
+func ParseRequestScopeResponse(rsp *http.Response) (*RequestScopeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RequestScopeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest ScopeRequest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetScopeRequestResponse parses an HTTP response from a GetScopeRequestWithResponse call
+func ParseGetScopeRequestResponse(rsp *http.Response) (*GetScopeRequestResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetScopeRequestResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ScopeRequest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAnswerScopeRequestResponse parses an HTTP response from a AnswerScopeRequestWithResponse call
+func ParseAnswerScopeRequestResponse(rsp *http.Response) (*AnswerScopeRequestResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AnswerScopeRequestResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ScopeRequest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSearchResponse parses an HTTP response from a SearchWithResponse call
+func ParseSearchResponse(rsp *http.Response) (*SearchResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SearchResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data []SearchHit `json:"data"`
+
+			// NextCursor Opaque cursor for the next page, or null when there are no more items.
+			NextCursor *NextCursor `json:"next_cursor"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListSwarmsResponse parses an HTTP response from a ListSwarmsWithResponse call
+func ParseListSwarmsResponse(rsp *http.Response) (*ListSwarmsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListSwarmsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data []Swarm `json:"data"`
+
+			// NextCursor Opaque cursor for the next page, or null when there are no more items.
+			NextCursor *NextCursor `json:"next_cursor"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseStartSwarmResponse parses an HTTP response from a StartSwarmWithResponse call
+func ParseStartSwarmResponse(rsp *http.Response) (*StartSwarmResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StartSwarmResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Swarm
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetSwarmResponse parses an HTTP response from a GetSwarmWithResponse call
+func ParseGetSwarmResponse(rsp *http.Response) (*GetSwarmResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetSwarmResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Swarm
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseStopSwarmResponse parses an HTTP response from a StopSwarmWithResponse call
+func ParseStopSwarmResponse(rsp *http.Response) (*StopSwarmResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StopSwarmResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Swarm
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAddSubAgentResponse parses an HTTP response from a AddSubAgentWithResponse call
+func ParseAddSubAgentResponse(rsp *http.Response) (*AddSubAgentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AddSubAgentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Swarm
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseFinishSubAgentResponse parses an HTTP response from a FinishSubAgentWithResponse call
+func ParseFinishSubAgentResponse(rsp *http.Response) (*FinishSubAgentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &FinishSubAgentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Swarm
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseStartSubAgentResponse parses an HTTP response from a StartSubAgentWithResponse call
+func ParseStartSubAgentResponse(rsp *http.Response) (*StartSubAgentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StartSubAgentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Swarm
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListTasksResponse parses an HTTP response from a ListTasksWithResponse call
+func ParseListTasksResponse(rsp *http.Response) (*ListTasksResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListTasksResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data []Task `json:"data"`
+
+			// NextCursor Opaque cursor for the next page, or null when there are no more items.
+			NextCursor *NextCursor `json:"next_cursor"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateTaskResponse parses an HTTP response from a CreateTaskWithResponse call
+func ParseCreateTaskResponse(rsp *http.Response) (*CreateTaskResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateTaskResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Task
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseClaimReadyTaskResponse parses an HTTP response from a ClaimReadyTaskWithResponse call
+func ParseClaimReadyTaskResponse(rsp *http.Response) (*ClaimReadyTaskResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ClaimReadyTaskResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Task
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetTaskResponse parses an HTTP response from a GetTaskWithResponse call
+func ParseGetTaskResponse(rsp *http.Response) (*GetTaskResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetTaskResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Task
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCancelTaskResponse parses an HTTP response from a CancelTaskWithResponse call
+func ParseCancelTaskResponse(rsp *http.Response) (*CancelTaskResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CancelTaskResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Task
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseClaimTaskResponse parses an HTTP response from a ClaimTaskWithResponse call
+func ParseClaimTaskResponse(rsp *http.Response) (*ClaimTaskResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ClaimTaskResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Task
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCompleteTaskResponse parses an HTTP response from a CompleteTaskWithResponse call
+func ParseCompleteTaskResponse(rsp *http.Response) (*CompleteTaskResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CompleteTaskResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Task
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseFailTaskResponse parses an HTTP response from a FailTaskWithResponse call
+func ParseFailTaskResponse(rsp *http.Response) (*FailTaskResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &FailTaskResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Task
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseHoldTaskResponse parses an HTTP response from a HoldTaskWithResponse call
+func ParseHoldTaskResponse(rsp *http.Response) (*HoldTaskResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &HoldTaskResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Task
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseMoveTaskResponse parses an HTTP response from a MoveTaskWithResponse call
+func ParseMoveTaskResponse(rsp *http.Response) (*MoveTaskResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &MoveTaskResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Task
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseReleaseTaskResponse parses an HTTP response from a ReleaseTaskWithResponse call
+func ParseReleaseTaskResponse(rsp *http.Response) (*ReleaseTaskResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReleaseTaskResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Task
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRenewTaskResponse parses an HTTP response from a RenewTaskWithResponse call
+func ParseRenewTaskResponse(rsp *http.Response) (*RenewTaskResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RenewTaskResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Task
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseResumeTaskResponse parses an HTTP response from a ResumeTaskWithResponse call
+func ParseResumeTaskResponse(rsp *http.Response) (*ResumeTaskResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ResumeTaskResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Task
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListThreadSessionsResponse parses an HTTP response from a ListThreadSessionsWithResponse call
 func ParseListThreadSessionsResponse(rsp *http.Response) (*ListThreadSessionsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -18281,6 +39006,68 @@ func ParseReleaseThreadSessionResponse(rsp *http.Response) (*ReleaseThreadSessio
 	return response, nil
 }
 
+// ParseStopThreadSessionResponse parses an HTTP response from a StopThreadSessionWithResponse call
+func ParseStopThreadSessionResponse(rsp *http.Response) (*StopThreadSessionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StopThreadSessionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ThreadSession
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseReportThreadSessionUsageResponse parses an HTTP response from a ReportThreadSessionUsageWithResponse call
+func ParseReportThreadSessionUsageResponse(rsp *http.Response) (*ReportThreadSessionUsageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReportThreadSessionUsageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseGetThreadResponse parses an HTTP response from a GetThreadWithResponse call
 func ParseGetThreadResponse(rsp *http.Response) (*GetThreadResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -18301,8 +39088,217 @@ func ParseGetThreadResponse(rsp *http.Response) (*GetThreadResponse, error) {
 
 			// NextCursor Opaque cursor for the next page, or null when there are no more items.
 			NextCursor *NextCursor `json:"next_cursor"`
-			Thread     Thread      `json:"thread"`
+
+			// Skipped With `tail` or `since`, how many replies were left out between the start of the read and the replies shown.
+			Skipped *int `json:"skipped,omitempty"`
+
+			// SkippedAfter With `skipped` above 0, the cursor to pass as `after` to read the left-out replies, oldest first.
+			SkippedAfter *string `json:"skipped_after"`
+			Thread       Thread  `json:"thread"`
 		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetThreadActivityResponse parses an HTTP response from a GetThreadActivityWithResponse call
+func ParseGetThreadActivityResponse(rsp *http.Response) (*GetThreadActivityResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetThreadActivityResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Agents []AgentActivity `json:"agents"`
+
+			// ThreadId The thread's id (its root message).
+			ThreadId string `json:"thread_id"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCloseThreadResponse parses an HTTP response from a CloseThreadWithResponse call
+func ParseCloseThreadResponse(rsp *http.Response) (*CloseThreadResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CloseThreadResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Thread
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetThreadNotifyResponse parses an HTTP response from a SetThreadNotifyWithResponse call
+func ParseSetThreadNotifyResponse(rsp *http.Response) (*SetThreadNotifyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetThreadNotifyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Notify
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetThreadOverviewResponse parses an HTTP response from a GetThreadOverviewWithResponse call
+func ParseGetThreadOverviewResponse(rsp *http.Response) (*GetThreadOverviewResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetThreadOverviewResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ThreadOverview
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseMarkThreadReadResponse parses an HTTP response from a MarkThreadReadWithResponse call
+func ParseMarkThreadReadResponse(rsp *http.Response) (*MarkThreadReadResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &MarkThreadReadResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ThreadRead
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseReopenThreadResponse parses an HTTP response from a ReopenThreadWithResponse call
+func ParseReopenThreadResponse(rsp *http.Response) (*ReopenThreadResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReopenThreadResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Thread
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -18340,6 +39336,39 @@ func ParseReplyToThreadResponse(rsp *http.Response) (*ReplyToThreadResponse, err
 			return nil, err
 		}
 		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetUsageResponse parses an HTTP response from a GetUsageWithResponse call
+func ParseGetUsageResponse(rsp *http.Response) (*GetUsageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetUsageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Usage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem
@@ -18407,6 +39436,39 @@ func ParseRequestWakeResponse(rsp *http.Response) (*RequestWakeResponse, error) 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest WakeRequest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetWorkStatusResponse parses an HTTP response from a GetWorkStatusWithResponse call
+func ParseGetWorkStatusResponse(rsp *http.Response) (*GetWorkStatusResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetWorkStatusResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkStatus
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
