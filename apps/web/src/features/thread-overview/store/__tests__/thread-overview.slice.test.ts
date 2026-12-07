@@ -33,6 +33,10 @@ const overview: ThreadOverview = {
 	references: [],
 	participants: [],
 	status: null,
+	topics: {
+		counts: { total: 0, done: 0, inProgress: 0, notStarted: 0, stuck: 0, waiting: 0 },
+		items: [],
+	},
 	activity: { items: [], more: false },
 };
 

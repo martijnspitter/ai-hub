@@ -26,6 +26,10 @@ const empty: ThreadOverview = {
 	references: [],
 	participants: [],
 	status: null,
+	topics: {
+		counts: { total: 0, done: 0, inProgress: 0, notStarted: 0, stuck: 0, waiting: 0 },
+		items: [],
+	},
 	activity: { items: [], more: false },
 };
 
@@ -367,5 +371,104 @@ describe("the Summary", () => {
 			decisions: [],
 			openPoints: [],
 		});
+	});
+});
+
+describe("progress (#278)", () => {
+	const who = [anna];
+	const topics = {
+		counts: { total: 7, done: 3, inProgress: 1, notStarted: 0, stuck: 1, waiting: 2 },
+		items: [
+			{
+				kind: "ask",
+				title: "Merge?",
+				bucket: "waiting",
+				state: "open",
+				who,
+				id: "ask_1",
+				messageId: "msg_a",
+			},
+			{
+				kind: "open_point",
+				title: "Wording",
+				bucket: "in_progress",
+				state: "in_progress",
+				who: [],
+				id: "msg_status",
+				messageId: null,
+			},
+			{
+				kind: "task",
+				title: "Run it",
+				bucket: "stuck",
+				state: "failed",
+				who: [],
+				id: "tsk_1",
+				messageId: null,
+			},
+			{
+				kind: "mystery",
+				title: "Odd",
+				bucket: "parked",
+				state: "?",
+				who: [],
+				id: "x_1",
+				messageId: null,
+			},
+		],
+	};
+
+	it("says the counts without the empty buckets, and sizes the bar by them", () => {
+		const { progress } = toThreadOverviewViewModel({ ...empty, topics }, ctx);
+
+		expect(progress.empty).toBeNull();
+		expect(progress.progress?.line).toBe("7 topics · 3 done · 1 in progress · 1 stuck · 2 waiting");
+		expect(progress.progress?.segments.map((s) => [s.bucket, s.count, s.tone])).toEqual([
+			["done", 3, "success"],
+			["in_progress", 1, "accent"],
+			["stuck", 1, "danger"],
+			["waiting", 2, "warning"],
+		]);
+	});
+
+	it("says one topic in the singular", () => {
+		const { progress } = toThreadOverviewViewModel(
+			{
+				...empty,
+				topics: {
+					counts: { ...topics.counts, total: 1, done: 1, inProgress: 0, stuck: 0, waiting: 0 },
+					items: [topics.items[0] as never],
+				},
+			},
+			ctx,
+		);
+		expect(progress.progress?.line).toBe("1 topic · 1 done");
+	});
+
+	it("jumps to the message of a row: message_id, else an id that is a message, else nowhere", () => {
+		const rows = toThreadOverviewViewModel({ ...empty, topics }, ctx).progress.progress?.rows ?? [];
+
+		expect(rows.map((r) => r.messageId)).toEqual(["msg_a", "msg_status", null, null]);
+		expect(rows[0]).toMatchObject({
+			kindLabel: "Ask",
+			who: "Anna",
+			bucket: { label: "Waiting", tone: "warning" },
+		});
+	});
+
+	it("shows a kind or bucket it doesn't know as its own word", () => {
+		const rows = toThreadOverviewViewModel({ ...empty, topics }, ctx).progress.progress?.rows ?? [];
+
+		expect(rows[3]).toMatchObject({
+			kindLabel: "mystery",
+			bucket: { label: "parked", tone: "neutral" },
+		});
+	});
+
+	it("says one line when there are no topics", () => {
+		const { progress } = toThreadOverviewViewModel(empty, ctx);
+
+		expect(progress.progress).toBeNull();
+		expect(progress.empty).toContain("No topics yet");
 	});
 });

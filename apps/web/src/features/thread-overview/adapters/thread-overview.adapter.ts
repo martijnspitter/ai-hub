@@ -7,6 +7,7 @@ import type {
 	OverviewReference,
 	ThreadOverview,
 	ThreadStatus,
+	Topic,
 	WaitingOn,
 } from "../types/overview.types";
 
@@ -85,6 +86,27 @@ export function toThreadOverview(o: ApiOverview): ThreadOverview {
 		),
 		participants: o.participants.map(person),
 		status: o.status ? toStatus(o.status) : null,
+		topics: {
+			counts: {
+				total: o.topics.counts.total,
+				done: o.topics.counts.done,
+				inProgress: o.topics.counts.in_progress,
+				notStarted: o.topics.counts.not_started,
+				stuck: o.topics.counts.stuck,
+				waiting: o.topics.counts.waiting,
+			},
+			items: o.topics.items.map(
+				(t): Topic => ({
+					kind: t.kind,
+					title: t.title,
+					bucket: t.bucket,
+					state: t.state,
+					who: t.who.map(person),
+					id: t.id,
+					messageId: t.message_id ?? null,
+				}),
+			),
+		},
 		activity: {
 			items: o.activity.items.map(
 				(e): ActivityEntry => ({
