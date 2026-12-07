@@ -8,6 +8,7 @@ import {
 	mockChannels,
 	mockChannelThreads,
 	mockLiveEventStream,
+	mockSearch,
 	mockServerInfo,
 	mockSession,
 	mockThread,
@@ -70,6 +71,7 @@ test("the same version raises nothing", async ({ page }) => {
 
 test("Reload is in the command centre", async ({ page }) => {
 	await mockServerInfo(page, serverInfoExample);
+	await mockSearch(page, () => ({ data: [] })); // typing in the palette also searches messages, after a debounce
 	await page.goto("/channels/dev/threads/msg_root");
 
 	await expect(

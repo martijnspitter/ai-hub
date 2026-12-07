@@ -1224,6 +1224,11 @@ export async function mockQuietReads(page: Page) {
 			json: { model: "", sub_agent_model: "", max_sub_agents: 0, hub_max_sub_agents: 4 },
 		}),
 	);
+	// Opening a thread marks it read, fire-and-forget; specs that assert on it add `mockMarkThreadRead` later.
+	await page.route(
+		(url) => /^\/v1\/threads\/[^/]+\/read$/.test(url.pathname),
+		(route) => route.fulfill({ json: { completed: 0, seq: 1 } }),
+	);
 	await page.route(
 		(url) => /^\/v1\/threads\/[^/]+\/activity$/.test(url.pathname),
 		(route) => {

@@ -31,6 +31,10 @@ export const test = base.extend<{ unmockedApiGuard: undefined }>({
 			});
 			await mockQuietReads(page);
 			await use(undefined);
+			// Calls made right after the test body (a delayed mark-read, a view still loading) must count the same on a slow
+			// machine as on a fast one, so give them a fixed moment to arrive. Not `networkidle`: the live event stream
+			// mocks hold a connection open, so the page is never idle.
+			await page.waitForTimeout(300);
 			expect(unmocked, "requests to /v1 that no mock handled").toEqual([]);
 		},
 		{ auto: true },

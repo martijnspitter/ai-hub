@@ -273,6 +273,13 @@ test.describe("stop a sub-agent", () => {
 	const setup = async (page: Page, swarms: () => Swarm[] = () => [swarm]) => {
 		await mockWorkStatus(page, () => [running], { swarms });
 		await page.route("**/v1/swarms/swm_1", (route) => route.fulfill({ json: swarm }));
+		for (const sub of swarm.sub_agents) {
+			const root = {
+				...message(sub.thread_id, sub.thread_id, annasAgent, sub.brief, sub.created_at),
+				channel_id: "spc_swarm",
+			};
+			await mockThread(page, { ...thread(root, 0, sub.updated_at), kind: "swarm" }, [root]);
+		}
 		const stopped: unknown[] = [];
 		await page.route("**/v1/swarms/swm_1/stop", (route) => {
 			stopped.push(route.request().postDataJSON());
