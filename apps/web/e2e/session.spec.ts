@@ -1,5 +1,5 @@
 // The browser session (#26): dev login sets the session cookie (the hub's job), then bootstrap opens the app.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import {
 	bootstrapExample,
 	devLoginProvider,

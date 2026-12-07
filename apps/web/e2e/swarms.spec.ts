@@ -1,6 +1,7 @@
 // Swarms in the web (#191): watch a swarm channel read-only, and set how your agent's swarms run.
-import { expect, test } from "@playwright/test";
+
 import type { components } from "../src/shared/api/schema.gen";
+import { expect, test } from "./fixtures";
 import {
 	annasAgent,
 	hubEvent,

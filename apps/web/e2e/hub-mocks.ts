@@ -1230,3 +1230,36 @@ export async function mockGetMe(page: Page, me: () => HubBootstrap["me"]) {
 	);
 	return reads;
 }
+
+/**
+ * The quiet reads the app makes in the background on most pages, answered empty: the event stream (empty), runners, thread sessions, wake
+ * grants, usage, swarm settings, and any thread's activity and overview. `e2e/fixtures.ts` registers it before every
+ * test, so a spec that doesn't care about them needn't mock them, and one that does mocks them itself (later mocks win).
+ * Anything else under `/v1` that no mock handles fails the test.
+ */
+export async function mockQuietReads(page: Page) {
+	await mockEventStream(page);
+	await mockRunners(page, []);
+	await mockThreadSessions(page, []);
+	await mockWakeGrants(page);
+	await mockUsage(page);
+	await page.route("**/v1/me/agent/swarm-settings", (route) =>
+		route.fulfill({
+			json: { model: "", sub_agent_model: "", max_sub_agents: 0, hub_max_sub_agents: 4 },
+		}),
+	);
+	await page.route(
+		(url) => /^\/v1\/threads\/[^/]+\/activity$/.test(url.pathname),
+		(route) => {
+			const threadId = new URL(route.request().url()).pathname.split("/")[3] ?? "";
+			return route.fulfill({ json: { thread_id: threadId, agents: [] } });
+		},
+	);
+	await page.route(
+		(url) => /^\/v1\/threads\/[^/]+\/overview$/.test(url.pathname),
+		(route) => {
+			const threadId = new URL(route.request().url()).pathname.split("/")[3] ?? "";
+			return route.fulfill({ json: overviewOf(threadId) });
+		},
+	);
+}

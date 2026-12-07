@@ -1,5 +1,5 @@
 // Live server changes arrive through the event stream: SSE adapter → eventsReceived(batch) → channels event reducer.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import {
 	anna,
 	bob,

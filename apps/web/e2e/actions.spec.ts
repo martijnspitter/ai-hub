@@ -3,7 +3,7 @@
 // Every user action is a command and an action (#220): a click on a link navigates through the `nav.open` action and
 // the command bus (the e2e build records the type of every command that ran), a link is still a real `<a href>`, and
 // the keys that move through a thread list run their actions.
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./fixtures";
 import {
 	annasAgent,
 	bob,

@@ -1,6 +1,6 @@
 // Closing and archiving threads (#352, web part of #287): the close action and its mark, the suggestion, the Archived
 // filter, and a reply bringing an archived thread back. The hub decides; the page changes when the events arrive.
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./fixtures";
 import {
 	annasAgent,
 	bob,

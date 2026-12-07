@@ -1,6 +1,7 @@
 // Tasks (#174, ADR-0010): the state of the task a thread is, kept current by task events.
-import { expect, test } from "@playwright/test";
+
 import type { components } from "../src/shared/api/schema.gen";
+import { expect, test } from "./fixtures";
 import {
 	anna,
 	bob,

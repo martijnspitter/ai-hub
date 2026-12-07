@@ -1,7 +1,7 @@
 // Reactions in the web app (#359, web part of #300): `r` or the React button on a message opens the picker, the row
 // under the message counts them (yours is pressed, who reacted shows on hover and focus), and clicking yours takes it
 // back. The page predicts nothing: the row changes when `reaction.added` / `reaction.removed` arrive.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import {
 	annasAgent,
 	bob,

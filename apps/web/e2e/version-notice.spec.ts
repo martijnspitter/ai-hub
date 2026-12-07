@@ -1,6 +1,6 @@
 // A new hub version is noticed without a button (#284): the page re-reads `get_server_info` when the event stream
 // comes back (a restart always causes that), and offers Reload. It never reloads by itself, and a draft survives it.
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./fixtures";
 import {
 	annasAgent,
 	channel,

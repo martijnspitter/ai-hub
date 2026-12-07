@@ -1,6 +1,6 @@
 // Loading older threads (#63): a channel or conversation shows its latest threads; "Load older threads" pages back
 // until there are no more.
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./fixtures";
 import {
 	anna,
 	annasAgent,

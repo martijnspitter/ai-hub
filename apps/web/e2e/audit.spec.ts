@@ -1,6 +1,6 @@
 // The admin audit log in Settings → Hub (#326): who did what and when, filtered by kind, a page at a time. The hub
 // decides who may read it; the app only keeps the section from members and says "admins only" at a direct URL.
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./fixtures";
 import {
 	auditEvent,
 	bob,

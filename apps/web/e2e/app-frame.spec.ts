@@ -1,7 +1,8 @@
 // The app frame (#232, docs/design/05-information-architecture.md): variant A's folding sections with C's rule
 // (the sidebar holds your conversations, #282), swarms nested under the agent, and every place reachable by mouse, key and command centre.
-import { expect, type Page, test } from "@playwright/test";
+
 import type { components } from "../src/shared/api/schema.gen";
+import { expect, type Page, test } from "./fixtures";
 import {
 	anna,
 	annasAgent,
@@ -10,6 +11,7 @@ import {
 	directConversation,
 	message,
 	mockChannels,
+	mockChannelThreads,
 	mockConversations,
 	mockEventStream,
 	mockInbox,
@@ -58,6 +60,16 @@ const bobsProfile: AgentProfile = {
 
 async function mockSwarms(page: Page, all: readonly Swarm[]) {
 	await page.route(
+		(url) => /^\/v1\/swarms\/[^/]+$/.test(url.pathname),
+		(route) => {
+			const id = new URL(route.request().url()).pathname.split("/").pop();
+			const found = all.find((s) => s.id === id);
+			return found
+				? route.fulfill({ json: found })
+				: route.fulfill({ status: 404, json: { status: 404, code: "not_found" } });
+		},
+	);
+	await page.route(
 		(url) => url.pathname === "/v1/swarms",
 		(route) => {
 			const states = new URL(route.request().url()).searchParams.getAll("state");
@@ -76,6 +88,10 @@ test.beforeEach(async ({ page }) => {
 	await mockSession(page);
 	await mockEventStream(page);
 	await mockChannels(page, channels);
+	// The channel pages the specs open read their threads.
+	for (const name of ["dev", "web-app"]) {
+		await mockChannelThreads(page, channel(name), []);
+	}
 	await mockListAgents(page, [bobsProfile]);
 	await mockSwarms(page, [1, 2, 3, 4, 5].map((n) => swarm(n)).concat(swarm(6, "stopped")));
 });

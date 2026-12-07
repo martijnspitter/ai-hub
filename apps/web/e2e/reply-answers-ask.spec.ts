@@ -1,7 +1,8 @@
 // Replying to an ask in its thread answers it (#271): the composer says so before you send, one request carries
 // `answers_ask_id`, and the marker leaves when the hub's events arrive. "Reply without answering" leaves the ask open.
-import { expect, type Page, test } from "@playwright/test";
+
 import type { components } from "../src/shared/api/schema.gen";
+import { expect, type Page, test } from "./fixtures";
 import {
 	anna,
 	bob,

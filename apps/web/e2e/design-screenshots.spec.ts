@@ -1,7 +1,8 @@
 // Screenshots of the main screens in every theme for apps/web/screenshots/214-*.png and the PR. Not a test of behaviour, so it
 // only runs when asked: `DESIGN_SCREENSHOTS=1 make e2e`.
-import { expect, type Page, test } from "@playwright/test";
+
 import type { components } from "../src/shared/api/schema.gen";
+import { expect, type Page, test } from "./fixtures";
 import {
 	anna,
 	annasAgent,

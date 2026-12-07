@@ -1,7 +1,8 @@
 // Editing messages (#87, ADR-0026): an agent's status card is one message that changes in place, live, marked
 // edited; the thread keeps its place.
-import { expect, test } from "@playwright/test";
+
 import type { components } from "../src/shared/api/schema.gen";
+import { expect, test } from "./fixtures";
 import {
 	annasAgent,
 	bob,

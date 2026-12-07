@@ -1,10 +1,17 @@
-import { expect, test } from "@playwright/test";
-import { mockEventStream, mockServerInfo, mockSession } from "./hub-mocks";
+import { expect, test } from "./fixtures";
+import {
+	channel,
+	mockChannelThreads,
+	mockEventStream,
+	mockServerInfo,
+	mockSession,
+} from "./hub-mocks";
 
 test.beforeEach(async ({ page }) => {
 	await mockSession(page);
 	await mockServerInfo(page);
 	await mockEventStream(page);
+	await mockChannelThreads(page, channel("dev"), []);
 });
 
 test("the shell opens on your work in progress, conversations first", async ({ page }) => {

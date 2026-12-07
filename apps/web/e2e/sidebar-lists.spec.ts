@@ -1,7 +1,8 @@
 // The sidebar holds your conversations (#282, docs/design/05-information-architecture.md §6): the last 10 direct
 // conversations (older unread ones too), every channel you are in, "New" and "+" open pickers. No "All" pages.
-import { expect, type Page, test } from "@playwright/test";
+
 import type { components } from "../src/shared/api/schema.gen";
+import { expect, type Page, test } from "./fixtures";
 import {
 	anna,
 	channel,

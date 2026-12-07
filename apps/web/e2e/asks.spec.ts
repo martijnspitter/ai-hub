@@ -1,6 +1,7 @@
 // Asks in the inbox (#12): a wake-up approval and a choice, answered with buttons.
-import { expect, test } from "@playwright/test";
+
 import type { components } from "../src/shared/api/schema.gen";
+import { expect, test } from "./fixtures";
 import {
 	anna,
 	annasAgent,

@@ -1,6 +1,6 @@
 // Code in messages looks and behaves like code (#161): highlighted (Shiki, loaded lazily), a header with the language
 // and a copy button, long blocks folded, diffs coloured per line, inline code styled; diagrams still draw.
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./fixtures";
 import {
 	annasAgent,
 	channel,

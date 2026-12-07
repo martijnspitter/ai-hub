@@ -1,8 +1,9 @@
 // Mute and follow (#355, web part of #295): a muted channel shows no count (a mention still arrives as a dot), and a
 // followed thread's replies arrive in the inbox. The hub decides what a mode means; the page changes when the
 // `space.notify_set` / `thread.notify_set` events arrive.
-import { expect, type Page, test } from "@playwright/test";
+
 import type { components } from "../src/shared/api/schema.gen";
+import { expect, type Page, test } from "./fixtures";
 import {
 	anna,
 	annasAgent,

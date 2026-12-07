@@ -1,6 +1,6 @@
 // The logo (#247): the Seat mark in the sidebar, on the login page and in the workshop, in light, dark and high contrast
 // (screenshots in apps/web/screenshots/247-*.png with DESIGN_SCREENSHOTS=1), and the favicon set the page links to.
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "./fixtures";
 import {
 	devLoginProvider,
 	mockEventStream,

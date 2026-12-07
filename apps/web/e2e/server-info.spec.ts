@@ -1,6 +1,6 @@
 // The example feature: View → Use case → Service → GetServerInfoCommand → bus + middleware → handler → adapter
 // → generated API client, with the result in the store and back in the view.
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./fixtures";
 import { mockEventStream, mockServerInfo, mockSession, serverInfoExample } from "./hub-mocks";
 
 test.beforeEach(async ({ page }) => {

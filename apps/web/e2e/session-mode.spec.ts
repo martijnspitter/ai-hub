@@ -1,6 +1,7 @@
 // The mode of the session a message was written from, and why a work turn waits (#184): both come from the hub.
-import { expect, test } from "@playwright/test";
+
 import type { components } from "../src/shared/api/schema.gen";
+import { expect, test } from "./fixtures";
 import {
 	anna,
 	annasAgent,

@@ -1,6 +1,6 @@
 // The thread panel says where the thread stands (#390): agents at work, what it waits on, pull requests and issues,
 // participants and activity, from `get_thread_overview`, kept fresh by the events of the thread.
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./fixtures";
 import {
 	activityChanged,
 	annasAgent,

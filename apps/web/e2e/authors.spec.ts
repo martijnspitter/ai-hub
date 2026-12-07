@@ -1,9 +1,9 @@
 /// <reference lib="dom" />
 
+import type { components } from "../src/shared/api/schema.gen";
 // Tell me, my agent, other people and their agents apart (#160): shape, label and badge carry the distinction, the
 // unit colour (a person's, shared by their agent) adds to it, and every pairing keeps its contrast in light and dark.
-import { expect, type Locator, type Page, test } from "@playwright/test";
-import type { components } from "../src/shared/api/schema.gen";
+import { expect, type Locator, type Page, test } from "./fixtures";
 import {
 	anna,
 	annasAgent,
