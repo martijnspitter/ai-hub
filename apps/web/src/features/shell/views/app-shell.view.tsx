@@ -112,44 +112,53 @@ function SidebarContent({
 	);
 }
 
+/**
+ * One tree for both layouts (#520). Crossing 768px (a resized window, a rotated tablet, devtools) must not remount the page:
+ * every `useId()` view scope would end and drop what it held (drafts, selections, reads). So the root, `<main>` with the
+ * outlet and the overlays sit at the same place in the same element types in both layouts; only the slots around them
+ * (sidebar, top bar, drawer) come and go, and `null` keeps each slot's position, so React never shifts `<main>`.
+ */
 export function AppShellView() {
 	const { viewModel, handlers } = useAppShell();
-	if (viewModel.narrow) {
-		return <NarrowShell viewModel={viewModel} handlers={handlers} />;
+	const { narrow, threadOpen } = viewModel;
+	let rootClass = "grid h-dvh grid-cols-[var(--size-sidebar)_1fr] bg-sidebar";
+	if (narrow) {
+		rootClass = "flex h-(--app-height,100dvh) flex-col overflow-hidden bg-sidebar";
+	} else if (threadOpen) {
+		rootClass = "grid h-dvh grid-cols-1 bg-sidebar lg:grid-cols-[var(--size-sidebar)_1fr]";
 	}
+	let mainClass = "m-2 ml-0 min-h-0 overflow-auto rounded-panel border border-line bg-surface p-6";
+	if (narrow) {
+		mainClass = threadOpen
+			? "min-h-0 flex-1 overflow-hidden bg-surface"
+			: "min-h-0 flex-1 overflow-auto bg-surface p-4";
+	} else if (threadOpen) {
+		mainClass =
+			"min-h-0 overflow-hidden bg-surface lg:m-2 lg:ml-0 lg:rounded-panel lg:border lg:border-line";
+	}
+	const asideClass = threadOpen
+		? "hidden min-h-0 flex-col gap-5 overflow-hidden bg-sidebar px-2 py-3 lg:flex"
+		: "flex min-h-0 flex-col gap-5 overflow-hidden bg-sidebar px-2 py-3";
 	return (
-		<div
-			className={
-				viewModel.threadOpen
-					? "grid h-dvh grid-cols-1 bg-sidebar lg:grid-cols-[var(--size-sidebar)_1fr]"
-					: "grid h-dvh grid-cols-[var(--size-sidebar)_1fr] bg-sidebar"
-			}
-		>
-			<aside
-				className={
-					viewModel.threadOpen
-						? "hidden min-h-0 flex-col gap-5 overflow-hidden bg-sidebar px-2 py-3 lg:flex"
-						: "flex min-h-0 flex-col gap-5 overflow-hidden bg-sidebar px-2 py-3"
-				}
-			>
-				<SidebarContent viewModel={viewModel} handlers={handlers} />
-			</aside>
-			<main
-				className={
-					viewModel.threadOpen
-						? "min-h-0 overflow-hidden bg-surface lg:m-2 lg:ml-0 lg:rounded-panel lg:border lg:border-line"
-						: "m-2 ml-0 min-h-0 overflow-auto rounded-panel border border-line bg-surface p-6"
-				}
-			>
+		<div className={rootClass}>
+			{narrow ? (
+				<NarrowTopBar viewModel={viewModel} handlers={handlers} />
+			) : (
+				<aside className={asideClass}>
+					<SidebarContent viewModel={viewModel} handlers={handlers} />
+				</aside>
+			)}
+			<main className={mainClass}>
 				<Outlet />
 			</main>
+			{narrow ? <NarrowDrawer viewModel={viewModel} handlers={handlers} /> : null}
 			<Overlays />
 		</div>
 	);
 }
 
-/** Below 768px (docs/design/04 §10a): a top bar with ☰ over one full-width page; the sidebar is a drawer. */
-function NarrowShell({
+/** Below 768px (docs/design/04 §10a): a top bar with ☰ over one full-width page. */
+function NarrowTopBar({
 	viewModel,
 	handlers,
 }: {
@@ -157,70 +166,70 @@ function NarrowShell({
 	handlers: ShellHandlers;
 }) {
 	return (
-		<div className="flex h-(--app-height,100dvh) flex-col overflow-hidden bg-sidebar">
-			<header className="flex h-13 shrink-0 items-center gap-1 border-line border-b px-1">
-				<button
-					type="button"
-					aria-label={translate("shell.drawer.open")}
-					onClick={handlers.onOpenDrawer}
-					className="relative flex size-11 items-center justify-center rounded-control text-ink hover:bg-hover"
-				>
-					<Icon name="menu" className="size-5" />
-					{viewModel.inboxCount > 0 && (
-						<Badge
-							tone="accent"
-							aria-label={translate("shell.topbar.inboxCount", { count: viewModel.inboxCount })}
-							className="absolute top-0.5 right-0 px-1.5"
-						>
-							{viewModel.inboxCount}
-						</Badge>
-					)}
-				</button>
-				<span className="flex min-w-0 flex-1 items-center gap-2 px-1">
-					<Logo name={translate("app.name")} />
-					<DevBadgeView />
-				</span>
-				<button
-					type="button"
-					aria-label={translate("shell.commandCentre")}
-					onClick={handlers.onOpenCommandCentre}
-					className="flex size-11 items-center justify-center rounded-control text-ink-muted hover:bg-hover hover:text-ink"
-				>
-					<Icon name="search" className="size-5" />
-				</button>
-			</header>
-			<main
-				className={
-					viewModel.threadOpen
-						? "min-h-0 flex-1 overflow-hidden bg-surface"
-						: "min-h-0 flex-1 overflow-auto bg-surface p-4"
-				}
+		<header className="flex h-13 shrink-0 items-center gap-1 border-line border-b px-1">
+			<button
+				type="button"
+				aria-label={translate("shell.drawer.open")}
+				onClick={handlers.onOpenDrawer}
+				className="relative flex size-11 items-center justify-center rounded-control text-ink hover:bg-hover"
 			>
-				<Outlet />
-			</main>
-			<Dialog
-				placement="drawer"
-				open={viewModel.drawerOpen}
-				onOpenChange={(open) => !open && handlers.onCloseDrawer()}
-				title={translate("shell.drawer.title")}
-				closeLabel={translate("shell.drawer.close")}
+				<Icon name="menu" className="size-5" />
+				{viewModel.inboxCount > 0 && (
+					<Badge
+						tone="accent"
+						aria-label={translate("shell.topbar.inboxCount", { count: viewModel.inboxCount })}
+						className="absolute top-0.5 right-0 px-1.5"
+					>
+						{viewModel.inboxCount}
+					</Badge>
+				)}
+			</button>
+			<span className="flex min-w-0 flex-1 items-center gap-2 px-1">
+				<Logo name={translate("app.name")} />
+				<DevBadgeView />
+			</span>
+			<button
+				type="button"
+				aria-label={translate("shell.commandCentre")}
+				onClick={handlers.onOpenCommandCentre}
+				className="flex size-11 items-center justify-center rounded-control text-ink-muted hover:bg-hover hover:text-ink"
 			>
-				{/* Choosing a page closes the drawer, also when it is the page already open. */}
-				{/* biome-ignore lint/a11y/noStaticElementInteractions: delegation, the links inside are the controls */}
-				{/* biome-ignore lint/a11y/useKeyWithClickEvents: same, a link is already keyboard-operable */}
-				<div
-					onClick={(event) => {
-						if (event.target instanceof Element && event.target.closest("a")) {
-							handlers.onCloseDrawer();
-						}
-					}}
-					className="flex min-h-0 flex-1 flex-col gap-5 overflow-hidden px-2 py-3 pt-12"
-				>
-					<SidebarContent viewModel={viewModel} handlers={handlers} />
-				</div>
-			</Dialog>
-			<Overlays />
-		</div>
+				<Icon name="search" className="size-5" />
+			</button>
+		</header>
+	);
+}
+
+/** The sidebar as a drawer over the page, below 768px. */
+function NarrowDrawer({
+	viewModel,
+	handlers,
+}: {
+	viewModel: ShellViewModel;
+	handlers: ShellHandlers;
+}) {
+	return (
+		<Dialog
+			placement="drawer"
+			open={viewModel.drawerOpen}
+			onOpenChange={(open) => !open && handlers.onCloseDrawer()}
+			title={translate("shell.drawer.title")}
+			closeLabel={translate("shell.drawer.close")}
+		>
+			{/* Choosing a page closes the drawer, also when it is the page already open. */}
+			{/* biome-ignore lint/a11y/noStaticElementInteractions: delegation, the links inside are the controls */}
+			{/* biome-ignore lint/a11y/useKeyWithClickEvents: same, a link is already keyboard-operable */}
+			<div
+				onClick={(event) => {
+					if (event.target instanceof Element && event.target.closest("a")) {
+						handlers.onCloseDrawer();
+					}
+				}}
+				className="flex min-h-0 flex-1 flex-col gap-5 overflow-hidden px-2 py-3 pt-12"
+			>
+				<SidebarContent viewModel={viewModel} handlers={handlers} />
+			</div>
+		</Dialog>
 	);
 }
 
