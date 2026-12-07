@@ -3,7 +3,7 @@ import { translate } from "@/core/i18n/translate";
 import { paths } from "@/shared/lib/paths";
 import { referenceFromUrl } from "@/shared/lib/references";
 import { Avatar } from "@/shared/ui/avatar";
-import { Badge } from "@/shared/ui/badge";
+import { Badge, type BadgeTone } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { CommandLink } from "@/shared/ui/command-link";
 import { ReferenceLink } from "@/shared/ui/reference-link";
@@ -30,7 +30,7 @@ const emptyClass = "text-ink-muted text-sm";
 
 /**
  * The thread panel's sections, as the thread overview says them (#390): beside the thread each is a section that
- * folds; on a phone (`segments`) they are the sheet's segments. The Summary (#302) is the first. Everything it shows comes in the viewModel; a read that has nothing yet says
+ * folds; on a phone (`segments`) they are the sheet's segments. The Summary (#302) is the first, then the Progress (#278). Everything it shows comes in the viewModel; a read that has nothing yet says
  * so, and a failed one says that and offers to try again.
  */
 export function ThreadOverviewBodyView({
@@ -61,6 +61,7 @@ export function ThreadOverviewBodyView({
 	}
 	const sections: ReadonlyArray<{ id: OverviewSectionId; body: ReactNode }> = [
 		{ id: "summary", body: <SummaryBody viewModel={viewModel} onJump={handlers.onJump} /> },
+		{ id: "progress", body: <ProgressBody viewModel={viewModel} onJump={handlers.onJump} /> },
 		{ id: "agents", body: <AgentsBody viewModel={viewModel} /> },
 		{ id: "waiting", body: <WaitingBody viewModel={viewModel} /> },
 		{ id: "references", body: <ReferencesBody viewModel={viewModel} /> },
@@ -177,6 +178,66 @@ function SummaryBody({
 					</ul>
 				</div>
 			)}
+		</div>
+	);
+}
+
+const segmentTones: Record<BadgeTone, string> = {
+	neutral: "bg-ink-muted",
+	accent: "bg-accent",
+	success: "bg-success",
+	warning: "bg-warning",
+	danger: "bg-danger",
+};
+
+/** How far the thread's topics are: the counts line is the content, the bar below it is decoration. */
+function ProgressBody({
+	viewModel,
+	onJump,
+}: {
+	viewModel: ThreadOverviewViewModel;
+	onJump: (messageId: string) => void;
+}) {
+	const { progress, empty } = viewModel.progress;
+	if (!progress) {
+		return <p className={emptyClass}>{empty}</p>;
+	}
+	return (
+		<div className="flex flex-col gap-2 text-sm">
+			<p>{progress.line}</p>
+			<div aria-hidden="true" className="flex h-2 gap-0.5 overflow-hidden rounded-full">
+				{progress.segments.map((s) => (
+					<span
+						key={s.bucket}
+						data-bucket={s.bucket}
+						className={segmentTones[s.tone]}
+						style={{ flexGrow: s.count, flexBasis: 0 }}
+					/>
+				))}
+			</div>
+			<ul className="mt-1 flex flex-col gap-2">
+				{progress.rows.map((row) => (
+					<li key={row.key} data-bucket={row.bucket.label} className="flex flex-col gap-0.5">
+						<span className="flex items-start gap-2">
+							<Badge tone={row.bucket.tone}>{row.bucket.label}</Badge>
+							<span className="min-w-0 break-words">{row.title}</span>
+						</span>
+						<span className="flex flex-wrap items-center gap-x-2 text-ink-muted text-xs">
+							<span>{row.kindLabel}</span>
+							{row.who && <span>{row.who}</span>}
+							{row.messageId !== null && (
+								<button
+									type="button"
+									className={jumpClass}
+									onClick={() => onJump(row.messageId ?? "")}
+								>
+									{translate("overview.progress.jump")}
+								</button>
+							)}
+						</span>
+					</li>
+				))}
+			</ul>
 		</div>
 	);
 }

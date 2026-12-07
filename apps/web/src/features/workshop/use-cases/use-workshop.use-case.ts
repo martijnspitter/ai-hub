@@ -139,6 +139,38 @@ export function useWorkshop() {
 				openPoints: [{ text: "Wording", state: "in_progress", owner: "Anna" }],
 				updatedAt: "2026-12-01T10:36:00Z",
 			},
+			topics: {
+				counts: { total: 3, done: 1, inProgress: 1, notStarted: 0, stuck: 0, waiting: 1 },
+				items: [
+					{
+						kind: "open_point",
+						title: "Wording",
+						bucket: "in_progress",
+						state: "in_progress",
+						who: [anna],
+						id: "msg_status",
+						messageId: null,
+					},
+					{
+						kind: "ask",
+						title: translate("workshop.sample.question"),
+						bucket: "waiting",
+						state: "open",
+						who: [anna],
+						id: "ask_1",
+						messageId: "msg_sample",
+					},
+					{
+						kind: "reference",
+						title: "acme/web-app#12",
+						bucket: "done",
+						state: "merged",
+						who: [],
+						id: "msg_sample",
+						messageId: null,
+					},
+				],
+			},
 			activity: {
 				items: [
 					{
@@ -168,6 +200,10 @@ export function useWorkshop() {
 			references: [],
 			participants: [],
 			status: null,
+			topics: {
+				counts: { total: 0, done: 0, inProgress: 0, notStarted: 0, stuck: 0, waiting: 0 },
+				items: [],
+			},
 			activity: { items: [], more: false },
 		};
 		const context = {

@@ -65,3 +65,39 @@ describe("toThreadOverview status", () => {
 		expect(bare.status).toMatchObject({ goal: null, decisions: [], openPoints: [] });
 	});
 });
+
+describe("toThreadOverview topics", () => {
+	it("maps the counts and the items", () => {
+		const out = toThreadOverview({
+			...base,
+			topics: {
+				counts: { total: 1, done: 0, in_progress: 1, not_started: 0, stuck: 0, waiting: 0 },
+				items: [
+					{
+						kind: "task",
+						title: "Run it",
+						bucket: "in_progress",
+						state: "claimed",
+						who: [{ type: "user", id: "usr_anna", handle: "anna", display_name: "Anna" }],
+						id: "tsk_1",
+					},
+				],
+			},
+		});
+
+		expect(out.topics.counts).toEqual({
+			total: 1,
+			done: 0,
+			inProgress: 1,
+			notStarted: 0,
+			stuck: 0,
+			waiting: 0,
+		});
+		expect(out.topics.items[0]).toMatchObject({
+			kind: "task",
+			bucket: "in_progress",
+			messageId: null,
+			who: [{ name: "Anna" }],
+		});
+	});
+});

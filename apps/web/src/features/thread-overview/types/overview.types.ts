@@ -75,6 +75,30 @@ export interface ThreadStatus {
 	readonly updatedAt: string;
 }
 
+/** One thing the thread is about (`topics.items`, #278). `kind` and `bucket` keep a value a newer hub adds. */
+export interface Topic {
+	readonly kind: string;
+	readonly title: string;
+	readonly bucket: string;
+	readonly state: string;
+	readonly who: readonly OverviewPerson[];
+	readonly id: string;
+	readonly messageId: string | null;
+}
+
+/** The thread's topics: how many there are per bucket and each of them. */
+export interface ThreadTopics {
+	readonly counts: {
+		readonly total: number;
+		readonly done: number;
+		readonly inProgress: number;
+		readonly notStarted: number;
+		readonly stuck: number;
+		readonly waiting: number;
+	};
+	readonly items: readonly Topic[];
+}
+
 /** Where a thread stands now, as `get_thread_overview` says (#364). */
 export interface ThreadOverview {
 	readonly threadId: string;
@@ -85,12 +109,14 @@ export interface ThreadOverview {
 	readonly participants: readonly OverviewPerson[];
 	/** The newest status card; null when the thread has none. */
 	readonly status: ThreadStatus | null;
+	readonly topics: ThreadTopics;
 	readonly activity: { readonly items: readonly ActivityEntry[]; readonly more: boolean };
 }
 
 /** The panel's sections, top to bottom. */
 export type OverviewSectionId =
 	| "summary"
+	| "progress"
 	| "agents"
 	| "waiting"
 	| "references"
@@ -99,6 +125,7 @@ export type OverviewSectionId =
 
 export const overviewSectionIds: readonly OverviewSectionId[] = [
 	"summary",
+	"progress",
 	"agents",
 	"waiting",
 	"references",
@@ -192,6 +219,34 @@ export interface ActivityRowViewModel {
 	readonly messageId: string | null;
 }
 
+/** One segment of the progress bar; `share` is its part of the whole, 0–1. */
+export interface ProgressSegmentViewModel {
+	readonly bucket: string;
+	readonly label: string;
+	readonly count: number;
+	readonly share: number;
+	readonly tone: BadgeTone;
+}
+
+export interface TopicRowViewModel {
+	readonly key: string;
+	readonly kindLabel: string;
+	readonly title: string;
+	readonly bucket: { readonly label: string; readonly tone: BadgeTone };
+	/** "Anna, Bob"; null when nobody is known. */
+	readonly who: string | null;
+	/** The message to jump to; null when the topic has none. */
+	readonly messageId: string | null;
+}
+
+/** The Progress: a counts line, a bar of segments and the topics. */
+export interface ProgressViewModel {
+	/** "7 topics · 3 done · 1 in progress"; buckets with none are left out. */
+	readonly line: string;
+	readonly segments: readonly ProgressSegmentViewModel[];
+	readonly rows: readonly TopicRowViewModel[];
+}
+
 export interface ThreadOverviewViewModel {
 	/** `loading` while there is nothing to show yet; `failed` when the first read failed. */
 	readonly status: "loading" | "ready" | "failed";
@@ -199,6 +254,8 @@ export interface ThreadOverviewViewModel {
 	readonly canAddSomeone: boolean;
 	/** `card` is null while the thread has no status card (`empty` then says so). */
 	readonly summary: SectionViewModel & { readonly card: SummaryViewModel | null };
+	/** `progress` is null while the thread has no topics (`empty` then says so). */
+	readonly progress: SectionViewModel & { readonly progress: ProgressViewModel | null };
 	readonly agents: SectionViewModel & { readonly rows: readonly AgentRowViewModel[] };
 	readonly waiting: SectionViewModel & { readonly rows: readonly WaitingRowViewModel[] };
 	readonly references: SectionViewModel & { readonly rows: readonly ReferenceRowViewModel[] };

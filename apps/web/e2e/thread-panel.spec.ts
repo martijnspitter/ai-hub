@@ -68,7 +68,7 @@ test("an empty thread says what is missing in each section, Summary included", a
 	await expect(panel(page).getByText("Nobody has written here yet.")).toBeVisible();
 	await expect(panel(page).getByText("Nothing has happened here yet.")).toBeVisible();
 	await expect(panel(page).getByText("The thread's status card fills this.")).toBeVisible();
-	await expect(panel(page).getByText(/progress/i)).toHaveCount(0);
+	await expect(panel(page).getByText(/No topics yet/)).toBeVisible();
 	// The old sections are gone, not kept beside the new ones.
 	await expect(panel(page).getByText("Session log")).toHaveCount(0);
 	await expect(panel(page).getByText("Linked items")).toHaveCount(0);
@@ -298,6 +298,44 @@ for (const theme of themes) {
 		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
 		await open(page, {
 			current: overviewOf("msg_root", {
+				topics: {
+					counts: { total: 4, done: 1, in_progress: 1, not_started: 0, stuck: 0, waiting: 1 },
+					items: [
+						{
+							kind: "ask",
+							title: "May I merge #12 now that CI is green?",
+							bucket: "waiting",
+							state: "open",
+							who: [anna],
+							id: "ask_1",
+							message_id: "msg_reply",
+						},
+						{
+							kind: "open_point",
+							title: "Wording",
+							bucket: "in_progress",
+							state: "in_progress",
+							who: [],
+							id: "msg_review",
+						},
+						{
+							kind: "reference",
+							title: "acme/web-app#12",
+							bucket: "done",
+							state: "merged",
+							who: [],
+							id: "tsk_9",
+						},
+						{
+							kind: "mystery" as never,
+							title: "Odd one",
+							bucket: "parked" as never,
+							state: "?",
+							who: [],
+							id: "x_1",
+						},
+					],
+				},
 				agents: [
 					{
 						agent: annasAgent,
@@ -413,5 +451,37 @@ test("the Summary shows the status card: goal, decisions that jump, points with 
 	await summary.getByRole("button", { name: "Show where it was decided" }).click();
 	await expect(page).toHaveURL(/message=msg_root/);
 	await summary.getByRole("button", { name: "Show the status card" }).click();
+	await expect(page).toHaveURL(/message=msg_reply/);
+});
+
+test("the Progress says how many topics there are and how far each is; a row jumps to its message (#278)", async ({
+	page,
+}) => {
+	await open(page, {
+		current: overviewOf("msg_root", {
+			topics: {
+				counts: { total: 3, done: 1, in_progress: 0, not_started: 0, stuck: 1, waiting: 1 },
+				items: [
+					{
+						kind: "ask",
+						title: "May I merge?",
+						bucket: "waiting",
+						state: "open",
+						who: [anna],
+						id: "ask_1",
+						message_id: "msg_reply",
+					},
+					{ kind: "task", title: "Fix CI", bucket: "stuck", state: "failed", who: [], id: "tsk_1" },
+					{ kind: "step", title: "Plan", bucket: "done", state: "done", who: [], id: "msg_root" },
+				],
+			},
+		}),
+	});
+	const progress = panel(page).locator('[data-section="progress"]');
+	await expect(progress.getByText("3 topics · 1 done · 1 stuck · 1 waiting")).toBeVisible();
+	await expect(progress.getByText("May I merge?")).toBeVisible();
+	// Only the rows that name a message jump.
+	await expect(progress.getByRole("button", { name: "Show the message" })).toHaveCount(2);
+	await progress.getByRole("button", { name: "Show the message" }).first().click();
 	await expect(page).toHaveURL(/message=msg_reply/);
 });

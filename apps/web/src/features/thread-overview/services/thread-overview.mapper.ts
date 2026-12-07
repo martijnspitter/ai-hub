@@ -11,12 +11,16 @@ import {
 	type OverviewReference,
 	type OverviewSectionId,
 	type PersonRowViewModel,
+	type ProgressViewModel,
 	type ReferenceRowViewModel,
 	type SectionViewModel,
 	type SummaryViewModel,
 	type ThreadOverview,
 	type ThreadOverviewViewModel,
 	type ThreadStatus,
+	type ThreadTopics,
+	type Topic,
+	type TopicRowViewModel,
 	type WaitingOn,
 	type WaitingRowViewModel,
 } from "../types/overview.types";
@@ -41,6 +45,7 @@ export interface OverviewContext {
 
 const titles: Record<OverviewSectionId, Parameters<typeof translate>[0]> = {
 	summary: "overview.summary",
+	progress: "overview.progress",
 	agents: "overview.agents",
 	waiting: "overview.waiting",
 	references: "overview.references",
@@ -50,6 +55,7 @@ const titles: Record<OverviewSectionId, Parameters<typeof translate>[0]> = {
 
 const empties: Record<OverviewSectionId, Parameters<typeof translate>[0]> = {
 	summary: "overview.summary.none",
+	progress: "overview.progress.none",
 	agents: "overview.agents.none",
 	waiting: "overview.waiting.none",
 	references: "overview.references.none",
@@ -110,6 +116,87 @@ export function summaryCard(status: ThreadStatus, now: number): SummaryViewModel
 			};
 		}),
 		updated: translate("overview.summary.updated", { time: formatRelative(status.updatedAt, now) }),
+	};
+}
+
+/** The buckets in the order the line and the bar say them. */
+const buckets: ReadonlyArray<{
+	bucket: string;
+	count: (c: ThreadTopics["counts"]) => number;
+	key: Parameters<typeof translate>[0];
+	tone: BadgeTone;
+}> = [
+	{ bucket: "done", count: (c) => c.done, key: "overview.progress.bucket.done", tone: "success" },
+	{
+		bucket: "in_progress",
+		count: (c) => c.inProgress,
+		key: "overview.progress.bucket.in_progress",
+		tone: "accent",
+	},
+	{
+		bucket: "not_started",
+		count: (c) => c.notStarted,
+		key: "overview.progress.bucket.not_started",
+		tone: "neutral",
+	},
+	{ bucket: "stuck", count: (c) => c.stuck, key: "overview.progress.bucket.stuck", tone: "danger" },
+	{
+		bucket: "waiting",
+		count: (c) => c.waiting,
+		key: "overview.progress.bucket.waiting",
+		tone: "warning",
+	},
+];
+
+const topicKinds: Record<string, Parameters<typeof translate>[0]> = {
+	open_point: "overview.progress.kind.open_point",
+	step: "overview.progress.kind.step",
+	ask: "overview.waiting.kind.ask",
+	handoff: "overview.waiting.kind.handoff",
+	task: "overview.waiting.kind.task",
+	reference: "overview.progress.kind.reference",
+};
+
+/** A topic's row; a kind or bucket we don't know reads as its own word. */
+export function topicRow(topic: Topic, index: number): TopicRowViewModel {
+	const bucket = buckets.find((b) => b.bucket === topic.bucket);
+	const kind = topicKinds[topic.kind];
+	return {
+		key: `${index}/${topic.kind}/${topic.id}`,
+		kindLabel: kind ? translate(kind) : topic.kind,
+		title: topic.title,
+		bucket: bucket
+			? { label: translate(bucket.key), tone: bucket.tone }
+			: { label: topic.bucket, tone: "neutral" },
+		who: topic.who.length > 0 ? topic.who.map((p) => p.name).join(", ") : null,
+		messageId: topic.messageId ?? (topic.id.startsWith("msg_") ? topic.id : null),
+	};
+}
+
+/** The counts line, the bar's segments (only buckets that have topics) and the rows. */
+export function progressOf(topics: ThreadTopics): ProgressViewModel {
+	const { counts } = topics;
+	const present = buckets.filter((b) => b.count(counts) > 0);
+	return {
+		line: [
+			translate(counts.total === 1 ? "overview.progress.total.one" : "overview.progress.total", {
+				count: counts.total,
+			}),
+			...present.map((b) =>
+				translate("overview.progress.count", {
+					count: b.count(counts),
+					bucket: translate(b.key).toLowerCase(),
+				}),
+			),
+		].join(" · "),
+		segments: present.map((b) => ({
+			bucket: b.bucket,
+			label: translate(b.key),
+			count: b.count(counts),
+			share: counts.total > 0 ? b.count(counts) / counts.total : 0,
+			tone: b.tone,
+		})),
+		rows: topics.items.map(topicRow),
 	};
 }
 
@@ -220,7 +307,7 @@ export function activityRow(entry: ActivityEntry): ActivityRowViewModel {
 
 /**
  * The thread panel's sections from the hub's overview (#390), in the order they show: the Summary (the newest status
- * card, #302), agents at work, what the thread waits on, pull requests and issues, participants and the activity. An empty section says what is missing; "show more" appears while the hub has more
+ * card, #302), the progress of its topics (#278), agents at work, what the thread waits on, pull requests and issues, participants and the activity. An empty section says what is missing; "show more" appears while the hub has more
  * activity and the API may be asked for it.
  */
 export function toThreadOverviewViewModel(
@@ -247,6 +334,10 @@ export function toThreadOverviewViewModel(
 		summary: {
 			...section("summary", overview?.status ? 1 : 0, ctx),
 			card: overview?.status ? summaryCard(overview.status, ctx.now) : null,
+		},
+		progress: {
+			...section("progress", overview?.topics.items.length ?? 0, ctx),
+			progress: overview && overview.topics.items.length > 0 ? progressOf(overview.topics) : null,
 		},
 		status: overview ? "ready" : ctx.load === "failed" ? "failed" : "loading",
 		agents: { ...section("agents", agents.length, ctx), rows: agents },

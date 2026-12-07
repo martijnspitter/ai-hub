@@ -101,6 +101,44 @@ const mentionItem: InboxItem = {
 
 /** A busy thread (#390): the sheet's segments have something to say. */
 const busyOverview = overviewOf("msg_review", {
+	topics: {
+		counts: { total: 4, done: 1, in_progress: 1, not_started: 0, stuck: 0, waiting: 1 },
+		items: [
+			{
+				kind: "ask",
+				title: "May I merge #12 now that CI is green?",
+				bucket: "waiting",
+				state: "open",
+				who: [anna],
+				id: "ask_1",
+				message_id: "msg_reply",
+			},
+			{
+				kind: "open_point",
+				title: "Wording",
+				bucket: "in_progress",
+				state: "in_progress",
+				who: [],
+				id: "msg_review",
+			},
+			{
+				kind: "reference",
+				title: "acme/web-app#12",
+				bucket: "done",
+				state: "merged",
+				who: [],
+				id: "tsk_9",
+			},
+			{
+				kind: "mystery" as never,
+				title: "Odd one",
+				bucket: "parked" as never,
+				state: "?",
+				who: [],
+				id: "x_1",
+			},
+		],
+	},
 	agents: [
 		{
 			agent: annasAgent,
@@ -342,6 +380,7 @@ test("the sheet's sections are segments, and nothing in them is too small to tap
 	const segments = sheet.getByRole("tablist", { name: "Sections of the thread details" });
 	await expect(segments.getByRole("tab")).toHaveText([
 		"Summary",
+		"Progress",
 		"Agents",
 		"Waiting",
 		"Links",
@@ -352,6 +391,11 @@ test("the sheet's sections are segments, and nothing in them is too small to tap
 	await expect(sheet.getByText("The panel shows where the thread stands")).toBeVisible();
 	await expect(sheet.getByText("Anna has it")).toBeVisible();
 	await expectTouchTargets(page, sheet);
+	await segments.getByRole("tab", { name: "Progress" }).tap();
+	await expect(sheet.getByText("4 topics · 1 done · 1 in progress · 1 waiting")).toBeVisible();
+	await expect(sheet.getByText("Odd one")).toBeVisible();
+	await expectTouchTargets(page, sheet);
+	await page.screenshot({ path: screenshotPath("278-sheet-progress.png") });
 	await segments.getByRole("tab", { name: "Agents" }).tap();
 	await expect(sheet.getByText("Anna's agent is working…")).toBeVisible();
 	await expectTouchTargets(page, sheet);
