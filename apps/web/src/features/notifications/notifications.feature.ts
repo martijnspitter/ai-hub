@@ -5,6 +5,7 @@ import type { CommandBus } from "@/core/commands/command-bus";
 import { CommandBusToken } from "@/core/commands/command-bus";
 import type { Container } from "@/core/di/container";
 import { defineFeature } from "@/core/di/feature";
+import { INBOX_ITEM_CREATED, INBOX_ITEM_DISMISSED, INBOX_ITEM_DONE } from "@/features/inbox";
 import { notificationsActions } from "./actions/notifications.action";
 import { pushActions } from "./actions/push.action";
 import { createBrowserNotifierAdapter, NotifierAdapterToken } from "./adapters/notifier.adapter";
@@ -99,6 +100,8 @@ function registerNotificationsFeature(
 /** The feature, as `app/features.ts` lists it. */
 export const notificationsFeature = defineFeature({
 	name: "notifications",
+	// Queues new inbox items and clears the handled ones: subscribed here too, so it doesn't rely on the inbox feature.
+	eventTypes: [INBOX_ITEM_CREATED, INBOX_ITEM_DONE, INBOX_ITEM_DISMISSED],
 	reducers: { notifications: notificationsReducer, push: pushReducer },
 	actions: [...notificationsActions, ...pushActions],
 	register: ({ container, bus, openPath }) =>
