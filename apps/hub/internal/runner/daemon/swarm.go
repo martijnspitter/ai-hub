@@ -162,7 +162,19 @@ func (d *Daemon) runSubAgent(ctx, runCtx context.Context, sw client.Swarm, sub c
 	if d.cfg.BeforeSubAgentSession != nil {
 		d.cfg.BeforeSubAgentSession()
 	}
-	c, err := d.start(runCtx, sub.ThreadId, client.WakeModeWork)
+	// A sub-agent works in the repo its lead does (#518): a worktree of that repo's home.
+	d.mu.Lock()
+	repo := d.swarmKeys[sw.KeyHash].Repo
+	d.mu.Unlock()
+	home, ok := d.homeFor(repo)
+	if !ok {
+		log.ErrorContext(ctx, "this runner has no checkout of the swarm's repo", "repo", repo)
+		return
+	}
+	if repo == "" {
+		repo = home.repo()
+	}
+	c, err := d.start(runCtx, sub.ThreadId, client.WakeModeWork, home, repo)
 	if err != nil {
 		if stopRequested() {
 			state = client.SubAgentEndStateStopped
@@ -174,7 +186,7 @@ func (d *Daemon) runSubAgent(ctx, runCtx context.Context, sw client.Swarm, sub c
 	if d.cfg.BeforeSubAgentWorktree != nil {
 		d.cfg.BeforeSubAgentWorktree()
 	}
-	dir, branch, err := d.worktree(runCtx, sub.ThreadId)
+	dir, branch, err := d.worktree(runCtx, home, sub.ThreadId)
 	if err != nil {
 		d.release(c.session.Id, client.ReleaseThreadSessionStateEnded)
 		if stopRequested() {
@@ -212,7 +224,7 @@ func (d *Daemon) runSubAgent(ctx, runCtx context.Context, sw client.Swarm, sub c
 	_, err = d.execGated(subCtx, c.session.Id, sw.Id, classSubAgent, execTurn{
 		tokenFile: tokenFile,
 		sessionID: c.session.ResumeId, threadID: sub.ThreadId, spaceID: sw.ChannelId, trigger: sub.ThreadId, mode: client.WakeModeWork,
-		dir: dir, branch: branch, model: model, label: label, usage: &usage,
+		dir: dir, branch: branch, repo: repo, model: model, label: label, usage: &usage,
 		prompt: d.cfg.Recipe.SubAgentPrompt(label, sub.ThreadId, sw.ChannelId, branch),
 	}, log)
 	d.reportUsage(c.session.Id, sw.Id, usage, log)

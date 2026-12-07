@@ -59,7 +59,19 @@ and `HUB_TRIGGER` for the loop guard (below).
   home folder's git remotes, normalised (`github.com/acme/web-app`, `NormalizeRemote`); local paths never leave the
   machine. A runner the hub hasn't heard from for 90 seconds is marked offline. The agent's presence (working,
   idle, offline) is the best of its runners' (`get_agent_presence`, `runner.presence_changed` on the stream).
-- **Repos (#139):** the daemon's sessions work in `--home`'s repo: its `origin` remote, normalised (else its first
+- **Several homes (#518):** one agent can work in several repos on one machine. `--home` is repeatable (or
+  `HUB_DAEMON_HOMES=/a,/b`, comma-separated; `--repos-dir <dir>` adds the git repos among a folder's direct children);
+  one `--home` / `HUB_DAEMON_HOME` works as before. The first home is the default. The inventory reports every home's
+  remotes (normalised; no paths), so the hub knows all of them (`repo.discovered`) and `hub runners` lists them.
+  **A wake picks its home by the repo cascade** the hub also uses to route threads to runners (#291): the thread's repo,
+  else its channel's, else the agent's preferred repo (only if a home has it), else the first home. Work mode runs in
+  a worktree of that home's repo (`agent/<thread>`); talk mode in that home's folder. **A resumed session goes back to the
+  repo it started in** (the session's `repo`, shown by `hub sessions`), even when the channel's repo changed since. When
+  the thread's or channel's repo has no home here, the daemon doesn't guess: it posts "this runner has no checkout of
+  `<repo>`" in the thread (once per message; only the normalised remote, never a path), starts no session and marks the
+  items done. Sub-agents work in the repo their lead does. Worktree clean-up runs per home, each from its own repo;
+  worktree names carry a hash of the home's path, so homes never touch each other's.
+- **Repos (#139):** with one home, the daemon's sessions work in `--home`'s repo: its `origin` remote, normalised (else its first
   remote; none outside a git checkout). The daemon records it on the sessions it starts (`start_thread_session`
   `repo`, shown in `hub sessions` and the web cockpit) and gives it to woken sessions as `HUB_REPO`, which the hub CLI
   sends as `Hub-Repo`. With a runner's token the hub accepts only repos that runner reported; the
@@ -313,7 +325,7 @@ in an OS sandbox, built per turn (`sandbox.go`):
 ## Limits
 - One turn per wake-up: long work belongs in tasks (later), not in a woken session.
 - "Context too large" isn't detected: restart the thread's session with `hub sessions restart <thread>`.
-- Repo selection: sessions run in `--home`; messages don't carry repo refs yet.
+- Repo selection: a thread's repo comes from the cascade above; a repo no home has is refused, not guessed (#518).
 - Run one daemon per agent: a harness keeps its sessions on the machine that ran them, so a second daemon (another
   machine) could take a thread whose session it doesn't have. Runners are registered and visible (#11), but the
   hub doesn't route a thread to the runner that has its session yet.

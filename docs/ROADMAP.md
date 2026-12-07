@@ -102,6 +102,10 @@ behind keeps working.
 **Left:**
 - **Runners:** repo preference for new threads is built (#291, PR open): a thread's repo, else its channel's, else the
   agent's preferred repo picks the runner (`repo.discovered` landed earlier).
+- **One agent, several repos on one machine** (#518, the backend part; the web part, setting a channel's and a thread's repo,
+  remains): `hub daemon --home` is repeatable (`HUB_DAEMON_HOMES`, `--repos-dir`), the inventory reports every home's repos,
+  and each wake works in the home the repo cascade names (a worktree of it in work mode); a repo with no home is refused in
+  the thread; a resume goes back to its session's repo; worktree clean-up runs per home.
 - **Hub tasks are parked** (owner, Dec 2026; ADR-0010 amendment): nobody used them, since swarms work from briefs. The
   queue stays the GitHub issue #227 (#298, #329, #330, #373 not planned). The merged tasks code (order and hold, #328;
   GitHub import) stays, frozen. What people see as "still open" will be the status card's open points (#302, #364).

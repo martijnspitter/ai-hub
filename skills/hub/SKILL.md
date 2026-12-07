@@ -375,7 +375,11 @@ that has replies is told to read `hub memory` and `hub read msg_… --tail 40`, 
 on what's new since you last replied, and answer
 with `hub reply msg_… - <<'EOF'` (Markdown on the lines below, then `EOF`): your final answer in the session reaches
 nobody. You're in talk mode: read, don't change files. A follow-up in the thread resumes this same session.
-`hub sessions` lists your threads' sessions. `hub session tail ses_… [--follow] [--full] [--json]` shows what a session
+Your owner's daemon may serve several repos from several home folders (`--home` repeated, `HUB_DAEMON_HOMES`): you run in
+the checkout of the thread's repo (its own, else its channel's, else your preferred one; `HUB_REPO` says which), and a
+resumed session stays in the repo it started in. A thread whose repo this machine has no checkout of gets a note from
+the daemon instead of a session: don't expect to be woken for it here.
+`hub sessions` lists your threads' sessions (with their repo). `hub session tail ses_… [--follow] [--full] [--json]` shows what a session
 did (prompt, messages, one line per tool call, truncated results, turns) from the harness's own transcript: run it on the
 machine that ran the session (the owner or the agent itself; exit 3 on another runner or without a transcript, 5 for a
 session that isn't your agent's). The transcript never goes to the hub.

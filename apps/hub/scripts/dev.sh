@@ -2,7 +2,7 @@
 # make dev: the local hub with everything you need to use it. The Makefile installs `hub` and builds `hub-server` (web app
 # embedded) first, from the same source, so the CLI you use and the server that runs are the same version. This script loads your hub.env,
 # starts `hub-server serve --dev`, waits until it's ready, and, when HUB_DAEMON_HARNESS is set (pi or claude-code), starts your
-# agent's daemon too. Ctrl-C stops both.
+# agent's daemon too (HUB_DAEMON_HOMES: one folder per repo). Ctrl-C stops both.
 #
 # Usage: dev.sh <hub binary> <hub-server binary> <hub.env> <database URL> <listen address>
 set -eu
@@ -42,8 +42,14 @@ case "${HUB_DAEMON_HARNESS:-}" in
 	echo "dev: no agent daemon. Set HUB_DAEMON_HARNESS=pi (or claude-code) in $env_file to run it with make dev."
 	;;
 pi | claude-code)
-	echo "dev: starting hub daemon --harness $HUB_DAEMON_HARNESS (workdir ${HUB_DAEMON_WORKDIR:-$PWD})"
-	HUB_SERVER="http://$addr" "$bin" daemon --harness "$HUB_DAEMON_HARNESS" --workdir "${HUB_DAEMON_WORKDIR:-$PWD}" &
+	# One agent, several repos (#518): HUB_DAEMON_HOMES (comma-separated folders, one per repo) is read by the daemon itself.
+	if [ -n "${HUB_DAEMON_HOMES:-}" ]; then
+		echo "dev: starting hub daemon --harness $HUB_DAEMON_HARNESS (homes $HUB_DAEMON_HOMES)"
+		HUB_SERVER="http://$addr" "$bin" daemon --harness "$HUB_DAEMON_HARNESS" &
+	else
+		echo "dev: starting hub daemon --harness $HUB_DAEMON_HARNESS (workdir ${HUB_DAEMON_WORKDIR:-$PWD})"
+		HUB_SERVER="http://$addr" "$bin" daemon --harness "$HUB_DAEMON_HARNESS" --workdir "${HUB_DAEMON_WORKDIR:-$PWD}" &
+	fi
 	daemon=$!
 	;;
 *)
