@@ -5,7 +5,6 @@ import { useInjected } from "@/core/di/use-injected";
 import { useActionContextRepository } from "@/core/repositories/use-action-context.repository";
 import { useConnectionStatusRepository } from "@/core/repositories/use-connection-status.repository";
 import { useLayoutRepository } from "@/core/repositories/use-layout.repository";
-import { usePickerRepository } from "@/core/repositories/use-picker.repository";
 import { ActionServiceToken } from "@/core/services/action.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import { useInboxCountRepository } from "@/features/inbox";
@@ -22,7 +21,6 @@ export function useAppShell() {
 	const actions = useInjected(ActionServiceToken);
 	const context = useActionContextRepository();
 	const status = useConnectionStatusRepository();
-	const picker = usePickerRepository();
 	const { narrow, drawerOpen } = useLayoutRepository();
 	const inboxCount = useInboxCountRepository();
 	const scopes = useInjected(ViewScopeServiceToken);
@@ -48,8 +46,6 @@ export function useAppShell() {
 			// Settings are their own place (#283): the whole sidebar is swapped, not hidden.
 			settingsOpen: pathname === "/settings" || pathname.startsWith("/settings/"),
 			threadOpen: threadId !== undefined,
-			// The sidebar's "New" and "+" dialogs mount only while open, so their lists never compete with the page's.
-			picker,
 			places: toNavPlaceViewModels(),
 			commandCentreKeys: formatBinding("mod+k", isMacPlatform()),
 			connection: toConnectionViewModel(status),

@@ -123,7 +123,7 @@ export function ChatNavView() {
 				action={
 					<button
 						type="button"
-						onClick={handlers.onOpenChannelsPicker}
+						onClick={handlers.onBrowseChannels}
 						className={actionClass}
 						aria-label={translate("channels.browse")}
 					>

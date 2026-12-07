@@ -23,6 +23,7 @@ link, with the values its command needs; it appears in the command centre only w
 | `reaction.close` | Close the reaction picker |  | `change_selection` |
 | `reaction.add` | Add your reaction to a message |  | `add_reaction` |
 | `reaction.remove` | Take your reaction back |  | `remove_reaction` |
+| `channel.browse` | Browse, join or create channels | `g c` | `open_command_view` |
 | `message.send` | Send the message | `mod+enter` | `reply_to_thread` |
 | `message.discard` | Discard a message that wasn't sent |  | `discard_pending_message` |
 | `conversation.start` | Start a direct conversation with these people |  | `create_direct_conversation` |
@@ -72,8 +73,6 @@ link, with the values its command needs; it appears in the command centre only w
 | `nav.getStarted` | Go to get started |  | `navigate` |
 | `sidebar.toggleStar` | Star or unstar a space |  | `toggle_star` |
 | `sidebar.toggleSection` | Fold or open a sidebar section |  | `toggle_section` |
-| `picker.channels` | Browse, join or create channels | `g c` | `change_picker` |
-| `picker.close` | Close the picker |  | `change_picker` |
 | `swarmSettings.save` | Save the swarm settings |  | `set_swarm_settings` |
 | `theme.set` | Choose a theme |  | `set_theme` |
 | `theme.cycle` | Switch theme (system, light, dark, high contrast) | `g t` | `cycle_theme` |

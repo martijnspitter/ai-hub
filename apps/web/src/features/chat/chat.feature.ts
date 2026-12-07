@@ -41,9 +41,12 @@ import {
 	ToggleThreadListCommand,
 	toggleThreadListHandler,
 } from "./commands/toggle-thread-list.command";
+import { channelsWhereAll } from "./services/channels-view.mapper";
 import { ChatService, ChatServiceToken } from "./services/chat.service";
 import { directWhereAll } from "./services/direct-view.mapper";
+import { useChannelsCommandView } from "./use-cases/use-channels-command-view.use-case";
 import { useDirectCommandView } from "./use-cases/use-direct-command-view.use-case";
+import { ChannelDetailView } from "./views/channel-detail.view";
 import { DirectDetailView } from "./views/direct-detail.view";
 
 /** Wires the feature's adapter, service and command handlers into the app container and bus. */
@@ -65,6 +68,27 @@ export const directCommandView = defineCommandView({
 		failed: "chat.direct.failed",
 	},
 	useItems: useDirectCommandView,
+});
+
+/**
+ * Browse, join or create channels as a view of the command centre (#448): every channel you may see, filtered as you
+ * type, an All / Joined / Not joined dropdown, the topic and latest threads in the detail pane. `g c`, the root row and
+ * the sidebar's "+" open it; `↵` opens (joining first when you are not in), `⌘↵` only joins, and when nothing matches the
+ * one row creates the channel the typed text names.
+ */
+export const channelsCommandView = defineCommandView({
+	id: "chat.channels",
+	title: "commandCentre.view.channels",
+	placeholder: "channels.view.placeholder",
+	source: "local",
+	accessory: { label: "channels.view.where.label", defaultOption: channelsWhereAll },
+	Detail: ChannelDetailView,
+	states: {
+		empty: "channels.view.empty",
+		loading: "channels.view.loading",
+		failed: "channels.view.failed",
+	},
+	useItems: useChannelsCommandView,
 });
 
 export function registerChatFeature(

@@ -1,21 +1,17 @@
 // The sidebar holds your conversations (#282, docs/design/05-information-architecture.md §6): the last 10 direct
-// conversations (older unread ones too), every channel you are in, "New" opens the command centre's people view, "+" the channels picker. No "All" pages.
+// conversations (older unread ones too), every channel you are in, "New" opens the command centre's people view, channels are browsed in the command centre (channels-view.spec.ts). No "All" pages.
 import { expect, type Page, test } from "@playwright/test";
 import type { components } from "../src/shared/api/schema.gen";
 import {
 	anna,
 	channel,
 	directConversation,
-	memberJoined,
 	message,
 	mockChannels,
-	mockChannelThreads,
 	mockConversations,
 	mockConversationThreads,
-	mockCreateChannel,
 	mockCreateConversation,
 	mockInbox,
-	mockJoinChannel,
 	mockLiveEventStream,
 	mockServerInfo,
 	mockSession,
@@ -163,67 +159,23 @@ test("New finds people and agents, the arrows move through them and enter opens"
 	expect(created[0]?.postDataJSON()).toEqual({ participants: ["person01"] });
 });
 
-test("Channels lists every channel you are in, alphabetically; + joins one you are not in", async ({
+test("Channels lists every channel you are in, alphabetically; ones you are not in are left out", async ({
 	page,
 }) => {
-	const stream = await mockLiveEventStream(page);
-	const ops = otherChannel("ops", "Running the hub", 4);
-	await mockChannels(page, [channel("random"), channel("dev"), ops, otherChannel("secret-club")]);
-	const joins = await mockJoinChannel(page, ops);
-	await mockChannelThreads(page, { ...ops, is_member: true }, []);
+	await mockLiveEventStream(page);
+	await mockChannels(page, [
+		channel("random"),
+		channel("dev"),
+		otherChannel("ops", "Running the hub", 4),
+	]);
 
 	await page.goto("/");
 	await expect(nav(page).getByRole("link", { name: /^#/ })).toHaveText(["#dev", "#random"]);
 	await expect(nav(page).getByRole("link", { name: /All channels/ })).toHaveCount(0);
-
-	await nav(page).getByRole("button", { name: "Browse, join or create channels" }).click();
-	const dialog = page.getByRole("dialog", { name: "Channels" });
-	const rows = dialog.getByRole("list", { name: "Channels you can join" }).getByRole("listitem");
-	await expect(rows).toHaveText(["#opsRunning the hub", "#secret-club2 members"]);
-	await dialog.getByRole("textbox", { name: "Search or name a channel" }).fill("ops");
-	await expect(rows).toHaveCount(1);
-	await dialog.getByRole("button", { name: /#ops/ }).click();
-
-	await expect(page).toHaveURL(/\/channels\/ops$/);
-	expect(joins).toHaveLength(1);
-	stream.publish(memberJoined(1, "ops", anna));
-	await expect(nav(page).getByRole("link", { name: /^#/ })).toHaveText(["#dev", "#ops", "#random"]);
-});
-
-test("+ creates a channel from the typed name, j/k and enter work in the list", async ({
-	page,
-}) => {
-	await mockChannels(page, [channel("dev"), otherChannel("ops"), otherChannel("random")]);
-	const created = channel("release-notes");
-	const posts = await mockCreateChannel(page, created);
-	await mockChannelThreads(page, created, []);
-
-	await page.goto("/");
-	await expect(nav(page).getByRole("link", { name: "#dev" })).toBeVisible();
-	await page.keyboard.press("g");
-	await page.keyboard.press("c");
-	const dialog = page.getByRole("dialog", { name: "Channels" });
-	const rows = dialog.getByRole("list", { name: "Channels you can join" }).getByRole("listitem");
-	await expect(rows).toHaveCount(2);
-	// The keys are handled inside the dialog: wait until the search box has the focus before sending them.
-	await expect(dialog.getByRole("textbox", { name: "Search or name a channel" })).toBeFocused();
-	await page.keyboard.press("ArrowDown");
-	await expect(rows.first()).toHaveAttribute("aria-current", "true");
-	await page.keyboard.press("j");
-	await expect(rows.nth(1)).toHaveAttribute("aria-current", "true");
-	await page.keyboard.press("k");
-	await expect(rows.first()).toHaveAttribute("aria-current", "true");
-
-	await dialog.getByRole("textbox", { name: "Search or name a channel" }).fill("Release Notes");
-	await expect(rows).toHaveText([/^Create #release-notes/]);
-	await dialog.getByRole("textbox", { name: "Search or name a channel" }).press("Enter");
-
-	await expect(page).toHaveURL(/\/channels\/release-notes$/);
-	expect(posts[0]?.postDataJSON()).toEqual({ name: "release-notes" });
 });
 
 for (const theme of ["light", "dark", "high-contrast"] as const) {
-	test(`screenshots in ${theme}: the sidebar and the channels picker`, async ({ page }) => {
+	test(`screenshots in ${theme}: the sidebar`, async ({ page }) => {
 		await starSpaces(page, "spc_dm_3", "spc_ops");
 		await mockConversations(page, conversations);
 		await mockChannels(page, [
@@ -239,10 +191,5 @@ for (const theme of ["light", "dark", "high-contrast"] as const) {
 			document.documentElement.dataset.theme = value;
 		}, theme);
 		await page.screenshot({ path: screenshotPath(`282-sidebar-${theme}.png`) });
-
-		await nav(page).getByRole("button", { name: "Browse, join or create channels" }).click();
-		await expect(page.getByRole("dialog", { name: "Channels" })).toBeVisible();
-		await page.screenshot({ path: screenshotPath(`282-channels-picker-${theme}.png`) });
-		await page.keyboard.press("Escape");
 	});
 }

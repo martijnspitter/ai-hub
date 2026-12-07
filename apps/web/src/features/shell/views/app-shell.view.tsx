@@ -1,6 +1,6 @@
 import { Outlet } from "@tanstack/react-router";
 import { translate } from "@/core/i18n/translate";
-import { ChannelPickerView, ChatNavView, MeNavView } from "@/features/chat";
+import { ChatNavView, MeNavView } from "@/features/chat";
 import { KeyboardSystemView } from "@/features/command-centre";
 import { InboxNavView, PendingAnswersView } from "@/features/inbox";
 import { NoticesView } from "@/features/notices";
@@ -143,7 +143,7 @@ export function AppShellView() {
 			>
 				<Outlet />
 			</main>
-			<Overlays viewModel={viewModel} />
+			<Overlays />
 		</div>
 	);
 }
@@ -219,16 +219,15 @@ function NarrowShell({
 					<SidebarContent viewModel={viewModel} handlers={handlers} />
 				</div>
 			</Dialog>
-			<Overlays viewModel={viewModel} />
+			<Overlays />
 		</div>
 	);
 }
 
-/** What floats over the page: the pickers, notices, notifications, the command centre and keyboard help. */
-function Overlays({ viewModel }: { viewModel: ShellViewModel }) {
+/** What floats over the page: notices, notifications, the command centre and keyboard help. */
+function Overlays() {
 	return (
 		<>
-			{viewModel.picker === "channels" && <ChannelPickerView />}
 			<NoticesView
 				leading={
 					<>

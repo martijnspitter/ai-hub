@@ -234,39 +234,6 @@ for (const place of places) {
 	});
 }
 
-const pickers = [
-	{ name: "channels", title: "Channels", chord: "g c", action: "Browse, join or create channels" },
-] as const;
-
-for (const picker of pickers) {
-	test(`the ${picker.name} picker opens by key and by the command centre, and Esc closes it`, async ({
-		page,
-	}) => {
-		await page.goto("/me");
-		await expect(page.getByRole("heading", { level: 1, name: "My agent" })).toBeVisible();
-		const dialog = page.getByRole("dialog", { name: picker.title });
-
-		await page.keyboard.press(picker.chord.split(" ")[0] ?? "g");
-		await page.keyboard.press(picker.chord.split(" ")[1] ?? "");
-		await expect(dialog).toBeVisible();
-		await page.keyboard.press("Escape");
-		await expect(dialog).toHaveCount(0);
-
-		await page.keyboard.press("Control+k");
-		await page
-			.getByRole("dialog", { name: "Command centre" })
-			.getByRole("combobox", { name: "Search actions, places and messages" })
-			.fill(picker.action);
-		await page
-			.getByRole("dialog", { name: "Command centre" })
-			.getByRole("option", { name: new RegExp(picker.action) })
-			.first()
-			.click();
-		await expect(dialog).toBeVisible();
-		await expect(page).toHaveURL(/\/me$/);
-	});
-}
-
 test("the old list pages lead home", async ({ page }) => {
 	await page.goto("/channels");
 	await expect(page).toHaveURL(/\/$/);

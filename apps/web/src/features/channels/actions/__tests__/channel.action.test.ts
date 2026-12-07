@@ -22,4 +22,12 @@ describe("channel actions", () => {
 		);
 		expect(byId("channel.create")?.command(emptyActionContext)).toBeNull();
 	});
+	it("channel.join and channel.create open the channel when the data says so", () => {
+		expect(byId("channel.join")?.command(contextOf({ channel: "dev", open: "true" }))).toEqual(
+			JoinChannelCommand({ channel: "dev", open: true }),
+		);
+		expect(byId("channel.create")?.command(contextOf({ name: "ops", open: "true" }))).toEqual(
+			CreateChannelCommand({ name: "ops", topic: "", open: true }),
+		);
+	});
 });
