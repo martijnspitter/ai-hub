@@ -10039,7 +10039,7 @@ export interface operations {
                      *         "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
                      *         "kind": "personal",
                      *         "handle": "anna/agent",
-                     *         "display_name": "Anna de Vries's agent",
+                     *         "display_name": "Anna de Vries' agent",
                      *         "owner_user_id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
                      *         "created_at": "2026-12-01T10:00:00Z"
                      *       },

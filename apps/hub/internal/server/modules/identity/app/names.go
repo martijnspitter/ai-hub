@@ -22,6 +22,10 @@ var ErrUserVersionMismatch = kernel.PreconditionFailed("user_version_mismatch", 
 func (s *Service) SetMe(ctx context.Context, a auth.Actor, idemKey string, ifMatch int, displayName string) (Me, int64, error) {
 	out, err := eventstore.Execute(ctx, s.events, a.Command("set_me", idemKey, eventstore.HashRequest(ifMatch, displayName)),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
+			// If-Match is checked against the version as it will be at the append: two renames can't both pass.
+			if err := eventstore.LockAppends(ctx, tx); err != nil {
+				return eventstore.Decision[string]{}, err
+			}
 			u, err := store.New(tx).UserByID(ctx, a.UserID)
 			if err != nil {
 				return eventstore.Decision[string]{}, err
