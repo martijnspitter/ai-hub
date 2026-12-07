@@ -164,7 +164,7 @@ Each pattern says what it is for, how it behaves, and what it is built from; the
 - **Drill-down** (a view of the command centre, #403): *a command that needs its own list pushes a view into the command
   centre.* The window stays; the search bar gains a **breadcrumb** (`Search ›`) and the typed text goes with you; the view
   has its own placeholder, rows, and states (idle with its help text, loading, nothing found, failed), and optionally an
-  **accessory dropdown** at the bar's right (one filter), **chips** for the parts of the query that are filters, and a
+  **accessory dropdown** at the bar's right, inside its padding (one filter; on a phone it takes its own row under the box, so the box keeps the width), **chips** for the parts of the query that are filters, and a
   **detail pane** for the highlighted row (right of the list, `w-80`, only on screens wider than 768px: a phone has none, and
   the view still works). The footer shows the keys: `↵` runs the row's primary action, `⌘↵` its secondary one (the command
   centre stays open), `⌘K` lists all its actions (a menu, `Esc` closes it first). `Esc` pops back one view (the text stays),
