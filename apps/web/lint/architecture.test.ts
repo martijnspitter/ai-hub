@@ -25,6 +25,7 @@ const importsOf = (file: string) =>
 
 const featureFolders = new Set([
 	"actions",
+	"i18n",
 	"adapters",
 	"commands",
 	"repositories",

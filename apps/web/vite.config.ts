@@ -24,5 +24,6 @@ export default defineConfig({
 		environment: "node",
 		include: ["src/**/*.test.ts", "lint/**/*.test.ts"],
 		passWithNoTests: true,
+		setupFiles: ["./src/test-setup.ts"],
 	},
 });

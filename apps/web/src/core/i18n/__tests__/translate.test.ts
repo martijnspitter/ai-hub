@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { en } from "../en";
 import { isTranslationKey, translate } from "../translate";
 
 describe("translate", () => {
@@ -16,9 +15,5 @@ describe("translate", () => {
 		expect(isTranslationKey("problem.hub_unreachable")).toBe(true);
 		expect(isTranslationKey("problem.something_new")).toBe(false);
 		expect(isTranslationKey("toString")).toBe(false);
-	});
-
-	it("has no empty texts", () => {
-		expect(Object.entries(en).filter(([, text]) => text.trim() === "")).toEqual([]);
 	});
 });

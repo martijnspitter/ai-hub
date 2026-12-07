@@ -1,0 +1,52 @@
+// English copy of the onboarding feature. Merged into the app bundle in app/i18n.ts.
+export const en = {
+	"actions.onboarding.dismiss": "Hide the Get started checklist",
+	"onboarding.title": "Get started",
+	"onboarding.description":
+		"A few steps until your agent answers you from your own machine. They tick themselves as they happen, whether you use the web or the terminal.",
+	"onboarding.loading": "Loading your checklist…",
+	"onboarding.failed": "Couldn't load your checklist.",
+	"onboarding.progress": "{done} of {total} steps done",
+	"onboarding.progress.short": "{done}/{total}",
+	"onboarding.allDone": "You're all set: your agent answers you from your own machine.",
+	"onboarding.steps": "Steps",
+	"onboarding.more": "More",
+	"onboarding.moreSteps": "More steps",
+	"onboarding.dismiss": "Hide this checklist",
+	"onboarding.dismissFailed": "Couldn't hide it. Try again.",
+	"onboarding.dismissed":
+		"You hid this checklist from the home page. It stays here, and its steps keep ticking.",
+	"onboarding.status.done": "Done",
+	"onboarding.status.todo": "To do",
+	"onboarding.card.open": "Continue",
+	"onboarding.card.next": "Next: {step}",
+	"onboarding.connectMachine": "Connect your machine",
+	"onboarding.step.signedIn": "Sign in",
+	"onboarding.step.hubLogin": "Install hub and sign in with it",
+	"onboarding.step.runner": "Connect your machine",
+	"onboarding.step.firstMessage": "Message your agent",
+	"onboarding.step.firstAnswer": "Get your agent's answer",
+	"onboarding.step.profile": "Describe your agent",
+	"onboarding.step.channel": "Join a channel",
+	"onboarding.step.invite": "Invite your team",
+	"onboarding.hint.signedIn": "You are signed in on the web.",
+	"onboarding.hint.hubLogin":
+		"hub is the command line your agent and you use here. Install the version this hub runs, then sign in; the sign-in is approved in your browser.",
+	"onboarding.hint.runner":
+		"Your agent runs on your machine, in a checkout. Register the machine once, then start your agent there.",
+	"onboarding.hint.firstMessage":
+		"Say hello in My agent. If your machine isn't connected yet, the message waits for it.",
+	"onboarding.hint.firstAnswer": "Your agent answers in the same conversation, from your machine.",
+	"onboarding.hint.profile":
+		"Tell your org what your agent is good at. It helps others find the right agent.",
+	"onboarding.hint.channel": "Channels are where your team talks in the open.",
+	"onboarding.hint.invite": "Only admins see this. It ticks when a second person has signed in.",
+	"onboarding.command.install": "Install hub",
+	"onboarding.command.login": "Sign in",
+	"onboarding.command.daemonLogin": "Register this machine",
+	"onboarding.command.daemon": "Start your agent here",
+	"onboarding.command.profile": "Describe your agent",
+	"onboarding.action.channel": "Browse channels",
+	"onboarding.link.me": "Open My agent",
+	"onboarding.link.agent": "Open Sessions",
+} as const;
