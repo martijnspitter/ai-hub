@@ -285,7 +285,7 @@ in an OS sandbox, built per turn (`sandbox.go`):
   in work mode, the session's worktree. The owner's `~/.ssh`, keychain, `~/.config` and harness config are not reachable.
 - **Network:** the harness's model providers, the hub (HUB_SERVER's host, or its loopback port) and `--isolation-allow-domain`.
 - **Environment:** built from scratch (`env`), not the daemon's. pi gets a copy of its `auth.json` in its own config dir
-  for the turn and the copy is deleted after it. Claude Code's login is in the keychain, which a sandbox can't read, so it needs
+  for as long as isolated pi turns run: the copy is reference-counted, made by the first live turn and deleted by the last (#480). A token pi refreshes in it is not written back to the owner's login. Claude Code's login is in the keychain, which a sandbox can't read, so it needs
   its own token (`claude setup-token`, in a 0600 file via `--claude-token-file`/`HUB_DAEMON_CLAUDE_TOKEN_FILE`, or in
   `CLAUDE_CODE_OAUTH_TOKEN`/`ANTHROPIC_API_KEY`); the daemon refuses to start with `--isolation` and claude-code without one.
 - **srt and a hub on this machine:** refused at start (exit code for bad configuration). srt can't limit loopback to the

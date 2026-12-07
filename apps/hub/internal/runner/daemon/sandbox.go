@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 )
 
 // Isolation (#152, ADR-0029): the daemon runs the harness of a turn inside an OS sandbox, a process wrapper that
@@ -273,11 +274,11 @@ func (d *Daemon) isolate(t execTurn, args []string, hubVars []string) (name stri
 		if err = os.MkdirAll(dir, 0o700); err != nil {
 			return "", nil, nil, cleanup, err
 		}
-		auth := filepath.Join(dir, "auth.json")
-		if err = copyPiAuth(d.cfg.Env, auth); err != nil {
-			return "", nil, nil, cleanup, err
+		release, aerr := d.acquirePiAuth(filepath.Join(dir, "auth.json"))
+		if aerr != nil {
+			return "", nil, nil, cleanup, aerr
 		}
-		cleanup = func() { _ = os.Remove(auth) } // the copy lives only as long as the turn
+		cleanup = release // the copy lives only as long as some isolated pi turn does
 		env = append(env, "PI_CODING_AGENT_DIR="+dir)
 	}
 	// The sandbox program runs with the daemon's own environment (it keeps its state under the real HOME and adds its
@@ -376,6 +377,34 @@ func envValue(env []string, name string) string {
 		}
 	}
 	return ""
+}
+
+// acquirePiAuth gives an isolated pi turn the copy of the owner's login at auth, and returns the release to run when
+// the turn ends (safe to call more than once). Isolated pi turns of one daemon share the harness's persistent home
+// (so pi's sessions resume), hence one auth.json: the copy is reference-counted, made by the first live turn and
+// removed by the last, so a turn that ends never deletes the login of one still running (#480). A directory per turn
+// would lose pi's sessions between turns, so it isn't an option. Turns that join a live copy keep it as it is, so a
+// token pi refreshed meanwhile isn't overwritten. The refreshed token is not written back to the owner's login: that
+// would widen what the sandbox may write outside itself, which is the owner's decision.
+func (d *Daemon) acquirePiAuth(auth string) (release func(), err error) {
+	d.authMu.Lock()
+	defer d.authMu.Unlock()
+	if d.authRefs == 0 {
+		if err := copyPiAuth(d.cfg.Env, auth); err != nil {
+			return nil, err
+		}
+	}
+	d.authRefs++
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			d.authMu.Lock()
+			defer d.authMu.Unlock()
+			if d.authRefs--; d.authRefs == 0 {
+				_ = os.Remove(auth)
+			}
+		})
+	}, nil
 }
 
 // copyPiAuth copies the owner's pi login into the harness's own config dir, mode 0600; the sandbox never sees the
