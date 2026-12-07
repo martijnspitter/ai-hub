@@ -32,7 +32,8 @@ link, with the values its command needs; it appears in the command centre only w
 | `commandCentre.open` | Open the command centre | `mod+k` | `change_command_centre` |
 | `commandCentre.push` | Open a view in the command centre |  | `change_command_centre` |
 | `keyboardHelp.open` | Show the keyboard help | `?` | `change_command_centre` |
-| `handoff.create` | Hand off a thread to another agent |  | `create_handoff` |
+| `handoff.compose` | Hand off to this agent |  | `change_handoff_draft` |
+| `handoff.create` | Send the handoff |  | `create_handoff` |
 | `ask.sendNow` | Send the answer just given now |  | `send_answer_ask_now` |
 | `thread.markRead` | Mark a thread you read as read |  | `mark_thread_read` |
 | `notice.dismiss` | Dismiss a notice |  | `dismiss_notice` |
@@ -105,6 +106,7 @@ link, with the values its command needs; it appears in the command centre only w
 | `thread.last` | Open the last thread in the list | `shift+g` | `navigate` |
 | `thread.panel` | Show or hide the thread details | `]` | `navigate` |
 | `thread.toggleList` | Hide or show the thread list | `[` | `toggle_thread_list` |
+| `handoff.choose` | Hand off a thread… |  |  |
 
 ## In a channel's threads
 

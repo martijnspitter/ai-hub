@@ -12,9 +12,9 @@ export function useHandoffAgentsRepository(): readonly HandoffAgent[] | null {
 	return useSelector(selectHandoffAgents);
 }
 
-/** What is typed into the handoff form of this view scope; null before anything was typed. */
-export function useHandoffDraftRepository(scope: string): HandoffDraft | null {
-	return useSelector((state: HandoffsRootState) => selectHandoffDraft(state, scope));
+/** What is typed into the handoff form of this thread; null before anything was typed. */
+export function useHandoffDraftRepository(threadId: string): HandoffDraft | null {
+	return useSelector((state: HandoffsRootState) => selectHandoffDraft(state, threadId));
 }
 
 /** You and your agent (null before bootstrap). */

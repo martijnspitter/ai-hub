@@ -30,6 +30,7 @@ export function useThreadActions(
 	moves: ThreadMoves,
 	state: string,
 	notify: string,
+	inChannel: boolean,
 ) {
 	const actions = useInjected(ActionServiceToken);
 	const scopes = useInjected(ViewScopeServiceToken);
@@ -48,6 +49,8 @@ export function useThreadActions(
 			messageId,
 			reactScope,
 			threadNotify: notify,
+			// A handoff is made in a channel's thread: the agent asked can't read a direct conversation.
+			...(inChannel ? { threadInChannel: "true" } : {}),
 			closePath,
 			panelPath,
 			listScope,
@@ -64,6 +67,7 @@ export function useThreadActions(
 		messageId,
 		reactScope,
 		notify,
+		inChannel,
 		closePath,
 		panelPath,
 		listScope,

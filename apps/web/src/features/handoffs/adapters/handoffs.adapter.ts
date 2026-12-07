@@ -21,6 +21,7 @@ function toAgent(p: ApiProfile): HandoffAgent {
 		handle: p.agent.handle,
 		owner: p.on_behalf_of ? { id: p.on_behalf_of.id, name: p.on_behalf_of.display_name } : null,
 		description: p.description,
+		expertise: p.expertise,
 		tags: p.tags,
 		repos: p.repos,
 	};
