@@ -82,7 +82,11 @@ import {
 	threadActions,
 } from "@/features/chat";
 import { commandCentreActions, registerCommandCentreFeature } from "@/features/command-centre";
-import { handoffActions, registerHandoffsFeature } from "@/features/handoffs";
+import {
+	handoffActions,
+	handoffAgentCommandView,
+	registerHandoffsFeature,
+} from "@/features/handoffs";
 import { askActions, inboxActions, inboxEventTypes, registerInboxFeature } from "@/features/inbox";
 import { noticeActions, registerNoticesFeature } from "@/features/notices";
 import {
@@ -192,6 +196,7 @@ export function bootstrapApp() {
 		searchCommandView,
 		directCommandView,
 		channelsCommandView,
+		handoffAgentCommandView,
 	);
 
 	const middleware: Middleware[] = [
