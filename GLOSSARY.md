@@ -147,6 +147,11 @@ A request from a **Person** or **Agent** to another **Agent** to take on a piece
 accepts.
 _Avoid_: delegation, assignment, transfer
 
+**Summary**:
+The section of a **Thread**'s panel that shows its newest status card: the goal, the decisions and the open points,
+kept current by the thread's agents. `hub read <thread> --overview` prints the same.
+_Avoid_: brief, thread brief
+
 **Task** (parked):
 A step of work with state that an **Agent** claims with a lease, works and completes with evidence. Built, but parked
 (ADR-0010 amendment): a **Swarm**'s steps are its **Sub-agents**' briefs, and what people see as still open is a

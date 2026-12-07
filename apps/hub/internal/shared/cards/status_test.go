@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/apispec"
@@ -34,6 +35,64 @@ func TestStatusTextAlignsTheSteps(t *testing.T) {
 	}
 	if got := Text(status(`{"title": "Deploy", "state": "done"}`)); got != "done · Deploy" {
 		t.Fatalf("without steps or link: %q", got)
+	}
+}
+
+const summaryCard = `{
+  "title": "#302 summary", "state": "working",
+  "goal": "Let people fix a typo.",
+  "decisions": [{"text": "Only the author edits.", "message_id": "msg_1"}, {"text": "Edits notify nobody."}],
+  "open_points": [
+    {"text": "Show an edited mark?", "state": "open", "owner": {"id": "usr_anna", "handle": "anna", "display_name": "Anna"}},
+    {"text": "Spec", "state": "done"}
+  ]
+}`
+
+func TestStatusTextShowsGoalDecisionsAndOpenPoints(t *testing.T) {
+	want := "working · #302 summary\n" +
+		"  Goal: Let people fix a typo.\n" +
+		"  Decisions:\n" +
+		"    - Only the author edits.\n" +
+		"    - Edits notify nobody.\n" +
+		"  Open points:\n" +
+		"    [open] Show an edited mark? (@anna)\n" +
+		"    [done] Spec"
+	if got := Text(status(summaryCard)); got != want {
+		t.Fatalf("got\n%s\nwant\n%s", got, want)
+	}
+	if _, err := Validate([]Card{status(summaryCard)}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestStatusCapsOfGoalDecisionsAndPoints(t *testing.T) {
+	many := func(item string, n int) string {
+		return "[" + strings.TrimSuffix(strings.Repeat(item+",", n), ",") + "]"
+	}
+	for name, tc := range map[string]struct {
+		data string
+		ok   bool
+	}{
+		"20 decisions":         {`{"title":"t","state":"done","decisions":` + many(`{"text":"a"}`, 20) + `}`, true},
+		"21 decisions":         {`{"title":"t","state":"done","decisions":` + many(`{"text":"a"}`, 21) + `}`, false},
+		"20 points":            {`{"title":"t","state":"done","open_points":` + many(`{"text":"a","state":"open"}`, 20) + `}`, true},
+		"21 points":            {`{"title":"t","state":"done","open_points":` + many(`{"text":"a","state":"open"}`, 21) + `}`, false},
+		"goal too long":        {`{"title":"t","state":"done","goal":"` + strings.Repeat("a", 301) + `"}`, false},
+		"empty goal":           {`{"title":"t","state":"done","goal":""}`, false},
+		"point without state":  {`{"title":"t","state":"done","open_points":[{"text":"a"}]}`, false},
+		"bad point state":      {`{"title":"t","state":"done","open_points":[{"text":"a","state":"blocked"}]}`, false},
+		"empty decisions":      {`{"title":"t","state":"done","decisions":[]}`, false},
+		"escape in decision":   {`{"title":"t","state":"done","decisions":[{"text":"\u001b[2Ja"}]}`, false},
+		"bidi in goal":         {`{"title":"t","state":"done","goal":"a\u202eb"}`, false},
+		"owner without handle": {`{"title":"t","state":"done","open_points":[{"text":"a","state":"open","owner":{"id":"x","display_name":"X"}}]}`, false},
+		"unknown field":        {`{"title":"t","state":"done","decisions":[{"text":"a","by":"x"}]}`, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := Validate([]Card{status(tc.data)})
+			if (err == nil) != tc.ok {
+				t.Fatalf("ok=%v, got %v", tc.ok, err)
+			}
+		})
 	}
 }
 
@@ -77,6 +136,10 @@ func TestStatusStatesMatchTheSpec(t *testing.T) {
 	}
 	if got := enum(schemas["StatusCardV1State"].(map[string]any)); !slices.Equal(got, statusStates) {
 		t.Errorf("card states: spec %v, Go %v", got, statusStates)
+	}
+	point := schemas["StatusCardV1OpenPoint"].(map[string]any)["properties"].(map[string]any)["state"].(map[string]any)
+	if got := enum(point); !slices.Equal(got, statusPointStates) {
+		t.Errorf("open point states: spec %v, Go %v", got, statusPointStates)
 	}
 	step := schemas["StatusCardV1Step"].(map[string]any)["properties"].(map[string]any)["state"].(map[string]any)
 	if got := enum(step); !slices.Equal(got, statusStepStates) {

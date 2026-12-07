@@ -32,6 +32,7 @@ type Message struct {
 	Body      string
 	Cards     []cards.Card
 	CreatedAt time.Time
+	EditedAt  *time.Time
 	Deleted   bool
 }
 
@@ -131,9 +132,17 @@ const (
 	EntryThreadClosed     = "thread_closed"
 )
 
+// Status is the thread's newest status@1 card (#302), the Summary of the thread panel.
+type Status struct {
+	MessageID string
+	Data      json.RawMessage // the card's data, as stored
+	UpdatedAt time.Time       // when its message was posted or last edited
+}
+
 // Overview is where the thread stands.
 type Overview struct {
 	ThreadID     string
+	Status       *Status // nil when the thread has no status card
 	State        string
 	Agents       []Agent
 	WaitingOn    []Waiting
@@ -238,6 +247,7 @@ func Derive(in Input, activity int) Overview {
 		entries = append(entries, Entry{Type: EntryThreadClosed, At: *t.ClosedAt, SubjectID: t.ID, Title: t.State})
 	}
 
+	o.Status = newestStatus(t)
 	refs, linked, people := messageFacts(t)
 	o.References, o.Participants = refs, people
 	entries = append(entries, linked...)
@@ -251,6 +261,30 @@ func Derive(in Input, activity int) Overview {
 		o.Activity = []Entry{}
 	}
 	return o
+}
+
+// newestStatus is the status@1 card of the message posted or edited last among those the overview read (the root and the
+// newest replies); a deleted message has none. A message's card is its current one, so an edit moves it up.
+func newestStatus(t Thread) *Status {
+	var out *Status
+	for _, m := range t.Messages {
+		if m.Deleted {
+			continue
+		}
+		for _, c := range m.Cards {
+			if c.Key() != "status@1" {
+				continue
+			}
+			at := m.CreatedAt
+			if m.EditedAt != nil && m.EditedAt.After(at) {
+				at = *m.EditedAt
+			}
+			if out == nil || !at.Before(out.UpdatedAt) {
+				out = &Status{MessageID: m.ID, Data: c.Data, UpdatedAt: at}
+			}
+		}
+	}
+	return out
 }
 
 // messageFacts reads the thread's messages: the references (a link@1 card gives a state and a title, the newest card

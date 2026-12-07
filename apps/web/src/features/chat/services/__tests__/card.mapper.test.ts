@@ -29,6 +29,24 @@ describe("toCardViewModels", () => {
 		]);
 	});
 
+	it("still draws status@1 when it carries a goal, decisions and open points (#302)", () => {
+		const cards = toCardViewModels([
+			{
+				type: "status",
+				version: 1,
+				data: {
+					title: "#302",
+					state: "working",
+					goal: "Show where a thread stands",
+					decisions: [{ text: "Extend the status card" }],
+					open_points: [{ text: "Web part", state: "open" }],
+				},
+			},
+		]);
+		expect(cards).toHaveLength(1);
+		expect(cards[0]?.kind).toBe("status@1");
+	});
+
 	it("draws status@1 with its state, steps and http(s) link, in words", () => {
 		const cards = toCardViewModels([
 			{

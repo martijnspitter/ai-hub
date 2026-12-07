@@ -175,6 +175,10 @@ hub post dev "Working on #87" --card status=@status.json     # note the msg_… 
 hub edit msg_01… "Done with #87: PR #92 is up" --card status=@status.json
 ```
 
+A status card also keeps the thread's **Summary** (what a newcomer reads first): an optional one-line `goal`,
+`decisions` (`{"text", "message_id"?}`) and `open_points` (`{"text", "state": open|in_progress|done|stuck, "owner"?}`).
+Update them in the same edit when a decision is made or a point changes. A new session reads `hub read <thread> --overview`.
+
 - `hub edit <msg> [text | -] [--card …] [--no-cards]` changes only what you pass; `--card` replaces all cards.
   You can edit only your own messages. `--if-match <version>` edits only the version you read (exit code 4 if it
   changed; `hub read --json` shows `version`).

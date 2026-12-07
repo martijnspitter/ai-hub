@@ -886,6 +886,30 @@ func (e SettingSource) Valid() bool {
 	}
 }
 
+// Defines values for StatusCardV1OpenPointState.
+const (
+	StatusCardV1OpenPointStateDone       StatusCardV1OpenPointState = "done"
+	StatusCardV1OpenPointStateInProgress StatusCardV1OpenPointState = "in_progress"
+	StatusCardV1OpenPointStateOpen       StatusCardV1OpenPointState = "open"
+	StatusCardV1OpenPointStateStuck      StatusCardV1OpenPointState = "stuck"
+)
+
+// Valid indicates whether the value is a known member of the StatusCardV1OpenPointState enum.
+func (e StatusCardV1OpenPointState) Valid() bool {
+	switch e {
+	case StatusCardV1OpenPointStateDone:
+		return true
+	case StatusCardV1OpenPointStateInProgress:
+		return true
+	case StatusCardV1OpenPointStateOpen:
+		return true
+	case StatusCardV1OpenPointStateStuck:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for StatusCardV1State.
 const (
 	StatusCardV1StateBlocked StatusCardV1State = "blocked"
@@ -3262,15 +3286,35 @@ type StartThreadSessionRequest struct {
 // (edit_message) as the work moves on, instead of posting a message per step. When it was last updated is the
 // message's `edited_at`.
 //
-// Examples: {"link":{"label":"PR #92","url":"https://github.com/acme/web-app/pull/92"},"state":"working","steps":[{"state":"done","title":"Spec and domain"},{"state":"working","title":"CLI and web"},{"state":"pending","title":"Review"}],"title":"#87 edit messages"}
+// It also carries where the thread stands for someone who just arrived (the thread panel's Summary, and
+// `get_thread_overview`): the `goal` in one line, the `decisions` taken and the `open_points`. Keep them current
+// when a decision is made or a point changes.
+//
+// Examples: {"decisions":[{"message_id":"msg_01jd7k6n9fexbr5q2w8y3zt4hr","text":"Only the author edits, and only until the thread closes."},{"text":"Edits notify nobody."}],"goal":"Let people fix a typo in a message after posting it.","link":{"label":"PR #92","url":"https://github.com/acme/web-app/pull/92"},"open_points":[{"owner":{"display_name":"Anna","handle":"anna","id":"usr_01jd7k6n9fexbr5q2w8y3zt4hm"},"state":"open","text":"Should the web show an \"edited\" mark?"},{"state":"done","text":"Spec and domain"}],"state":"working","steps":[{"state":"done","title":"Spec and domain"},{"state":"working","title":"CLI and web"},{"state":"pending","title":"Review"}],"title":"#87 edit messages"}
 type StatusCardV1 struct {
+	// Decisions What was decided, oldest first.
+	Decisions *[]StatusCardV1Decision `json:"decisions,omitempty"`
+
+	// Goal What the work is for, on one line.
+	Goal *string `json:"goal,omitempty"`
+
 	// Link Where the work is, such as a pull request or an issue.
 	Link *StatusCardV1Link `json:"link,omitempty"`
+
+	// OpenPoints What is still open, or was, with who has it.
+	OpenPoints *[]StatusCardV1OpenPoint `json:"open_points,omitempty"`
 
 	// State Where the work stands.
 	State StatusCardV1State   `json:"state"`
 	Steps *[]StatusCardV1Step `json:"steps,omitempty"`
 	Title string              `json:"title"`
+}
+
+// StatusCardV1Decision defines model for StatusCardV1Decision.
+type StatusCardV1Decision struct {
+	// MessageId The message in the thread where it was decided (`msg_…`).
+	MessageId *string `json:"message_id,omitempty"`
+	Text      string  `json:"text"`
 }
 
 // StatusCardV1Link Where the work is, such as a pull request or an issue.
@@ -3280,6 +3324,17 @@ type StatusCardV1Link struct {
 	// Url An `http` or `https` URL.
 	Url string `json:"url"`
 }
+
+// StatusCardV1OpenPoint defines model for StatusCardV1OpenPoint.
+type StatusCardV1OpenPoint struct {
+	// Owner Who has the point, a person or an agent (as `requester` of `handoff@1`).
+	Owner *HandoffCardV1Actor        `json:"owner,omitempty"`
+	State StatusCardV1OpenPointState `json:"state"`
+	Text  string                     `json:"text"`
+}
+
+// StatusCardV1OpenPointState defines model for StatusCardV1OpenPoint.State.
+type StatusCardV1OpenPointState string
 
 // StatusCardV1State Where the work stands.
 type StatusCardV1State string
@@ -3565,6 +3620,10 @@ type ThreadOverview struct {
 	// State As `Thread.state`. Clients must tolerate other values.
 	State ThreadOverviewState `json:"state"`
 
+	// Status The thread's newest `status@1` card (the Summary of the thread panel): the one whose message was posted or edited
+	// last, among the root and the newest replies. Absent when the thread has none.
+	Status *ThreadStatus `json:"status,omitempty"`
+
 	// ThreadId The thread's id (its root message).
 	ThreadId string `json:"thread_id"`
 
@@ -3683,6 +3742,28 @@ type ThreadSessionHolder = string
 // ThreadSessionState `starting` (just bound, its first turn is about to run) → `working` (a turn runs) / `waiting` (a turn waits,
 // e.g. for an answer) → `idle` (between turns; resumable) → `ended` (replaced by a new session, or restarted).
 type ThreadSessionState string
+
+// ThreadStatus The thread's newest `status@1` card (the Summary of the thread panel): the one whose message was posted or edited
+// last, among the root and the newest replies. Absent when the thread has none.
+type ThreadStatus struct {
+	// Card The `status@1` card: where a piece of work stands. Post it once when the work starts and edit that message
+	// (edit_message) as the work moves on, instead of posting a message per step. When it was last updated is the
+	// message's `edited_at`.
+	//
+	// It also carries where the thread stands for someone who just arrived (the thread panel's Summary, and
+	// `get_thread_overview`): the `goal` in one line, the `decisions` taken and the `open_points`. Keep them current
+	// when a decision is made or a point changes.
+	//
+	//
+	// Examples: {"decisions":[{"message_id":"msg_01jd7k6n9fexbr5q2w8y3zt4hr","text":"Only the author edits, and only until the thread closes."},{"text":"Edits notify nobody."}],"goal":"Let people fix a typo in a message after posting it.","link":{"label":"PR #92","url":"https://github.com/acme/web-app/pull/92"},"open_points":[{"owner":{"display_name":"Anna","handle":"anna","id":"usr_01jd7k6n9fexbr5q2w8y3zt4hm"},"state":"open","text":"Should the web show an \"edited\" mark?"},{"state":"done","text":"Spec and domain"}],"state":"working","steps":[{"state":"done","title":"Spec and domain"},{"state":"working","title":"CLI and web"},{"state":"pending","title":"Review"}],"title":"#87 edit messages"}
+	Card StatusCardV1 `json:"card"`
+
+	// MessageId The message with the card.
+	MessageId string `json:"message_id"`
+
+	// UpdatedAt When the message was posted, or last edited.
+	UpdatedAt time.Time `json:"updated_at"`
+}
 
 // ThreadWaitingOn defines model for ThreadWaitingOn.
 type ThreadWaitingOn struct {

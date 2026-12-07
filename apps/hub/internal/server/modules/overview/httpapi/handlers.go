@@ -3,6 +3,7 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/api"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/overview/app"
@@ -37,6 +38,12 @@ func (h *Overview) GetThreadOverview(ctx context.Context, req api.GetThreadOverv
 		WaitingOn:    make([]api.ThreadWaitingOn, len(o.WaitingOn)),
 		References:   make([]api.ThreadReference, len(o.References)),
 		Participants: make([]api.Actor, len(o.Participants)),
+	}
+	if o.Status != nil {
+		var card api.StatusCardV1
+		if err := json.Unmarshal(o.Status.Data, &card); err == nil {
+			out.Status = &api.ThreadStatus{MessageId: o.Status.MessageID, Card: card, UpdatedAt: o.Status.UpdatedAt}
+		}
 	}
 	for i, ag := range o.Agents {
 		out.Agents[i] = api.AgentActivity{Agent: toActor(ag.Agent), State: api.AgentActivityState(ag.State), RunnerOffline: ag.RunnerOffline, Since: ag.Since}

@@ -136,3 +136,34 @@ func TestTheActivityIsNewestFirstAndCapped(t *testing.T) {
 		t.Fatalf("activity: %+v more=%v", o.Activity, o.MoreActivity)
 	}
 }
+
+func statusCard(t *testing.T, title string) cards.Card {
+	t.Helper()
+	data, err := json.Marshal(cards.StatusV1{Title: title, State: "working", Goal: "g"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cards.Card{Type: "status", Version: 1, Data: data}
+}
+
+func TestTheOverviewHasTheNewestStatusCardAndAnEditedOneWins(t *testing.T) {
+	if o := Derive(Input{Thread: Thread{ID: "msg_1", State: "open", Messages: []Message{{ID: "msg_1", Author: anna, CreatedAt: at(1)}}}}, 20); o.Status != nil {
+		t.Fatalf("no card, no status: %+v", o.Status)
+	}
+	edited := at(10)
+	msgs := []Message{
+		{ID: "msg_1", Author: anna, CreatedAt: at(1), Cards: []cards.Card{statusCard(t, "first")}, EditedAt: &edited},
+		{ID: "msg_2", Author: annas, CreatedAt: at(5), Cards: []cards.Card{statusCard(t, "second")}},
+		{ID: "msg_3", Author: annas, CreatedAt: at(6), Cards: []cards.Card{statusCard(t, "deleted")}, Deleted: true},
+		{ID: "msg_4", Author: annas, CreatedAt: at(7), Body: "no card"},
+	}
+	o := Derive(Input{Thread: Thread{ID: "msg_1", State: "open", Messages: msgs}}, 20)
+	if o.Status == nil || o.Status.MessageID != "msg_1" || !o.Status.UpdatedAt.Equal(edited) {
+		t.Fatalf("the card edited last wins: %+v", o.Status)
+	}
+	msgs[0].EditedAt = nil
+	o = Derive(Input{Thread: Thread{ID: "msg_1", State: "open", Messages: msgs}}, 20)
+	if o.Status == nil || o.Status.MessageID != "msg_2" {
+		t.Fatalf("the newest card wins, a deleted message's doesn't count: %+v", o.Status)
+	}
+}

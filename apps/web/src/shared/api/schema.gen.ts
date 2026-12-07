@@ -3123,6 +3123,10 @@ export interface components {
          * @description The `status@1` card: where a piece of work stands. Post it once when the work starts and edit that message
          *     (edit_message) as the work moves on, instead of posting a message per step. When it was last updated is the
          *     message's `edited_at`.
+         *
+         *     It also carries where the thread stands for someone who just arrived (the thread panel's Summary, and
+         *     `get_thread_overview`): the `goal` in one line, the `decisions` taken and the `open_points`. Keep them current
+         *     when a decision is made or a point changes.
          * @example {
          *       "title": "#87 edit messages",
          *       "state": "working",
@@ -3143,14 +3147,57 @@ export interface components {
          *       "link": {
          *         "label": "PR #92",
          *         "url": "https://github.com/acme/web-app/pull/92"
-         *       }
+         *       },
+         *       "goal": "Let people fix a typo in a message after posting it.",
+         *       "decisions": [
+         *         {
+         *           "text": "Only the author edits, and only until the thread closes.",
+         *           "message_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hr"
+         *         },
+         *         {
+         *           "text": "Edits notify nobody."
+         *         }
+         *       ],
+         *       "open_points": [
+         *         {
+         *           "text": "Should the web show an \"edited\" mark?",
+         *           "owner": {
+         *             "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+         *             "handle": "anna",
+         *             "display_name": "Anna"
+         *           },
+         *           "state": "open"
+         *         },
+         *         {
+         *           "text": "Spec and domain",
+         *           "state": "done"
+         *         }
+         *       ]
          *     }
          */
         StatusCardV1: {
             title: string;
             state: components["schemas"]["StatusCardV1State"];
+            /** @description What the work is for, on one line. */
+            goal?: string;
+            /** @description What was decided, oldest first. */
+            decisions?: components["schemas"]["StatusCardV1Decision"][];
+            /** @description What is still open, or was, with who has it. */
+            open_points?: components["schemas"]["StatusCardV1OpenPoint"][];
             steps?: components["schemas"]["StatusCardV1Step"][];
             link?: components["schemas"]["StatusCardV1Link"];
+        };
+        StatusCardV1Decision: {
+            text: string;
+            /** @description The message in the thread where it was decided (`msg_…`). */
+            message_id?: string;
+        };
+        StatusCardV1OpenPoint: {
+            text: string;
+            /** @description Who has the point, a person or an agent (as `requester` of `handoff@1`). */
+            owner?: components["schemas"]["HandoffCardV1Actor"];
+            /** @enum {string} */
+            state: "open" | "in_progress" | "done" | "stuck";
         };
         /**
          * @description Where the work stands.
@@ -4033,6 +4080,7 @@ export interface components {
         ThreadOverview: {
             /** @description The thread's id (its root message). */
             thread_id: string;
+            status?: components["schemas"]["ThreadStatus"];
             /**
              * @description As `Thread.state`. Clients must tolerate other values.
              * @enum {string}
@@ -4050,6 +4098,20 @@ export interface components {
                 /** @description There were more entries than `activity_limit`. */
                 more: boolean;
             };
+        };
+        /**
+         * @description The thread's newest `status@1` card (the Summary of the thread panel): the one whose message was posted or edited
+         *     last, among the root and the newest replies. Absent when the thread has none.
+         */
+        ThreadStatus: {
+            /** @description The message with the card. */
+            message_id: string;
+            card: components["schemas"]["StatusCardV1"];
+            /**
+             * Format: date-time
+             * @description When the message was posted, or last edited.
+             */
+            updated_at: string;
         };
         ThreadWaitingOn: {
             /**
