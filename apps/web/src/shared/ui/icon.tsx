@@ -11,6 +11,7 @@ import {
 	ChevronRight,
 	ChevronsUpDown,
 	Ellipsis,
+	GitBranch,
 	Hexagon,
 	Inbox,
 	LayoutGrid,
@@ -45,6 +46,7 @@ const icons = {
 	bell: Bell,
 	bellOff: BellOff,
 	bellRing: BellRing,
+	repo: GitBranch,
 } as const;
 
 export type IconName = keyof typeof icons;

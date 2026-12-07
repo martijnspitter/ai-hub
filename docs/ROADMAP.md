@@ -102,10 +102,13 @@ behind keeps working.
 **Left:**
 - **Runners:** repo preference for new threads is built (#291, PR open): a thread's repo, else its channel's, else the
   agent's preferred repo picks the runner (`repo.discovered` landed earlier).
-- **One agent, several repos on one machine** (#518, the backend part; the web part, setting a channel's and a thread's repo,
-  remains): `hub daemon --home` is repeatable (`HUB_DAEMON_HOMES`, `--repos-dir`), the inventory reports every home's repos,
+- **One agent, several repos on one machine** (#518, done: the web sets a channel's repo and a new thread's repo, #522;
+  see the web note below): `hub daemon --home` is repeatable (`HUB_DAEMON_HOMES`, `--repos-dir`), the inventory reports every home's repos,
   and each wake works in the home the repo cascade names (a worktree of it in work mode); a repo with no home is refused in
-  the thread; a resume goes back to its session's repo; worktree clean-up runs per home.
+  the thread; a resume goes back to its session's repo; worktree clean-up runs per home. In the web, "Repo…" in a
+  channel's header menu and in `⌘K` opens the `repos.channel` view (the repos the hub knows, the channel's marked, "No repo")
+  and runs `set_channel_repo`; a new thread's composer has a repo chip (default: the channel's) that opens `repos.composer`
+  and sends `repo` with `post_message`; the thread header shows its repo.
 - **Hub tasks are removed** (owner, Dec 8, 2026, #435; ADR-0010 amendment 2): nobody used them, since swarms work from briefs.
   The queue stays the GitHub issue #227. The code went in #519 (web, CLI, skill) and #515 (server and API 0.4.0, no shim); the
   `task.*` events stay in the log. What people see as "still open" is the status card's open points (#302, #364).

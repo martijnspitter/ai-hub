@@ -14,6 +14,7 @@ export function useChannelActions(
 	archived: boolean,
 	channelId: string,
 	channelNotify: string,
+	channelRepo: string,
 ) {
 	const actions = useInjected(ActionServiceToken);
 	const scopes = useInjected(ViewScopeServiceToken);
@@ -21,7 +22,7 @@ export function useChannelActions(
 	const togglePath = archived ? paths.channel(channel) : paths.channelArchived(channel);
 
 	useEffect(() => {
-		void actions.publish(scope, ["channel"], { togglePath, channelId, channelNotify });
-	}, [actions, scope, togglePath, channelId, channelNotify]);
+		void actions.publish(scope, ["channel"], { togglePath, channelId, channelNotify, channelRepo });
+	}, [actions, scope, togglePath, channelId, channelNotify, channelRepo]);
 	useEffect(() => () => void scopes.end(scope), [scopes, scope]);
 }

@@ -19,6 +19,7 @@ const whereLabels: Readonly<Record<string, TranslationKey>> = {
 	ask: "keyboard.where.ask",
 	composer: "keyboard.where.composer",
 	"composer-ask": "keyboard.where.composerAsk",
+	"composer-repo": "keyboard.where.composerRepo",
 	"sub-agent": "keyboard.where.subAgent",
 	settings: "keyboard.where.settings",
 	"pending-answer": "keyboard.where.pendingAnswer",

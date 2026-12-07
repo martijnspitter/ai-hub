@@ -23,6 +23,10 @@ import {
 	SetChannelNotifyCommand,
 } from "./commands/set-channel-notify.command";
 import {
+	createSetChannelRepoHandler,
+	SetChannelRepoCommand,
+} from "./commands/set-channel-repo.command";
+import {
 	createSetThreadNotifyHandler,
 	SetThreadNotifyCommand,
 } from "./commands/set-thread-notify.command";
@@ -49,5 +53,6 @@ export function registerChannelsFeature(
 		.register(AddReactionCommand, createAddReactionHandler(adapter))
 		.register(RemoveReactionCommand, createRemoveReactionHandler(adapter))
 		.register(SetChannelNotifyCommand, createSetChannelNotifyHandler(adapter))
+		.register(SetChannelRepoCommand, createSetChannelRepoHandler(adapter))
 		.register(SetThreadNotifyCommand, createSetThreadNotifyHandler(adapter));
 }

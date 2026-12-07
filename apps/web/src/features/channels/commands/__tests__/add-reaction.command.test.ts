@@ -28,6 +28,7 @@ describe("AddReactionCommand handler", () => {
 			reopenThread: unused,
 			closeThread: unused,
 			setChannelNotify: unused,
+			setChannelRepo: unused,
 			setThreadNotify: unused,
 			addReaction: async (messageId, emoji, key) => {
 				calls.push(`add:${messageId}:${emoji}:${key}`);

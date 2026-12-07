@@ -19,12 +19,14 @@ link, with the values its command needs; it appears in the command centre only w
 | `channel.loadOlderThreads` | Load older threads of a channel |  | `list_threads` |
 | `channel.join` | Join a channel |  | `join_channel` |
 | `channel.create` | Create a channel |  | `create_channel` |
+| `channel.setRepo` | Set the channel's repo |  | `set_channel_repo` |
 | `channel.toggleMute` | Mute or unmute the channel |  | `set_channel_notify` |
 | `channel.toggleFollow` | Follow or unfollow the channel |  | `set_channel_notify` |
 | `reaction.close` | Close the reaction picker |  | `change_selection` |
 | `reaction.add` | Add your reaction to a message |  | `add_reaction` |
 | `reaction.remove` | Take your reaction back |  | `remove_reaction` |
 | `channel.browse` | Browse, join or create channels | `g c` | `open_command_view` |
+| `composer.setRepo` | Start the thread in this repo |  | `change_draft` |
 | `message.send` | Send the message | `mod+enter` | `reply_to_thread` |
 | `message.discard` | Discard a message that wasn't sent |  | `discard_pending_message` |
 | `conversation.start` | Start a direct conversation with these people |  | `create_direct_conversation` |
@@ -96,6 +98,13 @@ link, with the values its command needs; it appears in the command centre only w
 |---|---|---|---|
 | `session.copyTailCommand` | Copy terminal command | `c` | `copy_session_tail` |
 
+## In a channel's threads
+
+| Action | What it does | Keys | Command |
+|---|---|---|---|
+| `channel.chooseRepo` | Set the channel's repo… |  | `open_command_view` |
+| `channel.toggleArchived` | Show or hide a channel's archived threads |  | `navigate` |
+
 ## In a thread
 
 | Action | What it does | Keys | Command |
@@ -114,17 +123,17 @@ link, with the values its command needs; it appears in the command centre only w
 | `thread.toggleList` | Hide or show the thread list | `[` | `toggle_thread_list` |
 | `handoff.choose` | Hand off a thread… |  |  |
 
-## In a channel's threads
-
-| Action | What it does | Keys | Command |
-|---|---|---|---|
-| `channel.toggleArchived` | Show or hide a channel's archived threads |  | `navigate` |
-
 ## In the reply box
 
 | Action | What it does | Keys | Command |
 |---|---|---|---|
 | `composer.mention` | Mention someone in the reply |  | `start_mention` |
+
+## When a new thread is being written
+
+| Action | What it does | Keys | Command |
+|---|---|---|---|
+| `composer.chooseRepo` | Choose the repo of the new thread… | `mod+shift+g` | `open_command_view` |
 
 ## When a reply answers an ask
 

@@ -29,6 +29,7 @@ function run(getThread: IChannelsAdapter["getThread"]) {
 		listOlderThreads: unused,
 		listArchivedThreads: unused,
 		setChannelNotify: unused,
+		setChannelRepo: unused,
 		setThreadNotify: unused,
 		closeThread: unused,
 		reopenThread: unused,

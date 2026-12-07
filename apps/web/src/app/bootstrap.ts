@@ -106,6 +106,11 @@ import {
 	profilesEventTypes,
 	registerProfilesFeature,
 } from "@/features/profiles";
+import {
+	channelRepoCommandView,
+	composerRepoCommandView,
+	registerReposFeature,
+} from "@/features/repos";
 import { registerSearchFeature, searchActions, searchCommandView } from "@/features/search";
 import { registerServerInfoFeature } from "@/features/server-info";
 import { accountActions, registerSessionFeature, sessionEventTypes } from "@/features/session";
@@ -199,6 +204,8 @@ export function bootstrapApp() {
 		directCommandView,
 		channelsCommandView,
 		handoffAgentCommandView,
+		channelRepoCommandView,
+		composerRepoCommandView,
 		sessionsToStopCommandView,
 		subAgentsToStopCommandView,
 		grantsCommandView,
@@ -291,6 +298,7 @@ export function bootstrapApp() {
 	registerProfilesFeature(container, bus);
 	registerSwarmsFeature(container, bus);
 	registerHandoffsFeature(container, bus);
+	registerReposFeature(container, bus);
 	registerSearchFeature(container, bus);
 	registerActivityFeature(container, bus);
 	registerThreadOverviewFeature(container, bus);
