@@ -12,6 +12,11 @@ export const searchDebounceMs = 250;
 /** A few hits under the command centre's own items; the search view lists more. */
 export const commandCentreHits = 5;
 export const pageHits = 20;
+/**
+ * The view scope of the idle state's recent threads. Not a component's `useId()`: the app frame remounts the command
+ * centre when the layout switches between narrow and wide, and the recents must survive that without a second read.
+ */
+export const recentScope = "search/recent";
 
 export interface ISearchService {
 	/**
@@ -34,6 +39,11 @@ export interface ISearchService {
 	 * scope cancels the one before it.
 	 */
 	loadContext(scope: string, threadId: string, messageId: string): Promise<CommandResult<void>>;
+	/**
+	 * A view of the search holds a scope that outlives it by one tick: a view that unmounts and mounts again in the same
+	 * commit (the layout switch) keeps what was read, and the scope ends when no view holds it any more.
+	 */
+	changeScopeHold(scope: string): () => void;
 }
 
 export const SearchServiceToken = createToken<ISearchService>("SearchService");
@@ -43,6 +53,7 @@ export class SearchService implements ISearchService {
 	readonly #scopes: IViewScopeService;
 	readonly #reading = new Map<string, AbortController>();
 	readonly #waiting = new Map<string, ReturnType<typeof setTimeout>>();
+	readonly #holds = new Map<string, number>();
 
 	constructor(bus: ICommandBus, scopes: IViewScopeService) {
 		this.#bus = bus;
@@ -97,6 +108,29 @@ export class SearchService implements ISearchService {
 				void this.loadResults(scope, query, null, limit);
 			}, searchDebounceMs),
 		);
+	}
+
+	changeScopeHold(scope: string): () => void {
+		this.#holds.set(scope, (this.#holds.get(scope) ?? 0) + 1);
+		let released = false;
+		return () => {
+			if (released) {
+				return;
+			}
+			released = true;
+			const left = (this.#holds.get(scope) ?? 1) - 1;
+			this.#holds.set(scope, left);
+			if (left > 0) {
+				return;
+			}
+			setTimeout(() => {
+				if ((this.#holds.get(scope) ?? 0) === 0) {
+					this.#holds.delete(scope);
+					this.#cancel(scope);
+					void this.#scopes.end(scope);
+				}
+			}, 0);
+		};
 	}
 
 	loadContext(scope: string, threadId: string, messageId: string): Promise<CommandResult<void>> {

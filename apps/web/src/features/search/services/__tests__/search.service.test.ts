@@ -9,6 +9,7 @@ import { SearchService, searchDebounceMs } from "../search.service";
 function setup() {
 	const executed: AnyCommand[] = [];
 	const tracked: string[] = [];
+	const ended: string[] = [];
 	const bus: ICommandBus = {
 		execute: async (command) => {
 			executed.push(command);
@@ -26,9 +27,9 @@ function setup() {
 			tracked.push(`${scope}:${name}`);
 			return request();
 		},
-		end: async () => undefined,
+		end: async (scope: string) => void ended.push(scope),
 	};
-	return { executed, tracked, service: new SearchService(bus, scopes) };
+	return { executed, tracked, ended, service: new SearchService(bus, scopes) };
 }
 
 const payloads = (executed: AnyCommand[]) =>
@@ -114,5 +115,22 @@ describe("SearchService", () => {
 		service.loadResultsSoon("s1", "mig", 20);
 		await vi.advanceTimersByTimeAsync(searchDebounceMs);
 		expect(payloads(executed).map(({ limit }) => limit)).toEqual([20]);
+	});
+
+	it("keeps a held scope across a remount (let go and held again in one commit)", async () => {
+		const { ended, service } = setup();
+		// A remount: the old view lets go and the new one holds in the same commit.
+		const release = service.changeScopeHold("r");
+		release();
+		service.changeScopeHold("r");
+		await vi.advanceTimersByTimeAsync(0);
+		expect(ended).toEqual([]);
+	});
+
+	it("ends the scope when every holder is gone", async () => {
+		const { ended, service } = setup();
+		service.changeScopeHold("r")();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(ended).toEqual(["r"]);
 	});
 });
