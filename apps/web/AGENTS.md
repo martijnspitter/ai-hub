@@ -66,6 +66,8 @@ a failing test names the rule.
     `navigate` parameter or another `router.navigate`.
   - **Publishing what is on screen:** a use case calls `IActionService.publish(scope, contexts, data)` (by view scope).
     Keybindings are chords (`g i`, `mod+k`); nothing fires while typing in a field unless the action says `whileTyping`.
+    Two contexts may be on screen together unless `core/actions/action-contexts.ts` says they exclude each other; the registry
+    refuses the same keys to contexts that may overlap (`lint/action-contexts.test.ts` registers every action).
   - **Optimistic commands** whose handler used its one dispatch are settled by middleware (`createSettleMiddleware`).
   - **New action:** add it to the feature's `actions/`, list the array in `actions` of its `<feature>.feature.ts`, add
     its label (`actions.*`) and, for a new context, `keyboard.where.*` + `keyboard-help.mapper.ts`, test it in
@@ -138,7 +140,7 @@ The pull request template carries the same list; tick what applies, say why for 
 
 ## Running things
 
-Only `make` targets (root `AGENTS.md`): `make test-web` (Vitest), `make lint-web` (Biome + tsc), `make e2e` (Playwright
+Only `make` targets (root `AGENTS.md`): `make test-web` (Vitest), `make lint-web` (Biome + tsc + knip: an export nobody imports fails; `knip.json` lists the entry points), `make e2e` (Playwright
 against `vite preview`, builds first), `make gen` (API types), `make gen-actions`, `make gen-tokens`, `make dev-web` (dev
 server, proxies `/v1` to `HUB_SERVER`, default `http://127.0.0.1:8080`, so the cookie is same-origin), `make build`
 (embeds the built app into `bin/hub-server` only; the `hub` client never carries it, ADR-0031).

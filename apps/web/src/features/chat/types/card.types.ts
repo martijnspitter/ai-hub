@@ -123,7 +123,7 @@ export interface HandoffStepViewModel {
  * The `handoff@1` card (#187): a handoff the hub follows in its thread, updated in place as it moves from requested to
  * accepted, working and done or failed. No buttons: the agent's owner answers on their own approval card.
  */
-export interface HandoffCardViewModel {
+interface HandoffCardViewModel {
 	readonly kind: "handoff@1";
 	readonly key: string;
 	readonly handoffId: string;

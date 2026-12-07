@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { chordOf } from "../lib/chord";
 
 /** What the handler says about the keys pressed so far: they run something, may start a binding, or mean nothing. */
-export type SequenceResult = "match" | "prefix" | "none";
+type SequenceResult = "match" | "prefix" | "none";
 
 export interface KeySequenceListenerProps {
 	/** Called with the chords pressed so far (`["g", "i"]`) and whether the person is typing in a field. */

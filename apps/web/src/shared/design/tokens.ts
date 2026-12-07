@@ -66,7 +66,7 @@ export function cssNameOf(path: string): string | null {
 const reference = /^\{([^}]+)\}$/;
 
 /** A DTCG value as CSS; a `{path}` reference becomes `var(--…)` of the token it names. */
-export function cssValue(token: Token, byPath: ReadonlyMap<string, Token>): string {
+function cssValue(token: Token, byPath: ReadonlyMap<string, Token>): string {
 	const { $value: value } = token;
 	if (typeof value === "string") {
 		const path = reference.exec(value)?.[1];

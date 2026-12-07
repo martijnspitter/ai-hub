@@ -3,9 +3,9 @@ import { useEffect } from "react";
 import { contextOf } from "@/core/actions/action";
 import { useInjected } from "@/core/di/use-injected";
 import { translate } from "@/core/i18n/translate";
-import { useSidebarPrefsRepository } from "@/core/repositories/use-sidebar-prefs.repository";
+import { useUiPrefsRepository } from "@/core/repositories/use-ui-prefs.repository";
 import { ActionServiceToken } from "@/core/services/action.service";
-import { SidebarServiceToken } from "@/core/services/sidebar.service";
+import { UiPrefsServiceToken } from "@/core/services/ui-prefs.service";
 import type { NotifyMode } from "@/features/channels";
 import { useSpacesNeedingYouRepository, useUnreadRepository } from "@/features/inbox";
 import { useChatChannelsRepository } from "../repositories/use-chat-channels.repository";
@@ -44,14 +44,14 @@ export interface NavEntryViewModel {
  */
 export function useChatNav() {
 	const service = useInjected(ChatServiceToken);
-	const sidebar = useInjected(SidebarServiceToken);
+	const sidebar = useInjected(UiPrefsServiceToken);
 	const actions = useInjected(ActionServiceToken);
 	const me = useChatMeRepository();
 	const { conversations, self, actors, loaded } = useConversationsRepository();
 	const channels = useChatChannelsRepository();
 	const unread = useUnreadRepository();
 	const needsYou = useSpacesNeedingYouRepository();
-	const prefs = useSidebarPrefsRepository();
+	const prefs = useUiPrefsRepository();
 	const { conversationId } = useParams({ strict: false });
 
 	useEffect(() => {

@@ -49,7 +49,7 @@ export interface CommandCentreGroupViewModel {
 	readonly items: readonly CommandCentreItemViewModel[];
 }
 
-export interface KeyboardHelpRowViewModel {
+interface KeyboardHelpRowViewModel {
 	readonly id: string;
 	readonly label: string;
 	readonly keys: readonly string[];

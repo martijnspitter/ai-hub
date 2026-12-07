@@ -3,7 +3,7 @@ import type { BadgeTone } from "@/shared/ui/badge";
 
 export type WorkSection = components["schemas"]["WorkSection"];
 export type WorkState = components["schemas"]["WorkState"];
-export type WorkItemKind = components["schemas"]["WorkItemKind"];
+type WorkItemKind = components["schemas"]["WorkItemKind"];
 
 /** Someone an item waits on, or who waits on you. */
 export interface WorkActor {

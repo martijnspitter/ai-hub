@@ -14,7 +14,7 @@ export const channelsWhereAll = "all";
 export const channelsWhereJoined = "joined";
 export const channelsWhereNotJoined = "notJoined";
 
-export function toChannelsOptions(): CommandViewOption[] {
+function toChannelsOptions(): CommandViewOption[] {
 	return [
 		{ id: channelsWhereAll, label: translate("channels.view.where.all") },
 		{ id: channelsWhereJoined, label: translate("channels.view.where.joined") },
@@ -141,7 +141,7 @@ export interface ChannelDetailMessage {
 }
 
 /** How many of the latest threads the detail pane shows. */
-export const channelDetailCount = 3;
+const channelDetailCount = 3;
 
 /** The roots of the latest threads, newest first, as the detail pane shows them (the roots come latest activity first). */
 export function toChannelDetailMessages(

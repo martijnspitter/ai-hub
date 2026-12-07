@@ -48,13 +48,13 @@ export interface ActivityEntry {
 }
 
 /** One thing a status card's author decided; `messageId` is where, when they said. */
-export interface StatusDecision {
+interface StatusDecision {
 	readonly text: string;
 	readonly messageId: string | null;
 }
 
 /** One open point of a status card. `state` is as the card says it (a state a newer hub adds is kept). */
-export interface StatusOpenPoint {
+interface StatusOpenPoint {
 	readonly text: string;
 	readonly state: string;
 	/** The owner's display name, as the card's author wrote it. */
@@ -123,16 +123,6 @@ export type OverviewSectionId =
 	| "participants"
 	| "activity";
 
-export const overviewSectionIds: readonly OverviewSectionId[] = [
-	"summary",
-	"progress",
-	"agents",
-	"waiting",
-	"references",
-	"participants",
-	"activity",
-];
-
 /** How many activity entries a thread's panel asks for at first, and how many more each "Show more" adds. */
 export const ACTIVITY_PAGE = 20;
 /** The most the API gives (`activity_limit`). */
@@ -171,7 +161,7 @@ export interface SummaryViewModel {
 	readonly updated: string;
 }
 
-export interface AgentRowViewModel {
+interface AgentRowViewModel {
 	readonly id: string;
 	readonly kind: "plain" | "working" | "failed" | "stalled";
 	readonly text: string;
@@ -222,7 +212,7 @@ export interface ActivityRowViewModel {
 }
 
 /** One segment of the progress bar; `share` is its part of the whole, 0–1. */
-export interface ProgressSegmentViewModel {
+interface ProgressSegmentViewModel {
 	readonly bucket: string;
 	readonly label: string;
 	readonly count: number;

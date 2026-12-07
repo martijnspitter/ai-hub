@@ -199,7 +199,7 @@ export function workSwarmsViewModel(status: WorkStatus, now: number): WorkSwarmV
 }
 
 /** Where a work item's thread opens. */
-export function threadLinkPath(link: WorkThreadLink): string {
+function threadLinkPath(link: WorkThreadLink): string {
 	return link.kind === "channel"
 		? paths.channelThread(link.channel, link.threadId)
 		: paths.conversationThread(link.conversationId, link.threadId);
@@ -249,7 +249,7 @@ export function toWorkSelectables(
 }
 
 /** How many live swarms the sidebar lists before "n more" (docs/design/05, section 5A). */
-export const navSwarmLimit = 3;
+const navSwarmLimit = 3;
 
 export interface SwarmNavViewModel {
 	readonly id: string;

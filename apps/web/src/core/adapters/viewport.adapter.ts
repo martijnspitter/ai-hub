@@ -13,7 +13,7 @@ export interface NarrowMedia {
 	onChange(callback: () => void): () => void;
 }
 
-export function browserNarrowMedia(): NarrowMedia {
+function browserNarrowMedia(): NarrowMedia {
 	const list = window.matchMedia(narrowQuery);
 	return {
 		get matches() {
@@ -49,7 +49,7 @@ export interface VisibleViewport {
 	onResize(callback: () => void): () => void;
 }
 
-export function browserVisibleViewport(): VisibleViewport | null {
+function browserVisibleViewport(): VisibleViewport | null {
 	const viewport = window.visualViewport;
 	if (!viewport) {
 		return null;

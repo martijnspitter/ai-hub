@@ -1,5 +1,5 @@
 import { defineAction } from "@/core/actions/action";
-import { ToggleSectionCommand, ToggleStarCommand } from "@/core/commands/sidebar.command";
+import { ToggleSectionCommand, ToggleStarCommand } from "@/core/commands/ui-prefs.command";
 
 /** What the sidebar remembers per browser (docs/design/05): star a space, fold a section. */
 export const sidebarActions = [

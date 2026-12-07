@@ -1903,7 +1903,7 @@ type Card struct {
 	// Data The card's content, matching the catalog schema of `type@version`.
 	Data Card_Data `json:"data"`
 
-	// Text The card as plain text, rendered by the hub, for terminals and agents (the CLI, the TUI, agent
+	// Text The card as plain text, rendered by the hub, for terminals and agents (the CLI, agent
 	// framing). Several lines, no trailing newline.
 	Text string `json:"text"`
 
@@ -3436,7 +3436,7 @@ type SwarmSettings struct {
 type SwarmState string
 
 // TableCardV1 The `table@1` card: columns and rows of short text, such as test timings. Every row has one cell per column.
-// Terminals print it as an aligned table; the TUI cuts columns that don't fit.
+// Terminals print it as an aligned table; the web scrolls wide tables sideways.
 //
 // Examples: {"caption":"Slowest tests","columns":["Test","Time","Runs"],"rows":[["TestRebuild","4.2s","3"],["TestAsks","2.9s","3"]]}
 type TableCardV1 struct {

@@ -14,7 +14,7 @@ type ApiMessage = components["schemas"]["Message"];
 type ApiAnswers = components["schemas"]["MessageAnswers"];
 
 /** Clients tolerate kinds they don't know (wake asks post no answer): treated as text. */
-export function toAnswers(answers: ApiAnswers): MessageAnswers {
+function toAnswers(answers: ApiAnswers): MessageAnswers {
 	return {
 		askId: answers.ask_id,
 		questionMessageId: answers.question_message_id,

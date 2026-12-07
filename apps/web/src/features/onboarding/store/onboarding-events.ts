@@ -1,4 +1,4 @@
-export const ONBOARDING_DISMISSED = "onboarding.dismissed";
+const ONBOARDING_DISMISSED = "onboarding.dismissed";
 
 /**
  * What can tick an item or change who sees one: the hub derives the checklist from these, so any of them counts as a

@@ -11,7 +11,6 @@ export const en = {
 	"commandCentre.placeholder": "Type an action, a place or something to search for…",
 	"commandCentre.empty": "Nothing matches.",
 	"commandCentre.close": "Close the command centre",
-	"commandCentre.run": "Run",
 	"commandCentre.group.suggested": "Suggested",
 	"commandCentre.group.recent": "Recent",
 	"commandCentre.group.actions": "Actions",

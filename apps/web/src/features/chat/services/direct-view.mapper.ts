@@ -13,7 +13,7 @@ export const directWhereAll = "all";
 export const directWherePeople = "people";
 export const directWhereAgents = "agents";
 
-export function toDirectOptions(): CommandViewOption[] {
+function toDirectOptions(): CommandViewOption[] {
 	return [
 		{ id: directWhereAll, label: translate("chat.direct.where.all") },
 		{ id: directWherePeople, label: translate("chat.direct.where.people") },
@@ -137,7 +137,7 @@ export interface DirectDetailMessage {
 }
 
 /** How many of the latest messages the detail pane shows. */
-export const directDetailCount = 3;
+const directDetailCount = 3;
 
 /** The latest messages of a conversation as the detail pane shows them, oldest first: thread starters, latest threads. */
 export function toDirectDetailMessages(

@@ -19,7 +19,7 @@ export interface CodeBlockLabels {
 }
 
 /** Blocks longer than this many lines fold; the rest shows on request. */
-export const foldAfterLines = 24;
+const foldAfterLines = 24;
 
 /** How long the copy button says the code was copied. */
 const copiedForMs = 2000;

@@ -4,7 +4,7 @@ import { signedOut } from "@/core/store/session";
 import type { Usage } from "../types/usage.types";
 import { usageEventTypes } from "./usage-events";
 
-export interface UsageState {
+interface UsageState {
 	/** What your agent used, as last read; null before the first read. */
 	readonly usage: Usage | null;
 	/** Counts the events that change it: the hub sums the usage, so views read it again. */

@@ -2,8 +2,8 @@
 // and operators `in:#dev`, `from:@anna`, `after:2026-12-01`, `before:2026-12-31`, `is:open`, `has:card`. The hub parses
 // it for real; the app only needs to show the operators as chips and take one out of the text again. Pure.
 
-export const searchOperators = ["in", "from", "after", "before", "is", "has"] as const;
-export type SearchOperator = (typeof searchOperators)[number];
+const searchOperators = ["in", "from", "after", "before", "is", "has"] as const;
+type SearchOperator = (typeof searchOperators)[number];
 
 export interface SearchChip {
 	readonly operator: SearchOperator;

@@ -5,8 +5,8 @@ import { layoutReducer } from "@/core/store/layout.slice";
 import { noticesReducer } from "@/core/store/notices.slice";
 import { requestsReducer } from "@/core/store/requests.slice";
 import { selectionReducer } from "@/core/store/selection.slice";
-import { sidebarReducer } from "@/core/store/sidebar.slice";
 import { syncReducer } from "@/core/store/sync.slice";
+import { uiPrefsReducer } from "@/core/store/ui-prefs.slice";
 import { type FeatureReducers, featureReducers } from "./features";
 
 /** The slices core owns; every feature's own come from `features.ts`. */
@@ -17,7 +17,7 @@ const coreReducers = {
 	requests: requestsReducer,
 	actionContext: actionContextReducer,
 	selection: selectionReducer,
-	sidebar: sidebarReducer,
+	uiPrefs: uiPrefsReducer,
 	layout: layoutReducer,
 };
 

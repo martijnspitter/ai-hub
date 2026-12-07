@@ -5,7 +5,6 @@ export const en = {
 	"channels.members.one": "1 member",
 	"channels.members.other": "{count} members",
 	"channels.create": "Create #{name}",
-	"channels.create.detail": "A new channel; you join it",
 	"channels.name": "#{name}",
 	"channels.view.placeholder": "Search channels, or type a name to create one",
 	"channels.view.where.label": "Show",
@@ -143,7 +142,6 @@ export const en = {
 	"card.link.failed": "Failed",
 
 	"chat.nav": "Conversations",
-	"chat.browse": "All",
 	"chat.new.short": "New",
 	"chat.new.label": "New conversation",
 	"chat.direct.placeholder": "Search people and agents",

@@ -16,7 +16,6 @@ export const en = {
 	"agents.loading": "Loading the agents…",
 	"agents.failed": "Couldn't load the agents.",
 	"agents.empty": "No agent matches.",
-	"profiles.title": "Agent profile",
 	"profiles.loading": "Loading the profile…",
 	"profiles.failed": "Couldn't load this profile.",
 	"profiles.handle": "@{handle}",

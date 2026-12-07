@@ -1,6 +1,6 @@
 import { cx } from "../lib/cx";
 
-export type AvatarShape = "round" | "hexagon" | "square";
+type AvatarShape = "round" | "hexagon" | "square";
 
 export interface AvatarProps {
 	/** round: a person; hexagon: reserved for agents; square: the hub itself. */

@@ -135,12 +135,13 @@ e2e-flaky: ## List the flaky tests of the last CI-style e2e run (CI=1 make e2e) 
 
 GEN_PATHS := $(HUB_DIR)/internal/server/api $(HUB_DIR)/internal/shared/client $(HUB_DIR)/internal/server/previousapi $(HUB_DIR)/internal/server/modules apps/web/src/shared/api
 
-gen: assets ## Regenerate Go server, Go client, TS types (web) and sqlc stores (from the copied spec)
+gen: assets ## Regenerate Go server, Go client, TS types and api-version.gen.ts (web) and sqlc stores (from the copied spec)
 	$(GO_TOOL) sqlc generate
 	$(GO_TOOL) oapi-codegen -config oapi-codegen.server.yaml internal/shared/apispec/openapi.yaml
 	$(GO_TOOL) oapi-codegen -config oapi-codegen.client.yaml internal/shared/apispec/openapi.yaml
 	$(GO_TOOL) oapi-codegen -config oapi-codegen.previous.yaml internal/server/previousapi/openapi.yaml
 	pnpm exec openapi-typescript --redocly $(REDOCLY_CONFIG)
+	$(PNPM) gen:api-version
 
 gen-actions: ## Regenerate docs/design/actions.md (every web action, its keys and command) from the action registry
 	$(PNPM) gen:actions

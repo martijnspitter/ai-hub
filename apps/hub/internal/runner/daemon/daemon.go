@@ -236,9 +236,6 @@ func (d *Daemon) baseCtx() context.Context {
 	return d.root
 }
 
-// Holder is this process's name on the hub's session holds.
-func (d *Daemon) Holder() string { return d.cfg.Holder }
-
 // errStop ends Run: the hub refused the daemon's credentials.
 var errStop = errors.New("stop")
 

@@ -2,9 +2,9 @@ import { useEffect, useId } from "react";
 import { contextOf } from "@/core/actions/action";
 import { useInjected } from "@/core/di/use-injected";
 import { translate } from "@/core/i18n/translate";
-import { useSidebarPrefsRepository } from "@/core/repositories/use-sidebar-prefs.repository";
+import { useUiPrefsRepository } from "@/core/repositories/use-ui-prefs.repository";
 import { ActionServiceToken } from "@/core/services/action.service";
-import { SidebarServiceToken } from "@/core/services/sidebar.service";
+import { UiPrefsServiceToken } from "@/core/services/ui-prefs.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import {
 	useWorkChangesRepository,
@@ -19,13 +19,13 @@ import { WorkServiceToken } from "../services/work.service";
  */
 export function useSwarmsNav() {
 	const service = useInjected(WorkServiceToken);
-	const sidebar = useInjected(SidebarServiceToken);
+	const sidebar = useInjected(UiPrefsServiceToken);
 	const actions = useInjected(ActionServiceToken);
 	const scopes = useInjected(ViewScopeServiceToken);
 	const scope = useId();
 	const status = useWorkStatusRepository();
 	const changes = useWorkChangesRepository();
-	const prefs = useSidebarPrefsRepository();
+	const prefs = useUiPrefsRepository();
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: an event that changes the work (changes) reads it again
 	useEffect(() => {

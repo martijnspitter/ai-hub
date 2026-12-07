@@ -12,7 +12,7 @@ interface SearchState {
 
 const initialState: SearchState = { results: {}, contexts: {} };
 
-export interface SearchLoaded {
+interface SearchLoaded {
 	readonly scope: string;
 	readonly query: string;
 	readonly hits: SearchHit[];

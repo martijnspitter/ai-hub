@@ -11,7 +11,7 @@ export interface AppViewPage {
 	onChange(callback: () => void): () => void;
 }
 
-export function browserAppViewPage(): AppViewPage {
+function browserAppViewPage(): AppViewPage {
 	return {
 		get visibilityState() {
 			return document.visibilityState;

@@ -8,7 +8,7 @@ import {
 } from "../services/settings.mapper";
 import type { SettingsSectionId } from "../types/settings.types";
 
-export type SettingsSectionViewModel =
+type SettingsSectionViewModel =
 	| { readonly status: "unknown"; readonly title: string; readonly description: string }
 	| { readonly status: "forbidden"; readonly title: string; readonly description: string }
 	| {

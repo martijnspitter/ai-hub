@@ -150,6 +150,4 @@ export const en = {
 	"workshop.sample.time": "10:05",
 	"workshop.sample.person": "Anna",
 	"workshop.sample.agent": "Anna's agent",
-	"workshop.sample.working": "Working",
-	"workshop.sample.harness": "claude-code · work",
 } as const;

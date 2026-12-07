@@ -12,7 +12,7 @@ export interface Oklch {
 type Rgb = readonly [number, number, number];
 
 /** Linear-light sRGB of a colour (not clamped, so out-of-gamut colours show as values outside 0..1). */
-export function toLinearRgb({ l, c, h }: Oklch): Rgb {
+function toLinearRgb({ l, c, h }: Oklch): Rgb {
 	const a = c * Math.cos((h * Math.PI) / 180);
 	const b = c * Math.sin((h * Math.PI) / 180);
 	const l3 = (l + 0.3963377774 * a + 0.2158037573 * b) ** 3;

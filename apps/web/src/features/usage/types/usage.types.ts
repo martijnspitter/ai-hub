@@ -11,18 +11,18 @@ export interface UsageTotals {
 	readonly turnsWithoutCost: number;
 }
 
-export interface UsageDay extends UsageTotals {
+interface UsageDay extends UsageTotals {
 	/** The UTC day, `2026-12-05`. */
 	readonly day: string;
 }
 
-export interface UsageSession extends UsageTotals {
+interface UsageSession extends UsageTotals {
 	readonly sessionId: string;
 	readonly threadId: string;
 	readonly harness: string;
 }
 
-export interface UsageSwarm extends UsageTotals {
+interface UsageSwarm extends UsageTotals {
 	readonly swarmId: string;
 }
 

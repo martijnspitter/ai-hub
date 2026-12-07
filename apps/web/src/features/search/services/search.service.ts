@@ -10,7 +10,7 @@ import { cleanQuery } from "./search.mapper";
 /** How long the command centre waits after the last key before it asks the hub. */
 export const searchDebounceMs = 250;
 /** A few hits under the command centre's own items; the search view lists more. */
-export const commandCentreHits = 5;
+const commandCentreHits = 5;
 export const pageHits = 20;
 /**
  * The view scope of the idle state's recent threads. Not a component's `useId()`, so what was read outlives one mount of

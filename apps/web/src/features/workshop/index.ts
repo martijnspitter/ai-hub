@@ -6,5 +6,4 @@ export { WorkshopView } from "./views/workshop.view";
 export {
 	registerWorkshopFeature,
 	workshopCommandViews,
-	workshopPath,
 } from "./workshop.feature";

@@ -492,7 +492,7 @@ w("Command: operations (`operationId`, method, path) parsed from `packages/api/o
   " `client.<METHOD>(\"<path>\"` in `apps/web/src` outside tests (or a literal `/v1<path>` in `fetch(`/`EventSource`). Generated name"
   " mapping checked against `client.gen.go`" + (f" (unmapped: {', '.join(go_unmapped)})" if go_unmapped else " (all mapped)") + ".")
 w()
-w(f"**{len(ops)} operations; {len(rows)} are called by neither the Go clients (CLI, daemon, TUI) nor the web**, in production code:")
+w(f"**{len(ops)} operations; {len(rows)} are called by neither the Go clients (CLI, daemon) nor the web**, in production code:")
 w()
 table(["operation", "route", "other callers"], rows)
 go_text = " ".join(t for _, t in go_prod)
@@ -586,7 +586,7 @@ if domain_only:
     w()
     table(["event type", "constant", "module", "declared in"], domain_only)
 w("Readers per event type (count of reading lines; `projector` = a module's `store/`, `app` = policies, reactors, services,"
-  " `server` = wiring and handlers, `client` = CLI, TUI, daemon, shared; `literal` = the string in other Go/SQL; `web` = the string in `apps/web/src`):")
+  " `server` = wiring and handlers, `client` = CLI, daemon, shared; `literal` = the string in other Go/SQL; `web` = the string in `apps/web/src`):")
 w()
 cols = ["projector", "app/httpapi", "server", "client/runner/shared", "domain", "string literal (Go/SQL)", "web"]
 only_proj = [k for k, (m, c) in ev_cats.items() if set(c) <= {"projector", "domain"}]

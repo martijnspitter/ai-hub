@@ -1901,7 +1901,7 @@ type Card struct {
 	// Data The card's content, matching the catalog schema of `type@version`.
 	Data Card_Data `json:"data"`
 
-	// Text The card as plain text, rendered by the hub, for terminals and agents (the CLI, the TUI, agent
+	// Text The card as plain text, rendered by the hub, for terminals and agents (the CLI, agent
 	// framing). Several lines, no trailing newline.
 	Text string `json:"text"`
 
@@ -3434,7 +3434,7 @@ type SwarmSettings struct {
 type SwarmState string
 
 // TableCardV1 The `table@1` card: columns and rows of short text, such as test timings. Every row has one cell per column.
-// Terminals print it as an aligned table; the TUI cuts columns that don't fit.
+// Terminals print it as an aligned table; the web scrolls wide tables sideways.
 //
 // Examples: {"caption":"Slowest tests","columns":["Test","Time","Runs"],"rows":[["TestRebuild","4.2s","3"],["TestAsks","2.9s","3"]]}
 type TableCardV1 struct {
@@ -7075,8 +7075,8 @@ type ClientInterface interface {
 	// GetOnboarding Get my "Get started" checklist
 	//
 	// The person's onboarding checklist (#260, docs/design/onboarding.md §3.3). Its items tick themselves from what
-	// already happened on the hub (events), never from a click, so they are true whether the person used the web, the
-	// TUI or the CLI. Only the person's own checklist exists: there is no way to name another person's, and agents
+	// already happened on the hub (events), never from a click, so they are true whether the person used the web or the
+	// CLI. Only the person's own checklist exists: there is no way to name another person's, and agents
 	// have none (an agent token gets 403 `person_only`, ADR-0027). `items` holds the items the person sees (admin
 	// items only for admins); `required` items make the checklist `done`. `visible` says whether to show it in the
 	// sidebar or on the home screen: it is false once the person dismissed it or every required item is done.
@@ -10097,8 +10097,8 @@ func (c *Client) RevokeWakeGrant(ctx context.Context, grantId string, reqEditors
 // GetOnboarding Get my "Get started" checklist
 //
 // The person's onboarding checklist (#260, docs/design/onboarding.md §3.3). Its items tick themselves from what
-// already happened on the hub (events), never from a click, so they are true whether the person used the web, the
-// TUI or the CLI. Only the person's own checklist exists: there is no way to name another person's, and agents
+// already happened on the hub (events), never from a click, so they are true whether the person used the web or the
+// CLI. Only the person's own checklist exists: there is no way to name another person's, and agents
 // have none (an agent token gets 403 `person_only`, ADR-0027). `items` holds the items the person sees (admin
 // items only for admins); `required` items make the checklist `done`. `visible` says whether to show it in the
 // sidebar or on the home screen: it is false once the person dismissed it or every required item is done.
@@ -21329,8 +21329,8 @@ type ClientWithResponsesInterface interface {
 	// GetOnboardingWithResponse Get my "Get started" checklist
 	//
 	// The person's onboarding checklist (#260, docs/design/onboarding.md §3.3). Its items tick themselves from what
-	// already happened on the hub (events), never from a click, so they are true whether the person used the web, the
-	// TUI or the CLI. Only the person's own checklist exists: there is no way to name another person's, and agents
+	// already happened on the hub (events), never from a click, so they are true whether the person used the web or the
+	// CLI. Only the person's own checklist exists: there is no way to name another person's, and agents
 	// have none (an agent token gets 403 `person_only`, ADR-0027). `items` holds the items the person sees (admin
 	// items only for admins); `required` items make the checklist `done`. `visible` says whether to show it in the
 	// sidebar or on the home screen: it is false once the person dismissed it or every required item is done.
@@ -29967,8 +29967,8 @@ func (c *ClientWithResponses) RevokeWakeGrantWithResponse(ctx context.Context, g
 // GetOnboardingWithResponse Get my "Get started" checklist
 //
 // The person's onboarding checklist (#260, docs/design/onboarding.md §3.3). Its items tick themselves from what
-// already happened on the hub (events), never from a click, so they are true whether the person used the web, the
-// TUI or the CLI. Only the person's own checklist exists: there is no way to name another person's, and agents
+// already happened on the hub (events), never from a click, so they are true whether the person used the web or the
+// CLI. Only the person's own checklist exists: there is no way to name another person's, and agents
 // have none (an agent token gets 403 `person_only`, ADR-0027). `items` holds the items the person sees (admin
 // items only for admins); `required` items make the checklist `done`. `visible` says whether to show it in the
 // sidebar or on the home screen: it is false once the person dismissed it or every required item is done.

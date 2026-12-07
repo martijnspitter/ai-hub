@@ -8,7 +8,7 @@ export interface HandoffDraftChange {
 	readonly change: HandoffDraft;
 }
 
-export interface HandoffsState {
+interface HandoffsState {
 	readonly me: { readonly userId: string; readonly agentId: string } | null;
 	/** The agents last read (`list_agents`); null before the first read. */
 	readonly agents: HandoffAgent[] | null;

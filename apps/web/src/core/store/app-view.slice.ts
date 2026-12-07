@@ -4,7 +4,7 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 export const longAbsenceMs = 10 * 60 * 1000;
 
 /** Whether the person is looking at the app: the tab is visible and the window has focus. */
-export interface AppViewState {
+interface AppViewState {
 	readonly inView: boolean;
 	/** When the app left view (ms since the epoch); null while in view. */
 	readonly leftAt: number | null;
