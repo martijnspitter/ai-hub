@@ -1,5 +1,5 @@
 // The sidebar holds your conversations (#282, docs/design/05-information-architecture.md §6): the last 10 direct
-// conversations (older unread ones too), every channel you are in, "New" and "+" open pickers. No "All" pages.
+// conversations (older unread ones too), every channel you are in, "New" opens the command centre's people view, "+" the channels picker. No "All" pages.
 import { expect, type Page, test } from "@playwright/test";
 import type { components } from "../src/shared/api/schema.gen";
 import {
@@ -72,12 +72,17 @@ test("Direct holds the 10 most recent conversations; the oldest is reached throu
 	await expect(nav(page).getByRole("link", { name: /All direct/ })).toHaveCount(0);
 
 	await nav(page).getByRole("button", { name: "New conversation" }).click();
-	const dialog = page.getByRole("dialog", { name: "New conversation" });
-	await dialog.getByRole("textbox", { name: "Search people and agents" }).fill("person11");
-	await dialog.getByRole("button", { name: /^Person 11\s*@person11/ }).click();
+	const palette = page.getByRole("dialog", { name: "Command centre" });
+	await palette
+		.getByRole("combobox", { name: "Search actions, places and messages" })
+		.fill("person11");
+	await palette
+		.getByRole("listbox")
+		.getByRole("option", { name: /^Person 11\s*@person11/ })
+		.click();
 
 	await expect(page).toHaveURL(/\/direct\/spc_dm_11$/);
-	await expect(dialog).toHaveCount(0);
+	await expect(palette).toHaveCount(0);
 	// Once open it stays in the sidebar, so it never vanishes under you.
 	await expect(nav(page).getByRole("link", { name: "Person 11" })).toHaveAttribute(
 		"aria-current",
@@ -122,7 +127,7 @@ test("an old unread conversation stays visible, and a starred one is pinned firs
 	await expect(oldest.getByText("Person 11")).toHaveClass(/font-semibold/);
 });
 
-test("the New picker finds people and agents, j/k move through them and enter opens", async ({
+test("New finds people and agents, the arrows move through them and enter opens", async ({
 	page,
 }) => {
 	await mockConversations(page, conversations);
@@ -137,27 +142,25 @@ test("the New picker finds people and agents, j/k move through them and enter op
 	await expect(nav(page)).toBeVisible();
 	await page.keyboard.press("g");
 	await page.keyboard.press("d");
-	const dialog = page.getByRole("dialog", { name: "New conversation" });
-	const rows = dialog.getByRole("list", { name: "People and agents" }).getByRole("listitem");
+	const palette = page.getByRole("dialog", { name: "Command centre" });
+	const box = palette.getByRole("combobox", { name: "Search actions, places and messages" });
+	const rows = palette.getByRole("listbox").getByRole("option");
+	await expect(box).toBeFocused();
 	await expect(rows.first()).toBeVisible();
 
-	await dialog.getByRole("textbox", { name: "Search people and agents" }).fill("person0");
-	await expect(rows).toHaveCount(18);
+	await box.fill("person01");
+	await expect(rows).toHaveText([/^Person 1@person01/, /^Person 1's agent/, /^Person 10's agent/]);
+	await expect(rows.first()).toHaveAttribute("data-highlighted", "");
 	await page.keyboard.press("ArrowDown");
-	await expect(rows.first()).toHaveAttribute("aria-current", "true");
-	await page.keyboard.press("j");
-	await expect(rows.nth(1)).toHaveAttribute("aria-current", "true");
-	await page.keyboard.press("j");
-	await page.keyboard.press("k");
-	await expect(rows.nth(1)).toHaveAttribute("aria-current", "true");
-	// The page behind waits: a chord does not navigate while the picker is open.
-	await page.keyboard.press("g");
-	await page.keyboard.press("i");
+	await expect(rows.nth(1)).toHaveAttribute("data-highlighted", "");
+	await page.keyboard.press("ArrowUp");
+	await expect(rows.first()).toHaveAttribute("data-highlighted", "");
+	// The page behind waits: a chord does not navigate while the command centre is open.
 	await expect(page).toHaveURL(/\/$/);
 
 	await page.keyboard.press("Enter");
 	await expect(page).toHaveURL(/\/direct\/spc_dm_1$/);
-	expect(created[0]?.postDataJSON()).toEqual({ participants: ["person01/agent"] });
+	expect(created[0]?.postDataJSON()).toEqual({ participants: ["person01"] });
 });
 
 test("Channels lists every channel you are in, alphabetically; + joins one you are not in", async ({
@@ -220,7 +223,7 @@ test("+ creates a channel from the typed name, j/k and enter work in the list", 
 });
 
 for (const theme of ["light", "dark", "high-contrast"] as const) {
-	test(`screenshots in ${theme}: the sidebar and both pickers`, async ({ page }) => {
+	test(`screenshots in ${theme}: the sidebar and the channels picker`, async ({ page }) => {
 		await starSpaces(page, "spc_dm_3", "spc_ops");
 		await mockConversations(page, conversations);
 		await mockChannels(page, [
@@ -241,9 +244,5 @@ for (const theme of ["light", "dark", "high-contrast"] as const) {
 		await expect(page.getByRole("dialog", { name: "Channels" })).toBeVisible();
 		await page.screenshot({ path: screenshotPath(`282-channels-picker-${theme}.png`) });
 		await page.keyboard.press("Escape");
-
-		await nav(page).getByRole("button", { name: "New conversation" }).click();
-		await expect(page.getByRole("dialog", { name: "New conversation" })).toBeVisible();
-		await page.screenshot({ path: screenshotPath(`282-new-picker-${theme}.png`) });
 	});
 }

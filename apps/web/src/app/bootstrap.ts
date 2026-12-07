@@ -74,6 +74,7 @@ import {
 	channelListActions,
 	chatEventTypes,
 	composerActions,
+	directCommandView,
 	messageActions,
 	pendingMessageSettlers,
 	registerChatFeature,
@@ -181,7 +182,7 @@ export function bootstrapApp() {
 	);
 
 	// Every view of the command centre's drill-down (#403), registered once by the feature that owns it.
-	const commandViews = new CommandViewRegistry().register(searchCommandView);
+	const commandViews = new CommandViewRegistry().register(searchCommandView, directCommandView);
 
 	const middleware: Middleware[] = [
 		createIdempotencyMiddleware(),
@@ -266,7 +267,7 @@ export function bootstrapApp() {
 	registerSessionFeature(container, bus);
 	registerChannelsFeature(container, bus);
 	registerInboxFeature(container, bus);
-	registerChatFeature(container, bus);
+	registerChatFeature(container, bus, (path) => void router.navigate({ href: path }));
 	registerAgentFeature(container, bus);
 	registerProfilesFeature(container, bus);
 	registerSwarmsFeature(container, bus);

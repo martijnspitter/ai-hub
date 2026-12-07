@@ -22,10 +22,7 @@ describe("sidebar actions", () => {
 });
 
 describe("sidebar pickers", () => {
-	it("opens the direct picker, the channels picker, and closes the open one", () => {
-		expect(byId("picker.direct")?.command(emptyActionContext)).toEqual(
-			ChangePickerCommand({ picker: "direct" }),
-		);
+	it("opens the channels picker and closes the open one", () => {
 		expect(byId("picker.channels")?.command(emptyActionContext)).toEqual(
 			ChangePickerCommand({ picker: "channels" }),
 		);

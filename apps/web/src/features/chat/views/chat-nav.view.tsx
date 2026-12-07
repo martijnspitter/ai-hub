@@ -88,7 +88,7 @@ export function ChatNavView() {
 				action={
 					<button
 						type="button"
-						onClick={handlers.onOpenDirectPicker}
+						onClick={handlers.onNewConversation}
 						className={actionClass}
 						aria-label={translate("chat.new.label")}
 					>

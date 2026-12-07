@@ -10,5 +10,5 @@ export interface SidebarPrefs {
 export const sidebarSections = ["swarms", "direct", "channels"] as const;
 export type SidebarSection = (typeof sidebarSections)[number];
 
-/** The dialogs behind the sidebar's "New" (a person to talk to) and "+" (browse, join or create a channel). */
-export type PickerId = "direct" | "channels";
+/** The dialog behind the sidebar's "+" (browse, join or create a channel). A person to talk to is the `chat.direct` view. */
+export type PickerId = "channels";

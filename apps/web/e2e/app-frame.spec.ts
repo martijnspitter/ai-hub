@@ -236,12 +236,6 @@ for (const place of places) {
 
 const pickers = [
 	{ name: "channels", title: "Channels", chord: "g c", action: "Browse, join or create channels" },
-	{
-		name: "direct",
-		title: "New conversation",
-		chord: "g d",
-		action: "Start a direct conversation",
-	},
 ] as const;
 
 for (const picker of pickers) {

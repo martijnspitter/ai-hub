@@ -1,3 +1,4 @@
+import { defineCommandView } from "@/core/actions/command-view";
 import { HubApiClientToken } from "@/core/adapters/hub-api.adapter";
 import type { CommandBus } from "@/core/commands/command-bus";
 import { CommandBusToken } from "@/core/commands/command-bus";
@@ -41,9 +42,36 @@ import {
 	toggleThreadListHandler,
 } from "./commands/toggle-thread-list.command";
 import { ChatService, ChatServiceToken } from "./services/chat.service";
+import { directWhereAll } from "./services/direct-view.mapper";
+import { useDirectCommandView } from "./use-cases/use-direct-command-view.use-case";
+import { DirectDetailView } from "./views/direct-detail.view";
 
 /** Wires the feature's adapter, service and command handlers into the app container and bus. */
-export function registerChatFeature(container: Container, bus: CommandBus): void {
+/**
+ * "Start a direct conversation" as a view of the command centre (#447): the people and agents you can talk to,
+ * filtered as you type, a People / Agents dropdown, and the conversation so far in the detail pane. `g d` and the
+ * root row open it; `↵` starts (or continues) the conversation and opens it.
+ */
+export const directCommandView = defineCommandView({
+	id: "chat.direct",
+	title: "commandCentre.view.direct",
+	placeholder: "chat.direct.placeholder",
+	source: "local",
+	accessory: { label: "chat.direct.where.label", defaultOption: directWhereAll },
+	Detail: DirectDetailView,
+	states: {
+		empty: "chat.direct.empty",
+		loading: "chat.direct.loading",
+		failed: "chat.direct.failed",
+	},
+	useItems: useDirectCommandView,
+});
+
+export function registerChatFeature(
+	container: Container,
+	bus: CommandBus,
+	navigate: (path: string) => void,
+): void {
 	container
 		.register(ChatAdapterToken, (c) => createChatAdapter(c.resolve(HubApiClientToken)))
 		.register(DraftStorageAdapterToken, () => createDraftStorageAdapter())
@@ -52,7 +80,10 @@ export function registerChatFeature(container: Container, bus: CommandBus): void
 	const drafts = container.resolve(DraftStorageAdapterToken);
 	bus
 		.register(ListDirectConversationsCommand, createListDirectConversationsHandler(adapter))
-		.register(CreateDirectConversationCommand, createCreateDirectConversationHandler(adapter))
+		.register(
+			CreateDirectConversationCommand,
+			createCreateDirectConversationHandler(adapter, navigate),
+		)
 		.register(
 			ListDirectConversationThreadsCommand,
 			createListDirectConversationThreadsHandler(adapter),

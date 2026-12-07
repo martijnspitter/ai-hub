@@ -1,6 +1,6 @@
 import { Outlet } from "@tanstack/react-router";
 import { translate } from "@/core/i18n/translate";
-import { ChannelPickerView, ChatNavView, DirectPickerView, MeNavView } from "@/features/chat";
+import { ChannelPickerView, ChatNavView, MeNavView } from "@/features/chat";
 import { KeyboardSystemView } from "@/features/command-centre";
 import { InboxNavView, PendingAnswersView } from "@/features/inbox";
 import { NoticesView } from "@/features/notices";
@@ -228,7 +228,6 @@ function NarrowShell({
 function Overlays({ viewModel }: { viewModel: ShellViewModel }) {
 	return (
 		<>
-			{viewModel.picker === "direct" && <DirectPickerView />}
 			{viewModel.picker === "channels" && <ChannelPickerView />}
 			<NoticesView
 				leading={
