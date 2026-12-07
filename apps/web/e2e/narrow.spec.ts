@@ -418,6 +418,10 @@ test("the thread's details are a sheet: scrim, ✕ and a drag down close it", as
 
 	await details.tap();
 	await expect(sheet).toBeVisible();
+	// The sheet slides in: grab it where it rests, not where the animation passes (the drag missed it once).
+	await expect
+		.poll(async () => Math.round(((await sheet.boundingBox())?.y ?? 0) + (box?.height ?? 0)))
+		.toBe(844);
 	const grabber = sheet.locator("[data-grabber]");
 	const at = await grabber.boundingBox();
 	if (!at) {
