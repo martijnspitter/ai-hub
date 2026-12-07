@@ -3,13 +3,13 @@ import { withQuietFailure } from "@/core/commands/command";
 import type { ICommandBus } from "@/core/commands/command-bus";
 import { createToken } from "@/core/di/container";
 import type { IViewScopeService } from "@/core/services/view-scope.service";
-import { ChangeSearchDraftCommand } from "../commands/change-search-draft.command";
+import { ReadSearchContextCommand } from "../commands/read-search-context.command";
 import { SearchCommand } from "../commands/search.command";
 import { cleanQuery } from "./search.mapper";
 
 /** How long the command centre waits after the last key before it asks the hub. */
 export const searchDebounceMs = 250;
-/** A few hits for the command centre; the search page asks for more. */
+/** A few hits under the command centre's own items; the search view lists more. */
 export const commandCentreHits = 5;
 export const pageHits = 20;
 
@@ -28,9 +28,12 @@ export interface ISearchService {
 	 * The command centre's read: waits for a pause in typing, then reads like `loadResults`. Each call cancels the wait
 	 * and the read before it, so an empty query only cancels.
 	 */
-	loadResultsSoon(scope: string, query: string): void;
-	/** The text of the search page's box. */
-	changeDraft(scope: string, base: string, text: string): Promise<CommandResult<void>>;
+	loadResultsSoon(scope: string, query: string, limit?: number): void;
+	/**
+	 * Reads the messages around a hit for the detail pane and keeps its status as `context`. A newer read of the same
+	 * scope cancels the one before it.
+	 */
+	loadContext(scope: string, threadId: string, messageId: string): Promise<CommandResult<void>>;
 }
 
 export const SearchServiceToken = createToken<ISearchService>("SearchService");
@@ -82,7 +85,7 @@ export class SearchService implements ISearchService {
 		});
 	}
 
-	loadResultsSoon(scope: string, query: string): void {
+	loadResultsSoon(scope: string, query: string, limit: number = commandCentreHits): void {
 		this.#cancel(scope);
 		if (cleanQuery(query) === "") {
 			return;
@@ -91,12 +94,23 @@ export class SearchService implements ISearchService {
 			scope,
 			setTimeout(() => {
 				this.#waiting.delete(scope);
-				void this.loadResults(scope, query, null, commandCentreHits);
+				void this.loadResults(scope, query, null, limit);
 			}, searchDebounceMs),
 		);
 	}
 
-	changeDraft(scope: string, base: string, text: string): Promise<CommandResult<void>> {
-		return this.#bus.execute(ChangeSearchDraftCommand({ scope, base, text }));
+	loadContext(scope: string, threadId: string, messageId: string): Promise<CommandResult<void>> {
+		const key = `${scope}/context`;
+		this.#reading.get(key)?.abort();
+		const controller = new AbortController();
+		this.#reading.set(key, controller);
+		return this.#scopes.track(scope, "context", async () => {
+			const result = await this.#bus.execute(
+				withQuietFailure(
+					ReadSearchContextCommand({ scope, threadId, messageId, signal: controller.signal }),
+				),
+			);
+			return controller.signal.aborted ? { ok: true, value: undefined } : result;
+		});
 	}
 }

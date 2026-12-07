@@ -38,21 +38,50 @@ export interface SearchResults {
 	readonly nextCursor: string | null;
 }
 
+/** One message of the context around a hit (`get_thread` with `around`). */
+export interface SearchContextMessage {
+	readonly id: string;
+	readonly author: string;
+	readonly body: string;
+}
+
+/** What a view scope read around a hit: the messages before and after it, and the hit itself among them. */
+export interface SearchContext {
+	readonly threadId: string;
+	readonly messageId: string;
+	readonly messages: SearchContextMessage[];
+}
+
+export interface SearchContextRequest {
+	/** The view scope the answer belongs to. */
+	readonly scope: string;
+	readonly threadId: string;
+	readonly messageId: string;
+	readonly signal?: AbortSignal;
+}
+
 export interface SearchSnippetSegment {
 	readonly text: string;
 	readonly mark: boolean;
 }
 
-export interface SearchHitViewModel {
-	readonly id: string;
-	readonly title: string;
-	/** Where the thread is: `#dev`, "Direct", "Swarm". */
-	readonly where: string;
-	readonly segments: readonly SearchSnippetSegment[];
-	/** `2 matches · 3 replies · Dec 1, 2026`. */
-	readonly meta: string;
-	/** The thread, scrolled to the matching message. */
-	readonly path: string;
+/** The detail pane of a hit: the message before, the match with its matches marked, the message after. */
+export interface SearchContextViewModel {
+	readonly before: readonly {
+		readonly id: string;
+		readonly author: string;
+		readonly text: string;
+	}[];
+	readonly match: {
+		readonly id: string;
+		readonly author: string;
+		readonly segments: readonly SearchSnippetSegment[];
+	} | null;
+	readonly after: readonly {
+		readonly id: string;
+		readonly author: string;
+		readonly text: string;
+	}[];
 }
 
 export interface SearchChipViewModel {

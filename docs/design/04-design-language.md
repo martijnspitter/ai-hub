@@ -161,6 +161,17 @@ Each pattern says what it is for, how it behaves, and what it is built from; the
 - **Command centre** (`⌘K`): a dialog with a search field and grouped results (suggested for this view, recent, actions,
   places); each row shows its keybinding as key caps; `↑↓` move, `enter` runs the action through the command bus,
   `Esc` closes. Actions that need values the view doesn't have are not listed.
+- **Drill-down** (a view of the command centre, #403): *a command that needs its own list pushes a view into the command
+  centre.* The window stays; the search bar gains a **breadcrumb** (`Search ›`) and the typed text goes with you; the view
+  has its own placeholder, rows, and states (idle with its help text, loading, nothing found, failed), and optionally an
+  **accessory dropdown** at the bar's right (one filter), **chips** for the parts of the query that are filters, and a
+  **detail pane** for the highlighted row (right of the list, `w-80`, only on screens wider than 768px: a phone has none, and
+  the view still works). The footer shows the keys: `↵` runs the row's primary action, `⌘↵` its secondary one (the command
+  centre stays open), `⌘K` lists all its actions (a menu, `Esc` closes it first). `Esc` pops back one view (the text stays),
+  and closes at the root; a command centre opened straight into a view (`/`, a link) closes on `Esc`. *Use it* when a command
+  needs the person to choose from a list or narrow one before it can run (search, rebinding keys, picking a repo).
+  *Don't* for a command that runs at once (that is an action in the root list), or for a form with several fields (that stays a
+  dialog). A view is declared in `core/actions/command-view.ts` and registered by its feature; see `apps/web/AGENTS.md`.
 
 ## 10a. Narrow screens (< 768px)
 

@@ -38,9 +38,6 @@ export const paths = {
 		`/direct/${enc(conversationId)}/threads/${enc(threadId)}`,
 	agentProfile: (agentId: string) => `/agents/${enc(agentId)}`,
 	swarm: (swarmId: string) => `/swarms/${enc(swarmId)}`,
-	search: "/search",
-	/** The search page with a query (`?q=`). */
-	searchFor: (query: string) => `/search?q=${enc(query)}`,
 	/** A thread's path opened at one of its messages (`?message=`). */
 	atMessage: (threadPath: string, messageId: string) => `${threadPath}?message=${enc(messageId)}`,
 } as const;

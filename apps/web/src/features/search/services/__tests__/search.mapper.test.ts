@@ -3,9 +3,14 @@ import type { SearchHit, SearchResults } from "../../types/search.types";
 import {
 	hitPath,
 	toChipViewModels,
-	toSearchHitViewModel,
+	toSearchContextViewModel,
 	toSearchPreviews,
+	toSearchRequestQuery,
 	toSearchState,
+	toSearchViewData,
+	toWhereOptions,
+	whereAll,
+	whereDirect,
 } from "../search.mapper";
 
 const hit = (overrides: Partial<SearchHit> = {}): SearchHit => ({
@@ -46,31 +51,6 @@ describe("hitPath", () => {
 	});
 });
 
-describe("toSearchHitViewModel", () => {
-	it("shows the title, where it is, the snippet in segments and a meta line", () => {
-		const row = toSearchHitViewModel(hit(), null);
-		expect(row).toMatchObject({
-			id: "msg_1",
-			title: "Which migration do we run first?",
-			where: "#dev",
-			path: "/channels/dev/threads/msg_1?message=msg_2",
-		});
-		expect(row.segments.filter((s) => s.mark).map((s) => s.text)).toEqual(["migration"]);
-		expect(row.meta).toContain("2 matches");
-		expect(row.meta).toContain("2 replies");
-	});
-
-	it("says a deleted root has no title", () => {
-		expect(toSearchHitViewModel(hit({ title: "" }), null).title).toBe("(deleted message)");
-	});
-
-	it("uses the singular for one match and one reply", () => {
-		const meta = toSearchHitViewModel(hit({ matchCount: 1, replyCount: 1 }), null).meta;
-		expect(meta).toContain("1 match ·");
-		expect(meta).toContain("1 reply");
-	});
-});
-
 describe("toChipViewModels", () => {
 	it("gives each operator a chip with the query that is left without it", () => {
 		expect(toChipViewModels("x in:#dev from:@anna")).toEqual([
@@ -98,5 +78,134 @@ describe("toSearchState and toSearchPreviews", () => {
 		});
 		expect(preview?.hint).toBe("#dev · We decided the migration goes out");
 		expect(toSearchPreviews(results, "mig", null)).toEqual([]);
+	});
+});
+
+describe("toSearchRequestQuery", () => {
+	it("sends the typed query, narrowed to a channel the dropdown names, and nothing when nothing is typed", () => {
+		expect(toSearchRequestQuery(" migration ", whereAll)).toBe("migration");
+		expect(toSearchRequestQuery("migration", whereDirect)).toBe("migration");
+		expect(toSearchRequestQuery("migration", "channel:dev")).toBe("migration in:#dev");
+		expect(toSearchRequestQuery("  ", "channel:dev")).toBe("");
+	});
+});
+
+describe("toWhereOptions", () => {
+	it("lists everywhere first, then direct conversations, then the channels", () => {
+		expect(toWhereOptions(["dev", "ops"]).map((option) => option.id)).toEqual([
+			"all",
+			"direct",
+			"channel:dev",
+			"channel:ops",
+		]);
+	});
+});
+
+describe("toSearchViewData", () => {
+	const base = {
+		status: "done" as const,
+		query: "migration",
+		where: whereAll,
+		channelNames: ["dev"],
+		selfId: null,
+		origin: "https://hub.example",
+	};
+	const results: SearchResults = {
+		query: "migration",
+		hits: [hit(), hit({ threadId: "msg_d", space: { id: "spc_d", kind: "direct", name: null } })],
+		nextCursor: null,
+	};
+
+	it("is idle until something is typed, with the dropdown and no items", () => {
+		const data = toSearchViewData({ ...base, results: null, query: " " });
+		expect(data).toMatchObject({ state: "idle", items: [] });
+		expect(data.options).toHaveLength(3);
+	});
+
+	it("is loading until the answer for the query sent is in, ready after, failed on a failure", () => {
+		expect(toSearchViewData({ ...base, results: null, status: "pending" }).state).toBe("loading");
+		expect(toSearchViewData({ ...base, results }).state).toBe("ready");
+		expect(toSearchViewData({ ...base, results, status: "failed" }).state).toBe("failed");
+		// A channel narrows the query that was sent: the answer for the plain one is not its answer.
+		expect(toSearchViewData({ ...base, results, where: "channel:dev" }).state).toBe("loading");
+	});
+
+	it("gives each hit the actions ↵, ⌘↵ and ⌘K run, and what the detail pane needs", () => {
+		const [first] = toSearchViewData({ ...base, results }).items;
+		expect(first).toMatchObject({
+			id: "msg_1",
+			label: "Which migration do we run first?",
+			actions: {
+				primary: {
+					actionId: "search.openResult",
+					data: { path: "/channels/dev/threads/msg_1?message=msg_2" },
+				},
+				secondary: {
+					actionId: "search.openResultInPanel",
+					data: { path: "/channels/dev/threads/msg_1?message=msg_2&panel=thread" },
+					stays: true,
+				},
+				more: [
+					{
+						actionId: "search.copyLink",
+						data: { text: "https://hub.example/channels/dev/threads/msg_1?message=msg_2" },
+					},
+				],
+			},
+			detail: { threadId: "msg_1", messageId: "msg_2" },
+		});
+		expect(first?.hint).toMatch(/^#dev · .*2026.* · 2 matches$/);
+	});
+
+	it("narrows to direct conversations on the client, since the hub has no operator for them", () => {
+		const items = toSearchViewData({ ...base, results, where: whereDirect }).items;
+		expect(items.map((item) => item.id)).toEqual(["msg_d"]);
+	});
+
+	it("shows the query's operators as chips", () => {
+		const data = toSearchViewData({
+			...base,
+			results: null,
+			query: "migration in:#dev",
+			status: "pending",
+		});
+		expect(data.chips).toEqual([
+			{ key: "10:in:#dev", label: "in:#dev", withoutQuery: "migration" },
+		]);
+	});
+});
+
+describe("toSearchContextViewModel", () => {
+	const context = {
+		threadId: "msg_1",
+		messageId: "msg_2",
+		messages: [
+			{ id: "msg_1", author: "Anna", body: "root" },
+			{ id: "msg_2", author: "Bob", body: "the migration" },
+			{ id: "msg_3", author: "Anna", body: "after" },
+		],
+	};
+
+	it("shows the match with its matches marked and one message before and after it", () => {
+		const model = toSearchContextViewModel(context, "msg_1", "msg_2", "the <mark>migration</mark>");
+		expect(model.before).toEqual([{ id: "msg_1", author: "Anna", text: "root" }]);
+		expect(model.after).toEqual([{ id: "msg_3", author: "Anna", text: "after" }]);
+		expect(model.match).toEqual({
+			id: "msg_2",
+			author: "Bob",
+			segments: [
+				{ text: "the ", mark: false },
+				{ text: "migration", mark: true },
+			],
+		});
+	});
+
+	it("shows nothing for a context that is for another hit", () => {
+		expect(toSearchContextViewModel(context, "msg_1", "msg_9", "x")).toEqual({
+			before: [],
+			match: null,
+			after: [],
+		});
+		expect(toSearchContextViewModel(null, "msg_1", "msg_2", "x").match).toBeNull();
 	});
 });

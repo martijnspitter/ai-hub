@@ -1,11 +1,15 @@
 import { useMemo } from "react";
+import { contextOf } from "@/core/actions/action";
+import { useInjected } from "@/core/di/use-injected";
 import { translate } from "@/core/i18n/translate";
+import { ActionServiceToken } from "@/core/services/action.service";
 import { type AgentActivity, toActivityIndicator } from "@/features/activity";
 import type { AnswerLineViewModel } from "@/features/chat";
 import { type ThreadOverview, toThreadOverviewViewModel } from "@/features/thread-overview";
 
 /** Sample data for the component workshop: the options, rows and notices the specimens are drawn with. */
 export function useWorkshop() {
+	const actions = useInjected(ActionServiceToken);
 	// One agent in each state the thread's indicator knows, with a turn that began just now.
 	const activity = useMemo(() => {
 		// A turn that "began" an hour from now reads "0s" however long the page stays open, and one verb doesn't rotate:
@@ -283,6 +287,9 @@ export function useWorkshop() {
 				},
 			],
 		},
-		handlers: {},
+		handlers: {
+			onOpenCommandView: (view: string) =>
+				void actions.runById("commandCentre.open", contextOf({ view })),
+		},
 	};
 }

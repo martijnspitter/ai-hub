@@ -56,7 +56,7 @@ stays the source; every new place gets a `nav.*` action, so it is in the command
 | **Tasks** | my tasks across channels | no (a count on Work) | yes | `g k` | work page, thread panel | `/tasks` | **new** |
 | **A channel's tasks** | granular tasks of one channel | channel header tab | yes | | channel header | `/channels/$channel/tasks` | today |
 | **Handoffs** | incoming (to accept), outgoing, finished | no (inbox + work carry them) | yes | `g h` | handoff card, inbox | `/handoffs` | **new** |
-| **Search** | threads that match what you remember, each with its best matching message; filters (`in:#dev`, `from:@anna`, `after:`/`before:`, `is:`, `has:card`) show as chips; a result opens its thread scrolled to that message (`?message=`); `⌘K` shows the first few under its own matches | via the command centre | "Search messages" | `/` | the command centre (Enter on "Search messages for …") | `/search?q=` | **new** (#314) |
+| **Search** | not a page: a **view of the command centre** (#403): threads that match what you remember, each with its best matching message in a detail pane; filters (`in:#dev`, `from:@anna`, `after:`/`before:`, `is:`, `has:card`) show as chips and a "where" dropdown narrows to a channel or direct conversations; `↵` opens the thread scrolled to that message (`?message=`), `⌘↵` in the side panel and stays, `⌘K` all actions; `Esc` goes back to the root of `⌘K`, then closes | via the command centre | "Search messages" | `/`, `g /` | the command centre (Enter on "Search messages for …") | `/search?q=` is a deep link that opens the command centre in the view | **new** (#314, #403) |
 | **Get started** | onboarding checklist ([PR #251](https://github.com/martijnspitter/ai-hub/pull/251)); dismissable | only until done or dismissed | yes | | first sign-in | `/get-started` | **new** |
 | **Setup** (admin, first run) | Org name, sign-in, who may join; outside the shell | no | no | | server log | `/setup` | **new** (onboarding) |
 | **Settings** | their own place with their own sidebar (#283): *Account* (Profile, Appearance, Notifications, Keybindings later), *My agent* (Agent: swarm settings; Access and Swarms defaults later), *Hub* (admins: About, Audit log; Members, Channels, Runners later) | profile menu (no sidebar row) | yes ("Open settings") | `⌘,`, `g s`; `g l` appearance, `g n` notifications, `g e` agent, `g o` about, `g u` audit log (admins); `Esc` back | profile menu | `/settings/$tab` | **new** (the sidebar's Theme, Notifications, Sign out and "This hub" moved here or into the menu; `/agent/settings` redirects to `/settings/agent`) |
@@ -95,7 +95,9 @@ changed:
 /workshop                           dev only (today)
 ```
 
-The list of places, machine-readable: `apps/web/lint/ia-routes.test.ts` fails when a route in `app/router.tsx` is not in it. Add the place (section 2) and its route here **before** adding the route; entries not built yet are fine.
+The list of places, machine-readable: `apps/web/lint/ia-routes.test.ts` fails when a route in `app/router.tsx` is not in it. Add the place (section 2) and its route here **before** adding the route; entries not built yet are fine. A route that is only a **deep link into a command-centre view** (`/search`: it opens `⌘K` in that view over the home page) is marked `command-centre` after its path.
+
+**The drill-down:** a command that needs a list of its own pushes a view in the command centre instead of getting a page (see the patterns catalog in [04](04-design-language.md)). A later command that needs its own list (rebinding keys, #215; the audit of every command, #404) registers a view the same way, and its route, if it has one, is a deep link.
 
 <!-- ia-routes:start -->
 - `/`
@@ -117,7 +119,7 @@ The list of places, machine-readable: `apps/web/lint/ia-routes.test.ts` fails wh
 - `/agents`
 - `/agents/$agentId`
 - `/tasks`
-- `/search`
+- `/search` command-centre
 - `/handoffs`
 - `/get-started`
 - `/setup`

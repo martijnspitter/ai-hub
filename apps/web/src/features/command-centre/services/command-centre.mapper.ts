@@ -2,7 +2,6 @@ import type { ActionDefinition } from "@/core/actions/action";
 import { translate } from "@/core/i18n/translate";
 import type { SearchPreview } from "@/features/search";
 import { fuzzyScore } from "@/shared/lib/fuzzy";
-import { paths } from "@/shared/lib/paths";
 import type {
 	CommandCentreGroupViewModel,
 	CommandCentreItemViewModel,
@@ -84,7 +83,7 @@ export function toCommandCentreGroups(input: CommandCentreInput): CommandCentreG
 			}[state];
 			return [
 				{
-					id: `search:${paths.searchFor(query.trim())}`,
+					id: `search:${query.trim()}`,
 					label: translate("commandCentre.messages.search", { query: query.trim() }),
 					hint: searchHint,
 					keys: [],

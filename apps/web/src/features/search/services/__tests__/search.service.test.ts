@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AnyCommand, CommandResult } from "@/core/commands/command";
 import type { ICommandBus } from "@/core/commands/command-bus";
 import type { IViewScopeService } from "@/core/services/view-scope.service";
-import { ChangeSearchDraftCommand } from "../../commands/change-search-draft.command";
+import { ReadSearchContextCommand } from "../../commands/read-search-context.command";
 import type { SearchRequest } from "../../types/search.types";
 import { SearchService, searchDebounceMs } from "../search.service";
 
@@ -92,9 +92,27 @@ describe("SearchService", () => {
 		expect(payloads(executed).map((payload) => payload.signal?.aborted)).toEqual([false, false]);
 	});
 
-	it("changes the draft with one command", async () => {
+	it("reads the context around a hit quietly, tracked as `context`, and a newer read cancels the older", async () => {
+		const { executed, tracked, service } = setup();
+		const first = service.loadContext("s1", "t1", "m1");
+		const second = service.loadContext("s1", "t2", "m2");
+		await Promise.all([first, second]);
+
+		expect(tracked).toEqual(["s1:context", "s1:context"]);
+		expect(executed.every((command) => command.meta.quietFailure)).toBe(true);
+		const signals = executed.map(
+			(command) => (command.payload as { signal: AbortSignal }).signal.aborted,
+		);
+		expect(signals).toEqual([true, false]);
+		expect(executed[1]).toMatchObject({
+			type: ReadSearchContextCommand({ scope: "s1", threadId: "t2", messageId: "m2" }).type,
+		});
+	});
+
+	it("asks for as many hits as the caller wants", async () => {
 		const { executed, service } = setup();
-		await service.changeDraft("s1", "a", "ab");
-		expect(executed).toEqual([ChangeSearchDraftCommand({ scope: "s1", base: "a", text: "ab" })]);
+		service.loadResultsSoon("s1", "mig", 20);
+		await vi.advanceTimersByTimeAsync(searchDebounceMs);
+		expect(payloads(executed).map(({ limit }) => limit)).toEqual([20]);
 	});
 });

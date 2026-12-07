@@ -77,7 +77,7 @@ const nothing = () => undefined;
  * picker in the sidebar switches it between light, dark and high contrast; the Playwright tests screenshot all three.
  */
 export function WorkshopView() {
-	const { viewModel } = useWorkshop();
+	const { viewModel, handlers } = useWorkshop();
 	return (
 		<TooltipProvider>
 			<div id="workshop" className="flex max-w-6xl flex-col gap-8 p-6 lg:p-8">
@@ -514,6 +514,27 @@ export function WorkshopView() {
 							{viewModel.answers.map((answer) => (
 								<AnswerLineView key={`${answer.mode}-${answer.question}`} answer={answer} />
 							))}
+						</div>
+					</Specimen>
+				</Section>
+			</div>
+			{/* Outside #workshop: that element's screenshot baselines are per platform, and this section is looked at open. */}
+			<div
+				id="workshop-drilldown"
+				className="flex max-w-6xl flex-col gap-8 p-6 pt-0 lg:p-8 lg:pt-0"
+			>
+				<Section id="ws-command-view" title={translate("workshop.commandView")}>
+					<Specimen wide label={translate("workshop.commandView.states")}>
+						<p className="text-ink-muted text-sm">
+							{translate("workshop.commandView.description")}
+						</p>
+						<div className="flex gap-2">
+							<Button onClick={() => handlers.onOpenCommandView("workshop.local")}>
+								{translate("workshop.commandView.openLocal")}
+							</Button>
+							<Button onClick={() => handlers.onOpenCommandView("workshop.server")}>
+								{translate("workshop.commandView.openServer")}
+							</Button>
 						</div>
 					</Specimen>
 				</Section>

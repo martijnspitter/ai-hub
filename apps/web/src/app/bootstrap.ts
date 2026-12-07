@@ -2,6 +2,7 @@
 // first (the bus and the event stream dispatch into it), then core registrations, then features.
 import { contextOf } from "@/core/actions/action";
 import { ActionRegistry, ActionRegistryToken } from "@/core/actions/action-registry";
+import { CommandViewRegistry, CommandViewRegistryToken } from "@/core/actions/command-view";
 import { startAppViewAdapter } from "@/core/adapters/app-view.adapter";
 import { createClipboardAdapter } from "@/core/adapters/clipboard.adapter";
 import {
@@ -89,7 +90,7 @@ import {
 	profilesEventTypes,
 	registerProfilesFeature,
 } from "@/features/profiles";
-import { registerSearchFeature, searchActions } from "@/features/search";
+import { registerSearchFeature, searchActions, searchCommandView } from "@/features/search";
 import { registerServerInfoFeature } from "@/features/server-info";
 import { accountActions, registerSessionFeature } from "@/features/session";
 import { registerSettingsFeature, settingsActions } from "@/features/settings";
@@ -173,6 +174,9 @@ export function bootstrapApp() {
 		...subAgentActions,
 	);
 
+	// Every view of the command centre's drill-down (#403), registered once by the feature that owns it.
+	const commandViews = new CommandViewRegistry().register(searchCommandView);
+
 	const middleware: Middleware[] = [
 		createIdempotencyMiddleware(),
 		createSettleMiddleware(store.dispatch, pendingMessageSettlers),
@@ -192,6 +196,7 @@ export function bootstrapApp() {
 	const container = new Container()
 		.registerValue(CommandBusToken, bus)
 		.registerValue(ActionRegistryToken, registry)
+		.registerValue(CommandViewRegistryToken, commandViews)
 		.register(ActionServiceToken, (c) => new ActionService(c.resolve(CommandBusToken), registry))
 		.register(HubApiClientToken, () => createHubApiClient({}))
 		.register(EventStreamAdapterToken, () =>
@@ -274,6 +279,13 @@ export function bootstrapApp() {
 		() => router.state.location.href,
 	);
 	registerCommandCentreFeature(container, bus, registry);
+	// The workshop's drill-down demos, where the workshop is (the dev server and the e2e build), loaded with it.
+	if (import.meta.env.DEV || import.meta.env.VITE_WORKSHOP) {
+		void import("@/features/workshop").then(({ registerWorkshopFeature, workshopCommandViews }) => {
+			registerWorkshopFeature(container);
+			commandViews.register(...workshopCommandViews);
+		});
+	}
 	// A clicked notification opens its thread like any link does: through the nav.open action.
 	const actions = container.resolve(ActionServiceToken);
 	registerNotificationsFeature(

@@ -1,9 +1,11 @@
 import { type ActionContext, contextOf } from "@/core/actions/action";
 import type { ActionRegistry } from "@/core/actions/action-registry";
+import type { CommandItemAction } from "@/core/actions/command-view";
 import type { CommandResult } from "@/core/commands/command";
 import type { ICommandBus } from "@/core/commands/command-bus";
 import { createToken } from "@/core/di/container";
 import type { IActionService } from "@/core/services/action.service";
+import { searchCommandView } from "@/features/search";
 import { ChangeCommandCentreCommand } from "../commands/change-command-centre.command";
 import { RememberRecentCommand } from "../commands/remember-recent.command";
 import type { CommandCentreChange } from "../types/command-centre.types";
@@ -11,10 +13,15 @@ import type { CommandCentreChange } from "../types/command-centre.types";
 export interface ICommandCentreService {
 	change(change: CommandCentreChange): Promise<CommandResult<void>>;
 	/**
-	 * Runs a listed item (`action:<id>`, `place:<path>`, `search:<path>` for all results, `result:<path>` for a
-	 * message): closes the command centre, runs it, remembers it (not a search, which is never the same twice).
+	 * Runs a listed item (`action:<id>`, `place:<path>`, `result:<path>` for a message): closes the command centre, runs it,
+	 * remembers it. `search:<query>` (Search messages for …) drills into the search view with the text instead.
 	 */
 	run(itemId: string, context: ActionContext): Promise<void>;
+	/**
+	 * Runs an action a view's item offers (`↵`, `⌘↵`, the action panel): closes the command centre first unless the action
+	 * says it stays, then runs the action with the values it carries.
+	 */
+	runItem(action: CommandItemAction): Promise<void>;
 }
 
 export const CommandCentreServiceToken = createToken<ICommandCentreService>("CommandCentreService");
@@ -37,13 +44,17 @@ export class CommandCentreService implements ICommandCentreService {
 	async run(itemId: string, context: ActionContext): Promise<void> {
 		const [kind, ...rest] = itemId.split(":");
 		const target = rest.join(":");
+		if (kind === "search") {
+			await this.#actions.runById(
+				"commandCentre.push",
+				contextOf({ view: searchCommandView.id, query: target }),
+			);
+			return;
+		}
 		// Close first: an action that opens the keyboard help replaces the command centre with it.
 		await this.change({ panel: null });
-		if (kind === "search" || kind === "result") {
-			await this.#actions.runById(
-				kind === "search" ? "search.results" : "search.openResult",
-				contextOf({ path: target }),
-			);
+		if (kind === "result") {
+			await this.#actions.runById("search.openResult", contextOf({ path: target }));
 			return;
 		}
 		if (kind === "place") {
@@ -55,5 +66,12 @@ export class CommandCentreService implements ICommandCentreService {
 			}
 		}
 		await this.#bus.execute(RememberRecentCommand(itemId));
+	}
+
+	async runItem(action: CommandItemAction): Promise<void> {
+		if (action.stays !== true) {
+			await this.change({ panel: null });
+		}
+		await this.#actions.runById(action.actionId, contextOf(action.data));
 	}
 }

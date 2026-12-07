@@ -1,16 +1,16 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import { signedOut } from "@/core/store/session";
 import { viewScopeEnded } from "@/core/store/view-scope";
-import type { SearchHit, SearchResults } from "../types/search.types";
+import type { SearchContext, SearchHit, SearchResults } from "../types/search.types";
 
 interface SearchState {
 	/** What each view scope read of a search. */
 	readonly results: Record<string, SearchResults>;
-	/** The text of each page's search box, for the query it was typed over (the URL's), by view scope. */
-	readonly drafts: Record<string, { readonly base: string; readonly text: string }>;
+	/** What each view scope read around the hit its detail pane shows. */
+	readonly contexts: Record<string, SearchContext>;
 }
 
-const initialState: SearchState = { results: {}, drafts: {} };
+const initialState: SearchState = { results: {}, contexts: {} };
 
 export interface SearchLoaded {
 	readonly scope: string;
@@ -41,12 +41,8 @@ const searchSlice = createSlice({
 				state.results[scope] = { query, hits, nextCursor };
 			}
 		},
-		searchDraftChanged(
-			state,
-			action: PayloadAction<{ scope: string; base: string; text: string }>,
-		) {
-			const { scope, base, text } = action.payload;
-			state.drafts[scope] = { base, text };
+		searchContextLoaded(state, action: PayloadAction<{ scope: string; context: SearchContext }>) {
+			state.contexts[action.payload.scope] = action.payload.context;
 		},
 	},
 	extraReducers: (builder) => {
@@ -54,12 +50,12 @@ const searchSlice = createSlice({
 			.addCase(signedOut, () => initialState)
 			.addCase(viewScopeEnded, (state, action) => {
 				delete state.results[action.payload];
-				delete state.drafts[action.payload];
+				delete state.contexts[action.payload];
 			});
 	},
 });
 
-export const { searchLoaded, searchDraftChanged } = searchSlice.actions;
+export const { searchLoaded, searchContextLoaded } = searchSlice.actions;
 export const searchReducer = searchSlice.reducer;
 
 export interface SearchRootState {
@@ -68,5 +64,5 @@ export interface SearchRootState {
 
 export const selectSearchResults = (state: SearchRootState, scope: string) =>
 	state.search.results[scope] ?? null;
-export const selectSearchDraft = (state: SearchRootState, scope: string) =>
-	state.search.drafts[scope] ?? null;
+export const selectSearchContext = (state: SearchRootState, scope: string) =>
+	state.search.contexts[scope] ?? null;

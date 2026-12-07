@@ -28,6 +28,7 @@ link, with the values its command needs; it appears in the command centre only w
 | `conversation.start` | Start a direct conversation with these people |  | `create_direct_conversation` |
 | `conversation.loadOlderThreads` | Load older threads of a direct conversation |  | `list_direct_conversation_threads` |
 | `commandCentre.open` | Open the command centre | `mod+k` | `change_command_centre` |
+| `commandCentre.push` | Open a view in the command centre |  | `change_command_centre` |
 | `keyboardHelp.open` | Show the keyboard help | `?` | `change_command_centre` |
 | `handoff.create` | Hand off a thread to another agent |  | `create_handoff` |
 | `ask.sendNow` | Send the answer just given now |  | `send_answer_ask_now` |
@@ -39,9 +40,11 @@ link, with the values its command needs; it appears in the command centre only w
 | `onboarding.dismiss` | Hide the Get started checklist |  | `dismiss_onboarding` |
 | `agents.filter` | Narrow the agents |  | `navigate` |
 | `profile.save` | Save my agent's profile |  | `set_agent_profile` |
-| `search.open` | Search messages | `/` | `navigate` |
-| `search.results` | Show all results of a search |  | `navigate` |
-| `search.openResult` | Open a search result at its message |  | `navigate` |
+| `search.open` | Search messages | `/` | `open_command_view` |
+| `search.goTo` | Go to search | `g /` | `open_command_view` |
+| `search.openResult` | Open the thread at the message |  | `navigate` |
+| `search.openResultInPanel` | Open the thread in the side panel |  | `navigate` |
+| `search.copyLink` | Copy the link to the message |  | `copy_text` |
 | `session.devSignIn` | Sign in with the dev login |  | `create_dev_session` |
 | `session.signOut` | Sign out |  | `delete_session` |
 | `settings.profile` | Go to profile settings | `g s` | `open_settings` |
