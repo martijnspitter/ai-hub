@@ -196,14 +196,13 @@ func (d *Daemon) runTurn(ctx context.Context, threadID string, items []client.In
 			switch {
 			case leadWake && errors.As(err, &refused) && refused.Code == codeTriggerUnknown:
 				// The hub's swarm record allows no lead wake (the swarm stopped, or one was already woken for these
-				// sub-agents): nothing to do, and nothing to retry.
+				// sub-agents): nothing to do, and nothing to retry. Idle on purpose, not through finishFailed: this
+				// isn't a failed turn, and the lead's session (which exists) must stay resumable.
 				d.log.InfoContext(ctx, "the hub allows no lead wake for this swarm; not waking its lead", "session", c.session.Id)
 				d.release(c.session.Id, client.ReleaseThreadSessionStateIdle)
 				return turnDone, nil
-			case c.resume:
-				d.release(c.session.Id, client.ReleaseThreadSessionStateIdle)
 			default:
-				d.release(c.session.Id, client.ReleaseThreadSessionStateEnded)
+				d.finishFailed(c, nil)
 			}
 			return turnFailed, err
 		}
@@ -215,7 +214,7 @@ func (d *Daemon) runTurn(ctx context.Context, threadID string, items []client.In
 	dir, branch := d.cfg.Home, ""
 	if mode == client.WakeModeWork {
 		if dir, branch, err = d.worktree(ctx, threadID); err != nil {
-			d.releaseWithReason(s.Id, client.ReleaseThreadSessionStateIdle, turnFailedReason())
+			d.finishFailed(c, turnFailedReason())
 			return turnFailed, err
 		}
 	}
@@ -278,12 +277,21 @@ func (d *Daemon) runTurn(ctx context.Context, threadID string, items []client.In
 	case err == nil:
 		d.release(s.Id, client.ReleaseThreadSessionStateIdle)
 		return turnDone, nil
-	case c.resume:
-		d.releaseWithReason(s.Id, client.ReleaseThreadSessionStateIdle, turnFailedReason())
 	default:
-		d.releaseWithReason(s.Id, client.ReleaseThreadSessionStateEnded, turnFailedReason())
+		d.finishFailed(c, turnFailedReason())
 	}
 	return turnFailed, err
+}
+
+// finishFailed releases the session of a turn that failed. A resumed session really exists in the harness, so it
+// stays resumable (idle). A new session's first turn may never have created it (a failed worktree, token or
+// harness start), and resuming an id the harness never saw fails every later attempt, so it ends.
+func (d *Daemon) finishFailed(c claimed, reason *client.ThreadSessionEndReason) {
+	state := client.ReleaseThreadSessionStateEnded
+	if c.resume {
+		state = client.ReleaseThreadSessionStateIdle
+	}
+	d.releaseWithReason(c.session.Id, state, reason)
 }
 
 // renewHold keeps this process's hold on the session while a turn runs, until the returned func is called. It also
