@@ -1601,6 +1601,19 @@ type Actor struct {
 // ActorType defines model for Actor.Type.
 type ActorType string
 
+// AddPushSubscriptionRequest A browser's push subscription, as `PushSubscription.toJSON()` gives it (`expirationTime` may be left out).
+type AddPushSubscriptionRequest struct {
+	// Endpoint The push service's URL for this browser (https). A secret, because whoever has it may push to the browser.
+	Endpoint string `json:"endpoint"`
+	Keys     struct {
+		// Auth The browser's auth secret (base64url, 16 bytes).
+		Auth string `json:"auth"`
+
+		// P256dh The browser's public key (base64url, 65 bytes).
+		P256dh string `json:"p256dh"`
+	} `json:"keys"`
+}
+
 // AddReactionRequest defines model for AddReactionRequest.
 type AddReactionRequest struct {
 	// Emoji The reactions there are (#300): 👍 ok, ✅ done, 👀 seen and working on it, ❤️, 🎉, ❓ confused (on an agent's
@@ -2885,6 +2898,23 @@ type Problem struct {
 	// Title Short, human-readable summary of the problem type.
 	Title string `json:"title"`
 	Type  string `json:"type"`
+}
+
+// PushConfig Whether the hub sends Web Push, and the public key a browser subscribes with.
+type PushConfig struct {
+	// Enabled True when the hub has VAPID keys.
+	Enabled bool `json:"enabled"`
+
+	// PublicKey The VAPID public key (base64url, the `applicationServerKey`); empty when `enabled` is false.
+	PublicKey string `json:"public_key"`
+}
+
+// PushSubscription A browser of yours that may be pushed to. The endpoint and keys are never returned.
+type PushSubscription struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// Id Subscription id (`psh_…`).
+	Id string `json:"id"`
 }
 
 // Reaction One emoji on a message, and who reacted with it.
@@ -5086,6 +5116,23 @@ type SetMeParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// AddPushSubscriptionParams defines parameters for AddPushSubscription.
+type AddPushSubscriptionParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // DeleteMessageParams defines parameters for DeleteMessage.
 type DeleteMessageParams struct {
 	// IfMatch The message's `version` as an entity tag, e.g. `"3"`. Without it, any version is deleted.
@@ -5902,6 +5949,9 @@ type SetSwarmSettingsJSONRequestBody = SetSwarmSettingsRequest
 
 // SetMeJSONRequestBody defines body for SetMe for application/json ContentType.
 type SetMeJSONRequestBody = SetMeRequest
+
+// AddPushSubscriptionJSONRequestBody defines body for AddPushSubscription for application/json ContentType.
+type AddPushSubscriptionJSONRequestBody = AddPushSubscriptionRequest
 
 // EditMessageJSONRequestBody defines body for EditMessage for application/json ContentType.
 type EditMessageJSONRequestBody = EditMessageRequest
@@ -7499,6 +7549,63 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /me/profile (the `SetMe` operationId).
 	SetMe(ctx context.Context, params *SetMeParams, body SetMeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPushConfig Is Web Push on, and the key a browser subscribes with
+	//
+	// Whether this hub sends Web Push notifications (#104) and the VAPID public key a browser passes to
+	// `pushManager.subscribe({ applicationServerKey })`. Push is on only when the operator set `HUB_VAPID_PUBLIC_KEY`
+	// and `HUB_VAPID_PRIVATE_KEY` (`hub-server init` generates them); without them `enabled` is false, `public_key` is
+	// empty and add_push_subscription is refused: the hub works the same, in the tab only (ADR-0009). The public key
+	// is public; the private key never leaves the server.
+	//
+	// Corresponds with GET /me/push (the `GetPushConfig` operationId).
+	GetPushConfig(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddPushSubscriptionWithBody Turn on push notifications on this browser
+	//
+	// Registers the browser's push subscription (what `PushSubscription.toJSON()` gives) for you, so inbox items that
+	// notify you (a mention, a direct message, a reply, an ask, a thread or channel you follow; never a muted one) also
+	// reach it when no tab is open. What the hub sends is only a pointer (the thread id and the kind of item), never
+	// message content, because push services are third parties; the web app's service worker opens the thread.
+	// Registering the same browser again changes nothing (you get its id back); with new keys it replaces the old
+	// subscription; a browser another person used moves to you. At most 20 browsers per person (409
+	// `push_subscription_limit`). 409 `push_not_configured` when the hub has no VAPID keys (see get_push_config), 422
+	// `invalid_push_subscription` for an endpoint that is not an https URL or for malformed keys. The hub only ever pushes
+	// to public addresses (an endpoint on its own network is accepted but never called). The endpoint and keys are secrets: events carry them for your own unit only, and the hub never logs
+	// them. Owner-only (ADR-0027): agent tokens get 403 `person_only`.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /me/push/subscriptions (the `AddPushSubscription` operationId).
+	AddPushSubscriptionWithBody(ctx context.Context, params *AddPushSubscriptionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddPushSubscription Turn on push notifications on this browser
+	//
+	// Registers the browser's push subscription (what `PushSubscription.toJSON()` gives) for you, so inbox items that
+	// notify you (a mention, a direct message, a reply, an ask, a thread or channel you follow; never a muted one) also
+	// reach it when no tab is open. What the hub sends is only a pointer (the thread id and the kind of item), never
+	// message content, because push services are third parties; the web app's service worker opens the thread.
+	// Registering the same browser again changes nothing (you get its id back); with new keys it replaces the old
+	// subscription; a browser another person used moves to you. At most 20 browsers per person (409
+	// `push_subscription_limit`). 409 `push_not_configured` when the hub has no VAPID keys (see get_push_config), 422
+	// `invalid_push_subscription` for an endpoint that is not an https URL or for malformed keys. The hub only ever pushes
+	// to public addresses (an endpoint on its own network is accepted but never called). The endpoint and keys are secrets: events carry them for your own unit only, and the hub never logs
+	// them. Owner-only (ADR-0027): agent tokens get 403 `person_only`.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /me/push/subscriptions (the `AddPushSubscription` operationId).
+	AddPushSubscription(ctx context.Context, params *AddPushSubscriptionParams, body AddPushSubscriptionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RemovePushSubscription Turn off push notifications on a browser
+	//
+	// Removes one of your push subscriptions; nothing is pushed to that browser any more. Someone else's subscription,
+	// or one that doesn't exist, is 404 `push_subscription_not_found` (you can't tell them apart). The hub also removes
+	// a subscription by itself when the push service reports it gone (404 or 410). Owner-only (ADR-0027): agent tokens
+	// get 403 `person_only`.
+	//
+	// Corresponds with DELETE /me/push/subscriptions/{subscription_id} (the `RemovePushSubscription` operationId).
+	RemovePushSubscription(ctx context.Context, subscriptionId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteMessage Delete a message
 	//
@@ -10719,6 +10826,103 @@ func (c *Client) SetMeWithBody(ctx context.Context, params *SetMeParams, content
 // Corresponds with POST /me/profile (the `SetMe` operationId).
 func (c *Client) SetMe(ctx context.Context, params *SetMeParams, body SetMeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSetMeRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPushConfig Is Web Push on, and the key a browser subscribes with
+//
+// Whether this hub sends Web Push notifications (#104) and the VAPID public key a browser passes to
+// `pushManager.subscribe({ applicationServerKey })`. Push is on only when the operator set `HUB_VAPID_PUBLIC_KEY`
+// and `HUB_VAPID_PRIVATE_KEY` (`hub-server init` generates them); without them `enabled` is false, `public_key` is
+// empty and add_push_subscription is refused: the hub works the same, in the tab only (ADR-0009). The public key
+// is public; the private key never leaves the server.
+//
+// Corresponds with GET /me/push (the `GetPushConfig` operationId).
+func (c *Client) GetPushConfig(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPushConfigRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddPushSubscriptionWithBody Turn on push notifications on this browser
+//
+// Registers the browser's push subscription (what `PushSubscription.toJSON()` gives) for you, so inbox items that
+// notify you (a mention, a direct message, a reply, an ask, a thread or channel you follow; never a muted one) also
+// reach it when no tab is open. What the hub sends is only a pointer (the thread id and the kind of item), never
+// message content, because push services are third parties; the web app's service worker opens the thread.
+// Registering the same browser again changes nothing (you get its id back); with new keys it replaces the old
+// subscription; a browser another person used moves to you. At most 20 browsers per person (409
+// `push_subscription_limit`). 409 `push_not_configured` when the hub has no VAPID keys (see get_push_config), 422
+// `invalid_push_subscription` for an endpoint that is not an https URL or for malformed keys. The hub only ever pushes
+// to public addresses (an endpoint on its own network is accepted but never called). The endpoint and keys are secrets: events carry them for your own unit only, and the hub never logs
+// them. Owner-only (ADR-0027): agent tokens get 403 `person_only`.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /me/push/subscriptions (the `AddPushSubscription` operationId).
+func (c *Client) AddPushSubscriptionWithBody(ctx context.Context, params *AddPushSubscriptionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddPushSubscriptionRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddPushSubscription Turn on push notifications on this browser
+//
+// Registers the browser's push subscription (what `PushSubscription.toJSON()` gives) for you, so inbox items that
+// notify you (a mention, a direct message, a reply, an ask, a thread or channel you follow; never a muted one) also
+// reach it when no tab is open. What the hub sends is only a pointer (the thread id and the kind of item), never
+// message content, because push services are third parties; the web app's service worker opens the thread.
+// Registering the same browser again changes nothing (you get its id back); with new keys it replaces the old
+// subscription; a browser another person used moves to you. At most 20 browsers per person (409
+// `push_subscription_limit`). 409 `push_not_configured` when the hub has no VAPID keys (see get_push_config), 422
+// `invalid_push_subscription` for an endpoint that is not an https URL or for malformed keys. The hub only ever pushes
+// to public addresses (an endpoint on its own network is accepted but never called). The endpoint and keys are secrets: events carry them for your own unit only, and the hub never logs
+// them. Owner-only (ADR-0027): agent tokens get 403 `person_only`.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /me/push/subscriptions (the `AddPushSubscription` operationId).
+func (c *Client) AddPushSubscription(ctx context.Context, params *AddPushSubscriptionParams, body AddPushSubscriptionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddPushSubscriptionRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RemovePushSubscription Turn off push notifications on a browser
+//
+// Removes one of your push subscriptions; nothing is pushed to that browser any more. Someone else's subscription,
+// or one that doesn't exist, is 404 `push_subscription_not_found` (you can't tell them apart). The hub also removes
+// a subscription by itself when the push service reports it gone (404 or 410). Owner-only (ADR-0027): agent tokens
+// get 403 `person_only`.
+//
+// Corresponds with DELETE /me/push/subscriptions/{subscription_id} (the `RemovePushSubscription` operationId).
+func (c *Client) RemovePushSubscription(ctx context.Context, subscriptionId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRemovePushSubscriptionRequest(c.Server, subscriptionId)
 	if err != nil {
 		return nil, err
 	}
@@ -17610,6 +17814,153 @@ func NewSetMeRequestWithBody(server string, params *SetMeParams, contentType str
 	return req, nil
 }
 
+// NewGetPushConfigRequest constructs an http.Request for the GetPushConfig method
+func NewGetPushConfigRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/me/push"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAddPushSubscriptionRequest calls the generic AddPushSubscription builder with application/json body
+func NewAddPushSubscriptionRequest(server string, params *AddPushSubscriptionParams, body AddPushSubscriptionJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAddPushSubscriptionRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewAddPushSubscriptionRequestWithBody constructs an http.Request for the AddPushSubscription method, with any body, and a specified content type
+func NewAddPushSubscriptionRequestWithBody(server string, params *AddPushSubscriptionParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/me/push/subscriptions"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewRemovePushSubscriptionRequest constructs an http.Request for the RemovePushSubscription method
+func NewRemovePushSubscriptionRequest(server string, subscriptionId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "subscription_id", subscriptionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/me/push/subscriptions/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewDeleteMessageRequest constructs an http.Request for the DeleteMessage method
 func NewDeleteMessageRequest(server string, messageId MessageId, params *DeleteMessageParams) (*http.Request, error) {
 	var err error
@@ -23248,6 +23599,67 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /me/profile (the `SetMe` operationId).
 	SetMeWithResponse(ctx context.Context, params *SetMeParams, body SetMeJSONRequestBody, reqEditors ...RequestEditorFn) (*SetMeResponse, error)
 
+	// GetPushConfigWithResponse Is Web Push on, and the key a browser subscribes with
+	//
+	// Whether this hub sends Web Push notifications (#104) and the VAPID public key a browser passes to
+	// `pushManager.subscribe({ applicationServerKey })`. Push is on only when the operator set `HUB_VAPID_PUBLIC_KEY`
+	// and `HUB_VAPID_PRIVATE_KEY` (`hub-server init` generates them); without them `enabled` is false, `public_key` is
+	// empty and add_push_subscription is refused: the hub works the same, in the tab only (ADR-0009). The public key
+	// is public; the private key never leaves the server.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /me/push (the `GetPushConfig` operationId).
+	GetPushConfigWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPushConfigResponse, error)
+
+	// AddPushSubscriptionWithBodyWithResponse Turn on push notifications on this browser
+	//
+	// Registers the browser's push subscription (what `PushSubscription.toJSON()` gives) for you, so inbox items that
+	// notify you (a mention, a direct message, a reply, an ask, a thread or channel you follow; never a muted one) also
+	// reach it when no tab is open. What the hub sends is only a pointer (the thread id and the kind of item), never
+	// message content, because push services are third parties; the web app's service worker opens the thread.
+	// Registering the same browser again changes nothing (you get its id back); with new keys it replaces the old
+	// subscription; a browser another person used moves to you. At most 20 browsers per person (409
+	// `push_subscription_limit`). 409 `push_not_configured` when the hub has no VAPID keys (see get_push_config), 422
+	// `invalid_push_subscription` for an endpoint that is not an https URL or for malformed keys. The hub only ever pushes
+	// to public addresses (an endpoint on its own network is accepted but never called). The endpoint and keys are secrets: events carry them for your own unit only, and the hub never logs
+	// them. Owner-only (ADR-0027): agent tokens get 403 `person_only`.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /me/push/subscriptions (the `AddPushSubscription` operationId).
+	AddPushSubscriptionWithBodyWithResponse(ctx context.Context, params *AddPushSubscriptionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddPushSubscriptionResponse, error)
+
+	// AddPushSubscriptionWithResponse Turn on push notifications on this browser
+	//
+	// Registers the browser's push subscription (what `PushSubscription.toJSON()` gives) for you, so inbox items that
+	// notify you (a mention, a direct message, a reply, an ask, a thread or channel you follow; never a muted one) also
+	// reach it when no tab is open. What the hub sends is only a pointer (the thread id and the kind of item), never
+	// message content, because push services are third parties; the web app's service worker opens the thread.
+	// Registering the same browser again changes nothing (you get its id back); with new keys it replaces the old
+	// subscription; a browser another person used moves to you. At most 20 browsers per person (409
+	// `push_subscription_limit`). 409 `push_not_configured` when the hub has no VAPID keys (see get_push_config), 422
+	// `invalid_push_subscription` for an endpoint that is not an https URL or for malformed keys. The hub only ever pushes
+	// to public addresses (an endpoint on its own network is accepted but never called). The endpoint and keys are secrets: events carry them for your own unit only, and the hub never logs
+	// them. Owner-only (ADR-0027): agent tokens get 403 `person_only`.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /me/push/subscriptions (the `AddPushSubscription` operationId).
+	AddPushSubscriptionWithResponse(ctx context.Context, params *AddPushSubscriptionParams, body AddPushSubscriptionJSONRequestBody, reqEditors ...RequestEditorFn) (*AddPushSubscriptionResponse, error)
+
+	// RemovePushSubscriptionWithResponse Turn off push notifications on a browser
+	//
+	// Removes one of your push subscriptions; nothing is pushed to that browser any more. Someone else's subscription,
+	// or one that doesn't exist, is 404 `push_subscription_not_found` (you can't tell them apart). The hub also removes
+	// a subscription by itself when the push service reports it gone (404 or 410). Owner-only (ADR-0027): agent tokens
+	// get 403 `person_only`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /me/push/subscriptions/{subscription_id} (the `RemovePushSubscription` operationId).
+	RemovePushSubscriptionWithResponse(ctx context.Context, subscriptionId string, reqEditors ...RequestEditorFn) (*RemovePushSubscriptionResponse, error)
+
 	// DeleteMessageWithResponse Delete a message
 	//
 	// Replaces the message with a tombstone (`deleted_at`, `deleted_by`): it keeps its place in its thread, but what
@@ -28031,6 +28443,143 @@ func (r SetMeResponse) ContentType() string {
 	return ""
 }
 
+type GetPushConfigResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PushConfig
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetPushConfigResponse) GetJSON200() *PushConfig {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetPushConfigResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPushConfigResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPushConfigResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPushConfigResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPushConfigResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AddPushSubscriptionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *PushSubscription
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r AddPushSubscriptionResponse) GetJSON201() *PushSubscription {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r AddPushSubscriptionResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AddPushSubscriptionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AddPushSubscriptionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AddPushSubscriptionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AddPushSubscriptionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RemovePushSubscriptionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RemovePushSubscriptionResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RemovePushSubscriptionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RemovePushSubscriptionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RemovePushSubscriptionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RemovePushSubscriptionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type DeleteMessageResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -32628,6 +33177,91 @@ func (c *ClientWithResponses) SetMeWithResponse(ctx context.Context, params *Set
 	return ParseSetMeResponse(rsp)
 }
 
+// GetPushConfigWithResponse Is Web Push on, and the key a browser subscribes with
+//
+// Whether this hub sends Web Push notifications (#104) and the VAPID public key a browser passes to
+// `pushManager.subscribe({ applicationServerKey })`. Push is on only when the operator set `HUB_VAPID_PUBLIC_KEY`
+// and `HUB_VAPID_PRIVATE_KEY` (`hub-server init` generates them); without them `enabled` is false, `public_key` is
+// empty and add_push_subscription is refused: the hub works the same, in the tab only (ADR-0009). The public key
+// is public; the private key never leaves the server.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /me/push (the `GetPushConfig` operationId).
+func (c *ClientWithResponses) GetPushConfigWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPushConfigResponse, error) {
+	rsp, err := c.GetPushConfig(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPushConfigResponse(rsp)
+}
+
+// AddPushSubscriptionWithBodyWithResponse Turn on push notifications on this browser
+//
+// Registers the browser's push subscription (what `PushSubscription.toJSON()` gives) for you, so inbox items that
+// notify you (a mention, a direct message, a reply, an ask, a thread or channel you follow; never a muted one) also
+// reach it when no tab is open. What the hub sends is only a pointer (the thread id and the kind of item), never
+// message content, because push services are third parties; the web app's service worker opens the thread.
+// Registering the same browser again changes nothing (you get its id back); with new keys it replaces the old
+// subscription; a browser another person used moves to you. At most 20 browsers per person (409
+// `push_subscription_limit`). 409 `push_not_configured` when the hub has no VAPID keys (see get_push_config), 422
+// `invalid_push_subscription` for an endpoint that is not an https URL or for malformed keys. The hub only ever pushes
+// to public addresses (an endpoint on its own network is accepted but never called). The endpoint and keys are secrets: events carry them for your own unit only, and the hub never logs
+// them. Owner-only (ADR-0027): agent tokens get 403 `person_only`.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /me/push/subscriptions (the `AddPushSubscription` operationId).
+func (c *ClientWithResponses) AddPushSubscriptionWithBodyWithResponse(ctx context.Context, params *AddPushSubscriptionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddPushSubscriptionResponse, error) {
+	rsp, err := c.AddPushSubscriptionWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddPushSubscriptionResponse(rsp)
+}
+
+// AddPushSubscriptionWithResponse Turn on push notifications on this browser
+//
+// Registers the browser's push subscription (what `PushSubscription.toJSON()` gives) for you, so inbox items that
+// notify you (a mention, a direct message, a reply, an ask, a thread or channel you follow; never a muted one) also
+// reach it when no tab is open. What the hub sends is only a pointer (the thread id and the kind of item), never
+// message content, because push services are third parties; the web app's service worker opens the thread.
+// Registering the same browser again changes nothing (you get its id back); with new keys it replaces the old
+// subscription; a browser another person used moves to you. At most 20 browsers per person (409
+// `push_subscription_limit`). 409 `push_not_configured` when the hub has no VAPID keys (see get_push_config), 422
+// `invalid_push_subscription` for an endpoint that is not an https URL or for malformed keys. The hub only ever pushes
+// to public addresses (an endpoint on its own network is accepted but never called). The endpoint and keys are secrets: events carry them for your own unit only, and the hub never logs
+// them. Owner-only (ADR-0027): agent tokens get 403 `person_only`.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /me/push/subscriptions (the `AddPushSubscription` operationId).
+func (c *ClientWithResponses) AddPushSubscriptionWithResponse(ctx context.Context, params *AddPushSubscriptionParams, body AddPushSubscriptionJSONRequestBody, reqEditors ...RequestEditorFn) (*AddPushSubscriptionResponse, error) {
+	rsp, err := c.AddPushSubscription(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddPushSubscriptionResponse(rsp)
+}
+
+// RemovePushSubscriptionWithResponse Turn off push notifications on a browser
+//
+// Removes one of your push subscriptions; nothing is pushed to that browser any more. Someone else's subscription,
+// or one that doesn't exist, is 404 `push_subscription_not_found` (you can't tell them apart). The hub also removes
+// a subscription by itself when the push service reports it gone (404 or 410). Owner-only (ADR-0027): agent tokens
+// get 403 `person_only`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /me/push/subscriptions/{subscription_id} (the `RemovePushSubscription` operationId).
+func (c *ClientWithResponses) RemovePushSubscriptionWithResponse(ctx context.Context, subscriptionId string, reqEditors ...RequestEditorFn) (*RemovePushSubscriptionResponse, error) {
+	rsp, err := c.RemovePushSubscription(ctx, subscriptionId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRemovePushSubscriptionResponse(rsp)
+}
+
 // DeleteMessageWithResponse Delete a message
 //
 // Replaces the message with a tombstone (`deleted_at`, `deleted_by`): it keeps its place in its thread, but what
@@ -36822,6 +37456,101 @@ func ParseSetMeResponse(rsp *http.Response) (*SetMeResponse, error) {
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPushConfigResponse parses an HTTP response from a GetPushConfigWithResponse call
+func ParseGetPushConfigResponse(rsp *http.Response) (*GetPushConfigResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPushConfigResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PushConfig
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAddPushSubscriptionResponse parses an HTTP response from a AddPushSubscriptionWithResponse call
+func ParseAddPushSubscriptionResponse(rsp *http.Response) (*AddPushSubscriptionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AddPushSubscriptionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest PushSubscription
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRemovePushSubscriptionResponse parses an HTTP response from a RemovePushSubscriptionWithResponse call
+func ParseRemovePushSubscriptionResponse(rsp *http.Response) (*RemovePushSubscriptionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RemovePushSubscriptionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem

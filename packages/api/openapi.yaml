@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.3.21
+  version: 0.3.22
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, TUI, MCP and integrations (ADR-0016).
@@ -42,6 +42,8 @@ servers:
   - url: /v1
     description: Relative to the hub's public URL.
 tags:
+  - name: push
+    description: Web Push for a person's browsers, when the hub has VAPID keys (#104).
   - name: messaging
     description: Channels, threads and messages.
   - name: system
@@ -4495,6 +4497,103 @@ paths:
                     commands: []
         default:
           $ref: "#/components/responses/Problem"
+  /me/push:
+    get:
+      operationId: get_push_config
+      tags: [push]
+      summary: Is Web Push on, and the key a browser subscribes with
+      description: |
+        Whether this hub sends Web Push notifications (#104) and the VAPID public key a browser passes to
+        `pushManager.subscribe({ applicationServerKey })`. Push is on only when the operator set `HUB_VAPID_PUBLIC_KEY`
+        and `HUB_VAPID_PRIVATE_KEY` (`hub-server init` generates them); without them `enabled` is false, `public_key` is
+        empty and add_push_subscription is refused: the hub works the same, in the tab only (ADR-0009). The public key
+        is public; the private key never leaves the server.
+      responses:
+        "200":
+          description: The push configuration.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PushConfig"
+              examples:
+                on:
+                  value:
+                    enabled: true
+                    public_key: BEl6ZmFrZS12YXBpZC1wdWJsaWMta2V5LWZvci1kb2NzLW9ubHktbm90LXJlYWwtMDEyMzQ1Njc4OWFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3
+                off:
+                  value:
+                    enabled: false
+                    public_key: ""
+        default:
+          $ref: "#/components/responses/Problem"
+  /me/push/subscriptions:
+    post:
+      operationId: add_push_subscription
+      tags: [push]
+      x-person-only: true
+      summary: Turn on push notifications on this browser
+      description: |
+        Registers the browser's push subscription (what `PushSubscription.toJSON()` gives) for you, so inbox items that
+        notify you (a mention, a direct message, a reply, an ask, a thread or channel you follow; never a muted one) also
+        reach it when no tab is open. What the hub sends is only a pointer (the thread id and the kind of item), never
+        message content, because push services are third parties; the web app's service worker opens the thread.
+        Registering the same browser again changes nothing (you get its id back); with new keys it replaces the old
+        subscription; a browser another person used moves to you. At most 20 browsers per person (409
+        `push_subscription_limit`). 409 `push_not_configured` when the hub has no VAPID keys (see get_push_config), 422
+        `invalid_push_subscription` for an endpoint that is not an https URL or for malformed keys. The hub only ever pushes
+        to public addresses (an endpoint on its own network is accepted but never called). The endpoint and keys are secrets: events carry them for your own unit only, and the hub never logs
+        them. Owner-only (ADR-0027): agent tokens get 403 `person_only`.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddPushSubscriptionRequest"
+            example:
+              endpoint: https://push.example.test/send/Zm9yLWRvY3Mtb25seQ
+              keys:
+                p256dh: BEl6ZmFrZS1wMjU2ZGgtcHVibGljLWtleS1mb3ItZG9jcy1vbmx5LW5vdC1yZWFsLTAxMjM0NTY3ODlhYmM
+                auth: ZmFrZS1hdXRoLTE2Ynl0
+      responses:
+        "201":
+          description: Subscribed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PushSubscription"
+              example:
+                id: psh_01jd7k6n9fexbr5q2w8y3zt4hm
+                created_at: "2026-12-09T10:00:00Z"
+        default:
+          $ref: "#/components/responses/Problem"
+  /me/push/subscriptions/{subscription_id}:
+    delete:
+      operationId: remove_push_subscription
+      tags: [push]
+      x-person-only: true
+      summary: Turn off push notifications on a browser
+      description: |
+        Removes one of your push subscriptions; nothing is pushed to that browser any more. Someone else's subscription,
+        or one that doesn't exist, is 404 `push_subscription_not_found` (you can't tell them apart). The hub also removes
+        a subscription by itself when the push service reports it gone (404 or 410). Owner-only (ADR-0027): agent tokens
+        get 403 `person_only`.
+      parameters:
+        - name: subscription_id
+          in: path
+          required: true
+          description: Subscription id (`psh_…`) from add_push_subscription.
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Removed.
+        default:
+          $ref: "#/components/responses/Problem"
   /me/agent/swarm-settings:
     get:
       operationId: get_swarm_settings
@@ -7007,6 +7106,53 @@ components:
             The repo new threads of your agent prefer to work in (#291): a normalised remote (`github.com/acme/web-app`,
             never a local path) of a repo the hub knows (one a runner reported); `""` clears it. 422 `invalid_repo` for
             anything else than a remote, 422 `unknown_repo` for one no runner reported.
+    PushConfig:
+      type: object
+      description: Whether the hub sends Web Push, and the public key a browser subscribes with.
+      additionalProperties: false
+      required: [enabled, public_key]
+      properties:
+        enabled:
+          type: boolean
+          description: True when the hub has VAPID keys.
+        public_key:
+          type: string
+          description: The VAPID public key (base64url, the `applicationServerKey`); empty when `enabled` is false.
+    AddPushSubscriptionRequest:
+      type: object
+      description: A browser's push subscription, as `PushSubscription.toJSON()` gives it (`expirationTime` may be left out).
+      additionalProperties: false
+      required: [endpoint, keys]
+      properties:
+        endpoint:
+          type: string
+          maxLength: 2048
+          description: The push service's URL for this browser (https). A secret, because whoever has it may push to the browser.
+        keys:
+          type: object
+          additionalProperties: false
+          required: [p256dh, auth]
+          properties:
+            p256dh:
+              type: string
+              maxLength: 200
+              description: The browser's public key (base64url, 65 bytes).
+            auth:
+              type: string
+              maxLength: 100
+              description: The browser's auth secret (base64url, 16 bytes).
+    PushSubscription:
+      type: object
+      description: A browser of yours that may be pushed to. The endpoint and keys are never returned.
+      additionalProperties: false
+      required: [id, created_at]
+      properties:
+        id:
+          type: string
+          description: Subscription id (`psh_…`).
+        created_at:
+          type: string
+          format: date-time
     Onboarding:
       type: object
       description: "A person's \"Get started\" checklist (glossary: Onboarding checklist)."
