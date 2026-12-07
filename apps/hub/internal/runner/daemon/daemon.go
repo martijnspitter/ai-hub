@@ -54,17 +54,19 @@ type Config struct {
 	BeforeSubAgentWorktree func()
 	// BeforeSubAgentSession, for tests only, runs once a sub-agent is taken and before its session starts.
 	BeforeSubAgentSession func()
-	SwarmKeySkew          time.Duration // clock skew allowed between the hub and this machine when a sub-agent is matched to its lead's turn (default 5s)
-	SwarmKeyFile          string        // where it remembers the swarm keys it issued (their SHA-256, mode 0600), so a restart keeps them; "" keeps them in memory only
-	MaxParallel           int           // turns that run at once, in different threads (default 2)
-	FreshFor              time.Duration // resume a thread's session idle up to this long, else start a new one (default 12h)
-	IdleSweep             time.Duration // how often the daemon ends the sessions it started that sat idle past FreshFor (default 10m; also at start)
-	Hold                  time.Duration // how long a hold on a session lasts; renewed while a turn runs (default 2m)
-	Poll                  time.Duration // the inbox long-poll (default 30s)
-	StopPoll              time.Duration // how often a running turn looks for the owner's request to stop it (default 5s)
-	LeadWakeBackoff       time.Duration // the pause before a failed lead wake is tried again, doubled each time (default 5s)
-	MaxAttempts           int           // failed turns for an item before the daemon gives up on it (default 3)
-	Logger                *slog.Logger
+	// BeforeHarness, for tests only, runs in a turn's goroutine just before the harness starts.
+	BeforeHarness   func(threadID string)
+	SwarmKeySkew    time.Duration // clock skew allowed between the hub and this machine when a sub-agent is matched to its lead's turn (default 5s)
+	SwarmKeyFile    string        // where it remembers the swarm keys it issued (their SHA-256, mode 0600), so a restart keeps them; "" keeps them in memory only
+	MaxParallel     int           // turns that run at once, in different threads (default 2)
+	FreshFor        time.Duration // resume a thread's session idle up to this long, else start a new one (default 12h)
+	IdleSweep       time.Duration // how often the daemon ends the sessions it started that sat idle past FreshFor (default 10m; also at start)
+	Hold            time.Duration // how long a hold on a session lasts; renewed while a turn runs (default 2m)
+	Poll            time.Duration // the inbox long-poll (default 30s)
+	StopPoll        time.Duration // how often a running turn looks for the owner's request to stop it (default 5s)
+	LeadWakeBackoff time.Duration // the pause before a failed lead wake is tried again, doubled each time (default 5s)
+	MaxAttempts     int           // failed turns for an item before the daemon gives up on it (default 3)
+	Logger          *slog.Logger
 
 	// Usage limits (#340). LimitWindow is how long a usage window lasts (default 5h): a wait without a reset time is
 	// capped at the end of the window of the first limited turn, and a reset further away asks the owner. LimitBackoff
@@ -243,6 +245,10 @@ var errStop = errors.New("stop")
 // Run takes items from the agent's inbox until ctx is cancelled, then waits for running turns to end (cancelling
 // ctx stops them). It fails at once when the hub refuses the token.
 func (d *Daemon) Run(ctx context.Context) error {
+	// Every way out of Run, an error included, cancels what runs under it: the turns' harness process groups get
+	// SIGTERM, then SIGKILL (stopGroupGrace), instead of outliving the daemon.
+	ctx, cancelRun := context.WithCancel(ctx)
+	defer cancelRun()
 	d.log.InfoContext(ctx, "hub daemon running", "holder", d.cfg.Holder, "max_parallel", d.cfg.MaxParallel, "homes", len(d.homes()))
 	stopReporting := func() {}
 	if d.cfg.Runner != nil {
@@ -251,13 +257,14 @@ func (d *Daemon) Run(ctx context.Context) error {
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			d.reportStatus(reportCtx)
+			d.guard("report status", func() { d.reportStatus(reportCtx) })
 		}()
 		stopReporting = func() { cancel(); <-done }
 	}
 	swarmCtx, stopSwarms := context.WithCancel(ctx) // also ends when Run returns, e.g. when the hub refuses the token
 	defer func() {
 		stopSwarms()
+		cancelRun()
 		d.wg.Wait()
 		stopReporting()
 		d.removeTokenDir()
@@ -272,12 +279,12 @@ func (d *Daemon) Run(ctx context.Context) error {
 	d.wg.Add(1)
 	go func() {
 		defer d.wg.Done()
-		d.watchSwarms(swarmCtx)
+		d.guard("watch swarms", func() { d.watchSwarms(swarmCtx) })
 	}()
 	d.wg.Add(1)
 	go func() {
 		defer d.wg.Done()
-		d.sweepIdleSessions(swarmCtx)
+		d.guard("sweep idle sessions", func() { d.sweepIdleSessions(swarmCtx) })
 	}()
 	retry := time.Second
 	for ctx.Err() == nil {
@@ -307,7 +314,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 		d.wg.Add(1)
 		go func() {
 			defer d.wg.Done()
-			d.admit(ctx, *it)
+			d.guard("admit", func() { d.admit(ctx, *it) })
 		}()
 	}
 	return nil
@@ -507,7 +514,7 @@ func (d *Daemon) enqueue(ctx context.Context, it client.InboxItem) {
 	d.wg.Add(1)
 	go func() {
 		defer d.wg.Done()
-		d.work(ctx, it.ThreadId)
+		d.guard("work", func() { d.work(ctx, it.ThreadId) })
 	}()
 }
 
@@ -543,7 +550,7 @@ func (d *Daemon) work(ctx context.Context, threadID string) {
 		}
 		q.turning = true
 		d.mu.Unlock()
-		d.turn(ctx, threadID, batch)
+		d.guard("turn", func() { d.turn(ctx, threadID, batch) }) // a panic fails this turn, not the loop or the daemon
 		d.mu.Lock()
 		q.turning = false
 		d.mu.Unlock()

@@ -12,7 +12,6 @@ import (
 	"slices"
 	"strings"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"github.com/google/uuid"
@@ -182,11 +181,29 @@ func (d *Daemon) releaseWithReason(id string, state client.ReleaseThreadSessionR
 
 // runTurn claims the thread's session, runs the harness on it, keeps the hold alive while it runs, and releases
 // it: idle after a turn, ended when a new session's first turn failed (the harness may never have created it).
-func (d *Daemon) runTurn(ctx context.Context, threadID string, items []client.InboxItem, mode client.WakeMode, forOthers bool) (outcome, error) {
+func (d *Daemon) runTurn(ctx context.Context, threadID string, items []client.InboxItem, mode client.WakeMode, forOthers bool) (res outcome, err error) {
+	var held *claimed
+	defer func() {
+		// A panic fails this turn, not the daemon: the session is released as for any failed turn.
+		if p := recover(); p != nil {
+			d.logPanic(ctx, "turn", p)
+			if held != nil {
+				d.finishFailed(*held, turnFailedReason())
+			}
+			res, err = turnFailed, fmt.Errorf("the turn panicked: %v", p)
+		}
+	}()
+	return d.runTurnHeld(ctx, threadID, items, mode, forOthers, &held)
+}
+
+func (d *Daemon) runTurnHeld(ctx context.Context, threadID string, items []client.InboxItem, mode client.WakeMode, forOthers bool, held **claimed) (outcome, error) {
 	latest := items[len(items)-1]
 	c, err := d.claim(ctx, threadID, latest.ChannelId, mode)
 	if errors.Is(err, errBusy) {
 		return turnBusy, err
+	}
+	if err == nil {
+		*held = &c
 	}
 	var none *noCheckoutError
 	if errors.As(err, &none) {
@@ -230,8 +247,10 @@ func (d *Daemon) runTurn(ctx context.Context, threadID string, items []client.In
 			d.log.InfoContext(ctx, "the turn is wider than the session's token; starting a new session", "session", c.session.Id)
 			d.release(c.session.Id, client.ReleaseThreadSessionStateEnded)
 			if c, err = d.start(ctx, threadID, mode, c.home, c.repo); err != nil {
+				*held = nil
 				return turnFailed, err
 			}
+			*held = &c
 		}
 		if err != nil {
 			var refused *mintError
@@ -288,6 +307,9 @@ func (d *Daemon) runTurn(ctx context.Context, threadID string, items []client.In
 	}
 	d.setLeadRepo(swarmKey, c.repo)
 	var usage Usage
+	if d.cfg.BeforeHarness != nil {
+		d.cfg.BeforeHarness(threadID)
+	}
 	denied, err := d.execGated(turnCtx, s.Id, "", d.turnClass(threadID, leadWake), execTurn{
 		resume: c.resume, kind: d.promptKind(ctx, c.resume, threadID), sessionID: s.ResumeId, threadID: threadID, spaceID: latest.ChannelId, trigger: latest.MessageId,
 		mode: mode, forOthers: forOthers, dir: dir, branch: branch, repo: c.repo, model: d.model(ctx, false), swarmKey: swarmKey, prompt: prompt,
@@ -341,7 +363,7 @@ func (d *Daemon) finishFailed(c claimed, reason *client.ThreadSessionEndReason) 
 // looks for the owner's request to stop the turn (every StopPoll, and in each renewal's answer) and calls onStop.
 func (d *Daemon) renewHold(ctx context.Context, sessionID, threadID string, log *slog.Logger, onStop func()) (stop func()) {
 	renewed, stop := context.WithCancel(ctx)
-	go func() {
+	go d.guard("renew hold", func() {
 		tick := time.NewTicker(d.cfg.Hold / 3)
 		defer tick.Stop()
 		look := time.NewTicker(d.cfg.StopPoll)
@@ -371,7 +393,7 @@ func (d *Daemon) renewHold(ctx context.Context, sessionID, threadID string, log 
 				}
 			}
 		}
-	}()
+	})
 	return stop
 }
 
@@ -556,9 +578,8 @@ func (d *Daemon) exec(ctx context.Context, t execTurn) (denied []string, err err
 	cmd := exec.CommandContext(ctx, name, argv...)
 	cmd.Dir = t.dir
 	cmd.Env = env
-	// Stopping a turn: SIGTERM, then kill if it hasn't exited after a while.
-	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
-	cmd.WaitDelay = 10 * time.Second
+	stopGroup := runInOwnGroup(ctx, cmd)
+	defer stopGroup()
 	var out tail
 	recentOut, recentErr := limitTail{size: 1 << 20}, limitTail{size: 16 << 10}
 	var stdout capped
