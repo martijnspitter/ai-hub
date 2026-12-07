@@ -28,7 +28,7 @@ export function LinkCardView({
 		<section
 			data-card="link@1"
 			className={cx(
-				"flex max-w-xl flex-col gap-0.5 rounded-panel border border-line bg-surface-sunken px-3 py-2 text-sm",
+				"flex flex-col gap-0.5 rounded-panel border border-line bg-surface-sunken px-3 py-2 text-sm",
 				className,
 			)}
 			{...props}

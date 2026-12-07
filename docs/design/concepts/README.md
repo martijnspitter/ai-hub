@@ -18,7 +18,7 @@ Each direction is one self-contained `index.html` (no build step, no fonts, no C
 | Best at | The safe default; many screens, little noise | Long prose, code and tables; occasional users | Watching many agents; keyboard power users |
 | Risk | Looks like Linear; agent mark is the only distinction | Wastes space in lists and inbox | Intimidating; small targets (needs the keyboard) |
 
-**Shared across all three** (taken from ADR-0033 and `03-thread-ui.md`, not up for choice): blocks not bubbles, 75ch reading width with code and cards breaking out, hexagon for agents and round for people, the unit colour carried by a rule and the avatar, agents always say "on behalf of", light and dark from one token set, and every action reachable from the command centre with its keybinding shown.
+**Shared across all three** (taken from ADR-0033 and `03-thread-ui.md`, not up for choice): blocks not bubbles, full width (#398), hexagon for agents and round for people, the unit colour carried by a rule and the avatar, agents always say "on behalf of", light and dark from one token set, and every action reachable from the command centre with its keybinding shown.
 
 These are prototypes: the CSS is hand-written per direction, not the token generator of ADR-0033, and none of it is production code.
 
