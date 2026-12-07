@@ -68,18 +68,17 @@ describe("thread overview slice", () => {
 		expect(selectOverviewRevision(root(s), "msg_3")).toBe(0);
 	});
 
-	it("counts an event that names no thread (an ask answered, a task claimed) for every thread", () => {
+	it("counts an event that names no thread (an ask answered) for every thread", () => {
 		const s = threadOverviewReducer(
 			init,
 			eventsReceived([
 				event(1, "ask.answered", { ask_id: "ask_1" }),
-				event(2, "task.claimed", { task_id: "tsk_1" }),
-				event(3, "thread.agent_activity_changed", { thread_id: "msg_1" }),
+				event(2, "thread.agent_activity_changed", { thread_id: "msg_1" }),
 			]),
 		);
 
-		expect(selectOverviewRevision(root(s), "msg_1")).toBe(3);
-		expect(selectOverviewRevision(root(s), "msg_9")).toBe(2);
+		expect(selectOverviewRevision(root(s), "msg_1")).toBe(2);
+		expect(selectOverviewRevision(root(s), "msg_9")).toBe(1);
 	});
 
 	it("asks for a page of activity at first, and for what the person chose after", () => {

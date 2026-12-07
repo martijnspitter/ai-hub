@@ -16,8 +16,6 @@ import type {
 	WorkSubAgentViewModel,
 	WorkSwarm,
 	WorkSwarmViewModel,
-	WorkTask,
-	WorkTaskViewModel,
 	WorkThreadLink,
 } from "../types/work.types";
 
@@ -200,19 +198,6 @@ export function workSwarmsViewModel(status: WorkStatus, now: number): WorkSwarmV
 	}));
 }
 
-/** The tasks your agent holds, oldest claim first. */
-export function workTasksViewModel(tasks: readonly WorkTask[], now: number): WorkTaskViewModel[] {
-	return [...tasks]
-		.sort((a, b) => Date.parse(a.claimedAt) - Date.parse(b.claimedAt))
-		.map((task) => ({
-			id: task.id,
-			title: task.title,
-			elapsed: elapsedLabel(task.claimedAt, now),
-			channel: task.channel,
-			threadId: task.threadId,
-		}));
-}
-
 /** Where a work item's thread opens. */
 export function threadLinkPath(link: WorkThreadLink): string {
 	return link.kind === "channel"
@@ -221,13 +206,12 @@ export function threadLinkPath(link: WorkThreadLink): string {
 }
 
 /**
- * The page's one list, in the order it is shown (swarms' sub-agents, the sections' items, your tasks): what `j`/`k`
+ * The page's one list, in the order it is shown (swarms' sub-agents, the sections' items): what `j`/`k`
  * move through, where `enter` goes and the contexts of the item's own actions (stop a sub-agent, stop a session).
  */
 export function toWorkSelectables(
 	swarms: readonly WorkSwarmViewModel[],
 	sections: readonly WorkSectionViewModel[],
-	tasks: readonly WorkTaskViewModel[],
 ): WorkSelectable[] {
 	return [
 		...swarms.flatMap((swarm) =>
@@ -260,14 +244,6 @@ export function toWorkSelectables(
 					},
 				}),
 			),
-		),
-		...tasks.map(
-			(task): WorkSelectable => ({
-				id: task.id,
-				openPath: paths.channelThread(task.channel, task.threadId),
-				itemContexts: [],
-				itemData: {},
-			}),
 		),
 	];
 }

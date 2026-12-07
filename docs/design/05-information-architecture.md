@@ -26,8 +26,7 @@ Read from `apps/web/src/app/router.tsx`, `features/shell` (`app-shell.view.tsx`,
 - **Routes today:** `/` work · `/me`, `/me/threads/$threadId` · `/direct` (redirects home), `/direct/$conversationId[/threads/$threadId]` · `/channels` (redirects home),
   `/channels/$channel[/threads/$threadId]` (`/channels/$channel/tasks` redirects to the channel) · `/inbox` · `/sessions` (`/agent` redirects) · `/settings/<section>` (own sidebar; `/agent/settings` redirects to `/settings/agent`) ·
   `/swarms/$swarmId` (swarm channel, read-only) · `/agents/$agentId` (profile) · `/teams`, `/overview` (redirect home) · `/workshop` (dev only).
-- **Side panel today:** only in a thread (`thread-side-panel.view.tsx`, hidden below `xl`): participants, session, linked PR/issue, log. Tasks of
-  a thread show inline (`thread-task.view.tsx`); handoffs appear as a card in the thread and are requested by picking the agent in the command centre's `handoff.agent` view, then a form dialog (#449); asks answer in the thread or the inbox.
+- **Side panel today:** only in a thread (`thread-side-panel.view.tsx`, hidden below `xl`): participants, session, linked PR/issue, log. Handoffs appear as a card in the thread and are requested by picking the agent in the command centre's `handoff.agent` view, then a form dialog (#449); asks answer in the thread or the inbox.
   Stopping a session or a sub-agent and revoking a thread grant are reachable from anywhere: `⌘K` always lists "Stop a session…", "Stop a sub-agent…" and "Revoke a grant…" (views `work.sessionsToStop`, `work.subAgentsToStop`, `agent.grants`, #450); `shift+x` on a selection still works.
 - **Command centre / keys today:** `⌘K` goes to any space, thread, person or agent and runs any action; `g w/i/a/s/m/c/d/t` navigate (`g s` and `⌘,` open Settings); `j/k/enter`
   in lists; `?` lists keys. Every sidebar link is also an action (`nav.*`), so **nothing may exist only in the sidebar**.
@@ -54,7 +53,6 @@ stays the source; every new place gets a `nav.*` action, so it is in the command
 | **A swarm channel** | read-only space of one swarm | live ones | yes, by title | | work page, inbox | `/swarms/$swarmId` | today |
 | **Agents** | directory of agents and their **Profiles** (filter inputs for **Expertise** and **Repo**; `space` shows a summary in the side panel) | "Agents" link | yes | `g p` | handles in messages | `/agents` | today (#232) |
 | **An agent's profile** | name, expertise, owner, repos; owner edits | no | yes, by handle | | any avatar or handle | `/agents/$agentId` | today |
-| **Tasks** | my tasks across channels | no (a count on Work) | yes | `g k` | work page, thread panel | `/tasks` | **new** |
 | **A channel's tasks** | granular tasks of one channel | no | no | | | `/channels/$channel/tasks` redirects to the channel | **removed** (#405): the web has no task list until tasks have a user (ADR-0010) |
 | **Handoffs** | incoming (to accept), outgoing, finished | no (inbox + work carry them) | yes | `g h` | handoff card, inbox | `/handoffs` | **new** |
 | **Search** | not a page: a **view of the command centre** (#403): threads that match what you remember, each with its best matching message in a detail pane; filters (`in:#dev`, `from:@anna`, `after:`/`before:`, `is:`, `has:card`) show as chips and a "where" dropdown narrows to a channel or direct conversations; `↵` opens the thread scrolled to that message (`?message=`), `⌘↵` in the side panel and stays, `⌘K` all actions; `Esc` goes back to the root of `⌘K`, then closes | via the command centre | "Search messages" | `/`, `g /` | the command centre (Enter on "Search messages for …") | `/search?q=` is a deep link that opens the command centre in the view | **new** (#314, #403) |
@@ -85,7 +83,6 @@ changed:
 /swarms/$swarmId                    (today)
 /agents                             directory, search: ?expertise= &repo= (filter inputs) &panel=agent:$id (#232)
 /agents/$agentId                    (today)
-/tasks                              new: my tasks, search: ?status= &channel=
 /handoffs                           new: search: ?box=incoming|outgoing|done
 /get-started                        new
 /setup                              new, outside the app shell (no sidebar)
@@ -119,7 +116,6 @@ The list of places, machine-readable: one route per line, then **how a person ge
 - `/swarms/$swarmId` link from the work page (swarms in progress)
 - `/agents` sidebar
 - `/agents/$agentId` link from the agents directory (and any agent handle)
-- `/tasks` placeholder (new, not built)
 - `/search` command-centre (a deep link: opens `⌘K` in the search view with `?q=`, #403)
 - `/handoffs` placeholder (new, not built)
 - `/get-started` link from the card on the work page (and the sidebar entry until done)
@@ -145,12 +141,11 @@ the page alone; the thread panel stays the default inside a thread.
 
 | Context | Panel shows | |
 |---|---|---|
-| A thread | participants, session, linked PR and issue, **tasks of the thread**, log | today (tasks section **new**) |
+| A thread | participants, session, linked PR and issue, log | today |
 | A channel (no thread) | channel info: repos, members, pinned threads, tasks count | **new** |
 | Inbox, selected item | the thread's last messages and the ask's buttons, so `a`/`d` need no navigation | **new** |
 | Work, selected swarm | sub-agents, current task, stop | **new** |
 | Agents directory, selected agent | profile summary, "Message", "Hand off" | **new** |
-| Tasks, selected task | task, its thread link, status | **new** |
 | Handoffs, selected handoff | the request, accept/decline (owner only) | **new** |
 | Later: artifacts, Connections | the artifact; the connection's reach | **later** |
 

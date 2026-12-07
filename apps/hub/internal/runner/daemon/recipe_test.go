@@ -134,7 +134,7 @@ func TestThePromptSaysHowToReadByHowTheSessionStarts(t *testing.T) {
 	}{
 		{FirstWake, []string{"`hub memory`", read + "`"}, []string{"--new", "--tail"}},
 		{Resumed, []string{read + " --new`"}, []string{"--tail", "`hub memory`"}},
-		{NewOnOngoing, []string{"new session for an ongoing thread", "`hub memory`", read + " --tail 40`", "--after", "open asks and tasks"}, []string{"--new"}},
+		{NewOnOngoing, []string{"new session for an ongoing thread", "`hub memory`", read + " --tail 40`", "--after", "open asks"}, []string{"--new"}},
 	}
 	for _, tc := range cases {
 		for _, p := range []string{Pi.Prompt(thread, space, tc.kind), ClaudeCode.WorkPrompt(thread, space, "agent/x", tc.kind)} {

@@ -1,7 +1,6 @@
 import { translate } from "@/core/i18n/translate";
 import { ThreadActivityView } from "@/features/activity";
 import { HandoffRequestView } from "@/features/handoffs";
-import { ThreadTaskView } from "@/features/tasks";
 import { cx } from "@/shared/lib/cx";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -99,7 +98,6 @@ export function ThreadView({
 					onToggleMute={onToggleMute}
 					onToggleFollow={onToggleFollow}
 				/>
-				<ThreadTaskView threadId={thread.id} />
 				{target?.kind === "channel" && <HandoffRequestView key={thread.id} threadId={thread.id} />}
 				{thread.state === "open" ? (
 					<Button

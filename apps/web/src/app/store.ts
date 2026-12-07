@@ -63,7 +63,6 @@ import {
 } from "@/features/session";
 import { type SettingsRootState, settingsReducer } from "@/features/settings";
 import { type SwarmsRootState, swarmsReducer } from "@/features/swarms";
-import { type TasksRootState, tasksReducer } from "@/features/tasks";
 import { type ThemeRootState, themeReducer } from "@/features/theme";
 import { type ThreadOverviewRootState, threadOverviewReducer } from "@/features/thread-overview";
 import { type UsageRootState, usageReducer } from "@/features/usage";
@@ -101,7 +100,6 @@ export type RootState = SyncRootState &
 	SwarmsRootState &
 	HandoffsRootState &
 	SearchRootState &
-	TasksRootState &
 	ActivityRootState &
 	ThreadOverviewRootState &
 	OnboardingRootState &
@@ -145,7 +143,6 @@ export function createAppStore() {
 			swarms: swarmsReducer,
 			handoffs: handoffsReducer,
 			search: searchReducer,
-			tasks: tasksReducer,
 			activity: activityReducer,
 			threadOverview: threadOverviewReducer,
 			onboarding: onboardingReducer,

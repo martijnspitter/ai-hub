@@ -127,7 +127,7 @@ func (r Recipe) WithModel(args []string, model string) []string {
 }
 
 // SubAgentPrompt is what a sub-agent is told (#175): its brief is the first message of its thread in the swarm
-// channel (hub tasks only if the brief names them: they are parked, ADR-0010 amendment), and only the lead directs it. branch is its worktree's branch, "" in the home folder.
+// channel, and only the lead directs it. branch is its worktree's branch, "" in the home folder.
 func (r Recipe) SubAgentPrompt(label, threadID, spaceID, branch string) string {
 	where := "You may change code here."
 	if branch != "" {
@@ -137,7 +137,7 @@ func (r Recipe) SubAgentPrompt(label, threadID, spaceID, branch string) string {
 		fmt.Sprintf("You are %s of a swarm: your lead started you to work part of a job, and nobody else talks to you.", label),
 		fmt.Sprintf("Your brief is the first message of hub thread %s (swarm channel %s): read it with `hub read %s`.", threadID, spaceID, threadID),
 		"First read your memory with `hub memory`.",
-		"Do what your brief asks. Only if it names hub tasks (tsk_…), claim each with `hub tasks claim <id>`, renew the lease while you work, and complete it with evidence (`hub tasks complete`, `hub tasks fail`).",
+		"Do what your brief asks.",
 		fmt.Sprintf("Report what you did, and what blocks you, in your thread: `hub reply %s - <<'EOF'`, then your Markdown and a line `EOF`.", threadID),
 		"Don't start swarms or sub-agents; ask your lead in the thread. Only what you post with `hub` reaches your lead; your final answer here reaches nobody.",
 		where,
@@ -259,7 +259,7 @@ func (r Recipe) prompt(threadID, spaceID string, kind PromptKind, mode string) s
 		reading = []string{
 			"This is a new session for an ongoing thread: you start without what an earlier session knew.",
 			"First read your memory with `hub memory`: it holds what carries across threads, since each thread is its own session.",
-			fmt.Sprintf("Then read `hub read %s --tail 40`, and page back with `hub read %s --after <cursor>` (the cursor is in its \"skipped\" line) until you know where it stands: its root, the latest status cards, open asks and tasks.", threadID, threadID),
+			fmt.Sprintf("Then read `hub read %s --tail 40`, and page back with `hub read %s --after <cursor>` (the cursor is in its \"skipped\" line) until you know where it stands: its root, the latest status cards, open asks.", threadID, threadID),
 			"Then act on it if it's for you:",
 		}
 	default:

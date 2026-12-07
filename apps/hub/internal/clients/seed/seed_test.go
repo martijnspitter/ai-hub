@@ -48,8 +48,8 @@ func startHub(t *testing.T, dev bool) string {
 
 // snapshot is what a person sees of the seeded hub, to compare two runs.
 type snapshot struct {
-	channels, threads, tasks, swarms, subAgents, runners int
-	presence                                             client.RunnerPresence
+	channels, threads, swarms, subAgents, runners int
+	presence                                      client.RunnerPresence
 }
 
 func take(t *testing.T, base, email string) (snapshot, *client.ClientWithResponses) {
@@ -74,11 +74,6 @@ func take(t *testing.T, base, email string) (snapshot, *client.ClientWithRespons
 		}
 		s.threads += len(th.JSON200.Data)
 	}
-	tasks, err := c.ListTasksWithResponse(ctx, &client.ListTasksParams{})
-	if err != nil || tasks.JSON200 == nil {
-		t.Fatalf("list_tasks: %v", err)
-	}
-	s.tasks = len(tasks.JSON200.Data)
 	sw, err := c.ListSwarmsWithResponse(ctx, &client.ListSwarmsParams{})
 	if err != nil || sw.JSON200 == nil {
 		t.Fatalf("list_swarms: %v", err)
@@ -110,7 +105,7 @@ func TestSeedFillsADevHubAndRunsTwice(t *testing.T) {
 	anna1, c := take(t, base, "anna@acme.test")
 	bob1, _ := take(t, base, "bob@acme.test")
 
-	if anna1.channels < 3 || anna1.threads < 10 || anna1.tasks < 4 || anna1.swarms != 1 || anna1.subAgents != 3 {
+	if anna1.channels < 3 || anna1.threads < 9 || anna1.swarms != 1 || anna1.subAgents != 3 {
 		t.Fatalf("the seeded hub is thin: %+v", anna1)
 	}
 	if anna1.runners != 1 || bob1.runners != 1 {
@@ -126,7 +121,7 @@ func TestSeedFillsADevHubAndRunsTwice(t *testing.T) {
 		t.Fatalf("list_asks: %v %s", err, asks.Body)
 	}
 
-	// A second run adds nothing: same channels, threads, tasks, one swarm, one runner each.
+	// A second run adds nothing: same channels, threads, one swarm, one runner each.
 	res, err = seed.Run(ctx, seed.Config{Server: base})
 	if err != nil {
 		t.Fatalf("second run: %v", err)

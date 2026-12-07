@@ -60,22 +60,11 @@ export interface WorkSwarm {
 	readonly subAgents: WorkSubAgent[];
 }
 
-/** A task your agent holds a claim on (`list_tasks`, claimed). */
-export interface WorkTask {
-	readonly id: string;
-	readonly title: string;
-	readonly channel: string;
-	readonly threadId: string;
-	readonly claimedBy: string;
-	readonly claimedAt: string;
-}
-
-/** Your unit's work in progress, grouped by section in the order the hub sends it, with its swarms and tasks. */
+/** Your unit's work in progress, grouped by section in the order the hub sends it, with its swarms. */
 export interface WorkStatus {
 	readonly agent: WorkActor;
 	readonly items: WorkItem[];
 	readonly swarms: WorkSwarm[];
-	readonly tasks: WorkTask[];
 }
 
 /** Where an item's thread is: the route to open it. */
@@ -130,14 +119,6 @@ export interface WorkSwarmViewModel {
 	/** "2 of 3 sub-agents at work". */
 	readonly summary: string;
 	readonly subAgents: readonly WorkSubAgentViewModel[];
-}
-
-export interface WorkTaskViewModel {
-	readonly id: string;
-	readonly title: string;
-	readonly elapsed: string;
-	readonly channel: string;
-	readonly threadId: string;
 }
 
 export interface WorkSectionViewModel {
