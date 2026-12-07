@@ -121,7 +121,7 @@ test-go: assets
 test-release: ## Tests of the release scripts (deploy/changelog.sh, api-compat.sh) and preview.sh
 	sh deploy/changelog_test.sh
 	$(HUB_DIR)/scripts/api-compat_test.sh $(GO_TOOL) oasdiff
-	sh $(HUB_DIR)/scripts/preview_test.sh
+	bash $(HUB_DIR)/scripts/preview_test.sh
 
 test-web:
 	$(PNPM) test
