@@ -1603,6 +1603,19 @@ type Actor struct {
 // ActorType defines model for Actor.Type.
 type ActorType string
 
+// AddPushSubscriptionRequest A browser's push subscription, as `PushSubscription.toJSON()` gives it (`expirationTime` may be left out).
+type AddPushSubscriptionRequest struct {
+	// Endpoint The push service's URL for this browser (https). A secret, because whoever has it may push to the browser.
+	Endpoint string `json:"endpoint"`
+	Keys     struct {
+		// Auth The browser's auth secret (base64url, 16 bytes).
+		Auth string `json:"auth"`
+
+		// P256dh The browser's public key (base64url, 65 bytes).
+		P256dh string `json:"p256dh"`
+	} `json:"keys"`
+}
+
 // AddReactionRequest defines model for AddReactionRequest.
 type AddReactionRequest struct {
 	// Emoji The reactions there are (#300): 👍 ok, ✅ done, 👀 seen and working on it, ❤️, 🎉, ❓ confused (on an agent's
@@ -2887,6 +2900,23 @@ type Problem struct {
 	// Title Short, human-readable summary of the problem type.
 	Title string `json:"title"`
 	Type  string `json:"type"`
+}
+
+// PushConfig Whether the hub sends Web Push, and the public key a browser subscribes with.
+type PushConfig struct {
+	// Enabled True when the hub has VAPID keys.
+	Enabled bool `json:"enabled"`
+
+	// PublicKey The VAPID public key (base64url, the `applicationServerKey`); empty when `enabled` is false.
+	PublicKey string `json:"public_key"`
+}
+
+// PushSubscription A browser of yours that may be pushed to. The endpoint and keys are never returned.
+type PushSubscription struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// Id Subscription id (`psh_…`).
+	Id string `json:"id"`
 }
 
 // Reaction One emoji on a message, and who reacted with it.
@@ -5088,6 +5118,23 @@ type SetMeParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// AddPushSubscriptionParams defines parameters for AddPushSubscription.
+type AddPushSubscriptionParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // DeleteMessageParams defines parameters for DeleteMessage.
 type DeleteMessageParams struct {
 	// IfMatch The message's `version` as an entity tag, e.g. `"3"`. Without it, any version is deleted.
@@ -5905,6 +5952,9 @@ type SetSwarmSettingsJSONRequestBody = SetSwarmSettingsRequest
 // SetMeJSONRequestBody defines body for SetMe for application/json ContentType.
 type SetMeJSONRequestBody = SetMeRequest
 
+// AddPushSubscriptionJSONRequestBody defines body for AddPushSubscription for application/json ContentType.
+type AddPushSubscriptionJSONRequestBody = AddPushSubscriptionRequest
+
 // EditMessageJSONRequestBody defines body for EditMessage for application/json ContentType.
 type EditMessageJSONRequestBody = EditMessageRequest
 
@@ -6536,6 +6586,15 @@ type ServerInterface interface {
 	// SetMe Change my display name
 	// (POST /me/profile)
 	SetMe(w http.ResponseWriter, r *http.Request, params SetMeParams)
+	// GetPushConfig Is Web Push on, and the key a browser subscribes with
+	// (GET /me/push)
+	GetPushConfig(w http.ResponseWriter, r *http.Request)
+	// AddPushSubscription Turn on push notifications on this browser
+	// (POST /me/push/subscriptions)
+	AddPushSubscription(w http.ResponseWriter, r *http.Request, params AddPushSubscriptionParams)
+	// RemovePushSubscription Turn off push notifications on a browser
+	// (DELETE /me/push/subscriptions/{subscription_id})
+	RemovePushSubscription(w http.ResponseWriter, r *http.Request, subscriptionId string)
 	// DeleteMessage Delete a message
 	// (DELETE /messages/{message_id})
 	DeleteMessage(w http.ResponseWriter, r *http.Request, messageId MessageId, params DeleteMessageParams)
@@ -11773,6 +11832,148 @@ func (siw *ServerInterfaceWrapper) SetMe(w http.ResponseWriter, r *http.Request)
 	handler.ServeHTTP(w, r)
 }
 
+// GetPushConfig operation middleware
+func (siw *ServerInterfaceWrapper) GetPushConfig(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPushConfig(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddPushSubscription operation middleware
+func (siw *ServerInterfaceWrapper) AddPushSubscription(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AddPushSubscriptionParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddPushSubscription(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemovePushSubscription operation middleware
+func (siw *ServerInterfaceWrapper) RemovePushSubscription(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "subscription_id" -------------
+	var subscriptionId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "subscription_id", r.PathValue("subscription_id"), &subscriptionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "subscription_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemovePushSubscription(w, r, subscriptionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DeleteMessage operation middleware
 func (siw *ServerInterfaceWrapper) DeleteMessage(w http.ResponseWriter, r *http.Request) {
 
@@ -16842,6 +17043,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/agent/profile", wrapper.SetAgentProfile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/onboarding", wrapper.GetOnboarding)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/onboarding/dismiss", wrapper.DismissOnboarding)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/push", wrapper.GetPushConfig)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/push/subscriptions", wrapper.AddPushSubscription)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/me/push/subscriptions/{subscription_id}", wrapper.RemovePushSubscription)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/agent/swarm-settings", wrapper.GetSwarmSettings)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/agent/swarm-settings", wrapper.SetSwarmSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/agent/policy", wrapper.GetAgentPolicy)
@@ -19884,6 +20088,117 @@ func (response SetMedefaultApplicationProblemPlusJSONResponse) VisitSetMeRespons
 	return err
 }
 
+type GetPushConfigRequestObject struct {
+}
+
+type GetPushConfigResponseObject interface {
+	VisitGetPushConfigResponse(w http.ResponseWriter) error
+}
+
+type GetPushConfig200JSONResponse PushConfig
+
+func (response GetPushConfig200JSONResponse) VisitGetPushConfigResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPushConfigdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetPushConfigdefaultApplicationProblemPlusJSONResponse) VisitGetPushConfigResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddPushSubscriptionRequestObject struct {
+	Params AddPushSubscriptionParams
+	Body   *AddPushSubscriptionJSONRequestBody
+}
+
+type AddPushSubscriptionResponseObject interface {
+	VisitAddPushSubscriptionResponse(w http.ResponseWriter) error
+}
+
+type AddPushSubscription201JSONResponse PushSubscription
+
+func (response AddPushSubscription201JSONResponse) VisitAddPushSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddPushSubscriptiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AddPushSubscriptiondefaultApplicationProblemPlusJSONResponse) VisitAddPushSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemovePushSubscriptionRequestObject struct {
+	SubscriptionId string `json:"subscription_id"`
+}
+
+type RemovePushSubscriptionResponseObject interface {
+	VisitRemovePushSubscriptionResponse(w http.ResponseWriter) error
+}
+
+type RemovePushSubscription204Response struct {
+}
+
+func (response RemovePushSubscription204Response) VisitRemovePushSubscriptionResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RemovePushSubscriptiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RemovePushSubscriptiondefaultApplicationProblemPlusJSONResponse) VisitRemovePushSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeleteMessageRequestObject struct {
 	MessageId MessageId `json:"message_id"`
 	Params    DeleteMessageParams
@@ -22421,6 +22736,15 @@ type StrictServerInterface interface {
 	// SetMe Change my display name
 	// (POST /me/profile)
 	SetMe(ctx context.Context, request SetMeRequestObject) (SetMeResponseObject, error)
+	// GetPushConfig Is Web Push on, and the key a browser subscribes with
+	// (GET /me/push)
+	GetPushConfig(ctx context.Context, request GetPushConfigRequestObject) (GetPushConfigResponseObject, error)
+	// AddPushSubscription Turn on push notifications on this browser
+	// (POST /me/push/subscriptions)
+	AddPushSubscription(ctx context.Context, request AddPushSubscriptionRequestObject) (AddPushSubscriptionResponseObject, error)
+	// RemovePushSubscription Turn off push notifications on a browser
+	// (DELETE /me/push/subscriptions/{subscription_id})
+	RemovePushSubscription(ctx context.Context, request RemovePushSubscriptionRequestObject) (RemovePushSubscriptionResponseObject, error)
 	// DeleteMessage Delete a message
 	// (DELETE /messages/{message_id})
 	DeleteMessage(ctx context.Context, request DeleteMessageRequestObject) (DeleteMessageResponseObject, error)
@@ -24669,6 +24993,89 @@ func (sh *strictHandler) SetMe(w http.ResponseWriter, r *http.Request, params Se
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SetMeResponseObject); ok {
 		if err := validResponse.VisitSetMeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPushConfig operation middleware
+func (sh *strictHandler) GetPushConfig(w http.ResponseWriter, r *http.Request) {
+	var request GetPushConfigRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetPushConfig(ctx, request.(GetPushConfigRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPushConfig")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPushConfigResponseObject); ok {
+		if err := validResponse.VisitGetPushConfigResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddPushSubscription operation middleware
+func (sh *strictHandler) AddPushSubscription(w http.ResponseWriter, r *http.Request, params AddPushSubscriptionParams) {
+	var request AddPushSubscriptionRequestObject
+
+	request.Params = params
+
+	var body AddPushSubscriptionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AddPushSubscription(ctx, request.(AddPushSubscriptionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddPushSubscription")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddPushSubscriptionResponseObject); ok {
+		if err := validResponse.VisitAddPushSubscriptionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemovePushSubscription operation middleware
+func (sh *strictHandler) RemovePushSubscription(w http.ResponseWriter, r *http.Request, subscriptionId string) {
+	var request RemovePushSubscriptionRequestObject
+
+	request.SubscriptionId = subscriptionId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RemovePushSubscription(ctx, request.(RemovePushSubscriptionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemovePushSubscription")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemovePushSubscriptionResponseObject); ok {
+		if err := validResponse.VisitRemovePushSubscriptionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

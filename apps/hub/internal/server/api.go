@@ -19,6 +19,7 @@ import (
 	messaginghttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/httpapi"
 	onboardinghttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/onboarding/httpapi"
 	overviewhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/overview/httpapi"
+	pushhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/push/httpapi"
 	sessionshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/sessions/httpapi"
 	swarmshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/swarms/httpapi"
 	taskshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/tasks/httpapi"
@@ -43,6 +44,7 @@ type apiHandlers struct {
 	*sessionshttp.Sessions
 	*memoryhttp.Memory
 	*onboardinghttp.Onboarding
+	*pushhttp.Push
 	*taskshttp.Tasks
 	*swarmshttp.Swarms
 	*workhttp.Work

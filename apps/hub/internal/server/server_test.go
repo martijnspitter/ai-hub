@@ -115,12 +115,18 @@ func startServerOn(t *testing.T, dev bool, databaseURL string) (string, func()) 
 // startServerWith is startServerOn with configure changing the configuration first.
 func startServerWith(t *testing.T, dev bool, databaseURL string, configure func(*config.Config)) (string, func()) {
 	t.Helper()
+	return startServerOptions(t, dev, databaseURL, configure)
+}
+
+// startServerOptions is startServerWith with server options (what only a test reaches, like the push client).
+func startServerOptions(t *testing.T, dev bool, databaseURL string, configure func(*config.Config), opts ...server.Option) (string, func()) {
+	t.Helper()
 	cfg := config.Defaults()
 	cfg.Dev = dev
 	cfg.Database.URL = databaseURL
 	configure(&cfg)
 	ctx, cancel := context.WithCancel(context.Background())
-	s, err := server.New(ctx, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	s, err := server.New(ctx, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), opts...)
 	if err != nil {
 		cancel()
 		t.Fatalf("new server: %v", err)

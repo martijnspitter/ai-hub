@@ -38,6 +38,10 @@ HUB_DATABASE_URL, HUB_LOG_LEVEL, HUB_LOG_FORMAT, HUB_METRICS_ADDR.
 Metrics (#294): with HUB_METRICS_ADDR=127.0.0.1:9090 an internal listener serves GET /metrics (Prometheus text). Unset: no
 metrics, and never on the public port.
 
+Web Push (#104): with HUB_VAPID_PUBLIC_KEY and HUB_VAPID_PRIVATE_KEY (hub-server init generates the pair) people can opt
+in to push notifications in the browser; without them push is off and the hub works the same. The private key is read
+from the environment only and is never logged or served. Push services (FCM, Mozilla, Apple) must be reachable over https.
+
 Sign-in (ADR-0011): dev login in dev mode only. Google sign-in with HUB_GOOGLE_CLIENT_ID and
 HUB_GOOGLE_CLIENT_SECRET (web app; redirect URI <public URL>/v1/auth/google/callback) and
 HUB_GOOGLE_DEVICE_CLIENT_ID and HUB_GOOGLE_DEVICE_CLIENT_SECRET (hub login). Who may join:

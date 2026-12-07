@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/http"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -35,6 +36,9 @@ import (
 	onboardingstore "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/onboarding/store"
 	overviewapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/overview/app"
 	overviewhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/overview/httpapi"
+	pushapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/push/app"
+	pushhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/push/httpapi"
+	pushstore "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/push/store"
 	sessionsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/sessions/app"
 	sessionshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/sessions/httpapi"
 	sessionsstore "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/sessions/store"
@@ -101,8 +105,26 @@ type Server struct {
 	obs *observability
 }
 
+// Option changes how New builds the server; only tests use them, to reach what a real hub reaches over the network.
+type Option func(*options)
+
+type options struct {
+	pushClient  *http.Client
+	pushRetries []time.Duration
+}
+
+// WithPushClient makes the push reactor send through c instead of the guarded client that refuses non-public
+// addresses, and wait retries between attempts (nil: the default waits), so that a test can push to a fake service.
+func WithPushClient(c *http.Client, retries []time.Duration) Option {
+	return func(o *options) { o.pushClient, o.pushRetries = c, retries }
+}
+
 // New connects to the database, applies migrations and builds the HTTP server.
-func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, error) {
+func New(ctx context.Context, cfg config.Config, logger *slog.Logger, opts ...Option) (*Server, error) {
+	var o options
+	for _, opt := range opts {
+		opt(&o)
+	}
 	pool, err := db.Open(ctx, cfg.Database.URL)
 	if err != nil {
 		return nil, err
@@ -126,8 +148,8 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 	// Modules register their projectors, policies and reactors here as they land.
 	events := eventstore.New(pool, eventstore.Options{
 		Guard: secretguard.Guard{},
-		Projectors: append(append(append(append(append(append(append(append(append(identitystore.Projectors(), messagingstore.Projectors()...), inboxstore.Projectors()...),
-			asksstore.Projectors()...), sessionsstore.Projectors()...), memorystore.Projectors()...), tasksstore.Projectors()...), swarmsstore.Projectors()...), onboardingstore.Projectors()...), activitystore.Projectors()...),
+		Projectors: append(append(append(append(append(append(append(append(append(append(identitystore.Projectors(), messagingstore.Projectors()...), inboxstore.Projectors()...),
+			asksstore.Projectors()...), sessionsstore.Projectors()...), memorystore.Projectors()...), tasksstore.Projectors()...), swarmsstore.Projectors()...), onboardingstore.Projectors()...), activitystore.Projectors()...), pushstore.Projectors()...),
 		// A posted message creates inbox items for whoever it needs (#10), an ask's question for the people asked (#12).
 		// Deleting an ask's question cancels the ask (#117). An item in an agent's inbox gets its wake decision (#155).
 		Policies: []eventstore.Policy{
@@ -176,6 +198,9 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 			return p.Agent.PreferredRepo, err
 		}}))
 	memory := memoryapp.New(events, pool, identity)
+	// Web Push (#104): off without VAPID keys (ADR-0009). Browsers register through the API; the notifier below is a
+	// reactor, the only place that talks to push services.
+	push := pushapp.New(events, pool, cfg.Push.VAPIDPublicKey)
 	onboarding := onboardingapp.New(events, pool, identity, onboardingConfig(cfg))
 	tasks := tasksapp.New(events, pool, identity, threadOf(messaging), nil)
 	inbox = inboxapp.New(events, pool, identity, wake, nil, inboxapp.WithWaiters(func(d int) { obs.waiters.Add(float64(d)) }), inboxapp.WithThreadsOfOtherRunners(sessions.ThreadsOfOtherRunners), inboxapp.WithThreadsForOtherRunners(sessions.ThreadsForOtherRunners),
@@ -219,6 +244,8 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 		// The "Get started" checklist (#260): a read model of facts other modules' events already hold; the person's
 		// own only (events scoped actor:<user id>).
 		Onboarding: onboardinghttp.New(onboarding),
+		// Web Push (#104): a person's browsers, events scoped actor:<user id> (they hold the endpoint and keys).
+		Push: pushhttp.New(push),
 		// Tasks (#174, ADR-0010): a thread with state, claimed with a lease. Org-visible, like channels.
 		Tasks: taskshttp.New(tasks),
 		// Swarms (#175): events scoped actor:<agent id>, so the agent's unit sees them like its sessions.
@@ -234,7 +261,12 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 	mountAPI(h, logger, handlers, identity, operationRulesOf(doc), system.info, newAgentRateLimiter(cfg.Limits.AgentWritesPerMinute), previousVersionAdapters(), &sessionGuard{messaging: messaging, swarms: swarms, scopes: asks})
 	h.Handle("/", webApp(webembed.Assets()))
 
-	runner := eventstore.NewRunner(events, nil, eventstore.RunnerOptions{Wake: wake, Logger: logger})
+	var reactors []eventstore.Reactor
+	if cfg.Push.Enabled() {
+		// An inbox item that notifies a person also reaches their subscribed browsers, with a pointer and no content.
+		reactors = append(reactors, pushapp.NewNotifier(push, pool, cfg.Push.VAPIDPrivateKey, pushapp.Options{PublicURL: cfg.HTTP.PublicURL, Logger: logger, HTTPClient: o.pushClient, Retries: o.pushRetries}))
+	}
+	runner := eventstore.NewRunner(events, reactors, eventstore.RunnerOptions{Wake: wake, Logger: logger})
 
 	return &Server{cfg: cfg, logger: logger, pool: pool, http: h, events: events, wake: wake, runner: runner, asks: asks, tasks: tasks, sessions: sessions, messaging: messaging, identity: identity, InstanceID: instanceID, obs: obs}, nil
 }
