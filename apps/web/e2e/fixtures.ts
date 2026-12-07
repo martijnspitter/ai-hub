@@ -5,7 +5,7 @@
 import { test as base, expect } from "@playwright/test";
 import { mockQuietReads } from "./hub-mocks";
 
-export type { Locator, Page, TestInfo } from "@playwright/test";
+export type { Locator, Page, Request, Route, TestInfo } from "@playwright/test";
 export { expect };
 
 export const test = base.extend<{ unmockedApiGuard: undefined }>({

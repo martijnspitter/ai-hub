@@ -12,6 +12,7 @@ import {
 	mockChannelThreads,
 	mockEventStream,
 	mockInbox,
+	mockMarkThreadRead,
 	mockServerInfo,
 	mockSession,
 	mockSignOut,
@@ -290,6 +291,7 @@ test("signing out still works when the hub can't remove the subscription", async
 test("a push notification's link opens the thread, and replaces itself in the history", async ({
 	page,
 }) => {
+	await mockMarkThreadRead(page);
 	await page.goto("/inbox");
 	await page.goto("/threads/msg_root");
 
