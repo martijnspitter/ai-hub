@@ -1,15 +1,14 @@
 import { type HubApiClient, unwrap } from "@/core/adapters/hub-api.adapter";
 import { createToken } from "@/core/di/container";
 import type { components } from "@/shared/api/schema.gen";
-import type { WorkActor, WorkItem, WorkStatus, WorkSwarm, WorkTask } from "../types/work.types";
+import type { WorkActor, WorkItem, WorkStatus, WorkSwarm } from "../types/work.types";
 
 type ApiActor = components["schemas"]["Actor"];
 type ApiItem = components["schemas"]["WorkItem"];
 type ApiSwarm = components["schemas"]["Swarm"];
-type ApiTask = components["schemas"]["Task"];
 
 export interface IWorkAdapter {
-	/** Your unit's work in progress (`get_work_status`), with your agent's swarms at work (`list_swarms`) and the tasks it holds (`list_tasks`). */
+	/** Your unit's work in progress (`get_work_status`), with your agent's swarms at work (`list_swarms`). */
 	getWorkStatus(): Promise<WorkStatus>;
 	/** Asks for a session of your agent to stop (`stop_thread_session`): its holder stops the turn, an unheld session ends. */
 	stopThreadSession(sessionId: string, key: string): Promise<void>;
@@ -62,29 +61,17 @@ const toSwarm = (s: ApiSwarm): WorkSwarm => ({
 	})),
 });
 
-const toTask = (t: ApiTask): WorkTask => ({
-	id: t.id,
-	title: t.title,
-	channel: t.channel,
-	threadId: t.thread_id,
-	claimedBy: t.claim?.agent.id ?? "",
-	claimedAt: t.claim?.claimed_at ?? t.updated_at,
-});
-
 export function createWorkAdapter(client: HubApiClient): IWorkAdapter {
 	return {
 		async getWorkStatus() {
-			const [status, swarms, tasks] = await Promise.all([
+			const [status, swarms] = await Promise.all([
 				unwrap(client.GET("/work", {})),
 				unwrap(client.GET("/swarms", { params: { query: { state: ["working"] } } })),
-				unwrap(client.GET("/tasks", { params: { query: { state: ["claimed"] } } })),
 			]);
 			return {
 				agent: toActor(status.agent),
 				items: status.items.map(toItem),
 				swarms: swarms.data.map(toSwarm),
-				// Only what your agent holds: the claims of others are theirs to show.
-				tasks: tasks.data.map(toTask).filter((task) => task.claimedBy === status.agent.id),
 			};
 		},
 		async stopThreadSession(sessionId, key) {

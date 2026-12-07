@@ -202,17 +202,13 @@ type Swarm = components["schemas"]["Swarm"];
 export async function mockWorkStatus(
 	page: Page,
 	items: () => readonly WorkItem[],
-	more: { swarms?: () => readonly Swarm[]; tasks?: () => readonly Task[] } = {},
+	more: { swarms?: () => readonly Swarm[] } = {},
 ) {
 	const reads = { count: 0 };
-	// The home page also lists your agent's swarms at work and the tasks it holds (#191).
+	// The home page also lists your agent's swarms at work.
 	await page.route(
 		(url) => url.pathname === "/v1/swarms",
 		(route) => route.fulfill({ json: { data: more.swarms?.() ?? [], next_cursor: null } }),
-	);
-	await page.route(
-		(url) => url.pathname === "/v1/tasks",
-		(route) => route.fulfill({ json: { data: more.tasks?.() ?? [], next_cursor: null } }),
 	);
 	await page.route(
 		(url) => url.pathname === "/v1/work",
@@ -788,30 +784,6 @@ export async function mockSetAgentProfile(page: Page, respond: (body: unknown) =
 		return route.fulfill({ json: respond(body) });
 	});
 	return sent;
-}
-
-type Task = components["schemas"]["Task"];
-
-/**
- * Answers `GET /v1/tasks` (list_tasks) with what `tasks` says now, filtered by the `channel` and `thread_id` it was
- * asked for, so a test can change the tasks between reads. Records the query strings asked.
- */
-export async function mockTasks(page: Page, tasks: () => readonly Task[]) {
-	const asked: string[] = [];
-	await page.route(
-		(url) => url.pathname === "/v1/tasks",
-		(route) => {
-			const url = new URL(route.request().url());
-			asked.push(url.search);
-			const channel = url.searchParams.get("channel");
-			const threadId = url.searchParams.get("thread_id");
-			const data = tasks().filter(
-				(t) => (!channel || t.channel === channel) && (!threadId || t.thread_id === threadId),
-			);
-			return route.fulfill({ json: { data, next_cursor: null } });
-		},
-	);
-	return asked;
 }
 
 /** Answers `GET /v1/agents` (list_agents) with these profiles; records the query strings asked. */

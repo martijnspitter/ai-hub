@@ -21,7 +21,7 @@ func newSwarmCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Comman
 		Short: "Swarms: your agent runs sub-agents in a swarm channel (start, add, status, stop)",
 		Long: `A swarm is your personal agent and the sub-agents it runs together on one piece of work. Each sub-agent is a
 session on your agent's runner, in its own worktree, on the sub-agent model of the daemon (--sub-agent-model). They work
-tasks (hub tasks): the lead creates them, sub-agents claim and complete them. Only the swarm writes in the swarm channel,
+from a brief the lead gives each of them in a thread. Only the swarm writes in the swarm channel,
 which is in no channel list and archived when the swarm stops; you read it from your agent's thread or here.
 
   hub swarm start "Migrate the billing tests" --max-sub-agents 3      # your agent: opens the swarm and its channel
