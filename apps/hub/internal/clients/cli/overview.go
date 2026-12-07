@@ -16,6 +16,7 @@ func renderOverview(w io.Writer, o client.ThreadOverview, now time.Time, limit i
 	p := &printer{w: w}
 	p.f("Thread %s · %s\n", o.ThreadId, o.State)
 	renderStatus(p, o.Status, now)
+	renderTopics(p, o.Topics)
 
 	if len(o.Agents) == 0 {
 		p.f("Agents at work: none\n")
@@ -116,6 +117,32 @@ func renderStatus(p *printer, st *client.ThreadStatus, now time.Time) {
 			}
 			p.f("    [%s] %s%s\n", pt.State, pt.Text, owner)
 		}
+	}
+}
+
+// renderTopics prints the thread's topics (#278): a counts line (buckets with none are left out), then one line each:
+// bucket, kind and id to jump to, title, and who has it or who it waits on.
+func renderTopics(p *printer, t client.ThreadTopics) {
+	if t.Counts.Total == 0 {
+		p.f("Topics: none\n")
+		return
+	}
+	var parts []string
+	for _, b := range []struct {
+		n    int
+		name string
+	}{{t.Counts.Done, "done"}, {t.Counts.InProgress, "in progress"}, {t.Counts.NotStarted, "not started"}, {t.Counts.Stuck, "stuck"}, {t.Counts.Waiting, "waiting"}} {
+		if b.n > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", b.n, b.name))
+		}
+	}
+	p.f("Topics %d: %s\n", t.Counts.Total, strings.Join(parts, " · "))
+	for _, it := range t.Items {
+		who := ""
+		if len(it.Who) > 0 {
+			who = " → " + handles(it.Who)
+		}
+		p.f("  [%s] %s %s %q%s\n", strings.ReplaceAll(string(it.Bucket), "_", " "), strings.ReplaceAll(string(it.Kind), "_", " "), it.Id, preview(it.Title, 80), who)
 	}
 }
 

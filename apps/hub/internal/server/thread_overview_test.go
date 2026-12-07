@@ -143,3 +143,60 @@ func TestThreadOverviewCarriesTheNewestStatusCard(t *testing.T) {
 		t.Fatalf("the edited card: %+v", st)
 	}
 }
+
+// TestThreadOverviewTopicsFollowTheirSources covers #278: an ask is waiting, then done once answered; a status card point
+// edited to done moves bucket; a PR with a card counts and a bare mention does not.
+func TestThreadOverviewTopicsFollowTheirSources(t *testing.T) {
+	ctx := context.Background()
+	base := startServer(t, true)
+	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
+	bob, _ := signIn(t, base, "bob@acme.test", "Bob", false)
+	createChannel(t, bob, "dev")
+	root := post(t, bob, "dev", "Plan, see acme/web-app#9")
+	ask := createAsk(t, bob, client.CreateAskRequest{Kind: client.CreateAskKindApprove, Question: "@anna may I merge?", For: []string{"anna"}, ThreadId: &root.Id})
+	card := []client.CardInput{cardInput(t, "status", 1, `{"title":"#278","state":"working","open_points":[{"text":"Web part","state":"open"}]}`)}
+	r, err := bob.ReplyToThreadWithResponse(ctx, root.Id, &client.ReplyToThreadParams{IdempotencyKey: key()}, client.ReplyToThreadRequest{Body: "Status", Cards: &card})
+	if err != nil || r.JSON201 == nil {
+		t.Fatalf("reply with a status card: %v %s", err, r.Body)
+	}
+	pr := []client.CardInput{cardInput(t, "link", 1, `{"kind":"pull_request","url":"https://github.com/acme/web-app/pull/9","repo":"acme/web-app","number":9,"title":"Topics","state":"merged"}`)}
+	if r, err := bob.ReplyToThreadWithResponse(ctx, root.Id, &client.ReplyToThreadParams{IdempotencyKey: key()}, client.ReplyToThreadRequest{Body: "PR", Cards: &pr}); err != nil || r.JSON201 == nil {
+		t.Fatalf("reply with a link card: %v %s", err, r.Body)
+	}
+	bucket := func(kind client.ThreadTopicKind) (string, client.ThreadTopicCounts) {
+		o := threadOverview(t, bob, root.Id).JSON200
+		if o == nil {
+			t.Fatal("no overview")
+		}
+		for _, it := range o.Topics.Items {
+			if it.Kind == kind {
+				return string(it.Bucket), o.Topics.Counts
+			}
+		}
+		return "", o.Topics.Counts
+	}
+	if b, c := bucket(client.ThreadTopicKindAsk); b != "waiting" || c.Total != 3 || c.Waiting != 1 || c.NotStarted != 1 || c.Done != 1 {
+		t.Fatalf("open ask and open point (the bare mention is no topic): %s %+v", b, c)
+	}
+	if b, _ := bucket(client.ThreadTopicKindReference); b != "done" {
+		t.Fatalf("a merged PR with a link card is a done reference topic: %q", b)
+	}
+	for _, it := range threadOverview(t, bob, root.Id).JSON200.Topics.Items {
+		if it.Kind == client.ThreadTopicKindAsk && (it.MessageId == nil || *it.MessageId != ask.MessageId) {
+			t.Fatalf("an ask topic names its message: %+v", it)
+		}
+	}
+	if r := answerAsk(anna, ask.Id, "approve"); r.JSON200 == nil {
+		t.Fatalf("answer_ask: %d %s", r.StatusCode(), r.Body)
+	}
+	if b, c := bucket(client.ThreadTopicKindAsk); b != "done" || c.Done != 2 || c.Waiting != 0 {
+		t.Fatalf("answered ask: %s %+v", b, c)
+	}
+	next := []client.CardInput{cardInput(t, "status", 1, `{"title":"#278","state":"working","open_points":[{"text":"Web part","state":"done"}]}`)}
+	if e := editMessage(bob, r.JSON201.Id, `"1"`, client.EditMessageRequest{Cards: &next}); e.JSON200 == nil {
+		t.Fatalf("edit: %d %s", e.StatusCode(), e.Body)
+	}
+	if b, c := bucket(client.ThreadTopicKindOpenPoint); b != "done" || c.Done != 3 || c.NotStarted != 0 {
+		t.Fatalf("point edited to done: %s %+v", b, c)
+	}
+}

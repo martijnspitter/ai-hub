@@ -152,6 +152,17 @@ The section of a **Thread**'s panel that shows its newest status card: the goal,
 kept current by the thread's agents. `hub read <thread> --overview` prints the same.
 _Avoid_: brief, thread brief
 
+**Topic**:
+One item of a **Thread**'s progress: an open point or step of its status card, an ask, a handoff, a task or a pull
+request with a known state. Derived on request, never typed in (to add one, add an open point to the status card), and in
+one of five buckets: done, in progress, not started, stuck or waiting.
+_Avoid_: item, subtask
+
+**Progress**:
+The section of a **Thread**'s panel that counts its **Topics** per bucket and lists them. `hub read <thread> --overview`
+prints the counts and the topics.
+_Avoid_: checklist
+
 **Task** (parked):
 A step of work with state that an **Agent** claims with a lease, works and completes with evidence. Built, but parked
 (ADR-0010 amendment): a **Swarm**'s steps are its **Sub-agents**' briefs, and what people see as still open is a

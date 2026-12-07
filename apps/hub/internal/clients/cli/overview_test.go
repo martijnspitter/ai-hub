@@ -21,6 +21,15 @@ func TestRenderOverviewGolden(t *testing.T) {
 		WaitingOn:    []client.ThreadWaitingOn{{Kind: "ask", Id: "ask_1", Title: "May I merge #12?", State: "open", Who: []client.Actor{anna}, Since: now.Add(-3 * time.Hour)}, {Kind: "task", Id: "tsk_1", Title: "Add the column", State: "open", Who: []client.Actor{}, Since: now.Add(-time.Hour)}},
 		References:   []client.ThreadReference{{Kind: "pull_request", Label: "acme/web-app#42", State: "merged", Title: &title}, {Kind: "either", Label: "acme/web-app#9", State: "unknown"}},
 		Participants: []client.Actor{anna, annas},
+		Topics: client.ThreadTopics{
+			Counts: client.ThreadTopicCounts{Total: 4, Done: 1, InProgress: 1, NotStarted: 1, Waiting: 1},
+			Items: []client.ThreadTopic{
+				{Kind: "open_point", Id: "msg_3", Title: "Name it", Bucket: "not_started", State: "open", Who: []client.Actor{}},
+				{Kind: "open_point", Id: "msg_3", Title: "Web part", Bucket: "in_progress", State: "in_progress", Who: []client.Actor{anna}},
+				{Kind: "ask", Id: "ask_1", Title: "May I merge #12?", Bucket: "waiting", State: "open", Who: []client.Actor{anna}},
+				{Kind: "reference", Id: "msg_2", Title: "acme/web-app#42 agent CLI", Bucket: "done", State: "merged", Who: []client.Actor{}},
+			},
+		},
 	}
 	goal, decided := "Show where a thread stands", "msg_9"
 	decisions := []client.StatusCardV1Decision{{Text: "Extend the status card", MessageId: &decided}, {Text: "No new card type"}}
@@ -49,6 +58,11 @@ Status (msg_3, updated 2h ago): working · #302 summary
   Open points:
     [in_progress] Web part (@anna)
     [open] Name it
+Topics 4: 1 done · 1 in progress · 1 not started · 1 waiting
+  [not started] open point msg_3 "Name it"
+  [in progress] open point msg_3 "Web part" → @anna
+  [waiting] ask ask_1 "May I merge #12?" → @anna
+  [done] reference msg_2 "acme/web-app#42 agent CLI"
 Agents at work:
   @anna/agent working for 5m
 Waiting on:
@@ -71,7 +85,7 @@ Activity (newest first):
 	if err := renderOverview(&empty, client.ThreadOverview{ThreadId: "msg_2", State: "closed"}, now, 20); err != nil {
 		t.Fatal(err)
 	}
-	if want := "Thread msg_2 · closed\nAgents at work: none\nWaiting on: nothing\nPull requests and issues: none\nParticipants: none\nActivity: none\n"; empty.String() != want {
+	if want := "Thread msg_2 · closed\nTopics: none\nAgents at work: none\nWaiting on: nothing\nPull requests and issues: none\nParticipants: none\nActivity: none\n"; empty.String() != want {
 		t.Fatalf("empty overview:\n%s", empty.String())
 	}
 }
