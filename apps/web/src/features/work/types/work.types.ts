@@ -109,6 +109,8 @@ export interface WorkItemViewModel {
 	readonly usageSessionId: string | null;
 	/** The session you may stop, when you may. */
 	readonly stopSessionId: string | null;
+	/** A session of your own agent: "Copy terminal command" (#413) with the runner's name, "" when unknown. */
+	readonly copyTail: { readonly sessionId: string; readonly runnerName: string } | null;
 }
 
 export interface WorkSubAgentViewModel {

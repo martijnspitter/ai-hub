@@ -53,6 +53,8 @@ describe("agent view models", () => {
 	it("shows who holds a session only while the hold lasts", () => {
 		const s: AgentSession = {
 			id: "ses_1",
+			agentId: "agt_me",
+			runnerId: "run_1",
 			threadId: "msg_1",
 			harness: "pi",
 			mode: "talk",
@@ -85,6 +87,8 @@ describe("agent view models", () => {
 	it("carries a session's note: why it waits", () => {
 		const s: AgentSession = {
 			id: "ses_1",
+			agentId: "agt_me",
+			runnerId: "run_1",
 			threadId: "msg_1",
 			harness: "claude-code",
 			mode: "work",

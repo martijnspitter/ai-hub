@@ -1,4 +1,5 @@
 import { useSelector } from "react-redux";
+import { createSessionTailLookup, type SessionTailLookup } from "../services/session-tail.mapper";
 import {
 	selectMyAgentId,
 	selectRunners,
@@ -31,4 +32,12 @@ export function useWakeGrantsRepository(): Readonly<Record<string, WakeGrant>> |
 /** Whether a grant was made since your grants were listed, so they must be read again. */
 export function useWakeGrantsStaleRepository(): boolean {
 	return useSelector(selectWakeGrantsStale);
+}
+
+/** Which session lines may copy their terminal command (#413): your own agent's, with the runner's name when known. */
+export function useSessionTailRepository(): SessionTailLookup {
+	const myAgentId = useSelector(selectMyAgentId);
+	const sessions = useSelector(selectSessions);
+	const runners = useSelector(selectRunners);
+	return createSessionTailLookup(myAgentId, sessions, runners);
 }

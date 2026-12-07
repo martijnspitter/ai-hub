@@ -57,6 +57,7 @@ export interface ThreadSessionStartedPayload {
 	readonly holder: string;
 	readonly held_until: string;
 	readonly repo?: string;
+	readonly runner_id?: string;
 }
 
 export interface ThreadSessionHeldPayload {

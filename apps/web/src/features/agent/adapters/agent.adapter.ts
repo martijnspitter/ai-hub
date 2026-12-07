@@ -65,6 +65,8 @@ export function createAgentAdapter(client: HubApiClient): IAgentAdapter {
 			);
 			return page.data.map((s) => ({
 				id: s.id,
+				agentId: s.agent.id,
+				runnerId: s.runner_id,
 				threadId: s.thread_id,
 				harness: s.harness,
 				mode: s.mode,

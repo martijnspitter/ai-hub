@@ -157,6 +157,8 @@ const agentSlice = createSlice({
 						if (state.sessions && p.agent_id === state.myAgentId) {
 							state.sessions[p.session_id] = {
 								id: p.session_id,
+								agentId: p.agent_id,
+								runnerId: p.runner_id ?? null,
 								threadId: p.thread_id,
 								harness: p.harness,
 								mode: p.mode,

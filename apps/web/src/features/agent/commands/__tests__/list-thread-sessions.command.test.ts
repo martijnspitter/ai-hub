@@ -9,6 +9,8 @@ import {
 
 const session: AgentSession = {
 	id: "ses_1",
+	agentId: "agt_me",
+	runnerId: "run_1",
 	threadId: "msg_1",
 	harness: "claude-code",
 	mode: "talk",

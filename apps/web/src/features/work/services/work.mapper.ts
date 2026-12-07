@@ -1,4 +1,5 @@
 import { translate } from "@/core/i18n/translate";
+import type { SessionTail, SessionTailLookup } from "@/features/agent";
 import { paths } from "@/shared/lib/paths";
 import type { BadgeTone } from "@/shared/ui/badge";
 import type {
@@ -83,7 +84,11 @@ function whoLabel(item: WorkItem): string {
 	return translate(item.section === "waiting_for_me" ? "work.who.from" : "work.who.on", { names });
 }
 
-export function workItemViewModel(item: WorkItem, now: number): WorkItemViewModel {
+export function workItemViewModel(
+	item: WorkItem,
+	now: number,
+	tail: SessionTail | null = null,
+): WorkItemViewModel {
 	return {
 		id: item.id,
 		title: item.title || translate("work.untitled"),
@@ -110,6 +115,7 @@ export function workItemViewModel(item: WorkItem, now: number): WorkItemViewMode
 		openLabel: translate(item.section === "waiting_for_me" ? "work.answer" : "work.open"),
 		usageSessionId: item.kind === "session" ? item.sessionId : null,
 		stopSessionId: item.stoppable && !item.stopRequested ? item.sessionId : null,
+		copyTail: tail ? { sessionId: tail.sessionId, runnerName: tail.runnerName ?? "" } : null,
 	};
 }
 
@@ -117,17 +123,30 @@ export function workItemViewModel(item: WorkItem, now: number): WorkItemViewMode
 const isIdleSession = (item: WorkItem) => item.kind === "session" && item.state === "idle";
 
 /** The overview's sections, each with its items; an empty section says so. */
-export function workSectionsViewModel(status: WorkStatus, now: number): WorkSectionViewModel[] {
+export function workSectionsViewModel(
+	status: WorkStatus,
+	now: number,
+	tails?: SessionTailLookup,
+): WorkSectionViewModel[] {
+	// Only sessions of your own agent can copy their terminal command (#413): `status.agent` is the agent they belong to.
+	const view = (item: WorkItem) =>
+		workItemViewModel(
+			item,
+			now,
+			item.kind === "session" && item.sessionId
+				? (tails?.ofSession(item.sessionId, status.agent.id) ?? null)
+				: null,
+		);
 	return sections.map(({ section, title, empty }) => ({
 		section,
 		title: translate(title, { agent: status.agent.displayName }),
 		empty: translate(empty, { agent: status.agent.displayName }),
 		items: status.items
 			.filter((item) => item.section === section && !isIdleSession(item))
-			.map((item) => workItemViewModel(item, now)),
+			.map(view),
 		idleItems: status.items
 			.filter((item) => item.section === section && isIdleSession(item))
-			.map((item) => workItemViewModel(item, now)),
+			.map(view),
 		idleTitle: translate("work.idle.title", {
 			count: status.items.filter((item) => item.section === section && isIdleSession(item)).length,
 		}),
@@ -228,8 +247,16 @@ export function toWorkSelectables(
 				(item): WorkSelectable => ({
 					id: item.id,
 					openPath: threadLinkPath(item.link),
-					itemContexts: item.stopSessionId ? ["work-session"] : [],
-					itemData: item.stopSessionId ? { sessionId: item.stopSessionId } : {},
+					itemContexts: [
+						...(item.stopSessionId ? ["work-session"] : []),
+						...(item.copyTail ? ["own-session"] : []),
+					],
+					itemData: {
+						...(item.stopSessionId ? { sessionId: item.stopSessionId } : {}),
+						...(item.copyTail
+							? { sessionId: item.copyTail.sessionId, runnerName: item.copyTail.runnerName }
+							: {}),
+					},
 				}),
 			),
 		),

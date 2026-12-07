@@ -1,8 +1,13 @@
+import { createClipboardAdapter } from "@/core/adapters/clipboard.adapter";
 import { HubApiClientToken } from "@/core/adapters/hub-api.adapter";
 import type { CommandBus } from "@/core/commands/command-bus";
 import { CommandBusToken } from "@/core/commands/command-bus";
 import type { Container } from "@/core/di/container";
 import { AgentAdapterToken, createAgentAdapter } from "./adapters/agent.adapter";
+import {
+	CopySessionTailCommand,
+	createCopySessionTailHandler,
+} from "./commands/copy-session-tail.command";
 import {
 	createGetAgentPresenceHandler,
 	GetAgentPresenceCommand,
@@ -32,5 +37,6 @@ export function registerAgentFeature(container: Container, bus: CommandBus): voi
 	bus.register(ListRunnersCommand, createListRunnersHandler(adapter));
 	bus.register(ListThreadSessionsCommand, createListThreadSessionsHandler(adapter));
 	bus.register(ListWakeGrantsCommand, createListWakeGrantsHandler(adapter));
+	bus.register(CopySessionTailCommand, createCopySessionTailHandler(createClipboardAdapter()));
 	bus.register(RevokeWakeGrantCommand, createRevokeWakeGrantHandler(adapter));
 }

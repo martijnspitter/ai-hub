@@ -82,6 +82,12 @@ link, with the values its command needs; it appears in the command centre only w
 |---|---|---|---|
 | `grant.revoke` | Revoke a thread grant | `shift+x` | `revoke_wake_grant` |
 
+## On a session of your agent
+
+| Action | What it does | Keys | Command |
+|---|---|---|---|
+| `session.copyTailCommand` | Copy terminal command | `c` | `copy_session_tail` |
+
 ## In a thread
 
 | Action | What it does | Keys | Command |

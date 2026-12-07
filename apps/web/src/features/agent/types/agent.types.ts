@@ -27,6 +27,10 @@ export type SessionState = components["schemas"]["ThreadSessionState"];
 /** A harness session bound to a thread for your agent (`list_thread_sessions`, `thread_session.*` events). */
 export interface AgentSession {
 	readonly id: string;
+	/** The agent the session belongs to (`ag_…`): yours, as the hub lists only your agent's. */
+	readonly agentId: string;
+	/** The runner that started it, whose machine holds the harness session; null when started with another token. */
+	readonly runnerId: string | null;
 	readonly threadId: string;
 	readonly harness: string;
 	readonly mode: components["schemas"]["WakeMode"];

@@ -6,6 +6,7 @@ import { useLoadStatusRepository } from "@/core/repositories/use-request-status.
 import { useSidebarPrefsRepository } from "@/core/repositories/use-sidebar-prefs.repository";
 import { ActionServiceToken } from "@/core/services/action.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
+import { AgentServiceToken, useSessionTailRepository } from "@/features/agent";
 import { useNow } from "@/shared/lib/use-now";
 import {
 	useActivityLimitRepository,
@@ -41,6 +42,8 @@ export function useThreadOverview({
 	dismissPath,
 }: ThreadOverviewProps) {
 	const service = useInjected(ThreadOverviewServiceToken);
+	const agent = useInjected(AgentServiceToken);
+	const tails = useSessionTailRepository();
 	const actions = useInjected(ActionServiceToken);
 	const scopes = useInjected(ViewScopeServiceToken);
 	const scope = useId();
@@ -54,7 +57,9 @@ export function useThreadOverview({
 	// Read when the thread opens and when the person asks for more activity.
 	useEffect(() => {
 		void service.loadOverview(scope, threadId, activityLimit);
-	}, [service, scope, threadId, activityLimit]);
+		// Your agent's sessions and runners tell which agent line may copy its terminal command, and where to run it (#413); read quietly.
+		void agent.loadSessionTailTargetsQuietly();
+	}, [service, agent, scope, threadId, activityLimit]);
 
 	// An event that can change the overview: read again after a pause. Not before the first read has something to
 	// replace (that read is already on its way).
@@ -77,6 +82,8 @@ export function useThreadOverview({
 		myMessageIds,
 		canAddSomeone: published.contexts.includes("composer"),
 		now,
+		threadId,
+		tails,
 	});
 
 	return {
@@ -90,6 +97,8 @@ export function useThreadOverview({
 					Math.min(activityLimit + ACTIVITY_PAGE, ACTIVITY_MAX),
 				),
 			onRetry: () => void service.loadOverview(scope, threadId, activityLimit),
+			onCopyTail: (sessionId: string, runnerName: string) =>
+				void actions.runById("session.copyTailCommand", contextOf({ sessionId, runnerName })),
 			onJump: (messageId: string) =>
 				void actions.runById(
 					"nav.open",

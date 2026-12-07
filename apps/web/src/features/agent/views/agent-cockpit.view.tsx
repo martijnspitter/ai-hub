@@ -116,6 +116,21 @@ export function AgentCockpitView() {
 								{session.heldBy && <span>{session.heldBy}</span>}
 								<span>{session.updated}</span>
 							</div>
+							{session.copyTail && (
+								<div className="flex items-center gap-3 text-sm">
+									<Button
+										onClick={() =>
+											session.copyTail &&
+											handlers.onCopyTail(
+												session.copyTail.sessionId,
+												session.copyTail.runnerName ?? "",
+											)
+										}
+									>
+										{translate("session.tail.copy")}
+									</Button>
+								</div>
+							)}
 							{session.note && (
 								<p className="whitespace-pre-line text-sm" data-testid="session-note">
 									{session.note}

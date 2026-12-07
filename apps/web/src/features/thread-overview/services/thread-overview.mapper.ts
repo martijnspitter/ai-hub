@@ -1,6 +1,7 @@
 import { formatDateTime, formatRelative } from "@/core/i18n/format";
 import { translate } from "@/core/i18n/translate";
 import { toActivityLines } from "@/features/activity";
+import type { SessionTailLookup } from "@/features/agent";
 import { initialsOf, unitOf } from "@/shared/lib/author-mark";
 import type { BadgeTone } from "@/shared/ui/badge";
 import {
@@ -41,6 +42,9 @@ export interface OverviewContext {
 	readonly canAddSomeone: boolean;
 	/** Milliseconds since the epoch, for a wake nobody picked up. */
 	readonly now: number;
+	/** The thread, and which of your agent's sessions may copy their terminal command (#413). */
+	readonly threadId?: string;
+	readonly tails?: SessionTailLookup;
 }
 
 const titles: Record<OverviewSectionId, Parameters<typeof translate>[0]> = {
@@ -322,6 +326,10 @@ export function toThreadOverviewViewModel(
 					text: line.text,
 					note: line.note,
 					queued: line.queued,
+					copyTail:
+						ctx.threadId !== undefined
+							? (ctx.tails?.ofThread(ctx.threadId, line.id) ?? null)
+							: null,
 				}),
 			)
 		: [];

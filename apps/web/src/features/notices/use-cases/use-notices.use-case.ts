@@ -8,18 +8,20 @@ export interface NoticeViewModel {
 	readonly id: string;
 	readonly message: string;
 	readonly hint: string | null;
+	readonly tone: "danger" | "success";
 }
 
 /** Failed commands, as raised by the problem middleware. Known problem codes get translated copy (ADR-0019). */
 export function useNotices() {
 	const actions = useInjected(ActionServiceToken);
 	const notices = useNoticesRepository();
-	const items: readonly NoticeViewModel[] = notices.map(({ id, failure }) => {
+	const items: readonly NoticeViewModel[] = notices.map(({ id, failure, tone }) => {
 		const key = `problem.${failure.code}`;
 		return {
 			id,
 			message: isTranslationKey(key) ? translate(key) : failure.title,
 			hint: failure.hint ?? null,
+			tone,
 		};
 	});
 	return {

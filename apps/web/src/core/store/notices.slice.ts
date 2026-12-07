@@ -5,6 +5,8 @@ import type { CommandFailure } from "../commands/command";
 export interface Notice {
 	readonly id: string;
 	readonly failure: CommandFailure;
+	/** `danger` for a failed command; `success` for a short confirmation ("Copied"), raised by `infoRaised`. */
+	readonly tone: "danger" | "success";
 }
 
 export interface NoticesState {
@@ -25,7 +27,22 @@ const noticesSlice = createSlice({
 				state.items = [...state.items, action.payload].slice(-maxNotices);
 			},
 			prepare(failure: CommandFailure) {
-				return { payload: { id: nanoid(), failure } };
+				return { payload: { id: nanoid(), failure, tone: "danger" as const } };
+			},
+		},
+		/** A short confirmation of something that worked: the same toast stack, in the success tone. */
+		infoRaised: {
+			reducer(state, action: PayloadAction<Notice>) {
+				state.items = [...state.items, action.payload].slice(-maxNotices);
+			},
+			prepare(message: string) {
+				return {
+					payload: {
+						id: nanoid(),
+						failure: { code: "info", title: message },
+						tone: "success" as const,
+					},
+				};
 			},
 		},
 		noticeDismissed(state, action: PayloadAction<string>) {
@@ -34,7 +51,7 @@ const noticesSlice = createSlice({
 	},
 });
 
-export const { noticeRaised, noticeDismissed } = noticesSlice.actions;
+export const { noticeRaised, infoRaised, noticeDismissed } = noticesSlice.actions;
 export const noticesReducer = noticesSlice.reducer;
 
 export interface NoticesRootState {
