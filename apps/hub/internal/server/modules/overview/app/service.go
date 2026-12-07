@@ -100,6 +100,8 @@ type LinkedItem struct {
 	Reference
 	Title string
 	State string
+
+	MessageID string // the message that first linked it
 }
 
 // Waiting is something the thread waits on.
@@ -143,6 +145,7 @@ type Status struct {
 type Overview struct {
 	ThreadID     string
 	Status       *Status // nil when the thread has no status card
+	Topics       Topics
 	State        string
 	Agents       []Agent
 	WaitingOn    []Waiting
@@ -248,6 +251,7 @@ func Derive(in Input, activity int) Overview {
 	}
 
 	o.Status = newestStatus(t)
+	o.Topics = DeriveTopics(o.Status, in.Asks, in.Handoffs, in.Tasks, o.References)
 	refs, linked, people := messageFacts(t)
 	o.References, o.Participants = refs, people
 	entries = append(entries, linked...)
@@ -318,7 +322,7 @@ func messageFacts(t Thread) (refs []LinkedItem, linked []Entry, people []auth.Pr
 		if state == "" {
 			state = StateUnknown
 		}
-		refs = append(refs, LinkedItem{Reference: r, Title: title, State: state})
+		refs = append(refs, LinkedItem{Reference: r, Title: title, State: state, MessageID: m.ID})
 		author := m.Author
 		linked = append(linked, Entry{Type: EntryReferenceLinked, At: m.CreatedAt, Actor: &author, SubjectID: m.ID, Title: r.Label})
 	}

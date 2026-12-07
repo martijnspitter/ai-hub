@@ -1493,6 +1493,31 @@ paths:
               example:
                 thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
                 state: open
+                topics:
+                  counts: {total: 3, done: 0, in_progress: 1, not_started: 1, stuck: 0, waiting: 1}
+                  items:
+                    - kind: open_point
+                      title: Name the section
+                      bucket: not_started
+                      state: open
+                      who: []
+                      id: msg_01jd7k6n9fexbr5q2w8y3zt4hr
+                    - kind: ask
+                      title: May I merge #12 now that CI is green?
+                      bucket: waiting
+                      state: open
+                      who:
+                        - type: user
+                          id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                          handle: anna
+                          display_name: Anna
+                      id: ask_01jd7k6n9fexbr5q2w8y3zt4ha
+                    - kind: reference
+                      title: acme/web-app#12 Add the agent CLI
+                      bucket: in_progress
+                      state: open
+                      who: []
+                      id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
                 agents:
                   - agent:
                       type: agent
@@ -7819,13 +7844,15 @@ components:
       type: object
       description: "Where a thread stands now (#364), the sections of the thread panel."
       additionalProperties: false
-      required: [thread_id, state, agents, waiting_on, references, participants, activity]
+      required: [thread_id, state, topics, agents, waiting_on, references, participants, activity]
       properties:
         thread_id:
           type: string
           description: The thread's id (its root message).
         status:
           $ref: "#/components/schemas/ThreadStatus"
+        topics:
+          $ref: "#/components/schemas/ThreadTopics"
         state:
           type: string
           enum: [open, closed, archived]
@@ -7861,6 +7888,64 @@ components:
             more:
               type: boolean
               description: There were more entries than `activity_limit`.
+    ThreadTopics:
+      type: object
+      additionalProperties: false
+      required: [items, counts]
+      description: |
+        The thread's topics (#278), the Progress of the thread panel: a derived view, never typed in. Each item is one
+        thing the thread is about, put in one of five buckets from its own state. Sources: the open points and steps of the
+        newest status card, the asks (open: waiting; answered: done; expired and cancelled ones are no topic), the handoffs
+        (requested: not started; accepted, working: in progress; done: done; failed: stuck; declined: no topic), the tasks
+        (open: not started; claimed: in progress; held: waiting; done: done; failed: stuck; cancelled: no topic) and the
+        pull requests and issues with a `link@1` card (open, draft: in progress; merged, closed: done). A reference
+        without a card has no known state and is no topic. Nothing is merged: a point and the ask it is about are two topics.
+      properties:
+        items:
+          type: array
+          description: Status card points and steps first (in card order), then asks, handoffs, tasks and references (in order of appearance).
+          items:
+            $ref: "#/components/schemas/ThreadTopic"
+        counts:
+          $ref: "#/components/schemas/ThreadTopicCounts"
+    ThreadTopicCounts:
+      type: object
+      additionalProperties: false
+      required: [total, done, in_progress, not_started, stuck, waiting]
+      description: How many topics are in each bucket; `total` is their sum.
+      properties:
+        total: {type: integer}
+        done: {type: integer}
+        in_progress: {type: integer}
+        not_started: {type: integer}
+        stuck: {type: integer}
+        waiting: {type: integer}
+    ThreadTopic:
+      type: object
+      additionalProperties: false
+      required: [kind, title, bucket, state, who, id]
+      properties:
+        kind:
+          type: string
+          enum: [open_point, step, ask, handoff, task, reference]
+          description: Clients must tolerate other values.
+        title:
+          type: string
+        bucket:
+          type: string
+          enum: [done, in_progress, not_started, stuck, waiting]
+          description: Clients must tolerate other values.
+        state:
+          type: string
+          description: The source's own state (`in_progress`; `pending`; `open`; `requested`; `claimed`; `merged`, …).
+        who:
+          type: array
+          description: Who has it, or who it waits on, when known. Empty otherwise.
+          items:
+            $ref: "#/components/schemas/Actor"
+        id:
+          type: string
+          description: "Where to jump to: the message with the status card (open points, steps), the message that first linked the item (references), or the `ask_…`, `hnd_…` or `tsk_…` id."
     ThreadStatus:
       type: object
       additionalProperties: false

@@ -4081,6 +4081,7 @@ export interface components {
             /** @description The thread's id (its root message). */
             thread_id: string;
             status?: components["schemas"]["ThreadStatus"];
+            topics: components["schemas"]["ThreadTopics"];
             /**
              * @description As `Thread.state`. Clients must tolerate other values.
              * @enum {string}
@@ -4098,6 +4099,48 @@ export interface components {
                 /** @description There were more entries than `activity_limit`. */
                 more: boolean;
             };
+        };
+        /**
+         * @description The thread's topics (#278), the Progress of the thread panel: a derived view, never typed in. Each item is one
+         *     thing the thread is about, put in one of five buckets from its own state. Sources: the open points and steps of the
+         *     newest status card, the asks (open: waiting; answered: done; expired and cancelled ones are no topic), the handoffs
+         *     (requested: not started; accepted, working: in progress; done: done; failed: stuck; declined: no topic), the tasks
+         *     (open: not started; claimed: in progress; held: waiting; done: done; failed: stuck; cancelled: no topic) and the
+         *     pull requests and issues with a `link@1` card (open, draft: in progress; merged, closed: done). A reference
+         *     without a card has no known state and is no topic. Nothing is merged: a point and the ask it is about are two topics.
+         */
+        ThreadTopics: {
+            /** @description Status card points and steps first (in card order), then asks, handoffs, tasks and references (in order of appearance). */
+            items: components["schemas"]["ThreadTopic"][];
+            counts: components["schemas"]["ThreadTopicCounts"];
+        };
+        /** @description How many topics are in each bucket; `total` is their sum. */
+        ThreadTopicCounts: {
+            total: number;
+            done: number;
+            in_progress: number;
+            not_started: number;
+            stuck: number;
+            waiting: number;
+        };
+        ThreadTopic: {
+            /**
+             * @description Clients must tolerate other values.
+             * @enum {string}
+             */
+            kind: "open_point" | "step" | "ask" | "handoff" | "task" | "reference";
+            title: string;
+            /**
+             * @description Clients must tolerate other values.
+             * @enum {string}
+             */
+            bucket: "done" | "in_progress" | "not_started" | "stuck" | "waiting";
+            /** @description The source's own state (`in_progress`; `pending`; `open`; `requested`; `claimed`; `merged`, …). */
+            state: string;
+            /** @description Who has it, or who it waits on, when known. Empty otherwise. */
+            who: components["schemas"]["Actor"][];
+            /** @description Where to jump to: the message with the status card (open points, steps), the message that first linked the item (references), or the `ask_…`, `hnd_…` or `tsk_…` id. */
+            id: string;
         };
         /**
          * @description The thread's newest `status@1` card (the Summary of the thread panel): the one whose message was posted or edited
@@ -6586,6 +6629,49 @@ export interface operations {
                      * @example {
                      *       "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
                      *       "state": "open",
+                     *       "topics": {
+                     *         "counts": {
+                     *           "total": 3,
+                     *           "done": 0,
+                     *           "in_progress": 1,
+                     *           "not_started": 1,
+                     *           "stuck": 0,
+                     *           "waiting": 1
+                     *         },
+                     *         "items": [
+                     *           {
+                     *             "kind": "open_point",
+                     *             "title": "Name the section",
+                     *             "bucket": "not_started",
+                     *             "state": "open",
+                     *             "who": [],
+                     *             "id": "msg_01jd7k6n9fexbr5q2w8y3zt4hr"
+                     *           },
+                     *           {
+                     *             "kind": "ask",
+                     *             "title": "May I merge",
+                     *             "bucket": "waiting",
+                     *             "state": "open",
+                     *             "who": [
+                     *               {
+                     *                 "type": "user",
+                     *                 "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *                 "handle": "anna",
+                     *                 "display_name": "Anna"
+                     *               }
+                     *             ],
+                     *             "id": "ask_01jd7k6n9fexbr5q2w8y3zt4ha"
+                     *           },
+                     *           {
+                     *             "kind": "reference",
+                     *             "title": "acme/web-app#12 Add the agent CLI",
+                     *             "bucket": "in_progress",
+                     *             "state": "open",
+                     *             "who": [],
+                     *             "id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq"
+                     *           }
+                     *         ]
+                     *       },
                      *       "agents": [
                      *         {
                      *           "agent": {

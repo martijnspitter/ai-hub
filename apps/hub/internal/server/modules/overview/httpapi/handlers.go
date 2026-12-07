@@ -45,6 +45,16 @@ func (h *Overview) GetThreadOverview(ctx context.Context, req api.GetThreadOverv
 			out.Status = &api.ThreadStatus{MessageId: o.Status.MessageID, Card: card, UpdatedAt: o.Status.UpdatedAt}
 		}
 	}
+	out.Topics = api.ThreadTopics{
+		Items: make([]api.ThreadTopic, len(o.Topics.Items)),
+		Counts: api.ThreadTopicCounts{
+			Total: o.Topics.Counts.Total, Done: o.Topics.Counts.Done, InProgress: o.Topics.Counts.InProgress,
+			NotStarted: o.Topics.Counts.NotStarted, Stuck: o.Topics.Counts.Stuck, Waiting: o.Topics.Counts.Waiting,
+		},
+	}
+	for i, t := range o.Topics.Items {
+		out.Topics.Items[i] = api.ThreadTopic{Kind: api.ThreadTopicKind(t.Kind), Title: t.Title, Bucket: api.ThreadTopicBucket(t.Bucket), State: t.State, Who: actors(t.Who), Id: t.ID}
+	}
 	for i, ag := range o.Agents {
 		out.Agents[i] = api.AgentActivity{Agent: toActor(ag.Agent), State: api.AgentActivityState(ag.State), RunnerOffline: ag.RunnerOffline, Since: ag.Since}
 		ids := append([]string{}, ag.QueuedIDs...)

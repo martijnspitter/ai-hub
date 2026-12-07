@@ -1286,6 +1286,63 @@ func (e ThreadSessionState) Valid() bool {
 	}
 }
 
+// Defines values for ThreadTopicBucket.
+const (
+	Done       ThreadTopicBucket = "done"
+	InProgress ThreadTopicBucket = "in_progress"
+	NotStarted ThreadTopicBucket = "not_started"
+	Stuck      ThreadTopicBucket = "stuck"
+	Waiting    ThreadTopicBucket = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the ThreadTopicBucket enum.
+func (e ThreadTopicBucket) Valid() bool {
+	switch e {
+	case Done:
+		return true
+	case InProgress:
+		return true
+	case NotStarted:
+		return true
+	case Stuck:
+		return true
+	case Waiting:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ThreadTopicKind.
+const (
+	ThreadTopicKindAsk       ThreadTopicKind = "ask"
+	ThreadTopicKindHandoff   ThreadTopicKind = "handoff"
+	ThreadTopicKindOpenPoint ThreadTopicKind = "open_point"
+	ThreadTopicKindReference ThreadTopicKind = "reference"
+	ThreadTopicKindStep      ThreadTopicKind = "step"
+	ThreadTopicKindTask      ThreadTopicKind = "task"
+)
+
+// Valid indicates whether the value is a known member of the ThreadTopicKind enum.
+func (e ThreadTopicKind) Valid() bool {
+	switch e {
+	case ThreadTopicKindAsk:
+		return true
+	case ThreadTopicKindHandoff:
+		return true
+	case ThreadTopicKindOpenPoint:
+		return true
+	case ThreadTopicKindReference:
+		return true
+	case ThreadTopicKindStep:
+		return true
+	case ThreadTopicKindTask:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ThreadWaitingOnKind.
 const (
 	ThreadWaitingOnKindAsk     ThreadWaitingOnKind = "ask"
@@ -3625,6 +3682,15 @@ type ThreadOverview struct {
 	// ThreadId The thread's id (its root message).
 	ThreadId string `json:"thread_id"`
 
+	// Topics The thread's topics (#278), the Progress of the thread panel: a derived view, never typed in. Each item is one
+	// thing the thread is about, put in one of five buckets from its own state. Sources: the open points and steps of the
+	// newest status card, the asks (open: waiting; answered: done; expired and cancelled ones are no topic), the handoffs
+	// (requested: not started; accepted, working: in progress; done: done; failed: stuck; declined: no topic), the tasks
+	// (open: not started; claimed: in progress; held: waiting; done: done; failed: stuck; cancelled: no topic) and the
+	// pull requests and issues with a `link@1` card (open, draft: in progress; merged, closed: done). A reference
+	// without a card has no known state and is no topic. Nothing is merged: a point and the ask it is about are two topics.
+	Topics ThreadTopics `json:"topics"`
+
 	// WaitingOn Open asks, unfinished handoffs and open tasks of the thread, oldest first.
 	WaitingOn []ThreadWaitingOn `json:"waiting_on"`
 }
@@ -3761,6 +3827,56 @@ type ThreadStatus struct {
 
 	// UpdatedAt When the message was posted, or last edited.
 	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// ThreadTopic defines model for ThreadTopic.
+type ThreadTopic struct {
+	// Bucket Clients must tolerate other values.
+	Bucket ThreadTopicBucket `json:"bucket"`
+
+	// Id Where to jump to: the message with the status card (open points, steps), the message that first linked the item (references), or the `ask_…`, `hnd_…` or `tsk_…` id.
+	Id string `json:"id"`
+
+	// Kind Clients must tolerate other values.
+	Kind ThreadTopicKind `json:"kind"`
+
+	// State The source's own state (`in_progress`; `pending`; `open`; `requested`; `claimed`; `merged`, …).
+	State string `json:"state"`
+	Title string `json:"title"`
+
+	// Who Who has it, or who it waits on, when known. Empty otherwise.
+	Who []Actor `json:"who"`
+}
+
+// ThreadTopicBucket Clients must tolerate other values.
+type ThreadTopicBucket string
+
+// ThreadTopicKind Clients must tolerate other values.
+type ThreadTopicKind string
+
+// ThreadTopicCounts How many topics are in each bucket; `total` is their sum.
+type ThreadTopicCounts struct {
+	Done       int `json:"done"`
+	InProgress int `json:"in_progress"`
+	NotStarted int `json:"not_started"`
+	Stuck      int `json:"stuck"`
+	Total      int `json:"total"`
+	Waiting    int `json:"waiting"`
+}
+
+// ThreadTopics The thread's topics (#278), the Progress of the thread panel: a derived view, never typed in. Each item is one
+// thing the thread is about, put in one of five buckets from its own state. Sources: the open points and steps of the
+// newest status card, the asks (open: waiting; answered: done; expired and cancelled ones are no topic), the handoffs
+// (requested: not started; accepted, working: in progress; done: done; failed: stuck; declined: no topic), the tasks
+// (open: not started; claimed: in progress; held: waiting; done: done; failed: stuck; cancelled: no topic) and the
+// pull requests and issues with a `link@1` card (open, draft: in progress; merged, closed: done). A reference
+// without a card has no known state and is no topic. Nothing is merged: a point and the ask it is about are two topics.
+type ThreadTopics struct {
+	// Counts How many topics are in each bucket; `total` is their sum.
+	Counts ThreadTopicCounts `json:"counts"`
+
+	// Items Status card points and steps first (in card order), then asks, handoffs, tasks and references (in order of appearance).
+	Items []ThreadTopic `json:"items"`
 }
 
 // ThreadWaitingOn defines model for ThreadWaitingOn.
