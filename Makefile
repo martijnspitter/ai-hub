@@ -42,7 +42,11 @@ assets: ## Copy the files the hub embeds (spec, hub skill) into apps/hub (cheap:
 	mkdir -p $(HUB_DIR)/internal/shared/skills/hub
 	cp skills/hub/SKILL.md $(HUB_DIR)/internal/shared/skills/hub/SKILL.md
 
-check: lint test ## Everything CI runs, except e2e
+# What CI's required jobs run, minus what needs a PR or a browser: the roadmap check (needs PR_BODY), e2e (make e2e)
+# and the docker image (make docker). gen-check runs last: it rewrites the generated files, then fails on drift.
+check: ## Lint, tests, builds, release-script tests and gen-check (CI minus roadmap, e2e, docker)
+	$(MAKE) lint test-go test-web test-release build-web build-go
+	$(MAKE) gen-check
 
 lint: lint-api lint-api-compat lint-go lint-boundaries lint-web lint-migrations lint-release ## Lint API description, Go, web, migrations and the release files
 
@@ -117,7 +121,7 @@ test-go: assets
 test-release: ## Tests of the release scripts (deploy/changelog.sh, api-compat.sh) and preview.sh
 	sh deploy/changelog_test.sh
 	$(HUB_DIR)/scripts/api-compat_test.sh $(GO_TOOL) oasdiff
-	sh $(HUB_DIR)/scripts/preview_test.sh
+	bash $(HUB_DIR)/scripts/preview_test.sh
 
 test-web:
 	$(PNPM) test
@@ -140,7 +144,7 @@ gen: assets ## Regenerate Go server, Go client, TS types (web) and sqlc stores (
 gen-actions: ## Regenerate docs/design/actions.md (every web action, its keys and command) from the action registry
 	$(PNPM) gen:actions
 
-gen-check: gen ## Fail if generated code is out of date (CI)
+gen-check: gen ## Fail if generated code is out of date (CI); runs gen first, so it leaves the tree as gen would
 	@test -z "$$(git status --porcelain -- $(GEN_PATHS))" || { git status --short -- $(GEN_PATHS); echo "generated code is stale: run 'make gen' and commit"; exit 1; }
 
 gen-tokens: ## Regenerate apps/web/src/app/tokens.generated.css (design tokens and the three themes) from tokens.json and the theme generator
