@@ -8,6 +8,10 @@ const base = {
 	waiting_on: [],
 	references: [],
 	participants: [],
+	topics: {
+		items: [],
+		counts: { total: 0, done: 0, in_progress: 0, not_started: 0, stuck: 0, waiting: 0 },
+	},
 	activity: { items: [], more: false },
 };
 
