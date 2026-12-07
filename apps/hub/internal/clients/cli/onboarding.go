@@ -31,7 +31,7 @@ func newOnboardingCmd(opts *options, stdout io.Writer) *cobra.Command {
 		Long: `Show your "Get started" checklist: what is left to do before your agent answers you from your own machine.
 
 Its items tick themselves from what happens on the hub (you signed in with hub login, a machine was connected, you
-messaged your agent, it answered), so it is the same whether you used the web, the terminal or the TUI. The commands
+messaged your agent, it answered), so it is the same whether you used the web or the terminal. The commands
 come from your hub, with its URL filled in. Only your own checklist exists: an agent token is refused. Dismiss it in
 the web app.`,
 		Args: cobra.NoArgs,

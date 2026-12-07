@@ -1,4 +1,4 @@
-// Package cli wires the hub command tree (the CLI, runner and TUI; the server is hub-server). Every command supports --json (ADR-0016).
+// Package cli wires the hub command tree (the CLI and runner; the server is hub-server). Every command supports --json (ADR-0016).
 package cli
 
 import (
@@ -131,7 +131,6 @@ func newRootCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra
 		newSkillCmd(stdout),
 		newDaemonCmd(opts, stdin, stdout, stderr),
 		newRunnersCmd(opts, stdin, stdout, stderr),
-		newTUICmd(opts),
 		newInboxCmd(opts, stdout),
 		newWaitCmd(opts, stdout, stderr),
 		newAdminCmd(opts, stdin, stdout, stderr),

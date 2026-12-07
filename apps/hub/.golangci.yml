@@ -50,7 +50,6 @@ linters:
           files:
             - "**/internal/clients/cli/**"
             - "**/internal/runner/daemon/**"
-            - "**/internal/clients/tui/**"
             - "!$test" # a test may fake the hub's API (httptest)
           deny:
             - pkg: net/http

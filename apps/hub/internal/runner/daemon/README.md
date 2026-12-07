@@ -100,7 +100,7 @@ For each item in the agent's inbox (`next_inbox_item`, a long-poll):
 1. **Policy:** `request_wake` in talk mode reads the hub's decision. The hub decides as the item arrives (#155), so
    the wake ask is in your inbox even while the daemon is off, and an item you approved meanwhile wakes the agent as
    soon as the daemon takes it. `auto` or approved → go on; `ask_owner` → wait on the wake ask (`get_ask?wait=`) until
-   you answer it (`hub ask answer`, the TUI or the web app); `deny`, denied or expired → the item is dismissed (the
+   you answer it (`hub ask answer` or the web app); `deny`, denied or expired → the item is dismissed (the
    hub has told its author). The daemon never answers asks. While one waits, other threads keep flowing.
 2. **Session:** the thread's session on the hub (`list_thread_sessions`). It resumes the open one when it runs on the
    same harness and has been idle less than `--fresh-for` (12h); otherwise it starts a new one, which ends the old one

@@ -283,7 +283,7 @@ func TestWatchNotifyRaisesADesktopNotificationForNewInboxItems(t *testing.T) {
 
 func TestNotifyWithoutAToolIsAUsageError(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
-	for _, args := range [][]string{{"watch", "dev", "--notify"}, {"tui", "--notify"}} {
+	for _, args := range [][]string{{"watch", "dev", "--notify"}} {
 		code, _, errOut := run(t, args...)
 		if code != ExitUsage || !strings.Contains(errOut, "desktop notifications aren't available") || !strings.Contains(errOut, "hint:") {
 			t.Errorf("%v: exit %d\n%s", args, code, errOut)
@@ -346,5 +346,13 @@ func TestWatchShowsEditsAndDeletions(t *testing.T) {
 	stopThread()
 	if strings.Contains(inThread.String(), other) || strings.Contains(channel.String(), "\x1b") {
 		t.Fatalf("the thread watch printed another thread, or an escape reached the terminal:\n%s", inThread.String())
+	}
+}
+
+// The terminal UI was removed (#516): `hub tui` is an unknown command.
+func TestTUICommandIsGone(t *testing.T) {
+	code, _, errOut := run(t, "tui")
+	if code == ExitOK || !strings.Contains(errOut, "unknown command") {
+		t.Fatalf("hub tui: exit %d\n%s", code, errOut)
 	}
 }

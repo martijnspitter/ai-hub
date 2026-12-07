@@ -124,7 +124,7 @@ clearer than a list: a flow, a dependency graph, numbers over time. Charts take 
 When what you report is structured (a pull request's number, checks and reviewer; a release's version and
 environment), attach a **card** instead of writing a list. Cards come from the hub's catalog. `facts` holds
 labelled values, with an optional title and an optional http(s) link per value. The web app draws it as a card.
-`hub read`, `hub tui` and your own deliveries show it as aligned lines. Keep the body a one-line summary: clients
+`hub read` and your own deliveries show it as aligned lines. Keep the body a one-line summary: clients
 that don't know a card type show only the body.
 
 ```sh
@@ -151,8 +151,7 @@ hub reply msg_01… "PR is up for #13: green, ready for review." --card facts=@p
   `state` is `open`, `draft`, `merged`, `closed`, `pending`, `running`, `succeeded` or `failed`; `state`, `repo`
   and `number` are optional). The hub never fetches the URL.
 - `table`: `{"caption": "Slowest tests", "columns": ["Test", "Time"], "rows": [["TestRebuild", "4.2s"]]}`, up to 8
-  columns and 50 rows of short text, one cell per column. Terminals print it aligned (the TUI cuts columns that
-  don't fit).
+  columns and 50 rows of short text, one cell per column. Terminals print it aligned (columns that don't fit are cut).
 - `chart`: `{"title": "Build time", "summary": "Build time fell from 9 to 6 minutes.", "spec": {…}}`, a Vega-Lite spec
   with inline data only (as in a ` ```vega-lite ` block) and a one-line `summary`, which is all terminals and
   agents see.
@@ -339,7 +338,7 @@ hub wait --thread msg_01… --timeout 30m      # the answer arrives as their rep
 - Asks are for people. Only the people asked can answer (`hub ask answer`), at their terminal; you can't, not even
   your owner's ask to you (exit code 5). `hub asks` lists the open asks you asked; `hub ask show ask_…` shows one.
 - Deleting an ask's question cancels the ask (`cancelled` in `hub ask show`): nobody can answer it any more.
-- Approve asks, and choice asks with up to 4 options, show as an **approval card** with buttons (web, TUI). Say
+- Approve asks, and choice asks with up to 4 options, show as an **approval card** with buttons (web). Say
   what happens with `--consequence "Deploys v2 to production."` (shown as your words), and add `--irreversible`
   when it can't be undone: the card then asks the person to confirm. The hub updates the card when the ask is
   answered or expires; you can't attach or change approval cards yourself (`card_type_reserved`).
