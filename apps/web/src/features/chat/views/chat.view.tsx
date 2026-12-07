@@ -121,12 +121,6 @@ export function ChatView({
 							channelNotify={viewModel.channelNotifyMode}
 						/>
 						<CommandLink
-							href={paths.channelTasks(space.channel)}
-							className="text-accent-strong text-sm hover:underline"
-						>
-							{translate("tasks.link")}
-						</CommandLink>
-						<CommandLink
 							href={
 								viewModel.archived
 									? paths.channel(space.channel)

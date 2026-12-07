@@ -13,9 +13,8 @@ import { GetStartedView } from "@/features/onboarding";
 import { AgentDirectoryView, AgentProfileView } from "@/features/profiles";
 import { SearchView } from "@/features/search";
 import { SettingsSectionView } from "@/features/settings";
-import { AppShellView, LevelPlaceholderView, NotFoundView } from "@/features/shell";
+import { AppShellView, NotFoundView } from "@/features/shell";
 import { SwarmChannelView, SwarmListView } from "@/features/swarms";
-import { TaskListView } from "@/features/tasks";
 import { WorkView } from "@/features/work";
 import { panelSearch } from "@/shared/lib/panel";
 
@@ -155,20 +154,21 @@ const threadRoute = createRoute({
 	},
 });
 
+// Teams and Overview were "later" placeholders nobody reached (#405); they return with their feature (M5). Until then the old paths lead home.
 const teamsRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: "/teams",
-	component: () => (
-		<LevelPlaceholderView titleKey="nav.teams" descriptionKey="level.later.description" />
-	),
+	beforeLoad: () => {
+		throw redirect({ href: "/", replace: true });
+	},
 });
 
 const overviewRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: "/overview",
-	component: () => (
-		<LevelPlaceholderView titleKey="nav.overview" descriptionKey="level.later.description" />
-	),
+	beforeLoad: () => {
+		throw redirect({ href: "/", replace: true });
+	},
 });
 
 const inboxRoute = createRoute({
@@ -282,13 +282,16 @@ const agentProfileRoute = createRoute({
 	},
 });
 
-// A channel's tasks (#174).
+// The web has no task list until tasks have a user (ADR-0010, #405); the old path leads to the channel.
 const channelTasksRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: "/channels/$channel/tasks",
-	component: function ChannelTasksRoute() {
-		const { channel } = channelTasksRoute.useParams();
-		return <TaskListView channel={channel} />;
+	beforeLoad: ({ params }) => {
+		throw redirect({
+			to: "/channels/$channel",
+			params: { channel: params.channel },
+			replace: true,
+		});
 	},
 });
 
