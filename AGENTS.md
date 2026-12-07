@@ -124,7 +124,7 @@ How guidance is organised (root vs area files vs skills): [ADR-0023](docs/adr/00
   | `make setup` | install dependencies (pnpm, Playwright chromium, Go modules) and copy the embedded files (`make assets`) |
   | `make assets` | copy the files the hub embeds (spec, hub skill) into `apps/hub` (gitignored; cheap, copies only) |
 | `make web-add PKG="…"` | add web dependencies (`DEV=1` for devDependencies). Justify every new dependency in the PR description. |
-  | `make check` | lint + test, i.e. what CI runs (except e2e). Run before every push. |
+  | `make check` | what CI's required jobs run, except what needs a PR, a browser or an image: lint, `test-go`, `test-web`, `test-release`, `build-web`, `build-go`, then `gen-check` last (it runs `gen`, so it rewrites generated files and fails on drift). CI-only: the `roadmap` check (needs the PR body), `make e2e` (the `web` job) and `make docker`. Run before every push. |
   | `make lint` / `make lint-api` / `make lint-go` / `make lint-boundaries` / `make lint-web` / `make lint-migrations` / `make lint-release` | all / Redocly (API rules in `packages/api/redocly.yaml`) / golangci-lint (incl. depguard architecture rules) / Biome + TypeScript (web) / no migration on `main` edited, renamed or deleted / actionlint (workflows) + shellcheck (`deploy/install.sh`) |
   | `make check-roadmap` | the `roadmap` check: a PR whose description closes an issue updates `docs/ROADMAP.md` or says `Roadmap: no change (<why>)` (`PR_BODY`, `BASE`) |
   | `make fmt` | format Go (gofumpt, goimports) and web (Biome) |
