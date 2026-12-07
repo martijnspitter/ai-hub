@@ -63,7 +63,7 @@ export function ApprovalCardView({
 		<section
 			data-card="approval@1"
 			className={cx(
-				"flex max-w-xl flex-col gap-1.5 rounded-panel border border-line bg-surface-sunken px-3 py-2 text-sm",
+				"flex flex-col gap-1.5 rounded-panel border border-line bg-surface-sunken px-3 py-2 text-sm",
 				className,
 			)}
 			{...props}

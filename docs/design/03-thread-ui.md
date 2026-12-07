@@ -24,10 +24,14 @@ fills the rest.
 - **Ready for a side panel:** the thread pane is one flex column of its own (header, messages, composer). A panel later
   is one more column beside it; nothing in the thread assumes it is the last column.
 
-**Reading width.** Running text (paragraphs, lists, quotes, headings) is capped at **75ch** (the `--container-reading`
-token): 60-80 characters per line read best (Baymard; Chrome's line-length guidance). Code blocks, tables, cards,
-diagrams and charts **break out** to the full width of the thread, because they need it and nobody reads them as
-prose. Tables scroll sideways instead of squeezing.
+**Full width.** A message fills the thread column (with its padding): running text, code, tables, cards, diagrams and
+charts alike (#398). The owner's decision supersedes the 75ch cap of #159: one edge reads calmer than a ragged one,
+and the column is already bounded by the window and the thread list. Tables scroll sideways instead of squeezing.
+
+**Reactions** (#359, #398) sit in one row below the message: a chip per emoji, and the add-reaction button at the end
+of the row (as in Slack and GitHub). The button shows on hover and focus of the message, always when the message has
+reactions, and always on touch screens (coarse pointer). `r` opens the picker at that button. The top-right corner is
+for the message menu only.
 
 **Messages are blocks, not bubbles.** A header line (author, provenance, time), then the body. Consecutive messages
 from the same author within five minutes share one header. Spacing and hairline dividers separate messages; no box

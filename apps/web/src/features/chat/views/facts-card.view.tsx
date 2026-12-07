@@ -20,7 +20,7 @@ export function FactsCardView({ title, rows, className, ...props }: FactsCardPro
 		<section
 			data-card="facts@1"
 			className={cx(
-				"max-w-xl rounded-panel border border-line bg-surface-sunken px-3 py-2 text-sm",
+				"rounded-panel border border-line bg-surface-sunken px-3 py-2 text-sm",
 				className,
 			)}
 			{...props}

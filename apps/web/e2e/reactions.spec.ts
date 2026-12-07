@@ -139,3 +139,56 @@ test("the React button opens the picker and Esc closes it without leaving the th
 	await expect(first.getByRole("toolbar", { name: "Choose a reaction" })).toHaveCount(0);
 	await expect(page).toHaveURL(/\/channels\/dev\/threads\/msg_root$/);
 });
+
+test("the add button sits at the end of the row below the message and shows on hover, focus and with reactions (#398)", async ({
+	page,
+}) => {
+	const stream = await mockLiveEventStream(page);
+	await page.goto("/channels/dev/threads/msg_root");
+	const bobs = panel(page).getByRole("article", { name: /Bob/ });
+	const add = bobs.getByRole("button", { name: "React" });
+	const control = add.locator("xpath=..");
+	await expect(control).toHaveCSS("opacity", "0");
+	await bobs.hover();
+	await expect(control).toHaveCSS("opacity", "1");
+	// Below the message body, not in its top-right corner.
+	const body = await bobs.getByText("Looks good to me.").boundingBox();
+	const button = await add.boundingBox();
+	expect(button?.y).toBeGreaterThan((body?.y ?? 0) + (body?.height ?? 0) - 1);
+	await page.mouse.move(0, 0);
+	await expect(control).toHaveCSS("opacity", "0");
+	await add.focus();
+	await expect(control).toHaveCSS("opacity", "1");
+
+	// With reactions the button stays, after the chips in the same row.
+	stream.publish(reactionChanged(1, "reaction.added", reply, "👀", bob));
+	const chip = bobs.getByRole("button", { name: /^👀/ });
+	await page.mouse.move(0, 0);
+	await expect(control).toHaveCSS("opacity", "1");
+	const chipBox = await chip.boundingBox();
+	const addBox = await add.boundingBox();
+	expect(addBox?.y).toBeLessThan((chipBox?.y ?? 0) + (chipBox?.height ?? 0));
+	expect(addBox?.x).toBeGreaterThan((chipBox?.x ?? 0) + (chipBox?.width ?? 0) - 1);
+
+	// The picker opens at the button, below the message.
+	await add.click();
+	const picker = bobs.getByRole("toolbar", { name: "Choose a reaction" });
+	await expect(picker).toBeVisible();
+	const pickerBox = await picker.boundingBox();
+	expect(pickerBox?.y).toBeGreaterThan((body?.y ?? 0) + (body?.height ?? 0) - 1);
+});
+
+test.describe("touch screen", () => {
+	test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 800 } });
+
+	test("the add button is always there and opens the picker by tap (#398)", async ({ page }) => {
+		await mockLiveEventStream(page);
+		await page.goto("/channels/dev/threads/msg_root");
+		const bobs = panel(page).getByRole("article", { name: /Bob/ });
+		const add = bobs.getByRole("button", { name: "React" });
+		await expect(add.locator("xpath=..")).toHaveCSS("opacity", "1");
+		await add.tap();
+		await expect(bobs.getByRole("toolbar", { name: "Choose a reaction" })).toBeVisible();
+		await page.screenshot({ path: screenshotPath("398-reactions-touch.png") });
+	});
+});
