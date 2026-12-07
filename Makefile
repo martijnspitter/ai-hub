@@ -146,7 +146,7 @@ gen-tokens: ## Regenerate apps/web/src/app/tokens.generated.css (design tokens a
 gen-icons: ## Regenerate apps/web/public/favicon.ico and apple-touch-icon.png from favicon.svg (the source; uses Playwright's Chromium)
 	$(PNPM) gen:icons
 
-concept-shots: ## Regenerate the narrow-screens concept's screenshots (docs/design/concepts/narrow, 390×844; uses Playwright's Chromium)
+concept-shots: ## Regenerate the concepts' screenshots (docs/design/concepts/narrow at 390×844 and diff-view at 1440×900; uses Playwright's Chromium)
 	$(PNPM) gen:concept-shots
 
 build: build-web ## Build web assets, then bin/hub (CLI, runner, TUI) and bin/hub-server (with the web app embedded)
