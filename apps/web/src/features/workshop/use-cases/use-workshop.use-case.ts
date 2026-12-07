@@ -105,8 +105,8 @@ export function useWorkshop() {
 					since: at,
 				},
 				{
-					kind: "task",
-					id: "tsk_1",
+					kind: "handoff",
+					id: "hnd_1",
 					title: translate("workshop.sample.rowOne"),
 					state: "open",
 					who: [],

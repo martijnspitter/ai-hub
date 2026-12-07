@@ -233,7 +233,7 @@ describe("waitingRow", () => {
 	});
 
 	it("says when nobody has taken it, and keeps a kind it doesn't know", () => {
-		expect(waitingRow({ ...item, kind: "task", who: [] }).meta).toContain(
+		expect(waitingRow({ ...item, kind: "handoff", who: [] }).meta).toContain(
 			"Nobody has taken it yet",
 		);
 		expect(waitingRow({ ...item, kind: "review" }).kindLabel).toBe("review");
@@ -294,8 +294,6 @@ describe("activityRow", () => {
 		[{ type: "ask_answered" }, "Anna answered: May I merge?"],
 		[{ type: "handoff_requested", title: "review" }, "Anna asked for a handoff: review"],
 		[{ type: "handoff_updated", state: "working", title: "review" }, "Handoff working: review"],
-		[{ type: "task_created", title: "Fix CI" }, "Task added: Fix CI"],
-		[{ type: "task_updated", state: "done", title: "Fix CI" }, "Task done: Fix CI"],
 		[{ type: "reference_linked", title: "acme/web-app#12" }, "acme/web-app#12 was linked"],
 		[{ type: "agent_state", title: "working", state: "working" }, "Anna is working"],
 		[{ type: "thread_closed", title: "" }, "Anna closed the thread"],
@@ -413,12 +411,12 @@ describe("progress (#278)", () => {
 				messageId: null,
 			},
 			{
-				kind: "task",
+				kind: "handoff",
 				title: "Run it",
 				bucket: "stuck",
 				state: "failed",
 				who: [],
-				id: "tsk_1",
+				id: "hnd_1",
 				messageId: null,
 			},
 			{

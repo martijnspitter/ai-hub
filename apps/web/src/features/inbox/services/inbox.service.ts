@@ -1,12 +1,15 @@
 import type { CommandResult } from "@/core/commands/command";
 import type { ICommandBus } from "@/core/commands/command-bus";
 import { createToken } from "@/core/di/container";
+import { ListChannelsCommand } from "@/features/channels";
 import { ChangeAskConfirmationCommand } from "../commands/change-ask-confirmation.command";
 import { ListInboxCommand } from "../commands/list-inbox.command";
 import type { AskConfirmation } from "../types/inbox.types";
 
 export interface IInboxService {
 	load(): Promise<CommandResult<void>>;
+	/** Reads the inbox and the channels together: an item's thread is in a channel only once its name is known (`/threads/<id>`). */
+	loadWithChannels(): Promise<CommandResult<void>>;
 	/** An answer that can't be undone waits for its confirmation in a view scope; null when none does any more. */
 	changeConfirmation(scope: string, confirmation: AskConfirmation | null): Promise<void>;
 }
@@ -22,6 +25,14 @@ export class InboxService implements IInboxService {
 
 	load(): Promise<CommandResult<void>> {
 		return this.#bus.execute(ListInboxCommand());
+	}
+
+	async loadWithChannels(): Promise<CommandResult<void>> {
+		const [inbox, channels] = await Promise.all([
+			this.#bus.execute(ListInboxCommand()),
+			this.#bus.execute(ListChannelsCommand()),
+		]);
+		return inbox.ok ? channels : inbox;
 	}
 
 	async changeConfirmation(scope: string, confirmation: AskConfirmation | null): Promise<void> {

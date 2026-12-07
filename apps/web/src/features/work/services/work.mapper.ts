@@ -1,3 +1,4 @@
+import type { CommandViewData, CommandViewItem } from "@/core/actions/command-view";
 import { translate } from "@/core/i18n/translate";
 import type { SessionTail, SessionTailLookup } from "@/features/agent";
 import { paths } from "@/shared/lib/paths";
@@ -15,8 +16,6 @@ import type {
 	WorkSubAgentViewModel,
 	WorkSwarm,
 	WorkSwarmViewModel,
-	WorkTask,
-	WorkTaskViewModel,
 	WorkThreadLink,
 } from "../types/work.types";
 
@@ -199,19 +198,6 @@ export function workSwarmsViewModel(status: WorkStatus, now: number): WorkSwarmV
 	}));
 }
 
-/** The tasks your agent holds, oldest claim first. */
-export function workTasksViewModel(tasks: readonly WorkTask[], now: number): WorkTaskViewModel[] {
-	return [...tasks]
-		.sort((a, b) => Date.parse(a.claimedAt) - Date.parse(b.claimedAt))
-		.map((task) => ({
-			id: task.id,
-			title: task.title,
-			elapsed: elapsedLabel(task.claimedAt, now),
-			channel: task.channel,
-			threadId: task.threadId,
-		}));
-}
-
 /** Where a work item's thread opens. */
 export function threadLinkPath(link: WorkThreadLink): string {
 	return link.kind === "channel"
@@ -220,13 +206,12 @@ export function threadLinkPath(link: WorkThreadLink): string {
 }
 
 /**
- * The page's one list, in the order it is shown (swarms' sub-agents, the sections' items, your tasks): what `j`/`k`
+ * The page's one list, in the order it is shown (swarms' sub-agents, the sections' items): what `j`/`k`
  * move through, where `enter` goes and the contexts of the item's own actions (stop a sub-agent, stop a session).
  */
 export function toWorkSelectables(
 	swarms: readonly WorkSwarmViewModel[],
 	sections: readonly WorkSectionViewModel[],
-	tasks: readonly WorkTaskViewModel[],
 ): WorkSelectable[] {
 	return [
 		...swarms.flatMap((swarm) =>
@@ -260,14 +245,6 @@ export function toWorkSelectables(
 				}),
 			),
 		),
-		...tasks.map(
-			(task): WorkSelectable => ({
-				id: task.id,
-				openPath: paths.channelThread(task.channel, task.threadId),
-				itemContexts: [],
-				itemData: {},
-			}),
-		),
 	];
 }
 
@@ -290,4 +267,103 @@ export function swarmNavViewModel(swarms: readonly WorkSwarm[]): {
 		more: Math.max(swarms.length - navSwarmLimit, 0),
 		total: swarms.length,
 	};
+}
+
+/** What a view of stoppable work (`work.sessionsToStop`, `work.subAgentsToStop`) is waiting for. */
+export type StopViewState = "loading" | "ready" | "failed";
+
+/**
+ * The items of the `work.sessionsToStop` view (#450): the open sessions of your agent that may be stopped (not one
+ * already stopping), hint = harness, state and age. `↵` asks to confirm, `⌘K` opens the thread.
+ */
+export function toSessionsToStopViewData(
+	status: WorkStatus | null,
+	state: StopViewState,
+	now: number,
+): CommandViewData {
+	if (!status) {
+		return { state: state === "ready" ? "loading" : state, items: [] };
+	}
+	const items = status.items
+		.filter((item) => item.kind === "session" && item.stoppable && !item.stopRequested)
+		.flatMap((item): CommandViewItem[] => {
+			if (!item.sessionId) {
+				return [];
+			}
+			const vm = workItemViewModel(item, now);
+			return [
+				{
+					id: item.sessionId,
+					label: vm.title,
+					hint: [item.harness, vm.stateLabel, vm.elapsed]
+						.filter((part): part is string => !!part)
+						.join(" · "),
+					actions: {
+						primary: {
+							actionId: "session.confirmStop",
+							data: { sessionId: item.sessionId, label: vm.title },
+							label: "actions.session.confirmStop",
+						},
+						more: [
+							{
+								actionId: "nav.open",
+								data: { path: threadLinkPath(vm.link) },
+								label: "actions.stop.openThread",
+							},
+						],
+					},
+					detail: {
+						thread: vm.title,
+						channel: item.channelName ? `#${item.channelName}` : "",
+						repo: item.repo ?? "",
+						state: `${vm.stateLabel} ${vm.elapsed}`,
+						status: item.statusText ?? "",
+						note: item.note ?? "",
+					},
+				},
+			];
+		});
+	return { state: "ready", items };
+}
+
+/**
+ * The items of the `work.subAgentsToStop` view (#450): the sub-agents of your swarms that are at work or waiting for a
+ * runner, hint = swarm, state and age. `↵` asks to confirm, `⌘K` opens the swarm.
+ */
+export function toSubAgentsToStopViewData(
+	status: WorkStatus | null,
+	state: StopViewState,
+	now: number,
+): CommandViewData {
+	if (!status) {
+		return { state: state === "ready" ? "loading" : state, items: [] };
+	}
+	const items = status.swarms.flatMap((swarm) =>
+		swarm.subAgents
+			.map((sub) => ({ sub, vm: subAgentViewModel(swarm, sub) }))
+			.filter(({ vm }) => vm.stop !== null)
+			.map(
+				({ sub, vm }): CommandViewItem => ({
+					id: vm.key,
+					label: sub.label,
+					hint: [swarm.title, vm.stateLabel, elapsedLabel(swarm.createdAt, now)].join(" · "),
+					actions: {
+						primary: {
+							actionId: "subAgent.confirmStop",
+							data: { swarmId: swarm.id, number: String(sub.number), label: sub.label },
+							label: "actions.subAgent.confirmStop",
+						},
+						more: [
+							{
+								actionId: "nav.open",
+								data: { path: paths.swarm(swarm.id) },
+								label: "actions.stop.openSwarm",
+							},
+						],
+					},
+					detail: { swarm: swarm.title, brief: sub.brief, state: vm.stateLabel },
+				}),
+			),
+	);
+	return { state: "ready", items };
 }

@@ -15,11 +15,11 @@ import {
 	createSidebarPrefsAdapter,
 	SidebarPrefsAdapterToken,
 } from "@/core/adapters/sidebar-prefs.adapter";
+import { createSignOutHooks, SignOutHooksToken } from "@/core/adapters/sign-out-hooks.adapter";
 import { createStorageAdapter, StorageAdapterToken } from "@/core/adapters/storage.adapter";
 import { startViewportAdapter, startVisibleHeightAdapter } from "@/core/adapters/viewport.adapter";
 import { createWindowAdapter } from "@/core/adapters/window.adapter";
 import { ChangeDrawerCommand, changeDrawerHandler } from "@/core/commands/change-drawer.command";
-import { ChangePickerCommand, changePickerHandler } from "@/core/commands/change-picker.command";
 import {
 	ChangeSelectionCommand,
 	changeSelectionHandler,
@@ -57,6 +57,7 @@ import { activityEventTypes, registerActivityFeature } from "@/features/activity
 import {
 	agentEventTypes,
 	grantActions,
+	grantsCommandView,
 	registerAgentFeature,
 	sessionTailActions,
 } from "@/features/agent";
@@ -72,18 +73,28 @@ import {
 
 import {
 	channelListActions,
+	channelsCommandView,
 	chatEventTypes,
 	composerActions,
+	directCommandView,
 	messageActions,
 	pendingMessageSettlers,
 	registerChatFeature,
 	threadActions,
 } from "@/features/chat";
 import { commandCentreActions, registerCommandCentreFeature } from "@/features/command-centre";
-import { handoffActions, registerHandoffsFeature } from "@/features/handoffs";
+import {
+	handoffActions,
+	handoffAgentCommandView,
+	registerHandoffsFeature,
+} from "@/features/handoffs";
 import { askActions, inboxActions, inboxEventTypes, registerInboxFeature } from "@/features/inbox";
 import { noticeActions, registerNoticesFeature } from "@/features/notices";
-import { notificationsActions, registerNotificationsFeature } from "@/features/notifications";
+import {
+	notificationsActions,
+	pushActions,
+	registerNotificationsFeature,
+} from "@/features/notifications";
 import {
 	onboardingActions,
 	onboardingEventTypes,
@@ -114,7 +125,6 @@ import {
 	swarmsEventTypes,
 	swarmTabActions,
 } from "@/features/swarms";
-import { registerTasksFeature, tasksEventTypes } from "@/features/tasks";
 import { registerThemeFeature, themeActions } from "@/features/theme";
 import {
 	registerThreadOverviewFeature,
@@ -123,7 +133,9 @@ import {
 import { registerUsageFeature, usageEventTypes } from "@/features/usage";
 import {
 	registerWorkFeature,
+	sessionsToStopCommandView,
 	subAgentActions,
+	subAgentsToStopCommandView,
 	workEventTypes,
 	workSessionActions,
 } from "@/features/work";
@@ -163,6 +175,7 @@ export function bootstrapApp() {
 		...sessionTailActions,
 		...workSessionActions,
 		...notificationsActions,
+		...pushActions,
 		...themeActions,
 		...accountActions,
 		...settingsActions,
@@ -181,7 +194,15 @@ export function bootstrapApp() {
 	);
 
 	// Every view of the command centre's drill-down (#403), registered once by the feature that owns it.
-	const commandViews = new CommandViewRegistry().register(searchCommandView);
+	const commandViews = new CommandViewRegistry().register(
+		searchCommandView,
+		directCommandView,
+		channelsCommandView,
+		handoffAgentCommandView,
+		sessionsToStopCommandView,
+		subAgentsToStopCommandView,
+		grantsCommandView,
+	);
 
 	const middleware: Middleware[] = [
 		createIdempotencyMiddleware(),
@@ -216,7 +237,6 @@ export function bootstrapApp() {
 					...profilesEventTypes,
 					...sessionEventTypes,
 					...swarmsEventTypes,
-					...tasksEventTypes,
 					...activityEventTypes,
 					...threadOverviewEventTypes,
 					...onboardingEventTypes,
@@ -226,6 +246,7 @@ export function bootstrapApp() {
 			}),
 		)
 		.register(StorageAdapterToken, () => createStorageAdapter())
+		.register(SignOutHooksToken, () => createSignOutHooks())
 		.register(SidebarPrefsAdapterToken, (c) =>
 			createSidebarPrefsAdapter(c.resolve(StorageAdapterToken)),
 		)
@@ -238,7 +259,6 @@ export function bootstrapApp() {
 		.register(EndViewScopeCommand, endViewScopeHandler)
 		.register(PublishActionContextCommand, publishActionContextHandler)
 		.register(ChangeSelectionCommand, changeSelectionHandler)
-		.register(ChangePickerCommand, changePickerHandler)
 		.register(ChangeDrawerCommand, changeDrawerHandler)
 		.register(
 			LoadSidebarPrefsCommand,
@@ -257,21 +277,20 @@ export function bootstrapApp() {
 		.register(ReloadAppCommand, createReloadAppHandler(createReloadAdapter()))
 		.register(
 			NavigateCommand,
-			createNavigateHandler((path) => void router.navigate({ href: path })),
+			createNavigateHandler((path, replace) => void router.navigate({ href: path, replace })),
 		);
 
 	registerServerInfoFeature(container, bus);
 	registerNoticesFeature(bus);
 	// The session starts the event stream once bootstrap says where to resume (get_bootstrap → seq).
 	registerSessionFeature(container, bus);
-	registerChannelsFeature(container, bus);
+	registerChannelsFeature(container, bus, (path) => void router.navigate({ href: path }));
 	registerInboxFeature(container, bus);
-	registerChatFeature(container, bus);
+	registerChatFeature(container, bus, (path) => void router.navigate({ href: path }));
 	registerAgentFeature(container, bus);
 	registerProfilesFeature(container, bus);
 	registerSwarmsFeature(container, bus);
 	registerHandoffsFeature(container, bus);
-	registerTasksFeature(container, bus);
 	registerSearchFeature(container, bus);
 	registerActivityFeature(container, bus);
 	registerThreadOverviewFeature(container, bus);

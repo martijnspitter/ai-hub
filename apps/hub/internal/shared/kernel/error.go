@@ -18,7 +18,7 @@ const (
 // Error is a typed domain error with a stable machine-readable code and a hint for the caller (ADR-0016).
 type Error struct {
 	Kind    Kind
-	Code    string // snake_case, stable, e.g. "task_already_claimed"
+	Code    string // snake_case, stable, e.g. "ask_already_answered"
 	Message string // what went wrong, safe to show
 	Hint    string // what the caller should do next
 	Fields  []FieldError

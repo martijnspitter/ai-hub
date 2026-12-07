@@ -8,7 +8,6 @@ const status: WorkStatus = {
 	agent: { id: "agt_anna", handle: "anna/agent", displayName: "Anna's agent" },
 	items: [],
 	swarms: [],
-	tasks: [],
 };
 
 describe("GetWorkStatusCommand handler", () => {

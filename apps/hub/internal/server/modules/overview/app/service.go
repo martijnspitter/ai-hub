@@ -1,5 +1,5 @@
 // Package app derives the thread overview (#364): where a thread stands now, for its panel and for `hub read --overview`.
-// It has no state and no tables of its own: it composes what messaging, activity, asks and tasks already keep, so
+// It has no state and no tables of its own: it composes what messaging, activity and asks already keep, so
 // there is one place that says what a reader of a thread may see and nothing to keep in step with them.
 package app
 
@@ -76,14 +76,6 @@ type Handoff struct {
 	CreatedAt, UpdatedAt    time.Time
 }
 
-// Task is a task of the thread.
-type Task struct {
-	ID, Title, State     string
-	Creator              auth.Profile
-	Claimer              *auth.Profile
-	CreatedAt, UpdatedAt time.Time
-}
-
 // Sources are the reads the overview composes. Each module's own rules apply: Thread says whether the reader may read the
 // thread at all (a thread they can't is not found), the others are asked only after it said yes.
 type Sources struct {
@@ -91,7 +83,6 @@ type Sources struct {
 	Agents   func(ctx context.Context, a auth.Actor, threadID string) ([]Agent, error)
 	Asks     func(ctx context.Context, threadID string) ([]Ask, error)
 	Handoffs func(ctx context.Context, threadID string) ([]Handoff, error)
-	Tasks    func(ctx context.Context, threadID string) ([]Task, error)
 }
 
 // Reference states a reference has without a link@1 card for it.
@@ -129,8 +120,6 @@ const (
 	EntryAskAnswered      = "ask_answered"
 	EntryHandoffRequested = "handoff_requested"
 	EntryHandoffUpdated   = "handoff_updated"
-	EntryTaskCreated      = "task_created"
-	EntryTaskUpdated      = "task_updated"
 	EntryReferenceLinked  = "reference_linked"
 	EntryAgentState       = "agent_state"
 	EntryThreadClosed     = "thread_closed"
@@ -183,9 +172,6 @@ func (s *Service) Of(ctx context.Context, a auth.Actor, ref string, activity int
 	if in.Handoffs, err = s.src.Handoffs(ctx, t.ID); err != nil {
 		return Overview{}, err
 	}
-	if in.Tasks, err = s.src.Tasks(ctx, t.ID); err != nil {
-		return Overview{}, err
-	}
 	return Derive(in, activity), nil
 }
 
@@ -195,7 +181,6 @@ type Input struct {
 	Agents   []Agent
 	Asks     []Ask
 	Handoffs []Handoff
-	Tasks    []Task
 }
 
 // Derive turns what the modules know about a thread into its overview. Pure.
@@ -229,20 +214,6 @@ func Derive(in Input, activity int) Overview {
 			entries = append(entries, Entry{Type: EntryHandoffUpdated, At: h.UpdatedAt, Actor: &h.Agent, SubjectID: h.ID, Title: h.What, State: h.State})
 		}
 	}
-	for _, tk := range in.Tasks {
-		entries = append(entries, Entry{Type: EntryTaskCreated, At: tk.CreatedAt, Actor: &tk.Creator, SubjectID: tk.ID, Title: tk.Title})
-		switch tk.State {
-		case "open", "claimed", "held":
-			w := Waiting{Kind: "task", ID: tk.ID, Title: tk.Title, State: tk.State, Who: []auth.Profile{}, Since: tk.CreatedAt}
-			if tk.Claimer != nil {
-				w.Who = []auth.Profile{*tk.Claimer}
-			}
-			o.WaitingOn = append(o.WaitingOn, w)
-		}
-		if tk.State != "open" && tk.UpdatedAt.After(tk.CreatedAt) {
-			entries = append(entries, Entry{Type: EntryTaskUpdated, At: tk.UpdatedAt, Actor: tk.Claimer, SubjectID: tk.ID, Title: tk.Title, State: tk.State})
-		}
-	}
 	slices.SortStableFunc(o.WaitingOn, func(a, b Waiting) int { return a.Since.Compare(b.Since) })
 
 	for _, ag := range in.Agents {
@@ -263,13 +234,7 @@ func Derive(in Input, activity int) Overview {
 	for _, h := range in.Handoffs {
 		known = append(known, h.Requester, h.Agent, h.Owner)
 	}
-	for _, tk := range in.Tasks {
-		known = append(known, tk.Creator)
-		if tk.Claimer != nil {
-			known = append(known, *tk.Claimer)
-		}
-	}
-	o.Topics = DeriveTopics(o.Status, in.Asks, in.Handoffs, in.Tasks, o.References, known)
+	o.Topics = DeriveTopics(o.Status, in.Asks, in.Handoffs, o.References, known)
 	entries = append(entries, linked...)
 
 	slices.SortStableFunc(entries, func(a, b Entry) int { return b.At.Compare(a.At) })

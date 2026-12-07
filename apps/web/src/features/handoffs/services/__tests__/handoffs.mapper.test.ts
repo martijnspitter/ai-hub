@@ -7,6 +7,8 @@ import {
 	handoffForm,
 	handoffRequest,
 	maxWhat,
+	pickedAgent,
+	toHandoffAgentViewData,
 } from "../handoffs.mapper";
 
 const agent = (id: string, name: string, ownerId: string | null): HandoffAgent => ({
@@ -15,6 +17,7 @@ const agent = (id: string, name: string, ownerId: string | null): HandoffAgent =
 	handle: `${name.toLowerCase()}/agent`,
 	owner: ownerId ? { id: ownerId, name } : null,
 	description: "",
+	expertise: "",
 	tags: [],
 	repos: [],
 });
@@ -67,5 +70,56 @@ describe("handoff form", () => {
 			what: "Add it",
 			repo: "github.com/acme/api",
 		});
+	});
+});
+
+describe("toHandoffAgentViewData", () => {
+	const agents = [
+		{ ...agent("agt_zoe", "Zoe", "usr_zoe"), expertise: "Frontend and design tokens" },
+		agent("agt_anna", "Anna", "usr_anna"),
+		{ ...agent("agt_bob", "Bob", "usr_bob"), description: "Backend of acme/api", tags: ["api"] },
+		agent("agt_none", "Orphan", null),
+	];
+
+	it("lists other people's agents with their expertise as the hint, never your own or one without an owner", () => {
+		const data = toHandoffAgentViewData({ agents, me, threadId: "msg_1", state: "ready" });
+		expect(data.state).toBe("ready");
+		expect(data.items.map((item) => [item.id, item.label, item.hint])).toEqual([
+			["bob/agent", "Bob", "Backend of acme/api"],
+			["zoe/agent", "Zoe", "Frontend and design tokens"],
+		]);
+	});
+
+	it("opens the form for the thread with the agent on ↵ and offers the profile on ⌘K", () => {
+		const [bob] = toHandoffAgentViewData({ agents, me, threadId: "msg_1", state: "ready" }).items;
+		expect(bob?.actions.primary).toEqual({
+			actionId: "handoff.compose",
+			data: { agent: "bob/agent", threadId: "msg_1" },
+			label: "actions.handoff.compose",
+		});
+		expect(bob?.actions.more?.[0]).toMatchObject({
+			actionId: "nav.open",
+			data: { path: "/agents/agt_bob" },
+		});
+		expect(bob?.detail).toMatchObject({ description: "Backend of acme/api", tags: "api" });
+	});
+
+	it("waits for the agents, and says when they could not be read", () => {
+		expect(toHandoffAgentViewData({ agents: null, me, threadId: "t", state: "loading" })).toEqual({
+			state: "loading",
+			items: [],
+		});
+		expect(toHandoffAgentViewData({ agents: null, me, threadId: "t", state: "failed" }).state).toBe(
+			"failed",
+		);
+	});
+});
+
+describe("pickedAgent", () => {
+	it("names the agent by its profile, by its handle while the agents are unread, and nobody before a choice", () => {
+		const agents = [agent("agt_bob", "Bob", "usr_bob")];
+		expect(pickedAgent(agents, "bob/agent")).toEqual({ handle: "bob/agent", name: "Bob" });
+		expect(pickedAgent(null, "bob/agent")).toEqual({ handle: "bob/agent", name: "bob/agent" });
+		expect(pickedAgent(agents, "")).toBeNull();
 	});
 });

@@ -22,7 +22,6 @@ const (
 	TopicStep      = "step"
 	TopicAsk       = "ask"
 	TopicHandoff   = "handoff"
-	TopicTask      = "task"
 	TopicReference = "reference"
 )
 
@@ -31,7 +30,7 @@ type Topic struct {
 	Kind, Title, Bucket, State string
 	Who                        []auth.Profile
 	MessageID                  string // the ask's or handoff's message in the thread, when known (for the web to jump to)
-	ID                         string // the message with the status card or the link, or the ask, handoff or task id
+	ID                         string // the message with the status card or the link, or the ask or handoff id
 }
 
 // TopicCounts is how many topics are in each bucket.
@@ -43,10 +42,10 @@ type Topics struct {
 	Counts TopicCounts
 }
 
-// DeriveTopics maps the newest status card's open points and steps, the asks, handoffs, tasks and the references with
-// a known state to topics. Sources with a state that is no topic (expired or cancelled ask, declined handoff, cancelled
-// task, reference without a link card) are left out. Nothing is merged across sources. Pure.
-func DeriveTopics(st *Status, asks []Ask, handoffs []Handoff, tasks []Task, refs []LinkedItem, known []auth.Profile) Topics {
+// DeriveTopics maps the newest status card's open points and steps, the asks, handoffs and the references with
+// a known state to topics. Sources with a state that is no topic (expired or cancelled ask, declined handoff,
+// reference without a link card) are left out. Nothing is merged across sources. Pure.
+func DeriveTopics(st *Status, asks []Ask, handoffs []Handoff, refs []LinkedItem, known []auth.Profile) Topics {
 	out := Topics{Items: []Topic{}}
 	add := func(t Topic) {
 		if t.Who == nil {
@@ -97,27 +96,6 @@ func DeriveTopics(st *Status, asks []Ask, handoffs []Handoff, tasks []Task, refs
 			t.Bucket, t.Who = BucketNotStarted, []auth.Profile{h.Owner}
 		case "accepted", "working":
 			t.Bucket, t.Who = BucketInProgress, []auth.Profile{h.Agent}
-		case "done":
-			t.Bucket = BucketDone
-		case "failed":
-			t.Bucket = BucketStuck
-		default:
-			continue
-		}
-		add(t)
-	}
-	for _, k := range tasks {
-		t := Topic{Kind: TopicTask, Title: k.Title, State: k.State, ID: k.ID}
-		if k.Claimer != nil {
-			t.Who = []auth.Profile{*k.Claimer}
-		}
-		switch k.State {
-		case "open":
-			t.Bucket = BucketNotStarted
-		case "claimed":
-			t.Bucket = BucketInProgress
-		case "held":
-			t.Bucket = BucketWaiting
 		case "done":
 			t.Bucket = BucketDone
 		case "failed":

@@ -50,7 +50,7 @@ behind keeps working.
 **Done:**
 - work mode for your own agent, with a worktree per session (#178);
 - isolation with nono or srt (#180, #183, #185);
-- tasks (#181), swarms with swarm keys (#188, #207, #219);
+- tasks (#181, removed again in #515), swarms with swarm keys (#188, #207, #219);
 - the home folder, work in progress (#189), profiles and expertise (#177);
 - handoffs (#186), agent memory (#179);
 - session mode and why a turn stalled (#184);
@@ -102,9 +102,13 @@ behind keeps working.
 **Left:**
 - **Runners:** repo preference for new threads is built (#291, PR open): a thread's repo, else its channel's, else the
   agent's preferred repo picks the runner (`repo.discovered` landed earlier).
-- **Hub tasks are parked** (owner, Dec 2026; ADR-0010 amendment): nobody used them, since swarms work from briefs. The
-  queue stays the GitHub issue #227 (#298, #329, #330, #373 not planned). The merged tasks code (order and hold, #328;
-  GitHub import) stays, frozen. What people see as "still open" will be the status card's open points (#302, #364).
+- **One agent, several repos on one machine** (#518, the backend part; the web part, setting a channel's and a thread's repo,
+  remains): `hub daemon --home` is repeatable (`HUB_DAEMON_HOMES`, `--repos-dir`), the inventory reports every home's repos,
+  and each wake works in the home the repo cascade names (a worktree of it in work mode); a repo with no home is refused in
+  the thread; a resume goes back to its session's repo; worktree clean-up runs per home.
+- **Hub tasks are removed** (owner, Dec 8, 2026, #435; ADR-0010 amendment 2): nobody used them, since swarms work from briefs.
+  The queue stays the GitHub issue #227. The code went in #519 (web, CLI, skill) and #515 (server and API 0.4.0, no shim); the
+  `task.*` events stay in the log. What people see as "still open" is the status card's open points (#302, #364).
 - **The shared instance** (#29), after observability (#294, web part #326). (Backups, restore and upgrades, #293: a documented `pg_dump` recipe and CronJob, a CI-proved restore, `serve` refuses a newer database.) Blocked on
   cluster details from the owner.
 
@@ -117,7 +121,7 @@ and the team can follow it live. **Not in M2:** remote agents, extensions, integ
 **Why (owner, Dec 2026):** "I'm worried that we're losing our grip on the codebase." 211 PRs in about nine days, written
 mostly by agents and reviewed one at a time. Nobody has reviewed the whole. Before the connectors are built on top:
 1. an **architecture review**, measured, with findings the owner approves (#434);
-2. **remove what nobody uses** (YAGNI), with the owner deciding per item (hub tasks, the frozen TUI, unused API; #435);
+2. **remove what nobody uses** (YAGNI), with the owner deciding per item (hub tasks, unused API; #435);
 3. the **refactors** the review calls for, behaviour-preserving;
 4. a **test suite** that makes refactoring safe (#437);
 5. **guardrails** in `make lint` (#436);
@@ -125,6 +129,8 @@ mostly by agents and reviewed one at a time. Nobody has reviewed the whole. Befo
 
 **Done when:** the approved findings are done or filed, the guardrails and the drift check run in CI, and the owner
 says the grip is back.
+
+**Progress:** the architecture review (#434) is done (`docs/reviews/2026-12-architecture-review.md`) and the C1 refactors are filed (#463 to #511); first fix: the daemon never force-deletes a branch with unmerged commits (#479). Hub tasks are removed (#435; owner: remove): #514 took them out of the web, the CLI, the skill and the daemon prompt, #515 out of the server and the API (0.4.0).
 
 ## M3 · Connected
 **Goal:** the hub knows what happens around the code, and teams can extend it.
@@ -189,8 +195,8 @@ the components, workshop and list selection (#224); polish (#228); the logo, "Se
   - **settings are their own place**, with their own sidebar (#283, done: profile menu, `/settings/<section>`, `⌘,`).
 - **The frame:** done (#280, #232: panels in the URL `?panel=thread` / `?panel=agent:$id` with `]` and `space`, `/swarms` as tabs `?tab=archived` with `1`/`2`, filter inputs on `/agents`, a workshop entry for the navigation section). A new hub version is
   noticed automatically (#284, done: a Reload toast after a reconnect, no Refresh button).
-- **Done:** the command centre's drill-down (#403): a command that needs its own list pushes a view into the command centre (a core primitive, `core/actions/command-view.ts`: breadcrumb in the search bar, the typed text carried over, `Esc` pops then closes, an optional accessory dropdown, chips, a detail pane on wide screens, and per-row actions `↵`/`⌘↵`/`⌘K`); search is its first user and is no longer a page: "Search messages for …", `/` and `g /` open it, `/search?q=` is a deep link into it, the workshop has two demo views. Converting the other commands is #404.
-- **Every screen** against the patterns catalog (#233). **Phones** (#292) with **Web Push** (#104; the server and API part is done: `get_push_config`, `add_push_subscription`, `remove_push_subscription`, a `push` module and reactor that sends a pointer, never content, for every inbox item that notifies a person, off without `HUB_VAPID_PUBLIC_KEY`/`HUB_VAPID_PRIVATE_KEY`, `hub-server init` generates them; left in #104: the service worker and the opt-in in Settings → Account → Notifications). Phones part 1 is done (#292: below 768px the sidebar is a drawer, the thread panel a bottom sheet, the command centre full screen, the composer above the keyboard, 44px targets, the phone opens on the inbox; `e2e/narrow.spec.ts` at 390×844); the sheet's sections are segments since #390 (Agents, Waiting, Links, People, Activity); left in #292: Undo after an answer (needs a server-side undo) and Summary as the sheet's first segment (needs #302).
+- **Done:** the command centre's drill-down (#403): a command that needs its own list pushes a view into the command centre (a core primitive, `core/actions/command-view.ts`: breadcrumb in the search bar, the typed text carried over, `Esc` pops then closes, an optional accessory dropdown, chips, a detail pane on wide screens, and per-row actions `↵`/`⌘↵`/`⌘K`); search is its first user and is no longer a page: "Search messages for …", `/` and `g /` open it, `/search?q=` is a deep link into it, the workshop has two demo views. Converting the other commands was #404 (done: #447 to #451; `g d`, `g c`, hand off, stop and revoke are drill-downs, and the search view's idle state lists your recent threads).
+- **Every screen** against the patterns catalog (#233). **Phones** (#292) with **Web Push** (#104, **done**: the server and API part (`get_push_config`, `add_push_subscription`, `remove_push_subscription`, a `push` module and reactor that sends a pointer, never content, for every inbox item that notifies a person, off without `HUB_VAPID_PUBLIC_KEY`/`HUB_VAPID_PRIVATE_KEY`, `hub-server init` generates them) and the web part (#427: `apps/web/public/push-sw.js` shows the notification from the kind, the opt-in "When AI Hub is closed" in Settings → Notifications per browser, sign-out removes the browser's subscription, a click opens `/threads/$threadId`)). Phones part 1 is done (#292: below 768px the sidebar is a drawer, the thread panel a bottom sheet, the command centre full screen, the composer above the keyboard, 44px targets, the phone opens on the inbox; `e2e/narrow.spec.ts` at 390×844); the sheet's sections are segments since #390 (Agents, Waiting, Links, People, Activity); left in #292: Undo after an answer (needs a server-side undo) and Summary as the sheet's first segment (needs #302).
 - **Mute and follow** channels and threads: done (#295: `set_channel_notify`, `set_thread_notify`, `hub mute|unmute|follow|unfollow`; muted keeps only asks and mentions, following adds `follow` items; web #355: a bell menu on the sidebar row, channel header and thread header, `m`/`f` in a thread, a muted channel shows a dot instead of a count); **accessibility checks** (#296); changing keybindings (#215).
 - **Names (#402, #410, done):** `set_me` / `hub me set --name` (your own display name; the handle never changes; sign-in doesn't overwrite it) and `name` on `set_agent_profile` / `hub agent profile set --name` (your agent's name, `name_taken` when it equals a person's or another agent's; `on_behalf_of` stays). In the web app, Settings → Profile changes your name (`If-Match` from `user.version`, a 412 reads you again and says so) and Settings → My agent holds the agent's name and profile, the one place to edit it (its public page says "Edit in Settings" to the owner). A named agent shows with the `Agent` badge and "on behalf of" its owner everywhere; names follow `user.profile_updated` and `agent.profile_updated` live.
 - **Done:** a new hub version is noticed automatically (#284); Settings as their own place (#283); opening a thread marks it read (#238, #244); Mermaid fixed (#266); the feature checklist (#234: in
@@ -215,6 +221,7 @@ the Get started checklist) done (#260). Left, each starting with an ADR:
   for `HUB_THREAD_ARCHIVE_AFTER` (48 h); archived threads leave channel lists (`archived=true`) and Work in progress, and stay
   reachable by link, search (`is:open|closed|archived`) and `hub read`; `hub close`, `hub reopen`, `hub read --archived`;
   the agent visibly responding (#279: the thread shows "will pick this up…", "starting…", a rotating "pondering…", "waiting…" or a failed turn under its last message, from `thread.agent_activity_changed` events scoped like the thread; the sidebar and thread-list mark is still to do); the working line also says "· your message is next" or "· N messages waiting" when messages queue behind a long turn (#384, from `queued_count` and `queued_message_ids`), and a wake still queued after two minutes says "No runner has picked this up yet · 5 min" (#332, from `state` and `since` and the client clock, no server change); replying to an ask answers it (#271: a text ask is answered by its addressee's reply in one write, a choice or approve ask only leaves their inbox; wake asks and agents never).
+- **Done:** people and agents tell apart at a glance in a thread (#398, variant D of the study in `docs/design/concepts/thread-authors/`): a person's message (yours too) sits on one faint tint, the new semantic token `surface-person` (generated for all three themes, AA for ink, muted and accent text on it, with a 1px outline in high contrast); an agent's stays unboxed, indented 22px (12px on a phone) with a quieter author line; the hub's notices stay neutral; `data-voice` comes from the author mapper; the hexagon, `Agent` badge, "on behalf of" and unit colour are unchanged;
 - **Done:** closing and archiving threads, web part (#352): `thread.close` (`x`) and `thread.reopen` (`shift+r`) actions and header buttons
   (the old "Close" that left a thread is now `thread.leave`, `Esc`), a "Closed"/"Archived" mark in the header and in lists, the
   "Nothing open here · Close" line from `nothing_open`, the channel's "Archived" filter (`?archived=true`, the `channel.toggleArchived`

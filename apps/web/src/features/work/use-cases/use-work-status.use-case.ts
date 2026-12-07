@@ -14,12 +14,11 @@ import {
 	toWorkSelectables,
 	workSectionsViewModel,
 	workSwarmsViewModel,
-	workTasksViewModel,
 } from "../services/work.mapper";
 import { WorkServiceToken } from "../services/work.service";
 
 /**
- * Work in progress at a glance (#176): your agent's sessions, its swarms and the tasks it holds (#191), what you wait on,
+ * Work in progress at a glance (#176): your agent's sessions, its swarms, what you wait on,
  * who waits on you, and what finished.
  * The hub derives it; it is read when the home page opens and again after every event that changes it.
  */
@@ -48,16 +47,14 @@ export function useWorkStatus() {
 
 	const swarms = status ? workSwarmsViewModel(status, Date.now()) : [];
 	const sections = status ? workSectionsViewModel(status, Date.now(), tails) : [];
-	const tasks = status ? workTasksViewModel(status.tasks, Date.now()) : [];
 	// The page's rows are one list: `j`/`k`/`enter`, and "stop sub-agent" or "stop session" on the selected row.
-	const list = useListSelection(scope, toWorkSelectables(swarms, sections, tasks));
+	const list = useListSelection(scope, toWorkSelectables(swarms, sections));
 
 	return {
 		viewModel: {
 			status: status ? ("ready" as const) : load,
 			sections,
 			swarms,
-			tasks,
 			selectedId: list.selectedId,
 		},
 		handlers: {

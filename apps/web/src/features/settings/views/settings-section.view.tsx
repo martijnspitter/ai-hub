@@ -1,6 +1,6 @@
 import { translate } from "@/core/i18n/translate";
 import { AuditLogView } from "@/features/audit";
-import { NotificationsToggleView } from "@/features/notifications";
+import { NotificationsToggleView, PushToggleView } from "@/features/notifications";
 import { AgentProfileEditorView } from "@/features/profiles";
 import { ServerInfoView } from "@/features/server-info";
 import { ProfileSettingsView } from "@/features/session";
@@ -23,7 +23,10 @@ export function SettingsSectionView({ tab }: { tab: string }) {
 			{viewModel.status === "ready" && viewModel.section === "profile" && <ProfileSettingsView />}
 			{viewModel.status === "ready" && viewModel.section === "appearance" && <ThemePickerView />}
 			{viewModel.status === "ready" && viewModel.section === "notifications" && (
-				<NotificationsToggleView />
+				<>
+					<NotificationsToggleView />
+					<PushToggleView />
+				</>
 			)}
 			{viewModel.status === "ready" && viewModel.section === "agent" && (
 				<>

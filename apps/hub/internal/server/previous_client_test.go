@@ -76,7 +76,7 @@ func TestClientFromThePreviousSpecWorksAgainstTheCurrentServer(t *testing.T) {
 		t.Fatal("bob's reply")
 	}
 	replied, err := old.ReplyToThreadWithResponse(ctx, root, &previousapi.ReplyToThreadParams{IdempotencyKey: key()},
-		previousapi.PostMessageRequest{Body: "#201, the compatibility window."})
+		previousapi.ReplyToThreadRequest{Body: "#201, the compatibility window."})
 	if err != nil || replied.JSON201 == nil {
 		t.Fatalf("reply_to_thread: %v %s", err, replied.Body)
 	}

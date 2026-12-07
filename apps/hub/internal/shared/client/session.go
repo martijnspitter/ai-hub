@@ -5,7 +5,7 @@ import (
 	"net/http"
 )
 
-// Hand-written helpers next to the generated client (client.gen.go). The CLI, daemon and TUI use
+// Hand-written helpers next to the generated client (client.gen.go). The CLI, and daemon use
 // these instead of touching net/http themselves (ADR-0016).
 
 // Credentials identify the caller and record provenance on every request. The token alone decides who the

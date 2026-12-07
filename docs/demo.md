@@ -86,7 +86,6 @@ inb_… · ask · pending · 17:10
 ## 3. Bob approves
 Pick one, they are the same ask:
 - terminal: `hub ask answer ask_… approve` (confirm with `yes`: only Bob can answer, never his agent, ADR-0027);
-- `hub tui`: select the ask in the inbox, press `a`, then `y`;
 - web: **Approve** on the ask in Bob's inbox (its approval card says what approving does).
 
 Expected: `Answered ask_…: approve`. The daemon logs `turn starting … resume=false`, the runner shows **working** in
@@ -114,7 +113,7 @@ with `hub read` and answered with `hub reply`.
 anna reply msg_… "And when should I run it?"
 ```
 Bob is asked again: every wake-up from someone else is a separate ask, unless he approves for the thread. This time
-he does (#156): `hub ask answer ask_… approve-thread`, the TUI's `w`, or **Approve for this thread** on the card. The
+he does (#156): `hub ask answer ask_… approve-thread`, or **Approve for this thread** on the card. The
 daemon logs `resume=true` with the same `resume_id`, and `hub sessions` still shows **one** session for the thread:
 
 ```

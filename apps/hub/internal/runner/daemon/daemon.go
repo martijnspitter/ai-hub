@@ -25,6 +25,9 @@ type Config struct {
 	TokenFile string                      // a file holding the agent token, for woken sessions (HUB_TOKEN_FILE)
 	Recipe    Recipe
 	Home      string // the home folder: where talk sessions run; work sessions get a worktree of it when it is a git repo
+	// Homes are several home folders, one per repo (#518); each wake picks one by the repo cascade. When set, Home and
+	// Repo are not used.
+	Homes []Home
 	// ClaudePermissionMode is Claude Code's permission mode for work: acceptEdits (default, "") or bypassPermissions,
 	// the owner's opt-in. It applies only to work mode, which is only ever the owner's own.
 	ClaudePermissionMode string
@@ -85,7 +88,7 @@ type Config struct {
 
 	// Repo is the repo sessions work in: the home folder's remote, normalised (github.com/acme/web-app; "" for none).
 	// The hub records it on the sessions this daemon starts; woken sessions get it as HUB_REPO, so what they post
-	// says where it came from (#139). A runner's Repo is one of its inventory's repos.
+	// says where it came from (#139). A runner's Repo is one of its inventory's repos. Only with Home: Homes name their own.
 	Repo string
 }
 
@@ -165,7 +168,9 @@ type Daemon struct {
 	slots    chan struct{} // one per turn that may run at once
 	subSlots chan struct{} // one per sub-agent that may run at once (#175)
 
+	cleanMu          sync.Mutex // serializes cleanWorktrees
 	mu               sync.Mutex
+	agent            string                        // the id of the agent the daemon acts as, once asked (guarded by mu)
 	tracked          map[string]bool               // items taken and not yet settled: a redelivery of one starts nothing new
 	modes            map[string]client.WakeMode    // the mode each admitted item wakes the agent in
 	handoffs         map[string]bool               // items that are the brief of a handoff: their work mode is for someone else (#173)
@@ -181,6 +186,9 @@ type Daemon struct {
 	liveSwarms       map[string]bool               // key hashes of the swarms at work, as last seen
 	subAgents        map[string]context.CancelFunc // sub-agents running here (#175), by swarm id and number, with what stops them
 	wg               sync.WaitGroup
+
+	authMu   sync.Mutex
+	authRefs int // live isolated pi turns sharing the copy of the owner's login (#480)
 
 	gateMu      sync.Mutex
 	gates       map[string]*gate  // usage-limit gates by harness and model, while one is closed or lets its waiting turns through (#340)
@@ -235,7 +243,7 @@ var errStop = errors.New("stop")
 // Run takes items from the agent's inbox until ctx is cancelled, then waits for running turns to end (cancelling
 // ctx stops them). It fails at once when the hub refuses the token.
 func (d *Daemon) Run(ctx context.Context) error {
-	d.log.InfoContext(ctx, "hub daemon running", "holder", d.cfg.Holder, "max_parallel", d.cfg.MaxParallel, "home", d.cfg.Home, "repo", d.cfg.Repo)
+	d.log.InfoContext(ctx, "hub daemon running", "holder", d.cfg.Holder, "max_parallel", d.cfg.MaxParallel, "homes", len(d.homes()))
 	stopReporting := func() {}
 	if d.cfg.Runner != nil {
 		d.report(ctx, d.presence()) // before the first turn: its sessions' repo must be in the reported inventory
@@ -696,7 +704,7 @@ func (d *Daemon) reportStatus(ctx context.Context) {
 }
 
 func (d *Daemon) report(ctx context.Context, presence client.RunnerPresence) {
-	harnesses, repos := append([]string{}, d.cfg.Runner.Harnesses...), append([]string{}, d.cfg.Runner.Repos...)
+	harnesses, repos := append([]string{}, d.cfg.Runner.Harnesses...), d.inventoryRepos()
 	resp, err := d.cfg.API.ReportRunnerStatusWithResponse(ctx, &client.ReportRunnerStatusParams{IdempotencyKey: "status-" + uuid.NewString()},
 		client.RunnerStatusRequest{Presence: presence, Harnesses: &harnesses, Repos: &repos, Isolation: d.isolationReport()})
 	if err == nil && resp.JSON200 == nil {

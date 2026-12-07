@@ -157,7 +157,6 @@ const topicKinds: Record<string, Parameters<typeof translate>[0]> = {
 	step: "overview.progress.kind.step",
 	ask: "overview.waiting.kind.ask",
 	handoff: "overview.waiting.kind.handoff",
-	task: "overview.waiting.kind.task",
 	reference: "overview.progress.kind.reference",
 };
 
@@ -212,9 +211,7 @@ export function waitingRow(item: WaitingOn): WaitingRowViewModel {
 			? translate("overview.waiting.kind.ask")
 			: item.kind === "handoff"
 				? translate("overview.waiting.kind.handoff")
-				: item.kind === "task"
-					? translate("overview.waiting.kind.task")
-					: item.kind;
+				: item.kind;
 	return {
 		id: item.id,
 		kindLabel,
@@ -286,10 +283,6 @@ export function activityRow(entry: ActivityEntry): ActivityRowViewModel {
 				return translate("overview.activity.handoff_requested", { who, title: entry.title });
 			case "handoff_updated":
 				return translate("overview.activity.handoff_updated", { state, title: entry.title });
-			case "task_created":
-				return translate("overview.activity.task_created", { title: entry.title });
-			case "task_updated":
-				return translate("overview.activity.task_updated", { state, title: entry.title });
 			case "reference_linked":
 				return translate("overview.activity.reference_linked", { title: entry.title });
 			case "agent_state":

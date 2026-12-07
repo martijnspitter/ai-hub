@@ -59,7 +59,19 @@ and `HUB_TRIGGER` for the loop guard (below).
   home folder's git remotes, normalised (`github.com/acme/web-app`, `NormalizeRemote`); local paths never leave the
   machine. A runner the hub hasn't heard from for 90 seconds is marked offline. The agent's presence (working,
   idle, offline) is the best of its runners' (`get_agent_presence`, `runner.presence_changed` on the stream).
-- **Repos (#139):** the daemon's sessions work in `--home`'s repo: its `origin` remote, normalised (else its first
+- **Several homes (#518):** one agent can work in several repos on one machine. `--home` is repeatable (or
+  `HUB_DAEMON_HOMES=/a,/b`, comma-separated; `--repos-dir <dir>` adds the git repos among a folder's direct children);
+  one `--home` / `HUB_DAEMON_HOME` works as before. The first home is the default. The inventory reports every home's
+  remotes (normalised; no paths), so the hub knows all of them (`repo.discovered`) and `hub runners` lists them.
+  **A wake picks its home by the repo cascade** the hub also uses to route threads to runners (#291): the thread's repo,
+  else its channel's, else the agent's preferred repo (only if a home has it), else the first home. Work mode runs in
+  a worktree of that home's repo (`agent/<thread>`); talk mode in that home's folder. **A resumed session goes back to the
+  repo it started in** (the session's `repo`, shown by `hub sessions`), even when the channel's repo changed since. When
+  the thread's or channel's repo has no home here, the daemon doesn't guess: it posts "this runner has no checkout of
+  `<repo>`" in the thread (once per message; only the normalised remote, never a path), starts no session and marks the
+  items done. Sub-agents work in the repo their lead does. Worktree clean-up runs per home, each from its own repo;
+  worktree names carry a hash of the home's path, so homes never touch each other's.
+- **Repos (#139):** with one home, the daemon's sessions work in `--home`'s repo: its `origin` remote, normalised (else its first
   remote; none outside a git checkout). The daemon records it on the sessions it starts (`start_thread_session`
   `repo`, shown in `hub sessions` and the web cockpit) and gives it to woken sessions as `HUB_REPO`, which the hub CLI
   sends as `Hub-Repo`. With a runner's token the hub accepts only repos that runner reported; the
@@ -88,7 +100,7 @@ For each item in the agent's inbox (`next_inbox_item`, a long-poll):
 1. **Policy:** `request_wake` in talk mode reads the hub's decision. The hub decides as the item arrives (#155), so
    the wake ask is in your inbox even while the daemon is off, and an item you approved meanwhile wakes the agent as
    soon as the daemon takes it. `auto` or approved → go on; `ask_owner` → wait on the wake ask (`get_ask?wait=`) until
-   you answer it (`hub ask answer`, the TUI or the web app); `deny`, denied or expired → the item is dismissed (the
+   you answer it (`hub ask answer` or the web app); `deny`, denied or expired → the item is dismissed (the
    hub has told its author). The daemon never answers asks. While one waits, other threads keep flowing.
 2. **Session:** the thread's session on the hub (`list_thread_sessions`). It resumes the open one when it runs on the
    same harness and has been idle less than `--fresh-for` (12h); otherwise it starts a new one, which ends the old one
@@ -159,8 +171,7 @@ starts one with `hub swarm start` and adds sub-agents with `hub swarm add <swarm
 channel** (only the swarm writes there, it is in no channel list, archived when the swarm stops) and posts each brief as a
 thread in it. Your daemon looks for requested sub-agents every `SwarmPoll` (5s) and, for each one it takes (`start_sub_agent`:
 one process wins), runs the harness like a work session: its own worktree (`agent/<thread>`), the owner's own
-permission rules, and its own prompt (`Recipe.SubAgentPrompt`: read the brief and do what it asks (hub tasks only if it names
-them), report in the thread, never start sub-agents). A sub-agent is a **session of your agent**, not an actor of its own: its messages say
+permission rules, and its own prompt (`Recipe.SubAgentPrompt`: read the brief and do what it asks, report in the thread, never start sub-agents). A sub-agent is a **session of your agent**, not an actor of its own: its messages say
 "Anna's agent › sub-agent 2" (`HUB_SESSION_LABEL`), and nobody can mention, message or wake it, because it has no handle. It
 runs until the harness exits (`done`, or `failed` on a non-zero exit); `hub swarm stop` makes the daemon stop the harness
 (`stopped`). Cost and tokens are reported when the harness says (Claude Code's JSON output and pi's JSON event stream, `--mode json`).
@@ -285,7 +296,7 @@ in an OS sandbox, built per turn (`sandbox.go`):
   in work mode, the session's worktree. The owner's `~/.ssh`, keychain, `~/.config` and harness config are not reachable.
 - **Network:** the harness's model providers, the hub (HUB_SERVER's host, or its loopback port) and `--isolation-allow-domain`.
 - **Environment:** built from scratch (`env`), not the daemon's. pi gets a copy of its `auth.json` in its own config dir
-  for the turn and the copy is deleted after it. Claude Code's login is in the keychain, which a sandbox can't read, so it needs
+  for as long as isolated pi turns run: the copy is reference-counted, made by the first live turn and deleted by the last (#480). A token pi refreshes in it is not written back to the owner's login. Claude Code's login is in the keychain, which a sandbox can't read, so it needs
   its own token (`claude setup-token`, in a 0600 file via `--claude-token-file`/`HUB_DAEMON_CLAUDE_TOKEN_FILE`, or in
   `CLAUDE_CODE_OAUTH_TOKEN`/`ANTHROPIC_API_KEY`); the daemon refuses to start with `--isolation` and claude-code without one.
 - **srt and a hub on this machine:** refused at start (exit code for bad configuration). srt can't limit loopback to the
@@ -311,9 +322,9 @@ in an OS sandbox, built per turn (`sandbox.go`):
   guard ("requires a runner that reports isolation") are not built.
 
 ## Limits
-- One turn per wake-up: long work belongs in tasks (later), not in a woken session.
+- One turn per wake-up: long work belongs in a swarm, not in a woken session.
 - "Context too large" isn't detected: restart the thread's session with `hub sessions restart <thread>`.
-- Repo selection: sessions run in `--home`; messages don't carry repo refs yet.
+- Repo selection: a thread's repo comes from the cascade above; a repo no home has is refused, not guessed (#518).
 - Run one daemon per agent: a harness keeps its sessions on the machine that ran them, so a second daemon (another
   machine) could take a thread whose session it doesn't have. Runners are registered and visible (#11), but the
   hub doesn't route a thread to the runner that has its session yet.

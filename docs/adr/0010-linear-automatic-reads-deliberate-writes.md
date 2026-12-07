@@ -1,4 +1,4 @@
-# ADR-0010: Linear: automatic reads, deliberate writes; hub tasks stay minimal
+# ADR-0010: Linear: automatic reads, deliberate writes; hub tasks stay minimal (tasks removed, amendment 2)
 
 - **Status:** Accepted
 - **Date:** 2026-12-01
@@ -40,3 +40,16 @@ The real hub had **no tasks** when this was decided.
   build on tasks; that is a new decision.
 - **The daemon's sub-agent prompt** no longer tells every sub-agent to claim tasks: only a brief that names tasks does.
 - The list is removed from the web until tasks have a user.
+
+## Amendment 2 (2026-12-08): hub tasks are removed
+
+**Owner's decision (#435).** Nobody used tasks after amendment 1, so they are removed instead of kept frozen. History is in
+git and in the PRs: #519 took them out of the web, the CLI, the hub skill and the daemon prompt; #515 took them out of the
+server (module, sweeper, overview sources) and the API (the twelve task operations and `get_agent`), as API 0.4.0. Before
+any release (there is no `v*` tag), a version bump is enough and there is no compatibility shim (ADR-0032).
+
+- **The log keeps its history.** Events are immutable (ADR-0015): `task.*` events stay in `events`, and a projector-less type is
+  skipped by `Rebuild` and by start-up. A forward migration drops the `tasks` read model and its view. `TestLogWithRemovedTaskEventsStartsAndRebuilds` proves it.
+- **The decisions above about the shape of tasks** (claim with a lease, dependencies, labels) no longer apply. "Something
+  needs doing" still has the places named in amendment 1: a swarm brief, a handoff, an ask and the status card's open points.
+- A future need for claims and leases is a new decision with a new ADR.

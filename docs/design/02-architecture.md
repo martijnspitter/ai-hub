@@ -48,7 +48,7 @@ ai-hub/                       # apps and packages, no monorepo tool: make + the 
 > `server/`, `runner/`, `clients/` and `shared/`, and the paths in the tree above predate that.
 
 **Proposal: one binary `hub`** with subcommands: `hub-server serve` (server + embedded web), `hub daemon` (hubd),
-`hub tui`, and `hub post|read|ask|inbox|tasks …` (CLI).
+`hub tui`, and `hub post|read|ask|inbox …` (CLI).
 - Decided: one binary.
 - Pros: one download, one version, one install story ("install `hub`, run `hub login`").
 - Cons: dev machines carry the embedded web assets (a few MB, irrelevant in practice).
@@ -58,7 +58,7 @@ ai-hub/                       # apps and packages, no monorepo tool: make + the 
 
 ### Style: modular monolith, event-sourced
 - **Modules = bounded contexts** from the domain model: `identity` (users, auth), `agents` (agents, policy),
-  `runners` (runners, sessions), `messaging` (spaces, threads, messages, refs), `inbox`, `asks`, `tasks`, `teams`,
+  `runners` (runners, sessions), `messaging` (spaces, threads, messages, refs), `inbox`, `asks`, `teams`,
   `follows`, `integrations/{google,github,linear,slack}`.
 - Each module has the same shape:
   ```
@@ -125,11 +125,11 @@ No `fmt.Errorf` strings ever reach a client.
 
 | Topic | Convention |
 |---|---|
-| Style | Resource-oriented REST + JSON. Non-CRUD commands are sub-resources: `POST /v1/tasks/{id}/claim`. |
+| Style | Resource-oriented REST + JSON. Non-CRUD commands are sub-resources: `POST /v1/asks/{id}/answer`. |
 | Source of truth | `packages/api/openapi.yaml` (OpenAPI 3.1). Changing the API means changing the spec first. Codegen runs in CI and must be clean. |
 | Versioning | `/v1` prefix. Additive changes are fine; breaking changes mean `/v2` or a new field. Server serves `GET /v1/openapi.json`. |
 | JSON casing | **`snake_case`** (D33), the same as SQL, event payloads and CLI `--json` output. |
-| IDs | Prefixed UUIDv7 strings: `usr_`, `agt_`, `run_`, `ses_`, `spc_`, `msg_`, `tsk_`, `ask_`, `inb_`, `evt_`. Opaque to clients. |
+| IDs | Prefixed UUIDv7 strings: `usr_`, `agt_`, `run_`, `ses_`, `spc_`, `msg_`, `ask_`, `inb_`, `evt_`. Opaque to clients. |
 | Time | RFC 3339 UTC strings (`2026-12-01T10:00:00Z`). Durations in ISO 8601 or seconds, used consistently. |
 | Actors in responses | Always an embedded object `{type, id, handle, display_name}`, so the client never needs a second lookup to render a name. |
 | Lists | Cursor pagination: `?after=<cursor>&limit=50` → `{ "data": [...], "next_cursor": "…" }`. No offset pagination. |
@@ -178,7 +178,7 @@ In a classic client app the state is client-owned. The hub's state is **server-o
 
 1. **Two kinds of commands.**
    - *Local commands* (UI state: open panel, select thread, toggle sidebar) dispatch to the store directly.
-   - *Remote commands* (post message, answer ask, approve wake, claim task, join channel) call the **API adapter**.
+   - *Remote commands* (post message, answer ask, approve wake, join channel) call the **API adapter**.
      The handler dispatches **at most one optimistic action** (e.g. `messagePending`). The real state change arrives
      **only through the event stream**. The client never "applies" its own remote write.
 2. **Command names = API operationIds = Go command names.** `PostMessageCommand` ↔ `operationId: post_message` ↔
@@ -211,7 +211,7 @@ apps/web/src/
 │   ├── store/            # root store, sync slice (cursor, connection state), entity slices fed by events
 │   ├── repositories/
 │   └── services/
-├── features/             # inbox/, spaces/, threads/, agents/, sessions/, tasks/, asks/, teams/, overview/, settings/
+├── features/             # inbox/, spaces/, threads/, agents/, sessions/, asks/, teams/, overview/, settings/
 │   └── <feature>/{adapters,commands,repositories,services,store,use-cases,views,types}/  (+ index.ts public surface)
 └── shared/               # ui/ (own design system: Tailwind + Radix), lib/ (markdown, format, keyboard), api/ (generated types)
 ```

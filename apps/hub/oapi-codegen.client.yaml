@@ -1,4 +1,4 @@
-# Go client for the CLI, daemon and TUI (ADR-0016: never hand-write HTTP calls). Run via `make gen`.
+# Go client for the CLI, and daemon (ADR-0016: never hand-write HTTP calls). Run via `make gen`.
 package: client
 generate:
   client: true

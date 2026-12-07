@@ -1,4 +1,4 @@
-// Package desktopnotify raises notifications on the person's desktop for `hub tui --notify` and
+// Package desktopnotify raises notifications on the person's desktop for
 // `hub watch --notify` (#100). It is a notifier adapter (ADR-0009): it runs the platform's own tool
 // (terminal-notifier or osascript on macOS, notify-send on Linux) with the text as arguments, never through a shell.
 package desktopnotify

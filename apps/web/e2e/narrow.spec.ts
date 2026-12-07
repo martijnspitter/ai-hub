@@ -127,7 +127,7 @@ const busyOverview = overviewOf("msg_review", {
 				bucket: "done",
 				state: "merged",
 				who: [],
-				id: "tsk_9",
+				id: "msg_9",
 			},
 			{
 				kind: "mystery" as never,
@@ -230,20 +230,42 @@ test.beforeEach(async ({ page }) => {
 const noSidewaysScroll = (page: Page) =>
 	page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 
-/** Every visible control inside `root` is at least 44×44 CSS px. */
+/**
+ * Controls in `nodes` that are rendered but smaller than 44×44 CSS px, as "label: W×H".
+ * A control with no layout box (`display: none`, e.g. the `hidden` panel of a segment that was just left) isn't
+ * rendered, can't be tapped or focused, and is skipped. Playwright's `:visible` can still match it for a frame
+ * after a segment switch (#439), so we don't rely on it.
+ */
+const tooSmallToTap = (nodes: Element[]) =>
+	nodes
+		.filter((node) => node.getClientRects().length > 0)
+		.map((node) => ({
+			label: node.textContent?.trim() || node.getAttribute("aria-label"),
+			box: node.getBoundingClientRect(),
+		}))
+		.filter(({ box }) => box.height < 43.5 || (box.width < 43.5 && box.width > 0))
+		.map(({ label, box }) => `${label}: ${Math.round(box.width)}×${Math.round(box.height)}`);
+
+/** Every rendered control inside `root` is at least 44×44 CSS px. */
 async function expectTouchTargets(page: Page, root: ReturnType<Page["locator"]>) {
-	const small = await root.locator("button:visible, a[href]:visible").evaluateAll((nodes) =>
-		nodes
-			.map((node) => ({
-				label: node.textContent?.trim() || node.getAttribute("aria-label"),
-				box: node.getBoundingClientRect(),
-			}))
-			.filter(({ box }) => box.height < 43.5 || (box.width < 43.5 && box.width > 0))
-			.map(({ label, box }) => `${label}: ${Math.round(box.width)}×${Math.round(box.height)}`),
-	);
+	const small = await root.locator("button, a[href]").evaluateAll(tooSmallToTap);
 	expect(small).toEqual([]);
 	expect(page.viewportSize()).toEqual({ width: 390, height: 844 });
 }
+
+test("the touch-target check skips unrendered controls but still reports a small one (#439)", async ({
+	page,
+}) => {
+	await page.setContent(
+		`<div id="root">
+			<div hidden><button>Hidden one</button></div>
+			<button style="width:44px;height:44px">Fine</button>
+			<button style="width:44px;height:20px">Too small</button>
+		</div>`,
+	);
+	const small = await page.locator("#root").locator("button, a[href]").evaluateAll(tooSmallToTap);
+	expect(small).toEqual(["Too small: 44×20"]);
+});
 
 /** Waits until the drawer or sheet has stopped sliding in. */
 async function settled(locator: ReturnType<Page["locator"]>) {

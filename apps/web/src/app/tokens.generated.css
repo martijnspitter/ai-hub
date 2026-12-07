@@ -40,17 +40,18 @@
 	--color-surface: oklch(1 0 262);
 	--color-panel: oklch(0.986 0.006 262);
 	--color-surface-sunken: oklch(0.974 0.006 262);
+	--color-surface-person: oklch(0.962 0.017 273);
 	--color-hover: oklch(0.974 0.006 262);
 	--color-selected: oklch(0.942 0.006 262);
 	--color-line: oklch(0.917 0.006 262);
 	--color-line-soft: oklch(0.955 0.006 262);
 	--color-ink: oklch(0.287 0.006 262);
 	--color-ink-muted: oklch(0.522 0.006 262);
-	--color-accent: oklch(0.549 0.15 273);
-	--color-accent-strong: oklch(0.499 0.15 273);
+	--color-accent: oklch(0.544 0.15 273);
+	--color-accent-strong: oklch(0.494 0.15 273);
 	--color-accent-soft: oklch(0.945 0.026 273);
 	--color-accent-ink: oklch(1 0 0);
-	--color-focus: oklch(0.549 0.15 273);
+	--color-focus: oklch(0.544 0.15 273);
 	--color-success: oklch(0.508 0.13 150);
 	--color-success-soft: oklch(0.955 0.035 150);
 	--color-warning: oklch(0.527 0.111 75);
@@ -90,6 +91,7 @@
 	--color-surface: oklch(0.21 0.006 262);
 	--color-panel: oklch(0.194 0.006 262);
 	--color-surface-sunken: oklch(0.162 0.006 262);
+	--color-surface-person: oklch(0.255 0.03 273);
 	--color-hover: oklch(0.236 0.006 262);
 	--color-selected: oklch(0.268 0.006 262);
 	--color-line: oklch(0.293 0.006 262);
@@ -136,6 +138,7 @@
 	--color-surface: oklch(0.06 0.006 262);
 	--color-panel: oklch(0.036 0.006 262);
 	--color-surface-sunken: oklch(0 0 262);
+	--color-surface-person: oklch(0.165 0.05 273);
 	--color-hover: oklch(0.098 0.006 262);
 	--color-selected: oklch(0.146 0.006 262);
 	--color-line: oklch(0.481 0.006 262);
@@ -184,6 +187,7 @@
 		--color-surface: oklch(0.21 0.006 262);
 		--color-panel: oklch(0.194 0.006 262);
 		--color-surface-sunken: oklch(0.162 0.006 262);
+		--color-surface-person: oklch(0.255 0.03 273);
 		--color-hover: oklch(0.236 0.006 262);
 		--color-selected: oklch(0.268 0.006 262);
 		--color-line: oklch(0.293 0.006 262);
@@ -232,6 +236,7 @@
 		--color-surface: oklch(0.06 0.006 262);
 		--color-panel: oklch(0.036 0.006 262);
 		--color-surface-sunken: oklch(0 0 262);
+		--color-surface-person: oklch(0.165 0.05 273);
 		--color-hover: oklch(0.098 0.006 262);
 		--color-selected: oklch(0.146 0.006 262);
 		--color-line: oklch(0.481 0.006 262);

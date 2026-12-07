@@ -1,3 +1,5 @@
+import type { CommandViewData, CommandViewItem } from "@/core/actions/command-view";
+import { paths } from "@/shared/lib/paths";
 import type { HandoffAgent, HandoffDraft, HandoffRequest } from "../types/handoffs.types";
 
 /** The hub's limit on what a handoff says. */
@@ -55,4 +57,67 @@ export function handoffRequest(threadId: string, draft: HandoffDraft | null): Ha
 		what: form.what.trim(),
 		repo: form.repo.trim(),
 	};
+}
+
+/** The agent a handoff form names, as its profile says it (the form shows it as fixed text); the handle alone while unread. */
+export function pickedAgent(
+	agents: readonly HandoffAgent[] | null,
+	handle: string,
+): { readonly handle: string; readonly name: string } | null {
+	if (handle === "") {
+		return null;
+	}
+	const found = agents?.find((agent) => agent.handle === handle);
+	return { handle, name: found?.name ?? handle };
+}
+
+/** The second line of an agent's row: its expertise, else what its profile says, else the repos it works in. */
+export function expertiseHint(agent: HandoffAgent): string {
+	return agent.expertise.trim() || agent.description.trim() || agent.repos.join(", ");
+}
+
+/**
+ * The items of the `handoff.agent` view of the command centre: the agents a handoff can ask (other people's, never your
+ * own, never one without an owner; see `askableAgents`), hint = expertise. `↵` opens the handoff form for `threadId`
+ * with the agent set; `⌘K` offers the agent's profile.
+ */
+export function toHandoffAgentViewData(input: {
+	readonly agents: readonly HandoffAgent[] | null;
+	readonly me: { readonly userId: string; readonly agentId: string } | null;
+	readonly threadId: string;
+	readonly state: "loading" | "ready" | "failed";
+}): CommandViewData {
+	const { agents, me, threadId, state } = input;
+	if (!agents) {
+		return { state: state === "ready" ? "loading" : state, items: [] };
+	}
+	const items = askableAgents(agents, me).map(
+		(agent): CommandViewItem => ({
+			id: agent.handle,
+			label: agent.name,
+			hint: expertiseHint(agent),
+			actions: {
+				primary: {
+					actionId: "handoff.compose",
+					data: { agent: agent.handle, threadId },
+					label: "actions.handoff.compose",
+				},
+				more: [
+					{
+						actionId: "nav.open",
+						data: { path: paths.agentProfile(agent.agentId) },
+						label: "actions.conversation.openProfile",
+					},
+				],
+			},
+			detail: {
+				owner: agent.owner?.name ?? "",
+				expertise: agent.expertise,
+				description: agent.description,
+				tags: agent.tags.join(", "),
+				repos: agent.repos.join(", "),
+			},
+		}),
+	);
+	return { state: "ready", items };
 }

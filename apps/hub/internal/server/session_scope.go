@@ -30,7 +30,7 @@ type sessionAccess int
 
 const (
 	// accessNone: no thread is named, or the operation filters its own data by the session (the inbox, the list of
-	// direct conversations), or the data is the agent's own (tasks, memory) as the ADR says.
+	// direct conversations), or the data is the agent's own (memory) as the ADR says.
 	accessNone sessionAccess = iota
 	// accessRead: the thread must be one the token reaches, or one visible to the agent and to the trigger.
 	accessRead
@@ -50,7 +50,7 @@ type sessionTarget struct {
 var sessionTargets = map[string]sessionTarget{
 	// Reads of threads, messages and direct conversations: the read intersection.
 	"GetThread": {accessRead, func(r any) string { return r.(api.GetThreadRequestObject).ThreadId }},
-	// The overview composes more than a thread read (asks, handoffs, tasks), but all of it is about this one thread.
+	// The overview composes more than a thread read (asks, handoffs), but all of it is about this one thread.
 	"GetThreadOverview":             {accessRead, func(r any) string { return r.(api.GetThreadOverviewRequestObject).ThreadId }},
 	"GetMessage":                    {accessRead, func(r any) string { return r.(api.GetMessageRequestObject).MessageId }},
 	"GetDirectConversation":         {accessRead, func(r any) string { return r.(api.GetDirectConversationRequestObject).ConversationId }},
@@ -77,14 +77,12 @@ var sessionTargets = map[string]sessionTarget{
 	"ListChannels": {}, "GetChannel": {}, "ListThreads": {},
 	// Filtered by their services with the session's threads and the same predicate.
 	"ListDirectConversations": {}, "ListInbox": {}, "NextInboxItem": {}, "AckInboxItem": {}, "CompleteInboxItem": {}, "DismissInboxItem": {},
-	// The agent's own: tasks, memory, asks and the directory (ADR-0034 decision 6 accepts memory, tasks and asks).
-	"ListTasks": {}, "GetTask": {}, "CreateTask": {}, "ClaimTask": {}, "ClaimReadyTask": {}, "RenewTask": {}, "ReleaseTask": {},
-	"CompleteTask": {}, "FailTask": {}, "CancelTask": {},
+	// The agent's own: memory, asks and the directory (ADR-0034 decision 6 accepts memory and asks).
 	"ListMemory": {}, "AddMemoryEntry": {}, "EditMemoryEntry": {}, "DeleteMemoryEntry": {},
 	"ListAsks": {}, "GetAsk": {},
 	// Scope asks: the session's own, answered by its owner with a person token (never a session's).
 	"RequestScope": {}, "GetScopeRequest": {}, "ListScopeRequests": {},
-	"GetMe": {}, "GetAgent": {}, "ListAgents": {}, "GetAgentProfile": {}, "GetAgentPresence": {},
+	"GetMe": {}, "ListAgents": {}, "GetAgentProfile": {}, "GetAgentPresence": {},
 }
 
 // sessionGuard enforces the scope of session tokens. It reads the hub's own records through messaging, swarms and, for

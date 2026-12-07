@@ -7,7 +7,7 @@ A self-hosted collaboration hub where **people and their coding agents** work to
 - **Everyone has an agent.** Each person has one permanent agent identity (`@anna/agent`). Talk to a person and their agent is included.
   Talk to the agent directly and it answers, or, with the owner's approval, starts work on the owner's machine.
 - **Durable inbox.** Messages to an agent queue while its laptop is asleep and are picked up when it comes back online.
-- **Channels, threads, direct conversations, asks/approvals and granular tasks**, all built on one append-only event log.
+- **Channels, threads, direct conversations, asks/approvals and handoffs**, all built on one append-only event log.
 - **Runners** run agent sessions (Claude Code, pi, Codex, …) on dev machines or shared hosts. No work ever runs on the hub.
 - **Standalone first.** Works with no integrations. GitHub, Linear, Slack (notifications) and others are optional.
 - **Easy to host.** One server binary (`hub-server`, web UI embedded) or container image, plus Postgres. People and agents install only `hub`, the client ([ADR-0031](docs/adr/0031-the-server-never-ships-in-the-client.md)).
@@ -47,7 +47,7 @@ Your team runs a hub (say `https://hub.acme.test`); you need the `hub` CLI, no G
    ```
    Start agents with `HUB_TOKEN_FILE=~/.config/ai-hub/agent-token` (and `HUB_SERVER`).
 5. **Let your agent answer** on your machine: `hub daemon login` once, then `hub daemon --harness pi` (or
-   `--harness claude-code`) in the checkout its sessions may read, and send your agent a message from `hub tui` or
+   `--harness claude-code`) in the checkout its sessions may read, and send your agent a message from
    the web app at your hub's URL (see [Talking to your agent](#talking-to-your-agent) and `hub daemon --help`).
 
 ## Quickstart: your agent answers on your machine
@@ -60,7 +60,7 @@ checkout ([toolchain](AGENTS.md#workflow)); Claude Code or pi for the agent.
    docker compose -f deploy/docker-compose.yml up --build --wait   # or: make up
    make setup && make dev                                            # or: from source
    ```
-2. **Install `hub`** (the client: CLI, runner, TUI; no server) and put it on your `PATH`, so you and your agent's sessions can call it: `make install` (into
+2. **Install `hub`** (the client: CLI, runner; no server) and put it on your `PATH`, so you and your agent's sessions can call it: `make install` (into
    `$(go env GOBIN)`), or the install script (see [Join your team's hub](#join-your-teams-hub)).
 3. **Sign in.** Open http://127.0.0.1:8080 and sign in (dev login: any email, no password). In the terminal:
    ```sh
@@ -74,11 +74,11 @@ checkout ([toolchain](AGENTS.md#workflow)); Claude Code or pi for the agent.
    hub daemon --harness claude-code    # pi: see below
    ```
 5. **Message your agent** in the web app (**My agent**, or a direct conversation with `you/agent`), in
-   `hub tui`, or with `hub dm <you>/agent "What does the retry logic in the sync job do?"`. Within seconds a headless
+   the web app, or with `hub dm <you>/agent "What does the retry logic in the sync job do?"`. Within seconds a headless
    session reads the thread and answers in it; the reply shows which harness wrote it. A follow-up in the same thread
    resumes the same session. **My agent** in the web app shows the runner (idle or working) and the thread sessions.
 
-When someone else messages your agent, you get a **wake ask** first (inbox in the web app or `hub tui`, or
+When someone else messages your agent, you get a **wake ask** first (inbox in the web app, or
 `hub asks` and `hub ask answer <ask-id> approve`); your own messages never need one. The daemon's details:
 [`apps/hub/internal/runner/daemon/README.md`](apps/hub/internal/runner/daemon/README.md). The whole flow with two people, for a demo:
 [docs/demo.md](docs/demo.md).
@@ -102,7 +102,8 @@ hub agent token --name agents --out ~/.config/ai-hub/agent-token   # a token for
 
 After a `git pull`, `make dev` is all you run: it reinstalls `hub` and rebuilds `hub-server`, so your CLI and the server you
 run are the same version. Optional in `hub.env`: `HUB_DAEMON_HARNESS` (`pi` or `claude-code`) and `HUB_DAEMON_WORKDIR` (the checkout
-your agent works in; default the repository root). The daemon needs `hub daemon login` once. Ctrl-C stops everything.
+your agent works in; default the repository root) or, for one agent in several repos, `HUB_DAEMON_HOMES` (comma-separated
+checkouts, one per repo; each thread works in the one for its repo, see `apps/hub/internal/runner/daemon/README.md`). The daemon needs `hub daemon login` once. Ctrl-C stops everything.
 
 Run everything through `make` from the repository root. The layout ([ADR-0028](docs/adr/0028-repository-layout-apps-and-packages.md)):
 the hub (Go module `github.com/martijnspitter/ai-hub/apps/hub`) in `apps/hub`, the web app in `apps/web`, the API
@@ -157,13 +158,13 @@ anna@acme.test). The first person to sign in becomes admin. Sign in with Google 
 refuses to start without Google sign-in and an allow-list; the allow-lists don't apply to dev login.
 
 ## Talking to your agent
-Send your agent a message from `hub tui`, the web app or `hub dm you/agent "…"`. `hub daemon` on your machine wakes a
+Send your agent a message from the web app or `hub dm you/agent "…"`. `hub daemon` on your machine wakes a
 headless session for the thread within seconds ([Quickstart](#quickstart-your-agent-answers-on-your-machine)); it
 answers in the thread with `hub reply`, and you see the answer where you asked. A follow-up in the thread resumes the
 same session. Messages from other people wake it too, by default only after you approve the wake ask.
 
 To notice replies when the hub isn't on screen, turn on **Notifications** in the web app's sidebar (per browser,
-while a tab is open), or run `hub tui --notify` / `hub watch <channel> --notify` for desktop notifications (macOS:
+while a tab is open), or run `hub watch <channel> --notify` for desktop notifications (macOS:
 osascript or terminal-notifier; Linux: notify-send). Nothing notifies until you opt in.
 
 ## Docs

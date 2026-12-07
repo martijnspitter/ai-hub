@@ -33,6 +33,17 @@ function Around({ author, text }: { author: string; text: string }) {
 
 /** The search view's detail pane: the best matching message with its context, the match highlighted. */
 export function SearchDetailView({ item }: { item: CommandViewItem }) {
+	// A recent thread (the idle state) has no match to show: only its title.
+	return item.detail ? (
+		<MatchDetail item={item} />
+	) : (
+		<section aria-label={translate("search.detail.label")} className="p-4">
+			<h2 className="font-semibold text-sm">{item.label}</h2>
+		</section>
+	);
+}
+
+function MatchDetail({ item }: { item: CommandViewItem }) {
 	const { viewModel } = useSearchDetail(item.detail);
 	return (
 		<section aria-label={translate("search.detail.label")} className="flex flex-col gap-3 p-4">

@@ -59,7 +59,7 @@ describe("onboarding slice", () => {
 			s = onboardingReducer(s, eventsReceived([event(type)]));
 		}
 		expect(selectOnboardingChanges(root(s))).toBe(6);
-		s = onboardingReducer(s, eventsReceived([event("task.claimed"), event("inbox.item_created")]));
+		s = onboardingReducer(s, eventsReceived([event("swarm.started"), event("inbox.item_created")]));
 		expect(selectOnboardingChanges(root(s))).toBe(6);
 	});
 

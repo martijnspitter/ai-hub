@@ -32,10 +32,10 @@ for a narrow session to ask the owner for more.
 
    | Trigger (decided by the hub when it creates the wake or handoff) | Scope | Mode |
    |---|---|---|
-   | Someone else's message wakes the agent (talk mode) | `thread`: posts in its thread only; reads what its trigger can see (Amendment 1), plus memory, tasks and asks as in 4 | talk |
+   | Someone else's message wakes the agent (talk mode) | `thread`: posts in its thread only; reads what its trigger can see (Amendment 1), plus memory and asks as in 4 | talk |
    | A handoff's work (someone handed the agent a task) | `thread`: posts in the handoff's thread; reads what its trigger can see (Amendment 1) | work as granted |
    | The **owner's own** turn: the owner's message, owner work mode, a lead wake of the owner's swarm | `agent`: everything the agent can do today, **minus token and runner administration** | per ADR-0029 |
-   | A sub-agent (swarm) | `brief`: its brief thread, plus tasks | work |
+   | A sub-agent (swarm) | `brief`: its brief thread | work |
 
    The trigger is read from the hub's own wake/handoff record at mint time. The client (daemon, harness) never states
    it, and a session can't change it; the token copies it. An owner-triggered session that reads someone else's
@@ -62,12 +62,12 @@ for a narrow session to ask the owner for more.
 
    | Marker | Operations | `brief` | `thread` | `agent` |
    |---|---|---|---|---|
-   | `brief` | `list_tasks`, `get_task`, `create_task`, `claim_task`, `claim_ready_task`, `renew_task`, `release_task`, `complete_task`, `fail_task`, `cancel_task`, plus the thread operations below on the brief thread only | ✅ | ✅ | ✅ |
+   | `brief` | the thread operations below on the brief thread only | ✅ | ✅ | ✅ |
    | `thread` | `get_thread`, `reply_to_thread`, `mark_thread_read`, `get_message`, `edit_message` / `delete_message` (own messages), `list_inbox`, `next_inbox_item`, `ack_inbox_item`, `complete_inbox_item`, `dismiss_inbox_item` (the server returns only items of the scoped threads), `list_memory`, `add_memory_entry`, `edit_memory_entry`, `delete_memory_entry`, `list_asks`, `get_ask`, `create_ask`, `request_scope`, `get_scope_request`, read-only directory lookups (`get_me`, `get_agent`, `list_agents`, `get_agent_profile`, `get_agent_presence`, `get_server_info`, `get_openapi_spec`) | ❌ | ✅ | ✅ |
    | `agent` | channels read/post, `list_threads`, `post_message` (new threads), DMs, `list_handoffs`, `get_handoff`, `create_handoff`, `finish_handoff`, `request_wake`, `get_work_status`, swarm operations (`list_swarms`, `get_swarm`, `start_swarm`, `add_sub_agent`, `stop_swarm`, `start_sub_agent`, `finish_sub_agent`), `get_bootstrap` | ❌ | ❌ | ✅ |
    | denied to every session token | `stream_events`, `answer_ask` and `go_ahead_handoff` (person-only), `answer_scope_request` (person-only), policy and profile writes, wake grants, tokens (`create_token`, `revoke_token` for others), users and admin, runner operations, `*_thread_session` (the daemon holds and releases with the runner token) | | | |
 
-   `brief` sessions get the brief thread and tasks only; the table's `thread` row for them means "on the brief thread".
+   `brief` sessions get the brief thread only; the table's `thread` row for them means "on the brief thread".
    Memory and asks sit at `thread` so that **a session woken by someone else can use them** (the weak point, see 6).
 
 5. **What "its own thread" means.** A `thread` token's scope is the session's `thread_id` plus the **swarm brief
@@ -75,7 +75,7 @@ for a narrow session to ask the owner for more.
    time, so a lead session can read its sub-agents' reports while a sub-agent's token (`brief`) covers only its brief
    thread. Nothing else widens a scope except an approved scope ask: not a mention, not a link, not a parent channel.
    A thread's channel and DMs stay closed. An `agent` token has no thread filter, and its inbox is the agent's whole inbox.
-6. **Memory, tasks and asks stay in reach, and that is the weak point.** Memory, tasks, asks and handoffs are the
+6. **Memory and asks stay in reach, and that is the weak point.** Memory, asks and handoffs are the
    agent's own and swarm work crosses threads. A `thread` session (woken by someone else) can therefore read memory
    written from a more sensitive thread. We accept that now (the memory is the agent's own, ADR-0029's trigger 3 content
    rules apply to what goes into it) and revisit with the isolation work (#152). The inbox, which carries other
@@ -139,7 +139,7 @@ A narrow session that needs more asks its owner, with a reason, instead of being
 - Widening is always the owner's explicit, named, time-boxed choice, shown with whose thread caused it.
 - Provenance (`via`, mode) becomes trustworthy: derived by the hub, not declared by the client.
 - Agents woken by others can no longer `hub read dev` or post elsewhere without a scope ask; they hand off through
-  their thread, tasks or asks, or ask for the scope. Recipes and the hub skill must say so ("At session start: `hub inbox`" keeps working, now filtered).
+  their thread, memory or asks, or ask for the scope. Recipes and the hub skill must say so ("At session start: `hub inbox`" keeps working, now filtered).
 - The daemon gains a token lifecycle per session (mint, renew, delete file, revoke); more moving parts than one file.
 - Open for isolation (#152): memory reachable from `thread` sessions, see decision 6; a standing grant stays in `hub agent policy`.
 - The auth layer gains a grant lookup on scope misses, and the owner gains a new kind of card to answer.
@@ -149,7 +149,7 @@ Each slice is usable end-to-end and ships behind the previous one being in place
 1. **Spec + scope check (no minting yet).** Add `x-session-scope` / `x-runner-only` to `openapi.yaml` and classify every
    operation; auth middleware enforces `token_scope` and `runner_only` for token kinds that exist (a test token
    fixture with each scope). Tests: `TestEveryOperationDeclaresSessionScopeOrIsDenied`, `TestEverySpecRunnerOnlyOperationRefusesOtherTokens`,
-   `TestThreadTokenCannotReadOrPostOtherThreads`, `TestAgentTokenCannotAdministerTokensOrRunners`, `TestBriefTokenOnlyBriefThreadAndTasks`,
+   `TestThreadTokenCannotReadOrPostOtherThreads`, `TestAgentTokenCannotAdministerTokensOrRunners`, `TestBriefTokenOnlyBriefThread`,
    `TestSessionTokenInboxIsThreadFiltered`, `TestSwarmBriefThreadsAreInScope`.
 2. **Mint + storage + migration + trigger.** `create_session_token`, `api_tokens` columns (incl. `scope`), `session.token_issued`,
    the trigger and mode stored on the wake/handoff and the scope derived from them at mint, revocation on
@@ -244,3 +244,5 @@ Where the slice made a choice the text above left open:
   waits for a sweep; the hub's ask expiry loop then writes `scope.expired` and closes the card. A release ends the
   session's token, and with it what its turn grants allowed. A runner revoke (a lost or compromised machine) ends the
   token and also every live grant of the runner's agent, 24-hour ones too: the policy writes `scope.expired` for each.
+
+**Amendment (2026-12-08):** hub tasks were removed (ADR-0010, amendment 2); where this ADR names tasks above, read them as gone. Memory and asks are the agent's own that stay in reach.

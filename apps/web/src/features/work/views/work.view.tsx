@@ -190,31 +190,6 @@ export function WorkView() {
 					)}
 				</section>
 			))}
-			<section aria-label={translate("work.tasks.title")} className="flex flex-col gap-2">
-				<h2 className="font-semibold text-lg">{translate("work.tasks.title")}</h2>
-				{viewModel.status === "ready" && viewModel.tasks.length === 0 && (
-					<p className="text-ink-muted text-sm">{translate("work.tasks.empty")}</p>
-				)}
-				<ul className="flex flex-col gap-2">
-					{viewModel.tasks.map((task) => (
-						<Selectable
-							key={task.id}
-							selected={task.id === viewModel.selectedId}
-							onSelect={() => handlers.onSelect(task.id)}
-							className={`${cardClass} flex flex-wrap items-center gap-2`}
-						>
-							<span className="font-medium">{task.title}</span>
-							<span className="text-ink-muted text-sm">{task.elapsed}</span>
-							<CommandLink
-								href={paths.channelThread(task.channel, task.threadId)}
-								className="font-medium text-accent-strong text-sm hover:underline"
-							>
-								{translate("work.open")}
-							</CommandLink>
-						</Selectable>
-					))}
-				</ul>
-			</section>
 		</div>
 	);
 }

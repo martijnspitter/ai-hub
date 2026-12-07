@@ -83,7 +83,7 @@ func TestTheQuietRule(t *testing.T) {
 	// 14 days of quiet: closed by the hub, with reason inactive.
 	kerneltest.Given(t, Thread{}, applyThread, rootPosted).When(quiet(false, t0.Add(DefaultInactiveClose))).Then(closed)
 	kerneltest.Given(t, Thread{}, applyThread, rootPosted).When(quiet(false, t0.Add(DefaultInactiveClose-time.Second))).ThenNothing()
-	// An open ask, task, handoff or live session keeps it open, however long it has been quiet.
+	// An open ask, handoff or live session keeps it open, however long it has been quiet.
 	kerneltest.Given(t, Thread{}, applyThread, rootPosted).When(quiet(true, t0.Add(100*24*time.Hour))).ThenNothing()
 	// A closed thread isn't closed again.
 	kerneltest.Given(t, Thread{}, applyThread, rootPosted, closedBy).When(quiet(false, t0.Add(100*24*time.Hour))).ThenNothing()

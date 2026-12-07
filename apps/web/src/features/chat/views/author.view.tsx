@@ -14,7 +14,7 @@ export function AuthorView({ author }: { author: AuthorViewModel }) {
 		<>
 			<Avatar shape={author.shape} initials={author.initials} />
 			<span
-				className={author.kind === "system" ? "font-medium text-ink-muted" : "font-medium"}
+				className={author.voice === "person" ? "font-medium" : "font-medium text-ink-muted"}
 				title={author.handle}
 			>
 				{author.agentId ? (

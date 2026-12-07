@@ -22,7 +22,6 @@ import (
 	pushhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/push/httpapi"
 	sessionshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/sessions/httpapi"
 	swarmshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/swarms/httpapi"
-	taskshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/tasks/httpapi"
 	workhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/work/httpapi"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/httpserver"
@@ -45,7 +44,6 @@ type apiHandlers struct {
 	*memoryhttp.Memory
 	*onboardinghttp.Onboarding
 	*pushhttp.Push
-	*taskshttp.Tasks
 	*swarmshttp.Swarms
 	*workhttp.Work
 	*activityhttp.Activity

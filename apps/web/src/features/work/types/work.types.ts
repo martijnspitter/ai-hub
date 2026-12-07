@@ -60,22 +60,11 @@ export interface WorkSwarm {
 	readonly subAgents: WorkSubAgent[];
 }
 
-/** A task your agent holds a claim on (`list_tasks`, claimed). */
-export interface WorkTask {
-	readonly id: string;
-	readonly title: string;
-	readonly channel: string;
-	readonly threadId: string;
-	readonly claimedBy: string;
-	readonly claimedAt: string;
-}
-
-/** Your unit's work in progress, grouped by section in the order the hub sends it, with its swarms and tasks. */
+/** Your unit's work in progress, grouped by section in the order the hub sends it, with its swarms. */
 export interface WorkStatus {
 	readonly agent: WorkActor;
 	readonly items: WorkItem[];
 	readonly swarms: WorkSwarm[];
-	readonly tasks: WorkTask[];
 }
 
 /** Where an item's thread is: the route to open it. */
@@ -132,14 +121,6 @@ export interface WorkSwarmViewModel {
 	readonly subAgents: readonly WorkSubAgentViewModel[];
 }
 
-export interface WorkTaskViewModel {
-	readonly id: string;
-	readonly title: string;
-	readonly elapsed: string;
-	readonly channel: string;
-	readonly threadId: string;
-}
-
 export interface WorkSectionViewModel {
 	readonly section: WorkSection;
 	readonly title: string;
@@ -158,3 +139,13 @@ export interface WorkSelectable {
 	readonly itemContexts: readonly string[];
 	readonly itemData: Readonly<Record<string, string>>;
 }
+
+/** A stop that waits for the person's confirmation (a dialog): a session, or one sub-agent of a swarm. */
+export type StopConfirmation =
+	| { readonly kind: "session"; readonly sessionId: string; readonly label: string }
+	| {
+			readonly kind: "subAgent";
+			readonly swarmId: string;
+			readonly number: number;
+			readonly label: string;
+	  };

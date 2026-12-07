@@ -9,7 +9,7 @@ import {
 import { AgentCockpitView } from "@/features/agent";
 import { ChatView } from "@/features/chat";
 import { CommandViewLinkView } from "@/features/command-centre";
-import { InboxView } from "@/features/inbox";
+import { InboxView, ThreadLinkView } from "@/features/inbox";
 import { GetStartedView } from "@/features/onboarding";
 import { AgentDirectoryView, AgentProfileView } from "@/features/profiles";
 import { searchCommandView } from "@/features/search";
@@ -172,6 +172,16 @@ const overviewRoute = createRoute({
 	},
 });
 
+// What a push notification opens (#427): it names only the thread, so this finds its page through your inbox.
+const threadLinkRoute = createRoute({
+	getParentRoute: () => rootRoute,
+	path: "/threads/$threadId",
+	component: function ThreadLinkRoute() {
+		const { threadId } = threadLinkRoute.useParams();
+		return <ThreadLinkView threadId={threadId} />;
+	},
+});
+
 const inboxRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: "/inbox",
@@ -283,7 +293,7 @@ const agentProfileRoute = createRoute({
 	},
 });
 
-// The web has no task list until tasks have a user (ADR-0010, #405); the old path leads to the channel.
+// Tasks were removed (ADR-0010 amendment, #435); an old bookmark of a channel's task list leads to the channel.
 const channelTasksRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: "/channels/$channel/tasks",
@@ -341,6 +351,7 @@ const routeTree = rootRoute.addChildren([
 	threadRoute,
 	overviewRoute,
 	inboxRoute,
+	threadLinkRoute,
 	getStartedRoute,
 	sessionsRoute,
 	agentRoute,

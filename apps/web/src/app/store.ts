@@ -6,7 +6,6 @@ import {
 import { type AppViewRootState, appViewReducer } from "@/core/store/app-view.slice";
 import { type LayoutRootState, layoutReducer } from "@/core/store/layout.slice";
 import { type NoticesRootState, noticesReducer } from "@/core/store/notices.slice";
-import { type PickerRootState, pickerReducer } from "@/core/store/picker.slice";
 import { type RequestsRootState, requestsReducer } from "@/core/store/requests.slice";
 import { type SelectionRootState, selectionReducer } from "@/core/store/selection.slice";
 import { type SidebarRootState, sidebarReducer } from "@/core/store/sidebar.slice";
@@ -44,7 +43,12 @@ import {
 	type PendingAnswersRootState,
 	pendingAnswersReducer,
 } from "@/features/inbox";
-import { type NotificationsRootState, notificationsReducer } from "@/features/notifications";
+import {
+	type NotificationsRootState,
+	notificationsReducer,
+	type PushRootState,
+	pushReducer,
+} from "@/features/notifications";
 import { type OnboardingRootState, onboardingReducer } from "@/features/onboarding";
 import { type ProfilesRootState, profilesReducer } from "@/features/profiles";
 import { type SearchRootState, searchReducer } from "@/features/search";
@@ -59,7 +63,6 @@ import {
 } from "@/features/session";
 import { type SettingsRootState, settingsReducer } from "@/features/settings";
 import { type SwarmsRootState, swarmsReducer } from "@/features/swarms";
-import { type TasksRootState, tasksReducer } from "@/features/tasks";
 import { type ThemeRootState, themeReducer } from "@/features/theme";
 import { type ThreadOverviewRootState, threadOverviewReducer } from "@/features/thread-overview";
 import { type UsageRootState, usageReducer } from "@/features/usage";
@@ -90,13 +93,13 @@ export type RootState = SyncRootState &
 	AskConfirmationsRootState &
 	PendingAnswersRootState &
 	NotificationsRootState &
+	PushRootState &
 	ThemeRootState &
 	AgentRootState &
 	ProfilesRootState &
 	SwarmsRootState &
 	HandoffsRootState &
 	SearchRootState &
-	TasksRootState &
 	ActivityRootState &
 	ThreadOverviewRootState &
 	OnboardingRootState &
@@ -106,7 +109,6 @@ export type RootState = SyncRootState &
 	ActionContextRootState &
 	SelectionRootState &
 	SidebarRootState &
-	PickerRootState &
 	LayoutRootState &
 	CommandCentreRootState;
 
@@ -134,13 +136,13 @@ export function createAppStore() {
 			askConfirmations: askConfirmationsReducer,
 			pendingAnswers: pendingAnswersReducer,
 			notifications: notificationsReducer,
+			push: pushReducer,
 			theme: themeReducer,
 			agent: agentReducer,
 			profiles: profilesReducer,
 			swarms: swarmsReducer,
 			handoffs: handoffsReducer,
 			search: searchReducer,
-			tasks: tasksReducer,
 			activity: activityReducer,
 			threadOverview: threadOverviewReducer,
 			onboarding: onboardingReducer,
@@ -150,7 +152,6 @@ export function createAppStore() {
 			actionContext: actionContextReducer,
 			selection: selectionReducer,
 			sidebar: sidebarReducer,
-			picker: pickerReducer,
 			layout: layoutReducer,
 			commandCentre: commandCentreReducer,
 		},

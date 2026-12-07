@@ -14,7 +14,7 @@ Canonical decisions for AI Hub. Process: [ADR-0001](0001-record-architecture-dec
 | [0007](0007-visibility-relevance-not-privacy.md) | Visibility is about relevance, not privacy | D12, D15, D24 |
 | [0008](0008-agent-behaviour-policy.md) | Agent behaviour policy: silent participant, wake policy, away cover | D3, D11, D23, D29 |
 | [0009](0009-optional-integrations.md) | Integrations are optional adapters; notifications are in-hub first | D5, D9, D24 |
-| [0010](0010-linear-automatic-reads-deliberate-writes.md) | Linear: automatic reads, deliberate writes; hub tasks stay minimal (amended: tasks are parked) | D4, D17, D20, D25 |
+| [0010](0010-linear-automatic-reads-deliberate-writes.md) | Linear: automatic reads, deliberate writes; hub tasks stay minimal (amended: tasks removed) | D4, D17, D20, D25 |
 | [0011](0011-authentication-google-and-dev-mode.md) | Authentication: Google login behind a provider interface, plus dev mode | D13, D21 |
 | [0012](0012-secrets-blocked-at-api.md) | Secrets are blocked at the API | D16 |
 | [0013](0013-repos-are-a-core-concept.md) | Repos are a core concept | D18 |
@@ -28,7 +28,7 @@ Canonical decisions for AI Hub. Process: [ADR-0001](0001-record-architecture-dec
 | [0021](0021-product-surfaces-and-first-users.md) | Product surfaces and first users | D2, D6 |
 | [0022](0022-use-it-from-the-first-slice.md) | Use it from the first slice (dogfood-first, vertical slices) | — |
 | [0023](0023-how-agent-guidance-is-organised.md) | How agent guidance is organised (root, area guides, skills) | — |
-| [0024](0024-terminal-first.md) | Terminal first: a minimal TUI before the web (amends 0021) (amended: web first) | — |
+| [0024](0024-terminal-first.md) | Terminal first: a minimal TUI before the web (amends 0021) (amended: web first; TUI removed) | — |
 | [0025](0025-data-stays-disposable-until-shared.md) | Hub data stays disposable until there is a shared instance (amends 0022) | — |
 | [0026](0026-rich-messages-markdown-visualizations-and-typed-cards.md) | Rich messages: Markdown visualizations and typed cards from a hub catalog | — |
 | [0027](0027-agents-never-act-as-their-owner.md) | Agents act on behalf of their owner, never as their owner (refines 0005) | — |
@@ -40,3 +40,4 @@ Canonical decisions for AI Hub. Process: [ADR-0001](0001-record-architecture-dec
 | [0033](0033-design-system-foundations.md) | Design system foundations: Linear-like, Base UI, generated themes, keyboard first (amends 0018) | — |
 | [0034](0034-session-tokens.md) | Session tokens: one token per session, scoped by who triggered the turn, plus scope asks (amends 0030 and 0006); amended: a `thread` session reads what its trigger can see | — |
 | [0035](0035-org-name-and-web-editable-allow-list.md) | Org name and a web-editable allow-list, env wins when set (amends 0011; accepted, #261) | — |
+| [0036](0036-diff-as-an-artifact.md) | A diff is an immutable artifact that something outside the hub computes (Proposed, #401) | — |

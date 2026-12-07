@@ -18,7 +18,7 @@ func TestRenderOverviewGolden(t *testing.T) {
 	o := client.ThreadOverview{
 		ThreadId: "msg_1", State: "open",
 		Agents:       []client.AgentActivity{{Agent: annas, State: client.AgentActivityStateWorking, Since: now.Add(-5 * time.Minute)}},
-		WaitingOn:    []client.ThreadWaitingOn{{Kind: "ask", Id: "ask_1", Title: "May I merge #12?", State: "open", Who: []client.Actor{anna}, Since: now.Add(-3 * time.Hour)}, {Kind: "task", Id: "tsk_1", Title: "Add the column", State: "open", Who: []client.Actor{}, Since: now.Add(-time.Hour)}},
+		WaitingOn:    []client.ThreadWaitingOn{{Kind: "ask", Id: "ask_1", Title: "May I merge #12?", State: "open", Who: []client.Actor{anna}, Since: now.Add(-3 * time.Hour)}, {Kind: "handoff", Id: "hnd_1", Title: "Add the column", State: "requested", Who: []client.Actor{}, Since: now.Add(-time.Hour)}},
 		References:   []client.ThreadReference{{Kind: "pull_request", Label: "acme/web-app#42", State: "merged", Title: &title}, {Kind: "either", Label: "acme/web-app#9", State: "unknown"}},
 		Participants: []client.Actor{anna, annas},
 		Topics: client.ThreadTopics{
@@ -41,7 +41,7 @@ func TestRenderOverviewGolden(t *testing.T) {
 		Title: "#302 summary", State: client.StatusCardV1StateWorking, Goal: &goal, Decisions: &decisions, OpenPoints: &points,
 	}}
 	o.Activity.Items = []client.ThreadActivityEntry{
-		{Type: "task_updated", At: now.Add(-10 * time.Minute), SubjectId: "tsk_2", Title: "Add the column", State: &done, Actor: &annas},
+		{Type: "handoff_updated", At: now.Add(-10 * time.Minute), SubjectId: "hnd_2", Title: "Add the column", State: &done, Actor: &annas},
 		{Type: "ask_asked", At: now.Add(-3 * time.Hour), SubjectId: "ask_1", Title: "May I merge #12?", Actor: &annas},
 	}
 	o.Activity.More = true
@@ -67,13 +67,13 @@ Agents at work:
   @anna/agent working for 5m
 Waiting on:
   ask ask_1 [open] "May I merge #12?" → @anna, 3h
-  task tsk_1 [open] "Add the column" → no one yet, 1h
+  handoff hnd_1 [requested] "Add the column" → no one yet, 1h
 Pull requests and issues:
   acme/web-app#42 merged agent CLI
   acme/web-app#9 state unknown
 Participants: @anna @anna/agent
 Activity (newest first):
-  10m ago  task ready by @anna/agent: Add the column
+  10m ago  handoff ready by @anna/agent: Add the column
   3h ago  ask asked by @anna/agent: May I merge #12?
   … more: hub read msg_1 --overview --limit 40
 `

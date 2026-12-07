@@ -11,6 +11,7 @@ const agents: HandoffAgent[] = [
 		handle: "bob/agent",
 		owner: { id: "usr_bob", name: "Bob" },
 		description: "Backend",
+		expertise: "",
 		tags: ["api"],
 		repos: [],
 	},
