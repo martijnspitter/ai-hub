@@ -10,7 +10,7 @@ export const OpenSettingsCommand = defineCommand<{ readonly section: string }, v
 	"local",
 );
 
-export function isSettingsPath(path: string): boolean {
+function isSettingsPath(path: string): boolean {
 	return path === "/settings" || path.startsWith("/settings/");
 }
 

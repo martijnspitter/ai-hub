@@ -1,7 +1,7 @@
 import type { ComponentProps } from "react";
 import { cx } from "@/shared/lib/cx";
 
-export interface FactsCardRow {
+interface FactsCardRow {
 	readonly key: string;
 	readonly label: string;
 	readonly value: string;

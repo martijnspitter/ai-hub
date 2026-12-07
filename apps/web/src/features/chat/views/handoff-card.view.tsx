@@ -2,13 +2,13 @@ import type { ComponentProps } from "react";
 import { cx } from "@/shared/lib/cx";
 import { Badge, type BadgeTone } from "@/shared/ui/badge";
 
-export interface HandoffCardStep {
+interface HandoffCardStep {
 	readonly key: string;
 	readonly label: string;
 	readonly status: "done" | "current" | "pending" | "failed";
 }
 
-export interface HandoffCardLabels {
+interface HandoffCardLabels {
 	readonly steps: string;
 	readonly pullRequest: string;
 }

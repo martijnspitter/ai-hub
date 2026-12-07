@@ -46,8 +46,8 @@ hub and the CLI alike: `apps/hub/internal/shared/buildinfo.APICompatible`. So, i
 - CI enforces this: `make lint-api-compat` (job `api`) runs oasdiff, pinned in `apps/hub/tools/go.mod`, against the newest
   `v*` tag (while there is none, where the branch left `origin/main`: `git fetch origin main --tags` first) and fails on a breaking change
   unless `info.version` is bumped as above. It lists the changes in the job summary and is part of `make lint`.
-- Update the copy the web app builds with: `apps/web/src/shared/api/api-version.ts` (its test fails until it
-  matches). The Go CLI reads the spec.
+- The web app's `apps/web/src/shared/api/api-version.gen.ts` is generated from `info.version` by `make gen` (`gen-check`
+  fails until it is committed). The Go CLI reads the spec.
 - `get_server_info` always answers, whatever the client's version: it's how a refused client learns what to install.
 
 ## Making a breaking change

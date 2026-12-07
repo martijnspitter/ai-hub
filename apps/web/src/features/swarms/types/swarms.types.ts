@@ -12,7 +12,7 @@ export interface SwarmMessage {
 	readonly deleted: boolean;
 }
 
-export interface SwarmSubAgent {
+interface SwarmSubAgent {
 	readonly number: number;
 	readonly label: string;
 	readonly threadId: string;
@@ -63,7 +63,7 @@ export interface SwarmSettingsChange {
 	readonly maxSubAgents?: number;
 }
 
-export interface SwarmMessageViewModel {
+interface SwarmMessageViewModel {
 	readonly id: string;
 	readonly author: string;
 	readonly when: string;

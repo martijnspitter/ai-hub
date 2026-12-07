@@ -2,7 +2,7 @@ import { Tabs as BaseTabs } from "@base-ui/react/tabs";
 import type { ReactNode } from "react";
 import { cx } from "../lib/cx";
 
-export interface TabItem {
+interface TabItem {
 	readonly value: string;
 	readonly label: string;
 	readonly content: ReactNode;

@@ -4,7 +4,7 @@ import { signedOut } from "@/core/store/session";
 import type { Onboarding } from "../types/onboarding.types";
 import { onboardingEventTypes } from "./onboarding-events";
 
-export interface OnboardingState {
+interface OnboardingState {
 	/** The checklist as the hub last said it, or null before the first read. */
 	readonly onboarding: Onboarding | null;
 	/** Counts the events that can change it: when it moves, views that show the checklist read it again. */

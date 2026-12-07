@@ -133,7 +133,7 @@ mostly by agents and reviewed one at a time. Nobody has reviewed the whole. Befo
 **Done when:** the approved findings are done or filed, the guardrails and the drift check run in CI, and the owner
 says the grip is back.
 
-**Progress:** the architecture review (#434) is done (`docs/reviews/2026-12-architecture-review.md`) and the C1 refactors are filed (#463 to #511); first fix: the daemon never force-deletes a branch with unmerged commits (#479). Hub tasks are removed (#435; owner: remove): #514 took them out of the web, the CLI, the skill and the daemon prompt, #515 out of the server and the API (0.4.0).
+**Progress:** the architecture review (#434) is done (`docs/reviews/2026-12-architecture-review.md`) and the C1 refactors are filed (#463 to #511); first fix: the daemon never force-deletes a branch with unmerged commits (#479). Hub tasks are removed (#435; owner: remove): #514 took them out of the web, the CLI, the skill and the daemon prompt, #515 out of the server and the API (0.4.0). The removals of #435 are done: the TUI (#516) and the dead code, exports and i18n keys (#517), with knip in `make lint-web` so new dead exports fail.
 
 ## M3 · Connected
 **Goal:** the hub knows what happens around the code, and teams can extend it.

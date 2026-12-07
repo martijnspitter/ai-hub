@@ -6,7 +6,7 @@ import { useNotificationSettingsRepository } from "../repositories/use-notificat
 import { NotificationsServiceToken } from "../services/notifications.service";
 
 /** `unsupported`: this browser has no notifications. `blocked`: the person (or a policy) denied them here. */
-export type NotificationsStatus = "unsupported" | "blocked" | "off" | "on";
+type NotificationsStatus = "unsupported" | "blocked" | "off" | "on";
 
 /**
  * The opt-in for browser notifications of new inbox items, per person on this browser (Settings → Notifications).

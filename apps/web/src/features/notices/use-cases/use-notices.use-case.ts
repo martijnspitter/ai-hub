@@ -4,7 +4,7 @@ import { isTranslationKey, translate } from "@/core/i18n/translate";
 import { ActionServiceToken } from "@/core/services/action.service";
 import { useNoticesRepository } from "../repositories/use-notices.repository";
 
-export interface NoticeViewModel {
+interface NoticeViewModel {
 	readonly id: string;
 	readonly message: string;
 	readonly hint: string | null;

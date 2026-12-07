@@ -24,7 +24,7 @@ import { HandoffAgentDetailView } from "./views/handoff-agent-detail.view";
  * expertise as you type, their profile summary in the detail pane. `↵` opens the handoff form (a dialog) with the agent
  * set, `⌘K` offers the profile. Opened by `handoff.choose` from a channel's thread.
  */
-export const handoffAgentCommandView = defineCommandView({
+const handoffAgentCommandView = defineCommandView({
 	id: "handoff.agent",
 	title: "commandCentre.view.handoffAgent",
 	placeholder: "handoffs.view.placeholder",

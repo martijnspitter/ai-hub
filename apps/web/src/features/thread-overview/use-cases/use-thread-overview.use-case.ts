@@ -3,7 +3,7 @@ import { contextOf } from "@/core/actions/action";
 import { useInjected } from "@/core/di/use-injected";
 import { useActionContextRepository } from "@/core/repositories/use-action-context.repository";
 import { useLoadStatusRepository } from "@/core/repositories/use-request-status.repository";
-import { useSidebarPrefsRepository } from "@/core/repositories/use-sidebar-prefs.repository";
+import { useUiPrefsRepository } from "@/core/repositories/use-ui-prefs.repository";
 import { ActionServiceToken } from "@/core/services/action.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import { AgentServiceToken, useSessionTailRepository } from "@/features/agent";
@@ -51,7 +51,7 @@ export function useThreadOverview({
 	const activityLimit = useActivityLimitRepository(threadId);
 	const revision = useOverviewRevisionRepository(threadId);
 	const load = useLoadStatusRepository(scope, "overview");
-	const { folded } = useSidebarPrefsRepository();
+	const { folded } = useUiPrefsRepository();
 	const published = useActionContextRepository();
 
 	// Read when the thread opens and when the person asks for more activity.

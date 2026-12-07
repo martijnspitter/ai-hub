@@ -35,7 +35,7 @@ export interface CommandViewItem {
 }
 
 /** A piece of the query shown as a chip in the search bar, with the query that is left without it. */
-export interface CommandViewChip {
+interface CommandViewChip {
 	readonly key: string;
 	readonly label: string;
 	readonly withoutQuery: string;

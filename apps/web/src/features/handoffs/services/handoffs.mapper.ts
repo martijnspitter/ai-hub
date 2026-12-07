@@ -72,7 +72,7 @@ export function pickedAgent(
 }
 
 /** The second line of an agent's row: its expertise, else what its profile says, else the repos it works in. */
-export function expertiseHint(agent: HandoffAgent): string {
+function expertiseHint(agent: HandoffAgent): string {
 	return agent.expertise.trim() || agent.description.trim() || agent.repos.join(", ");
 }
 

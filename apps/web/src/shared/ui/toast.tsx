@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { cx } from "../lib/cx";
 import { Button } from "./button";
 
-export type ToastTone = "neutral" | "success" | "danger";
+type ToastTone = "neutral" | "success" | "danger";
 
 const tones: Record<ToastTone, string> = {
 	neutral: "border-line bg-surface",

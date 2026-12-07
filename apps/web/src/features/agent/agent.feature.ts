@@ -39,7 +39,7 @@ import { GrantDetailView } from "./views/grant-detail.view";
  * "Revoke a grant…" as a view of the command centre (#450): your active thread grants. `↵` revokes at once (a grant can
  * be made again, so no confirmation), `⌘K` opens the thread.
  */
-export const grantsCommandView = defineCommandView({
+const grantsCommandView = defineCommandView({
 	id: "agent.grants",
 	title: "commandCentre.view.grants",
 	placeholder: "agent.grantView.placeholder",

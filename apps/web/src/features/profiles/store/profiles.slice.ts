@@ -12,7 +12,7 @@ export interface ProfileDraftChange {
 	readonly change: ProfileDraft;
 }
 
-export interface ProfilesState {
+interface ProfilesState {
 	readonly myAgentId: string | null;
 	/** Profiles read so far, by agent id. */
 	readonly profiles: Record<string, AgentProfile>;

@@ -5,7 +5,7 @@ export interface NavCandidate {
 }
 
 /** How many direct conversations the sidebar holds before "New" is the way to the older ones. */
-export const recentDirectCount = 10;
+const recentDirectCount = 10;
 
 const starredFirst = <T extends NavCandidate>(
 	entries: readonly T[],

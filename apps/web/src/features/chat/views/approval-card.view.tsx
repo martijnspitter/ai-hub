@@ -3,7 +3,7 @@ import { cx } from "@/shared/lib/cx";
 import { Badge, type BadgeTone } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 
-export interface ApprovalCardOption {
+interface ApprovalCardOption {
 	readonly answer: string;
 	readonly label: string;
 	readonly variant: "primary" | "secondary";
@@ -11,7 +11,7 @@ export interface ApprovalCardOption {
 	readonly confirm: boolean;
 }
 
-export interface ApprovalCardLabels {
+interface ApprovalCardLabels {
 	/** The group of answer buttons, e.g. "Answer". */
 	readonly answers: string;
 	/** Marks an answer that can't be undone, e.g. "can't be undone". */

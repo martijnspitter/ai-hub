@@ -10,7 +10,7 @@ export const settingsSectionIds = [
 export type SettingsSectionId = (typeof settingsSectionIds)[number];
 
 /** A row of the settings sidebar. */
-export interface SettingsNavItemViewModel {
+interface SettingsNavItemViewModel {
 	readonly id: SettingsSectionId;
 	readonly to: string;
 	readonly label: string;

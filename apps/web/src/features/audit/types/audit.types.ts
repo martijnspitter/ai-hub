@@ -1,5 +1,5 @@
 /** Who did something: the actor of an audited event. */
-export interface AuditActor {
+interface AuditActor {
 	readonly id: string;
 	readonly handle: string;
 	readonly displayName: string;

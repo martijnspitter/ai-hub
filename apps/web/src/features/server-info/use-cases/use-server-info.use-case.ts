@@ -6,7 +6,7 @@ import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import { useServerInfoRepository } from "../repositories/use-server-info.repository";
 import { ServerInfoServiceToken } from "../services/server-info.service";
 
-export type ServerInfoViewModel =
+type ServerInfoViewModel =
 	| { readonly status: "loading" | "failed" }
 	| {
 			readonly status: "ready";

@@ -32,21 +32,3 @@ export function suggest(people: readonly Person[], prefix: string): Suggestion[]
 	}
 	return [...byHandle, ...byName].slice(0, MAX_SUGGESTIONS);
 }
-
-/** The handle being typed at the caret: the last word before it, with or without its @. */
-export function handleQueryAt(text: string, caret: number) {
-	const match = /(^|[\s,])@?([a-z0-9._/-]*)$/i.exec(text.slice(0, caret));
-	if (!match || match[2] === "") {
-		return null;
-	}
-	const prefix = match[2] ?? "";
-	return { start: caret - match[0].length + (match[1] ?? "").length, prefix };
-}
-
-/** Handles typed as `@anna bob/agent, carol`. */
-export function parseHandles(text: string): string[] {
-	return text
-		.split(/[\s,]+/)
-		.map((word) => word.replace(/^@/, ""))
-		.filter((handle) => handle !== "");
-}

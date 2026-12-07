@@ -49,7 +49,7 @@ function actionOf(key: string): StepViewModel["action"] {
 		: null;
 }
 
-export function commandViewModel(command: OnboardingCommand): CommandViewModel {
+function commandViewModel(command: OnboardingCommand): CommandViewModel {
 	const label = commandLabels[command.key];
 	return {
 		key: command.key,

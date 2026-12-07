@@ -4,7 +4,7 @@ import { isMacPlatform } from "@/shared/lib/platform";
 import { shortRepo } from "@/shared/lib/repos";
 
 /** The chord of `composer.chooseRepo` (see `actions/composer.action.ts`). */
-export const chooseRepoBinding = "mod+shift+g";
+const chooseRepoBinding = "mod+shift+g";
 
 /** What the composer's repo chip is when a new thread is started (#522). */
 export interface RepoChipViewModel {

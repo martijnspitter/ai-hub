@@ -31,7 +31,7 @@ import { SessionStopDetailView, SubAgentStopDetailView } from "./views/stop-deta
  * "Stop a session…" as a view of the command centre (#450): your agent's open sessions, from the work store. `↵` asks
  * to confirm in a dialog, then stops it; `⌘K` opens the thread.
  */
-export const sessionsToStopCommandView = defineCommandView({
+const sessionsToStopCommandView = defineCommandView({
 	id: "work.sessionsToStop",
 	title: "commandCentre.view.sessionsToStop",
 	placeholder: "work.stopView.sessionPlaceholder",
@@ -46,7 +46,7 @@ export const sessionsToStopCommandView = defineCommandView({
 });
 
 /** "Stop a sub-agent…" (#450): the sub-agents of your swarms at work; `↵` asks to confirm; `⌘K` opens the swarm. */
-export const subAgentsToStopCommandView = defineCommandView({
+const subAgentsToStopCommandView = defineCommandView({
 	id: "work.subAgentsToStop",
 	title: "commandCentre.view.subAgentsToStop",
 	placeholder: "work.stopView.subAgentPlaceholder",

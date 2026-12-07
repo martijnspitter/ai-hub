@@ -1,20 +1,23 @@
-// What the sidebar remembers about this browser: the spaces you starred and the sections you folded (#232, docs/design/05).
+// What the UI remembers about this browser: the spaces you starred and the sections and thread panel groups you folded
+// (#232, docs/design/05).
 // Local to the browser for now (a decision of #231); it can move to the server later without a view noticing.
 import { createToken } from "../di/container";
-import type { SidebarPrefs } from "../types/sidebar.types";
+import type { UiPrefs } from "../types/ui-prefs.types";
 import type { IStorageAdapter } from "./storage.adapter";
 
-export interface ISidebarPrefsAdapter {
-	read(): SidebarPrefs;
+export interface IUiPrefsAdapter {
+	read(): UiPrefs;
 	/** Stars the space, or takes the star off; returns what is stored now. */
-	toggleStar(spaceId: string): SidebarPrefs;
+	toggleStar(spaceId: string): UiPrefs;
 	/** Folds the section, or opens it again; returns what is stored now. */
-	toggleSection(section: string): SidebarPrefs;
+	toggleSection(section: string): UiPrefs;
 }
 
-export const SidebarPrefsAdapterToken = createToken<ISidebarPrefsAdapter>("SidebarPrefsAdapter");
+export const UiPrefsAdapterToken = createToken<IUiPrefsAdapter>("UiPrefsAdapter");
 
-const key = "sidebar";
+const key = "ui-prefs";
+/** The key the store had when it was the sidebar's alone: read once, so nobody loses their stars and folds. */
+const legacyKey = "sidebar";
 
 function strings(value: unknown): string[] {
 	return Array.isArray(value)
@@ -22,7 +25,7 @@ function strings(value: unknown): string[] {
 		: [];
 }
 
-export function parseSidebarPrefs(raw: string | null): SidebarPrefs {
+function parseUiPrefs(raw: string | null): UiPrefs {
 	try {
 		const parsed: unknown = raw === null ? null : JSON.parse(raw);
 		if (typeof parsed === "object" && parsed !== null) {
@@ -38,9 +41,18 @@ export function parseSidebarPrefs(raw: string | null): SidebarPrefs {
 const toggled = (list: readonly string[], id: string): string[] =>
 	list.includes(id) ? list.filter((item) => item !== id) : [...list, id];
 
-export function createSidebarPrefsAdapter(storage: IStorageAdapter): ISidebarPrefsAdapter {
-	const read = () => parseSidebarPrefs(storage.get(key));
-	const write = (prefs: SidebarPrefs) => {
+export function createUiPrefsAdapter(storage: IStorageAdapter): IUiPrefsAdapter {
+	const read = () => {
+		const raw = storage.get(key);
+		if (raw !== null) return parseUiPrefs(raw);
+		const legacy = storage.get(legacyKey);
+		if (legacy === null) return parseUiPrefs(null);
+		const prefs = parseUiPrefs(legacy);
+		storage.set(key, JSON.stringify(prefs));
+		storage.remove(legacyKey);
+		return prefs;
+	};
+	const write = (prefs: UiPrefs) => {
 		storage.set(key, JSON.stringify(prefs));
 		return prefs;
 	};

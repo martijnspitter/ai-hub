@@ -4,7 +4,7 @@ import type { components } from "@/shared/api/schema.gen";
 export type Actor = components["schemas"]["Actor"];
 
 /** How a message was made (provenance): the agent harness, the repo its session works in, and its label. */
-export type Via = components["schemas"]["Via"];
+type Via = components["schemas"]["Via"];
 
 /**
  * How much of a channel or thread needs your attention (#295), for you only: `normal`, `muted` (only asks and mentions)
@@ -80,7 +80,6 @@ export interface MessageAnswers {
 
 /** The reactions there are (add_reaction), in the order the web offers them. */
 export const reactionEmojis = ["👍", "✅", "👀", "❤️", "🎉", "❓"] as const;
-export type ReactionEmoji = (typeof reactionEmojis)[number];
 
 /** One emoji on a message and who reacted with it, earliest first. */
 export interface Reaction {
@@ -103,7 +102,7 @@ export interface MessageDeletion {
 }
 
 /** Where a thread is in its life (#287): `open`, `closed` (done, or quiet for long) or `archived` (closed for a while, put away). */
-export type ThreadState = "open" | "closed" | "archived";
+type ThreadState = "open" | "closed" | "archived";
 
 export interface ThreadSummary {
 	/** The root message's id. */

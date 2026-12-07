@@ -1,6 +1,5 @@
 // Public surface of the inbox feature. Other features and the app shell import only from here.
-export { askActions } from "./actions/ask.action";
-export { inboxActions } from "./actions/inbox.action";
+
 export { inboxFeature } from "./inbox.feature";
 export { useAskConfirmationRepository } from "./repositories/use-ask-confirmation.repository";
 export { useInboxCountRepository } from "./repositories/use-inbox-count.repository";
@@ -9,25 +8,15 @@ export { useSpacesNeedingYouRepository } from "./repositories/use-spaces-needing
 export { useThreadTextAsksRepository } from "./repositories/use-thread-text-asks.repository";
 export { useUnreadRepository } from "./repositories/use-unread.repository";
 export { useUnreadThreadsRepository } from "./repositories/use-unread-threads.repository";
-export { type IInboxService, InboxServiceToken } from "./services/inbox.service";
-export {
-	type AskConfirmationsRootState,
-	askConfirmationsReducer,
-} from "./store/ask-confirmations.slice";
-export { type InboxRootState, inboxReducer } from "./store/inbox.slice";
+export { InboxServiceToken } from "./services/inbox.service";
+
 export {
 	INBOX_ITEM_CREATED,
 	INBOX_ITEM_DISMISSED,
 	INBOX_ITEM_DONE,
-	inboxEventTypes,
 } from "./store/inbox-events";
-export {
-	type PendingAnswersRootState,
-	pendingAnswersReducer,
-} from "./store/pending-answers.slice";
+
 export type {
-	AskConfirmation,
-	InboxAsk,
 	InboxItemChangedPayload,
 	InboxItemCreatedPayload,
 	InboxItemKind,

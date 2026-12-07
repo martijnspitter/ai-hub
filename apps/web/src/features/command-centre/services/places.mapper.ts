@@ -19,7 +19,7 @@ export interface PlacesInput {
 }
 
 /** How many of the latest threads are places: the command centre finds the rest through their channels. */
-export const maxThreadPlaces = 30;
+const maxThreadPlaces = 30;
 
 const enc = encodeURIComponent;
 

@@ -5,7 +5,7 @@ import { useAgentPresenceRepository } from "../repositories/use-agent-presence.r
 import { type PresenceViewModel, presenceViewModel } from "../services/agent.mapper";
 import { AgentServiceToken } from "../services/agent.service";
 
-export type AgentPresenceViewModel = { readonly ariaLabel: string } & (
+type AgentPresenceViewModel = { readonly ariaLabel: string } & (
 	| { readonly status: "loading" }
 	| ({ readonly status: "ready" } & PresenceViewModel)
 );

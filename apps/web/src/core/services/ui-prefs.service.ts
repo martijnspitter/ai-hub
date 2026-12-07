@@ -1,16 +1,16 @@
 import type { ICommandBus } from "../commands/command-bus";
-import { LoadSidebarPrefsCommand } from "../commands/sidebar.command";
+import { LoadUiPrefsCommand } from "../commands/ui-prefs.command";
 import { createToken } from "../di/container";
 
 /** The sidebar's preferences (a `load*`: toggling a star or a section is an action). */
-export interface ISidebarService {
+export interface IUiPrefsService {
 	/** Reads this browser's stars and folds into the store. */
 	loadPrefs(): Promise<void>;
 }
 
-export const SidebarServiceToken = createToken<ISidebarService>("SidebarService");
+export const UiPrefsServiceToken = createToken<IUiPrefsService>("UiPrefsService");
 
-export class SidebarService implements ISidebarService {
+export class UiPrefsService implements IUiPrefsService {
 	readonly #bus: ICommandBus;
 
 	constructor(bus: ICommandBus) {
@@ -18,6 +18,6 @@ export class SidebarService implements ISidebarService {
 	}
 
 	async loadPrefs(): Promise<void> {
-		await this.#bus.execute(LoadSidebarPrefsCommand());
+		await this.#bus.execute(LoadUiPrefsCommand());
 	}
 }

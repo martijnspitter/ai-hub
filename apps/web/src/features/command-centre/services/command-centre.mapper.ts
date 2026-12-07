@@ -26,8 +26,8 @@ export interface CommandCentreInput {
 }
 
 /** Places shown without a search, and at most for one. */
-export const maxPlacesIdle = 8;
-export const maxPlacesFound = 12;
+const maxPlacesIdle = 8;
+const maxPlacesFound = 12;
 
 interface Scored {
 	readonly item: CommandCentreItemViewModel;

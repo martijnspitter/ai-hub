@@ -93,7 +93,7 @@ const pointStates: Record<string, { key: Parameters<typeof translate>[0]; tone: 
 };
 
 /** The status card as the Summary says it; a point state we don't know reads as open, a card state as its own word. */
-export function summaryCard(status: ThreadStatus, now: number): SummaryViewModel {
+function summaryCard(status: ThreadStatus, now: number): SummaryViewModel {
 	const card = cardStates[status.state];
 	return {
 		messageId: status.messageId,
@@ -161,7 +161,7 @@ const topicKinds: Record<string, Parameters<typeof translate>[0]> = {
 };
 
 /** A topic's row; a kind or bucket we don't know reads as its own word. */
-export function topicRow(topic: Topic, index: number): TopicRowViewModel {
+function topicRow(topic: Topic, index: number): TopicRowViewModel {
 	const bucket = buckets.find((b) => b.bucket === topic.bucket);
 	const kind = topicKinds[topic.kind];
 	return {
@@ -177,7 +177,7 @@ export function topicRow(topic: Topic, index: number): TopicRowViewModel {
 }
 
 /** The counts line, the bar's segments (only buckets that have topics) and the rows. */
-export function progressOf(topics: ThreadTopics): ProgressViewModel {
+function progressOf(topics: ThreadTopics): ProgressViewModel {
 	const { counts } = topics;
 	const present = buckets.filter((b) => b.count(counts) > 0);
 	return {
@@ -255,7 +255,7 @@ export function referenceRow(item: OverviewReference): ReferenceRowViewModel {
 	};
 }
 
-export function personRow(person: OverviewPerson): PersonRowViewModel {
+function personRow(person: OverviewPerson): PersonRowViewModel {
 	const shape = person.type === "agent" ? "hexagon" : person.type === "user" ? "round" : "square";
 	return {
 		key: person.id,

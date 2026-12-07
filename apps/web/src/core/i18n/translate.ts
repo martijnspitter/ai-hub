@@ -5,7 +5,10 @@
 // registers the result here and declares `TranslationCatalog`, which makes `TranslationKey` the union of all of them.
 // The app entry and the Vitest setup import it first.
 
-/** Filled in by `app/i18n.ts` (declaration merging) with the merged English bundle. */
+/**
+ * Filled in by `app/i18n.ts` (declaration merging) with the merged English bundle. `@public`: knip sees no importer.
+ * @public
+ */
 // biome-ignore lint/suspicious/noEmptyInterface: augmented by app/i18n.ts.
 export interface TranslationCatalog {}
 

@@ -1,0 +1,23 @@
+// Which contexts can never be on screen together. Two actions in different contexts can fire on the same key press unless
+// their contexts exclude each other, so the registry (action-registry.ts) refuses them the same keys; declare an
+// exclusion here only when the views that publish the two contexts really are never mounted at once.
+// `lint/action-contexts.test.ts` registers every action and fails when two contexts that may overlap bind the same key.
+
+/** Pairs of contexts that exclude each other. */
+export const excludedContexts: readonly (readonly [string, string])[] = [
+	// A list publishes no rows while a thread is open (`use-chat.use-case.ts`: the thread actions move through the threads).
+	["list", "thread"],
+	// A settings page and the agents directory's panel replace the thread view; a thread has no panel of agents.
+	["settings", "thread"],
+	["agent-panel", "thread"],
+	["agent-panel", "settings"],
+	// The selected row of a list is one kind of item: a granted access, a sub-agent or a session.
+	["grant", "sub-agent"],
+	["grant", "work-session"],
+	["sub-agent", "work-session"],
+];
+
+/** Whether the two contexts can never be active at the same time. */
+export function excludes(a: string, b: string): boolean {
+	return excludedContexts.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
+}

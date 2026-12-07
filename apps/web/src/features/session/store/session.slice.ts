@@ -6,7 +6,7 @@ import { derivedAgentName } from "@/shared/lib/actor-names";
 import type { Me } from "../types/session.types";
 
 /** `unknown` until the first bootstrap answers. */
-export type SessionStatus = "unknown" | "signedOut" | "signedIn";
+type SessionStatus = "unknown" | "signedOut" | "signedIn";
 
 export interface SessionState {
 	readonly status: SessionStatus;

@@ -69,7 +69,7 @@ import { DirectDetailView } from "./views/direct-detail.view";
  * filtered as you type, a People / Agents dropdown, and the conversation so far in the detail pane. `g d` and the
  * root row open it; `↵` starts (or continues) the conversation and opens it.
  */
-export const directCommandView = defineCommandView({
+const directCommandView = defineCommandView({
 	id: "chat.direct",
 	title: "commandCentre.view.direct",
 	placeholder: "chat.direct.placeholder",
@@ -90,7 +90,7 @@ export const directCommandView = defineCommandView({
  * the sidebar's "+" open it; `↵` opens (joining first when you are not in), `⌘↵` only joins, and when nothing matches the
  * one row creates the channel the typed text names.
  */
-export const channelsCommandView = defineCommandView({
+const channelsCommandView = defineCommandView({
 	id: "chat.channels",
 	title: "commandCentre.view.channels",
 	placeholder: "channels.view.placeholder",

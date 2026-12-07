@@ -1,7 +1,7 @@
 import type { ComponentProps } from "react";
 import { cx } from "@/shared/lib/cx";
 
-export interface TableCardRow {
+interface TableCardRow {
 	readonly key: string;
 	readonly cells: readonly string[];
 }

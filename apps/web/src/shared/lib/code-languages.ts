@@ -2,7 +2,7 @@
 // lazily in ui/code-highlighter.ts.
 
 /** The Shiki grammars we highlight; any other language shows as plain text with its label. */
-export const codeLanguages = [
+const codeLanguages = [
 	"c",
 	"cpp",
 	"csharp",

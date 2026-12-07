@@ -1,6 +1,6 @@
 // The generated hub API client (ADR-0016): the only way the web talks HTTP to the hub. Never hand-write requests.
 import createClient, { type Client } from "openapi-fetch";
-import { apiVersion } from "@/shared/api/api-version";
+import { apiVersion } from "@/shared/api/api-version.gen";
 import type { components, paths } from "@/shared/api/schema.gen";
 import { createToken } from "../di/container";
 
@@ -32,13 +32,13 @@ export class HubUnreachable extends Error {
  * Sent on every request. The session cookie authenticates the web app, and the hub rejects unsafe requests that carry
  * it without this header (CSRF protection, `cookieAuth` in packages/api/openapi.yaml).
  */
-export const csrfHeaders = { "Hub-CSRF": "1" } as const;
+const csrfHeaders = { "Hub-CSRF": "1" } as const;
 
 /**
  * Sent on every request: the API version this build speaks, so a hub it's incompatible with (a tab left open across a
  * hub upgrade) refuses with `client_incompatible` before anything runs (packages/api/AGENTS.md).
  */
-export const clientVersionHeaders = { "Hub-Client-Version": apiVersion } as const;
+const clientVersionHeaders = { "Hub-Client-Version": apiVersion } as const;
 
 export function createHubApiClient(options: {
 	baseUrl?: string;
