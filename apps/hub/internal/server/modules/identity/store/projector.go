@@ -65,7 +65,22 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 		if tags == nil {
 			tags = []string{}
 		}
-		return q.SetAgentProfile(ctx, SetAgentProfileParams{ID: ev.AgentID, Description: ev.Description, Expertise: ev.Expertise, Tags: tags, PreferredRepo: ev.PreferredRepo})
+		if err := q.SetAgentProfile(ctx, SetAgentProfileParams{ID: ev.AgentID, Description: ev.Description, Expertise: ev.Expertise, Tags: tags, PreferredRepo: ev.PreferredRepo}); err != nil {
+			return err
+		}
+		if ev.DisplayName != "" { // the event renames the agent (#402); older ones leave its name alone
+			return q.SetAgentName(ctx, SetAgentNameParams{ID: ev.AgentID, DisplayName: ev.DisplayName, CustomName: ev.Name})
+		}
+		return nil
+	case domain.TypeUserProfileUpdated:
+		var ev domain.UserProfileUpdated
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		if err := q.SetUserDisplayName(ctx, SetUserDisplayNameParams{ID: ev.UserID, DisplayName: ev.DisplayName}); err != nil {
+			return err
+		}
+		return q.SetDerivedAgentName(ctx, SetDerivedAgentNameParams{OwnerUserID: &ev.UserID, DisplayName: domain.AgentDisplayName(ev.DisplayName)})
 	case domain.TypeUserDeactivated:
 		var ev domain.UserDeactivated
 		if err := e.Decode(&ev); err != nil {

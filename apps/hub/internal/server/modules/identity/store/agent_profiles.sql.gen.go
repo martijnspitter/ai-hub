@@ -24,7 +24,7 @@ func (q *Queries) AgentRepos(ctx context.Context, agentID string) ([]string, err
 }
 
 const findAgents = `-- name: FindAgents :many
-SELECT agents.id, agents.kind, agents.handle, agents.display_name, agents.owner_user_id, agents.created_at, agents.deactivated_at, agents.description, agents.expertise, agents.tags, agents.preferred_repo FROM agents
+SELECT agents.id, agents.kind, agents.handle, agents.display_name, agents.owner_user_id, agents.created_at, agents.deactivated_at, agents.description, agents.expertise, agents.tags, agents.preferred_repo, agents.custom_name FROM agents
 WHERE agents.deactivated_at IS NULL AND agents.id > $1::text
   AND ($2::text = ''
        OR lower($2::text) = ANY(agents.tags)
@@ -73,6 +73,7 @@ func (q *Queries) FindAgents(ctx context.Context, arg FindAgentsParams) ([]Agent
 			&i.Expertise,
 			&i.Tags,
 			&i.PreferredRepo,
+			&i.CustomName,
 		); err != nil {
 			return nil, err
 		}
@@ -82,6 +83,22 @@ func (q *Queries) FindAgents(ctx context.Context, arg FindAgentsParams) ([]Agent
 		return nil, err
 	}
 	return items, nil
+}
+
+const setAgentName = `-- name: SetAgentName :exec
+UPDATE agents SET display_name = $2, custom_name = $3 WHERE id = $1
+`
+
+type SetAgentNameParams struct {
+	ID          string
+	DisplayName string
+	CustomName  string
+}
+
+// A named agent: display_name is what it is shown as, custom_name the owner's choice (” = derived).
+func (q *Queries) SetAgentName(ctx context.Context, arg SetAgentNameParams) error {
+	_, err := q.db.Exec(ctx, setAgentName, arg.ID, arg.DisplayName, arg.CustomName)
+	return err
 }
 
 const setAgentProfile = `-- name: SetAgentProfile :exec
@@ -105,4 +122,63 @@ func (q *Queries) SetAgentProfile(ctx context.Context, arg SetAgentProfileParams
 		arg.PreferredRepo,
 	)
 	return err
+}
+
+const setDerivedAgentName = `-- name: SetDerivedAgentName :exec
+UPDATE agents SET display_name = $2 WHERE owner_user_id = $1 AND kind = 'personal' AND custom_name = ''
+`
+
+type SetDerivedAgentNameParams struct {
+	OwnerUserID *string
+	DisplayName string
+}
+
+// The personal agent of a renamed person follows ("Anna's agent") unless its owner named it.
+func (q *Queries) SetDerivedAgentName(ctx context.Context, arg SetDerivedAgentNameParams) error {
+	_, err := q.db.Exec(ctx, setDerivedAgentName, arg.OwnerUserID, arg.DisplayName)
+	return err
+}
+
+const setUserDisplayName = `-- name: SetUserDisplayName :exec
+UPDATE users SET display_name = $2, version = version + 1 WHERE id = $1
+`
+
+type SetUserDisplayNameParams struct {
+	ID          string
+	DisplayName string
+}
+
+// A person's own name (user.profile_updated); the version is the If-Match of set_me.
+func (q *Queries) SetUserDisplayName(ctx context.Context, arg SetUserDisplayNameParams) error {
+	_, err := q.db.Exec(ctx, setUserDisplayName, arg.ID, arg.DisplayName)
+	return err
+}
+
+const takenNames = `-- name: TakenNames :many
+SELECT display_name AS name FROM users
+UNION ALL SELECT handle FROM users
+UNION ALL SELECT display_name FROM agents WHERE id <> $1::text
+UNION ALL SELECT handle FROM agents WHERE id <> $1::text
+`
+
+// Every name an agent's name must not equal (ignoring case and accents, decided by the domain): people's display
+// names and handles, and the names and handles of the other agents.
+func (q *Queries) TakenNames(ctx context.Context, agentID string) ([]string, error) {
+	rows, err := q.db.Query(ctx, takenNames, agentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		items = append(items, name)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

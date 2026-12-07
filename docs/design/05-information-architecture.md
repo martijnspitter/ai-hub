@@ -24,8 +24,8 @@ Read from `apps/web/src/app/router.tsx`, `features/shell` (`app-shell.view.tsx`,
   `+` opens a picker to browse and join the others, or create one); in both, starred ones are pinned first (#282); then the "levels": *Work in progress*, *My agent*, *Teams (later)*,
   *Overview (later)*; footer: the profile row with its menu (Settings, Sign out); theme, notifications and server info live in Settings (#283).
 - **Routes today:** `/` work · `/me`, `/me/threads/$threadId` · `/direct` (redirects home), `/direct/$conversationId[/threads/$threadId]` · `/channels` (redirects home),
-  `/channels/$channel[/threads/$threadId]`, `/channels/$channel/tasks` · `/inbox` · `/sessions` (`/agent` redirects) · `/settings/<section>` (own sidebar; `/agent/settings` redirects to `/settings/agent`) ·
-  `/swarms/$swarmId` (swarm channel, read-only) · `/agents/$agentId` (profile) · `/teams`, `/overview` (placeholders) · `/workshop` (dev only).
+  `/channels/$channel[/threads/$threadId]` (`/channels/$channel/tasks` redirects to the channel) · `/inbox` · `/sessions` (`/agent` redirects) · `/settings/<section>` (own sidebar; `/agent/settings` redirects to `/settings/agent`) ·
+  `/swarms/$swarmId` (swarm channel, read-only) · `/agents/$agentId` (profile) · `/teams`, `/overview` (redirect home) · `/workshop` (dev only).
 - **Side panel today:** only in a thread (`thread-side-panel.view.tsx`, hidden below `xl`): participants, session, linked PR/issue, log. Tasks of
   a thread show inline (`thread-task.view.tsx`); handoffs appear as a card in the thread and a request view; asks answer in the thread or the inbox.
 - **Command centre / keys today:** `⌘K` goes to any space, thread, person or agent and runs any action; `g w/i/a/s/m/c/d/t` navigate (`g s` and `⌘,` open Settings); `j/k/enter`
@@ -54,7 +54,7 @@ stays the source; every new place gets a `nav.*` action, so it is in the command
 | **Agents** | directory of agents and their **Profiles** (filter inputs for **Expertise** and **Repo**; `space` shows a summary in the side panel) | "Agents" link | yes | `g p` | handles in messages | `/agents` | today (#232) |
 | **An agent's profile** | name, expertise, owner, repos; owner edits | no | yes, by handle | | any avatar or handle | `/agents/$agentId` | today |
 | **Tasks** | my tasks across channels | no (a count on Work) | yes | `g k` | work page, thread panel | `/tasks` | **new** |
-| **A channel's tasks** | granular tasks of one channel | channel header tab | yes | | channel header | `/channels/$channel/tasks` | today |
+| **A channel's tasks** | granular tasks of one channel | no | no | | | `/channels/$channel/tasks` redirects to the channel | **removed** (#405): the web has no task list until tasks have a user (ADR-0010) |
 | **Handoffs** | incoming (to accept), outgoing, finished | no (inbox + work carry them) | yes | `g h` | handoff card, inbox | `/handoffs` | **new** |
 | **Search** | not a page: a **view of the command centre** (#403): threads that match what you remember, each with its best matching message in a detail pane; filters (`in:#dev`, `from:@anna`, `after:`/`before:`, `is:`, `has:card`) show as chips and a "where" dropdown narrows to a channel or direct conversations; `↵` opens the thread scrolled to that message (`?message=`), `⌘↵` in the side panel and stays, `⌘K` all actions; `Esc` goes back to the root of `⌘K`, then closes | via the command centre | "Search messages" | `/`, `g /` | the command centre (Enter on "Search messages for …") | `/search?q=` is a deep link that opens the command centre in the view | **new** (#314, #403) |
 | **Get started** | onboarding checklist ([PR #251](https://github.com/martijnspitter/ai-hub/pull/251)); dismissable | only until done or dismissed | yes | | first sign-in | `/get-started` | **new** |
@@ -63,7 +63,7 @@ stays the source; every new place gets a `nav.*` action, so it is in the command
 | **Keybindings** | change **Keybindings** | | yes | `?` shows, `g ,` edits | `?` help "Edit" | `/settings/keybindings` | **new** (#232) |
 | **Connections** | **Org connections** and **Personal connections** | footer, under Settings | yes | | channel/agent settings | `/settings/connections` | **later** |
 | **Extensions** | installed **Extensions**, their **Commands** | footer, under Settings | yes | | | `/settings/extensions` | **later** |
-| Teams, Overview | placeholders | **removed** (see decisions) | | | | `/teams`, `/overview` stay until the owner decides | today |
+| Teams, Overview | placeholders | **removed** (see decisions) | | | | `/teams`, `/overview` redirect home (#405) | **removed**, return with their feature |
 
 Rules for every place: (1) one `nav.*` action, so command centre and key come free; (2) a URL that survives reload and is shareable; (3) the page
 title is the glossary term; (4) an empty state that says what lands here and the one next action ([`onboarding.md`](onboarding.md), when merged).
@@ -77,7 +77,7 @@ changed:
 /                                   work in progress (today)
 /inbox                              (today)
 /me  /me/threads/$threadId          (today)
-/channels  /channels/$channel  /channels/$channel/threads/$threadId  /channels/$channel/tasks   (today)
+/channels  /channels/$channel  /channels/$channel/threads/$threadId  (today; /channels/$channel/tasks redirects to the channel, #405)
 /direct  /direct/$conversationId  /direct/$conversationId/threads/$threadId                     (today; /direct and /channels redirect to /, #282)
 /sessions                           my agent's cockpit (today); /agent redirects here
 /swarms                             list, tabs live | archived (`?tab=archived`; keys `1`, `2`; #232)
@@ -95,39 +95,39 @@ changed:
 /workshop                           dev only (today)
 ```
 
-The list of places, machine-readable: `apps/web/lint/ia-routes.test.ts` fails when a route in `app/router.tsx` is not in it. Add the place (section 2) and its route here **before** adding the route; entries not built yet are fine. A route that is only a **deep link into a command-centre view** (`/search`: it opens `⌘K` in that view over the home page) is marked `command-centre` after its path.
+The list of places, machine-readable: one route per line, then **how a person gets there**: `sidebar`, `settings` (the settings sidebar), `command-centre` (a go-to action or a drill-down), `link from <place>` (reached from another place), `redirect <target>` (an old path) or `dev` (dev builds only). `apps/web/lint/ia-routes.test.ts` fails when a route in `app/router.tsx` is not in the list, has no entry point, is marked `placeholder` (a place not built yet: allowed only while it has no route), or is a `redirect` that `router.tsx` doesn't make. Add the place (section 2) and its route here **before** adding the route.
 
-**The drill-down:** a command that needs a list of its own pushes a view in the command centre instead of getting a page (see the patterns catalog in [04](04-design-language.md)). A later command that needs its own list (rebinding keys, #215; the audit of every command, #404) registers a view the same way, and its route, if it has one, is a deep link.
+**The drill-down:** a command that needs a list of its own pushes a view in the command centre instead of getting a page (see the patterns catalog in [04](04-design-language.md)). A later command that needs its own list (rebinding keys, #215; the audit of every command, #404) registers a view the same way, and its route, if it has one, is a deep link marked `command-centre` (`/search` opens `⌘K` in its view over the home page).
 
 <!-- ia-routes:start -->
-- `/`
-- `/inbox`
-- `/me`
-- `/me/threads/$threadId`
-- `/channels`
-- `/channels/$channel`
-- `/channels/$channel/threads/$threadId`
-- `/channels/$channel/tasks`
-- `/direct`
-- `/direct/$conversationId`
-- `/direct/$conversationId/threads/$threadId`
-- `/sessions`
-- `/agent`
-- `/agent/settings`
-- `/swarms`
-- `/swarms/$swarmId`
-- `/agents`
-- `/agents/$agentId`
-- `/tasks`
-- `/search` command-centre
-- `/handoffs`
-- `/get-started`
-- `/setup`
-- `/settings`
-- `/settings/$tab`
-- `/teams`
-- `/overview`
-- `/workshop`
+- `/` sidebar (Work in progress)
+- `/inbox` sidebar
+- `/me` sidebar (My agent)
+- `/me/threads/$threadId` link from /me (the thread list)
+- `/channels` redirect `/`
+- `/channels/$channel` sidebar (every channel you are in)
+- `/channels/$channel/threads/$threadId` link from a channel (the thread list)
+- `/direct` redirect `/`
+- `/direct/$conversationId` sidebar (the recent direct conversations)
+- `/direct/$conversationId/threads/$threadId` link from a direct conversation (the thread list)
+- `/sessions` sidebar (under My agent)
+- `/agent` redirect `/sessions`
+- `/agent/settings` redirect `/settings/agent`
+- `/swarms` command-centre (Go to swarms, `g r`; the work page links to it too)
+- `/swarms/$swarmId` link from the work page (swarms in progress)
+- `/agents` sidebar
+- `/agents/$agentId` link from the agents directory (and any agent handle)
+- `/tasks` placeholder (new, not built)
+- `/search` command-centre (a deep link: opens `⌘K` in the search view with `?q=`, #403)
+- `/handoffs` placeholder (new, not built)
+- `/get-started` link from the card on the work page (and the sidebar entry until done)
+- `/setup` placeholder (new, not built)
+- `/settings` redirect `/settings/profile`
+- `/settings/$tab` settings (the settings sidebar)
+- `/teams` redirect `/` (removed in #405; returns with its feature)
+- `/overview` redirect `/` (removed in #405; returns with its feature)
+- `/channels/$channel/tasks` redirect `/channels/$channel` (removed in #405; returns if tasks get a user)
+- `/workshop` dev (dev and e2e builds only)
 <!-- ia-routes:end -->
 
 Conventions: the **panel** is a search parameter, never a route, so a panel opens on any page and survives a reload: `?panel=thread`,

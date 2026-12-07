@@ -10,7 +10,7 @@ import type {
 } from "../types/message.types";
 import { AuthorView } from "./author.view";
 import { CardView } from "./card.view";
-import { MessageReactControlView, MessageReactionsView } from "./message-reactions.view";
+import { MessageReactionsView } from "./message-reactions.view";
 
 /**
  * One message as a block (no bubble): its header (who wrote it, provenance, time), then the body as Markdown and its
@@ -73,9 +73,8 @@ export function MessageView({
 					{message.cards.map((card) => (
 						<CardView key={card.key} card={card} approval={approval} />
 					))}
-					{reactions && <MessageReactionsView message={message} handlers={reactions} />}
 					{reactions && (
-						<MessageReactControlView message={message} reacting={reacting} handlers={reactions} />
+						<MessageReactionsView message={message} reacting={reacting} handlers={reactions} />
 					)}
 				</>
 			)}

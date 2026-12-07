@@ -38,3 +38,6 @@
   records the attempt first, so failures aren't retried until tomorrow. The notice is silent with `--json`, when stderr
   isn't a terminal, with `HUB_NO_UPDATE_CHECK=1`, in agent sessions (`HUB_HARNESS`), and on dev builds. Tests leave
   `system.updates` nil unless they test this.
+- **`hub session tail`** (`session_tail.go`, `internal/shared/transcript`, #400): reads the harness's own transcript files on
+  the runner machine; the hub is asked only for the session, its harness, `resume_id` and runner. Never send transcript text
+  to the hub. An id that isn't among the caller's agent's sessions is exit 5 whether or not it exists (no probing).

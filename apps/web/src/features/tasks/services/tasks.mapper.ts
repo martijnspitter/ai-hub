@@ -51,13 +51,6 @@ export function taskViewModel(task: Task): TaskViewModel {
 	};
 }
 
-/** A channel's tasks, oldest first (ids are time-ordered). */
-export function channelTasks(tasks: Readonly<Record<string, Task>>, channel: string): Task[] {
-	return Object.values(tasks)
-		.filter((task) => task.channel === channel)
-		.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-}
-
 /** The task of a thread, if it has one. */
 export function threadTask(tasks: Readonly<Record<string, Task>>, threadId: string): Task | null {
 	return Object.values(tasks).find((task) => task.threadId === threadId) ?? null;

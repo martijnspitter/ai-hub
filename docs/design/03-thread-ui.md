@@ -24,10 +24,14 @@ fills the rest.
 - **Ready for a side panel:** the thread pane is one flex column of its own (header, messages, composer). A panel later
   is one more column beside it; nothing in the thread assumes it is the last column.
 
-**Reading width.** Running text (paragraphs, lists, quotes, headings) is capped at **75ch** (the `--container-reading`
-token): 60-80 characters per line read best (Baymard; Chrome's line-length guidance). Code blocks, tables, cards,
-diagrams and charts **break out** to the full width of the thread, because they need it and nobody reads them as
-prose. Tables scroll sideways instead of squeezing.
+**Full width.** A message fills the thread column (with its padding): running text, code, tables, cards, diagrams and
+charts alike (#398). The owner's decision supersedes the 75ch cap of #159: one edge reads calmer than a ragged one,
+and the column is already bounded by the window and the thread list. Tables scroll sideways instead of squeezing.
+
+**Reactions** (#359, #398) sit in one row below the message: a chip per emoji, and the add-reaction button at the end
+of the row (as in Slack and GitHub). The button shows on hover and focus of the message, always when the message has
+reactions, and always on touch screens (coarse pointer). `r` opens the picker at that button. The top-right corner is
+for the message menu only.
 
 **Messages are blocks, not bubbles.** A header line (author, provenance, time), then the body. Consecutive messages
 from the same author within five minutes share one header. Spacing and hairline dividers separate messages; no box
@@ -47,12 +51,18 @@ AIG), with a shape reserved for agents and "on behalf of" attribution (Atlassian
 | My agent | hexagon | "Your agent" + `Agent` badge · harness · repo · session | mine |
 | Another person | round, initials | display name · @handle | theirs |
 | Another person's agent | hexagon | "Anna's agent" + `Agent` badge · "on behalf of Anna" · harness | the owner's |
+| Another person's named agent (#402) | hexagon | "Ziggy" + `Agent` badge · "on behalf of Anna" · harness | the owner's |
 | A service agent (acts for nobody) | hexagon | its name + `Agent` badge | its own |
 | The hub (system notices) | neutral square | its name, muted | none (neutral rule) |
 
 - **Unit colour:** a fixed palette of eight design tokens (`--color-unit-1` … `-8`, per theme, generated), picked
   deterministically from the person's id (FNV-1a). An agent uses its owner's colour, so a person's and their agent's
   messages read as one unit. A thin left rule on each message block carries it; the avatar uses it too.
+- **A named agent (#402):** its owner may give it a name of its own ("Ziggy"; `custom_name` on the agent, `display_name` is
+  what is shown). The handle stays `@anna/agent`. The name never stands alone: the `Agent` badge and "on behalf of
+  Anna" are shown wherever the name is (author line, mention, directory, panel, inbox, CLI). In your own sidebar it is
+  still "My agent", with the name as a subtitle. The server refuses a name that equals a person's name or handle or
+  another agent's (409 `name_taken`), so a named agent can't pass for anyone.
 - **Never colour alone:** shape, label and the `Agent` badge always carry the distinction; colour only adds to it.
   Agents never get a photo or initials. The palette keeps 4.5:1 for avatar initials and 3:1 for rules and hexagons
   against the page, in light and dark (checked by Playwright).

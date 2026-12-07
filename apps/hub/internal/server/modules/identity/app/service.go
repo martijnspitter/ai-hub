@@ -150,6 +150,8 @@ func identityEvents(events []kernel.Event) []eventstore.NewEvent {
 			subject = "user:" + ev.UserID
 		case domain.UserReactivated:
 			subject = "user:" + ev.UserID
+		case domain.UserProfileUpdated:
+			subject = "user:" + ev.UserID
 		case domain.UserRoleChanged:
 			subject = "user:" + ev.UserID
 		case domain.TokensRevoked:

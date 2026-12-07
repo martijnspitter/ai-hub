@@ -9,10 +9,32 @@ const chipClass =
 	"focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2";
 
 /**
- * The reactions on a message (#359): a compact row under it, one chip per emoji with its count (yours is marked and
- * pressed; clicking it takes your reaction back, clicking another adds yours). Who reacted shows on hover and focus.
+ * The reactions row under a message (#359, #398): one chip per emoji with its count (yours is marked and pressed;
+ * clicking it takes your reaction back, clicking another adds yours; who reacted shows on hover and focus), and at the
+ * end of the row the add-reaction control. The control shows on hover and focus of the message, always when the message
+ * has reactions and always on touch screens; `r` opens the picker too, anchored at it.
  */
 export function MessageReactionsView({
+	message,
+	reacting,
+	handlers,
+}: {
+	message: MessageViewModel;
+	reacting: boolean;
+	handlers: ReactionHandlers;
+}) {
+	if (message.reactions.length === 0 && message.choices.length === 0) {
+		return null;
+	}
+	return (
+		<div className="flex flex-wrap items-center gap-1.5">
+			<ReactionChipsView message={message} handlers={handlers} />
+			<MessageReactControlView message={message} reacting={reacting} handlers={handlers} />
+		</div>
+	);
+}
+
+function ReactionChipsView({
 	message,
 	handlers,
 }: {
@@ -51,10 +73,10 @@ export function MessageReactionsView({
 }
 
 /**
- * The "React" control at a message's top right (shown on hover and focus; `r` opens it too) and, while it is open,
- * the picker: one button per reaction. Choosing one reacts and closes it; `Esc` or leaving it closes it.
+ * The "React" control at the end of the reactions row and, while it is open, the picker in its place: one button per
+ * reaction. Choosing one reacts and closes it; `Esc` or leaving it closes it.
  */
-export function MessageReactControlView({
+function MessageReactControlView({
 	message,
 	reacting,
 	handlers,
@@ -69,9 +91,11 @@ export function MessageReactControlView({
 	return (
 		<div
 			data-open={reacting}
+			data-has-reactions={message.reactions.length > 0}
 			className={cx(
-				"absolute -top-3 right-0 flex items-center rounded-control border border-line bg-surface shadow-overlay",
-				"opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 data-[open=true]:opacity-100",
+				"flex items-center rounded-control border border-line bg-surface",
+				"opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100",
+				"data-[has-reactions=true]:opacity-100 data-[open=true]:opacity-100",
 			)}
 		>
 			{reacting ? (

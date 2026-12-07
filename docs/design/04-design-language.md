@@ -11,7 +11,7 @@
 1. **Calm, neutral, dense.** Hierarchy comes from greys, hairlines and elevation, not colour. One accent (indigo) is used
    only for state and focus (the focused field, the item that needs you, a running session), never as decoration.
 2. **Text and code first.** A thread is a workspace, not a chat window ([03](03-thread-ui.md)): blocks not bubbles, running
-   text capped at 75ch, code, tables and diagrams at full width.
+   text, code, tables and diagrams at full width (#398).
 3. **Agents are always recognisable** and never pass as people (§9).
 4. **Keyboard first.** Every action has an id, a label and, where it makes sense, a key; the command centre (`⌘K`)
    and the keyboard help (`?`) list them all ([actions.md](actions.md)). A button never does something a key can't.
@@ -84,7 +84,7 @@ Not done yet: a user-chosen base/accent (the generator takes any; the picker com
 - **Scale** (Quiet's 13px body): `xs` 11px (meta, timestamps, key caps) · `sm` **13px** (body, the default) · `base`
   15px (long prose that needs air) · `lg` 18px (page titles) · `xl` 22px (empty states, login). Weights 400/500/600; no
   bold above 600. Line height 1.5 for body.
-- Running text is capped at `--container-reading` (75ch). Headings are sentence case. Numbers that line up use the
+- Messages use the full width of the thread column, text included (#398; no reading-width cap). Headings are sentence case. Numbers that line up use the
   mono face.
 
 ## 6. Density and spacing

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -130,6 +131,39 @@ func (h *Identity) GetMe(ctx context.Context, _ api.GetMeRequestObject) (api.Get
 	return api.GetMe200JSONResponse(toMe(me, a)), nil
 }
 
+// SetMe implements set_me (x-person-only).
+func (h *Identity) SetMe(ctx context.Context, req api.SetMeRequestObject) (api.SetMeResponseObject, error) {
+	a, err := auth.RequirePerson(ctx)
+	if err != nil {
+		return nil, err
+	}
+	version, err := userVersionOf(req.Params.IfMatch)
+	if err != nil {
+		return nil, err
+	}
+	me, seq, err := h.svc.SetMe(ctx, a, req.Params.IdempotencyKey, version, req.Body.DisplayName)
+	if err != nil {
+		return nil, err
+	}
+	return api.SetMe200JSONResponse{User: toUser(me.User), Agent: toAgent(me.Agent), Seq: seq}, nil
+}
+
+var errInvalidUserIfMatch = kernel.Invalid("invalid_if_match", `If-Match must be your user version as an entity tag, e.g. "1"`,
+	"Read yourself (GET /v1/me) and send user.version.")
+
+// userVersionOf reads the user's version from If-Match: an entity tag ("1"), or the bare number.
+func userVersionOf(ifMatch string) (int, error) {
+	raw := strings.TrimSpace(ifMatch)
+	if len(raw) >= 2 && raw[0] == '"' && raw[len(raw)-1] == '"' {
+		raw = raw[1 : len(raw)-1]
+	}
+	version, err := strconv.Atoi(raw)
+	if err != nil || version < 1 {
+		return 0, errInvalidUserIfMatch
+	}
+	return version, nil
+}
+
 // ListUsers implements list_users.
 func (h *Identity) ListUsers(ctx context.Context, req api.ListUsersRequestObject) (api.ListUsersResponseObject, error) {
 	if _, err := auth.Require(ctx); err != nil {
@@ -226,7 +260,7 @@ func credentials(r *http.Request) (token string, fromCookie bool, err error) {
 func toUser(u store.User) api.User {
 	out := api.User{
 		Id: u.ID, Handle: u.Handle, DisplayName: u.DisplayName, Email: openapi_types.Email(u.Email), Role: api.UserRole(u.Role),
-		CreatedAt: u.CreatedAt, DeactivatedAt: u.DeactivatedAt,
+		Version: ptrTo(int(u.Version)), CreatedAt: u.CreatedAt, DeactivatedAt: u.DeactivatedAt,
 	}
 	if u.AvatarUrl != "" {
 		out.AvatarUrl = &u.AvatarUrl
@@ -235,10 +269,14 @@ func toUser(u store.User) api.User {
 }
 
 func toAgent(a store.Agent) api.Agent {
-	return api.Agent{
+	out := api.Agent{
 		Id: a.ID, Kind: api.AgentKind(a.Kind), Handle: a.Handle, DisplayName: a.DisplayName, OwnerUserId: a.OwnerUserID,
 		CreatedAt: a.CreatedAt, DeactivatedAt: a.DeactivatedAt,
 	}
+	if a.CustomName != "" {
+		out.CustomName = &a.CustomName
+	}
+	return out
 }
 
 // ToMe maps the identity behind an actor to the API's Me; get_bootstrap embeds it too.
@@ -303,6 +341,8 @@ func agentActor(agent store.Agent, owner store.User) api.Actor {
 	onBehalfOf := userActor(owner)
 	return api.Actor{Type: api.ActorTypeAgent, Id: agent.ID, Handle: agent.Handle, DisplayName: agent.DisplayName, OnBehalfOf: &onBehalfOf}
 }
+
+func ptrTo[T any](v T) *T { return &v }
 
 func deref[T ~string](p *T) string {
 	if p == nil {

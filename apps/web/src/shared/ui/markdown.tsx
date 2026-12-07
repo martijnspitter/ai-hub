@@ -107,9 +107,6 @@ function textOf(node: HastNode): string {
 	return "children" in node && node.children ? node.children.map(textOf).join("") : "";
 }
 
-/** Running text stops at a readable line length (#159); code, tables, cards and diagrams use the full width. */
-const reading = "max-w-reading";
-
 const components: Components = {
 	span: ({ node: _node, ...props }) =>
 		"data-mention" in props ? (
@@ -127,21 +124,17 @@ const components: Components = {
 			className={cx("rounded bg-surface-sunken px-1 py-0.5 font-mono text-[0.9em]", className)}
 		/>
 	),
-	p: ({ node: _node, ...props }) => <p {...props} className={reading} />,
-	h1: ({ node: _node, ...props }) => (
-		<h1 {...props} className={cx(reading, "font-semibold text-xl")} />
-	),
-	h2: ({ node: _node, ...props }) => (
-		<h2 {...props} className={cx(reading, "font-semibold text-lg")} />
-	),
-	h3: ({ node: _node, ...props }) => <h3 {...props} className={cx(reading, "font-semibold")} />,
-	h4: ({ node: _node, ...props }) => <h4 {...props} className={cx(reading, "font-semibold")} />,
-	h5: ({ node: _node, ...props }) => <h5 {...props} className={cx(reading, "font-semibold")} />,
-	h6: ({ node: _node, ...props }) => <h6 {...props} className={cx(reading, "font-semibold")} />,
-	ul: ({ node: _node, ...props }) => <ul {...props} className={cx(reading, "list-disc pl-6")} />,
-	ol: ({ node: _node, ...props }) => <ol {...props} className={cx(reading, "list-decimal pl-6")} />,
+	p: ({ node: _node, ...props }) => <p {...props} />,
+	h1: ({ node: _node, ...props }) => <h1 {...props} className={"font-semibold text-xl"} />,
+	h2: ({ node: _node, ...props }) => <h2 {...props} className={"font-semibold text-lg"} />,
+	h3: ({ node: _node, ...props }) => <h3 {...props} className={"font-semibold"} />,
+	h4: ({ node: _node, ...props }) => <h4 {...props} className={"font-semibold"} />,
+	h5: ({ node: _node, ...props }) => <h5 {...props} className={"font-semibold"} />,
+	h6: ({ node: _node, ...props }) => <h6 {...props} className={"font-semibold"} />,
+	ul: ({ node: _node, ...props }) => <ul {...props} className={"list-disc pl-6"} />,
+	ol: ({ node: _node, ...props }) => <ol {...props} className={"list-decimal pl-6"} />,
 	blockquote: ({ node: _node, ...props }) => (
-		<blockquote {...props} className={cx(reading, "border-line border-l-4 pl-3 text-ink-muted")} />
+		<blockquote {...props} className={"border-line border-l-4 pl-3 text-ink-muted"} />
 	),
 	// Tables break out to the full width and scroll sideways instead of squeezing their columns.
 	table: ({ node: _node, ...props }) => (

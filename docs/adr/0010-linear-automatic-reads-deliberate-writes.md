@@ -39,4 +39,4 @@ The real hub had **no tasks** when this was decided.
   the thread panel #364) for what people see as still open. A future need for claims and leases on open points can
   build on tasks; that is a new decision.
 - **The daemon's sub-agent prompt** no longer tells every sub-agent to claim tasks: only a brief that names tasks does.
-- The web keeps its read-only task list per channel. It isn't developed further.
+- The list is removed from the web until tasks have a user.

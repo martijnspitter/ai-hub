@@ -31,7 +31,6 @@
 	--radius-overlay: var(--radius-xl);
 	--duration-default: var(--duration-base);
 	--ease-default: var(--ease-standard);
-	--container-reading: 75ch;
 
 	--size-sidebar: 14.5rem;
 	--color-sidebar: var(--color-canvas);
