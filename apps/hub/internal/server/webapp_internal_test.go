@@ -66,3 +66,64 @@ func TestWebAppServesTheIconSet(t *testing.T) {
 		}
 	}
 }
+
+func header(t *testing.T, h http.Handler, target string, hdr map[string]string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, target, http.NoBody)
+	for k, v := range hdr {
+		req.Header.Set(k, v)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func cachingApp() http.Handler {
+	return webApp(fstest.MapFS{
+		"index.html":           {Data: []byte("<!doctype html><title>app</title>")},
+		"assets/app-abc123.js": {Data: []byte("console.log(1)")},
+		"push-sw.js":           {Data: []byte("// sw")},
+		"favicon.svg":          {Data: []byte("<svg/>")},
+	}, true)
+}
+
+func TestWebAppCachesHashedAssetsForever(t *testing.T) {
+	rec := header(t, cachingApp(), "/assets/app-abc123.js", nil)
+	if got := rec.Header().Get("Cache-Control"); rec.Code != http.StatusOK || got != "public, max-age=31536000, immutable" {
+		t.Fatalf("hashed asset: %d %q", rec.Code, got)
+	}
+}
+
+func TestWebAppAMissingAssetIs404NotIndex(t *testing.T) {
+	rec := header(t, cachingApp(), "/assets/gone-def456.js", nil)
+	if rec.Code != http.StatusNotFound || strings.Contains(rec.Body.String(), "<title>app</title>") {
+		t.Fatalf("missing asset: %d %q", rec.Code, rec.Body.String())
+	}
+	if cc := rec.Header().Get("Cache-Control"); strings.Contains(cc, "immutable") {
+		t.Fatalf("a 404 must not be cached as immutable: %q", cc)
+	}
+}
+
+func TestWebAppRoutesGetIndexThatRevalidates(t *testing.T) {
+	h := cachingApp()
+	rec := header(t, h, "/channels/dev", nil)
+	etag := rec.Header().Get("ETag")
+	if rec.Code != http.StatusOK || rec.Header().Get("Cache-Control") != "no-cache" || etag == "" {
+		t.Fatalf("route: %d %q %q", rec.Code, rec.Header().Get("Cache-Control"), etag)
+	}
+	if rec := header(t, h, "/channels/dev", map[string]string{"If-None-Match": etag}); rec.Code != http.StatusNotModified {
+		t.Fatalf("If-None-Match: %d", rec.Code)
+	}
+}
+
+func TestWebAppServiceWorkerAlwaysRevalidates(t *testing.T) {
+	if got := header(t, cachingApp(), "/push-sw.js", nil).Header().Get("Cache-Control"); got != "no-cache" {
+		t.Fatalf("push-sw.js: %q", got)
+	}
+}
+
+func TestWebAppOtherStaticFilesGetAShortCache(t *testing.T) {
+	if got := header(t, cachingApp(), "/favicon.svg", nil).Header().Get("Cache-Control"); got != "public, max-age=86400" {
+		t.Fatalf("favicon: %q", got)
+	}
+}
