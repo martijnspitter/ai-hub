@@ -1,7 +1,7 @@
 // Public surface of the inbox feature. Other features and the app shell import only from here.
 export { askActions } from "./actions/ask.action";
 export { inboxActions } from "./actions/inbox.action";
-export { registerInboxFeature } from "./inbox.feature";
+export { inboxFeature } from "./inbox.feature";
 export { useAskConfirmationRepository } from "./repositories/use-ask-confirmation.repository";
 export { useInboxCountRepository } from "./repositories/use-inbox-count.repository";
 export { usePendingAnswersByAskRepository } from "./repositories/use-pending-answers.repository";

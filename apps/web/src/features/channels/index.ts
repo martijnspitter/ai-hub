@@ -6,7 +6,7 @@ export { reactionActions } from "./actions/reaction.action";
 
 export { threadStateActions } from "./actions/thread-state.action";
 export { toMessage, toThread } from "./adapters/messages-mapping.adapter";
-export { registerChannelsFeature } from "./channels.feature";
+export { channelsFeature } from "./channels.feature";
 export { CloseThreadCommand } from "./commands/close-thread.command";
 export { GetThreadCommand } from "./commands/get-thread.command";
 export { ListChannelsCommand } from "./commands/list-channels.command";

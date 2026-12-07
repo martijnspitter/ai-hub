@@ -4,7 +4,7 @@ export { channelListActions } from "./actions/channel-list.action";
 export { composerActions } from "./actions/composer.action";
 export { messageActions } from "./actions/message.action";
 export { threadActions } from "./actions/thread.action";
-export { channelsCommandView, directCommandView, registerChatFeature } from "./chat.feature";
+export { channelsCommandView, chatFeature, directCommandView } from "./chat.feature";
 export { useChatMeRepository } from "./repositories/use-chat-me.repository";
 export { useConversationsRepository } from "./repositories/use-conversations.repository";
 export { conversationLabel } from "./services/conversation-label.mapper";

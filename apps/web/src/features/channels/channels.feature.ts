@@ -3,7 +3,12 @@ import type { CommandBus } from "@/core/commands/command-bus";
 import { CommandBusToken } from "@/core/commands/command-bus";
 import { ThenOpenRegistryToken } from "@/core/commands/then-open";
 import type { Container } from "@/core/di/container";
+import { defineFeature } from "@/core/di/feature";
 import { paths } from "@/shared/lib/paths";
+import { channelActions } from "./actions/channel.action";
+import { notifyActions } from "./actions/notify.action";
+import { reactionActions } from "./actions/reaction.action";
+import { threadStateActions } from "./actions/thread-state.action";
 import { ChannelsAdapterToken, createChannelsAdapter } from "./adapters/channels.adapter";
 import { AddReactionCommand, createAddReactionHandler } from "./commands/add-reaction.command";
 import { CloseThreadCommand, createCloseThreadHandler } from "./commands/close-thread.command";
@@ -33,9 +38,13 @@ import {
 	SetThreadNotifyCommand,
 } from "./commands/set-thread-notify.command";
 import { ChannelsService, ChannelsServiceToken } from "./services/channels.service";
+import { channelEventTypes } from "./store/channel-events";
+import { channelsReducer } from "./store/channels.slice";
+import { messagesReducer } from "./store/messages.slice";
+import { threadsReducer } from "./store/threads.slice";
 
 /** Wires the feature's adapter, service and command handlers into the app container and bus. */
-export function registerChannelsFeature(container: Container, bus: CommandBus): void {
+function registerChannelsFeature(container: Container, bus: CommandBus): void {
 	container
 		.register(ChannelsAdapterToken, (c) => createChannelsAdapter(c.resolve(HubApiClientToken)))
 		.register(ChannelsServiceToken, (c) => new ChannelsService(c.resolve(CommandBusToken)));
@@ -58,3 +67,12 @@ export function registerChannelsFeature(container: Container, bus: CommandBus): 
 		.register(SetChannelRepoCommand, createSetChannelRepoHandler(adapter))
 		.register(SetThreadNotifyCommand, createSetThreadNotifyHandler(adapter));
 }
+
+/** The feature, as `app/features.ts` lists it. */
+export const channelsFeature = defineFeature({
+	name: "channels",
+	reducers: { channels: channelsReducer, threads: threadsReducer, messages: messagesReducer },
+	eventTypes: channelEventTypes,
+	actions: [...channelActions, ...threadStateActions, ...reactionActions, ...notifyActions],
+	register: ({ container, bus }) => registerChannelsFeature(container, bus),
+});

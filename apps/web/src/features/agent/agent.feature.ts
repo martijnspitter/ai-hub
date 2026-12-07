@@ -4,6 +4,9 @@ import { HubApiClientToken } from "@/core/adapters/hub-api.adapter";
 import type { CommandBus } from "@/core/commands/command-bus";
 import { CommandBusToken } from "@/core/commands/command-bus";
 import type { Container } from "@/core/di/container";
+import { defineFeature } from "@/core/di/feature";
+import { grantActions } from "./actions/grant.action";
+import { sessionTailActions } from "./actions/session-tail.action";
 import { AgentAdapterToken, createAgentAdapter } from "./adapters/agent.adapter";
 import {
 	CopySessionTailCommand,
@@ -27,6 +30,8 @@ import {
 	RevokeWakeGrantCommand,
 } from "./commands/revoke-wake-grant.command";
 import { AgentService, AgentServiceToken } from "./services/agent.service";
+import { agentReducer } from "./store/agent.slice";
+import { agentEventTypes } from "./store/agent-events";
 import { useGrantsCommandView } from "./use-cases/use-grants-command-view.use-case";
 import { GrantDetailView } from "./views/grant-detail.view";
 
@@ -49,7 +54,7 @@ export const grantsCommandView = defineCommandView({
 });
 
 /** Wires the agent feature (presence, the "my agent" cockpit, thread grants) into the app container and bus. */
-export function registerAgentFeature(container: Container, bus: CommandBus): void {
+function registerAgentFeature(container: Container, bus: CommandBus): void {
 	container
 		.register(AgentAdapterToken, (c) => createAgentAdapter(c.resolve(HubApiClientToken)))
 		.register(AgentServiceToken, (c) => new AgentService(c.resolve(CommandBusToken)));
@@ -61,3 +66,13 @@ export function registerAgentFeature(container: Container, bus: CommandBus): voi
 	bus.register(CopySessionTailCommand, createCopySessionTailHandler(createClipboardAdapter()));
 	bus.register(RevokeWakeGrantCommand, createRevokeWakeGrantHandler(adapter));
 }
+
+/** The feature, as `app/features.ts` lists it. */
+export const agentFeature = defineFeature({
+	name: "agent",
+	reducers: { agent: agentReducer },
+	eventTypes: agentEventTypes,
+	actions: [...grantActions, ...sessionTailActions],
+	commandViews: [grantsCommandView],
+	register: ({ container, bus }) => registerAgentFeature(container, bus),
+});

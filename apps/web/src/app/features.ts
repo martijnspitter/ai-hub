@@ -1,0 +1,84 @@
+// Every feature, in one place: the composition root (`bootstrap.ts`) and the store (`store.ts`) iterate this list
+// instead of naming each feature. Adding a feature is its import and one line below.
+//
+// Order is registration order. Where it matters it is stated:
+// - shell first: its actions (`app.*`, `nav.*`, …) are the first in the registry, so they lead the command centre;
+// - serverInfo before session: the session starts the event stream once bootstrap says where to resume;
+// - settings, then the command centre (it lists the registry), then notifications last: a clicked notification opens its
+//   thread through the `nav.open` action (`openPath`), which needs every action registered.
+import type { ReducersMapObject } from "@reduxjs/toolkit";
+import type { Feature } from "@/core/di/feature";
+import { activityFeature } from "@/features/activity";
+import { agentFeature } from "@/features/agent";
+import { auditFeature } from "@/features/audit";
+import { channelsFeature } from "@/features/channels";
+import { chatFeature } from "@/features/chat";
+import { commandCentreFeature } from "@/features/command-centre";
+import { handoffsFeature } from "@/features/handoffs";
+import { inboxFeature } from "@/features/inbox";
+import { noticesFeature } from "@/features/notices";
+import { notificationsFeature } from "@/features/notifications";
+import { onboardingFeature } from "@/features/onboarding";
+import { profilesFeature } from "@/features/profiles";
+import { reposFeature } from "@/features/repos";
+import { searchFeature } from "@/features/search";
+import { serverInfoFeature } from "@/features/server-info";
+import { sessionFeature } from "@/features/session";
+import { settingsFeature } from "@/features/settings";
+import { shellFeature } from "@/features/shell";
+import { swarmsFeature } from "@/features/swarms";
+import { themeFeature } from "@/features/theme";
+import { threadOverviewFeature } from "@/features/thread-overview";
+import { usageFeature } from "@/features/usage";
+import { workFeature } from "@/features/work";
+
+export const features = [
+	shellFeature,
+	serverInfoFeature,
+	noticesFeature,
+	sessionFeature,
+	channelsFeature,
+	inboxFeature,
+	chatFeature,
+	agentFeature,
+	profilesFeature,
+	swarmsFeature,
+	handoffsFeature,
+	reposFeature,
+	searchFeature,
+	activityFeature,
+	threadOverviewFeature,
+	usageFeature,
+	auditFeature,
+	workFeature,
+	onboardingFeature,
+	themeFeature,
+	settingsFeature,
+	commandCentreFeature,
+	notificationsFeature,
+] as const satisfies readonly Feature<ReducersMapObject>[];
+
+type UnionToIntersection<U> = (U extends unknown ? (arg: U) => void : never) extends (
+	arg: infer I,
+) => void
+	? I
+	: never;
+
+/** The reducers of every feature, by state key (`RootState` in `store.ts` is derived from this). */
+export type FeatureReducers = UnionToIntersection<
+	NonNullable<(typeof features)[number]["reducers"]>
+>;
+
+/** Every feature's reducers in one map; a state key two features share throws. */
+export function featureReducers(): FeatureReducers {
+	const merged: ReducersMapObject = {};
+	for (const feature of features) {
+		for (const [key, reducer] of Object.entries(feature.reducers ?? {})) {
+			if (Object.hasOwn(merged, key)) {
+				throw new Error(`state key defined twice: ${key} (feature ${feature.name})`);
+			}
+			merged[key] = reducer as ReducersMapObject[string];
+		}
+	}
+	return merged as FeatureReducers;
+}

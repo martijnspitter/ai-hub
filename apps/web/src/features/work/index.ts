@@ -7,8 +7,4 @@ export { workEventTypes } from "./store/work-events";
 export { StopConfirmationView } from "./views/stop-confirmation.view";
 export { SwarmsNavView } from "./views/swarms-nav.view";
 export { WorkView } from "./views/work.view";
-export {
-	registerWorkFeature,
-	sessionsToStopCommandView,
-	subAgentsToStopCommandView,
-} from "./work.feature";
+export { sessionsToStopCommandView, subAgentsToStopCommandView, workFeature } from "./work.feature";

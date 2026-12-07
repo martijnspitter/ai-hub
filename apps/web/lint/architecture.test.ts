@@ -232,13 +232,33 @@ describe("web architecture", () => {
 			}
 		});
 
-		it("every action list a feature exports is registered in app/bootstrap.ts", () => {
+		it("every action list a feature exports is registered by its <feature>.feature.ts", () => {
 			const exported = actionFiles.flatMap((file) =>
-				[...read(file).matchAll(/export const (\w+Actions)\b/g)].map((m) => m[1] ?? ""),
+				[...read(file).matchAll(/export const (\w+Actions)\b/g)].map((m) => ({
+					feature: file.split("/")[1] ?? "",
+					name: m[1] ?? "",
+				})),
 			);
-			const bootstrap = read("app/bootstrap.ts");
 			expect(exported.length).toBeGreaterThan(0);
-			expect(exported.filter((name) => !bootstrap.includes(`...${name}`))).toEqual([]);
+			expect(
+				exported.filter(
+					({ feature, name }) =>
+						!read(`features/${feature}/${feature}.feature.ts`).includes(`...${name}`),
+				),
+			).toEqual([]);
+		});
+
+		it("every feature is listed in app/features.ts (the workshop is loaded on demand)", () => {
+			const camel = (name: string) =>
+				name.replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase());
+			const listed = read("app/features.ts");
+			const features = new Set(
+				all.filter((file) => file.startsWith("features/")).map((file) => file.split("/")[1] ?? ""),
+			);
+			features.delete("workshop");
+			expect([...features].filter((name) => !listed.includes(`\t${camel(name)}Feature,`))).toEqual(
+				[],
+			);
 		});
 
 		it("registers without a duplicate id or a keybinding conflict, and every context has a help label", () => {

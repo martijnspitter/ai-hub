@@ -3,7 +3,9 @@ import { HubApiClientToken } from "@/core/adapters/hub-api.adapter";
 import type { CommandBus } from "@/core/commands/command-bus";
 import { CommandBusToken } from "@/core/commands/command-bus";
 import type { Container } from "@/core/di/container";
+import { defineFeature } from "@/core/di/feature";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
+import { searchActions } from "./actions/search.action";
 import { createSearchAdapter, SearchAdapterToken } from "./adapters/search.adapter";
 import {
 	createReadSearchContextHandler,
@@ -11,6 +13,7 @@ import {
 } from "./commands/read-search-context.command";
 import { createSearchHandler, SearchCommand } from "./commands/search.command";
 import { SearchService, SearchServiceToken } from "./services/search.service";
+import { searchReducer } from "./store/search.slice";
 import { useSearchCommandView } from "./use-cases/use-search-command-view.use-case";
 import { SearchDetailView } from "./views/search-detail.view";
 
@@ -45,7 +48,7 @@ export const searchCommandView = defineCommandView({
 });
 
 /** Wires search (the command centre's search view and its message results) into the app container and bus. */
-export function registerSearchFeature(container: Container, bus: CommandBus): void {
+function registerSearchFeature(container: Container, bus: CommandBus): void {
 	container
 		.register(SearchAdapterToken, (c) => createSearchAdapter(c.resolve(HubApiClientToken)))
 		.register(
@@ -59,3 +62,12 @@ export function registerSearchFeature(container: Container, bus: CommandBus): vo
 			createReadSearchContextHandler(container.resolve(SearchAdapterToken)),
 		);
 }
+
+/** The feature, as `app/features.ts` lists it. */
+export const searchFeature = defineFeature({
+	name: "search",
+	reducers: { search: searchReducer },
+	actions: [...searchActions],
+	commandViews: [searchCommandView],
+	register: ({ container, bus }) => registerSearchFeature(container, bus),
+});

@@ -4,7 +4,12 @@ import type { CommandBus } from "@/core/commands/command-bus";
 import { CommandBusToken } from "@/core/commands/command-bus";
 import { ThenOpenRegistryToken } from "@/core/commands/then-open";
 import type { Container } from "@/core/di/container";
+import { defineFeature } from "@/core/di/feature";
 import { paths } from "@/shared/lib/paths";
+import { channelListActions } from "./actions/channel-list.action";
+import { composerActions } from "./actions/composer.action";
+import { messageActions } from "./actions/message.action";
+import { threadActions } from "./actions/thread.action";
 import { ChatAdapterToken, createChatAdapter } from "./adapters/chat.adapter";
 import {
 	createDraftStorageAdapter,
@@ -46,6 +51,13 @@ import {
 import { channelsWhereAll } from "./services/channels-view.mapper";
 import { ChatService, ChatServiceToken } from "./services/chat.service";
 import { directWhereAll } from "./services/direct-view.mapper";
+import { chatEventTypes } from "./store/chat-events";
+import { conversationsReducer } from "./store/conversations.slice";
+import { draftsReducer } from "./store/drafts.slice";
+import { hiddenThreadListsReducer } from "./store/hidden-thread-lists.slice";
+import { pendingMessageSettlers } from "./store/pending-message-settlers";
+import { pendingMessagesReducer } from "./store/pending-messages.slice";
+import { peopleReducer } from "./store/people.slice";
 import { useChannelsCommandView } from "./use-cases/use-channels-command-view.use-case";
 import { useDirectCommandView } from "./use-cases/use-direct-command-view.use-case";
 import { ChannelDetailView } from "./views/channel-detail.view";
@@ -93,7 +105,7 @@ export const channelsCommandView = defineCommandView({
 	useItems: useChannelsCommandView,
 });
 
-export function registerChatFeature(container: Container, bus: CommandBus): void {
+function registerChatFeature(container: Container, bus: CommandBus): void {
 	container
 		.register(ChatAdapterToken, (c) => createChatAdapter(c.resolve(HubApiClientToken)))
 		.register(DraftStorageAdapterToken, () => createDraftStorageAdapter())
@@ -120,3 +132,20 @@ export function registerChatFeature(container: Container, bus: CommandBus): void
 		.register(RestoreDraftCommand, createRestoreDraftHandler(drafts))
 		.register(ToggleThreadListCommand, toggleThreadListHandler);
 }
+
+/** The feature, as `app/features.ts` lists it. */
+export const chatFeature = defineFeature({
+	name: "chat",
+	reducers: {
+		conversations: conversationsReducer,
+		people: peopleReducer,
+		pendingMessages: pendingMessagesReducer,
+		drafts: draftsReducer,
+		hiddenThreadLists: hiddenThreadListsReducer,
+	},
+	eventTypes: chatEventTypes,
+	actions: [...composerActions, ...messageActions, ...threadActions, ...channelListActions],
+	commandViews: [channelsCommandView, directCommandView],
+	settlers: pendingMessageSettlers,
+	register: ({ container, bus }) => registerChatFeature(container, bus),
+});

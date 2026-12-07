@@ -2,6 +2,7 @@ import { HubApiClientToken } from "@/core/adapters/hub-api.adapter";
 import type { CommandBus } from "@/core/commands/command-bus";
 import { CommandBusToken } from "@/core/commands/command-bus";
 import type { Container } from "@/core/di/container";
+import { defineFeature } from "@/core/di/feature";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import {
 	createThreadOverviewAdapter,
@@ -19,9 +20,11 @@ import {
 	ThreadOverviewService,
 	ThreadOverviewServiceToken,
 } from "./services/thread-overview.service";
+import { threadOverviewReducer } from "./store/thread-overview.slice";
+import { threadOverviewEventTypes } from "./store/thread-overview-events";
 
 /** Wires the thread overview (what the thread panel shows, #390) into the app container and bus. */
-export function registerThreadOverviewFeature(container: Container, bus: CommandBus): void {
+function registerThreadOverviewFeature(container: Container, bus: CommandBus): void {
 	container
 		.register(ThreadOverviewAdapterToken, (c) =>
 			createThreadOverviewAdapter(c.resolve(HubApiClientToken)),
@@ -37,3 +40,11 @@ export function registerThreadOverviewFeature(container: Container, bus: Command
 	);
 	bus.register(ChangeActivityLimitCommand, createChangeActivityLimitHandler());
 }
+
+/** The feature, as `app/features.ts` lists it. */
+export const threadOverviewFeature = defineFeature({
+	name: "thread-overview",
+	reducers: { threadOverview: threadOverviewReducer },
+	eventTypes: threadOverviewEventTypes,
+	register: ({ container, bus }) => registerThreadOverviewFeature(container, bus),
+});

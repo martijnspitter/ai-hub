@@ -50,6 +50,7 @@ import {
 	ThenOpenRegistryToken,
 } from "@/core/commands/then-open";
 import { Container } from "@/core/di/container";
+import type { FeatureContext } from "@/core/di/feature";
 import { createCommandLogMiddleware } from "@/core/middleware/command-log.middleware";
 import { createIdempotencyMiddleware } from "@/core/middleware/idempotency.middleware";
 import { createProblemMiddleware } from "@/core/middleware/problem.middleware";
@@ -58,97 +59,7 @@ import { ActionService, ActionServiceToken } from "@/core/services/action.servic
 import { SelectionService, SelectionServiceToken } from "@/core/services/selection.service";
 import { SidebarService, SidebarServiceToken } from "@/core/services/sidebar.service";
 import { ViewScopeService, ViewScopeServiceToken } from "@/core/services/view-scope.service";
-import { activityEventTypes, registerActivityFeature } from "@/features/activity";
-import {
-	agentEventTypes,
-	grantActions,
-	grantsCommandView,
-	registerAgentFeature,
-	sessionTailActions,
-} from "@/features/agent";
-import { registerAuditFeature } from "@/features/audit";
-import {
-	channelActions,
-	channelEventTypes,
-	notifyActions,
-	reactionActions,
-	registerChannelsFeature,
-	threadStateActions,
-} from "@/features/channels";
-
-import {
-	channelListActions,
-	channelsCommandView,
-	chatEventTypes,
-	composerActions,
-	directCommandView,
-	messageActions,
-	pendingMessageSettlers,
-	registerChatFeature,
-	threadActions,
-} from "@/features/chat";
-import { commandCentreActions, registerCommandCentreFeature } from "@/features/command-centre";
-import {
-	handoffActions,
-	handoffAgentCommandView,
-	registerHandoffsFeature,
-} from "@/features/handoffs";
-import { askActions, inboxActions, inboxEventTypes, registerInboxFeature } from "@/features/inbox";
-import { noticeActions, registerNoticesFeature } from "@/features/notices";
-import {
-	notificationsActions,
-	pushActions,
-	registerNotificationsFeature,
-} from "@/features/notifications";
-import {
-	onboardingActions,
-	onboardingEventTypes,
-	registerOnboardingFeature,
-} from "@/features/onboarding";
-import {
-	agentsActions,
-	profileActions,
-	profilesEventTypes,
-	registerProfilesFeature,
-} from "@/features/profiles";
-import {
-	channelRepoCommandView,
-	composerRepoCommandView,
-	registerReposFeature,
-} from "@/features/repos";
-import { registerSearchFeature, searchActions, searchCommandView } from "@/features/search";
-import { registerServerInfoFeature } from "@/features/server-info";
-import { accountActions, registerSessionFeature, sessionEventTypes } from "@/features/session";
-import { registerSettingsFeature, settingsActions } from "@/features/settings";
-import {
-	appActions,
-	clipboardActions,
-	drawerActions,
-	linkActions,
-	listActions,
-	navigationActions,
-	sidebarActions,
-} from "@/features/shell";
-import {
-	registerSwarmsFeature,
-	swarmSettingsActions,
-	swarmsEventTypes,
-	swarmTabActions,
-} from "@/features/swarms";
-import { registerThemeFeature, themeActions } from "@/features/theme";
-import {
-	registerThreadOverviewFeature,
-	threadOverviewEventTypes,
-} from "@/features/thread-overview";
-import { registerUsageFeature, usageEventTypes } from "@/features/usage";
-import {
-	registerWorkFeature,
-	sessionsToStopCommandView,
-	subAgentActions,
-	subAgentsToStopCommandView,
-	workEventTypes,
-	workSessionActions,
-} from "@/features/work";
+import { features } from "./features";
 import { createAppRouter } from "./router";
 import { createAppStore } from "./store";
 
@@ -162,61 +73,22 @@ export function bootstrapApp() {
 	startVisibleHeightAdapter(document.documentElement.style);
 	// Every action, registered once: a duplicate id or two actions on the same keys throw here, at startup.
 	const registry = new ActionRegistry().register(
-		...appActions,
-		...navigationActions,
-		...sidebarActions,
-		...drawerActions,
-		...clipboardActions,
-		...linkActions,
-		...channelActions,
-		...composerActions,
-		...messageActions,
-		...handoffActions,
-		...searchActions,
-		...profileActions,
-		...agentsActions,
-		...swarmSettingsActions,
-		...swarmTabActions,
-		...grantActions,
-		...sessionTailActions,
-		...workSessionActions,
-		...notificationsActions,
-		...pushActions,
-		...themeActions,
-		...accountActions,
-		...settingsActions,
-		...noticeActions,
-		...inboxActions,
-		...commandCentreActions,
-		...threadActions,
-		...channelListActions,
-		...threadStateActions,
-		...reactionActions,
-		...notifyActions,
-		...listActions,
-		...askActions,
-		...onboardingActions,
-		...subAgentActions,
+		...features.flatMap((feature) => feature.actions ?? []),
 	);
 
 	// Every view of the command centre's drill-down (#403), registered once by the feature that owns it.
 	const commandViews = new CommandViewRegistry().register(
-		searchCommandView,
-		directCommandView,
-		channelsCommandView,
-		handoffAgentCommandView,
-		channelRepoCommandView,
-		composerRepoCommandView,
-		sessionsToStopCommandView,
-		subAgentsToStopCommandView,
-		grantsCommandView,
+		...features.flatMap((feature) => feature.commandViews ?? []),
 	);
 
 	// Where "run this command, then open the result" leads, filled by the features (`core/commands/then-open.ts`).
 	const thenOpen = new ThenOpenRegistry();
 	const middleware: Middleware[] = [
 		createIdempotencyMiddleware(),
-		createSettleMiddleware(store.dispatch, pendingMessageSettlers),
+		createSettleMiddleware(
+			store.dispatch,
+			Object.assign({}, ...features.map((feature) => feature.settlers ?? {})),
+		),
 		createThenOpenMiddleware(thenOpen, (command) => bus.execute(command)),
 		createProblemMiddleware(store.dispatch),
 	];
@@ -241,20 +113,7 @@ export function bootstrapApp() {
 		.register(EventStreamAdapterToken, () =>
 			createSseEventStreamAdapter({
 				dispatch: store.dispatch,
-				eventTypes: [
-					...channelEventTypes,
-					...chatEventTypes,
-					...inboxEventTypes,
-					...agentEventTypes,
-					...profilesEventTypes,
-					...sessionEventTypes,
-					...swarmsEventTypes,
-					...activityEventTypes,
-					...threadOverviewEventTypes,
-					...onboardingEventTypes,
-					...workEventTypes,
-					...usageEventTypes,
-				],
+				eventTypes: features.flatMap((feature) => feature.eventTypes ?? []),
 			}),
 		)
 		.register(StorageAdapterToken, () => createStorageAdapter())
@@ -297,28 +156,20 @@ export function bootstrapApp() {
 		void bus.execute(NavigateCommand({ path: "/inbox", replace: true }));
 	}
 
-	registerServerInfoFeature(container, bus);
-	registerNoticesFeature(bus);
-	// The session starts the event stream once bootstrap says where to resume (get_bootstrap → seq).
-	registerSessionFeature(container, bus);
-	registerChannelsFeature(container, bus);
-	registerInboxFeature(container, bus);
-	registerChatFeature(container, bus);
-	registerAgentFeature(container, bus);
-	registerProfilesFeature(container, bus);
-	registerSwarmsFeature(container, bus);
-	registerHandoffsFeature(container, bus);
-	registerReposFeature(container, bus);
-	registerSearchFeature(container, bus);
-	registerActivityFeature(container, bus);
-	registerThreadOverviewFeature(container, bus);
-	registerUsageFeature(container, bus);
-	registerAuditFeature(container, bus);
-	registerWorkFeature(container, bus);
-	registerOnboardingFeature(container, bus);
-	registerThemeFeature(container, bus);
-	registerSettingsFeature(bus, thenOpen, () => router.state.location.href);
-	registerCommandCentreFeature(container, bus, registry);
+	// Every feature wires itself, in the order of `features.ts` (where order matters it says so there).
+	const context: FeatureContext = {
+		container,
+		bus,
+		registry,
+		thenOpen,
+		currentPath: () => router.state.location.href,
+		// A clicked notification opens its thread like any link does: through the nav.open action.
+		openPath: (path) =>
+			void container.resolve(ActionServiceToken).runById("nav.open", contextOf({ path })),
+	};
+	for (const feature of features) {
+		feature.register?.(context);
+	}
 	// The workshop's drill-down demos, where the workshop is (the dev server and the e2e build), loaded with it.
 	if (import.meta.env.DEV || import.meta.env.VITE_WORKSHOP) {
 		void import("@/features/workshop").then(({ registerWorkshopFeature, workshopCommandViews }) => {
@@ -326,13 +177,5 @@ export function bootstrapApp() {
 			commandViews.register(...workshopCommandViews);
 		});
 	}
-	// A clicked notification opens its thread like any link does: through the nav.open action.
-	const actions = container.resolve(ActionServiceToken);
-	registerNotificationsFeature(
-		container,
-		bus,
-		(path) => void actions.runById("nav.open", contextOf({ path })),
-	);
-
 	return { store, container, router };
 }

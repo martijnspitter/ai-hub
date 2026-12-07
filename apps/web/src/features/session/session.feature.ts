@@ -4,6 +4,8 @@ import { SignOutHooksToken } from "@/core/adapters/sign-out-hooks.adapter";
 import type { CommandBus } from "@/core/commands/command-bus";
 import { CommandBusToken } from "@/core/commands/command-bus";
 import type { Container } from "@/core/di/container";
+import { defineFeature } from "@/core/di/feature";
+import { accountActions } from "./actions/account.action";
 import { createLoginAdapter, LoginAdapterToken } from "./adapters/login.adapter";
 import { createSessionAdapter, SessionAdapterToken } from "./adapters/session.adapter";
 import { ChangeDevLoginCommand, changeDevLoginHandler } from "./commands/change-dev-login.command";
@@ -31,9 +33,13 @@ import {
 	TakeLoginErrorCommand,
 } from "./commands/take-login-error.command";
 import { SessionService, SessionServiceToken } from "./services/session.service";
+import { devLoginReducer } from "./store/dev-login.slice";
+import { profileFormReducer } from "./store/profile-form.slice";
+import { sessionReducer } from "./store/session.slice";
+import { sessionEventTypes } from "./store/session-events";
 
 /** Wires the feature's adapter, service and command handlers into the app container and bus. */
-export function registerSessionFeature(container: Container, bus: CommandBus): void {
+function registerSessionFeature(container: Container, bus: CommandBus): void {
 	container
 		.register(SessionAdapterToken, (c) => createSessionAdapter(c.resolve(HubApiClientToken)))
 		.register(LoginAdapterToken, (c) => createLoginAdapter(c.resolve(HubApiClientToken)))
@@ -55,3 +61,12 @@ export function registerSessionFeature(container: Container, bus: CommandBus): v
 		.register(GetMeCommand, createGetMeHandler(adapter))
 		.register(SetMeCommand, createSetMeHandler(adapter));
 }
+
+/** The feature, as `app/features.ts` lists it. */
+export const sessionFeature = defineFeature({
+	name: "session",
+	reducers: { session: sessionReducer, devLogin: devLoginReducer, profileForm: profileFormReducer },
+	eventTypes: sessionEventTypes,
+	actions: [...accountActions],
+	register: ({ container, bus }) => registerSessionFeature(container, bus),
+});
