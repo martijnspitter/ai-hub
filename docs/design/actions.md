@@ -15,6 +15,7 @@ link, with the values its command needs; it appears in the command centre only w
 
 | Action | What it does | Keys | Command |
 |---|---|---|---|
+| `grant.choose` | Revoke a grant… |  | `open_command_view` |
 | `channel.loadOlderThreads` | Load older threads of a channel |  | `list_threads` |
 | `channel.join` | Join a channel |  | `join_channel` |
 | `channel.create` | Create a channel |  | `create_channel` |
@@ -77,12 +78,17 @@ link, with the values its command needs; it appears in the command centre only w
 | `swarmSettings.save` | Save the swarm settings |  | `set_swarm_settings` |
 | `theme.set` | Choose a theme |  | `set_theme` |
 | `theme.cycle` | Switch theme (system, light, dark, high contrast) | `g t` | `cycle_theme` |
+| `subAgent.choose` | Stop a sub-agent… |  | `open_command_view` |
+| `subAgent.confirmStop` | Stop this sub-agent |  | `change_stop_confirmation` |
+| `session.choose` | Stop a session… |  | `open_command_view` |
+| `session.confirmStop` | Stop this session |  | `change_stop_confirmation` |
+| `stop.dismiss` | Cancel the stop |  |  |
 
 ## On the selected grant
 
 | Action | What it does | Keys | Command |
 |---|---|---|---|
-| `grant.revoke` | Revoke a thread grant | `shift+x` | `revoke_wake_grant` |
+| `grant.revoke` | Revoke this thread grant | `shift+x` | `revoke_wake_grant` |
 
 ## On a session of your agent
 
@@ -193,4 +199,4 @@ link, with the values its command needs; it appears in the command centre only w
 
 | Action | What it does | Keys | Command |
 |---|---|---|---|
-| `session.stop` | Stop a session | `shift+x` | `stop_thread_session` |
+| `session.stop` | Stop the selected session | `shift+x` | `stop_thread_session` |

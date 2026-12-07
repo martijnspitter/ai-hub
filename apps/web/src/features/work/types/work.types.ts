@@ -158,3 +158,13 @@ export interface WorkSelectable {
 	readonly itemContexts: readonly string[];
 	readonly itemData: Readonly<Record<string, string>>;
 }
+
+/** A stop that waits for the person's confirmation (a dialog): a session, or one sub-agent of a swarm. */
+export type StopConfirmation =
+	| { readonly kind: "session"; readonly sessionId: string; readonly label: string }
+	| {
+			readonly kind: "subAgent";
+			readonly swarmId: string;
+			readonly number: number;
+			readonly label: string;
+	  };

@@ -1,7 +1,7 @@
 // Public surface of the agent feature: agents' presence and your agent's cockpit (runners, sessions).
 export { grantActions } from "./actions/grant.action";
 export { sessionTailActions } from "./actions/session-tail.action";
-export { registerAgentFeature } from "./agent.feature";
+export { grantsCommandView, registerAgentFeature } from "./agent.feature";
 export { useSessionTailRepository } from "./repositories/use-cockpit.repository";
 export { AgentServiceToken } from "./services/agent.service";
 export type { SessionTail, SessionTailLookup } from "./services/session-tail.mapper";

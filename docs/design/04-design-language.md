@@ -176,7 +176,7 @@ Each pattern says what it is for, how it behaves, and what it is built from; the
   the view still works). The footer shows the keys: `↵` runs the row's primary action, `⌘↵` its secondary one (the command
   centre stays open), `⌘K` lists all its actions (a menu, `Esc` closes it first). `Esc` pops back one view (the text stays),
   and closes at the root; a command centre opened straight into a view (`/`, a link) closes on `Esc`. *Use it* when a command
-  needs the person to choose from a list or narrow one before it can run (search, starting a direct conversation with `g d`, browsing channels with `g c`, rebinding keys, picking a repo).
+  needs the person to choose from a list or narrow one before it can run (search, starting a direct conversation with `g d`, browsing channels with `g c`, picking an agent to hand off to, choosing which session or sub-agent to stop or which grant to revoke, rebinding keys, picking a repo). A destructive choice (stopping a session or a sub-agent) asks in a small dialog after `↵`, with Cancel focused; a reversible one (revoking a grant) runs at once.
   *Don't* for a command that runs at once (that is an action in the root list), or for a form with several fields (that stays a
   dialog). A view is declared in `core/actions/command-view.ts` and registered by its feature; see `apps/web/AGENTS.md`.
 
