@@ -108,7 +108,7 @@ func (d *Daemon) takeSubAgent(ctx context.Context, sw client.Swarm, sub client.S
 	go func() {
 		defer d.wg.Done()
 		defer func() { <-d.subSlots }()
-		d.runSubAgent(ctx, runCtx, sw, sub)
+		d.guard("sub-agent", func() { d.runSubAgent(ctx, runCtx, sw, sub) })
 	}()
 }
 

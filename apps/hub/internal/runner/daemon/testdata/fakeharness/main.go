@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -171,6 +172,16 @@ func run() error {
 	if ready := os.Getenv("FAKE_HARNESS_READY"); ready != "" && subAgent {
 		// A sub-agent that is about to sleep says so, so a test can stop a harness that is really running.
 		if err := os.WriteFile(ready, nil, 0o600); err != nil {
+			return err
+		}
+	}
+	if pids := os.Getenv("FAKE_HARNESS_CHILD"); pids != "" {
+		// A harness with a child of its own (a make check, a dev server): the file gets "<harness pid> <child pid>".
+		child := exec.Command("sleep", "60")
+		if err := child.Start(); err != nil {
+			return err
+		}
+		if err := os.WriteFile(pids, fmt.Appendf(nil, "%d %d", os.Getpid(), child.Process.Pid), 0o600); err != nil {
 			return err
 		}
 	}

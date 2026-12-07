@@ -377,7 +377,7 @@ func (d *Daemon) noticeLimit(key, model string, until time.Time) {
 	go func() {
 		defer d.wg.Done()
 		defer stop()
-		d.askOwner(ctx, key, model, until)
+		d.guard("ask owner", func() { d.askOwner(ctx, key, model, until) })
 	}()
 }
 
