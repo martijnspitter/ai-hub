@@ -91,6 +91,8 @@ jobs:
           version: ${{ steps.tools.outputs.golangci }}
           working-directory: apps/hub
       - run: make lint-boundaries # the hub binary links no server package (ADR-0031)
+      - run: make lint-go-guardrails # dead code and the file-size budget (#436); gocognit and dupl run in golangci-lint above
+      - run: make report-new-deps # prints the direct dependencies this PR adds (information, not a failure)
       # actionlint (workflows) and shellcheck (deploy/install.sh; preinstalled on the runner).
       - run: make lint-release
 

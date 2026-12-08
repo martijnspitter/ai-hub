@@ -48,10 +48,19 @@ check: ## Lint, tests, builds, release-script tests and gen-check (CI minus road
 	$(MAKE) lint test-go test-web test-release build-web build-go
 	$(MAKE) gen-check
 
-lint: lint-api lint-api-compat lint-go lint-boundaries lint-web lint-migrations lint-docs lint-release ## Lint API description, Go, web, migrations, the docs and the release files
+lint: lint-api lint-api-compat lint-go lint-boundaries lint-web lint-migrations lint-docs lint-release report-new-deps ## Lint API description, Go, web, migrations, the docs and the release files
 
-lint-go: assets
+# golangci-lint (incl. gocognit and dupl, with their exception lists in apps/hub/.golangci.yml), then the guardrails (#436) in
+# apps/hub/scripts/guardrails: deadcode (deadcode.allow) and the file-size budget (file-size.allow).
+lint-go: assets lint-go-guardrails
 	$(GO_TOOL) golangci-lint run ./...
+
+lint-go-guardrails: assets ## Dead code (deadcode.allow) and the Go file-size budget (file-size.allow), #436
+	@$(HUB_DIR)/scripts/guardrails/deadcode.sh
+	@$(HUB_DIR)/scripts/guardrails/file-size.sh
+
+report-new-deps: ## Print the direct dependencies (Go, web) added since origin/main (information, not a failure)
+	@$(HUB_DIR)/scripts/guardrails/new-deps.sh
 
 # ADR-0031: the hub binary (CLI, runner) must not link server code. Fails if the dependency graph of ./cmd/hub
 # holds a package under internal/server or the migrations. Test dependencies don't count (go list -deps without -test).

@@ -1,0 +1,2 @@
+# Go files over the 800-line budget (#436): "<file relative to apps/hub> <max lines> # reason (#issue)". The only list
+# for the budget; it only shrinks. Empty today: the largest non-generated file is 731 lines.
