@@ -4,7 +4,7 @@ import { CommandBusToken } from "@/core/commands/command-bus";
 import type { Container } from "@/core/di/container";
 import { defineFeature } from "@/core/di/feature";
 import { AuditAdapterToken, createAuditAdapter } from "./adapters/audit.adapter";
-import { createListAuditLogHandler, ListAuditLogCommand } from "./commands/list-audit-log.command";
+import { ListAuditLogCommand } from "./commands/list-audit-log.command";
 import { AuditService, AuditServiceToken } from "./services/audit.service";
 import { auditReducer } from "./store/audit.slice";
 
@@ -15,7 +15,7 @@ function registerAuditFeature(container: Container, bus: CommandBus): void {
 		.register(AuditServiceToken, (c) => new AuditService(c.resolve(CommandBusToken)));
 	bus.register(
 		ListAuditLogCommand,
-		createListAuditLogHandler(container.resolve(AuditAdapterToken)),
+		ListAuditLogCommand.handler(container.resolve(AuditAdapterToken)),
 	);
 }
 
