@@ -51,7 +51,7 @@ Reference event projection of spaces (channels and direct conversations), thread
 Draws threads and messages (optimistic `messageSending`, confirmed by `message.posted`). An open thread fills the page beside a
 compact thread list. Cards a message carries are drawn by `views/*-card.view.tsx`. A message with `answers`
 (`answer-line.mapper.ts`) shows "↳ answer to <question>: <label>" and links to the question (`?message=`); deleting the question
-empties `question` on its answers. A thread opens scrolled to `?message=<id>` (`FollowScroll` `focusId`).
+empties `question` on its answers. A thread in a timeline opens by clicking anywhere on its row (`Selectable` `onOpen`, #552; the "N replies" link stays the real link). A thread opens scrolled to `?message=<id>` (`FollowScroll` `focusId`).
 Bodies render only through `shared/ui/markdown.tsx` (sanitized, no raw HTML). ` ```mermaid ` and ` ```vega-lite ` fences are
 `shared/ui/visualization.tsx` (ADR-0026; libraries load by dynamic import in `*-renderer.ts`; settings and the inline-only spec
 check in `shared/lib/visualizations.ts`). Other fences are `shared/ui/code-block.tsx` (Shiki, dynamic import in
