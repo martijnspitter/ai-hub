@@ -3,7 +3,6 @@ package daemon
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -431,49 +430,6 @@ type Usage struct {
 	CacheWriteTokens *int
 }
 
-// harnessUsage reads the cost, tokens and model from Claude Code's `--output-format json` result (or the result in an
-// array of messages). Anything else reports none: pi's stream is read as it goes (usageScanner).
-func harnessUsage(out []byte) Usage {
-	type result struct {
-		Type  string   `json:"type"`
-		Cost  *float64 `json:"total_cost_usd"`
-		Usage *struct {
-			In         *int `json:"input_tokens"`
-			Out        *int `json:"output_tokens"`
-			CacheRead  *int `json:"cache_read_input_tokens"`
-			CacheWrite *int `json:"cache_creation_input_tokens"`
-		} `json:"usage"`
-		ModelUsage map[string]struct {
-			Cost float64 `json:"costUSD"`
-		} `json:"modelUsage"`
-	}
-	var results []result
-	var one result
-	if json.Unmarshal(out, &one) == nil {
-		results = []result{one}
-	} else if json.Unmarshal(out, &results) != nil {
-		return Usage{}
-	}
-	for _, r := range slices.Backward(results) {
-		if r.Cost == nil && r.Usage == nil {
-			continue
-		}
-		u := Usage{CostUSD: r.Cost}
-		if r.Usage != nil {
-			u.InputTokens, u.OutputTokens, u.CacheReadTokens, u.CacheWriteTokens = r.Usage.In, r.Usage.Out, r.Usage.CacheRead, r.Usage.CacheWrite
-		}
-		// Several models ran (a sub-agent of the harness's own): the one that cost most is the model of the turn.
-		best := -1.0
-		for name, m := range r.ModelUsage {
-			if m.Cost > best || (m.Cost == best && name < u.Model) {
-				best, u.Model = m.Cost, name
-			}
-		}
-		return u
-	}
-	return Usage{}
-}
-
 // hubEnv are the variables a woken session gets from the daemon instead of the daemon's environment.
 var hubEnv = []string{"HUB_TOKEN", "HUB_TOKEN_FILE", "HUB_AS", "HUB_SERVER", "HUB_HARNESS", "HUB_SESSION_LABEL", "HUB_TRIGGER", "HUB_REPO", "HUB_SWARM_KEY"}
 
@@ -582,13 +538,12 @@ func (d *Daemon) exec(ctx context.Context, t execTurn) (denied []string, err err
 	defer stopGroup()
 	var out tail
 	recentOut, recentErr := limitTail{size: 1 << 20}, limitTail{size: 16 << 10}
-	var stdout capped
-	var scan usageScanner
-	cmd.Stdout, cmd.Stderr = io.MultiWriter(&out, &recentOut, &stdout, &scan), io.MultiWriter(&out, &recentErr)
+	result := r.readResult()
+	cmd.Stdout, cmd.Stderr = io.MultiWriter(&out, &recentOut, result), io.MultiWriter(&out, &recentErr)
 	runErr := cmd.Run()
 	if t.usage != nil {
 		// A turn that failed or was stopped used tokens too: report what the harness said before it ended.
-		*t.usage = scan.usage(harnessUsage(stdout.buf.Bytes()))
+		*t.usage = result.Usage()
 	}
 	if ctx.Err() == nil && r.Limit.ErrorText != nil {
 		// The harness's own error text decides, never the tool output around it, and whatever the exit code: pi in
@@ -608,52 +563,9 @@ func (d *Daemon) exec(ctx context.Context, t execTurn) (denied []string, err err
 		return nil, fmt.Errorf("%s: %w; output ends with: %s", r.Bin, runErr, out.String())
 	}
 	if t.mode == client.WakeModeWork {
-		denied = permissionDenials(stdout.buf.Bytes())
+		denied = result.Denials()
 	}
 	return denied, nil
-}
-
-// capped keeps the first bytes written to it.
-type capped struct{ buf bytes.Buffer }
-
-const cappedSize = 4 << 20
-
-func (c *capped) Write(p []byte) (int, error) {
-	if room := cappedSize - c.buf.Len(); room > 0 {
-		c.buf.Write(p[:min(len(p), room)])
-	}
-	return len(p), nil
-}
-
-// permissionDenials reads the commands Claude Code's `--output-format json` says it was denied: the result object
-// (or the result in an array of messages) has permission_denials. Anything else, like pi's output, has none.
-func permissionDenials(out []byte) []string {
-	type result struct {
-		Denials []struct {
-			Tool  string `json:"tool_name"`
-			Input struct {
-				Command string `json:"command"`
-			} `json:"tool_input"`
-		} `json:"permission_denials"`
-	}
-	var results []result
-	var one result
-	if json.Unmarshal(out, &one) == nil {
-		results = []result{one}
-	} else if json.Unmarshal(out, &results) != nil {
-		return nil
-	}
-	var denied []string
-	for _, r := range results {
-		for _, d := range r.Denials {
-			what := d.Tool
-			if d.Input.Command != "" {
-				what += ": " + d.Input.Command
-			}
-			denied = append(denied, what)
-		}
-	}
-	return denied
 }
 
 // deniedTools are the distinct tool names of the denied commands ("Bash", "Write"), for the log: never the commands,

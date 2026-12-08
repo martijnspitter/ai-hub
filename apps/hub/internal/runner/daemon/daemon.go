@@ -189,8 +189,7 @@ type Daemon struct {
 	subAgents        map[string]context.CancelFunc // sub-agents running here (#175), by swarm id and number, with what stops them
 	wg               sync.WaitGroup
 
-	authMu   sync.Mutex
-	authRefs int // live isolated pi turns sharing the copy of the owner's login (#480)
+	shared sharedFiles // files that live isolated turns share, like the copy of the owner's pi login (#480)
 
 	gateMu      sync.Mutex
 	gates       map[string]*gate  // usage-limit gates by harness and model, while one is closed or lets its waiting turns through (#340)
