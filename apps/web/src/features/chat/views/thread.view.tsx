@@ -2,6 +2,10 @@ import { translate } from "@/core/i18n/translate";
 import { ThreadActivityView } from "@/features/activity";
 import type { ApprovalHandlers } from "@/features/cards";
 import { HandoffRequestView } from "@/features/handoffs";
+import {
+	ThreadCloseConfirmationView,
+	ThreadLifecycleButtonsView,
+} from "@/features/thread-lifecycle";
 import { cx } from "@/shared/lib/cx";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -99,16 +103,7 @@ export function ThreadView({
 					onToggleFollow={onToggleFollow}
 				/>
 				{target?.kind === "channel" && <HandoffRequestView key={thread.id} threadId={thread.id} />}
-				{thread.state === "open" ? (
-					<Button
-						variant="ghost"
-						className="shrink-0"
-						title={translate("thread.closeAction.hint")}
-						onClick={onClose}
-					>
-						{translate("thread.closeAction")}
-					</Button>
-				) : (
+				{thread.state !== "open" && (
 					<Button
 						variant="ghost"
 						className="shrink-0"
@@ -118,6 +113,7 @@ export function ThreadView({
 						{translate("thread.reopenAction")}
 					</Button>
 				)}
+				<ThreadLifecycleButtonsView threadId={thread.id} state={thread.state} />
 				<SpaceLinkView
 					link={link}
 					className="hidden shrink-0 rounded-control px-3 py-1.5 text-ink-muted text-sm hover:bg-hover hover:text-ink lg:inline-flex"
@@ -133,6 +129,7 @@ export function ThreadView({
 					onClick={onTogglePanel}
 				/>
 			</header>
+			<ThreadCloseConfirmationView threadId={thread.id} />
 			{thread.suggestClose && (
 				<div className="flex items-center gap-2 border-line border-b bg-surface-sunken px-4 py-1.5 text-ink-muted text-sm lg:px-6">
 					<span>{translate("thread.suggestClose")}</span>

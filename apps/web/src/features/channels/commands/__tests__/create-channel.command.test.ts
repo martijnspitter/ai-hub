@@ -25,7 +25,6 @@ describe("CreateChannelCommand handler", () => {
 			setChannelNotify: unused,
 			setChannelRepo: unused,
 			setThreadNotify: unused,
-			closeThread: unused,
 			reopenThread: unused,
 			addReaction: unused,
 			removeReaction: unused,

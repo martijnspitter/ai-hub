@@ -1,6 +1,7 @@
 import { translate } from "@/core/i18n/translate";
 import { AgentPresenceView } from "@/features/agent";
 import { SelfChatEmptyView } from "@/features/onboarding";
+import { ThreadCloseConfirmationView } from "@/features/thread-lifecycle";
 import { ThreadSidePanelView } from "@/features/thread-overview";
 import { paths } from "@/shared/lib/paths";
 import { Badge } from "@/shared/ui/badge";
@@ -100,6 +101,7 @@ export function ChatView({
 	}
 	return (
 		<section aria-label={viewModel.title} className="flex h-full min-h-0 min-w-0 flex-col gap-3">
+			<ThreadCloseConfirmationView threadId={null} />
 			<header className="flex flex-col gap-0.5">
 				<div className="flex items-center gap-2">
 					<h1 className="font-semibold text-2xl">{viewModel.title}</h1>

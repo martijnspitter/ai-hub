@@ -7,6 +7,8 @@
 export const excludedContexts: readonly (readonly [string, string])[] = [
 	// A list publishes no rows while a thread is open (`use-chat.use-case.ts`: the thread actions move through the threads).
 	["list", "thread"],
+	// The selected thread of a list is not the open thread.
+	["thread-row", "thread"],
 	// A settings page and the agents directory's panel replace the thread view; a thread has no panel of agents.
 	["settings", "thread"],
 	["agent-panel", "thread"],

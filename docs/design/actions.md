@@ -80,6 +80,9 @@ link, with the values its command needs; it appears in the command centre only w
 | `swarmSettings.save` | Save the swarm settings |  | `set_swarm_settings` |
 | `theme.set` | Choose a theme |  | `set_theme` |
 | `theme.cycle` | Switch theme (system, light, dark, high contrast) | `g t` | `cycle_theme` |
+| `thread.confirm` | Close or archive anyway |  | `close_thread` |
+| `thread.keepOpen` | Keep the thread as it is |  | `change_close_confirmation` |
+| `thread.confirmShown` | Hand the confirmation to the thread |  | `change_close_confirmation` |
 | `subAgent.choose` | Stop a sub-agent… |  | `open_command_view` |
 | `subAgent.confirmStop` | Stop this sub-agent |  | `change_stop_confirmation` |
 | `session.choose` | Stop a session… |  | `open_command_view` |
@@ -112,7 +115,6 @@ link, with the values its command needs; it appears in the command centre only w
 | `thread.toggleMute` | Mute or unmute the thread | `m` | `set_thread_notify` |
 | `thread.toggleFollow` | Follow or unfollow the thread | `f` | `set_thread_notify` |
 | `reaction.pick` | React to the message | `r` | `change_selection` |
-| `thread.close` | Close the thread (it is done) | `x` |  |
 | `thread.reopen` | Reopen the thread | `shift+r` |  |
 | `thread.leave` | Leave the thread | `escape` | `navigate` |
 | `thread.next` | Open the next thread in the list | `j` | `navigate` |
@@ -122,6 +124,8 @@ link, with the values its command needs; it appears in the command centre only w
 | `thread.panel` | Show or hide the thread details | `]` | `toggle_section` |
 | `thread.toggleList` | Hide or show the thread list | `[` | `toggle_thread_list` |
 | `handoff.choose` | Hand off a thread… |  |  |
+| `thread.close` | Close the thread (it is done) | `x` |  |
+| `thread.archive` | Archive the thread (put it away) | `shift+e` | `archive_thread` |
 
 ## In the reply box
 
@@ -197,6 +201,13 @@ link, with the values its command needs; it appears in the command centre only w
 |---|---|---|---|
 | `swarms.live` | Show the swarms at work | `1` | `navigate` |
 | `swarms.archived` | Show the archived swarms | `2` | `navigate` |
+
+## On the selected thread
+
+| Action | What it does | Keys | Command |
+|---|---|---|---|
+| `thread.closeSelected` | Close the selected thread | `x` |  |
+| `thread.archiveSelected` | Archive the selected thread | `shift+e` | `archive_thread` |
 
 ## On the selected sub-agent
 
