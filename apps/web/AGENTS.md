@@ -5,6 +5,7 @@ Layered clean architecture ([ADR-0018](../../docs/adr/0018-web-layered-clean-arc
 design system and actions ([ADR-0033](../../docs/adr/0033-design-system-foundations.md)).
 `features/server-info` is the reference feature (View → Use case → Service → Command → Handler → Adapter),
 `features/channels` the reference event projection.
+`features/cards` draws the cards a message carries (view models and views, no state); `features/chat` uses it via its `index.ts`.
 
 **What each feature shows, the operations and events it uses, its entry point:** [`docs/design/web-features.md`](../../docs/design/web-features.md)
 (current state: update the feature's section in the PR that changes it, not this file). Places and routes:

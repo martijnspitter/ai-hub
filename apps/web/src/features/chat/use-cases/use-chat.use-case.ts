@@ -13,6 +13,7 @@ import { useSelectionRepository } from "@/core/repositories/use-selection.reposi
 import { ActionServiceToken } from "@/core/services/action.service";
 import { SelectionServiceToken } from "@/core/services/selection.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
+import type { CardContext } from "@/features/cards";
 import {
 	InboxServiceToken,
 	useAskConfirmationRepository,
@@ -43,11 +44,8 @@ import {
 } from "../services/chat.service";
 import { conversationLabel, participantHandles } from "../services/conversation-label.mapper";
 import { toPendingMessageViewModel, toThreadMessageViewModels } from "../services/message.mapper";
-
 import { messageFocusScope, messageReactScope } from "../services/message-scope.mapper";
-
 import { toNotifyViewModel } from "../services/notify.mapper";
-
 import { toSendContext } from "../services/send-context.mapper";
 import { spacePath } from "../services/space-link.mapper";
 import {
@@ -58,7 +56,6 @@ import {
 } from "../services/thread-list.mapper";
 import { toThreadMoves } from "../services/thread-moves.mapper";
 import { toTimelineItemViewModel } from "../services/timeline.mapper";
-import type { CardContext } from "../types/card.types";
 import type { Actor, ChatSpace, SpaceLink } from "../types/chat.types";
 import type { PendingMessageViewModel } from "../types/message.types";
 import type { OpenThreadViewModel } from "../types/thread.types";

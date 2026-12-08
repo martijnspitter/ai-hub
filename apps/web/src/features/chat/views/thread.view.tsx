@@ -1,12 +1,12 @@
 import { translate } from "@/core/i18n/translate";
 import { ThreadActivityView } from "@/features/activity";
+import type { ApprovalHandlers } from "@/features/cards";
 import { HandoffRequestView } from "@/features/handoffs";
 import { cx } from "@/shared/lib/cx";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { CommandLink } from "@/shared/ui/command-link";
 import { FollowScroll } from "@/shared/ui/follow-scroll";
-import type { ApprovalHandlers } from "../types/card.types";
 import type { SpaceLink } from "../types/chat.types";
 import type { ReactionHandlers } from "../types/message.types";
 import type { OpenThreadViewModel } from "../types/thread.types";
