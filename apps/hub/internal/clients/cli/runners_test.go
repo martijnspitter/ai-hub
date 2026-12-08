@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"os"
@@ -10,7 +9,6 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-	"time"
 )
 
 var runnerIDPattern = regexp.MustCompile(`run_[0-9a-z]{26}`)
@@ -55,12 +53,9 @@ func TestDaemonLoginRegistersARunnerTheDaemonRunsWith(t *testing.T) {
 	}
 
 	// The daemon runs on the runner's key and reports as the runner.
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	var dout, derr bytes.Buffer
-	if code := runWith(ctx, testSystem(t, false), []string{"daemon", "--harness", "claude-code", "--harness-bin", harness}, strings.NewReader(""), &dout, &derr); code != ExitOK ||
-		!strings.Contains(derr.String(), "hub daemon running") {
-		t.Fatalf("daemon on the runner's key: %d %q", code, derr.String())
+	if code, derr := runDaemonUntilRunning(t, "--harness", "claude-code", "--harness-bin", harness); code != ExitOK ||
+		!strings.Contains(derr, "hub daemon running") {
+		t.Fatalf("daemon on the runner's key: %d %q", code, derr)
 	}
 	code, out, errOut = run(t, "--json", "runners")
 	var listed []struct {
