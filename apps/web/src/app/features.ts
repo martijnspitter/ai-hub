@@ -29,6 +29,7 @@ import { settingsFeature } from "@/features/settings";
 import { shellFeature } from "@/features/shell";
 import { swarmsFeature } from "@/features/swarms";
 import { themeFeature } from "@/features/theme";
+import { threadLifecycleFeature } from "@/features/thread-lifecycle";
 import { threadOverviewFeature } from "@/features/thread-overview";
 import { usageFeature } from "@/features/usage";
 import { workFeature } from "@/features/work";
@@ -42,6 +43,7 @@ export const features = [
 	inboxFeature,
 	cardsFeature,
 	chatFeature,
+	threadLifecycleFeature,
 	agentFeature,
 	profilesFeature,
 	swarmsFeature,

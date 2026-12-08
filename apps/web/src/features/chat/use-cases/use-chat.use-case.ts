@@ -192,7 +192,18 @@ export function useChat(
 	// open the thread actions move through the thread list.)
 	const list = useListSelection(
 		scope,
-		threadId ? [] : timeline.map((item) => ({ id: item.id, openPath: item.path })),
+		threadId
+			? []
+			: timeline.map((item) => ({
+					id: item.id,
+					openPath: item.path,
+					// The selected thread closes or archives with `x` and `shift+E` (#584).
+					itemContexts: ["thread-row"],
+					itemData: {
+						threadId: item.id,
+						threadState: threads.find((t) => t.id === item.id)?.state ?? "open",
+					},
+				})),
 	);
 	const waiting =
 		space.kind === "self" && !conversationsLoaded

@@ -1,6 +1,5 @@
 // English copy of the channels feature. Merged into the app bundle in app/i18n.ts.
 export const en = {
-	"actions.thread.closeThread": "Close the thread (it is done)",
 	"actions.thread.reopen": "Reopen the thread",
 	"actions.reaction.pick": "React to the message",
 	"actions.reaction.add": "Add your reaction to a message",

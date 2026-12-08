@@ -26,7 +26,6 @@ describe("SetChannelRepoCommand handler", () => {
 			createChannel: unused,
 			joinChannel: unused,
 			reopenThread: unused,
-			closeThread: unused,
 			addReaction: unused,
 			removeReaction: unused,
 			setChannelNotify: unused,

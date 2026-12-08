@@ -2,6 +2,7 @@
 // bundled; add one by importing it here and naming it, never import `lucide-react` anywhere else.
 import {
 	Activity,
+	Archive,
 	ArrowLeft,
 	Bell,
 	BellOff,
@@ -46,6 +47,7 @@ const icons = {
 	chevronDown: ChevronDown,
 	chevronRight: ChevronRight,
 	back: ArrowLeft,
+	archive: Archive,
 	react: SmilePlus,
 	bell: Bell,
 	bellOff: BellOff,

@@ -26,7 +26,6 @@ describe("RemoveReactionCommand handler", () => {
 			createChannel: unused,
 			joinChannel: unused,
 			reopenThread: unused,
-			closeThread: unused,
 			setChannelNotify: unused,
 			setChannelRepo: unused,
 			setThreadNotify: unused,
