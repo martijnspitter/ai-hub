@@ -42,11 +42,8 @@ Owner-only: you confirm it on your terminal, which agents can't (ADR-0027).`,
 				return err
 			}
 			me, err := s.api.GetMeWithResponse(cmd.Context(), &client.GetMeParams{})
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if me.JSON200 == nil {
-				return problemError(me.ApplicationproblemJSONDefault, me.StatusCode())
+			if err = checkBody(s.server, me, err); err != nil {
+				return err
 			}
 			if me.JSON200.User.Version == nil {
 				return &exitError{code: ExitUsage, msg: "this hub is too old for hub me set", hint: "Update the hub, or change your name in the web app."}
@@ -54,11 +51,8 @@ Owner-only: you confirm it on your terminal, which agents can't (ADR-0027).`,
 			resp, err := s.api.SetMeWithResponse(cmd.Context(),
 				&client.SetMeParams{IfMatch: `"` + strconv.Itoa(*me.JSON200.User.Version) + `"`, IdempotencyKey: newKey(key)},
 				client.SetMeRequest{DisplayName: name})
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON200 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			if opts.json {
 				return encode(stdout, resp.JSON200)

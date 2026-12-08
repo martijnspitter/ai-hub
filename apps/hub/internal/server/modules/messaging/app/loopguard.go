@@ -256,7 +256,7 @@ func (s *Service) notifyLimit(ctx context.Context, a auth.Actor, err error, thre
 		return
 	}
 	noticeID := kernel.NewID("msg")
-	_, _ = eventstore.Execute(ctx, s.events, a.Command("loop_guard_notice", "", ""),
+	_, noticeErr := eventstore.Execute(ctx, s.events, a.Command("loop_guard_notice", "", ""),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
 			limits, err := s.limitsOf(ctx, tx, a.ID)
 			if err != nil {
@@ -265,4 +265,9 @@ func (s *Service) notifyLimit(ctx context.Context, a auth.Actor, err error, thre
 			placed, err := TxThreads{}.PostLimitNotice(ctx, tx, m.ThreadID, noticeID, ke.Code, owners, limitAgents, limits.MaxAgentHops, limits.AgentThreadBudget)
 			return eventstore.Decision[string]{Events: placed.Events, Result: noticeID}, err
 		})
+	if noticeErr != nil {
+		// The refusal stands; the owners just weren't told. Say so (ids and codes only, never content).
+		s.logger.ErrorContext(ctx, "loop guard notice not posted",
+			"thread", m.ThreadID, "actor", a.ID, "code", ke.Code, "error", noticeErr)
+	}
 }

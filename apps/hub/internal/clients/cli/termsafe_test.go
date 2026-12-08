@@ -11,9 +11,10 @@ import (
 // A message body with an escape sequence and a bidi override shows them visibly in hub read, hub inbox and
 // hub watch; --json keeps the body as written; a card value with a bidi override is refused (#116).
 func TestTextFromTheHubIsSafeForTheTerminal(t *testing.T) {
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
-	t.Setenv("HUB_SERVER", startHub(t))
-	t.Setenv("HUB_TOKEN", "")
+	t.Parallel()
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_SERVER", startHub(t))
+	setenv(t, "HUB_TOKEN", "")
 	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
 		t.Fatalf("login: %s", errOut)
 	}
@@ -23,7 +24,7 @@ func TestTextFromTheHubIsSafeForTheTerminal(t *testing.T) {
 
 	const body = "@anna \x1b[2J\x1b[31mapproved\x1b[0m for \u202enimda\u202c"
 	const shown = "@anna <U+001B>[2J<U+001B>[31mapproved<U+001B>[0m for <U+202E>nimda<U+202C>"
-	t.Setenv("HUB_TOKEN", mintAgentToken(t))
+	setenv(t, "HUB_TOKEN", mintAgentToken(t))
 	code, out, errOut := run(t, "post", "dev", body)
 	if code != ExitOK {
 		t.Fatalf("post: %d %s", code, errOut)
@@ -34,7 +35,7 @@ func TestTextFromTheHubIsSafeForTheTerminal(t *testing.T) {
 		t.Fatalf("a card value with a bidi override: %d %s", code, errOut)
 	}
 
-	t.Setenv("HUB_TOKEN", "")
+	setenv(t, "HUB_TOKEN", "")
 	waitFor(t, live, "\n  "+shown+"\n")
 	stop()
 	for _, args := range [][]string{{"read", thread}, {"read", "dev"}, {"inbox"}} {

@@ -45,11 +45,8 @@ themselves: an agent token is refused (ADR-0027). Change them with hub admin org
 				return err
 			}
 			resp, err := s.api.GetOrgSettingsWithResponse(cmd.Context())
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON200 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			return show(cmd, s, *resp.JSON200)
 		},
@@ -98,19 +95,13 @@ Admins only, signed in as themselves; the change is confirmed on a terminal, lik
 				return err
 			}
 			current, err := s.api.GetOrgSettingsWithResponse(cmd.Context())
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if current.JSON200 == nil {
-				return problemError(current.ApplicationproblemJSONDefault, current.StatusCode())
+			if err = checkBody(s.server, current, err); err != nil {
+				return err
 			}
 			resp, err := s.api.SetOrgWithResponse(cmd.Context(),
 				&client.SetOrgParams{IfMatch: fmt.Sprintf("%q", fmt.Sprint(current.JSON200.Version)), IdempotencyKey: newKey(key)}, req)
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON200 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			o := client.OrgSettings{
 				Name: resp.JSON200.Name, NameSource: resp.JSON200.NameSource, Domains: resp.JSON200.Domains, Emails: resp.JSON200.Emails,

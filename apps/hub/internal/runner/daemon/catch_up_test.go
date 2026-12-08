@@ -13,7 +13,8 @@ import (
 func TestANewSessionOnAnOngoingThreadIsToldToCatchUp(t *testing.T) {
 	r := newRig(t)
 	cfg := r.config(daemon.ClaudeCode)
-	cfg.FreshFor = 2 * time.Second
+	clk := newClock()
+	cfg.FreshFor, cfg.Now = time.Hour, clk.Now
 	run(t, cfg)
 
 	question := dm(t, r.anna, "anna/agent", "Start on the migration")
@@ -23,7 +24,7 @@ func TestANewSessionOnAnOngoingThreadIsToldToCatchUp(t *testing.T) {
 		t.Fatalf("the first wake of a thread: %+v", first)
 	}
 
-	time.Sleep(2500 * time.Millisecond) // the session sat idle past FreshFor: nobody resumes it
+	clk.advance(2 * time.Hour) // the session sat idle past FreshFor: nobody resumes it
 	reply(t, r.anna, question.ThreadId, "Where do you stand?")
 	eventually(t, "the second turn ran", func() bool { return len(r.turnsIn(t, question.ThreadId)) == 2 })
 	second := r.turnsIn(t, question.ThreadId)[1]

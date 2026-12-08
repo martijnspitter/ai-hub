@@ -45,11 +45,8 @@ how many turns are left out. With an agent token you see the agent's own usage, 
 				return err
 			}
 			resp, err := s.api.GetUsageWithResponse(cmd.Context(), params)
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON200 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			if opts.json {
 				return encode(stdout, resp.JSON200)

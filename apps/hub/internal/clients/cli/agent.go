@@ -59,11 +59,8 @@ owner-only: you confirm it on your terminal, which agents can't. List and revoke
 				name = "agent token on " + host
 			}
 			resp, err := s.api.CreateAgentTokenWithResponse(cmd.Context(), client.CreateAgentTokenRequest{Name: &name})
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON201 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			issued := resp.JSON201
 			about := fmt.Sprintf("an agent token for %s (@%s), id %s, expires %s. Revoke it with: hub tokens revoke %s",
@@ -114,20 +111,15 @@ func newTokensCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cob
 			if err != nil {
 				return err
 			}
-			var all []client.ApiToken
-			var after *string
-			for {
+			all, err := listAll(func(after *string) ([]client.ApiToken, *string, error) {
 				resp, err := s.api.ListTokensWithResponse(cmd.Context(), &client.ListTokensParams{After: after, Limit: intp(200)})
-				if err != nil {
-					return unreachable(s.server, err)
+				if err = checkBody(s.server, resp, err); err != nil {
+					return nil, nil, err
 				}
-				if resp.JSON200 == nil {
-					return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
-				}
-				all = append(all, resp.JSON200.Data...)
-				if after = resp.JSON200.NextCursor; after == nil {
-					break
-				}
+				return resp.JSON200.Data, resp.JSON200.NextCursor, nil
+			})
+			if err != nil {
+				return err
 			}
 			if opts.json {
 				return encode(stdout, all)
@@ -148,11 +140,8 @@ func newTokensCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cob
 				return err
 			}
 			resp, err := s.api.RevokeTokenWithResponse(cmd.Context(), args[0])
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.StatusCode() != client.StatusNoContent {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkStatus(s.server, resp, err, client.StatusNoContent); err != nil {
+				return err
 			}
 			if opts.json {
 				return encode(stdout, map[string]string{"revoked": args[0]})

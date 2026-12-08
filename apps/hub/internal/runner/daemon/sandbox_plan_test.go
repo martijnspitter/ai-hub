@@ -14,7 +14,7 @@ import (
 
 func planFor(t *testing.T, server string, mode client.WakeMode) sandboxPlan {
 	t.Helper()
-	d := New(Config{Recipe: Recipe{Harness: "pi", Bin: "sh"}, Server: server, TokenFile: "/run/agent-token", AllowDomains: []string{"registry.acme.test"}})
+	d := New(Config{Recipe: piRecipeWithBin("sh"), Server: server, TokenFile: "/run/agent-token", AllowDomains: []string{"registry.acme.test"}})
 	p, err := d.planSandbox(execTurn{mode: mode, dir: "/work/home"}, "/cache/sandbox/pi")
 	if err != nil {
 		t.Fatal(err)

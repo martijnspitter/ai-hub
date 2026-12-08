@@ -12,49 +12,23 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	activityapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/activity/app"
-	activityhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/activity/httpapi"
-	activitystore "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/activity/store"
 	asksapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/app"
-	askshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/httpapi"
-	asksstore "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/store"
 	identityapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/app"
-	identitydomain "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/domain"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/google"
 	identityhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/httpapi"
-	identitystore "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/store"
 	inboxapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/inbox/app"
-	inboxhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/inbox/httpapi"
-	inboxstore "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/inbox/store"
 	memoryapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/memory/app"
-	memoryhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/memory/httpapi"
-	memorystore "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/memory/store"
 	messagingapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/app"
-	messaginghttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/httpapi"
 	messagingstore "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/store"
 	onboardingapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/onboarding/app"
-	onboardinghttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/onboarding/httpapi"
-	onboardingstore "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/onboarding/store"
-	overviewapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/overview/app"
-	overviewhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/overview/httpapi"
 	pushapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/push/app"
-	pushhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/push/httpapi"
-	pushstore "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/push/store"
 	sessionsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/sessions/app"
-	sessionshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/sessions/httpapi"
-	sessionsstore "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/sessions/store"
 	swarmsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/swarms/app"
-	swarmshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/swarms/httpapi"
-	swarmsstore "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/swarms/store"
-	workapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/work/app"
-	workhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/work/httpapi"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/config"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/db"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/httpserver"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/secretguard"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/webembed"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/apispec"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/buildinfo"
 )
 
@@ -103,6 +77,8 @@ type Option func(*options)
 type options struct {
 	pushClient  *http.Client
 	pushRetries []time.Duration
+	// skipBind names late dependencies that are left unbound (tests only: they prove that New refuses them).
+	skipBind []string
 }
 
 // WithPushClient makes the push reactor send through c instead of the guarded client that refuses non-public
@@ -111,7 +87,8 @@ func WithPushClient(c *http.Client, retries []time.Duration) Option {
 	return func(o *options) { o.pushClient, o.pushRetries = c, retries }
 }
 
-// New connects to the database, applies migrations and builds the HTTP server.
+// New connects to the database, applies migrations and builds the HTTP server in three phases (wire_stores.go,
+// wire_services.go, wire_http.go); a dependency that is still unbound at the end fails New (bind.go).
 func New(ctx context.Context, cfg config.Config, logger *slog.Logger, opts ...Option) (*Server, error) {
 	var o options
 	for _, opt := range opts {
@@ -121,161 +98,99 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger, opts ...Op
 	if err != nil {
 		return nil, err
 	}
-	if err := db.Migrate(ctx, pool, logger); err != nil {
+	s, err := wire(ctx, cfg, logger, o, pool)
+	if err != nil {
 		pool.Close()
+		return nil, err
+	}
+	return s, nil
+}
+
+// wire runs the construction phases in order. The caller closes pool when it fails.
+func wire(ctx context.Context, cfg config.Config, logger *slog.Logger, o options, pool *pgxpool.Pool) (*Server, error) {
+	if err := db.Migrate(ctx, pool, logger); err != nil {
 		return nil, err
 	}
 	instanceID, err := db.InstanceID(ctx, pool)
 	if err != nil {
-		pool.Close()
 		return nil, err
 	}
+	d := newDeps(cfg, logger, o, pool, instanceID)
+	if err := d.wireStores(ctx); err != nil {
+		return nil, err
+	}
+	d.wireServices()
+	if err := d.wireHTTP(); err != nil {
+		return nil, err
+	}
+	if err := d.binder.check(); err != nil {
+		return nil, err
+	}
+	return d.server(), nil
+}
 
+// deps holds what the construction phases build, in order: stores (wire_stores.go), services (wire_services.go),
+// HTTP (wire_http.go). A new module adds its service field here and one line in each phase.
+type deps struct {
+	cfg        config.Config
+	logger     *slog.Logger
+	o          options
+	pool       *pgxpool.Pool
+	instanceID string
+	obs        *observability
+	binder     *binder
+
+	// Late dependencies (bind.go): bound as soon as the module is built.
+	sessionsRef *late[*sessionsapp.Service]
+	inboxRef    *late[*inboxapp.Service]
+	asksRef     *late[*asksapp.Service]
+
+	events *eventstore.Store
+	wake   *eventstore.Listener
+
+	identity   *identityapp.Service
+	messaging  *messagingapp.Service
+	swarms     *swarmsapp.Service
+	sessions   *sessionsapp.Service
+	memory     *memoryapp.Service
+	push       *pushapp.Service
+	onboarding *onboardingapp.Service
+	inbox      *inboxapp.Service
+	asks       *asksapp.Service
+	activity   *activityapp.Service
+
+	http   *httpserver.Server
+	runner *eventstore.Runner
+}
+
+func newDeps(cfg config.Config, logger *slog.Logger, o options, pool *pgxpool.Pool, instanceID string) *deps {
+	b := &binder{skip: o.skipBind}
 	obs := newObservability()
 	obs.collectFromDatabase(pool)
-	h := httpserver.New(logger)
-	h.Observe(obs.observeRequest)
-	h.AddReadinessCheck("database", func(ctx context.Context) error { return pool.Ping(ctx) })
-
-	// Modules register their projectors, policies and reactors here as they land.
-	events := eventstore.New(pool, eventstore.Options{
-		Guard: secretguard.Guard{},
-		Projectors: append(append(append(append(append(append(append(append(append(identitystore.Projectors(), messagingstore.Projectors()...), inboxstore.Projectors()...),
-			asksstore.Projectors()...), sessionsstore.Projectors()...), memorystore.Projectors()...), swarmsstore.Projectors()...), onboardingstore.Projectors()...), activitystore.Projectors()...), pushstore.Projectors()...),
-		// A posted message creates inbox items for whoever it needs (#10), an ask's question for the people asked (#12).
-		// Deleting an ask's question cancels the ask (#117). An item in an agent's inbox gets its wake decision (#155).
-		Policies: []eventstore.Policy{
-			inboxapp.NewPolicy(messagingapp.TxThreads{}, identityapp.TxActors{}, asksapp.TxAsks{}),
-			asksapp.NewPolicy(asksapp.TxDeps{Threads: messagingapp.TxThreads{}, Items: inboxapp.TxItems{}, Actors: identityapp.TxActors{}}),
-			// Every change of what an agent does in a thread is announced to the thread's own scope (#279).
-			activityapp.NewPolicy(messagingapp.TxThreads{}, identityapp.TxActors{}),
-			// A new message reopens a closed or archived thread (#287).
-			messagingapp.ReopenPolicy{},
-		},
-		Upcasters: inboxstore.Upcasters(),
-		Logger:    logger,
-		OnAppend:  func(n int) { obs.appended.Add(float64(n)) },
-	})
-	if err := backfillOnboarding(ctx, pool, events); err != nil {
-		pool.Close()
-		return nil, err
+	return &deps{
+		cfg: cfg, logger: logger, o: o, pool: pool, instanceID: instanceID, obs: obs, binder: b,
+		sessionsRef: newLate[*sessionsapp.Service](b, "sessions"),
+		inboxRef:    newLate[*inboxapp.Service](b, "inbox"),
+		asksRef:     newLate[*asksapp.Service](b, "asks"),
 	}
-	// A session token dies with its session (ADR-0034 decision 8): identity asks sessions (and swarms, for a sub-agent's
-	// token) on every request whether it still lives. Both are built after identity, so the check is bound late.
-	var sessions *sessionsapp.Service
-	identity := identityapp.New(events, pool, nil,
-		identityapp.WithDev(cfg.Dev),
-		identityapp.WithAllowList(identitydomain.AllowList{Domains: cfg.Auth.AllowedDomains, Emails: cfg.Auth.AllowedEmails}),
-		identityapp.WithInstanceID(instanceID),
-		identityapp.WithSessionLiveness(func(ctx context.Context, ref auth.SessionRef) (bool, error) { return sessions.TokenLive(ctx, ref) }))
-	// Messages say the mode of the session they are written from (#184): messaging asks sessions, built right after it.
-	var inbox *inboxapp.Service
-	var asks *asksapp.Service
-	messaging := messagingapp.New(events, pool, identity, identity, asksapp.TxAsks{}, messagingapp.WithLimits(asksapp.TxAsks{}), messagingapp.WithAskReplies(asksapp.TxAsks{}),
-		messagingapp.WithKnownRepos(identityapp.TxRepos{}),
-		// What is open in a thread (#287): a live session, an open ask or handoff keeps it from closing by itself.
-		messagingapp.WithOpenWork(openWork(sessionsapp.ThreadsWithOpenWork), openWork(asksapp.ThreadsWithOpenWork)), messagingapp.WithSessionModes(sessionModes{func() *sessionsapp.Service { return sessions }}),
-		messagingapp.WithSeenSeqs(func() messagingapp.SeenSeqs { return inbox }),
-		messagingapp.WithNotifyModes(func() messagingapp.NotifyModes { return inbox }))
-	wake := eventstore.NewListener(pool, logger)
-	swarms := swarmsapp.New(events, pool, identity, swarmChannels{messaging}, cfg.Limits.MaxSubAgents)
-	// The session's mode and the scope of its token come from the hub's wake and handoff records (asks): bound late,
-	// asks is built after the services it reads through.
-	sessions = sessionsapp.New(events, pool, identity, identity, threadRoot(messaging), nil,
-		sessionsapp.WithSessionTokens(sessionTriggers{func() *asksapp.Service { return asks }}, identity, swarms),
-		// A new thread goes to the runner that has its repo (#291): the thread's, else its channel's, else the one the
-		// agent's owner prefers.
-		sessionsapp.WithRepoCascade(sessionsapp.RepoCascade{ThreadRepos: messaging.ThreadRepos, PreferredRepo: func(ctx context.Context, agentID string) (string, error) {
-			p, err := identity.AgentProfile(ctx, agentID)
-			return p.Agent.PreferredRepo, err
-		}}))
-	memory := memoryapp.New(events, pool, identity)
-	// Web Push (#104): off without VAPID keys (ADR-0009). Browsers register through the API; the notifier below is a
-	// reactor, the only place that talks to push services.
-	push := pushapp.New(events, pool, cfg.Push.VAPIDPublicKey)
-	onboarding := onboardingapp.New(events, pool, identity, onboardingConfig(cfg))
-	inbox = inboxapp.New(events, pool, identity, wake, nil, inboxapp.WithWaiters(func(d int) { obs.waiters.Add(float64(d)) }), inboxapp.WithThreadsOfOtherRunners(sessions.ThreadsOfOtherRunners), inboxapp.WithThreadsForOtherRunners(sessions.ThreadsForOtherRunners),
-		inboxapp.WithThreadReads(inboxapp.ThreadReads{ThreadID: threadRoot(messaging), ChannelID: channelID(messaging), MessageSeqs: messagingapp.TxThreads{}.MessageSeqs}))
-
-	system, err := newSystemHandlers(instanceID, cfg.Dev)
-	if err != nil {
-		pool.Close()
-		return nil, err
-	}
-	doc, err := apispec.Document()
-	if err != nil {
-		pool.Close()
-		return nil, err
-	}
-	// Asks are as visible as the thread they are asked in.
-	asks = asksapp.New(events, pool, asksapp.Deps{
-		Directory: identity, Visibility: anyScope(messaging.CanSeeScope), Threads: messagingapp.TxThreads{}, Items: inboxapp.TxItems{},
-		Mentions: messaging.Mentions, Actors: identityapp.TxActors{}, Wake: wake,
-		ThreadOf: handoffThreadOf(messaging), Isolation: identity, Holds: sessions, ScopeTargets: messaging,
-	})
-	activity := activityapp.New(pool, messaging, identity)
-	asksHandlers := askshttp.New(asks)
-	// Direct conversations (scope space:<id>) are visible to their participants' units (ADR-0007), inbox items and
-	// wake requests (scope actor:<id>) to their recipient's unit (ADR-0005), an agent's policy only to its owner
-	// (scope owner:<id>, ADR-0027).
-	var visibility auth.Visibility = anyScope(messaging.CanSeeScope, inbox.CanSeeScope, asks.CanSeeScope)
-	stream := &eventHandlers{events: events, wake: wake, identity: identity, messaging: messaging, inbox: inbox, visibility: visibility, logger: logger, onStream: func(d int) { obs.streams.Add(float64(d)) }}
-
-	messagingHandlers := messaginghttp.New(messaging)
-	handlers := apiHandlers{
-		systemHandlers: system, Identity: identityhttp.New(identity, loginConfig(cfg, logger)), Messaging: messagingHandlers, eventHandlers: stream,
-		Inbox:         inboxhttp.New(inbox, messagingHandlers.MessagesByID, asksHandlers.AsksByMessage, asksHandlers.WakesByItem),
-		Asks:          asksHandlers,
-		adminHandlers: &adminHandlers{events: events, identity: identity},
-		// Thread sessions (#14): which harness session answers a thread for an agent. Their events have the agent's
-		// unit as scope (actor:<id>), which inbox.CanSeeScope already lets the unit see.
-		Sessions: sessionshttp.New(sessions),
-		// Agent memory (#84): events scoped actor:<agent id>, so the agent's unit sees them like its sessions.
-		Memory: memoryhttp.New(memory),
-		// The "Get started" checklist (#260): a read model of facts other modules' events already hold; the person's
-		// own only (events scoped actor:<user id>).
-		Onboarding: onboardinghttp.New(onboarding),
-		// Web Push (#104): a person's browsers, events scoped actor:<user id> (they hold the endpoint and keys).
-		Push: pushhttp.New(push),
-		// Swarms (#175): events scoped actor:<agent id>, so the agent's unit sees them like its sessions.
-		Swarms: swarmshttp.New(swarms),
-		// Work in progress at a glance (#176): derived from sessions, asks, handoffs and thread summaries; no state of its own.
-		// What agents are doing in a thread (#279): a read model of wake, ask, session and message events, announced
-		// with the thread's own scope.
-		Activity: activityhttp.New(activity),
-		// Where a thread stands (#364): composed on request from messaging, activity, and asks; no state of its own.
-		Overview: overviewhttp.New(overviewapp.New(overviewSources(messaging, activity, asks))),
-		Work:     workhttp.New(workapp.New(workSources(identity, sessions, asks, messaging), nil)),
-	}
-	mountAPI(h, logger, handlers, identity, operationRulesOf(doc), system.info, newAgentRateLimiter(cfg.Limits.AgentWritesPerMinute), previousVersionAdapters(), &sessionGuard{messaging: messaging, swarms: swarms, scopes: asks})
-	h.Handle("/", webApp(webembed.Assets()))
-
-	var reactors []eventstore.Reactor
-	if cfg.Push.Enabled() {
-		// An inbox item that notifies a person also reaches their subscribed browsers, with a pointer and no content.
-		reactors = append(reactors, pushapp.NewNotifier(push, pool, cfg.Push.VAPIDPrivateKey, pushapp.Options{PublicURL: cfg.HTTP.PublicURL, Logger: logger, HTTPClient: o.pushClient, Retries: o.pushRetries}))
-	}
-	runner := eventstore.NewRunner(events, reactors, eventstore.RunnerOptions{Wake: wake, Logger: logger})
-
-	return &Server{cfg: cfg, logger: logger, pool: pool, http: h, events: events, wake: wake, runner: runner, asks: asks, sessions: sessions, messaging: messaging, identity: identity, InstanceID: instanceID, obs: obs}, nil
 }
 
 // sessionTriggers gives sessions the asks module's record of what triggered a thread's turns.
-type sessionTriggers struct{ svc func() *asksapp.Service }
+type sessionTriggers struct{ svc *late[*asksapp.Service] }
 
 func (t sessionTriggers) SessionTrigger(ctx context.Context, agentID, threadID string) (auth.SessionTrigger, error) {
-	return t.svc().SessionTrigger(ctx, agentID, threadID)
+	return t.svc.Get().SessionTrigger(ctx, agentID, threadID)
 }
 
 func (t sessionTriggers) TurnTrigger(ctx context.Context, agentID, threadID string, itemIDs []string) (auth.SessionTrigger, error) {
-	return t.svc().TurnTrigger(ctx, agentID, threadID, itemIDs)
+	return t.svc.Get().TurnTrigger(ctx, agentID, threadID, itemIDs)
 }
 
 // sessionModes gives messaging the sessions module's view of which session runs a turn in a thread.
-type sessionModes struct{ svc func() *sessionsapp.Service }
+type sessionModes struct{ svc *late[*sessionsapp.Service] }
 
 func (m sessionModes) HeldMode(ctx context.Context, a auth.Actor, ref string) (string, string) {
-	if s := m.svc(); s != nil {
+	if s := m.svc.Get(); s != nil {
 		return s.HeldMode(ctx, a, ref)
 	}
 	return "", ""

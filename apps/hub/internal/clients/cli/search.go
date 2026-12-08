@@ -44,11 +44,8 @@ A code or an id (ENG-1234, #238, parser.go) matches as written. Case and accents
 				params.After = &after
 			}
 			resp, err := s.api.SearchWithResponse(cmd.Context(), params)
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON200 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			if opts.json {
 				return encode(stdout, compactSearch{Data: resp.JSON200.Data, NextCursor: resp.JSON200.NextCursor})

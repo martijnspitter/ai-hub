@@ -569,6 +569,10 @@ func agentProfile(id, handle, displayName string, ownerID *string, ownerHandle, 
 
 // ProfilesByHandle resolves handles (anna, anna/agent) to profiles, keyed by handle. Unknown handles are left out.
 func (s *Service) ProfilesByHandle(ctx context.Context, handles []string) (map[string]auth.Profile, error) {
+	return profilesByHandle(ctx, s.q, handles)
+}
+
+func profilesByHandle(ctx context.Context, q *store.Queries, handles []string) (map[string]auth.Profile, error) {
 	out := make(map[string]auth.Profile, len(handles))
 	var users, agents []string
 	for _, h := range handles {
@@ -579,7 +583,7 @@ func (s *Service) ProfilesByHandle(ctx context.Context, handles []string) (map[s
 		}
 	}
 	if len(users) > 0 {
-		rows, err := s.q.UsersByHandles(ctx, users)
+		rows, err := q.UsersByHandles(ctx, users)
 		if err != nil {
 			return nil, err
 		}
@@ -588,7 +592,7 @@ func (s *Service) ProfilesByHandle(ctx context.Context, handles []string) (map[s
 		}
 	}
 	if len(agents) > 0 {
-		rows, err := s.q.AgentsByHandles(ctx, agents)
+		rows, err := q.AgentsByHandles(ctx, agents)
 		if err != nil {
 			return nil, err
 		}

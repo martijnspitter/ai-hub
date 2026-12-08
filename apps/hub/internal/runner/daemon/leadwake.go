@@ -28,9 +28,7 @@ type pendingWake struct {
 // wakeLead queues a lead wake for the swarm, unless it isn't at work, isn't one this daemon's owner work-mode turn
 // started, or one is already waiting. The sub-agent that ended is remembered either way, so the wake can name it.
 func (d *Daemon) wakeLead(ctx context.Context, swarmID, hash string, end EndedSubAgent, log *slog.Logger) {
-	d.mu.Lock()
-	e, ok := d.swarmKeys[hash]
-	d.mu.Unlock()
+	e, ok := d.keys.entry(hash)
 	if !ok || e.Key == "" || e.LeadThread == "" {
 		return
 	}
@@ -138,8 +136,8 @@ func (d *Daemon) retryLeadWake(ctx context.Context, threadID, hash string, told 
 		if ctx.Err() != nil {
 			return
 		}
+		e, ok := d.keys.entry(hash)
 		d.mu.Lock()
-		e, ok := d.swarmKeys[hash]
 		again := ok && e.Key != "" && e.LeadThread == threadID && len(d.leadEnded[hash].Ended) > 0 && !d.leadWakes[hash]
 		if again {
 			d.leadWakes[hash] = true

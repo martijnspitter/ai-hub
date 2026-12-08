@@ -1,0 +1,99 @@
+package server
+
+import (
+	"context"
+
+	activityapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/activity/app"
+	asksapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/app"
+	identityapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/app"
+	identitydomain "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/domain"
+	inboxapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/inbox/app"
+	memoryapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/memory/app"
+	messagingapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/app"
+	onboardingapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/onboarding/app"
+	pushapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/push/app"
+	sessionsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/sessions/app"
+	swarmsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/swarms/app"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
+)
+
+// Phase 2, services: one constructor per module, in an order that matters only for what a constructor takes as a
+// value. What it needs from a module built later is a late dependency (bind.go), bound right after that module exists:
+//
+//	identity  ← sessions (is a session token's session alive?)
+//	messaging ← sessions (mode of the session), inbox (seen seqs, notify modes)
+//	sessions  ← asks (what triggered a thread's turns)
+//
+// Order: identity, messaging, swarms, sessions, memory, push, onboarding, inbox, asks, activity. Messaging comes
+// before sessions and sessions before inbox and asks because those take them by value.
+func (d *deps) wireServices() {
+	d.wireIdentity()
+	d.wireMessaging()
+	d.wake = eventstore.NewListener(d.pool, d.logger)
+	d.swarms = swarmsapp.New(d.events, d.pool, d.identity, swarmChannels{d.messaging}, d.cfg.Limits.MaxSubAgents)
+	d.wireSessions()
+	d.memory = memoryapp.New(d.events, d.pool, d.identity)
+	// Web Push (#104): off without VAPID keys (ADR-0009). Browsers register through the API; the notifier is a
+	// reactor (wire_http.go), the only place that talks to push services.
+	d.push = pushapp.New(d.events, d.pool, d.cfg.Push.VAPIDPublicKey)
+	d.onboarding = onboardingapp.New(d.events, d.pool, d.identity, onboardingConfig(d.cfg))
+	d.wireInbox()
+	d.wireAsks()
+	d.activity = activityapp.New(d.pool, d.messaging, d.identity)
+}
+
+// A session token dies with its session (ADR-0034 decision 8): identity asks sessions on every request whether it
+// still lives.
+func (d *deps) wireIdentity() {
+	d.identity = identityapp.New(d.events, d.pool, nil,
+		identityapp.WithDev(d.cfg.Dev),
+		identityapp.WithAllowList(identitydomain.AllowList{Domains: d.cfg.Auth.AllowedDomains, Emails: d.cfg.Auth.AllowedEmails}),
+		identityapp.WithInstanceID(d.instanceID),
+		identityapp.WithSessionLiveness(func(ctx context.Context, ref auth.SessionRef) (bool, error) {
+			return d.sessionsRef.Get().TokenLive(ctx, ref)
+		}))
+}
+
+// Messages say the mode of the session they are written from (#184): messaging asks sessions, built after it.
+func (d *deps) wireMessaging() {
+	d.messaging = messagingapp.New(d.events, d.pool, d.identity, d.identity, asksapp.TxAsks{}, messagingapp.WithLimits(asksapp.TxAsks{}), messagingapp.WithAskReplies(asksapp.TxAsks{}),
+		messagingapp.WithKnownRepos(identityapp.TxRepos{}),
+		messagingapp.WithTxHandles(identityapp.TxActors{}), messagingapp.WithLogger(d.logger),
+		// What is open in a thread (#287): a live session, an open ask or handoff keeps it from closing by itself.
+		messagingapp.WithOpenWork(openWork(sessionsapp.ThreadsWithOpenWork), openWork(asksapp.ThreadsWithOpenWork)),
+		messagingapp.WithSessionModes(sessionModes{d.sessionsRef}),
+		messagingapp.WithSeenSeqs(func() messagingapp.SeenSeqs { return d.inboxRef.Get() }),
+		messagingapp.WithNotifyModes(func() messagingapp.NotifyModes { return d.inboxRef.Get() }))
+}
+
+// The session's mode and the scope of its token come from the hub's wake and handoff records (asks): bound late,
+// asks is built after the services it reads through.
+func (d *deps) wireSessions() {
+	d.sessions = sessionsapp.New(d.events, d.pool, d.identity, d.identity, threadRoot(d.messaging), nil,
+		sessionsapp.WithSessionTokens(sessionTriggers{d.asksRef}, d.identity, d.swarms),
+		// A new thread goes to the runner that has its repo (#291): the thread's, else its channel's, else the one the
+		// agent's owner prefers.
+		sessionsapp.WithRepoCascade(sessionsapp.RepoCascade{ThreadRepos: d.messaging.ThreadRepos, PreferredRepo: func(ctx context.Context, agentID string) (string, error) {
+			p, err := d.identity.AgentProfile(ctx, agentID)
+			return p.Agent.PreferredRepo, err
+		}}))
+	d.sessionsRef.Bind(d.sessions)
+}
+
+func (d *deps) wireInbox() {
+	d.inbox = inboxapp.New(d.events, d.pool, d.identity, d.wake, nil, inboxapp.WithWaiters(func(n int) { d.obs.waiters.Add(float64(n)) }),
+		inboxapp.WithThreadsOfOtherRunners(d.sessions.ThreadsOfOtherRunners), inboxapp.WithThreadsForOtherRunners(d.sessions.ThreadsForOtherRunners),
+		inboxapp.WithThreadReads(inboxapp.ThreadReads{ThreadID: threadRoot(d.messaging), ChannelID: channelID(d.messaging), MessageSeqs: messagingapp.TxThreads{}.MessageSeqs}))
+	d.inboxRef.Bind(d.inbox)
+}
+
+// Asks are as visible as the thread they are asked in.
+func (d *deps) wireAsks() {
+	d.asks = asksapp.New(d.events, d.pool, asksapp.Deps{
+		Directory: d.identity, Visibility: anyScope(d.messaging.CanSeeScope), Threads: messagingapp.TxThreads{}, Items: inboxapp.TxItems{},
+		Mentions: d.messaging.Mentions, Actors: identityapp.TxActors{}, Wake: d.wake,
+		ThreadOf: handoffThreadOf(d.messaging), Isolation: d.identity, Holds: d.sessions, ScopeTargets: d.messaging,
+	})
+	d.asksRef.Bind(d.asks)
+}
