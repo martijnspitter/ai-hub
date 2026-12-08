@@ -159,7 +159,7 @@ How guidance is organised (root vs area files vs skills): [ADR-0023](docs/adr/00
 
   | Check | Threshold | Exceptions |
   |---|---|---|
-  | gocognit | cognitive complexity 30 per function (baseline: 40 above 30, max 91) | `apps/hub/.golangci.yml`, `exclusions.rules`: 27 functions |
+  | gocognit | cognitive complexity 30 per function (baseline: 40 above 30, max 91) | `apps/hub/.golangci.yml`, `exclusions.rules`: 23 functions |
   | dupl | 100 tokens (baseline: 24 clone pairs) | same file: 9 files |
   | deadcode | both binaries and the seed tool as roots | `apps/hub/scripts/guardrails/deadcode.allow`: 8 (7 test seams, 1 dead) |
   | Go file size | 800 lines, non-generated, non-test (largest today: 731) | `apps/hub/scripts/guardrails/file-size.allow`: none |

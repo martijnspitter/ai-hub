@@ -11,149 +11,136 @@ import (
 )
 
 // Projector keeps the users, login identities and agents read models in step with the log (in the command's transaction).
-type Projector struct{}
+type Projector struct{ router *eventstore.Router[*Queries] }
 
 var _ eventstore.Projector = Projector{}
 
 // Name implements eventstore.Projector.
 func (Projector) Name() string { return "identity" }
 
+// NewProjector registers one handler per event type it projects.
+func NewProjector() Projector {
+	r := eventstore.NewRouter(func(tx pgx.Tx) *Queries { return New(tx) })
+	eventstore.On(r, domain.TypeUserJoined, onUserJoined)
+	eventstore.On(r, domain.TypeLoginLinked, onLoginLinked)
+	eventstore.On(r, domain.TypeAgentRegistered, onAgentRegistered)
+	eventstore.On(r, domain.TypeAgentProfileUpdated, onAgentProfileUpdated)
+	eventstore.On(r, domain.TypeUserProfileUpdated, onUserProfileUpdated)
+	eventstore.On(r, domain.TypeUserDeactivated, onUserDeactivated)
+	eventstore.On(r, domain.TypeUserReactivated, onUserReactivated)
+	eventstore.On(r, domain.TypeUserRoleChanged, onUserRoleChanged)
+	eventstore.On(r, domain.TypeOrgNamed, onOrgNamed)
+	eventstore.On(r, domain.TypeOrgAllowListChanged, onOrgAllowListChanged)
+	eventstore.On(r, domain.TypeTokensRevoked, onTokensRevoked)
+	eventstore.On(r, domain.TypeRunnerRegistered, onRunnerRegistered)
+	eventstore.On(r, domain.TypeRunnerPresenceChanged, onRunnerPresenceChanged)
+	eventstore.On(r, domain.TypeRunnerInventoryReported, onRunnerInventoryReported)
+	eventstore.On(r, domain.TypeRepoDiscovered, onRepoDiscovered)
+	eventstore.On(r, domain.TypeRunnerRevoked, onRunnerRevoked)
+	return Projector{router: r}
+}
+
 // Project implements eventstore.Projector.
-func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) error {
-	q := New(tx)
-	switch e.Type {
-	case domain.TypeUserJoined:
-		var ev domain.UserJoined
-		if err := e.Decode(&ev); err != nil {
-			return err
-		}
-		if err := q.InsertUser(ctx, InsertUserParams{
-			ID: ev.UserID, Handle: ev.Handle, Email: ev.Email, DisplayName: ev.DisplayName, AvatarUrl: ev.AvatarURL,
-			Role: ev.Role, CreatedAt: e.OccurredAt,
-		}); err != nil {
-			return err
-		}
-		return q.InsertLoginIdentity(ctx, InsertLoginIdentityParams{
-			Provider: ev.Provider, Subject: ev.Subject, UserID: ev.UserID, Email: ev.Email, CreatedAt: e.OccurredAt,
-		})
-	case domain.TypeLoginLinked:
-		var ev domain.LoginLinked
-		if err := e.Decode(&ev); err != nil {
-			return err
-		}
-		return q.InsertLoginIdentity(ctx, InsertLoginIdentityParams{
-			Provider: ev.Provider, Subject: ev.Subject, UserID: ev.UserID, Email: ev.Email, CreatedAt: e.OccurredAt,
-		})
-	case domain.TypeAgentRegistered:
-		var ev domain.AgentRegistered
-		if err := e.Decode(&ev); err != nil {
-			return err
-		}
-		var owner *string
-		if ev.OwnerUserID != "" {
-			owner = &ev.OwnerUserID
-		}
-		return q.InsertAgent(ctx, InsertAgentParams{
-			ID: ev.AgentID, Kind: ev.Kind, Handle: ev.Handle, DisplayName: ev.DisplayName, OwnerUserID: owner, CreatedAt: e.OccurredAt,
-		})
-	case domain.TypeAgentProfileUpdated:
-		var ev domain.AgentProfileUpdated
-		if err := e.Decode(&ev); err != nil {
-			return err
-		}
-		tags := ev.Tags
-		if tags == nil {
-			tags = []string{}
-		}
-		if err := q.SetAgentProfile(ctx, SetAgentProfileParams{ID: ev.AgentID, Description: ev.Description, Expertise: ev.Expertise, Tags: tags, PreferredRepo: ev.PreferredRepo}); err != nil {
-			return err
-		}
-		if ev.DisplayName != "" { // the event renames the agent (#402); older ones leave its name alone
-			return q.SetAgentName(ctx, SetAgentNameParams{ID: ev.AgentID, DisplayName: ev.DisplayName, CustomName: ev.Name})
-		}
-		return nil
-	case domain.TypeUserProfileUpdated:
-		var ev domain.UserProfileUpdated
-		if err := e.Decode(&ev); err != nil {
-			return err
-		}
-		if err := q.SetUserDisplayName(ctx, SetUserDisplayNameParams{ID: ev.UserID, DisplayName: ev.DisplayName}); err != nil {
-			return err
-		}
-		return q.SetDerivedAgentName(ctx, SetDerivedAgentNameParams{OwnerUserID: &ev.UserID, DisplayName: domain.AgentDisplayName(ev.DisplayName)})
-	case domain.TypeUserDeactivated:
-		var ev domain.UserDeactivated
-		if err := e.Decode(&ev); err != nil {
-			return err
-		}
-		return setDeactivatedAt(ctx, q, ev.UserID, &e.OccurredAt)
-	case domain.TypeUserReactivated:
-		var ev domain.UserReactivated
-		if err := e.Decode(&ev); err != nil {
-			return err
-		}
-		return setDeactivatedAt(ctx, q, ev.UserID, nil)
-	case domain.TypeUserRoleChanged:
-		var ev domain.UserRoleChanged
-		if err := e.Decode(&ev); err != nil {
-			return err
-		}
-		return q.SetUserRole(ctx, SetUserRoleParams{ID: ev.UserID, Role: ev.Role})
-	case domain.TypeOrgNamed:
-		var ev domain.OrgNamed
-		if err := e.Decode(&ev); err != nil {
-			return err
-		}
-		return q.SetOrgName(ctx, ev.Name)
-	case domain.TypeOrgAllowListChanged:
-		var ev domain.OrgAllowListChanged
-		if err := e.Decode(&ev); err != nil {
-			return err
-		}
-		return q.SetOrgAllowList(ctx, SetOrgAllowListParams{Domains: nonNil(ev.Domains), Emails: nonNil(ev.Emails)})
-	case domain.TypeTokensRevoked:
-		var ev domain.TokensRevoked
-		if err := e.Decode(&ev); err != nil {
-			return err
-		}
-		return q.RevokeTokensByID(ctx, RevokeTokensByIDParams{RevokedAt: e.OccurredAt, Ids: ev.TokenIDs})
-	case domain.TypeRunnerRegistered:
-		var ev domain.RunnerRegistered
-		if err := e.Decode(&ev); err != nil {
-			return err
-		}
-		return q.InsertRunner(ctx, InsertRunnerParams{
-			ID: ev.RunnerID, AgentID: ev.AgentID, UserID: ev.UserID, Name: ev.Name, PublicKey: ev.PublicKey, PresenceChangedAt: e.OccurredAt,
-		})
-	case domain.TypeRunnerPresenceChanged:
-		var ev domain.RunnerPresenceChanged
-		if err := e.Decode(&ev); err != nil {
-			return err
-		}
-		return q.SetRunnerPresence(ctx, SetRunnerPresenceParams{ID: ev.RunnerID, Presence: ev.Presence, PresenceChangedAt: e.OccurredAt})
-	case domain.TypeRunnerInventoryReported:
-		var ev domain.RunnerInventoryReported
-		if err := e.Decode(&ev); err != nil {
-			return err
-		}
-		return q.SetRunnerInventory(ctx, SetRunnerInventoryParams{
-			ID: ev.RunnerID, Harnesses: ev.Harnesses, Repos: ev.Repos,
-			Isolation: orNone(ev.Isolation), IsolationVersion: ev.IsolationVersion,
-		})
-	case domain.TypeRepoDiscovered:
-		var ev domain.RepoDiscovered
-		if err := e.Decode(&ev); err != nil {
-			return err
-		}
-		return q.InsertRepo(ctx, InsertRepoParams{ID: ev.RepoID, Remote: ev.Remote, DiscoveredAt: e.OccurredAt, DiscoveredByAgentID: ev.AgentID})
-	case domain.TypeRunnerRevoked:
-		var ev domain.RunnerRevoked
-		if err := e.Decode(&ev); err != nil {
-			return err
-		}
-		return q.SetRunnerRevoked(ctx, SetRunnerRevokedParams{ID: ev.RunnerID, RevokedAt: &e.OccurredAt})
+func (p Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) error {
+	return p.router.Project(ctx, tx, e)
+}
+
+func onUserJoined(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.UserJoined) error {
+	if err := q.InsertUser(ctx, InsertUserParams{
+		ID: ev.UserID, Handle: ev.Handle, Email: ev.Email, DisplayName: ev.DisplayName, AvatarUrl: ev.AvatarURL,
+		Role: ev.Role, CreatedAt: e.OccurredAt,
+	}); err != nil {
+		return err
+	}
+	return q.InsertLoginIdentity(ctx, InsertLoginIdentityParams{
+		Provider: ev.Provider, Subject: ev.Subject, UserID: ev.UserID, Email: ev.Email, CreatedAt: e.OccurredAt,
+	})
+}
+
+func onLoginLinked(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.LoginLinked) error {
+	return q.InsertLoginIdentity(ctx, InsertLoginIdentityParams{
+		Provider: ev.Provider, Subject: ev.Subject, UserID: ev.UserID, Email: ev.Email, CreatedAt: e.OccurredAt,
+	})
+}
+
+func onAgentRegistered(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.AgentRegistered) error {
+	var owner *string
+	if ev.OwnerUserID != "" {
+		owner = &ev.OwnerUserID
+	}
+	return q.InsertAgent(ctx, InsertAgentParams{
+		ID: ev.AgentID, Kind: ev.Kind, Handle: ev.Handle, DisplayName: ev.DisplayName, OwnerUserID: owner, CreatedAt: e.OccurredAt,
+	})
+}
+
+func onAgentProfileUpdated(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.AgentProfileUpdated) error {
+	tags := ev.Tags
+	if tags == nil {
+		tags = []string{}
+	}
+	if err := q.SetAgentProfile(ctx, SetAgentProfileParams{ID: ev.AgentID, Description: ev.Description, Expertise: ev.Expertise, Tags: tags, PreferredRepo: ev.PreferredRepo}); err != nil {
+		return err
+	}
+	if ev.DisplayName != "" { // the event renames the agent (#402); older ones leave its name alone
+		return q.SetAgentName(ctx, SetAgentNameParams{ID: ev.AgentID, DisplayName: ev.DisplayName, CustomName: ev.Name})
 	}
 	return nil
+}
+
+func onUserProfileUpdated(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.UserProfileUpdated) error {
+	if err := q.SetUserDisplayName(ctx, SetUserDisplayNameParams{ID: ev.UserID, DisplayName: ev.DisplayName}); err != nil {
+		return err
+	}
+	return q.SetDerivedAgentName(ctx, SetDerivedAgentNameParams{OwnerUserID: &ev.UserID, DisplayName: domain.AgentDisplayName(ev.DisplayName)})
+}
+
+func onUserDeactivated(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.UserDeactivated) error {
+	return setDeactivatedAt(ctx, q, ev.UserID, &e.OccurredAt)
+}
+
+func onUserReactivated(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.UserReactivated) error {
+	return setDeactivatedAt(ctx, q, ev.UserID, nil)
+}
+
+func onUserRoleChanged(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.UserRoleChanged) error {
+	return q.SetUserRole(ctx, SetUserRoleParams{ID: ev.UserID, Role: ev.Role})
+}
+
+func onOrgNamed(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.OrgNamed) error {
+	return q.SetOrgName(ctx, ev.Name)
+}
+
+func onOrgAllowListChanged(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.OrgAllowListChanged) error {
+	return q.SetOrgAllowList(ctx, SetOrgAllowListParams{Domains: nonNil(ev.Domains), Emails: nonNil(ev.Emails)})
+}
+
+func onTokensRevoked(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.TokensRevoked) error {
+	return q.RevokeTokensByID(ctx, RevokeTokensByIDParams{RevokedAt: e.OccurredAt, Ids: ev.TokenIDs})
+}
+
+func onRunnerRegistered(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.RunnerRegistered) error {
+	return q.InsertRunner(ctx, InsertRunnerParams{
+		ID: ev.RunnerID, AgentID: ev.AgentID, UserID: ev.UserID, Name: ev.Name, PublicKey: ev.PublicKey, PresenceChangedAt: e.OccurredAt,
+	})
+}
+
+func onRunnerPresenceChanged(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.RunnerPresenceChanged) error {
+	return q.SetRunnerPresence(ctx, SetRunnerPresenceParams{ID: ev.RunnerID, Presence: ev.Presence, PresenceChangedAt: e.OccurredAt})
+}
+
+func onRunnerInventoryReported(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.RunnerInventoryReported) error {
+	return q.SetRunnerInventory(ctx, SetRunnerInventoryParams{
+		ID: ev.RunnerID, Harnesses: ev.Harnesses, Repos: ev.Repos,
+		Isolation: orNone(ev.Isolation), IsolationVersion: ev.IsolationVersion,
+	})
+}
+
+func onRepoDiscovered(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.RepoDiscovered) error {
+	return q.InsertRepo(ctx, InsertRepoParams{ID: ev.RepoID, Remote: ev.Remote, DiscoveredAt: e.OccurredAt, DiscoveredByAgentID: ev.AgentID})
+}
+
+func onRunnerRevoked(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.RunnerRevoked) error {
+	return q.SetRunnerRevoked(ctx, SetRunnerRevokedParams{ID: ev.RunnerID, RevokedAt: &e.OccurredAt})
 }
 
 // setDeactivatedAt deactivates (at) or reactivates (nil) a person and their personal agent.
@@ -183,7 +170,7 @@ func (Projector) Reset(ctx context.Context, tx pgx.Tx) error {
 }
 
 // Projectors is everything this module projects.
-func Projectors() []eventstore.Projector { return []eventstore.Projector{Projector{}} }
+func Projectors() []eventstore.Projector { return []eventstore.Projector{NewProjector()} }
 
 // orNone is the isolation of an inventory event from before #152: none.
 func orNone(isolation string) string {
