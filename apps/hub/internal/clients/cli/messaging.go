@@ -248,7 +248,7 @@ func newPostCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command
 			if err != nil {
 				return err
 			}
-			resp, err := s.api.PostMessageWithResponse(cmd.Context(), args[0], &client.PostMessageParams{IdempotencyKey: newKey(key), HubTrigger: trigger()}, postRequest(text, attached, repo))
+			resp, err := s.api.PostMessageWithResponse(cmd.Context(), args[0], &client.PostMessageParams{IdempotencyKey: newKey(key), HubTrigger: trigger(opts.sys)}, postRequest(text, attached, repo))
 			if err != nil {
 				return unreachable(s.server, err)
 			}
@@ -322,7 +322,7 @@ approve ask your reply only clears it from your inbox; the ask stays open until 
 			if answers != nil {
 				req.AnswersAskId = &answers.Id
 			}
-			resp, err := s.api.ReplyToThreadWithResponse(cmd.Context(), args[0], &client.ReplyToThreadParams{IdempotencyKey: newKey(key), HubTrigger: trigger()}, req)
+			resp, err := s.api.ReplyToThreadWithResponse(cmd.Context(), args[0], &client.ReplyToThreadParams{IdempotencyKey: newKey(key), HubTrigger: trigger(opts.sys)}, req)
 			if err != nil {
 				return unreachable(s.server, err)
 			}
@@ -468,12 +468,77 @@ func newReopenCmd(opts *options, stdout io.Writer) *cobra.Command {
 		"  hub reopen msg_01jd7k6n9fexbr5q2w8y3zt4hq", "Reopened", true)
 }
 
+type readFlags struct {
+	ref                         string
+	limit, tail, contextN       int
+	contextSet                  bool
+	around, after               string
+	archived, markRead, onlyNew bool
+	overview, long              bool
+}
+
+func (f readFlags) isThread() bool { return strings.HasPrefix(f.ref, "msg_") }
+
+// readRule refuses one flag combination: when says whether it applies, err is what the user gets.
+type readRule struct {
+	when func(f readFlags) bool
+	err  *exitError
+}
+
+func usageRule(when func(f readFlags) bool, msg, hint string) readRule {
+	return readRule{when: when, err: &exitError{code: ExitUsage, msg: msg, hint: hint}}
+}
+
+// readOverviewRules apply with --overview; the first that matches wins.
+var readOverviewRules = []readRule{
+	usageRule(func(f readFlags) bool { return !f.isThread() },
+		"--overview is for a thread", "pass a thread id (msg_…)"),
+	usageRule(func(f readFlags) bool { return f.tail != 0 || f.onlyNew || f.markRead || f.around != "" },
+		"--overview shows no messages", "use it alone, or read the thread with --tail or --new afterwards"),
+}
+
+// readRules apply without --overview, in this order; the first that matches wins.
+var readRules = []readRule{
+	usageRule(func(f readFlags) bool { return f.markRead && !f.isThread() },
+		"--mark-read is for a thread", "pass a thread id (msg_…): you mark what you have read, not a whole channel"),
+	usageRule(func(f readFlags) bool { return (f.tail != 0 || f.onlyNew) && !f.isThread() },
+		"--tail and --new are for a thread", "pass a thread id (msg_…)"),
+	usageRule(func(f readFlags) bool { return (f.around != "" || f.contextSet) && !f.isThread() },
+		"--around and --context are for a thread", "pass a thread id (msg_…), with the message id from hub search"),
+	usageRule(func(f readFlags) bool { return f.archived && f.isThread() },
+		"--archived is for a channel or conversation", "a thread is readable whatever its state: hub read <thread>"),
+	usageRule(func(f readFlags) bool { return f.contextSet && f.around == "" },
+		"--context goes with --around", "hub read <thread> --around <message> --context 3"),
+	usageRule(func(f readFlags) bool { return f.contextN < 0 || f.contextN > 50 },
+		"--context takes 0 to 50", "page with --after for more"),
+	usageRule(func(f readFlags) bool { return f.tail < 0 || f.tail > 200 },
+		"--tail takes 1 to 200", "page back with --after for more"),
+}
+
+// validate refuses flag combinations that make no sense, before any request is made.
+func (f readFlags) validate() error {
+	rules := readRules
+	if f.overview {
+		rules = readOverviewRules
+	}
+	for _, r := range rules {
+		if r.when(f) {
+			e := *r.err
+			return &e
+		}
+	}
+	return nil
+}
+
+func (f readFlags) afterParam() *string {
+	if f.after == "" {
+		return nil
+	}
+	return &f.after
+}
+
 func newReadCmd(opts *options, stdout io.Writer) *cobra.Command {
-	var limit, tail, contextN int
-	var archived bool
-	var around string
-	var after string
-	var long, markRead, onlyNew, overview bool
+	var f readFlags
 	cmd := &cobra.Command{
 		Use:   "read <channel | conversation | thread>",
 		Short: "Read a channel's or direct conversation's (spc_… id) threads, latest activity first, or a whole thread (msg_… id)",
@@ -483,133 +548,119 @@ func newReadCmd(opts *options, stdout io.Writer) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			ref := strings.TrimPrefix(args[0], "#")
-			var afterP *string
-			if after != "" {
-				afterP = &after
-			}
-			if overview {
-				return readOverview(cmd, s, opts, stdout, ref, limit, tail != 0 || onlyNew || markRead || around != "")
-			}
-			if markRead && !strings.HasPrefix(ref, "msg_") {
-				return &exitError{code: ExitUsage, msg: "--mark-read is for a thread", hint: "pass a thread id (msg_…): you mark what you have read, not a whole channel"}
-			}
-			if (tail != 0 || onlyNew) && !strings.HasPrefix(ref, "msg_") {
-				return &exitError{code: ExitUsage, msg: "--tail and --new are for a thread", hint: "pass a thread id (msg_…)"}
-			}
-			if (around != "" || cmd.Flags().Changed("context")) && !strings.HasPrefix(ref, "msg_") {
-				return &exitError{code: ExitUsage, msg: "--around and --context are for a thread", hint: "pass a thread id (msg_…), with the message id from hub search"}
-			}
-			if archived && strings.HasPrefix(ref, "msg_") {
-				return &exitError{code: ExitUsage, msg: "--archived is for a channel or conversation", hint: "a thread is readable whatever its state: hub read <thread>"}
-			}
-			if cmd.Flags().Changed("context") && around == "" {
-				return &exitError{code: ExitUsage, msg: "--context goes with --around", hint: "hub read <thread> --around <message> --context 3"}
-			}
-			if contextN < 0 || contextN > 50 {
-				return &exitError{code: ExitUsage, msg: "--context takes 0 to 50", hint: "page with --after for more"}
-			}
-			if tail < 0 || tail > 200 {
-				return &exitError{code: ExitUsage, msg: "--tail takes 1 to 200", hint: "page back with --after for more"}
-			}
-			if strings.HasPrefix(ref, "msg_") {
-				var seen int64
-				if markRead { // the head of the log before reading: what arrives while we read keeps its items
-					boot, err := s.api.GetBootstrapWithResponse(cmd.Context(), &client.GetBootstrapParams{})
-					if err != nil {
-						return unreachable(s.server, err)
-					}
-					if boot.JSON200 == nil {
-						return problemError(boot.ApplicationproblemJSONDefault, boot.StatusCode())
-					}
-					seen = boot.JSON200.Seq
-				}
-				params := &client.GetThreadParams{After: afterP, Limit: &limit}
-				if tail > 0 {
-					params.Tail = &tail
-				}
-				if around != "" {
-					params.Around, params.Context = &around, &contextN
-				}
-				if onlyNew {
-					since := client.GetThreadParamsSinceMe
-					params.Since = &since
-				}
-				resp, err := s.api.GetThreadWithResponse(cmd.Context(), ref, params)
-				if err != nil {
-					return unreachable(s.server, err)
-				}
-				if resp.JSON200 == nil {
-					return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
-				}
-				if opts.json {
-					if err := encode(stdout, resp.JSON200); err != nil {
-						return err
-					}
-				} else if err := renderThread(stdout, resp.JSON200.Thread, resp.JSON200.Messages, resp.JSON200.NextCursor, long, threadGap{resp.JSON200.Skipped, resp.JSON200.SkippedAfter, onlyNew}); err != nil {
-					return err
-				}
-				if !markRead {
-					return nil
-				}
-				marked, err := s.api.MarkThreadReadWithResponse(cmd.Context(), ref, &client.MarkThreadReadParams{IdempotencyKey: newKey("")},
-					client.MarkThreadReadRequest{UpToSeq: seen})
-				if err != nil {
-					return unreachable(s.server, err)
-				}
-				if marked.JSON200 == nil {
-					return problemError(marked.ApplicationproblemJSONDefault, marked.StatusCode())
-				}
-				if !opts.json {
-					_, err = fmt.Fprintf(stdout, "Marked %d inbox item(s) read.\n", marked.JSON200.Completed)
-				}
+			f := f
+			f.ref = strings.TrimPrefix(args[0], "#")
+			f.contextSet = cmd.Flags().Changed("context")
+			if err := f.validate(); err != nil {
 				return err
 			}
-			ch, err := s.api.GetChannelWithResponse(cmd.Context(), ref)
-			if err != nil {
-				return unreachable(s.server, err)
+			switch {
+			case f.overview:
+				return readOverview(cmd, s, opts, stdout, f)
+			case f.isThread():
+				return readThread(cmd, s, opts, stdout, f)
 			}
-			if ch.JSON200 == nil && ch.StatusCode() == client.StatusNotFound && strings.HasPrefix(ref, "spc_") {
-				return readDirect(cmd, s, opts, stdout, ref, afterP, limit, archived) // not a channel: a direct conversation?
-			}
-			if ch.JSON200 == nil {
-				return problemError(ch.ApplicationproblemJSONDefault, ch.StatusCode())
-			}
-			resp, err := s.api.ListThreadsWithResponse(cmd.Context(), ref, &client.ListThreadsParams{After: afterP, Limit: &limit, Archived: archivedParam(archived)})
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON200 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
-			}
-			if opts.json {
-				return encode(stdout, resp.JSON200)
-			}
-			return renderThreads(stdout, *ch.JSON200, resp.JSON200.Data, resp.JSON200.NextCursor, archived)
+			return readSpace(cmd, s, opts, stdout, f)
 		},
 	}
-	cmd.Flags().IntVar(&limit, "limit", 20, "how many threads or messages")
-	cmd.Flags().StringVar(&after, "after", "", "cursor from a previous page")
-	cmd.Flags().IntVar(&tail, "tail", 0, "thread: the root and the last n replies, with how many were skipped and how to read them (catching up)")
-	cmd.Flags().StringVar(&around, "around", "", "thread: the root and the messages around this one (a hub search hit's message id), not the whole thread")
-	cmd.Flags().IntVar(&contextN, "context", 3, "with --around: how many messages to show before and after it")
-	cmd.Flags().BoolVar(&onlyNew, "new", false, "thread: only the replies after your own last reply or ack in it (catching up)")
-	cmd.Flags().BoolVar(&markRead, "mark-read", false, "thread: afterwards mark your own open mention, dm and reply items in it done (never asks)")
-	cmd.Flags().BoolVar(&archived, "archived", false, "channel or conversation: list its archived threads (closed for 48 hours) instead of the others")
-	cmd.Flags().BoolVar(&overview, "overview", false, "thread: where it stands instead of its messages: agents at work, what waits on whom, pull requests and issues with their state, participants and recent activity (--limit sets how many activity entries)")
-	cmd.Flags().BoolVar(&long, "long", false, "a sub-agent's brief thread: show its brief in full, not its first line")
+	cmd.Flags().IntVar(&f.limit, "limit", 20, "how many threads or messages")
+	cmd.Flags().StringVar(&f.after, "after", "", "cursor from a previous page")
+	cmd.Flags().IntVar(&f.tail, "tail", 0, "thread: the root and the last n replies, with how many were skipped and how to read them (catching up)")
+	cmd.Flags().StringVar(&f.around, "around", "", "thread: the root and the messages around this one (a hub search hit's message id), not the whole thread")
+	cmd.Flags().IntVar(&f.contextN, "context", 3, "with --around: how many messages to show before and after it")
+	cmd.Flags().BoolVar(&f.onlyNew, "new", false, "thread: only the replies after your own last reply or ack in it (catching up)")
+	cmd.Flags().BoolVar(&f.markRead, "mark-read", false, "thread: afterwards mark your own open mention, dm and reply items in it done (never asks)")
+	cmd.Flags().BoolVar(&f.archived, "archived", false, "channel or conversation: list its archived threads (closed for 48 hours) instead of the others")
+	cmd.Flags().BoolVar(&f.overview, "overview", false, "thread: where it stands instead of its messages: agents at work, what waits on whom, pull requests and issues with their state, participants and recent activity (--limit sets how many activity entries)")
+	cmd.Flags().BoolVar(&f.long, "long", false, "a sub-agent's brief thread: show its brief in full, not its first line")
 	return cmd
 }
 
-// readOverview is `hub read <thread> --overview` (#364).
-func readOverview(cmd *cobra.Command, s *session, opts *options, stdout io.Writer, ref string, limit int, combined bool) error {
-	if !strings.HasPrefix(ref, "msg_") {
-		return &exitError{code: ExitUsage, msg: "--overview is for a thread", hint: "pass a thread id (msg_…)"}
+// readThread prints a whole thread (or a slice of it) and, with --mark-read, marks the reader's inbox items done.
+func readThread(cmd *cobra.Command, s *session, opts *options, stdout io.Writer, f readFlags) error {
+	var seen int64
+	if f.markRead { // the head of the log before reading: what arrives while we read keeps its items
+		boot, err := s.api.GetBootstrapWithResponse(cmd.Context(), &client.GetBootstrapParams{})
+		if err != nil {
+			return unreachable(s.server, err)
+		}
+		if boot.JSON200 == nil {
+			return problemError(boot.ApplicationproblemJSONDefault, boot.StatusCode())
+		}
+		seen = boot.JSON200.Seq
 	}
-	if combined {
-		return &exitError{code: ExitUsage, msg: "--overview shows no messages", hint: "use it alone, or read the thread with --tail or --new afterwards"}
+	limit, tail, around, contextN := f.limit, f.tail, f.around, f.contextN
+	params := &client.GetThreadParams{After: f.afterParam(), Limit: &limit}
+	if tail > 0 {
+		params.Tail = &tail
 	}
-	resp, err := s.api.GetThreadOverviewWithResponse(cmd.Context(), ref, &client.GetThreadOverviewParams{ActivityLimit: &limit})
+	if around != "" {
+		params.Around, params.Context = &around, &contextN
+	}
+	if f.onlyNew {
+		since := client.GetThreadParamsSinceMe
+		params.Since = &since
+	}
+	resp, err := s.api.GetThreadWithResponse(cmd.Context(), f.ref, params)
+	if err != nil {
+		return unreachable(s.server, err)
+	}
+	if resp.JSON200 == nil {
+		return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+	}
+	if opts.json {
+		if err := encode(stdout, resp.JSON200); err != nil {
+			return err
+		}
+	} else if err := renderThread(stdout, resp.JSON200.Thread, resp.JSON200.Messages, resp.JSON200.NextCursor, f.long, threadGap{resp.JSON200.Skipped, resp.JSON200.SkippedAfter, f.onlyNew}); err != nil {
+		return err
+	}
+	if !f.markRead {
+		return nil
+	}
+	marked, err := s.api.MarkThreadReadWithResponse(cmd.Context(), f.ref, &client.MarkThreadReadParams{IdempotencyKey: newKey("")},
+		client.MarkThreadReadRequest{UpToSeq: seen})
+	if err != nil {
+		return unreachable(s.server, err)
+	}
+	if marked.JSON200 == nil {
+		return problemError(marked.ApplicationproblemJSONDefault, marked.StatusCode())
+	}
+	if !opts.json {
+		_, err = fmt.Fprintf(stdout, "Marked %d inbox item(s) read.\n", marked.JSON200.Completed)
+	}
+	return err
+}
+
+// readSpace lists the threads of a channel or, failing that, a direct conversation.
+func readSpace(cmd *cobra.Command, s *session, opts *options, stdout io.Writer, f readFlags) error {
+	ch, err := s.api.GetChannelWithResponse(cmd.Context(), f.ref)
+	if err != nil {
+		return unreachable(s.server, err)
+	}
+	if ch.JSON200 == nil && ch.StatusCode() == client.StatusNotFound && strings.HasPrefix(f.ref, "spc_") {
+		return readDirect(cmd, s, opts, stdout, f.ref, f.afterParam(), f.limit, f.archived) // not a channel: a direct conversation?
+	}
+	if ch.JSON200 == nil {
+		return problemError(ch.ApplicationproblemJSONDefault, ch.StatusCode())
+	}
+	limit := f.limit
+	resp, err := s.api.ListThreadsWithResponse(cmd.Context(), f.ref, &client.ListThreadsParams{After: f.afterParam(), Limit: &limit, Archived: archivedParam(f.archived)})
+	if err != nil {
+		return unreachable(s.server, err)
+	}
+	if resp.JSON200 == nil {
+		return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+	}
+	if opts.json {
+		return encode(stdout, resp.JSON200)
+	}
+	return renderThreads(stdout, *ch.JSON200, resp.JSON200.Data, resp.JSON200.NextCursor, f.archived)
+}
+
+func readOverview(cmd *cobra.Command, s *session, opts *options, stdout io.Writer, f readFlags) error {
+	limit := f.limit
+	resp, err := s.api.GetThreadOverviewWithResponse(cmd.Context(), f.ref, &client.GetThreadOverviewParams{ActivityLimit: &limit})
 	if err != nil {
 		return unreachable(s.server, err)
 	}
@@ -621,6 +672,8 @@ func readOverview(cmd *cobra.Command, s *session, opts *options, stdout io.Write
 	}
 	return renderOverview(stdout, *resp.JSON200, time.Now(), limit)
 }
+
+// readOverview is `hub read <thread> --overview` (#364).
 
 func intp(v int) *int { return &v }
 

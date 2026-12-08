@@ -53,6 +53,8 @@ type swarmKeyEntry struct {
 // file. It owns its map and its lock, and calls nothing of the daemon's while holding it.
 type swarmKeys struct {
 	mu      sync.Mutex
+	saveMu  sync.Mutex // serialises writes of the state file
+	now     func() time.Time
 	entries map[string]swarmKeyEntry // SHA-256 (hex) of the keys issued to owner work-mode turns, when their turns ran, and the raw key while the swarm works (#175, #195)
 	live    map[string]bool          // key hashes of the swarms at work, as last seen
 	file    string                   // where the keys are remembered (SHA-256, mode 0600); "" keeps them in memory only
@@ -60,8 +62,8 @@ type swarmKeys struct {
 	log     *slog.Logger
 }
 
-func newSwarmKeys(file string, skew time.Duration, log *slog.Logger) *swarmKeys {
-	return &swarmKeys{entries: map[string]swarmKeyEntry{}, live: map[string]bool{}, file: file, skew: skew, log: log}
+func newSwarmKeys(file string, skew time.Duration, now func() time.Time, log *slog.Logger) *swarmKeys {
+	return &swarmKeys{now: now, entries: map[string]swarmKeyEntry{}, live: map[string]bool{}, file: file, skew: skew, log: log}
 }
 
 // swarmKeyFor issues a key for a turn in this mode, or "" when the turn mustn't start swarms: only the owner's own
@@ -86,7 +88,7 @@ func (k *swarmKeys) issue(threadID, spaceID string) string {
 	}
 	key := hex.EncodeToString(raw)
 	k.mu.Lock()
-	k.entries[hashSwarmKey(key)] = swarmKeyEntry{Windows: []keyWindow{{IssuedAt: time.Now()}}, Key: key, LeadThread: threadID, LeadSpace: spaceID}
+	k.entries[hashSwarmKey(key)] = swarmKeyEntry{Windows: []keyWindow{{IssuedAt: k.now()}}, Key: key, LeadThread: threadID, LeadSpace: spaceID}
 	k.mu.Unlock()
 	k.saveSwarmKeys()
 	return key
@@ -132,7 +134,7 @@ func (k *swarmKeys) reopenSwarmKey(hash string) string {
 		k.mu.Unlock()
 		return ""
 	}
-	e.Windows = append(slices.Clone(e.Windows), keyWindow{IssuedAt: time.Now()})
+	e.Windows = append(slices.Clone(e.Windows), keyWindow{IssuedAt: k.now()})
 	k.entries[hash] = e
 	k.mu.Unlock()
 	k.saveSwarmKeys()
@@ -178,7 +180,7 @@ func (k *swarmKeys) endSwarmKey(key string) {
 	k.mu.Lock()
 	if e, ok := k.entries[hash]; ok && e.openWindow() {
 		e.Windows = slices.Clone(e.Windows)
-		e.Windows[len(e.Windows)-1].EndedAt = time.Now()
+		e.Windows[len(e.Windows)-1].EndedAt = k.now()
 		k.entries[hash] = e
 	}
 	k.mu.Unlock()
@@ -298,8 +300,12 @@ func (k *swarmKeys) saveSwarmKeys() {
 	if k.file == "" {
 		return
 	}
+	// saveMu is held from the snapshot to the end of the write: a save that snapshotted earlier can't land after a
+	// later one and leave an older state on disk (#483).
+	k.saveMu.Lock()
+	defer k.saveMu.Unlock()
 	k.mu.Lock()
-	k.entries = pruneSwarmKeys(k.entries, k.live, time.Now())
+	k.entries = pruneSwarmKeys(k.entries, k.live, k.now())
 	raw, _ := json.Marshal(k.entries)
 	k.mu.Unlock()
 	if err := os.MkdirAll(filepath.Dir(k.file), 0o700); err == nil {

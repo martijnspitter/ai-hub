@@ -12,7 +12,6 @@ import (
 	"regexp"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
@@ -291,7 +290,7 @@ func (d *Daemon) liveThreads(ctx context.Context) (map[string]bool, error) {
 			return nil, problemError("list_thread_sessions", resp.StatusCode(), resp.ApplicationproblemJSONDefault)
 		}
 		for _, s := range resp.JSON200.Data {
-			if s.State == client.ThreadSessionStateIdle && time.Since(s.UpdatedAt) >= d.cfg.FreshFor {
+			if s.State == client.ThreadSessionStateIdle && d.now().Sub(s.UpdatedAt) >= d.cfg.FreshFor {
 				continue // never resumed again: the next turn starts a new session
 			}
 			live[threadShort(s.ThreadId)] = true

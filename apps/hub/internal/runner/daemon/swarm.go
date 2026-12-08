@@ -29,7 +29,7 @@ func (d *Daemon) watchSwarms(ctx context.Context) {
 func subAgentKey(swarmID string, number int) string { return swarmID + "/" + strconv.Itoa(number) }
 
 func (d *Daemon) pollSwarms(ctx context.Context) {
-	listedAt := time.Now()
+	listedAt := d.now()
 	working := []client.SwarmState{client.SwarmStateWorking}
 	resp, err := d.cfg.API.ListSwarmsWithResponse(ctx, &client.ListSwarmsParams{State: &working})
 	if err != nil || resp.JSON200 == nil {

@@ -53,7 +53,7 @@ harness, session id and runner. Only your agent's owner, or the agent itself, ma
 			if err != nil {
 				return err
 			}
-			if err := checkRunner(cmd.Context(), s, sess); err != nil {
+			if err := checkRunner(cmd.Context(), opts.sys.env, s, sess); err != nil {
 				return err
 			}
 			path, tried, err := transcript.Find(sess.Harness, sess.ResumeId, transcript.DefaultRoots())
@@ -120,11 +120,11 @@ func findThreadSession(ctx context.Context, s *session, id string) (client.Threa
 }
 
 // checkRunner refuses a session another runner ran: its harness files are on that machine.
-func checkRunner(ctx context.Context, s *session, sess client.ThreadSession) error {
+func checkRunner(ctx context.Context, getenv func(string) string, s *session, sess client.ThreadSession) error {
 	if sess.RunnerId == nil {
 		return nil // started with a plain agent token: no runner to compare; look here
 	}
-	if key, ok, _ := runnerKeyFor(s.server); ok && key.RunnerID == *sess.RunnerId {
+	if key, ok, _ := runnerKeyFor(getenv, s.server); ok && key.RunnerID == *sess.RunnerId {
 		return nil
 	}
 	name := *sess.RunnerId

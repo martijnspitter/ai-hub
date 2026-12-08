@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -31,11 +32,29 @@ type system struct {
 	interactive func(io.Reader) bool        // whether stdin is a terminal a person types into
 	versions    func() (cliVersions, error) // what this CLI was built as; tests pretend to be other versions
 	updates     *updateSystem               // where `hub update` and the new-version notice look; nil: no notice
+	getenv      func(string) string         // reads the environment; tests pass their own, so they can run in parallel
+	environ     func() []string             // the whole environment, as KEY=value (the daemon passes it on to woken sessions)
+}
+
+// env reads an environment variable through the seam; a system without one has an empty environment.
+func (s system) env(name string) string {
+	if s.getenv == nil {
+		return ""
+	}
+	return s.getenv(name)
+}
+
+// envList is the whole environment, as KEY=value.
+func (s system) envList() []string {
+	if s.environ == nil {
+		return nil
+	}
+	return s.environ()
 }
 
 func osSystem() system {
 	return system{
-		keychain: systemKeychain(), run: runCommand, interactive: stdinIsTerminal,
+		keychain: systemKeychain(os.Getenv), getenv: os.Getenv, environ: os.Environ, run: runCommand, interactive: stdinIsTerminal,
 		versions: builtVersions, updates: osUpdates(),
 	}
 }
@@ -61,7 +80,7 @@ func runWith(ctx context.Context, sys system, args []string, stdin io.Reader, ra
 	root.SetOut(stdout)
 	root.SetErr(stderr)
 
-	check := startUpdateCheck(sys.updates, args)
+	check := startUpdateCheck(sys, args)
 	err := root.ExecuteContext(ctx)
 	defer check.finish(opts, rawStderr, stderr)
 	if err == nil {

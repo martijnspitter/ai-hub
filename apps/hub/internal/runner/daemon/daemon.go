@@ -57,7 +57,7 @@ type Config struct {
 	// BeforeHarness, for tests only, runs in a turn's goroutine just before the harness starts.
 	BeforeHarness   func(threadID string)
 	SwarmKeySkew    time.Duration // clock skew allowed between the hub and this machine when a sub-agent is matched to its lead's turn (default 5s)
-	SwarmKeyFile    string        // where it remembers the swarm keys it issued (their SHA-256, mode 0600), so a restart keeps them; "" keeps them in memory only
+	SwarmKeyFile    string        // where it remembers the swarm keys it issued (their SHA-256, and the raw key of a swarm at work; mode 0600), so a restart keeps them; "" keeps them in memory only
 	MaxParallel     int           // turns that run at once, in different threads (default 2)
 	FreshFor        time.Duration // resume a thread's session idle up to this long, else start a new one (default 12h)
 	IdleSweep       time.Duration // how often the daemon ends the sessions it started that sat idle past FreshFor (default 10m; also at start)
@@ -67,6 +67,9 @@ type Config struct {
 	LeadWakeBackoff time.Duration // the pause before a failed lead wake is tried again, doubled each time (default 5s)
 	MaxAttempts     int           // failed turns for an item before the daemon gives up on it (default 3)
 	Logger          *slog.Logger
+	// LogHarnessOutput logs the last 2 KiB of a failed turn's harness output (hub daemon --debug). Off by default: the
+	// output can hold anything, secrets included, and the runner doesn't redact (ADR-0012, #484).
+	LogHarnessOutput bool
 
 	// Usage limits (#340). LimitWindow is how long a usage window lasts (default 5h): a wait without a reset time is
 	// capped at the end of the window of the first limited turn, and a reset further away asks the owner. LimitBackoff
@@ -220,7 +223,7 @@ func New(cfg Config) *Daemon {
 		subAgents: map[string]context.CancelFunc{}, tracked: map[string]bool{}, modes: map[string]client.WakeMode{}, handoffs: map[string]bool{}, threads: map[string]*threadQueue{}, queuedDuringTurn: map[string]bool{}, attempts: map[string]int{}, leadWakes: map[string]bool{}, leadEnded: map[string]pendingWake{}, leadFails: map[string]int{}, wakeTold: map[string]pendingWake{}, turnsChanged: make(chan struct{}, 1),
 		gates: map[string]*gate{}, gateChanged: make(chan struct{}), paused: map[string]string{},
 	}
-	d.keys = newSwarmKeys(cfg.SwarmKeyFile, cfg.SwarmKeySkew, d.log)
+	d.keys = newSwarmKeys(cfg.SwarmKeyFile, cfg.SwarmKeySkew, d.now, d.log)
 	d.wt = worktrees{root: cfg.WorktreeRoot, log: d.log}
 	d.keys.loadSwarmKeys()
 	return d
@@ -642,10 +645,10 @@ func (d *Daemon) turn(ctx context.Context, threadID string, items []client.Inbox
 			n := d.attempts[it.Id]
 			d.mu.Unlock()
 			if n >= d.cfg.MaxAttempts {
-				log.ErrorContext(ctx, "giving up on the item after failed turns; it stays in the inbox as acked", "item", it.Id, "attempts", n, "error", err)
+				log.ErrorContext(ctx, "giving up on the item after failed turns; it stays in the inbox as acked", append([]any{"item", it.Id, "attempts", n}, d.turnFailureAttrs(err)...)...)
 				d.transition(ctx, it.Id, "ack")
 			} else {
-				log.WarnContext(ctx, "turn failed; the item comes back when its lease expires", "item", it.Id, "attempt", n, "error", err)
+				log.WarnContext(ctx, "turn failed; the item comes back when its lease expires", append([]any{"item", it.Id, "attempt", n}, d.turnFailureAttrs(err)...)...)
 			}
 			d.settle(it.Id)
 		}
