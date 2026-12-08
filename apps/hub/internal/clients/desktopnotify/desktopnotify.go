@@ -72,7 +72,7 @@ func detect(goos string, lookPath func(string) (string, error)) (Notifier, error
 		}}, nil
 	case goos != "darwin" && goos != "windows" && has("notify-send"):
 		return tool{name: "notify-send", args: func(n Notification) []string {
-			return []string{"--app-name=AI Hub", "--", n.Title, n.Body}
+			return []string{"--app-name=" + messages.appName, "--", n.Title, n.Body}
 		}}, nil
 	}
 	return nil, ErrUnavailable
@@ -99,18 +99,32 @@ func clean(s string, limit int) string {
 	return s
 }
 
+// messages are every user-facing string this package shows, in one place. The CLI is English-only: its help, errors
+// and output are plain strings (ADR-0019 covers the web app's UI), so a catalogue here alone would be the only one
+// in the client. Keeping them together makes translating them one change, if the CLI is ever localised.
+var messages = struct {
+	appName, replied, mentioned, directMessage, asks, confused string
+}{
+	appName:       "AI Hub",
+	replied:       "%s replied in your thread",
+	mentioned:     "%s mentioned you",
+	directMessage: "%s sent you a message",
+	asks:          "%s asks you",
+	confused:      "Someone is confused by your agent's message",
+}
+
 // ForInboxItem is the notification for a new inbox item: who and why, then the start of the message.
 func ForInboxItem(it client.InboxItem) Notification {
-	format := "%s replied in your thread"
+	format := messages.replied
 	switch it.Kind {
 	case client.InboxItemKindMention:
-		format = "%s mentioned you"
+		format = messages.mentioned
 	case client.InboxItemKindDM:
-		format = "%s sent you a message"
+		format = messages.directMessage
 	case client.InboxItemKindAsk:
-		format = "%s asks you"
+		format = messages.asks
 	case client.InboxItemKindConfused:
-		return Notification{Title: "Someone is confused by your agent's message", Body: it.Message.Body}
+		return Notification{Title: messages.confused, Body: it.Message.Body}
 	}
 	return Notification{Title: fmt.Sprintf(format, it.Message.Author.DisplayName), Body: it.Message.Body}
 }
