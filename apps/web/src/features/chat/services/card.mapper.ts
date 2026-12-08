@@ -1,6 +1,7 @@
 import { formatDateTime } from "@/core/i18n/format";
 import { translate } from "@/core/i18n/translate";
 import type { Card } from "@/features/channels";
+import { isKeyOf, isRecord, isStringArray, isWebLink } from "@/shared/lib/guards";
 import type {
 	ApprovalCardViewModel,
 	ApprovalOptionViewModel,
@@ -83,10 +84,6 @@ const linkStates = {
 	failed: { label: "card.link.failed", tone: "danger" },
 } as const;
 
-function isKeyOf<T extends object>(record: T, value: unknown): value is keyof T {
-	return typeof value === "string" && Object.hasOwn(record, value);
-}
-
 function toLinkV1(data: unknown, key: string): CardViewModel | null {
 	if (
 		!isRecord(data) ||
@@ -144,10 +141,6 @@ function toChartV1(data: unknown, key: string): CardViewModel | null {
 		summary: data.summary,
 		spec: JSON.stringify(data.spec),
 	};
-}
-
-function isStringArray(value: unknown): value is string[] {
-	return Array.isArray(value) && value.every((item) => typeof item === "string");
 }
 
 // The states of status@1 (StatusCardV1 in the spec) in words, and their tones; steps also have "pending".
@@ -411,18 +404,4 @@ function toHandoffV1(data: unknown, key: string): CardViewModel | null {
 		summary: typeof data.summary === "string" && data.summary !== "" ? data.summary : null,
 		pullRequest: typeof data.pr_url === "string" && isWebLink(data.pr_url) ? data.pr_url : null,
 	};
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/** Only http(s) links are drawn: the hub refuses others, and a card never carries code to run. */
-function isWebLink(value: string): boolean {
-	try {
-		const url = new URL(value);
-		return url.protocol === "http:" || url.protocol === "https:";
-	} catch {
-		return false;
-	}
 }

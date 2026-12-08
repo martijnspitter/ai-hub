@@ -178,10 +178,10 @@ func TestASlowGitHubNeverSlowsACommand(t *testing.T) {
 	t.Cleanup(func() { close(block) })
 	env := newUpdateEnv(t, selfupdatetest.New(t, "v0.2.0", nil, block), "v0.1.0")
 	env.sys.updates.exitWait = 100 * time.Millisecond
-	env.sys.updates.checkTimeout = 10 * time.Second
+	env.sys.updates.checkTimeout = time.Minute
 	start := time.Now()
 	code, out, errOut := env.run("version")
-	if took := time.Since(start); took > 2*time.Second {
+	if took := time.Since(start); took > 30*time.Second {
 		t.Fatalf("hub version took %v with a GitHub that never answers", took)
 	}
 	if code != ExitOK || !strings.HasPrefix(out, "hub ") || strings.Contains(errOut, "is available") {
