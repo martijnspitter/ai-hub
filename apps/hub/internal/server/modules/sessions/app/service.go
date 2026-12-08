@@ -22,6 +22,7 @@ import (
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/db"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/secretguard"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/sweeper"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
 
@@ -103,10 +104,6 @@ var (
 		"Use starting, working, waiting, idle or ended.")
 	errNoAgent = kernel.NotFound("agent_not_found", "you have no personal agent", "Every person gets one when they first sign in.")
 )
-
-// ActorScope is the visibility scope of an agent's session events: its unit sees them (ADR-0005, ADR-0006), as
-// for its inbox.
-func ActorScope(agentID string) string { return "actor:" + agentID }
 
 // agentOf is the agent whose sessions a sees: itself with an agent token, a person's own agent otherwise.
 func (s *Service) agentOf(ctx context.Context, a auth.Actor) (string, error) {
@@ -492,7 +489,7 @@ func decision(agentID, sessionID string, events []kernel.Event, err error) (even
 		case domain.SessionUsageReported:
 			subject = ev.SessionID
 		}
-		out[i] = eventstore.NewEvent{Subject: "thread_session:" + subject, Scope: ActorScope(agentID), Data: e}
+		out[i] = eventstore.NewEvent{Subject: "thread_session:" + subject, Scope: auth.ActorScope(agentID), Data: e}
 	}
 	return eventstore.Decision[string]{Events: out, Result: sessionID}, nil
 }
@@ -534,18 +531,11 @@ func (s *Service) EndIdle(ctx context.Context, limit time.Duration) (int, error)
 
 // RunIdleSweep ends idle sessions past limit now and every interval until ctx is cancelled.
 func (s *Service) RunIdleSweep(ctx context.Context, limit, interval time.Duration, logger *slog.Logger) {
-	tick := time.NewTicker(interval)
-	defer tick.Stop()
-	for {
+	sweeper.Every(ctx, interval, func(ctx context.Context) {
 		if n, err := s.EndIdle(ctx, limit); err != nil && ctx.Err() == nil {
 			logger.ErrorContext(ctx, "ending idle thread sessions failed", "error", err)
 		} else if n > 0 {
 			logger.InfoContext(ctx, "ended idle thread sessions", "count", n, "idle_for", limit.String())
 		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-tick.C:
-		}
-	}
+	})
 }

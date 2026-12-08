@@ -14,7 +14,6 @@ import (
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/domain"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/store"
-	inboxapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/inbox/app"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
@@ -57,7 +56,7 @@ type RequestScope struct {
 }
 
 func scopeEvent(requestID, agentID string, e kernel.Event) eventstore.NewEvent {
-	return eventstore.NewEvent{Subject: "scope:" + requestID, Scope: inboxapp.ActorScope(agentID), Data: e}
+	return eventstore.NewEvent{Subject: "scope:" + requestID, Scope: auth.ActorScope(agentID), Data: e}
 }
 
 func toScope(r store.ScopeRequest) domain.ScopeRequest {

@@ -64,7 +64,7 @@ func (s *Service) setNotify(ctx context.Context, a auth.Actor, op, idemKey, id, 
 			}
 			out := make([]eventstore.NewEvent, len(events))
 			for i, e := range events {
-				out[i] = eventstore.NewEvent{Subject: "notify:" + a.ID, Scope: ActorScope(a.ID), Data: e}
+				out[i] = eventstore.NewEvent{Subject: "notify:" + a.ID, Scope: auth.ActorScope(a.ID), Data: e}
 			}
 			return eventstore.Decision[string]{Events: out, Result: id}, nil
 		})

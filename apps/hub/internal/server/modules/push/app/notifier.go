@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
-	"os"
 	"slices"
 	"sync"
 	"syscall"
@@ -44,6 +43,8 @@ const (
 type Options struct {
 	// PublicURL is the hub's public URL: the VAPID subscriber (who the push service may contact about this hub).
 	PublicURL string
+	// EgressProxy says the hub reaches push services through an egress proxy (config), which then decides the addresses.
+	EgressProxy bool
 	// HTTPClient sends to push services. The default refuses non-public addresses and redirects (see GuardedClient);
 	// tests pass a client for their fake push endpoint.
 	HTTPClient *http.Client
@@ -72,7 +73,7 @@ var _ eventstore.Reactor = (*Notifier)(nil)
 // never logged, returned or put in an error.
 func NewNotifier(svc *Service, pool store.DBTX, privateKey string, opts Options) *Notifier {
 	if opts.HTTPClient == nil {
-		opts.HTTPClient = GuardedClient()
+		opts.HTTPClient = GuardedClient(opts.EgressProxy)
 	}
 	if opts.Retries == nil {
 		opts.Retries = []time.Duration{2 * time.Second, 10 * time.Second}
@@ -206,10 +207,10 @@ func scrub(err error) string {
 
 // GuardedClient is the default client for push services: it dials public addresses only (a person registers the
 // endpoint, so an endpoint on the hub's own network must not make the hub call into it), follows no redirects and
-// times out. Behind an egress proxy (HTTPS_PROXY) the proxy decides, as the dial goes to it.
-func GuardedClient() *http.Client {
+// times out. Behind an egress proxy (viaProxy) the proxy decides, as the dial goes to it.
+func GuardedClient(viaProxy bool) *http.Client {
 	t := http.DefaultTransport.(*http.Transport).Clone()
-	if os.Getenv("HTTPS_PROXY") == "" && os.Getenv("https_proxy") == "" {
+	if !viaProxy {
 		t.DialContext = (&net.Dialer{Timeout: 10 * time.Second, Control: refuseNonPublic}).DialContext
 	}
 	return &http.Client{

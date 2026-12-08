@@ -156,3 +156,7 @@ type Visibility interface {
 
 // SystemProfile is how events authored by the hub itself are shown.
 var SystemProfile = Profile{Kind: "system", ID: eventstore.SystemActor, Handle: "hub", DisplayName: "Hub"}
+
+// ActorScope is the visibility scope of events only one actor's unit sees (ADR-0005): inbox items, wake requests, an
+// agent's memory, sessions and runners, a person's push subscriptions. Modules build it here, not by hand.
+func ActorScope(actorID string) string { return "actor:" + actorID }

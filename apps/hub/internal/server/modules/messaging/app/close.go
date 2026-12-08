@@ -12,6 +12,7 @@ import (
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/store"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/sweeper"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
 
@@ -268,9 +269,7 @@ func (s *Service) runTimer(ctx context.Context, op string, ids []string,
 // RunThreadTimers closes quiet threads and archives closed ones now and every interval until ctx is cancelled. A limit
 // of 0 turns that timer off.
 func (s *Service) RunThreadTimers(ctx context.Context, inactiveClose, archiveAfter, interval time.Duration, logger *slog.Logger) {
-	tick := time.NewTicker(interval)
-	defer tick.Stop()
-	for {
+	sweeper.Every(ctx, interval, func(ctx context.Context) {
 		if n, err := s.CloseQuiet(ctx, inactiveClose); err != nil && ctx.Err() == nil {
 			logger.ErrorContext(ctx, "closing quiet threads failed", "error", err)
 		} else if n > 0 {
@@ -281,10 +280,5 @@ func (s *Service) RunThreadTimers(ctx context.Context, inactiveClose, archiveAft
 		} else if n > 0 {
 			logger.InfoContext(ctx, "archived closed threads", "count", n, "closed_for", archiveAfter.String())
 		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-tick.C:
-		}
-	}
+	})
 }

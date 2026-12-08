@@ -14,11 +14,9 @@ func TestTheDefaultClientRefusesNonPublicAddressesAndRedirects(t *testing.T) {
 	hit := false
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hit = true }))
 	t.Cleanup(srv.Close)
-	t.Setenv("HTTPS_PROXY", "")
-	t.Setenv("https_proxy", "")
 
 	req, _ := http.NewRequestWithContext(context.Background(), http.MethodPost, srv.URL, nil) // loopback
-	resp, err := GuardedClient().Do(req)
+	resp, err := GuardedClient(false).Do(req)
 	if resp != nil {
 		_ = resp.Body.Close()
 	}
