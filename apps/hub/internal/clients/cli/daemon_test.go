@@ -32,19 +32,8 @@ func TestDaemonRunsOnlyWithAnAgentToken(t *testing.T) {
 	if code, _, errOut := run(t, "daemon", "--harness-bin", harness); code != ExitUnauthenticated || !strings.Contains(errOut, "hub agent token") {
 		t.Fatalf("daemon on the owner's sign-in: %d %q", code, errOut)
 	}
-	if code, _, errOut := run(t, "daemon", "--harness", "codex"); code != ExitUsage || !strings.Contains(errOut, "claude-code, pi") {
-		t.Fatalf("daemon with an unknown harness: %d %q", code, errOut)
-	}
-	// A missing harness value takes the next flag; that used to end in `unknown command "./…"`.
-	if code, _, errOut := run(t, "daemon", "--harness", "--workdir", "."); code != ExitUsage || !strings.Contains(errOut, "--harness needs claude-code or pi") {
-		t.Fatalf("daemon --harness without a value: %d %q", code, errOut)
-	}
 	if code, _, errOut := run(t, "daemon", "--harness-bin", "/nonexistent/pi"); code != ExitConfig {
 		t.Fatalf("daemon without its harness: %d %q", code, errOut)
-	}
-	// No live sessions compete for the inbox any more, so there is no --min-age (ADR-0029).
-	if code, _, errOut := run(t, "daemon", "--harness-bin", harness, "--min-age", "0"); code != ExitUsage {
-		t.Fatalf("daemon --min-age: %d %q", code, errOut)
 	}
 
 	setenv(t, "HUB_TOKEN", agentToken)

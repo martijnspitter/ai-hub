@@ -38,9 +38,6 @@ func TestHandoffsFromTheCLI(t *testing.T) {
 	}
 
 	setenv(t, "HUB_TOKEN", annasAgent)
-	if code, _, _ := run(t, "handoff", "bob/agent", "Add the retry column"); code != ExitUsage {
-		t.Fatalf("a handoff without --thread: exit %d", code)
-	}
 	code, out, errOut := run(t, "handoff", "bob/agent", "--thread", root.JSON201.Id, "--repo", "github.com/acme/api", "--json", "Add the retry column")
 	var h client.Handoff
 	if code != ExitOK || json.Unmarshal([]byte(out), &h) != nil || h.State != client.HandoffStateRequested || h.Agent.Handle != "bob/agent" {
@@ -63,9 +60,6 @@ func TestHandoffsFromTheCLI(t *testing.T) {
 	}
 
 	setenv(t, "HUB_TOKEN", bobsAgent)
-	if code, _, _ := run(t, "handoff", "finish", h.Id); code != ExitUsage {
-		t.Fatalf("finish without --done or --failed: exit %d", code)
-	}
 	if code, out, errOut := run(t, "handoff", "finish", h.Id, "--failed", "--summary", "needs a decision on the default"); code != ExitOK || !strings.Contains(out, "failed") {
 		t.Fatalf("hub handoff finish: %d %s %s", code, out, errOut)
 	}

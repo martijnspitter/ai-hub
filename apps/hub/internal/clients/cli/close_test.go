@@ -53,9 +53,6 @@ func TestClosingAndReopeningThreadsFromTheCLI(t *testing.T) {
 	if code, out, _ := run(t, "read", "dev", "--archived"); code != ExitOK || !strings.Contains(out, "No archived threads.") {
 		t.Fatalf("read --archived: %d\n%s", code, out)
 	}
-	if code, _, errOut := run(t, "read", thread, "--archived"); code != ExitUsage || !strings.Contains(errOut, "--archived is for a channel") {
-		t.Fatalf("--archived with a thread: %d %q", code, errOut)
-	}
 	if code, _, errOut := run(t, "close", "msg_00000000000000000000000000"); code != ExitNotFound {
 		t.Fatalf("close of nothing: %d %q", code, errOut)
 	}

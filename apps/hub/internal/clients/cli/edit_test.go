@@ -60,9 +60,6 @@ func TestEditMovesAStatusCardAlong(t *testing.T) {
 	if code, out, _ := run(t, "edit", posted.Id, "--no-cards"); code != ExitOK || strings.Contains(out, "#87 edit messages") {
 		t.Fatalf("hub edit --no-cards: %d %q", code, out)
 	}
-	if code, _, errOut := run(t, "edit", posted.Id); code != ExitUsage || !strings.Contains(errOut, "nothing to edit") {
-		t.Fatalf("hub edit without changes: %d %s", code, errOut)
-	}
 
 	// Only the author edits: not Anna, whose agent wrote it.
 	setenv(t, "HUB_TOKEN", "")

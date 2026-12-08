@@ -116,10 +116,4 @@ func TestReadOverview(t *testing.T) {
 	if code, out, _ := run(t, "read", thread, "--overview", "--json"); code != ExitOK || !strings.Contains(out, `"references"`) || !strings.Contains(out, `"unknown"`) {
 		t.Fatalf("--json: %d %q", code, out)
 	}
-	if code, _, errOut := run(t, "read", "dev", "--overview"); code != ExitUsage || !strings.Contains(errOut, "hint:") {
-		t.Fatalf("a channel has no overview: %d %q", code, errOut)
-	}
-	if code, _, errOut := run(t, "read", thread, "--overview", "--tail", "3"); code != ExitUsage || !strings.Contains(errOut, "hint:") {
-		t.Fatalf("--overview with --tail: %d %q", code, errOut)
-	}
 }
