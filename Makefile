@@ -17,7 +17,7 @@ HUB_ENV_FILE ?= $(HOME)/.config/ai-hub/hub.env
 
 .DEFAULT_GOAL := help
 
-.PHONY: seed preview gen-actions gen-tokens gen-icons assets docker db-reset install help setup web-add check lint lint-go lint-boundaries lint-web lint-api lint-api-compat lint-migrations lint-release gen-check fmt test test-go test-web e2e e2e-flaky gen build build-web build-go dist release-notes release test-release dev dev-web db up down protect-main review-baseline review-baseline-timings
+.PHONY: seed preview gen-actions gen-tokens gen-icons assets docker db-reset install help setup web-add check lint lint-go lint-boundaries lint-web lint-api lint-api-compat lint-migrations lint-release gen-check fmt test test-go bench test-web e2e e2e-flaky gen build build-web build-go dist release-notes release test-release dev dev-web db up down protect-main review-baseline review-baseline-timings
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -117,6 +117,9 @@ test: test-go test-web test-release ## Unit and integration tests (Go integratio
 
 test-go: assets
 	$(GO) test -race $(if $(COUNT),-count=$(COUNT)) $(if $(TIMEOUT),-timeout=$(TIMEOUT)) $(or $(PKG),./...)
+
+bench: assets ## Benchmarks (SSE fan-out, Rebuild; Docker, minutes, not part of check): BENCH=regexp, BENCHTIME=1x
+	$(GO) test -run='^$$' -bench=$(or $(BENCH),.) -benchtime=$(or $(BENCHTIME),1x) -timeout=60m $(or $(PKG),./internal/server/)
 
 test-release: ## Tests of the release scripts (deploy/changelog.sh, api-compat.sh) and preview.sh
 	sh deploy/changelog_test.sh
