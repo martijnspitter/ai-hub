@@ -534,11 +534,32 @@ func (h *Messaging) CloseThread(ctx context.Context, req api.CloseThreadRequestO
 	if err != nil {
 		return nil, err
 	}
-	v, err := h.svc.CloseThread(ctx, a, req.Params.IdempotencyKey, req.ThreadId)
+	v, err := h.svc.CloseThread(ctx, a, req.Params.IdempotencyKey, req.ThreadId, openAsks(req.Body))
 	if err != nil {
 		return nil, err
 	}
 	return api.CloseThread200JSONResponse(toThread(v)), nil
+}
+
+// ArchiveThread implements archive_thread.
+func (h *Messaging) ArchiveThread(ctx context.Context, req api.ArchiveThreadRequestObject) (api.ArchiveThreadResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	v, err := h.svc.ArchiveThread(ctx, a, req.Params.IdempotencyKey, req.ThreadId, openAsks(req.Body))
+	if err != nil {
+		return nil, err
+	}
+	return api.ArchiveThread200JSONResponse(toThread(v)), nil
+}
+
+// openAsks is what the caller chose for an ask still open for them: empty (the app reads it as keep) without a body.
+func openAsks(b *api.CloseThreadRequest) string {
+	if b == nil || b.OpenAsks == nil {
+		return ""
+	}
+	return string(*b.OpenAsks)
 }
 
 // ReopenThread implements reopen_thread.

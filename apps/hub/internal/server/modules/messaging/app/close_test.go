@@ -134,14 +134,14 @@ func TestClosingAndReopeningAThread(t *testing.T) {
 	}
 
 	clock.advance(time.Minute)
-	v, err := svc.CloseThread(ctx, actor("bob/agent"), "c1", thread)
+	v, err := svc.CloseThread(ctx, actor("bob/agent"), "c1", thread, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if v.Thread.State != "closed" || v.Thread.CloseReason != "manual" || v.Thread.ClosedAt == nil || v.NothingOpen {
 		t.Fatalf("closed by Bob's agent: %+v", v.Thread)
 	}
-	if _, err := svc.CloseThread(ctx, actor("carol"), "c2", thread); err != nil {
+	if _, err := svc.CloseThread(ctx, actor("carol"), "c2", thread, ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := eventTypes(t, pool, "thread."); !same(got, "thread.closed") {
@@ -175,13 +175,13 @@ func TestClosingADirectThreadNeedsToSeeIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.CloseThread(ctx, actor("carol"), "c1", m.Message.ID); err == nil {
+	if _, err := svc.CloseThread(ctx, actor("carol"), "c1", m.Message.ID, ""); err == nil {
 		t.Fatal("carol can't see the conversation")
 	}
 	if _, err := svc.ReopenThread(ctx, actor("carol"), "c2", m.Message.ID); err == nil {
 		t.Fatal("carol can't see the conversation")
 	}
-	if v, err := svc.CloseThread(ctx, actor("bob"), "c3", m.Message.ID); err != nil || v.Thread.State != "closed" {
+	if v, err := svc.CloseThread(ctx, actor("bob"), "c3", m.Message.ID, ""); err != nil || v.Thread.State != "closed" {
 		t.Fatalf("bob sees it: %v %+v", err, v.Thread)
 	}
 }
@@ -198,7 +198,7 @@ func TestANewMessageReopensAndUnarchives(t *testing.T) {
 		t.Fatal(err)
 	}
 	thread := root.Message.ID
-	if _, err := svc.CloseThread(ctx, actor("anna"), "c1", thread); err != nil {
+	if _, err := svc.CloseThread(ctx, actor("anna"), "c1", thread, ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.Reply(ctx, actor("bob"), "p1", thread, "One more thing", nil, "", ""); err != nil {
@@ -208,7 +208,7 @@ func TestANewMessageReopensAndUnarchives(t *testing.T) {
 		t.Fatalf("a reply reopens a closed thread: %+v", v.Thread)
 	}
 
-	if _, err := svc.CloseThread(ctx, actor("anna"), "c2", thread); err != nil {
+	if _, err := svc.CloseThread(ctx, actor("anna"), "c2", thread, ""); err != nil {
 		t.Fatal(err)
 	}
 	clock.advance(49 * time.Hour)
@@ -240,7 +240,7 @@ func TestArchivedThreadsAreHiddenFromLists(t *testing.T) {
 	}
 	a, _ := svc.Post(ctx, actor("anna"), "k2", "dev", "Old", nil, "", "")
 	b, _ := svc.Post(ctx, actor("anna"), "k3", "dev", "New", nil, "", "")
-	if _, err := svc.CloseThread(ctx, actor("anna"), "c1", a.Message.ID); err != nil {
+	if _, err := svc.CloseThread(ctx, actor("anna"), "c1", a.Message.ID, ""); err != nil {
 		t.Fatal(err)
 	}
 	clock.advance(3 * 24 * time.Hour)

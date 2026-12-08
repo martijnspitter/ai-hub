@@ -241,6 +241,27 @@ func (e ChannelNotify) Valid() bool {
 	}
 }
 
+// Defines values for CloseThreadRequestOpenAsks.
+const (
+	CloseThreadOpenAsksCancel CloseThreadRequestOpenAsks = "cancel"
+	CloseThreadOpenAsksKeep   CloseThreadRequestOpenAsks = "keep"
+	CloseThreadOpenAsksRefuse CloseThreadRequestOpenAsks = "refuse"
+)
+
+// Valid indicates whether the value is a known member of the CloseThreadRequestOpenAsks enum.
+func (e CloseThreadRequestOpenAsks) Valid() bool {
+	switch e {
+	case CloseThreadOpenAsksCancel:
+		return true
+	case CloseThreadOpenAsksKeep:
+		return true
+	case CloseThreadOpenAsksRefuse:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreateAskRequestKind.
 const (
 	CreateAskKindApprove CreateAskRequestKind = "approve"
@@ -1849,6 +1870,9 @@ type Ask struct {
 	// AskedFor The people who may answer.
 	AskedFor []Actor `json:"asked_for"`
 
+	// CancelReason Why it was cancelled, once `cancelled`. `question_deleted` or `thread_closed` (closed without an answer). Clients must tolerate other values.
+	CancelReason *string `json:"cancel_reason"`
+
 	// ChannelId The space (`spc_…`) of that thread, a channel or a direct conversation.
 	ChannelId string `json:"channel_id"`
 
@@ -1880,7 +1904,7 @@ type Ask struct {
 	Question string `json:"question"`
 
 	// State `open` until one of the people asked answers it (`answered`), its deadline passes (`expired`) or its
-	// question message is deleted (`cancelled`).
+	// question message is deleted or its thread is closed anyway (`cancelled`, see `cancel_reason`).
 	State AskState `json:"state"`
 
 	// ThreadId The thread it was asked in (its root message's id).
@@ -1898,10 +1922,13 @@ type AskAnsweredPayload struct {
 	MessageId  string `json:"message_id"`
 }
 
-// AskCancelledPayload The payload of `ask.cancelled` (asks module): records that an open ask was closed because its question (the message MessageID) was deleted.
+// AskCancelledPayload The payload of `ask.cancelled` (asks module): records that an open ask was closed because its question (the message MessageID) was deleted, or its thread was closed anyway.
 type AskCancelledPayload struct {
 	AskId     string `json:"ask_id"`
 	MessageId string `json:"message_id"`
+
+	// Reason `question_deleted` (the default when absent) or `thread_closed` (its thread was closed anyway, #545).
+	Reason *string `json:"reason,omitempty"`
 }
 
 // AskCreatedPayload The payload of `ask.created` (asks module): records a new ask.
@@ -1943,7 +1970,7 @@ type AskExpiredPayload struct {
 type AskKind string
 
 // AskState `open` until one of the people asked answers it (`answered`), its deadline passes (`expired`) or its
-// question message is deleted (`cancelled`).
+// question message is deleted or its thread is closed anyway (`cancelled`, see `cancel_reason`).
 type AskState string
 
 // AskWakeContext Wake asks only. What waking the agent is about.
@@ -2082,6 +2109,17 @@ type ChartCardV1 struct {
 	Summary string  `json:"summary"`
 	Title   *string `json:"title,omitempty"`
 }
+
+// CloseThreadRequest What closing (or archiving) does with an ask that is still open for the caller in the thread (#545).
+type CloseThreadRequest struct {
+	// OpenAsks `keep` (default): the ask and its inbox item stay open. `refuse`: answer 409 `thread_has_open_asks` and close
+	// nothing. `cancel`: close anyway; the ask becomes `cancelled` with reason `thread_closed`.
+	OpenAsks *CloseThreadRequestOpenAsks `json:"open_asks,omitempty"`
+}
+
+// CloseThreadRequestOpenAsks `keep` (default): the ask and its inbox item stay open. `refuse`: answer 409 `thread_has_open_asks` and close
+// nothing. `cancel`: close anyway; the ask becomes `cancelled` with reason `thread_closed`.
+type CloseThreadRequestOpenAsks string
 
 // CreateAgentTokenRequest defines model for CreateAgentTokenRequest.
 type CreateAgentTokenRequest struct {
@@ -2311,7 +2349,7 @@ type EventPayloads struct {
 	// AskAnswered The payload of `ask.answered` (asks module): records the answer of one of the people asked.
 	AskAnswered *AskAnsweredPayload `json:"ask.answered,omitempty"`
 
-	// AskCancelled The payload of `ask.cancelled` (asks module): records that an open ask was closed because its question (the message MessageID) was deleted.
+	// AskCancelled The payload of `ask.cancelled` (asks module): records that an open ask was closed because its question (the message MessageID) was deleted, or its thread was closed anyway.
 	AskCancelled *AskCancelledPayload `json:"ask.cancelled,omitempty"`
 
 	// AskCreated The payload of `ask.created` (asks module): records a new ask.
@@ -4315,13 +4353,17 @@ type ThreadAgentActivityChangedPayload struct {
 
 // ThreadArchivedPayload The payload of `thread.archived` (messaging module): records that a thread that stayed closed was archived.
 type ThreadArchivedPayload struct {
-	SpaceId  string `json:"space_id"`
-	ThreadId string `json:"thread_id"`
+	// Reason `manual` (someone archived it, `archive_thread`) or `timer` (the hub archived it after it stayed closed). Absent on events from before #545: the timer's.
+	Reason   *string `json:"reason,omitempty"`
+	SpaceId  string  `json:"space_id"`
+	ThreadId string  `json:"thread_id"`
 }
 
 // ThreadClosedPayload The payload of `thread.closed` (messaging module): records that a thread was closed.
 type ThreadClosedPayload struct {
-	ClosedBy *string `json:"closed_by,omitempty"`
+	// CancelOpenAsks Set when the closer chose to close anyway (`open_asks` `cancel`): the asks still open for them in the thread are cancelled with it.
+	CancelOpenAsks *bool   `json:"cancel_open_asks,omitempty"`
+	ClosedBy       *string `json:"closed_by,omitempty"`
 
 	// Reason `manual` (someone closed it) or `inactive` (the hub closed it after it went quiet).
 	Reason   string `json:"reason"`
@@ -6331,6 +6373,23 @@ type GetThreadParams struct {
 // GetThreadParamsSince defines parameters for GetThread.
 type GetThreadParamsSince string
 
+// ArchiveThreadParams defines parameters for ArchiveThread.
+type ArchiveThreadParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // CloseThreadParams defines parameters for CloseThread.
 type CloseThreadParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
@@ -6602,6 +6661,12 @@ type ReleaseThreadSessionJSONRequestBody = ReleaseThreadSessionRequest
 
 // ReportThreadSessionUsageJSONRequestBody defines body for ReportThreadSessionUsage for application/json ContentType.
 type ReportThreadSessionUsageJSONRequestBody = ReportThreadSessionUsageRequest
+
+// ArchiveThreadJSONRequestBody defines body for ArchiveThread for application/json ContentType.
+type ArchiveThreadJSONRequestBody = CloseThreadRequest
+
+// CloseThreadJSONRequestBody defines body for CloseThread for application/json ContentType.
+type CloseThreadJSONRequestBody = CloseThreadRequest
 
 // SetThreadNotifyJSONRequestBody defines body for SetThreadNotify for application/json ContentType.
 type SetThreadNotifyJSONRequestBody = SetNotifyRequest
@@ -7273,6 +7338,9 @@ type ServerInterface interface {
 	// GetThreadActivity What agents are doing in a thread
 	// (GET /threads/{thread_id}/activity)
 	GetThreadActivity(w http.ResponseWriter, r *http.Request, threadId ThreadId)
+	// ArchiveThread Archive a thread now
+	// (POST /threads/{thread_id}/archive)
+	ArchiveThread(w http.ResponseWriter, r *http.Request, threadId ThreadId, params ArchiveThreadParams)
 	// CloseThread Close a thread
 	// (POST /threads/{thread_id}/close)
 	CloseThread(w http.ResponseWriter, r *http.Request, threadId ThreadId, params CloseThreadParams)
@@ -15079,6 +15147,117 @@ func (siw *ServerInterfaceWrapper) GetThreadActivity(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// ArchiveThread operation middleware
+func (siw *ServerInterfaceWrapper) ArchiveThread(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "thread_id" -------------
+	var threadId ThreadId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "thread_id", r.PathValue("thread_id"), &threadId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "thread_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ArchiveThreadParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ArchiveThread(w, r, threadId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // CloseThread operation middleware
 func (siw *ServerInterfaceWrapper) CloseThread(w http.ResponseWriter, r *http.Request) {
 
@@ -16156,6 +16335,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/threads/{thread_id}/overview", wrapper.GetThreadOverview)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/notify", wrapper.SetThreadNotify)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/close", wrapper.CloseThread)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/archive", wrapper.ArchiveThread)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/reopen", wrapper.ReopenThread)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/replies", wrapper.ReplyToThread)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/read", wrapper.MarkThreadRead)
@@ -20695,9 +20875,51 @@ func (response GetThreadActivitydefaultApplicationProblemPlusJSONResponse) Visit
 	return err
 }
 
+type ArchiveThreadRequestObject struct {
+	ThreadId ThreadId `json:"thread_id"`
+	Params   ArchiveThreadParams
+	Body     *ArchiveThreadJSONRequestBody
+}
+
+type ArchiveThreadResponseObject interface {
+	VisitArchiveThreadResponse(w http.ResponseWriter) error
+}
+
+type ArchiveThread200JSONResponse Thread
+
+func (response ArchiveThread200JSONResponse) VisitArchiveThreadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ArchiveThreaddefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ArchiveThreaddefaultApplicationProblemPlusJSONResponse) VisitArchiveThreadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CloseThreadRequestObject struct {
 	ThreadId ThreadId `json:"thread_id"`
 	Params   CloseThreadParams
+	Body     *CloseThreadJSONRequestBody
 }
 
 type CloseThreadResponseObject interface {
@@ -21426,6 +21648,9 @@ type StrictServerInterface interface {
 	// GetThreadActivity What agents are doing in a thread
 	// (GET /threads/{thread_id}/activity)
 	GetThreadActivity(ctx context.Context, request GetThreadActivityRequestObject) (GetThreadActivityResponseObject, error)
+	// ArchiveThread Archive a thread now
+	// (POST /threads/{thread_id}/archive)
+	ArchiveThread(ctx context.Context, request ArchiveThreadRequestObject) (ArchiveThreadResponseObject, error)
 	// CloseThread Close a thread
 	// (POST /threads/{thread_id}/close)
 	CloseThread(ctx context.Context, request CloseThreadRequestObject) (CloseThreadResponseObject, error)
@@ -24603,12 +24828,59 @@ func (sh *strictHandler) GetThreadActivity(w http.ResponseWriter, r *http.Reques
 	}
 }
 
+// ArchiveThread operation middleware
+func (sh *strictHandler) ArchiveThread(w http.ResponseWriter, r *http.Request, threadId ThreadId, params ArchiveThreadParams) {
+	var request ArchiveThreadRequestObject
+
+	request.ThreadId = threadId
+	request.Params = params
+
+	var body ArchiveThreadJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		if !errors.Is(err, io.EOF) {
+			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+			return
+		}
+	} else {
+		request.Body = &body
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ArchiveThread(ctx, request.(ArchiveThreadRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ArchiveThread")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ArchiveThreadResponseObject); ok {
+		if err := validResponse.VisitArchiveThreadResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // CloseThread operation middleware
 func (sh *strictHandler) CloseThread(w http.ResponseWriter, r *http.Request, threadId ThreadId, params CloseThreadParams) {
 	var request CloseThreadRequestObject
 
 	request.ThreadId = threadId
 	request.Params = params
+
+	var body CloseThreadJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		if !errors.Is(err, io.EOF) {
+			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+			return
+		}
+	} else {
+		request.Body = &body
+	}
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.CloseThread(ctx, request.(CloseThreadRequestObject))

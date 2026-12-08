@@ -275,3 +275,12 @@ func TestAnswerLabelAndBody(t *testing.T) {
 		})
 	}
 }
+
+// Closing the thread anyway cancels the open ask for the closer, with the reason the asker sees (#545).
+func TestCancelForClosedThread(t *testing.T) {
+	cancel := func(a Ask) ([]kernel.Event, error) { return CancelForClosedThread(a), nil }
+	open := created(KindApprove, []string{AnswerApprove, AnswerDeny}, nil, anna)
+	kerneltest.Given(t, Ask{}, apply, open).When(cancel).Then(AskCancelled{AskID: askID, MessageID: question, Reason: CancelThreadClosed})
+	kerneltest.Given(t, Ask{}, apply, open, AskCancelled{AskID: askID, MessageID: question, Reason: CancelThreadClosed}).When(cancel).ThenNothing()
+	kerneltest.Given(t, Ask{}, apply, open, AskAnswered{AskID: askID, MessageID: question, Answer: AnswerApprove, AnsweredBy: anna}).When(cancel).ThenNothing()
+}

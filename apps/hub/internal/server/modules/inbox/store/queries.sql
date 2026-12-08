@@ -66,6 +66,13 @@ WHERE recipient_id = sqlc.arg(recipient_id)::text AND thread_id = sqlc.arg(threa
 ORDER BY seq
 FOR UPDATE;
 
+-- name: OpenItemsInThreadOfKinds :many
+-- The open items of these recipients for messages in a thread, of these kinds: what closing the thread settles (#545).
+SELECT * FROM inbox_items
+WHERE thread_id = sqlc.arg(thread_id)::text AND recipient_id = ANY(sqlc.arg(recipient_ids)::text[])
+  AND kind = ANY(sqlc.arg(kinds)::text[]) AND state IN ('pending', 'delivered', 'acked')
+ORDER BY seq;
+
 -- name: SeenSeqInThread :one
 -- The seq of the last message in a thread the recipient took in: an item of theirs for a message there that they
 -- acknowledged or completed. 0 when none (#285). An item's seq is the seq of the message that created it.

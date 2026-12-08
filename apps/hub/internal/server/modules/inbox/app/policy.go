@@ -29,6 +29,8 @@ type Threads interface {
 type Actors interface {
 	// Deactivated returns which of these people and agents are deactivated (#97).
 	Deactivated(ctx context.Context, tx pgx.Tx, ids []string) (map[string]bool, error)
+	// Unit returns the actor ids that form actorID's unit: a person and their personal agent (ADR-0005).
+	Unit(ctx context.Context, tx pgx.Tx, actorID string) ([]string, error)
 }
 
 // Asks tells the policy which messages are asks' questions, through the command's transaction. The asks module
@@ -66,12 +68,50 @@ func (p Policy) React(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]
 		return p.posted(ctx, tx, e)
 	case asksevents.TypeAskAnswered, asksevents.TypeAskExpired, asksevents.TypeAskCancelled:
 		return closeAskItems(ctx, tx, e)
+	case messagingevents.TypeThreadClosed:
+		return p.closed(ctx, tx, e)
 	case messagingevents.TypeMessageDeleted:
 		return deleted(ctx, tx, e)
 	case messagingevents.TypeReactionAdded:
 		return p.confused(ctx, tx, e)
 	}
 	return nil, nil
+}
+
+// closed settles the closer's inbox for the thread (#545), in the closing command's transaction: their open mention, dm,
+// reply and follow items become done, and so do their personal agent's (a person closing), so it isn't woken on a
+// finished thread; an agent closing clears only its own (ADR-0027). Ask items stay: they wait for an answer, or for the
+// asks module to cancel the ask when the closer chose to close anyway. The hub's own closes (the quiet rule, no
+// closed_by) clear nothing, and other people's items stay as they are.
+func (p Policy) closed(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]eventstore.NewEvent, error) {
+	var c messagingevents.ThreadClosed
+	if err := e.Decode(&c); err != nil {
+		return nil, err
+	}
+	if c.ClosedBy == "" {
+		return nil, nil
+	}
+	unit, err := p.actors.Unit(ctx, tx, c.ClosedBy)
+	if err != nil {
+		return nil, err
+	}
+	cleared := domain.ClearedByClosing(c.ClosedBy, unit)
+	rows, err := store.New(tx).OpenItemsInThreadOfKinds(ctx, store.OpenItemsInThreadOfKindsParams{
+		ThreadID: c.ThreadID, RecipientIds: cleared, Kinds: domain.CloseKinds,
+	})
+	if err != nil {
+		return nil, err
+	}
+	items := make([]domain.ReadItem, len(rows))
+	for i, it := range rows {
+		items[i] = domain.ReadItem{Item: domain.Item{Exists: true, ID: it.ID, RecipientID: it.RecipientID, State: it.State}, Kind: it.Kind, ThreadID: it.ThreadID}
+	}
+	var out []eventstore.NewEvent
+	for _, ev := range domain.SettleOnClose(items, cleared, c.ThreadID) {
+		d := ev.(domain.ItemDone)
+		out = append(out, itemEvent(d.ItemID, d.RecipientID, ev))
+	}
+	return out, nil
 }
 
 // confused creates the item for a ❓ on an agent's message, for the agent's owner (#300). Every other reaction
@@ -184,17 +224,23 @@ func notifyModes(ctx context.Context, tx pgx.Tx, threadID, spaceID string) (thre
 // closeAskItems marks the open ask items of an answered, expired or cancelled ask done: nobody needs to answer it any
 // more. (A cancelled ask's items were dismissed with its deleted question already.)
 func closeAskItems(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]eventstore.NewEvent, error) {
-	var a asksevents.AskExpired // the ask.answered, ask.expired and ask.cancelled payloads all carry message_id
+	var a asksevents.AskCancelled // the ask.answered, ask.expired and ask.cancelled payloads all carry message_id
 	if err := e.Decode(&a); err != nil {
 		return nil, err
 	}
+	// Closing the thread anyway is a choice not to answer: the item is dismissed, not done (#545).
+	dismiss := e.Type == asksevents.TypeAskCancelled && a.Reason == asksevents.CancelThreadClosed
 	items, err := store.New(tx).OpenItemsOfMessageOfKind(ctx, store.OpenItemsOfMessageOfKindParams{MessageID: a.MessageID, Kind: domain.KindAsk})
 	if err != nil {
 		return nil, err
 	}
 	out := make([]eventstore.NewEvent, len(items))
 	for i, it := range items {
-		out[i] = itemEvent(it.ID, it.RecipientID, domain.ItemDone{ItemID: it.ID, RecipientID: it.RecipientID})
+		var ev kernel.Event = domain.ItemDone{ItemID: it.ID, RecipientID: it.RecipientID}
+		if dismiss {
+			ev = domain.ItemDismissed{ItemID: it.ID, RecipientID: it.RecipientID}
+		}
+		out[i] = itemEvent(it.ID, it.RecipientID, ev)
 	}
 	return out, nil
 }

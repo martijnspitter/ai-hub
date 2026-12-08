@@ -14,7 +14,17 @@ UPDATE asks SET state = 'answered', answer = $2, answered_by = $3, answered_at =
 UPDATE asks SET state = 'expired' WHERE id = $1;
 
 -- name: SetAskCancelled :exec
-UPDATE asks SET state = 'cancelled' WHERE id = $1;
+UPDATE asks SET state = 'cancelled', cancel_reason = $2 WHERE id = $1;
+
+-- name: OpenAsksForInThread :many
+-- The open text, choice and approve asks for this actor in the thread (wake asks never), oldest first: what closing the
+-- thread asks about (#545). Locked, before the append lock like an answer's: an answer and the close queue up instead of
+-- deadlocking, and a close that cancels the ask doesn't race one that answers it.
+SELECT * FROM asks
+WHERE thread_id = sqlc.arg(thread_id)::text AND state = 'open' AND kind IN ('text', 'choice', 'approve')
+  AND sqlc.arg(actor_id)::text = ANY(asked_for)
+ORDER BY seq
+FOR UPDATE;
 
 -- name: BlankAskQuestion :exec
 -- The ask's question was deleted (#117): what it said goes, the ask stays.

@@ -16,14 +16,14 @@ func TestOnlyAnOwnerTurnClosesAndReopensThreads(t *testing.T) {
 	thread := w.woke.ThreadId
 
 	talk := w.woken(t)
-	if r, _ := talk.CloseThreadWithResponse(ctx, thread, &client.CloseThreadParams{IdempotencyKey: key()}); true {
+	if r, _ := talk.CloseThreadWithResponse(ctx, thread, &client.CloseThreadParams{IdempotencyKey: key()}, client.CloseThreadRequest{}); true {
 		wantScopeProblem(t, "close_thread with a thread token", r.StatusCode(), r.ApplicationproblemJSONDefault)
 	}
 	if r, _ := talk.ReopenThreadWithResponse(ctx, thread, &client.ReopenThreadParams{IdempotencyKey: key()}); true {
 		wantScopeProblem(t, "reopen_thread with a thread token", r.StatusCode(), r.ApplicationproblemJSONDefault)
 	}
 	brief := w.sessionToken(t, "brief", thread, "")
-	if r, _ := brief.CloseThreadWithResponse(ctx, thread, &client.CloseThreadParams{IdempotencyKey: key()}); true {
+	if r, _ := brief.CloseThreadWithResponse(ctx, thread, &client.CloseThreadParams{IdempotencyKey: key()}, client.CloseThreadRequest{}); true {
 		wantScopeProblem(t, "close_thread with a brief token", r.StatusCode(), r.ApplicationproblemJSONDefault)
 	}
 	if r, _ := w.carol.GetThreadWithResponse(ctx, thread, &client.GetThreadParams{}); r.JSON200 == nil || r.JSON200.Thread.State != client.ThreadStateOpen {
@@ -31,7 +31,7 @@ func TestOnlyAnOwnerTurnClosesAndReopensThreads(t *testing.T) {
 	}
 
 	owners := w.sessionToken(t, "agent", "", "")
-	r, err := owners.CloseThreadWithResponse(ctx, thread, &client.CloseThreadParams{IdempotencyKey: key()})
+	r, err := owners.CloseThreadWithResponse(ctx, thread, &client.CloseThreadParams{IdempotencyKey: key()}, client.CloseThreadRequest{})
 	if err != nil || r.JSON200 == nil || r.JSON200.State != client.ThreadStateClosed || r.JSON200.CloseReason == nil {
 		t.Fatalf("an agent-scope session closes: %v %s", err, r.Body)
 	}
@@ -39,10 +39,10 @@ func TestOnlyAnOwnerTurnClosesAndReopensThreads(t *testing.T) {
 		t.Fatalf("a plain agent token reopens: %s", r.Body)
 	}
 	// Anyone who can see a channel's thread closes it, a person too; a direct conversation they can't see is not found.
-	if r, _ := w.bob.CloseThreadWithResponse(ctx, thread, &client.CloseThreadParams{IdempotencyKey: key()}); r.JSON200 == nil {
+	if r, _ := w.bob.CloseThreadWithResponse(ctx, thread, &client.CloseThreadParams{IdempotencyKey: key()}, client.CloseThreadRequest{}); r.JSON200 == nil {
 		t.Fatalf("bob closes a channel thread: %s", r.Body)
 	}
-	if r, _ := w.carol.CloseThreadWithResponse(ctx, w.annaBobRoot.ThreadId, &client.CloseThreadParams{IdempotencyKey: key()}); r.StatusCode() != 404 {
+	if r, _ := w.carol.CloseThreadWithResponse(ctx, w.annaBobRoot.ThreadId, &client.CloseThreadParams{IdempotencyKey: key()}, client.CloseThreadRequest{}); r.StatusCode() != 404 {
 		t.Fatalf("carol can't see Anna and Bob's conversation: %d %s", r.StatusCode(), r.Body)
 	}
 }
@@ -55,7 +55,7 @@ func TestClosedThreadsAreVisibleEverywhereTheyShouldBe(t *testing.T) {
 	thread := w.elsewhere.ThreadId // Bob's thread in #ops
 	follow := follow(t, w.carol, bootstrapSeq(t, w.carol))
 
-	if r, _ := w.bob.CloseThreadWithResponse(ctx, thread, &client.CloseThreadParams{IdempotencyKey: key()}); r.JSON200 == nil {
+	if r, _ := w.bob.CloseThreadWithResponse(ctx, thread, &client.CloseThreadParams{IdempotencyKey: key()}, client.CloseThreadRequest{}); r.JSON200 == nil {
 		t.Fatalf("close: %s", r.Body)
 	}
 	var seen []string
@@ -138,7 +138,7 @@ func TestWhatIsOpenInAThreadTakesTheSuggestionToCloseAway(t *testing.T) {
 	nothingOpen("a declined handoff", true)
 
 	// Closed, the suggestion is gone: it is only for open threads.
-	if r, _ := f.anna.CloseThreadWithResponse(ctx, f.thread, &client.CloseThreadParams{IdempotencyKey: key()}); r.JSON200 == nil || r.JSON200.NothingOpen {
+	if r, _ := f.anna.CloseThreadWithResponse(ctx, f.thread, &client.CloseThreadParams{IdempotencyKey: key()}, client.CloseThreadRequest{}); r.JSON200 == nil || r.JSON200.NothingOpen {
 		t.Fatalf("a closed thread: %s", r.Body)
 	}
 }

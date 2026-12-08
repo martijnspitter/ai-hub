@@ -239,6 +239,27 @@ func (e ChannelNotify) Valid() bool {
 	}
 }
 
+// Defines values for CloseThreadRequestOpenAsks.
+const (
+	CloseThreadOpenAsksCancel CloseThreadRequestOpenAsks = "cancel"
+	CloseThreadOpenAsksKeep   CloseThreadRequestOpenAsks = "keep"
+	CloseThreadOpenAsksRefuse CloseThreadRequestOpenAsks = "refuse"
+)
+
+// Valid indicates whether the value is a known member of the CloseThreadRequestOpenAsks enum.
+func (e CloseThreadRequestOpenAsks) Valid() bool {
+	switch e {
+	case CloseThreadOpenAsksCancel:
+		return true
+	case CloseThreadOpenAsksKeep:
+		return true
+	case CloseThreadOpenAsksRefuse:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreateAskRequestKind.
 const (
 	CreateAskKindApprove CreateAskRequestKind = "approve"
@@ -1847,6 +1868,9 @@ type Ask struct {
 	// AskedFor The people who may answer.
 	AskedFor []Actor `json:"asked_for"`
 
+	// CancelReason Why it was cancelled, once `cancelled`. `question_deleted` or `thread_closed` (closed without an answer). Clients must tolerate other values.
+	CancelReason *string `json:"cancel_reason"`
+
 	// ChannelId The space (`spc_…`) of that thread, a channel or a direct conversation.
 	ChannelId string `json:"channel_id"`
 
@@ -1878,7 +1902,7 @@ type Ask struct {
 	Question string `json:"question"`
 
 	// State `open` until one of the people asked answers it (`answered`), its deadline passes (`expired`) or its
-	// question message is deleted (`cancelled`).
+	// question message is deleted or its thread is closed anyway (`cancelled`, see `cancel_reason`).
 	State AskState `json:"state"`
 
 	// ThreadId The thread it was asked in (its root message's id).
@@ -1896,10 +1920,13 @@ type AskAnsweredPayload struct {
 	MessageId  string `json:"message_id"`
 }
 
-// AskCancelledPayload The payload of `ask.cancelled` (asks module): records that an open ask was closed because its question (the message MessageID) was deleted.
+// AskCancelledPayload The payload of `ask.cancelled` (asks module): records that an open ask was closed because its question (the message MessageID) was deleted, or its thread was closed anyway.
 type AskCancelledPayload struct {
 	AskId     string `json:"ask_id"`
 	MessageId string `json:"message_id"`
+
+	// Reason `question_deleted` (the default when absent) or `thread_closed` (its thread was closed anyway, #545).
+	Reason *string `json:"reason,omitempty"`
 }
 
 // AskCreatedPayload The payload of `ask.created` (asks module): records a new ask.
@@ -1941,7 +1968,7 @@ type AskExpiredPayload struct {
 type AskKind string
 
 // AskState `open` until one of the people asked answers it (`answered`), its deadline passes (`expired`) or its
-// question message is deleted (`cancelled`).
+// question message is deleted or its thread is closed anyway (`cancelled`, see `cancel_reason`).
 type AskState string
 
 // AskWakeContext Wake asks only. What waking the agent is about.
@@ -2080,6 +2107,17 @@ type ChartCardV1 struct {
 	Summary string  `json:"summary"`
 	Title   *string `json:"title,omitempty"`
 }
+
+// CloseThreadRequest What closing (or archiving) does with an ask that is still open for the caller in the thread (#545).
+type CloseThreadRequest struct {
+	// OpenAsks `keep` (default): the ask and its inbox item stay open. `refuse`: answer 409 `thread_has_open_asks` and close
+	// nothing. `cancel`: close anyway; the ask becomes `cancelled` with reason `thread_closed`.
+	OpenAsks *CloseThreadRequestOpenAsks `json:"open_asks,omitempty"`
+}
+
+// CloseThreadRequestOpenAsks `keep` (default): the ask and its inbox item stay open. `refuse`: answer 409 `thread_has_open_asks` and close
+// nothing. `cancel`: close anyway; the ask becomes `cancelled` with reason `thread_closed`.
+type CloseThreadRequestOpenAsks string
 
 // CreateAgentTokenRequest defines model for CreateAgentTokenRequest.
 type CreateAgentTokenRequest struct {
@@ -2309,7 +2347,7 @@ type EventPayloads struct {
 	// AskAnswered The payload of `ask.answered` (asks module): records the answer of one of the people asked.
 	AskAnswered *AskAnsweredPayload `json:"ask.answered,omitempty"`
 
-	// AskCancelled The payload of `ask.cancelled` (asks module): records that an open ask was closed because its question (the message MessageID) was deleted.
+	// AskCancelled The payload of `ask.cancelled` (asks module): records that an open ask was closed because its question (the message MessageID) was deleted, or its thread was closed anyway.
 	AskCancelled *AskCancelledPayload `json:"ask.cancelled,omitempty"`
 
 	// AskCreated The payload of `ask.created` (asks module): records a new ask.
@@ -4313,13 +4351,17 @@ type ThreadAgentActivityChangedPayload struct {
 
 // ThreadArchivedPayload The payload of `thread.archived` (messaging module): records that a thread that stayed closed was archived.
 type ThreadArchivedPayload struct {
-	SpaceId  string `json:"space_id"`
-	ThreadId string `json:"thread_id"`
+	// Reason `manual` (someone archived it, `archive_thread`) or `timer` (the hub archived it after it stayed closed). Absent on events from before #545: the timer's.
+	Reason   *string `json:"reason,omitempty"`
+	SpaceId  string  `json:"space_id"`
+	ThreadId string  `json:"thread_id"`
 }
 
 // ThreadClosedPayload The payload of `thread.closed` (messaging module): records that a thread was closed.
 type ThreadClosedPayload struct {
-	ClosedBy *string `json:"closed_by,omitempty"`
+	// CancelOpenAsks Set when the closer chose to close anyway (`open_asks` `cancel`): the asks still open for them in the thread are cancelled with it.
+	CancelOpenAsks *bool   `json:"cancel_open_asks,omitempty"`
+	ClosedBy       *string `json:"closed_by,omitempty"`
 
 	// Reason `manual` (someone closed it) or `inactive` (the hub closed it after it went quiet).
 	Reason   string `json:"reason"`
@@ -6329,6 +6371,23 @@ type GetThreadParams struct {
 // GetThreadParamsSince defines parameters for GetThread.
 type GetThreadParamsSince string
 
+// ArchiveThreadParams defines parameters for ArchiveThread.
+type ArchiveThreadParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // CloseThreadParams defines parameters for CloseThread.
 type CloseThreadParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
@@ -6600,6 +6659,12 @@ type ReleaseThreadSessionJSONRequestBody = ReleaseThreadSessionRequest
 
 // ReportThreadSessionUsageJSONRequestBody defines body for ReportThreadSessionUsage for application/json ContentType.
 type ReportThreadSessionUsageJSONRequestBody = ReportThreadSessionUsageRequest
+
+// ArchiveThreadJSONRequestBody defines body for ArchiveThread for application/json ContentType.
+type ArchiveThreadJSONRequestBody = CloseThreadRequest
+
+// CloseThreadJSONRequestBody defines body for CloseThread for application/json ContentType.
+type CloseThreadJSONRequestBody = CloseThreadRequest
 
 // SetThreadNotifyJSONRequestBody defines body for SetThreadNotify for application/json ContentType.
 type SetThreadNotifyJSONRequestBody = SetNotifyRequest
@@ -8904,6 +8969,69 @@ type ClientInterface interface {
 	// Corresponds with GET /threads/{thread_id}/activity (the `GetThreadActivity` operationId).
 	GetThreadActivity(ctx context.Context, threadId ThreadId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ArchiveThreadWithBody Archive a thread now
+	//
+	// Puts the thread away now (#545), from any state, instead of waiting the 48 hours after closing: an **open** thread
+	// is closed first (`thread.closed` with everything closing does, see `close_thread`: the caller's inbox settled, and
+	// `open_asks` for an ask still open for them) and then archived; a **closed** thread is archived straight away; an
+	// archived one changes nothing and is returned. Archived threads leave channel lists (`archived=true` lists them) and
+	// come back with a new message or `reopen_thread`. Who may, the session scope (`agent`: owner turns only, ADR-0034)
+	// and the answers are as for `close_thread`, including 409 `thread_has_open_asks` for `open_asks` `refuse`. A thread
+	// you can't see is 404 `thread_not_found`. Events: `thread.closed` (for an open thread), `thread.archived` with
+	// reason `manual`.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /threads/{thread_id}/archive (the `ArchiveThread` operationId).
+	ArchiveThreadWithBody(ctx context.Context, threadId ThreadId, params *ArchiveThreadParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ArchiveThread Archive a thread now
+	//
+	// Puts the thread away now (#545), from any state, instead of waiting the 48 hours after closing: an **open** thread
+	// is closed first (`thread.closed` with everything closing does, see `close_thread`: the caller's inbox settled, and
+	// `open_asks` for an ask still open for them) and then archived; a **closed** thread is archived straight away; an
+	// archived one changes nothing and is returned. Archived threads leave channel lists (`archived=true` lists them) and
+	// come back with a new message or `reopen_thread`. Who may, the session scope (`agent`: owner turns only, ADR-0034)
+	// and the answers are as for `close_thread`, including 409 `thread_has_open_asks` for `open_asks` `refuse`. A thread
+	// you can't see is 404 `thread_not_found`. Events: `thread.closed` (for an open thread), `thread.archived` with
+	// reason `manual`.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /threads/{thread_id}/archive (the `ArchiveThread` operationId).
+	ArchiveThread(ctx context.Context, threadId ThreadId, params *ArchiveThreadParams, body ArchiveThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CloseThreadWithBody Close a thread
+	//
+	// Closes the thread (#287): it is done, or nothing more is expected in it. Anyone who can see the thread may, a
+	// person or an agent: closing is about relevance, not privacy (ADR-0007). A thread nobody touches for 14 days and
+	// with nothing open in it is closed by the hub too (`close_reason` `inactive`), and a thread closed for 48 hours is
+	// archived. Closing changes nothing else: nothing is deleted, and a new message, or `reopen_thread`, opens it again.
+	// Closing a closed or archived thread changes nothing and returns it.
+	//
+	// **Closing settles your inbox for the thread (#545), in the same write as `thread.closed`:** the caller's open
+	// `mention`, `dm`, `reply` and `follow` items for it become `done`. A person's call settles their personal agent's
+	// items too, so the agent isn't woken on a finished thread (a running turn isn't stopped); an agent's call settles
+	// only its own, never its owner's (ADR-0027). Other people's items stay as they are. `ask` items are never settled
+	// this way: they wait for an answer, or for the choice below.
+	//
+	// **An open ask for you:** if the caller is asked something in the thread that is still open (text, choice or
+	// approve asks; not wake approvals), `open_asks` says what closing does with it. `keep` (the default, as before):
+	// the ask and its inbox item stay. `refuse`: nothing is closed, the answer is 409 `thread_has_open_asks`, whose
+	// `errors` name each open ask (`field` is the ask id, `detail` its question) so a client can say "1 question for you
+	// is still open: answer it, or close anyway". `cancel`: close anyway, and each of those asks becomes `cancelled` with
+	// reason `thread_closed` (the asker sees it closed without an answer), its inbox item dismissed. Events:
+	// `thread.closed` (with `cancel_open_asks`), then `ask.cancelled` and the item events.
+	//
+	// An agent closes a thread only in a turn its owner started: a session token needs the `agent` scope, so a turn woken
+	// by someone else (`thread`, `brief`) gets 403 `token_scope`. A thread in a direct conversation you can't see is 404
+	// `thread_not_found`. Events: `thread.closed`.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /threads/{thread_id}/close (the `CloseThread` operationId).
+	CloseThreadWithBody(ctx context.Context, threadId ThreadId, params *CloseThreadParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// CloseThread Close a thread
 	//
 	// Closes the thread (#287): it is done, or nothing more is expected in it. Anyone who can see the thread may, a
@@ -8912,12 +9040,28 @@ type ClientInterface interface {
 	// archived. Closing changes nothing else: nothing is deleted, and a new message, or `reopen_thread`, opens it again.
 	// Closing a closed or archived thread changes nothing and returns it.
 	//
+	// **Closing settles your inbox for the thread (#545), in the same write as `thread.closed`:** the caller's open
+	// `mention`, `dm`, `reply` and `follow` items for it become `done`. A person's call settles their personal agent's
+	// items too, so the agent isn't woken on a finished thread (a running turn isn't stopped); an agent's call settles
+	// only its own, never its owner's (ADR-0027). Other people's items stay as they are. `ask` items are never settled
+	// this way: they wait for an answer, or for the choice below.
+	//
+	// **An open ask for you:** if the caller is asked something in the thread that is still open (text, choice or
+	// approve asks; not wake approvals), `open_asks` says what closing does with it. `keep` (the default, as before):
+	// the ask and its inbox item stay. `refuse`: nothing is closed, the answer is 409 `thread_has_open_asks`, whose
+	// `errors` name each open ask (`field` is the ask id, `detail` its question) so a client can say "1 question for you
+	// is still open: answer it, or close anyway". `cancel`: close anyway, and each of those asks becomes `cancelled` with
+	// reason `thread_closed` (the asker sees it closed without an answer), its inbox item dismissed. Events:
+	// `thread.closed` (with `cancel_open_asks`), then `ask.cancelled` and the item events.
+	//
 	// An agent closes a thread only in a turn its owner started: a session token needs the `agent` scope, so a turn woken
 	// by someone else (`thread`, `brief`) gets 403 `token_scope`. A thread in a direct conversation you can't see is 404
 	// `thread_not_found`. Events: `thread.closed`.
 	//
+	// Takes a body of the `application/json` content type.
+	//
 	// Corresponds with POST /threads/{thread_id}/close (the `CloseThread` operationId).
-	CloseThread(ctx context.Context, threadId ThreadId, params *CloseThreadParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CloseThread(ctx context.Context, threadId ThreadId, params *CloseThreadParams, body CloseThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SetThreadNotifyWithBody Mute or follow a thread
 	//
@@ -12506,6 +12650,99 @@ func (c *Client) GetThreadActivity(ctx context.Context, threadId ThreadId, reqEd
 	return c.Client.Do(req)
 }
 
+// ArchiveThreadWithBody Archive a thread now
+//
+// Puts the thread away now (#545), from any state, instead of waiting the 48 hours after closing: an **open** thread
+// is closed first (`thread.closed` with everything closing does, see `close_thread`: the caller's inbox settled, and
+// `open_asks` for an ask still open for them) and then archived; a **closed** thread is archived straight away; an
+// archived one changes nothing and is returned. Archived threads leave channel lists (`archived=true` lists them) and
+// come back with a new message or `reopen_thread`. Who may, the session scope (`agent`: owner turns only, ADR-0034)
+// and the answers are as for `close_thread`, including 409 `thread_has_open_asks` for `open_asks` `refuse`. A thread
+// you can't see is 404 `thread_not_found`. Events: `thread.closed` (for an open thread), `thread.archived` with
+// reason `manual`.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /threads/{thread_id}/archive (the `ArchiveThread` operationId).
+func (c *Client) ArchiveThreadWithBody(ctx context.Context, threadId ThreadId, params *ArchiveThreadParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewArchiveThreadRequestWithBody(c.Server, threadId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ArchiveThread Archive a thread now
+//
+// Puts the thread away now (#545), from any state, instead of waiting the 48 hours after closing: an **open** thread
+// is closed first (`thread.closed` with everything closing does, see `close_thread`: the caller's inbox settled, and
+// `open_asks` for an ask still open for them) and then archived; a **closed** thread is archived straight away; an
+// archived one changes nothing and is returned. Archived threads leave channel lists (`archived=true` lists them) and
+// come back with a new message or `reopen_thread`. Who may, the session scope (`agent`: owner turns only, ADR-0034)
+// and the answers are as for `close_thread`, including 409 `thread_has_open_asks` for `open_asks` `refuse`. A thread
+// you can't see is 404 `thread_not_found`. Events: `thread.closed` (for an open thread), `thread.archived` with
+// reason `manual`.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /threads/{thread_id}/archive (the `ArchiveThread` operationId).
+func (c *Client) ArchiveThread(ctx context.Context, threadId ThreadId, params *ArchiveThreadParams, body ArchiveThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewArchiveThreadRequest(c.Server, threadId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CloseThreadWithBody Close a thread
+//
+// Closes the thread (#287): it is done, or nothing more is expected in it. Anyone who can see the thread may, a
+// person or an agent: closing is about relevance, not privacy (ADR-0007). A thread nobody touches for 14 days and
+// with nothing open in it is closed by the hub too (`close_reason` `inactive`), and a thread closed for 48 hours is
+// archived. Closing changes nothing else: nothing is deleted, and a new message, or `reopen_thread`, opens it again.
+// Closing a closed or archived thread changes nothing and returns it.
+//
+// **Closing settles your inbox for the thread (#545), in the same write as `thread.closed`:** the caller's open
+// `mention`, `dm`, `reply` and `follow` items for it become `done`. A person's call settles their personal agent's
+// items too, so the agent isn't woken on a finished thread (a running turn isn't stopped); an agent's call settles
+// only its own, never its owner's (ADR-0027). Other people's items stay as they are. `ask` items are never settled
+// this way: they wait for an answer, or for the choice below.
+//
+// **An open ask for you:** if the caller is asked something in the thread that is still open (text, choice or
+// approve asks; not wake approvals), `open_asks` says what closing does with it. `keep` (the default, as before):
+// the ask and its inbox item stay. `refuse`: nothing is closed, the answer is 409 `thread_has_open_asks`, whose
+// `errors` name each open ask (`field` is the ask id, `detail` its question) so a client can say "1 question for you
+// is still open: answer it, or close anyway". `cancel`: close anyway, and each of those asks becomes `cancelled` with
+// reason `thread_closed` (the asker sees it closed without an answer), its inbox item dismissed. Events:
+// `thread.closed` (with `cancel_open_asks`), then `ask.cancelled` and the item events.
+//
+// An agent closes a thread only in a turn its owner started: a session token needs the `agent` scope, so a turn woken
+// by someone else (`thread`, `brief`) gets 403 `token_scope`. A thread in a direct conversation you can't see is 404
+// `thread_not_found`. Events: `thread.closed`.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /threads/{thread_id}/close (the `CloseThread` operationId).
+func (c *Client) CloseThreadWithBody(ctx context.Context, threadId ThreadId, params *CloseThreadParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCloseThreadRequestWithBody(c.Server, threadId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // CloseThread Close a thread
 //
 // Closes the thread (#287): it is done, or nothing more is expected in it. Anyone who can see the thread may, a
@@ -12514,13 +12751,29 @@ func (c *Client) GetThreadActivity(ctx context.Context, threadId ThreadId, reqEd
 // archived. Closing changes nothing else: nothing is deleted, and a new message, or `reopen_thread`, opens it again.
 // Closing a closed or archived thread changes nothing and returns it.
 //
+// **Closing settles your inbox for the thread (#545), in the same write as `thread.closed`:** the caller's open
+// `mention`, `dm`, `reply` and `follow` items for it become `done`. A person's call settles their personal agent's
+// items too, so the agent isn't woken on a finished thread (a running turn isn't stopped); an agent's call settles
+// only its own, never its owner's (ADR-0027). Other people's items stay as they are. `ask` items are never settled
+// this way: they wait for an answer, or for the choice below.
+//
+// **An open ask for you:** if the caller is asked something in the thread that is still open (text, choice or
+// approve asks; not wake approvals), `open_asks` says what closing does with it. `keep` (the default, as before):
+// the ask and its inbox item stay. `refuse`: nothing is closed, the answer is 409 `thread_has_open_asks`, whose
+// `errors` name each open ask (`field` is the ask id, `detail` its question) so a client can say "1 question for you
+// is still open: answer it, or close anyway". `cancel`: close anyway, and each of those asks becomes `cancelled` with
+// reason `thread_closed` (the asker sees it closed without an answer), its inbox item dismissed. Events:
+// `thread.closed` (with `cancel_open_asks`), then `ask.cancelled` and the item events.
+//
 // An agent closes a thread only in a turn its owner started: a session token needs the `agent` scope, so a turn woken
 // by someone else (`thread`, `brief`) gets 403 `token_scope`. A thread in a direct conversation you can't see is 404
 // `thread_not_found`. Events: `thread.closed`.
 //
+// Takes a body of the `application/json` content type.
+//
 // Corresponds with POST /threads/{thread_id}/close (the `CloseThread` operationId).
-func (c *Client) CloseThread(ctx context.Context, threadId ThreadId, params *CloseThreadParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCloseThreadRequest(c.Server, threadId, params)
+func (c *Client) CloseThread(ctx context.Context, threadId ThreadId, params *CloseThreadParams, body CloseThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCloseThreadRequest(c.Server, threadId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -20319,8 +20572,112 @@ func NewGetThreadActivityRequest(server string, threadId ThreadId) (*http.Reques
 	return req, nil
 }
 
-// NewCloseThreadRequest constructs an http.Request for the CloseThread method
-func NewCloseThreadRequest(server string, threadId ThreadId, params *CloseThreadParams) (*http.Request, error) {
+// NewArchiveThreadRequest calls the generic ArchiveThread builder with application/json body
+func NewArchiveThreadRequest(server string, threadId ThreadId, params *ArchiveThreadParams, body ArchiveThreadJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewArchiveThreadRequestWithBody(server, threadId, params, "application/json", bodyReader)
+}
+
+// NewArchiveThreadRequestWithBody constructs an http.Request for the ArchiveThread method, with any body, and a specified content type
+func NewArchiveThreadRequestWithBody(server string, threadId ThreadId, params *ArchiveThreadParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "thread_id", threadId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/threads/" + pathParam0 + "/archive"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewCloseThreadRequest calls the generic CloseThread builder with application/json body
+func NewCloseThreadRequest(server string, threadId ThreadId, params *CloseThreadParams, body CloseThreadJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCloseThreadRequestWithBody(server, threadId, params, "application/json", bodyReader)
+}
+
+// NewCloseThreadRequestWithBody constructs an http.Request for the CloseThread method, with any body, and a specified content type
+func NewCloseThreadRequestWithBody(server string, threadId ThreadId, params *CloseThreadParams, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -20345,10 +20702,12 @@ func NewCloseThreadRequest(server string, threadId ThreadId, params *CloseThread
 		return nil, err
 	}
 
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	if params != nil {
 
@@ -23202,6 +23561,69 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /threads/{thread_id}/activity (the `GetThreadActivity` operationId).
 	GetThreadActivityWithResponse(ctx context.Context, threadId ThreadId, reqEditors ...RequestEditorFn) (*GetThreadActivityResponse, error)
 
+	// ArchiveThreadWithBodyWithResponse Archive a thread now
+	//
+	// Puts the thread away now (#545), from any state, instead of waiting the 48 hours after closing: an **open** thread
+	// is closed first (`thread.closed` with everything closing does, see `close_thread`: the caller's inbox settled, and
+	// `open_asks` for an ask still open for them) and then archived; a **closed** thread is archived straight away; an
+	// archived one changes nothing and is returned. Archived threads leave channel lists (`archived=true` lists them) and
+	// come back with a new message or `reopen_thread`. Who may, the session scope (`agent`: owner turns only, ADR-0034)
+	// and the answers are as for `close_thread`, including 409 `thread_has_open_asks` for `open_asks` `refuse`. A thread
+	// you can't see is 404 `thread_not_found`. Events: `thread.closed` (for an open thread), `thread.archived` with
+	// reason `manual`.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /threads/{thread_id}/archive (the `ArchiveThread` operationId).
+	ArchiveThreadWithBodyWithResponse(ctx context.Context, threadId ThreadId, params *ArchiveThreadParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ArchiveThreadResponse, error)
+
+	// ArchiveThreadWithResponse Archive a thread now
+	//
+	// Puts the thread away now (#545), from any state, instead of waiting the 48 hours after closing: an **open** thread
+	// is closed first (`thread.closed` with everything closing does, see `close_thread`: the caller's inbox settled, and
+	// `open_asks` for an ask still open for them) and then archived; a **closed** thread is archived straight away; an
+	// archived one changes nothing and is returned. Archived threads leave channel lists (`archived=true` lists them) and
+	// come back with a new message or `reopen_thread`. Who may, the session scope (`agent`: owner turns only, ADR-0034)
+	// and the answers are as for `close_thread`, including 409 `thread_has_open_asks` for `open_asks` `refuse`. A thread
+	// you can't see is 404 `thread_not_found`. Events: `thread.closed` (for an open thread), `thread.archived` with
+	// reason `manual`.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /threads/{thread_id}/archive (the `ArchiveThread` operationId).
+	ArchiveThreadWithResponse(ctx context.Context, threadId ThreadId, params *ArchiveThreadParams, body ArchiveThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*ArchiveThreadResponse, error)
+
+	// CloseThreadWithBodyWithResponse Close a thread
+	//
+	// Closes the thread (#287): it is done, or nothing more is expected in it. Anyone who can see the thread may, a
+	// person or an agent: closing is about relevance, not privacy (ADR-0007). A thread nobody touches for 14 days and
+	// with nothing open in it is closed by the hub too (`close_reason` `inactive`), and a thread closed for 48 hours is
+	// archived. Closing changes nothing else: nothing is deleted, and a new message, or `reopen_thread`, opens it again.
+	// Closing a closed or archived thread changes nothing and returns it.
+	//
+	// **Closing settles your inbox for the thread (#545), in the same write as `thread.closed`:** the caller's open
+	// `mention`, `dm`, `reply` and `follow` items for it become `done`. A person's call settles their personal agent's
+	// items too, so the agent isn't woken on a finished thread (a running turn isn't stopped); an agent's call settles
+	// only its own, never its owner's (ADR-0027). Other people's items stay as they are. `ask` items are never settled
+	// this way: they wait for an answer, or for the choice below.
+	//
+	// **An open ask for you:** if the caller is asked something in the thread that is still open (text, choice or
+	// approve asks; not wake approvals), `open_asks` says what closing does with it. `keep` (the default, as before):
+	// the ask and its inbox item stay. `refuse`: nothing is closed, the answer is 409 `thread_has_open_asks`, whose
+	// `errors` name each open ask (`field` is the ask id, `detail` its question) so a client can say "1 question for you
+	// is still open: answer it, or close anyway". `cancel`: close anyway, and each of those asks becomes `cancelled` with
+	// reason `thread_closed` (the asker sees it closed without an answer), its inbox item dismissed. Events:
+	// `thread.closed` (with `cancel_open_asks`), then `ask.cancelled` and the item events.
+	//
+	// An agent closes a thread only in a turn its owner started: a session token needs the `agent` scope, so a turn woken
+	// by someone else (`thread`, `brief`) gets 403 `token_scope`. A thread in a direct conversation you can't see is 404
+	// `thread_not_found`. Events: `thread.closed`.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /threads/{thread_id}/close (the `CloseThread` operationId).
+	CloseThreadWithBodyWithResponse(ctx context.Context, threadId ThreadId, params *CloseThreadParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CloseThreadResponse, error)
+
 	// CloseThreadWithResponse Close a thread
 	//
 	// Closes the thread (#287): it is done, or nothing more is expected in it. Anyone who can see the thread may, a
@@ -23210,14 +23632,28 @@ type ClientWithResponsesInterface interface {
 	// archived. Closing changes nothing else: nothing is deleted, and a new message, or `reopen_thread`, opens it again.
 	// Closing a closed or archived thread changes nothing and returns it.
 	//
+	// **Closing settles your inbox for the thread (#545), in the same write as `thread.closed`:** the caller's open
+	// `mention`, `dm`, `reply` and `follow` items for it become `done`. A person's call settles their personal agent's
+	// items too, so the agent isn't woken on a finished thread (a running turn isn't stopped); an agent's call settles
+	// only its own, never its owner's (ADR-0027). Other people's items stay as they are. `ask` items are never settled
+	// this way: they wait for an answer, or for the choice below.
+	//
+	// **An open ask for you:** if the caller is asked something in the thread that is still open (text, choice or
+	// approve asks; not wake approvals), `open_asks` says what closing does with it. `keep` (the default, as before):
+	// the ask and its inbox item stay. `refuse`: nothing is closed, the answer is 409 `thread_has_open_asks`, whose
+	// `errors` name each open ask (`field` is the ask id, `detail` its question) so a client can say "1 question for you
+	// is still open: answer it, or close anyway". `cancel`: close anyway, and each of those asks becomes `cancelled` with
+	// reason `thread_closed` (the asker sees it closed without an answer), its inbox item dismissed. Events:
+	// `thread.closed` (with `cancel_open_asks`), then `ask.cancelled` and the item events.
+	//
 	// An agent closes a thread only in a turn its owner started: a session token needs the `agent` scope, so a turn woken
 	// by someone else (`thread`, `brief`) gets 403 `token_scope`. A thread in a direct conversation you can't see is 404
 	// `thread_not_found`. Events: `thread.closed`.
 	//
-	// Returns a wrapper object for the known response body format(s).
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /threads/{thread_id}/close (the `CloseThread` operationId).
-	CloseThreadWithResponse(ctx context.Context, threadId ThreadId, params *CloseThreadParams, reqEditors ...RequestEditorFn) (*CloseThreadResponse, error)
+	CloseThreadWithResponse(ctx context.Context, threadId ThreadId, params *CloseThreadParams, body CloseThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*CloseThreadResponse, error)
 
 	// SetThreadNotifyWithBodyWithResponse Mute or follow a thread
 	//
@@ -28785,6 +29221,54 @@ func (r GetThreadActivityResponse) ContentType() string {
 	return ""
 }
 
+type ArchiveThreadResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Thread
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ArchiveThreadResponse) GetJSON200() *Thread {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ArchiveThreadResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ArchiveThreadResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ArchiveThreadResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ArchiveThreadResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ArchiveThreadResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type CloseThreadResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -32188,6 +32672,87 @@ func (c *ClientWithResponses) GetThreadActivityWithResponse(ctx context.Context,
 	return ParseGetThreadActivityResponse(rsp)
 }
 
+// ArchiveThreadWithBodyWithResponse Archive a thread now
+//
+// Puts the thread away now (#545), from any state, instead of waiting the 48 hours after closing: an **open** thread
+// is closed first (`thread.closed` with everything closing does, see `close_thread`: the caller's inbox settled, and
+// `open_asks` for an ask still open for them) and then archived; a **closed** thread is archived straight away; an
+// archived one changes nothing and is returned. Archived threads leave channel lists (`archived=true` lists them) and
+// come back with a new message or `reopen_thread`. Who may, the session scope (`agent`: owner turns only, ADR-0034)
+// and the answers are as for `close_thread`, including 409 `thread_has_open_asks` for `open_asks` `refuse`. A thread
+// you can't see is 404 `thread_not_found`. Events: `thread.closed` (for an open thread), `thread.archived` with
+// reason `manual`.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /threads/{thread_id}/archive (the `ArchiveThread` operationId).
+func (c *ClientWithResponses) ArchiveThreadWithBodyWithResponse(ctx context.Context, threadId ThreadId, params *ArchiveThreadParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ArchiveThreadResponse, error) {
+	rsp, err := c.ArchiveThreadWithBody(ctx, threadId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseArchiveThreadResponse(rsp)
+}
+
+// ArchiveThreadWithResponse Archive a thread now
+//
+// Puts the thread away now (#545), from any state, instead of waiting the 48 hours after closing: an **open** thread
+// is closed first (`thread.closed` with everything closing does, see `close_thread`: the caller's inbox settled, and
+// `open_asks` for an ask still open for them) and then archived; a **closed** thread is archived straight away; an
+// archived one changes nothing and is returned. Archived threads leave channel lists (`archived=true` lists them) and
+// come back with a new message or `reopen_thread`. Who may, the session scope (`agent`: owner turns only, ADR-0034)
+// and the answers are as for `close_thread`, including 409 `thread_has_open_asks` for `open_asks` `refuse`. A thread
+// you can't see is 404 `thread_not_found`. Events: `thread.closed` (for an open thread), `thread.archived` with
+// reason `manual`.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /threads/{thread_id}/archive (the `ArchiveThread` operationId).
+func (c *ClientWithResponses) ArchiveThreadWithResponse(ctx context.Context, threadId ThreadId, params *ArchiveThreadParams, body ArchiveThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*ArchiveThreadResponse, error) {
+	rsp, err := c.ArchiveThread(ctx, threadId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseArchiveThreadResponse(rsp)
+}
+
+// CloseThreadWithBodyWithResponse Close a thread
+//
+// Closes the thread (#287): it is done, or nothing more is expected in it. Anyone who can see the thread may, a
+// person or an agent: closing is about relevance, not privacy (ADR-0007). A thread nobody touches for 14 days and
+// with nothing open in it is closed by the hub too (`close_reason` `inactive`), and a thread closed for 48 hours is
+// archived. Closing changes nothing else: nothing is deleted, and a new message, or `reopen_thread`, opens it again.
+// Closing a closed or archived thread changes nothing and returns it.
+//
+// **Closing settles your inbox for the thread (#545), in the same write as `thread.closed`:** the caller's open
+// `mention`, `dm`, `reply` and `follow` items for it become `done`. A person's call settles their personal agent's
+// items too, so the agent isn't woken on a finished thread (a running turn isn't stopped); an agent's call settles
+// only its own, never its owner's (ADR-0027). Other people's items stay as they are. `ask` items are never settled
+// this way: they wait for an answer, or for the choice below.
+//
+// **An open ask for you:** if the caller is asked something in the thread that is still open (text, choice or
+// approve asks; not wake approvals), `open_asks` says what closing does with it. `keep` (the default, as before):
+// the ask and its inbox item stay. `refuse`: nothing is closed, the answer is 409 `thread_has_open_asks`, whose
+// `errors` name each open ask (`field` is the ask id, `detail` its question) so a client can say "1 question for you
+// is still open: answer it, or close anyway". `cancel`: close anyway, and each of those asks becomes `cancelled` with
+// reason `thread_closed` (the asker sees it closed without an answer), its inbox item dismissed. Events:
+// `thread.closed` (with `cancel_open_asks`), then `ask.cancelled` and the item events.
+//
+// An agent closes a thread only in a turn its owner started: a session token needs the `agent` scope, so a turn woken
+// by someone else (`thread`, `brief`) gets 403 `token_scope`. A thread in a direct conversation you can't see is 404
+// `thread_not_found`. Events: `thread.closed`.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /threads/{thread_id}/close (the `CloseThread` operationId).
+func (c *ClientWithResponses) CloseThreadWithBodyWithResponse(ctx context.Context, threadId ThreadId, params *CloseThreadParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CloseThreadResponse, error) {
+	rsp, err := c.CloseThreadWithBody(ctx, threadId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCloseThreadResponse(rsp)
+}
+
 // CloseThreadWithResponse Close a thread
 //
 // Closes the thread (#287): it is done, or nothing more is expected in it. Anyone who can see the thread may, a
@@ -32196,15 +32761,29 @@ func (c *ClientWithResponses) GetThreadActivityWithResponse(ctx context.Context,
 // archived. Closing changes nothing else: nothing is deleted, and a new message, or `reopen_thread`, opens it again.
 // Closing a closed or archived thread changes nothing and returns it.
 //
+// **Closing settles your inbox for the thread (#545), in the same write as `thread.closed`:** the caller's open
+// `mention`, `dm`, `reply` and `follow` items for it become `done`. A person's call settles their personal agent's
+// items too, so the agent isn't woken on a finished thread (a running turn isn't stopped); an agent's call settles
+// only its own, never its owner's (ADR-0027). Other people's items stay as they are. `ask` items are never settled
+// this way: they wait for an answer, or for the choice below.
+//
+// **An open ask for you:** if the caller is asked something in the thread that is still open (text, choice or
+// approve asks; not wake approvals), `open_asks` says what closing does with it. `keep` (the default, as before):
+// the ask and its inbox item stay. `refuse`: nothing is closed, the answer is 409 `thread_has_open_asks`, whose
+// `errors` name each open ask (`field` is the ask id, `detail` its question) so a client can say "1 question for you
+// is still open: answer it, or close anyway". `cancel`: close anyway, and each of those asks becomes `cancelled` with
+// reason `thread_closed` (the asker sees it closed without an answer), its inbox item dismissed. Events:
+// `thread.closed` (with `cancel_open_asks`), then `ask.cancelled` and the item events.
+//
 // An agent closes a thread only in a turn its owner started: a session token needs the `agent` scope, so a turn woken
 // by someone else (`thread`, `brief`) gets 403 `token_scope`. A thread in a direct conversation you can't see is 404
 // `thread_not_found`. Events: `thread.closed`.
 //
-// Returns a wrapper object for the known response body format(s).
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
 // Corresponds with POST /threads/{thread_id}/close (the `CloseThread` operationId).
-func (c *ClientWithResponses) CloseThreadWithResponse(ctx context.Context, threadId ThreadId, params *CloseThreadParams, reqEditors ...RequestEditorFn) (*CloseThreadResponse, error) {
-	rsp, err := c.CloseThread(ctx, threadId, params, reqEditors...)
+func (c *ClientWithResponses) CloseThreadWithResponse(ctx context.Context, threadId ThreadId, params *CloseThreadParams, body CloseThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*CloseThreadResponse, error) {
+	rsp, err := c.CloseThread(ctx, threadId, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -36190,6 +36769,39 @@ func ParseGetThreadActivityResponse(rsp *http.Response) (*GetThreadActivityRespo
 			// ThreadId The thread's id (its root message).
 			ThreadId string `json:"thread_id"`
 		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseArchiveThreadResponse parses an HTTP response from a ArchiveThreadWithResponse call
+func ParseArchiveThreadResponse(rsp *http.Response) (*ArchiveThreadResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ArchiveThreadResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Thread
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

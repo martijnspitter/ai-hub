@@ -158,7 +158,7 @@ func TestDirectConversationsAreInvisibleToOutsidersInEveryOperation(t *testing.T
 		}
 	}
 	// The walk must keep covering the operations the issue names; a spec change that hides them from it fails here.
-	for _, op := range []string{"GetThread", "ReplyToThread", "GetMessage", "EditMessage", "DeleteMessage", "AddReaction", "GetDirectConversation", "PostDirectMessage", "ListDirectConversationThreads", "GetAsk", "AnswerAsk", "CreateAsk", "CloseThread", "MarkThreadRead"} {
+	for _, op := range []string{"GetThread", "ReplyToThread", "GetMessage", "EditMessage", "DeleteMessage", "AddReaction", "GetDirectConversation", "PostDirectMessage", "ListDirectConversationThreads", "GetAsk", "AnswerAsk", "CreateAsk", "CloseThread", "ArchiveThread", "MarkThreadRead"} {
 		if !slices.Contains(covered, op) {
 			t.Errorf("the walk doesn't cover %s (covered: %v)", op, covered)
 		}

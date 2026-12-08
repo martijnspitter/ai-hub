@@ -58,7 +58,11 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 		if err := e.Decode(&ev); err != nil {
 			return err
 		}
-		return q.SetAskCancelled(ctx, ev.AskID)
+		reason := ev.Reason
+		if reason == "" {
+			reason = domain.CancelQuestionDeleted // events from before #545 had no reason: it was the only one
+		}
+		return q.SetAskCancelled(ctx, SetAskCancelledParams{ID: ev.AskID, CancelReason: &reason})
 	case messagingevents.TypeMessageDeleted:
 		// An ask's question was deleted (#117): its copy of what the question said goes too, whatever its state.
 		var ev struct {
