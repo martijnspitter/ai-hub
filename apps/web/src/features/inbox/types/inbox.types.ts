@@ -48,9 +48,20 @@ export interface InboxRecord {
 	readonly channelName: string | null;
 }
 
+/** The note being written for an ask (#406): whether its field is open, and what is typed. */
+export interface AskNoteDraft {
+	readonly open: boolean;
+	readonly text: string;
+}
+
+/** The longest note the hub takes (#406). */
+export const askNoteMaxLength = 4000;
+
 /** An answer that can't be undone, waiting for confirmation (#90): from an inbox item (its id) or a chat's card (null). */
 export interface AskConfirmation {
 	readonly itemId: string | null;
 	readonly askId: string;
 	readonly answer: string;
+	/** The note typed for it (#406), kept with the answer through its confirmation; empty without. */
+	readonly note?: string;
 }

@@ -18,6 +18,7 @@ const item = (answers: { answer: string; confirm: boolean }[] | null): InboxItem
 		pending: null,
 		textHint: null,
 		confirming: null,
+		note: null,
 	},
 });
 
@@ -106,5 +107,66 @@ describe("a confused item (#359)", () => {
 		expect(toInboxItemViewModel(record([]), null).why).toBe(
 			"Someone is confused by your agent's message",
 		);
+	});
+});
+
+describe("the note of an ask (#406)", () => {
+	const askRecord = (kind: "text" | "choice" | "approve" | "wake"): InboxRecord => ({
+		channelName: "dev",
+		item: {
+			id: "inb_1",
+			kind: "ask",
+			state: "pending",
+			messageId: "msg_1",
+			threadId: "msg_1",
+			spaceId: "spc_dev",
+			createdAt: "2026-12-01T10:00:00Z",
+			message: null,
+			ask: {
+				id: "ask_1",
+				kind,
+				state: "open",
+				options: kind === "text" ? [] : ["approve", "deny"],
+				messageId: "msg_1",
+				irreversible: false,
+			},
+		},
+	});
+
+	it("is offered on choice and approve asks, closed and empty at first", () => {
+		for (const kind of ["choice", "approve"] as const) {
+			expect(toInboxItemViewModel(askRecord(kind), null).ask?.note).toEqual({
+				open: false,
+				text: "",
+				maxLength: 4000,
+			});
+		}
+	});
+
+	it("is not offered on text and wake asks", () => {
+		for (const kind of ["text", "wake"] as const) {
+			expect(toInboxItemViewModel(askRecord(kind), null).ask?.note).toBeNull();
+		}
+	});
+
+	it("shows what is typed, and is gone once an answer is on its way", () => {
+		const notes = { ask_1: { open: true, text: "Keep it a week." } };
+		expect(toInboxItemViewModel(askRecord("approve"), null, {}, notes).ask?.note).toEqual({
+			...notes.ask_1,
+			maxLength: 4000,
+		});
+		expect(
+			toInboxItemViewModel(askRecord("approve"), null, { ask_1: "approve" }, notes).ask?.note,
+		).toBeNull();
+	});
+
+	it("the selection says `n` may open it only where there is a note and no confirmation", () => {
+		const open = { ...item([{ answer: "approve", confirm: false }]) };
+		const withNote = {
+			...open,
+			ask: open.ask && { ...open.ask, note: { open: false, text: "", maxLength: 4000 } },
+		};
+		expect(toAskSelection(withNote, "s1")).toMatchObject({ canNote: "true" });
+		expect(toAskSelection(open, "s1")).not.toHaveProperty("canNote");
 	});
 });

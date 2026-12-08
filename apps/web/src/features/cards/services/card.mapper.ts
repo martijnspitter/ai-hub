@@ -12,7 +12,15 @@ import type {
 	StatusStepViewModel,
 } from "../types/card.types";
 
-const noContext: CardContext = { meId: null, confirming: null, pending: {} };
+/** The longest note the hub takes (#406). */
+const noteMaxLength = 4000;
+
+const noContext: CardContext = {
+	meId: null,
+	confirming: null,
+	pending: {},
+	notes: {},
+};
 
 export function toCardViewModels(
 	cards: readonly Card[] | undefined,
@@ -298,6 +306,7 @@ function toApprovalV1(data: unknown, key: string, context: CardContext): CardVie
 					confirm: o.confirm === true,
 				}))
 			: [];
+	const noted = context.notes[askId];
 	const waiting = context.confirming?.askId === askId ? context.confirming.answer : null;
 	return {
 		kind: "approval@1",
@@ -319,6 +328,11 @@ function toApprovalV1(data: unknown, key: string, context: CardContext): CardVie
 		confirming:
 			mayAnswer && waiting !== null
 				? translate("card.approval.confirm", { answer: words(waiting) })
+				: null,
+		// Only a choice or approve ask takes a note: the hub refuses it on the others (`note_not_allowed`).
+		note:
+			mayAnswer && pendingAnswer === null && (kind === "choice" || kind === "approve")
+				? { open: noted?.open ?? false, text: noted?.text ?? "", maxLength: noteMaxLength }
 				: null,
 	};
 }

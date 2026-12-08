@@ -253,9 +253,27 @@ export function useWorkshop() {
 	const answers = useMemo((): readonly AnswerLineViewModel[] => {
 		const question = translate("workshop.sample.question");
 		return [
-			{ mode: "line", question, label: translate("workshop.sample.answer"), path: "/workshop" },
-			{ mode: "reply", question, label: translate("workshop.sample.answer"), path: "/workshop" },
-			{ mode: "line", question: "", label: translate("workshop.sample.answer"), path: "" },
+			{
+				mode: "line",
+				question,
+				label: translate("workshop.sample.answer"),
+				note: null,
+				path: "/workshop",
+			},
+			{
+				mode: "reply",
+				question,
+				label: translate("workshop.sample.answer"),
+				note: null,
+				path: "/workshop",
+			},
+			{
+				mode: "line",
+				question: "",
+				label: translate("workshop.sample.answer"),
+				note: null,
+				path: "",
+			},
 		];
 	}, []);
 	return {

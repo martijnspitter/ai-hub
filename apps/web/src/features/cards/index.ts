@@ -4,4 +4,5 @@
 export { cardsFeature } from "./cards.feature";
 export { toCardViewModels } from "./services/card.mapper";
 export type { ApprovalHandlers, CardContext, CardViewModel } from "./types/card.types";
+export { AskNoteFieldView } from "./views/ask-note-field.view";
 export { CardView } from "./views/card.view";
