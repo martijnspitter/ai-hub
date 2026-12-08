@@ -10,14 +10,8 @@ import {
 	ChangeProfileDraftCommand,
 	changeProfileDraftHandler,
 } from "./commands/change-profile-draft.command";
-import {
-	createGetAgentProfileHandler,
-	GetAgentProfileCommand,
-} from "./commands/get-agent-profile.command";
-import {
-	createListAgentDirectoryHandler,
-	ListAgentDirectoryCommand,
-} from "./commands/list-agent-directory.command";
+import { GetAgentProfileCommand } from "./commands/get-agent-profile.command";
+import { ListAgentDirectoryCommand } from "./commands/list-agent-directory.command";
 import {
 	createSetAgentProfileHandler,
 	SetAgentProfileCommand,
@@ -32,8 +26,8 @@ function registerProfilesFeature(container: Container, bus: CommandBus): void {
 		.register(ProfilesAdapterToken, (c) => createProfilesAdapter(c.resolve(HubApiClientToken)))
 		.register(ProfilesServiceToken, (c) => new ProfilesService(c.resolve(CommandBusToken)));
 	const adapter = container.resolve(ProfilesAdapterToken);
-	bus.register(GetAgentProfileCommand, createGetAgentProfileHandler(adapter));
-	bus.register(ListAgentDirectoryCommand, createListAgentDirectoryHandler(adapter));
+	bus.register(GetAgentProfileCommand, GetAgentProfileCommand.handler(adapter));
+	bus.register(ListAgentDirectoryCommand, ListAgentDirectoryCommand.handler(adapter));
 	bus.register(SetAgentProfileCommand, createSetAgentProfileHandler(adapter));
 	bus.register(ChangeProfileDraftCommand, changeProfileDraftHandler);
 }
