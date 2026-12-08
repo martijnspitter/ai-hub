@@ -193,11 +193,9 @@ type Daemon struct {
 
 	shared sharedFiles // files that live isolated turns share, like the copy of the owner's pi login (#480)
 
-	gateMu      sync.Mutex
-	gates       map[string]*gate  // usage-limit gates by harness and model, while one is closed or lets its waiting turns through (#340)
-	gateChanged chan struct{}     // closed (and replaced) whenever a gate changes, to wake the turns waiting at one
-	paused      map[string]string // session id → why it waits (guarded by mu): its hold is renewed as waiting with this note
-	root        context.Context   // Run's context, for what outlives a turn (guarded by mu)
+	limits limitGates        // the usage-limit gates (#340), with their own lock
+	paused map[string]string // session id → why it waits (guarded by mu): its hold is renewed as waiting with this note
+	root   context.Context   // Run's context, for what outlives a turn (guarded by mu)
 
 	tokenDirOnce sync.Once // the directory of the sessions' token files, made at the first one
 	tokenDir     string
@@ -221,7 +219,7 @@ func New(cfg Config) *Daemon {
 	d := &Daemon{
 		cfg: cfg, subSlots: make(chan struct{}, cfg.MaxSubAgents), log: cfg.Logger.With("harness", cfg.Recipe.Harness), slots: make(chan struct{}, cfg.MaxParallel),
 		subAgents: map[string]context.CancelFunc{}, tracked: map[string]bool{}, modes: map[string]client.WakeMode{}, handoffs: map[string]bool{}, threads: map[string]*threadQueue{}, queuedDuringTurn: map[string]bool{}, attempts: map[string]int{}, leadWakes: map[string]bool{}, leadEnded: map[string]pendingWake{}, leadFails: map[string]int{}, wakeTold: map[string]pendingWake{}, turnsChanged: make(chan struct{}, 1),
-		gates: map[string]*gate{}, gateChanged: make(chan struct{}), paused: map[string]string{},
+		limits: newLimitGates(), paused: map[string]string{},
 	}
 	d.keys = newSwarmKeys(cfg.SwarmKeyFile, cfg.SwarmKeySkew, d.now, d.log)
 	d.wt = worktrees{root: cfg.WorktreeRoot, log: d.log}
