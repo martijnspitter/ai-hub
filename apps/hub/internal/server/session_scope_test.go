@@ -95,6 +95,12 @@ func devUser(t *testing.T, base, email, name string) (string, client.Me) {
 // fixture writes the same columns. trigger is the actor id that triggered the turn (thread tokens).
 func (w *scopeWorld) sessionToken(t *testing.T, scope, thread, trigger string) *client.ClientWithResponses {
 	t.Helper()
+	return api(t, w.base, client.Credentials{Token: w.sessionTokenValue(t, scope, thread, trigger)})
+}
+
+// sessionTokenValue is sessionToken's raw token, for tests that send the requests themselves.
+func (w *scopeWorld) sessionTokenValue(t *testing.T, scope, thread, trigger string) string {
+	t.Helper()
 	ctx := context.Background()
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
@@ -115,7 +121,7 @@ func (w *scopeWorld) sessionToken(t *testing.T, scope, thread, trigger string) *
 		kernel.NewID("tok"), w.annaMe.User.Id, w.annaMe.Agent.Id, hex.EncodeToString(sum[:]), "session "+scope, time.Now().Add(time.Hour), scope, threadID, triggerID); err != nil {
 		t.Fatal(err)
 	}
-	return api(t, w.base, client.Credentials{Token: token})
+	return token
 }
 
 // woken is the token of a session Carol's message woke: `thread` scope on that thread, Carol as the trigger.
