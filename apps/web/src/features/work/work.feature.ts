@@ -11,10 +11,7 @@ import {
 	ChangeStopConfirmationCommand,
 	changeStopConfirmationHandler,
 } from "./commands/change-stop-confirmation.command";
-import {
-	createGetWorkStatusHandler,
-	GetWorkStatusCommand,
-} from "./commands/get-work-status.command";
+import { GetWorkStatusCommand } from "./commands/get-work-status.command";
 import { createStopSubAgentHandler, StopSubAgentCommand } from "./commands/stop-sub-agent.command";
 import {
 	createStopThreadSessionHandler,
@@ -66,7 +63,7 @@ function registerWorkFeature(container: Container, bus: CommandBus): void {
 		.register(WorkAdapterToken, (c) => createWorkAdapter(c.resolve(HubApiClientToken)))
 		.register(WorkServiceToken, (c) => new WorkService(c.resolve(CommandBusToken)));
 	const adapter = container.resolve(WorkAdapterToken);
-	bus.register(GetWorkStatusCommand, createGetWorkStatusHandler(adapter));
+	bus.register(GetWorkStatusCommand, GetWorkStatusCommand.handler(adapter));
 	bus.register(StopThreadSessionCommand, createStopThreadSessionHandler(adapter));
 	bus.register(StopSubAgentCommand, createStopSubAgentHandler(adapter));
 	bus.register(ChangeStopConfirmationCommand, changeStopConfirmationHandler);
