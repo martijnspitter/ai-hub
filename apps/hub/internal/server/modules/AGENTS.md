@@ -36,6 +36,10 @@ One folder per bounded context, each shaped the same ([ADR-0015](../../../../doc
 - Domain: `kerneltest.Given(…).When(…).Then(…)` — fast, no DB.
 - App: real Postgres via `testpg.Database(t)`.
 - API: drive the real server with the generated client (`internal/server/*_test.go`).
+- **Direct conversations are invisible to outsiders in every operation**: `TestDirectConversationsAreInvisibleToOutsidersInEveryOperation`
+  (`internal/server/visibility_walk_test.go`) walks the spec: every operation with a thread, message, conversation, channel or ask id
+  (path, query or body) must answer Carol and Carol's agent exactly as for an unknown id. A new operation passes it or goes into
+  `visibilityExceptions` with a reason; a new kind of id goes into `visibilityIDNames`.
 
 ## Search (#288)
 `messaging` search has **one visibility predicate in SQL** (`SearchThreads` in `store/queries.sql`) next to the Go one
