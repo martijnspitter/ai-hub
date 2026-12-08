@@ -1,0 +1,14 @@
+{
+  "type": "push.subscription_removed",
+  "version": 1,
+  "required": [
+    "reason",
+    "subscription_id",
+    "user_id"
+  ],
+  "example": {
+    "subscription_id": "x",
+    "user_id": "x",
+    "reason": "x"
+  }
+}

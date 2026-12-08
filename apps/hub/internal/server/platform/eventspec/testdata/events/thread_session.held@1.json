@@ -1,0 +1,19 @@
+{
+  "type": "thread_session.held",
+  "version": 1,
+  "required": [
+    "agent_id",
+    "held_until",
+    "holder",
+    "session_id",
+    "state"
+  ],
+  "example": {
+    "session_id": "x",
+    "agent_id": "x",
+    "holder": "x",
+    "held_until": "2026-12-01T10:00:00Z",
+    "state": "x",
+    "note": "x"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "type": "user.profile_updated",
+  "version": 1,
+  "required": [
+    "display_name",
+    "user_id"
+  ],
+  "example": {
+    "user_id": "x",
+    "display_name": "x"
+  }
+}

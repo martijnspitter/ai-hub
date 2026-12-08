@@ -1,0 +1,12 @@
+{
+  "type": "thread.unarchived",
+  "version": 1,
+  "required": [
+    "space_id",
+    "thread_id"
+  ],
+  "example": {
+    "thread_id": "x",
+    "space_id": "x"
+  }
+}

@@ -123,6 +123,9 @@ test: test-go test-web test-release ## Unit and integration tests (Go integratio
 test-go: assets
 	$(GO) test -race $(if $(COUNT),-count=$(COUNT)) $(if $(TIMEOUT),-timeout=$(TIMEOUT)) $(or $(PKG),./...)
 
+golden-events: assets ## Write the missing golden payload schemas of new event types/versions (apps/hub/.../eventspec/testdata/events); never overwrites
+	$(GO) test ./internal/server/platform/eventspec -run TestEventPayloadsKeepTheirGoldenSchema -update
+
 bench: assets ## Benchmarks (SSE fan-out, Rebuild; Docker, minutes, not part of check): BENCH=regexp, BENCHTIME=1x
 	$(GO) test -run='^$$' -bench=$(or $(BENCH),.) -benchtime=$(or $(BENCHTIME),1x) -timeout=60m $(or $(PKG),./internal/server/)
 

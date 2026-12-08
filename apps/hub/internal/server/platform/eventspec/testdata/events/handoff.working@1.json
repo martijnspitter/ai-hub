@@ -1,0 +1,10 @@
+{
+  "type": "handoff.working",
+  "version": 1,
+  "required": [
+    "handoff_id"
+  ],
+  "example": {
+    "handoff_id": "x"
+  }
+}

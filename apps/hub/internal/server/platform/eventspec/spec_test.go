@@ -11,6 +11,7 @@ import (
 	asks "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/events"
 	identity "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/events"
 	inbox "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/inbox/events"
+	inboxstore "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/inbox/store"
 	memory "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/memory/events"
 	messaging "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/events"
 	onboarding "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/onboarding/events"
@@ -33,4 +34,20 @@ func TestTheSpecDescribesExactlyTheEventsTheModulesEmit(t *testing.T) {
 	if got := eventspec.SpecTypes(t); !slices.Equal(got, types) {
 		t.Errorf("EventPayloads and the modules' events differ:\n spec    %v\n modules %v", got, types)
 	}
+}
+
+// TestEventPayloadsKeepTheirGoldenSchema: the log is immutable, so a payload that changes without a version bump and an
+// upcaster would decode old events into zero values and make Rebuild differ silently (#488). Each type's current version
+// is checked against testdata/events/<type>@<version>.json.
+func TestEventPayloadsKeepTheirGoldenSchema(t *testing.T) {
+	t.Parallel()
+	upcastFrom := map[string][]int{}
+	for _, u := range inboxstore.Upcasters() { // the only module with upcasters; add the others here (server.go builds the store)
+		upcastFrom[u.Type] = append(upcastFrom[u.Type], u.From)
+	}
+	var all []kernel.Event
+	for _, es := range [][]kernel.Event{activity.All, asks.All, identity.All, inbox.All, memory.All, messaging.All, onboarding.All, push.All, sessions.All, swarms.All} {
+		all = append(all, es...)
+	}
+	eventspec.CheckGolden(t, all, upcastFrom)
 }

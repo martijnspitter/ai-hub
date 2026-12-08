@@ -1,0 +1,23 @@
+{
+  "type": "user.joined",
+  "version": 1,
+  "required": [
+    "display_name",
+    "email",
+    "handle",
+    "provider",
+    "role",
+    "subject",
+    "user_id"
+  ],
+  "example": {
+    "user_id": "x",
+    "handle": "x",
+    "email": "x",
+    "display_name": "x",
+    "avatar_url": "x",
+    "role": "x",
+    "provider": "x",
+    "subject": "x"
+  }
+}

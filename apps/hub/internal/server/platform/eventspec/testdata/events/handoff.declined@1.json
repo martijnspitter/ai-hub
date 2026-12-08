@@ -1,0 +1,12 @@
+{
+  "type": "handoff.declined",
+  "version": 1,
+  "required": [
+    "declined_by",
+    "handoff_id"
+  ],
+  "example": {
+    "handoff_id": "x",
+    "declined_by": "x"
+  }
+}

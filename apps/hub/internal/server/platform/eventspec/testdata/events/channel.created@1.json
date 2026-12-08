@@ -1,0 +1,16 @@
+{
+  "type": "channel.created",
+  "version": 1,
+  "required": [
+    "created_by",
+    "name",
+    "space_id"
+  ],
+  "example": {
+    "space_id": "x",
+    "name": "x",
+    "topic": "x",
+    "created_by": "x",
+    "repo": "x"
+  }
+}

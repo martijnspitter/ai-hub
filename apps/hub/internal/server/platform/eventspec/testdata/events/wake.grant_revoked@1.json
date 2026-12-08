@@ -1,0 +1,14 @@
+{
+  "type": "wake.grant_revoked",
+  "version": 1,
+  "required": [
+    "agent_id",
+    "grant_id",
+    "owner_id"
+  ],
+  "example": {
+    "grant_id": "x",
+    "agent_id": "x",
+    "owner_id": "x"
+  }
+}

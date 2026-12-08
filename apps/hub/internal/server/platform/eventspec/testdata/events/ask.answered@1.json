@@ -1,0 +1,16 @@
+{
+  "type": "ask.answered",
+  "version": 1,
+  "required": [
+    "answer",
+    "answered_by",
+    "ask_id",
+    "message_id"
+  ],
+  "example": {
+    "ask_id": "x",
+    "message_id": "x",
+    "answer": "x",
+    "answered_by": "x"
+  }
+}

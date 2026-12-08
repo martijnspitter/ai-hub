@@ -1,0 +1,31 @@
+{
+  "type": "scope.granted",
+  "version": 1,
+  "required": [
+    "agent_id",
+    "duration",
+    "expires_at",
+    "grant_id",
+    "hold_seq",
+    "kind",
+    "owner_id",
+    "request_id",
+    "session_id",
+    "target",
+    "thread_id"
+  ],
+  "example": {
+    "request_id": "x",
+    "grant_id": "x",
+    "agent_id": "x",
+    "owner_id": "x",
+    "session_id": "x",
+    "runner_id": "x",
+    "thread_id": "x",
+    "hold_seq": 1,
+    "kind": "x",
+    "target": "x",
+    "duration": "x",
+    "expires_at": "2026-12-01T10:00:00Z"
+  }
+}

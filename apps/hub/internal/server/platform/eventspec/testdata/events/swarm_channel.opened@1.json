@@ -1,0 +1,14 @@
+{
+  "type": "swarm_channel.opened",
+  "version": 1,
+  "required": [
+    "agent_id",
+    "space_id",
+    "title"
+  ],
+  "example": {
+    "space_id": "x",
+    "agent_id": "x",
+    "title": "x"
+  }
+}

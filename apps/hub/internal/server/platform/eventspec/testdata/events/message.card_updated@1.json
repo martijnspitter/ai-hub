@@ -1,0 +1,28 @@
+{
+  "type": "message.card_updated",
+  "version": 1,
+  "required": [
+    "author_id",
+    "cards",
+    "message_id",
+    "space_id",
+    "thread_id",
+    "version"
+  ],
+  "example": {
+    "message_id": "x",
+    "thread_id": "x",
+    "space_id": "x",
+    "author_id": "x",
+    "cards": [
+      {
+        "type": "x",
+        "version": 1,
+        "data": {
+          "k": "v"
+        }
+      }
+    ],
+    "version": 1
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "type": "handoff.finished",
+  "version": 1,
+  "required": [
+    "handoff_id",
+    "outcome"
+  ],
+  "example": {
+    "handoff_id": "x",
+    "outcome": "x",
+    "pr_url": "x",
+    "summary": "x"
+  }
+}

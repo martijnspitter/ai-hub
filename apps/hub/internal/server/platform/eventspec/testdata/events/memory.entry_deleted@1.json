@@ -1,0 +1,12 @@
+{
+  "type": "memory.entry_deleted",
+  "version": 1,
+  "required": [
+    "agent_id",
+    "entry_id"
+  ],
+  "example": {
+    "entry_id": "x",
+    "agent_id": "x"
+  }
+}

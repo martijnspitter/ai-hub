@@ -1,0 +1,12 @@
+{
+  "type": "ask.expired",
+  "version": 1,
+  "required": [
+    "ask_id",
+    "message_id"
+  ],
+  "example": {
+    "ask_id": "x",
+    "message_id": "x"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "type": "org.allow_list_changed",
+  "version": 1,
+  "required": [
+    "before_domains",
+    "before_emails",
+    "domains",
+    "emails"
+  ],
+  "example": {
+    "domains": [
+      "x"
+    ],
+    "emails": [
+      "x"
+    ],
+    "before_domains": [
+      "x"
+    ],
+    "before_emails": [
+      "x"
+    ]
+  }
+}

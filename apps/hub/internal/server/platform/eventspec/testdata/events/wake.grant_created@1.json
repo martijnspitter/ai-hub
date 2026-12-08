@@ -1,0 +1,22 @@
+{
+  "type": "wake.grant_created",
+  "version": 1,
+  "required": [
+    "agent_id",
+    "ask_id",
+    "expires_at",
+    "grant_id",
+    "owner_id",
+    "sender_id",
+    "thread_id"
+  ],
+  "example": {
+    "grant_id": "x",
+    "agent_id": "x",
+    "owner_id": "x",
+    "thread_id": "x",
+    "sender_id": "x",
+    "ask_id": "x",
+    "expires_at": "2026-12-01T10:00:00Z"
+  }
+}

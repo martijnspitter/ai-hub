@@ -1,0 +1,23 @@
+{
+  "type": "agent.policy_changed",
+  "version": 1,
+  "required": [
+    "agent_id",
+    "anyone_may_wake",
+    "away_cover",
+    "wake_talk",
+    "wake_work"
+  ],
+  "example": {
+    "agent_id": "x",
+    "anyone_may_wake": true,
+    "allowed_senders": [
+      "x"
+    ],
+    "wake_talk": "x",
+    "wake_work": "x",
+    "away_cover": true,
+    "max_agent_hops": 1,
+    "agent_thread_budget": 1
+  }
+}
