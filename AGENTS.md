@@ -27,7 +27,7 @@ Apps and packages, with no monorepo tool: `make` is the single entry point and t
 | `deploy/`, `docs/` | self-hosting and install script; ADRs and design docs |
 
 A Go module can't embed files outside it, so `make assets` copies `packages/api/openapi.yaml` and `skills/hub/SKILL.md`
-into `apps/hub/internal/shared/apispec` and `apps/hub/internal/shared/skills`, and `make build` copies the built web app into
+into `apps/hub/internal/shared/apispec` and `apps/hub/internal/clients/skills`, and `make build` copies the built web app into
 `apps/hub/internal/server/webembed`. All
 these copies are gitignored build output (ADR-0028, amended in #142): edit the source, never the copy. After a fresh
 clone run `make setup` (it runs `make assets`); every `make` target that builds, tests, lints or generates Go runs it

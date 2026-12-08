@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -542,7 +543,7 @@ func (d *Daemon) exec(ctx context.Context, t execTurn) (denied []string, err err
 	result := r.readResult()
 	cmd.Stdout, cmd.Stderr = io.MultiWriter(&out, &recentOut, result), io.MultiWriter(&out, &recentErr)
 	runErr := cmd.Run()
-	size := out.total
+	size := out.size()
 	if t.usage != nil {
 		// A turn that failed or was stopped used tokens too: report what the harness said before it ended.
 		*t.usage = result.Usage()
@@ -599,8 +600,10 @@ func deniedNote(denied []string) string {
 	return strings.Join(lines, "\n")
 }
 
-// tail keeps the last bytes written to it: a failed turn's output, for the log.
+// tail keeps the last bytes written to it: a failed turn's output, for the log. The harness's stdout and stderr are
+// copied by two goroutines that both write to it, so every method takes the lock.
 type tail struct {
+	mu    sync.Mutex
 	buf   bytes.Buffer
 	total int // every byte written, not only the kept tail
 }
@@ -636,6 +639,8 @@ func (d *Daemon) turnFailureAttrs(err error) []any {
 const tailSize = 2048
 
 func (t *tail) Write(p []byte) (int, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
 	t.total += len(p)
 	t.buf.Write(p)
 	if extra := t.buf.Len() - tailSize; extra > 0 {
@@ -644,7 +649,18 @@ func (t *tail) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func (t *tail) String() string { return strings.TrimSpace(t.buf.String()) }
+func (t *tail) String() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return strings.TrimSpace(t.buf.String())
+}
+
+// size is every byte written so far.
+func (t *tail) size() int {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.total
+}
 
 // promptKind is how the prompt starts a turn (#285): a resumed session keeps its context and reads what's new; a new
 // session on a thread that already has replies catches up; a new session on a thread with only its root has nothing

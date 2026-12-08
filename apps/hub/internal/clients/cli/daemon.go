@@ -110,6 +110,13 @@ shows waiting and you get one ask per pause.`,
 			if permissionMode != "" && permissionMode != daemon.PermissionAcceptEdits && permissionMode != daemon.PermissionBypassPermissions {
 				return &exitError{code: ExitUsage, msg: "unknown --claude-permission-mode " + permissionMode, hint: "use acceptEdits or bypassPermissions"}
 			}
+			if !cmd.Flags().Changed("limit-window") {
+				w, err := envDuration(opts.sys.env, "HUB_DAEMON_LIMIT_WINDOW", daemon.DefaultLimitWindow)
+				if err != nil {
+					return err
+				}
+				limitWindow = w
+			}
 			if workdir != "" {
 				homeArgs = []string{workdir}
 			}
@@ -185,7 +192,7 @@ shows waiting and you get one ask per pause.`,
 		"the model its sub-agents run on, as the harness names it, e.g. a cheaper one (env HUB_DAEMON_SUB_AGENT_MODEL; default: the harness's own)")
 	cmd.Flags().IntVar(&maxSubAgents, "max-sub-agents", 4, "sub-agents that may run at once on this machine")
 	cmd.Flags().IntVar(&maxParallel, "max-parallel", 2, "threads that may run a turn at once")
-	cmd.Flags().DurationVar(&limitWindow, "limit-window", envDuration(opts.sys.env, "HUB_DAEMON_LIMIT_WINDOW", daemon.DefaultLimitWindow),
+	cmd.Flags().DurationVar(&limitWindow, "limit-window", daemon.DefaultLimitWindow,
 		"how long the model's usage window lasts: a wait for a usage limit with no reset time is capped at its end, a reset further away asks you (env HUB_DAEMON_LIMIT_WINDOW)")
 	cmd.Flags().DurationVar(&freshFor, "fresh-for", 12*time.Hour, "resume a thread's session idle up to this long, else start a new one")
 	cmd.Flags().BoolVar(&debug, "debug", false, "also log the last 2 KiB of a failed turn's harness output (it can hold secrets: off by default)")
@@ -457,12 +464,18 @@ func envOr(getenv func(string) string, name, fallback string) string {
 	return fallback
 }
 
-// envDuration is the duration in the environment variable, else fallback; one that doesn't parse is the fallback too.
-func envDuration(getenv func(string) string, name string, fallback time.Duration) time.Duration {
-	if d, err := time.ParseDuration(getenv(name)); err == nil && d > 0 {
-		return d
+// envDuration is the duration in the environment variable, else fallback when it is unset or empty. One that
+// doesn't parse, or isn't positive, is an ExitConfig error naming the variable.
+func envDuration(getenv func(string) string, name string, fallback time.Duration) (time.Duration, error) {
+	v := getenv(name)
+	if v == "" {
+		return fallback, nil
 	}
-	return fallback
+	d, err := time.ParseDuration(v)
+	if err != nil || d <= 0 {
+		return 0, &exitError{code: ExitConfig, msg: name + "=" + v + " isn't a positive duration", hint: "use a Go duration such as 5h or 90m, or unset " + name}
+	}
+	return d, nil
 }
 
 func splitEnv(getenv func(string) string, name string) []string {

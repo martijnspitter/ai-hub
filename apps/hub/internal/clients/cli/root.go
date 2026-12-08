@@ -91,10 +91,6 @@ func runWith(ctx context.Context, sys system, args []string, stdin io.Reader, ra
 		return ExitOK
 	}
 	code, hint := exitCodeAndHint(err)
-	var typed *exitError
-	if !errors.As(err, &typed) && isUsageError(err) {
-		code = ExitUsage
-	}
 	_, _ = fmt.Fprintln(stderr, "error:", err)
 	if hint != "" {
 		_, _ = fmt.Fprintln(stderr, "hint:", hint)
@@ -173,6 +169,7 @@ func newRootCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra
 		newOnboardingCmd(opts, stdout),
 		newUpdateCmd(opts, stdout),
 	)
+	markUsageErrors(root)
 	return root
 }
 
@@ -207,15 +204,46 @@ func orUnknown(s string) string {
 	return s
 }
 
-// isUsageError detects cobra's argument and flag validation errors.
-func isUsageError(err error) bool {
-	msg := err.Error()
-	for _, p := range []string{"unknown command", "unknown flag", "unknown shorthand flag", "accepts ", "requires ", "invalid argument", "flag needs an argument"} {
-		if strings.Contains(msg, p) {
-			return true
+// usageError is a command, flag or argument the user got wrong: exit code 2, decided by type, not by error text.
+func usageError(err error) error {
+	var typed *exitError
+	if err == nil || errors.As(err, &typed) {
+		return err
+	}
+	return &exitError{code: ExitUsage, msg: err.Error()}
+}
+
+// markUsageErrors makes cobra's own validation errors typed: flag parse errors through the flag error func, argument
+// errors by wrapping every command's Args validator. The root, which has subcommands and no validator, rejects a word
+// that is no command the way cobra does, with its suggestions.
+func markUsageErrors(root *cobra.Command) {
+	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return usageError(err) })
+	var wrap func(c *cobra.Command)
+	wrap = func(c *cobra.Command) {
+		args := c.Args
+		if args == nil && !c.HasParent() {
+			args = func(c *cobra.Command, args []string) error {
+				if len(args) == 0 {
+					return nil
+				}
+				msg := fmt.Sprintf("unknown command %q for %q", args[0], c.CommandPath())
+				if s := c.SuggestionsFor(args[0]); len(s) > 0 {
+					msg += "\n\nDid you mean this?\n\t" + strings.Join(s, "\n\t")
+				}
+				return errors.New(msg)
+			}
+		}
+		if !c.HasParent() {
+			c.RunE = func(c *cobra.Command, _ []string) error { return c.Help() }
+		}
+		if args != nil {
+			c.Args = func(c *cobra.Command, a []string) error { return usageError(args(c, a)) }
+		}
+		for _, sub := range c.Commands() {
+			wrap(sub)
 		}
 	}
-	return false
+	wrap(root)
 }
 
 // backoff is the pause between reconnect attempts of `hub watch` and `hub wait`.

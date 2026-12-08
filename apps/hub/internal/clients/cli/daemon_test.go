@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -49,9 +48,17 @@ func TestDaemonRunsOnlyWithAnAgentToken(t *testing.T) {
 	}
 
 	setenv(t, "HUB_TOKEN", agentToken)
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	// The daemon runs until its context ends. A fixed one-second deadline also cut its first
+	// request (/v1/me) short when parallel tests loaded the machine; stop it once it says it runs.
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	var out, errOut bytes.Buffer
+	var out, errOut syncBuffer
+	go func() {
+		for ctx.Err() == nil && !strings.Contains(errOut.String(), "hub daemon running") {
+			time.Sleep(10 * time.Millisecond)
+		}
+		cancel()
+	}()
 	if code := runWith(ctx, testSystem(t, false), []string{"daemon", "--harness", "claude-code", "--harness-bin", harness}, strings.NewReader(""), &out, &errOut); code != ExitOK ||
 		!strings.Contains(errOut.String(), "hub daemon running") || strings.Contains(errOut.String(), agentToken) {
 		t.Fatalf("daemon with an agent token: %d %q", code, errOut.String())

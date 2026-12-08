@@ -34,7 +34,7 @@
   `hub agent policy set`) confirm on a terminal (`confirmOwnerAction`):
   prompt on stderr, answer from stdin, refused when stdin isn't a TTY (agents' tool shells aren't). Never add a
   `--yes` flag: agents would pass it. Tests use `runAtTerminal`.
-- **`hub update` and the new-version notice** (`update.go`, `internal/shared/selfupdate`, ADR-0032): the HTTP lives in
+- **`hub update` and the new-version notice** (`update.go`, `internal/clients/selfupdate`, ADR-0032): the HTTP lives in
   `selfupdate` (no `net/http` here). Releases come only from GitHub (`martijnspitter/ai-hub`) over HTTPS; the archive's
   SHA-256 must match the same release's `checksums.txt`, and the binary is written next to the running one and renamed.
   Where releases come from is `updateSystem.source`, set by code (tests use an `httptest` server): never a flag or env var.
@@ -42,6 +42,6 @@
   records the attempt first, so failures aren't retried until tomorrow. The notice is silent with `--json`, when stderr
   isn't a terminal, with `HUB_NO_UPDATE_CHECK=1`, in agent sessions (`HUB_HARNESS`), and on dev builds. Tests leave
   `system.updates` nil unless they test this.
-- **`hub session tail`** (`session_tail.go`, `internal/shared/transcript`, #400): reads the harness's own transcript files on
+- **`hub session tail`** (`session_tail.go`, `internal/clients/transcript`, #400): reads the harness's own transcript files on
   the runner machine; the hub is asked only for the session, its harness, `resume_id` and runner. Never send transcript text
   to the hub. An id that isn't among the caller's agent's sessions is exit 5 whether or not it exists (no probing).

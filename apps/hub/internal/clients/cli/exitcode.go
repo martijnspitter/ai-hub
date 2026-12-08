@@ -19,7 +19,6 @@ const (
 	ExitConfig          = exitcode.Config          // invalid configuration
 	ExitUnauthenticated = exitcode.Unauthenticated // not signed in, or the token is invalid
 	ExitUnavailable     = exitcode.Unavailable     // the hub can't be reached
-	ExitNotImplemented  = exitcode.NotImplemented  // command exists but is not built yet
 	ExitTimeout         = exitcode.Timeout         // waited (hub wait) and nothing arrived in time
 	ExitIncompatible    = exitcode.Incompatible    // this CLI and the hub speak incompatible API versions: install the hub's version
 	ExitRateLimited     = exitcode.RateLimited     // too many writes with this agent token: wait (Retry-After) and retry
