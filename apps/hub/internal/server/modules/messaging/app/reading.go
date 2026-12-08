@@ -133,45 +133,16 @@ func (s *Service) Thread(ctx context.Context, a auth.Actor, ref, after string, l
 	return p.Thread, p.Messages, p.Next, err
 }
 
-// ReadThread is Thread with the catch-up reads (#285). Visibility is checked once, the same way for every read.
+// ReadThread is Thread with the catch-up reads (#285). Visibility is checked once, the same way for every read; then
+// exactly one read mode picks the messages: around a message, the tail, or the plain page.
 func (s *Service) ReadThread(ctx context.Context, a auth.Actor, ref string, rd ThreadRead) (ThreadPage, error) {
-	limit := rd.Limit
-	m, err := s.q.MessageByID(ctx, ref)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return ThreadPage{}, domain.ErrThreadNotFound
-	}
+	m, sp, participants, err := s.visibleThread(ctx, a, ref)
 	if err != nil {
 		return ThreadPage{}, err
-	}
-	sp, err := s.q.SpaceByID(ctx, m.SpaceID)
-	if err != nil {
-		return ThreadPage{}, err
-	}
-	var participants []auth.Profile
-	if sp.Kind == kindSwarm {
-		unit, err := s.unit(ctx, a)
-		if err != nil {
-			return ThreadPage{}, err
-		}
-		if !swarmOf(sp).VisibleTo(unit) {
-			return ThreadPage{}, domain.ErrThreadNotFound
-		}
-	}
-	if sp.Kind == kindDirect {
-		v, err := s.Direct(ctx, a, sp.ID)
-		if errors.Is(err, domain.ErrConversationNotFound) {
-			return ThreadPage{}, domain.ErrThreadNotFound
-		}
-		if err != nil {
-			return ThreadPage{}, err
-		}
-		participants = v.Participants
 	}
 	var around store.Message
 	if rd.Around != "" {
-		if around, err = s.q.MessageByID(ctx, rd.Around); errors.Is(err, pgx.ErrNoRows) || (err == nil && around.ThreadID != m.ThreadID) {
-			return ThreadPage{}, errMessageNotInThread
-		} else if err != nil {
+		if around, err = s.messageInThread(ctx, m.ThreadID, rd.Around); err != nil {
 			return ThreadPage{}, err
 		}
 		rd.After, rd.Tail, rd.SinceMe = "", 0, false
@@ -193,99 +164,176 @@ func (s *Service) ReadThread(ctx context.Context, a auth.Actor, ref string, rd T
 		}
 		afterSeq = max(afterSeq, seen)
 	}
-	page := ThreadPage{}
-	var rows []store.Message
+	var w threadWindow
 	switch {
 	case rd.Around != "":
-		// The root, then the window: Context replies before the message, the message, Context replies after it. What lies
-		// between the root and the window is `skipped`, read with the cursor after the root; the cursor of the next page
-		// starts after the window.
-		before, err := s.q.RepliesInThreadBefore(ctx, store.RepliesInThreadBeforeParams{ThreadID: m.ThreadID, BeforeSeq: around.Seq, MaxRows: int32(rd.Context)})
-		if err != nil {
-			return ThreadPage{}, err
-		}
-		slices.Reverse(before)
-		after, err := s.q.MessagesInThread(ctx, store.MessagesInThreadParams{ThreadID: m.ThreadID, AfterSeq: around.Seq, MaxRows: int32(rd.Context + 1)})
-		if err != nil {
-			return ThreadPage{}, err
-		}
-		more := len(after) > rd.Context
-		after = after[:min(len(after), rd.Context)]
-		window := before
-		if around.ID != m.ThreadID {
-			window = append(window, around)
-		}
-		window = append(window, after...)
-		rows = append(rows, row.Message)
-		if len(window) > 0 {
-			total, err := s.q.CountRepliesInThread(ctx, store.CountRepliesInThreadParams{ThreadID: m.ThreadID, AfterSeq: row.Message.Seq})
-			if err != nil {
-				return ThreadPage{}, err
-			}
-			rest, err := s.q.CountRepliesInThread(ctx, store.CountRepliesInThreadParams{ThreadID: m.ThreadID, AfterSeq: window[0].Seq - 1})
-			if err != nil {
-				return ThreadPage{}, err
-			}
-			if gap := int(total - rest); gap > 0 {
-				page.Skipped = gap
-				page.SkippedAfter = strconv.FormatInt(row.Message.Seq, 10)
-			}
-		}
-		rows = append(rows, window...)
-		if more {
-			page.Next = strconv.FormatInt(rows[len(rows)-1].Seq, 10)
-		}
+		w, err = s.readAround(ctx, row.Message, around, rd.Context)
 	case rd.Tail > 0:
-		// The last Tail replies after the start of the read; the root comes first unless a since read leaves it out.
-		newest, err := s.q.RepliesInThreadTail(ctx, store.RepliesInThreadTailParams{ThreadID: m.ThreadID, AfterSeq: afterSeq, MaxRows: int32(rd.Tail)})
-		if err != nil {
-			return ThreadPage{}, err
-		}
-		total, err := s.q.CountRepliesInThread(ctx, store.CountRepliesInThreadParams{ThreadID: m.ThreadID, AfterSeq: afterSeq})
-		if err != nil {
-			return ThreadPage{}, err
-		}
-		slices.Reverse(newest)
-		if !rd.SinceMe {
-			rows = append(rows, row.Message)
-		}
-		rows = append(rows, newest...)
-		if gap := int(total) - len(newest); gap > 0 {
-			page.Skipped = gap
-			from := afterSeq
-			if !rd.SinceMe && afterSeq == 0 {
-				from = row.Message.Seq // the gap starts after the root
-			}
-			page.SkippedAfter = strconv.FormatInt(from, 10)
-		}
+		w, err = s.readTail(ctx, row.Message, afterSeq, rd.Tail, rd.SinceMe)
 	default:
-		rows, err = s.q.MessagesInThread(ctx, store.MessagesInThreadParams{ThreadID: m.ThreadID, AfterSeq: afterSeq, MaxRows: int32(limit + 1)})
-		if err != nil {
-			return ThreadPage{}, err
-		}
-		if rd.SinceMe { // the root is thread.root, not repeated
-			rows = slices.DeleteFunc(rows, func(r store.Message) bool { return r.ID == m.ThreadID })
-		}
-		if len(rows) > limit {
-			rows = rows[:limit]
-			page.Next = strconv.FormatInt(rows[len(rows)-1].Seq, 10)
-		}
+		w, err = s.readPage(ctx, m.ThreadID, afterSeq, rd.Limit, rd.SinceMe)
 	}
-	views, err := s.messageViews(ctx, append([]store.Message{row.Message}, rows...))
 	if err != nil {
 		return ThreadPage{}, err
 	}
-	page.Thread = ThreadView{Thread: row.Thread, Kind: sp.Kind, ChannelName: deref(row.ChannelName), Participants: participants, Root: views[0]}
-	page.Messages = views[1:]
-	one := []ThreadView{page.Thread}
-	if err := s.markNothingOpen(ctx, one); err != nil {
+	views, err := s.messageViews(ctx, append([]store.Message{row.Message}, w.rows...))
+	if err != nil {
 		return ThreadPage{}, err
 	}
-	if err := s.notifyThreads(ctx, a, one); err != nil {
+	thread := []ThreadView{{Thread: row.Thread, Kind: sp.Kind, ChannelName: deref(row.ChannelName), Participants: participants, Root: views[0]}}
+	if err := s.markNothingOpen(ctx, thread); err != nil {
 		return ThreadPage{}, err
 	}
-	page.Thread = one[0]
-	return page, nil
+	if err := s.notifyThreads(ctx, a, thread); err != nil {
+		return ThreadPage{}, err
+	}
+	return ThreadPage{Thread: thread[0], Messages: views[1:], Next: w.next, Skipped: w.skipped, SkippedAfter: w.skippedAfter}, nil
+}
+
+// visibleThread is the one visibility check of every thread read (ADR-0007): the message ref, the space it is in and,
+// for a direct conversation, its participants. A thread the actor can't see doesn't exist for them.
+func (s *Service) visibleThread(ctx context.Context, a auth.Actor, ref string) (store.Message, store.Space, []auth.Profile, error) {
+	m, err := s.q.MessageByID(ctx, ref)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return store.Message{}, store.Space{}, nil, domain.ErrThreadNotFound
+	}
+	if err != nil {
+		return store.Message{}, store.Space{}, nil, err
+	}
+	sp, err := s.q.SpaceByID(ctx, m.SpaceID)
+	if err != nil {
+		return store.Message{}, store.Space{}, nil, err
+	}
+	var participants []auth.Profile
+	if sp.Kind == kindSwarm {
+		unit, err := s.unit(ctx, a)
+		if err != nil {
+			return store.Message{}, store.Space{}, nil, err
+		}
+		if !swarmOf(sp).VisibleTo(unit) {
+			return store.Message{}, store.Space{}, nil, domain.ErrThreadNotFound
+		}
+	}
+	if sp.Kind == kindDirect {
+		v, err := s.Direct(ctx, a, sp.ID)
+		if errors.Is(err, domain.ErrConversationNotFound) {
+			return store.Message{}, store.Space{}, nil, domain.ErrThreadNotFound
+		}
+		if err != nil {
+			return store.Message{}, store.Space{}, nil, err
+		}
+		participants = v.Participants
+	}
+	return m, sp, participants, nil
+}
+
+// messageInThread finds the message id, which must be in the thread.
+func (s *Service) messageInThread(ctx context.Context, threadID, id string) (store.Message, error) {
+	m, err := s.q.MessageByID(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && m.ThreadID != threadID) {
+		return store.Message{}, errMessageNotInThread
+	}
+	return m, err
+}
+
+// threadWindow is what one read mode picked: the messages of the page (the around and tail reads list the root first,
+// as they always did), the cursor of the next page, and how many replies the read left out, with the cursor that reads
+// them.
+type threadWindow struct {
+	rows         []store.Message
+	next         string
+	skipped      int
+	skippedAfter string
+}
+
+// readAround is the around read (#288): the root, then Context replies before the message, the message, Context
+// replies after it. What lies between the root and the window is `skipped`, read with the cursor after the root; the
+// cursor of the next page starts after the window.
+func (s *Service) readAround(ctx context.Context, root, around store.Message, window int) (threadWindow, error) {
+	threadID := root.ThreadID
+	var w threadWindow
+	before, err := s.q.RepliesInThreadBefore(ctx, store.RepliesInThreadBeforeParams{ThreadID: threadID, BeforeSeq: around.Seq, MaxRows: int32(window)})
+	if err != nil {
+		return threadWindow{}, err
+	}
+	slices.Reverse(before)
+	after, err := s.q.MessagesInThread(ctx, store.MessagesInThreadParams{ThreadID: threadID, AfterSeq: around.Seq, MaxRows: int32(window + 1)})
+	if err != nil {
+		return threadWindow{}, err
+	}
+	more := len(after) > window
+	after = after[:min(len(after), window)]
+	win := before
+	if around.ID != threadID {
+		win = append(win, around)
+	}
+	win = append(win, after...)
+	w.rows = append(w.rows, root)
+	if len(win) > 0 {
+		total, err := s.q.CountRepliesInThread(ctx, store.CountRepliesInThreadParams{ThreadID: threadID, AfterSeq: root.Seq})
+		if err != nil {
+			return threadWindow{}, err
+		}
+		rest, err := s.q.CountRepliesInThread(ctx, store.CountRepliesInThreadParams{ThreadID: threadID, AfterSeq: win[0].Seq - 1})
+		if err != nil {
+			return threadWindow{}, err
+		}
+		if gap := int(total - rest); gap > 0 {
+			w.skipped = gap
+			w.skippedAfter = strconv.FormatInt(root.Seq, 10)
+		}
+	}
+	w.rows = append(w.rows, win...)
+	if more {
+		w.next = strconv.FormatInt(w.rows[len(w.rows)-1].Seq, 10)
+	}
+	return w, nil
+}
+
+// readTail is the tail read (#285): the last tail replies after afterSeq; the root comes first unless a since read
+// leaves it out.
+func (s *Service) readTail(ctx context.Context, root store.Message, afterSeq int64, tail int, sinceMe bool) (threadWindow, error) {
+	threadID := root.ThreadID
+	var w threadWindow
+	newest, err := s.q.RepliesInThreadTail(ctx, store.RepliesInThreadTailParams{ThreadID: threadID, AfterSeq: afterSeq, MaxRows: int32(tail)})
+	if err != nil {
+		return threadWindow{}, err
+	}
+	total, err := s.q.CountRepliesInThread(ctx, store.CountRepliesInThreadParams{ThreadID: threadID, AfterSeq: afterSeq})
+	if err != nil {
+		return threadWindow{}, err
+	}
+	slices.Reverse(newest)
+	if !sinceMe {
+		w.rows = append(w.rows, root)
+	}
+	w.rows = append(w.rows, newest...)
+	if gap := int(total) - len(newest); gap > 0 {
+		w.skipped = gap
+		from := afterSeq
+		if !sinceMe && afterSeq == 0 {
+			from = root.Seq // the gap starts after the root
+		}
+		w.skippedAfter = strconv.FormatInt(from, 10)
+	}
+	return w, nil
+}
+
+// readPage is the plain page: limit messages after afterSeq.
+func (s *Service) readPage(ctx context.Context, threadID string, afterSeq int64, limit int, sinceMe bool) (threadWindow, error) {
+	rows, err := s.q.MessagesInThread(ctx, store.MessagesInThreadParams{ThreadID: threadID, AfterSeq: afterSeq, MaxRows: int32(limit + 1)})
+	if err != nil {
+		return threadWindow{}, err
+	}
+	if sinceMe { // the root is thread.root, not repeated
+		rows = slices.DeleteFunc(rows, func(r store.Message) bool { return r.ID == threadID })
+	}
+	w := threadWindow{rows: rows}
+	if len(rows) > limit {
+		w.rows = rows[:limit]
+		w.next = strconv.FormatInt(w.rows[len(w.rows)-1].Seq, 10)
+	}
+	return w, nil
 }
 
 // seenSeq is how far the actor has taken in a thread: the later of their own last reply and the last message they
