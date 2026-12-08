@@ -45,6 +45,7 @@ type Ask struct {
 	Seq                 int64
 	Consequence         string
 	Irreversible        bool
+	CancelReason        *string
 }
 
 type Handoff struct {

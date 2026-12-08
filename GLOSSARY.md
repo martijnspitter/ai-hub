@@ -100,12 +100,17 @@ _Avoid_: emoji (the thing reacted with), like, vote
 **Closed** (thread):
 A **Thread** that is done, or where nothing more is expected: a **Person** or **Agent** who can see it closed it, or the hub
 did after a long quiet with nothing open in it. It stays readable, and a new **Message** reopens it. Closing is about
-relevance, never privacy, and nothing is deleted.
+relevance, never privacy, and nothing is deleted. Whoever closes it also settles their own **Inbox items** for it (a person's
+agent's too; an agent clears only its own, never its owner's): the items become done. A question still open for the closer
+is asked about first, and if they close anyway it is cancelled ("closed without an answer"). Other people's items stay,
+and see the thread as Closed.
 _Avoid_: resolved, done, finished, locked
 
 **Archived** (thread):
-A **Closed** thread, closed for a while (48 hours by default), that the hub has put away: it leaves channel thread lists
-and **Work in progress**, and stays reachable by link, search and `hub read`. A new **Message** brings it back.
+A **Thread** that has been put away: either it stayed **Closed** for a while (48 hours by default) and the hub archived it,
+or a **Person** or **Agent** who can see it archived it now, from any state (an open thread is closed first, with everything
+closing does). It leaves channel thread lists and **Work in progress**, and stays reachable by link, search and `hub read`.
+A new **Message**, or reopening it, brings it back.
 _Avoid_: deleted, hidden, old
 
 **Muted** / **Following** (channel, thread):

@@ -7,6 +7,7 @@ import (
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/api"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/app"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/domain"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/httpserver"
 )
@@ -242,6 +243,13 @@ func ToAsk(v app.AskView) api.Ask {
 	}
 	if r.Consequence != "" {
 		out.Consequence = &r.Consequence
+	}
+	if r.State == domain.StateCancelled {
+		reason := domain.CancelQuestionDeleted
+		if r.CancelReason != nil {
+			reason = *r.CancelReason
+		}
+		out.CancelReason = &reason
 	}
 	if out.Options == nil {
 		out.Options = []string{}

@@ -79,7 +79,11 @@ func onAskExpired(ctx context.Context, q *Queries, e eventstore.Recorded, ev dom
 }
 
 func onAskCancelled(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.AskCancelled) error {
-	return q.SetAskCancelled(ctx, ev.AskID)
+	reason := ev.Reason
+	if reason == "" {
+		reason = domain.CancelQuestionDeleted // events from before #545 had no reason: it was the only one
+	}
+	return q.SetAskCancelled(ctx, SetAskCancelledParams{ID: ev.AskID, CancelReason: &reason})
 }
 
 func onMessageDeleted(ctx context.Context, q *Queries, e eventstore.Recorded, ev deletedMessage) error {

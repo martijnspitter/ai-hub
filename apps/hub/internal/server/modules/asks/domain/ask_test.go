@@ -275,3 +275,26 @@ func TestAnswerLabelAndBody(t *testing.T) {
 		})
 	}
 }
+
+// Closing the thread anyway cancels the open ask that is for the closer alone, with the reason the asker sees (#545).
+// An ask that is also for someone else stays open: one person can't withdraw a question meant for another.
+func TestCancelForClosedThread(t *testing.T) {
+	annaUnit := []string{anna, annaAgent}
+	cancel := func(a Ask) ([]kernel.Event, error) { return CancelForClosedThread(a, annaUnit), nil }
+	open := created(KindApprove, []string{AnswerApprove, AnswerDeny}, nil, anna)
+	kerneltest.Given(t, Ask{}, apply, open).When(cancel).Then(AskCancelled{AskID: askID, MessageID: question, Reason: CancelThreadClosed})
+	kerneltest.Given(t, Ask{}, apply, created(KindApprove, []string{AnswerApprove, AnswerDeny}, nil, anna, annaAgent)).When(cancel).
+		Then(AskCancelled{AskID: askID, MessageID: question, Reason: CancelThreadClosed})
+	kerneltest.Given(t, Ask{}, apply, created(KindApprove, []string{AnswerApprove, AnswerDeny}, nil, anna, bob)).When(cancel).ThenNothing()
+	kerneltest.Given(t, Ask{}, apply, open, AskCancelled{AskID: askID, MessageID: question, Reason: CancelThreadClosed}).When(cancel).ThenNothing()
+	kerneltest.Given(t, Ask{}, apply, open, AskAnswered{AskID: askID, MessageID: question, Answer: AnswerApprove, AnsweredBy: anna}).When(cancel).ThenNothing()
+}
+
+func TestForOthersToo(t *testing.T) {
+	if !ForOthersToo(Ask{AskedFor: []string{anna, bob}}, []string{anna, annaAgent}) {
+		t.Fatal("an ask for Anna and Bob is for someone else too")
+	}
+	if ForOthersToo(Ask{AskedFor: []string{anna, annaAgent}}, []string{anna, annaAgent}) {
+		t.Fatal("an ask for Anna's unit alone is not")
+	}
+}

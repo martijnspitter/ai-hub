@@ -32,6 +32,12 @@ const (
 	TypeWakeRequested    = domain.TypeWakeRequested    // wake.requested
 )
 
+// Reasons of ask.cancelled.
+const (
+	CancelQuestionDeleted = domain.CancelQuestionDeleted // the question message was deleted
+	CancelThreadClosed    = domain.CancelThreadClosed    // its thread was closed anyway
+)
+
 // Payloads.
 type (
 	// AskAnswered is ask.answered: records the answer of one of the people asked.

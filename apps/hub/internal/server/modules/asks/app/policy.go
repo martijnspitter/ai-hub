@@ -20,6 +20,8 @@ import (
 // Policy reacts to other modules' events in the same transaction:
 //   - it cancels an open ask when its question is deleted (#117): nobody can answer a question that is gone, and
 //     for a wake ask the waiting runner reads cancelled as deny;
+//   - it cancels the open asks for the person who closed a thread anyway (#545): reason thread_closed, so the asker
+//     sees it closed without an answer (the inbox policy dismisses their items);
 //   - it ends every live scope grant of an agent whose runner is revoked (#277): a lost or compromised machine must not
 //     leave a grant, not even a 24-hour one, that a later session of the agent could use;
 //   - it decides whether an agent may wake up in talk mode as an item lands in the agent's inbox (#155), so the
@@ -51,6 +53,8 @@ func (p Policy) React(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]
 	switch e.Type {
 	case messagingevents.TypeMessageDeleted:
 		return cancelDeleted(ctx, tx, e)
+	case messagingevents.TypeThreadClosed:
+		return p.cancelForClosedThread(ctx, tx, e)
 	case inboxevents.TypeItemCreated:
 		return p.decideWake(ctx, tx, e)
 	case identityevents.TypeRunnerRevoked:
@@ -90,6 +94,65 @@ func cancelDeleted(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]eve
 	var out []eventstore.NewEvent
 	for _, ev := range domain.Cancel(toAsk(row)) {
 		out = append(out, askEvent(row.ID, row.Scope, ev))
+	}
+	return out, nil
+}
+
+// cancelForClosedThread settles the open asks for the closer when they chose to close anyway (thread.closed with
+// cancel_open_asks). The closing command locked those asks (OpenAsksFor), so an answer racing it has to wait. An ask
+// that is for the closer alone is cancelled (the inbox policy dismisses its items). An ask that is also for someone
+// else stays open, and so do the others' items: only the closer's own items for it are dismissed, so it leaves their
+// inbox and nobody can withdraw a question meant for another person.
+func (p Policy) cancelForClosedThread(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]eventstore.NewEvent, error) {
+	var c messagingevents.ThreadClosed
+	if err := e.Decode(&c); err != nil {
+		return nil, err
+	}
+	if !c.CancelOpenAsks || c.ClosedBy == "" {
+		return nil, nil
+	}
+	closer := []string{c.ClosedBy}
+	if !kernel.HasPrefix(c.ClosedBy, "agt") { // a person closes for their unit; an agent only for itself (ADR-0027)
+		unit, err := p.waker.actors.Unit(ctx, tx, c.ClosedBy)
+		if err != nil {
+			return nil, err
+		}
+		closer = unit
+	}
+	rows, err := store.New(tx).OpenAsksForInThread(ctx, store.OpenAsksForInThreadParams{ThreadID: c.ThreadID, ActorID: c.ClosedBy})
+	if err != nil {
+		return nil, err
+	}
+	var out []eventstore.NewEvent
+	for _, row := range rows {
+		ask := toAsk(row)
+		if domain.ForOthersToo(ask, closer) {
+			dismissed, err := inboxapp.DismissAskItems(ctx, tx, row.MessageID, closer)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, dismissed...)
+			continue
+		}
+		for _, ev := range domain.CancelForClosedThread(ask, closer) {
+			out = append(out, askEvent(row.ID, row.Scope, ev))
+		}
+	}
+	return out, nil
+}
+
+var _ messagingapp.OpenAsksFor = TxAsks{}
+
+// OpenAsksFor implements messagingapp.OpenAsksFor: the open asks for actorID in the thread, locked until the closing
+// command commits (#545).
+func (TxAsks) OpenAsksFor(ctx context.Context, tx pgx.Tx, threadID, actorID string) ([]messagingapp.OpenAsk, error) {
+	rows, err := store.New(tx).OpenAsksForInThread(ctx, store.OpenAsksForInThreadParams{ThreadID: threadID, ActorID: actorID})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]messagingapp.OpenAsk, len(rows))
+	for i, r := range rows {
+		out[i] = messagingapp.OpenAsk{ID: r.ID, Question: domain.OneLine(r.Question, 200)}
 	}
 	return out, nil
 }
