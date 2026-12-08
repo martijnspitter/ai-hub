@@ -24,7 +24,11 @@ a failing test names the rule.
   view models; a use case doesn't map inline.
 - **Command and handler:** at most **one dispatch per handler** (the bus throws on a second; every `commands/<name>.command.ts`
   has a test asserting the count). Middleware may dispatch more. A remote command's `type` is the operationId, its factory
-  `GetServerInfoCommand`, its handler `createGetServerInfoHandler`.
+  `GetServerInfoCommand`, its handler `createGetServerInfoHandler`. **A plain read** (call the adapter, dispatch the result once)
+  is `defineReadCommand({ type, read, store, returns? })` (`core/commands/read-command.ts`, ADR-0018 amended 2026-12-08): the
+  command's handler is `GetServerInfoCommand.handler(adapter)`, and it has no test of its own (the factory is tested once).
+  Anything with more than that (a branch before the call, several dispatches, a write, a local command) stays a `defineCommand`
+  with a handler and a handler test.
 - **Adapter:** the only I/O (`fetch`, `EventSource`, `localStorage`… denied elsewhere; `openapi-fetch` only in
   `core/adapters/hub-api.adapter.ts`; generated API types only in `adapters/` and `types/`). Adapters throw `HubApiProblem` /
   `HubUnreachable`; the problem middleware makes a failed `CommandResult` plus a notice. Never catch them in handlers.
