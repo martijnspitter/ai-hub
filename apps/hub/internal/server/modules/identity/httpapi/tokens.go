@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/api"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/store"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/app"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
 )
 
@@ -72,7 +72,7 @@ func (h *Identity) RevokeToken(ctx context.Context, req api.RevokeTokenRequestOb
 }
 
 // toAPIToken is a token without its secret; Current says whether a's request came with it.
-func toAPIToken(t store.ApiToken, a auth.Actor) api.ApiToken {
+func toAPIToken(t app.APIToken, a auth.Actor) api.ApiToken {
 	return api.ApiToken{
 		Id: t.ID, Kind: api.ApiTokenKind(t.Kind), Name: t.Name, CreatedAt: t.CreatedAt, ExpiresAt: t.ExpiresAt,
 		LastUsedAt: t.LastUsedAt, Current: t.ID == a.TokenID, RunnerId: t.RunnerID,
