@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"os"
+	"net"
 	"regexp"
 	"strings"
 	"testing"
@@ -22,7 +22,7 @@ var itemID = regexp.MustCompile(`inb_[0-9a-z]{26}`)
 // alongside the CLI (which reads its credentials from the environment).
 func person(t *testing.T, email, name string) *client.ClientWithResponses {
 	t.Helper()
-	base := os.Getenv("HUB_SERVER") + "/v1"
+	base := getenvFor(t)("HUB_SERVER") + "/v1"
 	anon, err := client.NewClientWithResponses(base)
 	if err != nil {
 		t.Fatal(err)
@@ -40,9 +40,10 @@ func person(t *testing.T, email, name string) *client.ClientWithResponses {
 
 // An agent asks a person a question, waits, and continues with the answer (#25).
 func TestAgentAsksWaitsAndGetsTheAnswer(t *testing.T) {
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
-	t.Setenv("HUB_SERVER", startHub(t))
-	t.Setenv("HUB_TOKEN", "")
+	t.Parallel()
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_SERVER", startHub(t))
+	setenv(t, "HUB_TOKEN", "")
 	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
 		t.Fatalf("login: %s", errOut)
 	}
@@ -50,7 +51,7 @@ func TestAgentAsksWaitsAndGetsTheAnswer(t *testing.T) {
 	if code, _, errOut := run(t, "channels", "create", "dev"); code != ExitOK {
 		t.Fatalf("create: %s", errOut)
 	}
-	t.Setenv("HUB_TOKEN", mintAgentToken(t))
+	setenv(t, "HUB_TOKEN", mintAgentToken(t))
 
 	code, out, errOut := run(t, "post", "dev", "@bob is the migration safe to run today?")
 	if code != ExitOK {
@@ -147,26 +148,32 @@ func TestAgentAsksWaitsAndGetsTheAnswer(t *testing.T) {
 
 // hub wait rides out a hub restart: it reconnects with backoff and still gets the answer (#62).
 func TestWaitSurvivesAHubRestart(t *testing.T) {
+	// Not parallel: the restarted hub takes back the port it had, which a parallel test's hub could have taken meanwhile.
 	databaseURL := testpg.Database(t)
-	base, stopHub := serveHubAt(t, databaseURL, "127.0.0.1:0")
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
-	t.Setenv("HUB_SERVER", base)
-	t.Setenv("HUB_TOKEN", "")
+	var sniff *sniffListener
+	base, stopHub := serveHubWrapped(t, databaseURL, "127.0.0.1:0", func(ln net.Listener) net.Listener {
+		sniff = &sniffListener{Listener: ln, needle: []byte("/v1/inbox/next")}
+		return sniff
+	})
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_SERVER", base)
+	setenv(t, "HUB_TOKEN", "")
 	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
 		t.Fatalf("login: %s", errOut)
 	}
 	bob := person(t, "bob@acme.test", "Bob")
 	run(t, "channels", "create", "dev")
-	t.Setenv("HUB_TOKEN", mintAgentToken(t))
+	setenv(t, "HUB_TOKEN", mintAgentToken(t))
 	_, out, _ := run(t, "post", "dev", "@bob is the migration safe to run today?")
 	thread := threadID.FindString(out)
 
 	waitOut, waitErr := &syncBuffer{}, &syncBuffer{}
 	code := make(chan int, 1)
 	go func() {
-		code <- Run([]string{"wait", "--thread", thread, "--timeout", "60s"}, strings.NewReader(""), waitOut, waitErr)
+		code <- runWith(context.Background(), testSystem(t, false), []string{"wait", "--thread", thread, "--timeout", "60s"}, strings.NewReader(""), waitOut, waitErr)
 	}()
-	time.Sleep(time.Second) // let it resolve the thread and start long-polling
+	// Stop the hub only once wait is long-polling: before that a refused connection fails it at once, by design.
+	waitForSniff(t, sniff, waitErr)
 
 	stopHub()
 	waitFor(t, waitErr, "lost the connection to "+base)
@@ -189,8 +196,9 @@ func TestWaitSurvivesAHubRestart(t *testing.T) {
 
 // With no hub to reach at all, hub wait fails at once instead of retrying until its timeout.
 func TestWaitWithoutAHubFailsAtOnce(t *testing.T) {
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
-	t.Setenv("HUB_TOKEN", "not-a-real-token")
+	t.Parallel()
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_TOKEN", "not-a-real-token")
 	start := time.Now()
 	code, _, errOut := run(t, "wait", "--server", "http://127.0.0.1:9", "--timeout", "30s")
 	if code != ExitUnavailable || !strings.Contains(errOut, "hint:") || strings.Contains(errOut, "retrying") {
@@ -203,10 +211,15 @@ func TestWaitWithoutAHubFailsAtOnce(t *testing.T) {
 
 // If the hub is still gone when the timeout ends, hub wait says it can't reach the hub (not that nothing arrived).
 func TestWaitWhileTheHubStaysDownEndsUnreachable(t *testing.T) {
-	base, stopHub := serveHubAt(t, testpg.Database(t), "127.0.0.1:0")
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
-	t.Setenv("HUB_SERVER", base)
-	t.Setenv("HUB_TOKEN", "")
+	t.Parallel()
+	var sniff *sniffListener
+	base, stopHub := serveHubWrapped(t, testpg.Database(t), "127.0.0.1:0", func(ln net.Listener) net.Listener {
+		sniff = &sniffListener{Listener: ln, needle: []byte("/v1/inbox/next")}
+		return sniff
+	})
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_SERVER", base)
+	setenv(t, "HUB_TOKEN", "")
 	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
 		t.Fatalf("login: %s", errOut)
 	}
@@ -217,9 +230,9 @@ func TestWaitWhileTheHubStaysDownEndsUnreachable(t *testing.T) {
 	waitErr := &syncBuffer{}
 	code := make(chan int, 1)
 	go func() {
-		code <- Run([]string{"wait", "--thread", thread, "--timeout", "3s"}, strings.NewReader(""), io.Discard, waitErr)
+		code <- runWith(context.Background(), testSystem(t, false), []string{"wait", "--thread", thread, "--timeout", "3s"}, strings.NewReader(""), io.Discard, waitErr)
 	}()
-	time.Sleep(time.Second) // let it resolve the thread and start long-polling
+	waitForSniff(t, sniff, waitErr)
 	stopHub()
 
 	select {
@@ -229,5 +242,15 @@ func TestWaitWhileTheHubStaysDownEndsUnreachable(t *testing.T) {
 		}
 	case <-time.After(15 * time.Second):
 		t.Fatalf("wait didn't end at its timeout:\n%s", waitErr.String())
+	}
+}
+
+// waitForSniff waits until the hub has received a long-poll: before that, a refused connection fails hub wait at once.
+func waitForSniff(t *testing.T, sniff *sniffListener, waitErr *syncBuffer) {
+	t.Helper()
+	for deadline := time.Now().Add(30 * time.Second); !sniff.seen.Load(); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("wait never started long-polling:\n%s", waitErr.String())
+		}
 	}
 }

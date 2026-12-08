@@ -9,6 +9,7 @@ import (
 
 // `hub whoami` with a session token says the session, its mode, the scope and who triggered the turn (ADR-0034, #276).
 func TestWhoamiSaysWhatASessionTokenIsLimitedTo(t *testing.T) {
+	t.Parallel()
 	mode, runner := client.WakeModeTalk, "run_1"
 	thread, trigger := "msg_root", []string{"usr_carol"}
 	me := &client.Me{Via: &client.Via{RunnerId: &runner}, Session: &client.MeSession{
@@ -26,6 +27,7 @@ func TestWhoamiSaysWhatASessionTokenIsLimitedTo(t *testing.T) {
 }
 
 func TestBylineNamesTheSession(t *testing.T) {
+	t.Parallel()
 	harness, id := "pi", "ses_01jd7k6n9fexbr5q2w8y3zt4hs"
 	m := client.Message{Via: &client.Via{Harness: &harness, SessionId: &id}}
 	if got := byline(m); !strings.Contains(got, "pi · session 3zt4hs") {

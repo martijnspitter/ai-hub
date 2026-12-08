@@ -22,6 +22,7 @@ func hit(thread, message, title, snippet string, name *string, kind string, ago 
 // The one-line-per-thread output of `hub search` (golden): thread, where, title, age, snippet with the matches in
 // bold, and an arrow to the matching message when it isn't the root.
 func TestRenderSearchGolden(t *testing.T) {
+	t.Parallel()
 	dev, next := "dev", "0.5:42"
 	hits := []client.SearchHit{
 		hit("msg_01aaaaaaaaaaaaaaaaaaaaaaaa", "msg_01aaaaaaaaaaaaaaaaaaaaaaaa", "Which migration runs first?", "We decided the <mark>migration</mark> goes out Friday", &dev, "channel", 2*24*time.Hour),
@@ -45,9 +46,10 @@ More: hub search "migration" --after 0.5:42
 }
 
 func TestSearchThenReadAround(t *testing.T) {
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
-	t.Setenv("HUB_SERVER", startHub(t))
-	t.Setenv("HUB_TOKEN", "")
+	t.Parallel()
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_SERVER", startHub(t))
+	setenv(t, "HUB_TOKEN", "")
 	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
 		t.Fatalf("login: %s", errOut)
 	}
@@ -58,7 +60,7 @@ func TestSearchThenReadAround(t *testing.T) {
 		run(t, "reply", thread, body)
 	}
 	run(t, "post", "dev", "Something else entirely")
-	t.Setenv("HUB_TOKEN", mintAgentToken(t))
+	setenv(t, "HUB_TOKEN", mintAgentToken(t))
 
 	code, out, errOut := run(t, "search", "rollout", "in:#dev")
 	ids := threadID.FindAllString(out, -1)

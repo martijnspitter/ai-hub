@@ -10,11 +10,12 @@ import (
 
 // hub onboarding prints the checklist the hub keeps: ticked by what happened, with the hub's own commands.
 func TestOnboardingShowsTheChecklistAndTicksItself(t *testing.T) {
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
+	t.Parallel()
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
 	server := startHub(t)
-	t.Setenv("HUB_SERVER", server)
-	t.Setenv("HUB_TOKEN", "")
-	t.Setenv("HUB_TOKEN_FILE", "")
+	setenv(t, "HUB_SERVER", server)
+	setenv(t, "HUB_TOKEN", "")
+	setenv(t, "HUB_TOKEN_FILE", "")
 	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
 		t.Fatalf("login: %s", errOut)
 	}
@@ -62,7 +63,7 @@ func TestOnboardingShowsTheChecklistAndTicksItself(t *testing.T) {
 	}
 
 	// Agents have no onboarding (ADR-0027).
-	t.Setenv("HUB_TOKEN", agentToken)
+	setenv(t, "HUB_TOKEN", agentToken)
 	if code, out, errOut := run(t, "onboarding"); code != ExitForbidden || out != "" || !strings.Contains(errOut, "person_only") {
 		t.Fatalf("an agent token: %d %q %q", code, out, errOut)
 	}

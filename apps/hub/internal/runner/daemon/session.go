@@ -52,7 +52,7 @@ func (d *Daemon) claim(ctx context.Context, threadID, channelID string, mode cli
 			return claimed{}, errBusy
 		}
 		otherRunner := s.RunnerId != nil && *s.RunnerId != d.cfg.RunnerID
-		if s.Harness == d.cfg.Recipe.Harness && s.Mode == mode && time.Since(s.UpdatedAt) < d.cfg.FreshFor && !otherRunner {
+		if s.Harness == d.cfg.Recipe.Harness && s.Mode == mode && d.now().Sub(s.UpdatedAt) < d.cfg.FreshFor && !otherRunner {
 			home, repo, ok, err := d.sessionHome(ctx, s, threadID, channelID)
 			if err != nil {
 				return claimed{}, err
