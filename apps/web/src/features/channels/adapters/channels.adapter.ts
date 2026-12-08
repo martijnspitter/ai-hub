@@ -27,8 +27,6 @@ export interface IChannelsAdapter {
 	getThread(threadId: string): Promise<ThreadWithMessages>;
 	/** A channel's archived threads, the first page (`list_threads` with `archived=true`). */
 	listArchivedThreads(channel: string): Promise<readonly ThreadSummary[]>;
-	/** Closes a thread (`close_thread`); the state change arrives as `thread.closed`. */
-	closeThread(threadId: string, key: string): Promise<void>;
 	/** Opens a closed or archived thread again (`reopen_thread`); it arrives as `thread.reopened`. */
 	reopenThread(threadId: string, key: string): Promise<void>;
 	/** Puts your reaction on a message (`add_reaction`); it arrives as `reaction.added`. */
@@ -118,13 +116,6 @@ export function createChannelsAdapter(client: HubApiClient): IChannelsAdapter {
 				}),
 			);
 			return page.data.map(toThread);
-		},
-		async closeThread(threadId, key) {
-			await unwrap(
-				client.POST("/threads/{thread_id}/close", {
-					params: { path: { thread_id: threadId }, header: { "Idempotency-Key": key } },
-				}),
-			);
 		},
 		async reopenThread(threadId, key) {
 			await unwrap(

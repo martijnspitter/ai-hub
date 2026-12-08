@@ -128,6 +128,7 @@ open ──archive──▶ (closed, then) archived        closed ──archive�
   `errors` per ask, `field` its id and `detail` its question), `cancel` (close anyway: an ask for you alone becomes `cancelled` with
   `cancel_reason` `thread_closed`, its inbox item is dismissed, and the asker sees it "closed without an answer"; an
   ask that is also for someone else stays open for them, and only your own item for it is dismissed). The web
+  (the `thread-lifecycle` feature: Close and Archive in the thread header, `x` / `shift+E`, `⌘K`, and on the thread selected in a channel's list)
   sends `refuse` first and, on that problem, asks "1 question for you is still open: answer it, or close anyway" (inside
   `⌘K` when it started there), then repeats the call with `cancel`; `hub close` and `hub archive` do the same with
   `--cancel-asks`.

@@ -35,8 +35,8 @@ Reference event projection of spaces (channels and direct conversations), thread
   All / Joined / Not joined, `↵` opens or joins, `⌘↵` joins and stays, no match offers "Create #name"). There are no "All" pages:
   `/direct` and `/channels` redirect home.
 - A thread has a `state` (`open`, `closed`, `archived`) kept by `thread.closed|reopened|archived|unarchived` (a reply to an
-  archived thread arrives as `unarchived` then `reopened`). `nothingOpen` is the hub's suggestion, withdrawn by a reply. Close and
-  reopen predict nothing; `thread.leave` is `Esc`. Lists use `selectLiveThreadsInChannel`; "Archived" is `?archived=true`
+  archived thread arrives as `unarchived` then `reopened`). `nothingOpen` is the hub's suggestion, withdrawn by a reply. Reopen
+  predicts nothing (closing and archiving are the `thread-lifecycle` feature); `thread.leave` is `Esc`. Lists use `selectLiveThreadsInChannel`; "Archived" is `?archived=true`
   (first page only).
 - Mute and follow: `Channel.notify` / `ThreadSummary.notify` (`normal`, `muted`, `following`, yours only) from
   `space.notify_set` / `thread.notify_set` (only events whose `actor_id` is who the web acts as). `NotifyMenuView` runs
@@ -57,6 +57,20 @@ Bodies render only through `shared/ui/markdown.tsx` (sanitized, no raw HTML). ` 
 check in `shared/lib/visualizations.ts`). Other fences are `shared/ui/code-block.tsx` (Shiki, dynamic import in
 `code-highlighter.ts`, css-variables theme over `--color-code-*`). A drawn diagram or chart has an expand button
 (`visualization.expand`, `shift+f` on the block under the pointer or focus): see `visualization`.
+
+## thread-lifecycle
+Closing and archiving a thread (#287, #545, #584). Operations `close_thread`, `archive_thread` (both with `open_asks`), events
+`thread.closed|archived` (the thread's state itself is the channels projection; this feature only ends a pending question).
+Actions: `thread.close` (`x`) and `thread.archive` (`shift+e`) on the open thread (`thread` context), `thread.closeSelected` and
+`thread.archiveSelected` on the thread selected in a channel's list (`thread-row` context, published by the chat's list rows),
+and the header's Close button and Archive icon button (`ThreadLifecycleButtonsView`). The commands send `open_asks: refuse`
+first: the adapter turns the 409 `thread_has_open_asks` into the open asks (so no problem notice), and the handler's one
+dispatch is the confirmation (`closeConfirmations` slice, by thread). It shows as a banner in the thread
+(`ThreadCloseConfirmationView`) with "Close anyway" (`thread.confirm`: the same command with `anyway`, `open_asks: cancel`) and
+"Keep it open" (`thread.keepOpen`). Started in the command centre (it adds `origin: command-centre` to the context of what it
+runs), it is asked there, in the `thread.closeConfirm` view, once (`thread.confirmShown` hands it to the thread). The events
+`thread.closed|archived` end the question. Nothing is predicted: the state, the inbox marker (`inbox.item_done`) and the channel
+list change when the events arrive.
 
 ## cards
 Draws the cards a message carries (ADR-0026, GLOSSARY "Card"): `services/card.mapper.ts` maps a card's `type@version` and data to a

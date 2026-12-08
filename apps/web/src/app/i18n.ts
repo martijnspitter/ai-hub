@@ -24,6 +24,7 @@ import { en as settings } from "@/features/settings/i18n/en";
 import { en as shell } from "@/features/shell/i18n/en";
 import { en as swarms } from "@/features/swarms/i18n/en";
 import { en as theme } from "@/features/theme/i18n/en";
+import { en as threadLifecycle } from "@/features/thread-lifecycle/i18n/en";
 import { en as threadOverview } from "@/features/thread-overview/i18n/en";
 import { en as usage } from "@/features/usage/i18n/en";
 import { en as visualization } from "@/features/visualization/i18n/en";
@@ -40,6 +41,7 @@ export const translations = mergeTranslations(
 	chat,
 	commandCentre,
 	handoffs,
+	threadLifecycle,
 	inbox,
 	notices,
 	notifications,
