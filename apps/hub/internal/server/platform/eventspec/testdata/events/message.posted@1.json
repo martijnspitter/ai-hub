@@ -1,0 +1,41 @@
+{
+  "type": "message.posted",
+  "version": 1,
+  "required": [
+    "author_id",
+    "body",
+    "message_id",
+    "space_id",
+    "thread_id"
+  ],
+  "example": {
+    "message_id": "x",
+    "thread_id": "x",
+    "space_id": "x",
+    "author_id": "x",
+    "body": "x",
+    "mentions": [
+      "x"
+    ],
+    "cards": [
+      {
+        "type": "x",
+        "version": 1,
+        "data": {
+          "k": "v"
+        }
+      }
+    ],
+    "hop": 1,
+    "answers": {
+      "ask_id": "x",
+      "question_message_id": "x",
+      "question": "x",
+      "kind": "x",
+      "answer": "x",
+      "answer_label": "x"
+    },
+    "answers_question": "x",
+    "repo": "x"
+  }
+}

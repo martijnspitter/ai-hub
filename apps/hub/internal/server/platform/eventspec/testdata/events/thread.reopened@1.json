@@ -1,0 +1,14 @@
+{
+  "type": "thread.reopened",
+  "version": 1,
+  "required": [
+    "space_id",
+    "thread_id"
+  ],
+  "example": {
+    "thread_id": "x",
+    "space_id": "x",
+    "reopened_by": "x",
+    "message_id": "x"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "type": "thread.closed",
+  "version": 1,
+  "required": [
+    "reason",
+    "space_id",
+    "thread_id"
+  ],
+  "example": {
+    "thread_id": "x",
+    "space_id": "x",
+    "reason": "x",
+    "closed_by": "x"
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "type": "wake.requested",
+  "version": 1,
+  "required": [
+    "agent_id",
+    "decision",
+    "item_id",
+    "message_id",
+    "mode",
+    "reason",
+    "request_id",
+    "space_id",
+    "thread_id",
+    "trigger_author_id"
+  ],
+  "example": {
+    "request_id": "x",
+    "agent_id": "x",
+    "item_id": "x",
+    "mode": "x",
+    "decision": "x",
+    "reason": "x",
+    "ask_id": "x",
+    "message_id": "x",
+    "thread_id": "x",
+    "space_id": "x",
+    "trigger_author_id": "x",
+    "grant_id": "x",
+    "handoff_id": "x",
+    "runner_offline": true
+  }
+}

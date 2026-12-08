@@ -1,0 +1,14 @@
+{
+  "type": "space.notify_set",
+  "version": 1,
+  "required": [
+    "actor_id",
+    "mode",
+    "space_id"
+  ],
+  "example": {
+    "actor_id": "x",
+    "space_id": "x",
+    "mode": "x"
+  }
+}

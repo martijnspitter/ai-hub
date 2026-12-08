@@ -4,7 +4,7 @@ One folder per bounded context, each shaped the same ([ADR-0015](../../../../../
 
 | Folder | Holds | Rules |
 |---|---|---|
-| `domain/` | events, decisions, invariants | Pure. Imports only stdlib + `platform/kernel` (depguard strict allowlist). Ids and time come in as arguments. |
+| `domain/` | events, decisions, invariants | Pure. Imports only stdlib + `shared/kernel` (depguard strict allowlist). Ids and time come in as arguments. |
 | `app/` | use cases | Load state through `store.New(tx)` inside `eventstore.Execute`'s decide func, call domain, return `Decision{Events, Result}`. Read views after commit. |
 | `store/` | `queries.sql` → sqlc `*.gen.go`, plus a `Projector` | Projectors are deterministic and run in the command's transaction. `Reset` empties their tables so `hub admin rebuild` can replay the log into them. |
 | `httpapi/` | this module's part of the generated `StrictServerInterface` | decode → app → encode, nothing else. |

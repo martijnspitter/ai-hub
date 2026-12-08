@@ -1,0 +1,14 @@
+{
+  "type": "runner.presence_changed",
+  "version": 1,
+  "required": [
+    "agent_id",
+    "presence",
+    "runner_id"
+  ],
+  "example": {
+    "runner_id": "x",
+    "agent_id": "x",
+    "presence": "x"
+  }
+}

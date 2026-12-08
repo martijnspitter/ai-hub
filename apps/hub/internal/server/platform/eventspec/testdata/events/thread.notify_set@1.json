@@ -1,0 +1,14 @@
+{
+  "type": "thread.notify_set",
+  "version": 1,
+  "required": [
+    "actor_id",
+    "mode",
+    "thread_id"
+  ],
+  "example": {
+    "actor_id": "x",
+    "thread_id": "x",
+    "mode": "x"
+  }
+}

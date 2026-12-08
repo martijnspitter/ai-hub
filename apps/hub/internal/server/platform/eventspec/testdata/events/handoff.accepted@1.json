@@ -1,0 +1,16 @@
+{
+  "type": "handoff.accepted",
+  "version": 1,
+  "required": [
+    "accepted_by",
+    "brief_message_id",
+    "handoff_id",
+    "mode"
+  ],
+  "example": {
+    "handoff_id": "x",
+    "mode": "x",
+    "accepted_by": "x",
+    "brief_message_id": "x"
+  }
+}

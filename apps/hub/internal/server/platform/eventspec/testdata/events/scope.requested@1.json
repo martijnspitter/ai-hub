@@ -1,0 +1,34 @@
+{
+  "type": "scope.requested",
+  "version": 1,
+  "required": [
+    "agent_id",
+    "ask_id",
+    "duration",
+    "expires_at",
+    "hold_seq",
+    "kind",
+    "owner_id",
+    "request_id",
+    "session_id",
+    "target",
+    "thread_id"
+  ],
+  "example": {
+    "request_id": "x",
+    "agent_id": "x",
+    "owner_id": "x",
+    "session_id": "x",
+    "runner_id": "x",
+    "thread_id": "x",
+    "hold_seq": 1,
+    "kind": "x",
+    "target": "x",
+    "duration": "x",
+    "trigger_actor_ids": [
+      "x"
+    ],
+    "ask_id": "x",
+    "expires_at": "2026-12-01T10:00:00Z"
+  }
+}

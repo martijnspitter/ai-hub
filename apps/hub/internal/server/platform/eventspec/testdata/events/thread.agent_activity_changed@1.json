@@ -1,0 +1,27 @@
+{
+  "type": "thread.agent_activity_changed",
+  "version": 1,
+  "required": [
+    "agent_handle",
+    "agent_id",
+    "agent_name",
+    "since",
+    "state",
+    "thread_id"
+  ],
+  "example": {
+    "thread_id": "x",
+    "agent_id": "x",
+    "agent_handle": "x",
+    "agent_name": "x",
+    "owner_name": "x",
+    "state": "x",
+    "runner_offline": true,
+    "ask_id": "x",
+    "since": "2026-12-01T10:00:00Z",
+    "queued_count": 1,
+    "queued_message_ids": [
+      "x"
+    ]
+  }
+}

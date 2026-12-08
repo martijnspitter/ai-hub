@@ -1,0 +1,14 @@
+{
+  "type": "repo.discovered",
+  "version": 1,
+  "required": [
+    "agent_id",
+    "remote",
+    "repo_id"
+  ],
+  "example": {
+    "repo_id": "x",
+    "remote": "x",
+    "agent_id": "x"
+  }
+}

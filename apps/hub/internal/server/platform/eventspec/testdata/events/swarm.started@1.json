@@ -1,0 +1,21 @@
+{
+  "type": "swarm.started",
+  "version": 1,
+  "required": [
+    "agent_id",
+    "channel_id",
+    "key_hash",
+    "max_sub_agents",
+    "swarm_id",
+    "title"
+  ],
+  "example": {
+    "swarm_id": "x",
+    "agent_id": "x",
+    "title": "x",
+    "channel_id": "x",
+    "max_sub_agents": 1,
+    "key_hash": "x",
+    "thread_id": "x"
+  }
+}

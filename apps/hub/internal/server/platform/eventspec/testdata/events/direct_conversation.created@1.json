@@ -1,0 +1,16 @@
+{
+  "type": "direct_conversation.created",
+  "version": 1,
+  "required": [
+    "created_by",
+    "participants",
+    "space_id"
+  ],
+  "example": {
+    "space_id": "x",
+    "participants": [
+      "x"
+    ],
+    "created_by": "x"
+  }
+}

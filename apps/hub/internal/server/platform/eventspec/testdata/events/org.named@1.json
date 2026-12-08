@@ -1,0 +1,10 @@
+{
+  "type": "org.named",
+  "version": 1,
+  "required": [
+    "name"
+  ],
+  "example": {
+    "name": "x"
+  }
+}

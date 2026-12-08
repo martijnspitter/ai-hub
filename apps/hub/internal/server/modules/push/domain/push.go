@@ -9,7 +9,6 @@ package domain
 import (
 	"encoding/base64"
 	"net/url"
-	"slices"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
@@ -63,17 +62,6 @@ type Subscription struct {
 // State is the subscriptions a decision needs to see: the person's own and whoever holds the endpoint.
 type State struct {
 	Subs []Subscription
-}
-
-// Apply folds an event into the state.
-func Apply(s State, e kernel.Event) State {
-	switch ev := e.(type) {
-	case SubscriptionAdded:
-		s.Subs = append(slices.Clone(s.Subs), Subscription{ID: ev.SubscriptionID, UserID: ev.UserID, Endpoint: ev.Endpoint, P256dh: ev.P256dh, Auth: ev.Auth})
-	case SubscriptionRemoved:
-		s.Subs = slices.DeleteFunc(slices.Clone(s.Subs), func(x Subscription) bool { return x.ID == ev.SubscriptionID })
-	}
-	return s
 }
 
 // NewSubscription is what a person's browser registers. ID is the id the subscription gets.

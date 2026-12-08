@@ -1,0 +1,16 @@
+{
+  "type": "swarm.settings_updated",
+  "version": 1,
+  "required": [
+    "agent_id",
+    "max_sub_agents",
+    "model",
+    "sub_agent_model"
+  ],
+  "example": {
+    "agent_id": "x",
+    "model": "x",
+    "sub_agent_model": "x",
+    "max_sub_agents": 1
+  }
+}

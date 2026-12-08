@@ -230,7 +230,7 @@ func (s *Service) mint(ctx context.Context, a auth.Actor, spec auth.SessionToken
 				Scope: string(spec.Scope), Mode: spec.Mode, TriggerID: first(spec.TriggerIDs), TriggerIDs: spec.TriggerIDs, SwarmID: spec.SwarmID, ExpiresAt: issued.ExpiresAt,
 			}
 			// The token ledger's events (token.issued, token.revoked for the replaced tokens) come with the token.
-			events := append([]eventstore.NewEvent{{Subject: "thread_session:" + sessionID, Scope: ActorScope(spec.AgentID), Data: ev}}, issued.Audit...)
+			events := append([]eventstore.NewEvent{{Subject: "thread_session:" + sessionID, Scope: auth.ActorScope(spec.AgentID), Data: ev}}, issued.Audit...)
 			return eventstore.Decision[string]{Events: events, Result: issued.ID}, nil
 		})
 	if err != nil {

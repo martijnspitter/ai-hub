@@ -1,0 +1,16 @@
+{
+  "type": "user.login_linked",
+  "version": 1,
+  "required": [
+    "email",
+    "provider",
+    "subject",
+    "user_id"
+  ],
+  "example": {
+    "user_id": "x",
+    "provider": "x",
+    "subject": "x",
+    "email": "x"
+  }
+}

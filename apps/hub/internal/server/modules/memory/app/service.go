@@ -31,9 +31,6 @@ func New(events *eventstore.Store, pool *pgxpool.Pool, directory auth.Directory)
 
 var errNoAgent = kernel.NotFound("agent_not_found", "you have no personal agent", "Every person gets one when they first sign in.")
 
-// ActorScope is the visibility scope of an agent's memory events: its unit sees them (ADR-0005), as for its inbox.
-func ActorScope(agentID string) string { return "actor:" + agentID }
-
 // Entry is a memory entry with its author resolved.
 type Entry struct {
 	Entry  store.AgentMemoryEntry
@@ -195,7 +192,7 @@ func lockEntry(ctx context.Context, tx pgx.Tx, agentID, entryID string) (domain.
 func toEvents(agentID string, events []kernel.Event) []eventstore.NewEvent {
 	out := make([]eventstore.NewEvent, len(events))
 	for i, e := range events {
-		out[i] = eventstore.NewEvent{Subject: subject(agentID), Scope: ActorScope(agentID), Data: e}
+		out[i] = eventstore.NewEvent{Subject: subject(agentID), Scope: auth.ActorScope(agentID), Data: e}
 	}
 	return out
 }

@@ -1,0 +1,16 @@
+{
+  "type": "message.deleted",
+  "version": 1,
+  "required": [
+    "author_id",
+    "message_id",
+    "space_id",
+    "thread_id"
+  ],
+  "example": {
+    "message_id": "x",
+    "thread_id": "x",
+    "space_id": "x",
+    "author_id": "x"
+  }
+}

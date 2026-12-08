@@ -236,46 +236,12 @@ func scopeOf(sp store.Space) string {
 func toEvents(scope string, events []kernel.Event) []eventstore.NewEvent {
 	out := make([]eventstore.NewEvent, len(events))
 	for i, e := range events {
-		var subject string
-		switch ev := e.(type) {
-		case domain.ChannelCreated:
-			subject = "space:" + ev.SpaceID
-		case domain.MemberJoined:
-			subject = "space:" + ev.SpaceID
-		case domain.MemberLeft:
-			subject = "space:" + ev.SpaceID
-		case domain.ChannelRepoSet:
-			subject = "space:" + ev.SpaceID
-		case domain.DirectConversationCreated:
-			subject = "space:" + ev.SpaceID
-		case domain.ParticipantAdded:
-			subject = "space:" + ev.SpaceID
-		case domain.SwarmChannelOpened:
-			subject = "space:" + ev.SpaceID
-		case domain.SwarmChannelArchived:
-			subject = "space:" + ev.SpaceID
-		case domain.ThreadClosed:
-			subject = "thread:" + ev.ThreadID
-		case domain.ThreadReopened:
-			subject = "thread:" + ev.ThreadID
-		case domain.ThreadArchived:
-			subject = "thread:" + ev.ThreadID
-		case domain.ThreadUnarchived:
-			subject = "thread:" + ev.ThreadID
-		case domain.MessagePosted:
-			subject = "thread:" + ev.ThreadID
-		case domain.MessageDeleted:
-			subject = "thread:" + ev.ThreadID
-		case domain.MessageEdited:
-			subject = "thread:" + ev.ThreadID
-		case domain.MessageCardUpdated:
-			subject = "thread:" + ev.ThreadID
-		case domain.ReactionAdded:
-			subject = "thread:" + ev.ThreadID
-		case domain.ReactionRemoved:
-			subject = "thread:" + ev.ThreadID
+		subject, _ := e.(interface{ Subject() string }) // an event without one is refused by the store
+		var name string
+		if subject != nil {
+			name = subject.Subject()
 		}
-		out[i] = eventstore.NewEvent{Subject: subject, Scope: scope, Data: e}
+		out[i] = eventstore.NewEvent{Subject: name, Scope: scope, Data: e}
 	}
 	return out
 }

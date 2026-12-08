@@ -1,0 +1,13 @@
+{
+  "type": "channel.repo_set",
+  "version": 1,
+  "required": [
+    "set_by",
+    "space_id"
+  ],
+  "example": {
+    "space_id": "x",
+    "repo": "x",
+    "set_by": "x"
+  }
+}

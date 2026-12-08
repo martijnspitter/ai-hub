@@ -142,6 +142,12 @@ The pull request template carries the same list; tick what applies, say why for 
    the files into one typed bundle, so `TranslationKey` stays the union of every key, and throws on a duplicate key).
    Intents are actions (above).
 
+## Writing tests that don't flake
+
+The rules are in the tdd skill (`.agents/skills/tdd/SKILL.md`, "Writing tests that don't flake"); for Playwright they come to
+this: role-based locators scoped to a region (`within`), no `.first()` or `.nth()`, wait on state (web-first `expect`,
+`expect.poll`, `e2e/settle.ts`), never on a timeout or on a count. The checks above (`lint/e2e-fixtures.test.ts`, `make e2e-flaky`) enforce them.
+
 ## Running things
 
 Only `make` targets (root `AGENTS.md`): `make test-web` (Vitest), `make lint-web` (Biome + tsc + knip: an export nobody imports fails; `knip.json` lists the entry points), `make e2e` (Playwright

@@ -1,0 +1,26 @@
+{
+  "type": "thread_session.started",
+  "version": 1,
+  "required": [
+    "agent_id",
+    "harness",
+    "held_until",
+    "holder",
+    "mode",
+    "resume_id",
+    "session_id",
+    "thread_id"
+  ],
+  "example": {
+    "session_id": "x",
+    "agent_id": "x",
+    "thread_id": "x",
+    "harness": "x",
+    "resume_id": "x",
+    "mode": "x",
+    "holder": "x",
+    "held_until": "2026-12-01T10:00:00Z",
+    "repo": "x",
+    "runner_id": "x"
+  }
+}

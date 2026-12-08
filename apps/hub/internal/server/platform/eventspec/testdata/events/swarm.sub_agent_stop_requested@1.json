@@ -1,0 +1,14 @@
+{
+  "type": "swarm.sub_agent_stop_requested",
+  "version": 1,
+  "required": [
+    "agent_id",
+    "number",
+    "swarm_id"
+  ],
+  "example": {
+    "swarm_id": "x",
+    "agent_id": "x",
+    "number": 1
+  }
+}

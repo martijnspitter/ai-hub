@@ -1,0 +1,20 @@
+{
+  "type": "swarm.sub_agent_finished",
+  "version": 1,
+  "required": [
+    "agent_id",
+    "number",
+    "state",
+    "swarm_id"
+  ],
+  "example": {
+    "swarm_id": "x",
+    "agent_id": "x",
+    "number": 1,
+    "state": "x",
+    "reason": "x",
+    "cost_usd": 1.5,
+    "input_tokens": 1,
+    "output_tokens": 1
+  }
+}

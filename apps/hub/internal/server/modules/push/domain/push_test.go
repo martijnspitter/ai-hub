@@ -4,6 +4,7 @@ import (
 	"crypto/ecdh"
 	"crypto/rand"
 	"encoding/base64"
+	"slices"
 	"strings"
 	"testing"
 
@@ -137,4 +138,15 @@ func TestRemovingAnAlreadyRemovedSubscriptionByThePushServiceIsANoOp(t *testing.
 	kerneltest.Given(t, State{}, Apply).
 		When(func(s State) ([]kernel.Event, error) { return Forget(s, "psh_1") }).
 		ThenNothing()
+}
+
+// Apply folds an event into the state: the given/when/then seam. Production reads the rows (the projector writes them).
+func Apply(s State, e kernel.Event) State {
+	switch ev := e.(type) {
+	case SubscriptionAdded:
+		s.Subs = append(slices.Clone(s.Subs), Subscription{ID: ev.SubscriptionID, UserID: ev.UserID, Endpoint: ev.Endpoint, P256dh: ev.P256dh, Auth: ev.Auth})
+	case SubscriptionRemoved:
+		s.Subs = slices.DeleteFunc(slices.Clone(s.Subs), func(x Subscription) bool { return x.ID == ev.SubscriptionID })
+	}
+	return s
 }

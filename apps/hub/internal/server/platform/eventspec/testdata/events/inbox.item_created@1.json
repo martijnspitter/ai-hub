@@ -1,0 +1,20 @@
+{
+  "type": "inbox.item_created",
+  "version": 1,
+  "required": [
+    "item_id",
+    "kind",
+    "message_id",
+    "recipient_id",
+    "space_id",
+    "thread_id"
+  ],
+  "example": {
+    "item_id": "x",
+    "recipient_id": "x",
+    "kind": "x",
+    "message_id": "x",
+    "thread_id": "x",
+    "space_id": "x"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "type": "runner.revoked",
+  "version": 1,
+  "required": [
+    "agent_id",
+    "runner_id"
+  ],
+  "example": {
+    "runner_id": "x",
+    "agent_id": "x"
+  }
+}

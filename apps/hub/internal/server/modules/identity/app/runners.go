@@ -15,6 +15,7 @@ import (
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/store"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/sweeper"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/runnerauth"
 )
@@ -50,10 +51,6 @@ type RunnerView struct {
 	LastSeenAt *time.Time
 }
 
-// RunnerScope is the visibility scope of a runner's own events (registered, inventory, revoked): its agent's unit
-// sees them (ADR-0005), like the agent's sessions. Its presence is for everyone (scope org).
-func RunnerScope(agentID string) string { return "actor:" + agentID }
-
 func runnerEvent(e kernel.Event) eventstore.NewEvent {
 	var runnerID, agentID, scope string
 	switch ev := e.(type) {
@@ -70,7 +67,7 @@ func runnerEvent(e kernel.Event) eventstore.NewEvent {
 		return eventstore.NewEvent{Subject: "repo:" + ev.RepoID, Scope: "org", Data: e}
 	}
 	if scope == "" {
-		scope = RunnerScope(agentID)
+		scope = auth.ActorScope(agentID)
 	}
 	return eventstore.NewEvent{Subject: "runner:" + runnerID, Scope: scope, Data: e}
 }
@@ -401,16 +398,9 @@ func (s *Service) DeleteExpiredRunnerTokens(ctx context.Context) (int64, error) 
 
 // RunRunnerSweep marks stale runners offline every interval until ctx is cancelled.
 func (s *Service) RunRunnerSweep(ctx context.Context, interval time.Duration, logger *slog.Logger) {
-	tick := time.NewTicker(interval)
-	defer tick.Stop()
-	for {
+	sweeper.Every(ctx, interval, func(ctx context.Context) {
 		if _, err := s.MarkStaleRunnersOffline(ctx); err != nil && ctx.Err() == nil {
 			logger.ErrorContext(ctx, "marking stale runners offline failed", "error", err)
 		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-tick.C:
-		}
-	}
+	})
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/inbox/domain"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/inbox/store"
 	messagingevents "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/events"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
@@ -200,7 +201,7 @@ func closeAskItems(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]eve
 
 // itemEvent gives an item event its subject and scope: only the recipient's unit sees it (ADR-0005).
 func itemEvent(itemID, recipientID string, e kernel.Event) eventstore.NewEvent {
-	return eventstore.NewEvent{Subject: "inbox_item:" + itemID, Scope: ActorScope(recipientID), Data: e}
+	return eventstore.NewEvent{Subject: "inbox_item:" + itemID, Scope: auth.ActorScope(recipientID), Data: e}
 }
 
 // CompleteAskItems marks recipientID's open ask items of the ask whose question is messageID done, in the command's

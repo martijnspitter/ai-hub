@@ -36,3 +36,16 @@ When the shape of that interface is itself in question (how deep the module is, 
 - **Red before green.** Write the failing test first, then only enough code to pass it. Don't anticipate future tests or add speculative features.
 - **One slice at a time.** One seam, one test, one minimal implementation per cycle.
 - **Refactoring is not part of the loop.** It belongs to the review stage (see the `code-review` skill), not the red → green implementation cycle.
+
+## Writing tests that don't flake
+
+A flaky test is worse than no test: it teaches everyone to ignore red. Flakes have a few causes; remove the cause, don't add a retry or a longer timeout.
+
+- **Never `sleep` to wait for something.** Wait on the signal that says it happened: a channel, a `sync.WaitGroup`, an event on the stream, a request the fake hub received, a poll on state (`require.Eventually` / `expect.poll`) with a generous deadline that only a real failure reaches.
+- **Time is an input, inject it.** Code that waits, expires or rate-limits takes a clock (`Now func() time.Time`, a ticker or `After` you can fire); the test moves the clock and never waits for the real one. Go daemon and server tests drive time that way. Don't assert on how long something took.
+- **Deadlines are for failure, not for pacing.** Under CI load (`go test -race`, parallel packages, `t.Parallel()`) a request that takes 5ms locally can take seconds. A per-request timeout in a test is a ceiling for a hang, 30s or more, never a tight value the test relies on.
+- **No shared global state.** Each test gets its own database (`testpg.Database`), port (`:0`), directory (`t.TempDir()`), and environment (`t.Setenv`; a test that sets it can't be parallel). Ids and idempotency keys are generated per test, never hard-coded.
+- **Don't depend on order or on count.** Maps iterate in random order, goroutines finish in any order, and a list may gain rows from another event. Assert on the item you mean (by id or name), sort before comparing, and wait for state, not for "N things happened".
+- **Playwright:** locate by role and accessible name, scoped to a region (`within(region).getByRole(...)`), never `.first()`, `.nth()` or a CSS class. Wait on state with web-first assertions (`expect(locator).toHaveText`, `expect.poll`), never `waitForTimeout`, and never on a count that other rows can change. Mock every `/v1` call; see `apps/web/AGENTS.md`.
+- **A flake is a bug in the test (or the code).** When one shows up: reproduce it (`make test-go PKG=… COUNT=50`, `make e2e-flaky`), find which of the causes above it is, fix that, and keep the repeat run green before merging. CI retries once in e2e only to *list* flakes, not to hide them.
+- **Prove a risky-path test can fail.** A test of a refusal, a scope or a redaction is only worth having if it goes red when the rule breaks: break the rule once locally (skip the check, widen the scope) and watch it fail, then restore it.

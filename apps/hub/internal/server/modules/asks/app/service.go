@@ -23,6 +23,7 @@ import (
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/db"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/sweeper"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/cards"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
@@ -153,7 +154,7 @@ func (s *Service) CanSeeScope(_ context.Context, a auth.Actor, scope string) (bo
 
 // agentEvent gives an agent's events (its wake requests, its policy) the agent's unit as scope (ADR-0005).
 func agentEvent(agentID string, e kernel.Event) eventstore.NewEvent {
-	return eventstore.NewEvent{Subject: "agent:" + agentID, Scope: inboxapp.ActorScope(agentID), Data: e}
+	return eventstore.NewEvent{Subject: "agent:" + agentID, Scope: auth.ActorScope(agentID), Data: e}
 }
 
 // CreateAsk is what someone asks.
@@ -566,18 +567,11 @@ func (s *Service) expireAsk(ctx context.Context, id string, now time.Time) (bool
 
 // RunExpiry expires due asks every interval until ctx is cancelled.
 func (s *Service) RunExpiry(ctx context.Context, interval time.Duration, logger *slog.Logger) {
-	tick := time.NewTicker(interval)
-	defer tick.Stop()
-	for {
+	sweeper.Every(ctx, interval, func(ctx context.Context) {
 		if _, err := s.ExpireDue(ctx); err != nil && ctx.Err() == nil {
 			logger.ErrorContext(ctx, "expiring asks failed", "error", err)
 		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-tick.C:
-		}
-	}
+	})
 }
 
 // TxAsks answers the inbox policy's question about asks through the command's transaction. It has no state, so it

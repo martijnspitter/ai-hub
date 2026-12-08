@@ -42,6 +42,9 @@ type Push struct {
 	VAPIDPublicKey string `yaml:"vapid_public_key"`
 	// VAPIDPrivateKey signs the pushes (HUB_VAPID_PRIVATE_KEY), base64url. Never part of any output.
 	VAPIDPrivateKey string `yaml:"-"`
+	// EgressProxy is set when the hub reaches the push services through an egress proxy (HTTPS_PROXY): the proxy then
+	// decides which addresses may be called, so the notifier does not refuse non-public ones itself.
+	EgressProxy bool `yaml:"-"`
 }
 
 // Enabled reports whether the hub sends Web Push.
@@ -239,6 +242,11 @@ func applyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 	for key, dst := range strs {
 		if v, ok := lookup(key); ok {
 			*dst = v
+		}
+	}
+	for _, key := range []string{"HTTPS_PROXY", "https_proxy"} {
+		if v, ok := lookup(key); ok && v != "" {
+			cfg.Push.EgressProxy = true
 		}
 	}
 	lists := map[string]*[]string{

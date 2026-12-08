@@ -15,7 +15,6 @@ import (
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/api"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/app"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/domain"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/store"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
@@ -97,7 +96,7 @@ func (h *Identity) devSignIn(ctx context.Context, email, displayName, tokenName 
 }
 
 // meOf is the API's Me for a person who just signed in.
-func (h *Identity) meOf(ctx context.Context, user store.User) (api.Me, error) {
+func (h *Identity) meOf(ctx context.Context, user app.User) (api.Me, error) {
 	actor := auth.Actor{Kind: auth.KindUser, ID: user.ID, UserID: user.ID, Credential: auth.CredentialPerson}
 	me, err := h.svc.Me(ctx, actor)
 	if err != nil {
@@ -245,7 +244,7 @@ func credentials(r *http.Request) (token string, fromCookie bool, err error) {
 	return cookie.Value, true, nil
 }
 
-func toUser(u store.User) api.User {
+func toUser(u app.User) api.User {
 	out := api.User{
 		Id: u.ID, Handle: u.Handle, DisplayName: u.DisplayName, Email: openapi_types.Email(u.Email), Role: api.UserRole(u.Role),
 		Version: ptrTo(int(u.Version)), CreatedAt: u.CreatedAt, DeactivatedAt: u.DeactivatedAt,
@@ -256,7 +255,7 @@ func toUser(u store.User) api.User {
 	return out
 }
 
-func toAgent(a store.Agent) api.Agent {
+func toAgent(a app.Agent) api.Agent {
 	out := api.Agent{
 		Id: a.ID, Kind: api.AgentKind(a.Kind), Handle: a.Handle, DisplayName: a.DisplayName, OwnerUserId: a.OwnerUserID,
 		CreatedAt: a.CreatedAt, DeactivatedAt: a.DeactivatedAt,
@@ -320,12 +319,12 @@ func toMe(me app.Me, a auth.Actor) api.Me {
 	return out
 }
 
-func userActor(u store.User) api.Actor {
+func userActor(u app.User) api.Actor {
 	return api.Actor{Type: api.ActorTypeUser, Id: u.ID, Handle: u.Handle, DisplayName: u.DisplayName}
 }
 
 // agentActor is a personal agent with the person it acts for (ADR-0027).
-func agentActor(agent store.Agent, owner store.User) api.Actor {
+func agentActor(agent app.Agent, owner app.User) api.Actor {
 	onBehalfOf := userActor(owner)
 	return api.Actor{Type: api.ActorTypeAgent, Id: agent.ID, Handle: agent.Handle, DisplayName: agent.DisplayName, OnBehalfOf: &onBehalfOf}
 }

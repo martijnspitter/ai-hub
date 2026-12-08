@@ -1,0 +1,12 @@
+{
+  "type": "thread_session.stop_requested",
+  "version": 1,
+  "required": [
+    "agent_id",
+    "session_id"
+  ],
+  "example": {
+    "session_id": "x",
+    "agent_id": "x"
+  }
+}

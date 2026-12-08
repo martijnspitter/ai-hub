@@ -45,9 +45,6 @@ type Subscription struct {
 	CreatedAt time.Time
 }
 
-// scope is who sees a person's push events: their own unit only (events carry the endpoint and keys).
-func scope(userID string) string { return "actor:" + userID }
-
 var errNotConfigured = kernel.Conflict("push_not_configured", "this hub has no Web Push keys",
 	"The operator sets HUB_VAPID_PUBLIC_KEY and HUB_VAPID_PRIVATE_KEY (hub-server init generates them); until then notifications reach the tab only.")
 
@@ -72,9 +69,9 @@ func subjectOf(e kernel.Event) string {
 func scopeOf(e kernel.Event) string {
 	switch ev := e.(type) {
 	case domain.SubscriptionAdded:
-		return scope(ev.UserID)
+		return auth.ActorScope(ev.UserID)
 	case domain.SubscriptionRemoved:
-		return scope(ev.UserID)
+		return auth.ActorScope(ev.UserID)
 	}
 	return "org"
 }

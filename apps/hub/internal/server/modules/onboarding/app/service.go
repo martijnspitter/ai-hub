@@ -44,9 +44,6 @@ func New(events *eventstore.Store, pool *pgxpool.Pool, cli CLIAccess, cfg Config
 var errNoProgress = kernel.NotFound("onboarding_not_found", "there is no checklist for you yet",
 	"It appears once you have signed in; if you have, ask an admin to run hub admin rebuild onboarding.")
 
-// scope is who sees a person's onboarding events: their own unit (actor:<id>, as for the inbox), nobody else.
-func scope(userID string) string { return "actor:" + userID }
-
 // View is a person's checklist with everything a client needs to draw it.
 type View struct {
 	HubURL, Version string
@@ -98,7 +95,7 @@ func (s *Service) Dismiss(ctx context.Context, a auth.Actor, idemKey string) (Vi
 			}
 			out := make([]eventstore.NewEvent, len(events))
 			for i, e := range events {
-				out[i] = eventstore.NewEvent{Subject: "onboarding:" + a.ID, Scope: scope(a.ID), Data: e}
+				out[i] = eventstore.NewEvent{Subject: "onboarding:" + a.ID, Scope: auth.ActorScope(a.ID), Data: e}
 			}
 			return eventstore.Decision[struct{}]{Events: out}, nil
 		})
