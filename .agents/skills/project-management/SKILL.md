@@ -11,7 +11,7 @@ The plan has three layers, and they must say the same thing:
 |---|---|---|
 | `docs/ROADMAP.md` | per milestone: goal, **Done**, **Left**, **Done when**; the design track | every PR that completes an issue (this skill) |
 | GitHub milestones and epics | per issue: milestone, parent epic, labels, dependencies | whoever creates or moves an issue |
-| The work queue (#227; hub tasks are parked, ADR-0010 amendment) | what a swarm takes next, in order | **the owner** (the lead may add "found by the lead" items) |
+| The work queue (#227; hub tasks were removed, ADR-0010 amendment 2) | what a swarm takes next, in order | **the owner** (the lead may add "found by the lead" items) |
 
 Direction comes from `docs/VISION.md`; decisions from `docs/adr/`; words from `GLOSSARY.md`. Plans never contradict an
 ADR: if they must, the plan starts with an ADR amendment for the owner (the domain-modeling skill).
@@ -41,15 +41,16 @@ simpler** that names the alternatives you rejected. Before work starts, check th
 features land and earlier decisions move.
 
 **The lesson behind this rule (Dec 2026):** the work queue as hub tasks (#298) was filed "to dogfood tasks", with no
-problem anyone had. It was built, grew three follow-up issues (#329, #330, #373), and was then parked with tasks
-themselves (ADR-0010 amendment), because nobody used them.
+problem anyone had. It was built, grew three follow-up issues (#329, #330, #373), was parked with tasks themselves
+(ADR-0010 amendment 1) and then removed (amendment 2, #514, #515), because nobody used them.
 
 ## Milestones: what belongs where
 
 | Milestone | Put an issue here when it… |
 |---|---|
 | M1 · MVP | is needed for the first release (`v0.1.0`); nothing new is added |
-| M2 · Agents at work | makes agents do real work safely: sessions, tokens, isolation, tasks, swarms, search, the shared instance |
+| M2 · Agents at work | makes agents do real work safely: sessions, tokens, isolation, swarms, search, the shared instance |
+| C1 · Consolidation | reviews, simplifies, guards or documents what exists, without a new feature (epic #433) |
 | M3 · Connected | needs or prepares connectors: GitHub, Linear, connections, extensions, the assistant, link previews |
 | M4 · Workspace | is about artifacts beside the thread and editing together |
 | M5 · Open | serves other teams or the public: self-onboarding at scale, API 1.0, security review, retention |
@@ -75,6 +76,24 @@ In the pull request that completes it (preferred; otherwise a follow-up PR right
 4. **Slice epics:** close a slice epic when its last child closes, with a one-line summary.
 5. **The queue:** tick the item with its PR number (`- [x] #n (PR #m) …`).
 6. **Docs that promised it:** status lines in `docs/design/*.md`, the IA doc and the glossary match what was built.
+   A PR that changes what a doc describes updates that doc **in the same PR** (table below). `make lint-docs` catches
+   a dead link, a renamed operation, a missing `make` target, an ADR missing from the index and an avoided glossary
+   term in UI copy; it cannot tell that a sentence went stale, so look for the words you changed:
+   `rg -n '<old word>' --glob '*.md'`.
+
+   | You changed… | Update… |
+   |---|---|
+   | an API operation, event, error code or convention | `packages/api/openapi.yaml` first (`make gen`); `packages/api/AGENTS.md` if a convention moved; `skills/hub/SKILL.md` if agents see it |
+   | a `hub` command or flag, an exit code, a CLI env variable | `skills/hub/SKILL.md` (agents' only manual), `apps/hub/internal/clients/cli/AGENTS.md` for invariants, the README if it is a setup step |
+   | the daemon, a harness recipe, a `HUB_DAEMON_*` setting | `apps/hub/internal/runner/daemon/README.md`; the README's quickstart if the first run changes |
+   | a module, the write path, projectors, reactors, depguard rules | `apps/hub/internal/server/modules/AGENTS.md` or `.../platform/eventstore/AGENTS.md`; `docs/design/01-domain-model.md` if the model moved |
+   | the web's layers, i18n, design system, routes or actions | `apps/web/AGENTS.md`, `docs/design/05-information-architecture.md` (every route), `docs/design/04-design-language.md`; `make gen-actions` rewrites `docs/design/actions.md` |
+   | a `make` target, a tool, the toolchain or a CI job | the table in `AGENTS.md` (Workflow) and `deploy/README.md` if it touches the image |
+   | the config, hosting, backups, push or observability | `deploy/README.md` and the README's sign-in section |
+   | a word, a concept or a UI label | `GLOSSARY.md` (domain-modeling skill); UI copy must not use an `_Avoid_` word |
+   | a decision (or the code moved away from one) | the ADR: an amendment or a new superseding ADR, its status line, and the index `docs/adr/README.md` |
+   | a milestone's scope, an issue completed | `docs/ROADMAP.md` (above) |
+   | the repository layout or a hard rule | `AGENTS.md` (a new ADR if the layout moves, ADR-0028) |
 7. **Follow-ups** found while building become issues (below), never TODOs in code.
 
 ## Creating an issue

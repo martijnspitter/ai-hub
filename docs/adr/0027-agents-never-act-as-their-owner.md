@@ -1,6 +1,6 @@
 # ADR-0027: Agents act on behalf of their owner, never as their owner
 
-- **Status:** Accepted (refines ADR-0005; removes the interim shortcut in ADR-0022)
+- **Status:** Accepted; the TUI was removed (ADR-0024 amendment), so "CLI/TUI" reads CLI (refines ADR-0005; removes the interim shortcut in ADR-0022)
 - **Date:** 2026-12-01
 - **Design ids:** —
 - **See also:** [ADR-0034](0034-session-tokens.md) (session tokens: still the agent, never the owner)

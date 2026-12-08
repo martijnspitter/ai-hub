@@ -1,6 +1,6 @@
 # ADR-0029: Agents reach the hub through the CLI only; isolation comes later, at fixed triggers
 
-- **Status:** Accepted
+- **Status:** Accepted; the TUI was removed (ADR-0024 amendment)
 - **Date:** 2026-12-03
 - **Design ids:** —
 - **Amends:** ADR-0006 (runners and sessions), ADR-0008 (talk mode); supersedes the pi-specific parts of #67, #83, #127

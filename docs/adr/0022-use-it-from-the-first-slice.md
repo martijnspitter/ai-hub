@@ -1,6 +1,6 @@
 # ADR-0022: Use it from the first slice (dogfood-first, vertical slices)
 
-- **Status:** Accepted; data rule amended by [ADR-0025](0025-data-stays-disposable-until-shared.md)
+- **Status:** Accepted; `hub serve` is now `hub-server serve` (ADR-0031); data rule amended by [ADR-0025](0025-data-stays-disposable-until-shared.md)
 - **Date:** 2026-12-01
 - **Design ids:** —
 

@@ -14,8 +14,8 @@ The order follows the owner's priorities: agents at work, then connected, then t
 |---|---|---|
 | **M0 · Foundation** ✅ | The hub works for coordination and is used to build itself | |
 | **M1 · MVP** (only the first release left) | The hub works end to end for us, in versioned releases with `hub` and `hub-server` apart | #19 |
-| **M2 · Agents at work** (in progress) | Agents build: your own agent with full rights, others' work isolated, tasks and swarms, work in progress visible | #20 |
-| **C1 · Consolidation** (next, after round 4) | A firm grip on the codebase again: review, simplify, refactor, guard, document | #433 |
+| **M2 · Agents at work** (in progress) | Agents build: your own agent with full rights, others' work isolated, swarms, work in progress visible | #20 |
+| **C1 · Consolidation** (in progress) | A firm grip on the codebase again: review, simplify, refactor, guard, document | #433 |
 | **M3 · Connected** | GitHub and Linear in the hub, your agent as your assistant, remote agents, extensions | #21 |
 | **M4 · Workspace** | The thread grows into a workspace: artifacts, editing together | #170 |
 | **M5 · Open** | Other teams onboard themselves; ready for anyone to install | #22 |
@@ -25,7 +25,7 @@ The order follows the owner's priorities: agents at work, then connected, then t
 | **D4 · The thread** | The thread as the place where work is followed | #289 |
 
 ## M0 · Foundation (done)
-Event store, API conventions, CLI, chat basics, inbox, live stream, terminal UI, web foundation.
+Event store, API conventions, CLI, chat basics, inbox, live stream, web foundation. (A terminal UI was built here and removed again in C1, #516.)
 
 ## M1 · MVP (only the first release left)
 **Done:**
@@ -100,7 +100,7 @@ behind keeps working.
   agent in the thread panel, Work in progress and My agent, with a toast naming the runner;
 
 **Left:**
-- **Runners:** repo preference for new threads is built (#291, PR open): a thread's repo, else its channel's, else the
+- **Runners:** repo preference for new threads is built (#291, #350): a thread's repo, else its channel's, else the
   agent's preferred repo picks the runner (`repo.discovered` landed earlier).
 - **One agent, several repos on one machine** (#518, done: the web sets a channel's repo and a new thread's repo, #522;
   see the web note below): `hub daemon --home` is repeatable (`HUB_DAEMON_HOMES`, `--repos-dir`), the inventory reports every home's repos,
@@ -120,7 +120,7 @@ behind keeps working.
 **Done when:** a feature goes from a thread to a merged pull request with several agents working tasks in parallel,
 and the team can follow it live. **Not in M2:** remote agents, extensions, integrations.
 
-## C1 · Consolidation (next, after round 4)
+## C1 · Consolidation (in progress)
 **Why (owner, Dec 2026):** "I'm worried that we're losing our grip on the codebase." 211 PRs in about nine days, written
 mostly by agents and reviewed one at a time. Nobody has reviewed the whole. Before the connectors are built on top:
 1. an **architecture review**, measured, with findings the owner approves (#434);
@@ -133,7 +133,16 @@ mostly by agents and reviewed one at a time. Nobody has reviewed the whole. Befo
 **Done when:** the approved findings are done or filed, the guardrails and the drift check run in CI, and the owner
 says the grip is back.
 
-**Progress:** the architecture review (#434) is done (`docs/reviews/2026-12-architecture-review.md`) and the C1 refactors are filed (#463 to #511); first fix: the daemon never force-deletes a branch with unmerged commits (#479). Hub tasks are removed (#435; owner: remove): #514 took them out of the web, the CLI, the skill and the daemon prompt, #515 out of the server and the API (0.4.0). The removals of #435 are done: the TUI (#516) and the dead code, exports and i18n keys (#517), with knip in `make lint-web` so new dead exports fail.
+**Progress** (C1 is not closed; the owner closes milestones):
+- **Review (#434):** done (`docs/reviews/2026-12-architecture-review.md`); the refactors are filed as epics A to G (#463 to #511).
+- **Removals (#435):** done. Hub tasks (#514 web, CLI, skill and daemon prompt; #515 server and API 0.4.0), the TUI (#516), dead code, exports and i18n keys (#517, with knip in `make lint-web`).
+- **A, test speed:** done: Postgres cloned from a template database (#543), integration tests in parallel (#547), the CLI reads its environment through `system` (#550), one injectable clock in the daemon (#554).
+- **B, one definition of green:** `make check` runs `gen-check` and `build-web`, CI runs `test-release` (#534), flaky e2e tests are reported (#533), an unmocked `/v1` call fails an e2e test (#523), a release needs green checks (#536), `make smoke` runs the real artifact (#565).
+- **C, runner:** done (#479 to #484, e.g. stop kills the harness's process group, one pi login per harness).
+- **D and E, events and read models:** modules export their events and the web's event payloads are generated from the spec (#571); every handled event type is subscribed (#540); the listener catches up (#530). Open: golden schema per event type (#488).
+- **F and G, big functions, cleanup:** messaging, `New`, asks, CLI and daemon refactors done (#558 to #564, #567, #574); the web: one command-and-open way, i18n per feature (#538, #539, #537). Open: chat cards as a feature (#505, when touched).
+- **Guardrails (#436):** in progress (module boundaries are linted, #544). **Tests (#437):** in progress.
+- **Docs (#438):** `make lint-docs` checks links, operations, `make` targets, the ADR index and avoided glossary terms in UI copy (#569); the audit after C1 followed.
 
 ## M3 · Connected
 **Goal:** the hub knows what happens around the code, and teams can extend it.
@@ -199,7 +208,7 @@ the components, workshop and list selection (#224); polish (#228); the logo, "Se
 - **The frame:** done (#280, #232: panels in the URL `?panel=thread` / `?panel=agent:$id` with `]` and `space`, `/swarms` as tabs `?tab=archived` with `1`/`2`, filter inputs on `/agents`, a workshop entry for the navigation section). A new hub version is
   noticed automatically (#284, done: a Reload toast after a reconnect, no Refresh button).
 - **Done:** the command centre's drill-down (#403): a command that needs its own list pushes a view into the command centre (a core primitive, `core/actions/command-view.ts`: breadcrumb in the search bar, the typed text carried over, `Esc` pops then closes, an optional accessory dropdown, chips, a detail pane on wide screens, and per-row actions `↵`/`⌘↵`/`⌘K`); search is its first user and is no longer a page: "Search messages for …", `/` and `g /` open it, `/search?q=` is a deep link into it, the workshop has two demo views. Converting the other commands was #404 (done: #447 to #451; `g d`, `g c`, hand off, stop and revoke are drill-downs, and the search view's idle state lists your recent threads).
-- **Every screen** against the patterns catalog (#233). **Phones** (#292) with **Web Push** (#104, **done**: the server and API part (`get_push_config`, `add_push_subscription`, `remove_push_subscription`, a `push` module and reactor that sends a pointer, never content, for every inbox item that notifies a person, off without `HUB_VAPID_PUBLIC_KEY`/`HUB_VAPID_PRIVATE_KEY`, `hub-server init` generates them) and the web part (#427: `apps/web/public/push-sw.js` shows the notification from the kind, the opt-in "When AI Hub is closed" in Settings → Notifications per browser, sign-out removes the browser's subscription, a click opens `/threads/$threadId`)). Phones part 1 is done (#292: below 768px the sidebar is a drawer, the thread panel a bottom sheet, the command centre full screen, the composer above the keyboard, 44px targets, the phone opens on the inbox; `e2e/narrow.spec.ts` at 390×844); the sheet's sections are segments since #390 (Agents, Waiting, Links, People, Activity); left in #292: Undo after an answer (needs a server-side undo) and Summary as the sheet's first segment (needs #302).
+- **Every screen** against the patterns catalog (#233). **Phones** (#292) with **Web Push** (#104, **done**: the server and API part (`get_push_config`, `add_push_subscription`, `remove_push_subscription`, a `push` module and reactor that sends a pointer, never content, for every inbox item that notifies a person, off without `HUB_VAPID_PUBLIC_KEY`/`HUB_VAPID_PRIVATE_KEY`, `hub-server init` generates them) and the web part (#427: `apps/web/public/push-sw.js` shows the notification from the kind, the opt-in "When AI Hub is closed" in Settings → Notifications per browser, sign-out removes the browser's subscription, a click opens `/threads/$threadId`)). Phones part 1 is done (#292: below 768px the sidebar is a drawer, the thread panel a bottom sheet, the command centre full screen, the composer above the keyboard, 44px targets, the phone opens on the inbox; `e2e/narrow.spec.ts` at 390×844); the sheet's sections are segments since #390 (Agents, Waiting, Links, People, Activity); #292 is closed: undo after an answer (#383) and the Summary (#396) are built.
 - **Mute and follow** channels and threads: done (#295: `set_channel_notify`, `set_thread_notify`, `hub mute|unmute|follow|unfollow`; muted keeps only asks and mentions, following adds `follow` items; web #355: a bell menu on the sidebar row, channel header and thread header, `m`/`f` in a thread, a muted channel shows a dot instead of a count); **accessibility checks** (#296); changing keybindings (#215).
 - **Names (#402, #410, done):** `set_me` / `hub me set --name` (your own display name; the handle never changes; sign-in doesn't overwrite it) and `name` on `set_agent_profile` / `hub agent profile set --name` (your agent's name, `name_taken` when it equals a person's or another agent's; `on_behalf_of` stays). In the web app, Settings → Profile changes your name (`If-Match` from `user.version`, a 412 reads you again and says so) and Settings → My agent holds the agent's name and profile, the one place to edit it (its public page says "Edit in Settings" to the owner). A named agent shows with the `Agent` badge and "on behalf of" its owner everywhere; names follow `user.profile_updated` and `agent.profile_updated` live.
 - **Done:** a new hub version is noticed automatically (#284); Settings as their own place (#283); opening a thread marks it read (#238, #244); Mermaid fixed (#266); the feature checklist (#234: in
@@ -209,7 +218,7 @@ the components, workshop and list selection (#224); polish (#228); the logo, "Se
 ### D3 · Onboarding (in progress)
 Research and proposal done (#211, `docs/design/onboarding.md`); the owner took all 10 recommendations. S1 (empty states,
 the Get started checklist) done (#260). Left, each starting with an ADR:
-- S2: the Org name and a web-editable allow-list (#261, ADR-0035 accepted): server, API and CLI done (S2a/S2b: `get_org`, `get_org_settings`, `set_org`, `hub admin org [set]`, env wins per setting, lock-out guards, audited); the web part (S2c) is next;
+- S2: the Org name and a web-editable allow-list (#261, ADR-0035 accepted): server, API and CLI done (S2a/S2b: `get_org`, `get_org_settings`, `set_org`, `hub admin org [set]`, env wins per setting, lock-out guards, audited); the web part (S2c) is not built yet;
 - S3: invite links (#262);
 - S4: the `/setup` wizard (#263).
 
@@ -219,8 +228,8 @@ the Get started checklist) done (#260). Left, each starting with an ADR:
 - **Done:** "your message is next", server, CLI and daemon (#367, part 1; the web part follows): a message that arrives while an agent's turn in the thread runs is named in the activity (`queued_count` and `queued_message_ids` on `get_thread_activity` and `thread.agent_activity_changed`, same visibility as the activity), cleared by the agent's reply or when the turn ends; `hub reply` says "<Agent> is in a turn in this thread (24 min); it reads your message next." (`--json`: `agents: [{agent, state: queued_behind_turn, since}]`); the next turn's prompt says to read what arrived first.
 - **Done:** closing and archiving threads, server and CLI (#287): a thread is open, closed or archived; `close_thread` and
   `reopen_thread` (anyone who can see it; agents only in turns their owner started, `x-session-scope: agent`); a new message
-  reopens (and unarchives); the derived "nothing open" suggestion (`nothing_open` on the thread: no live session, open ask,
-  task or handoff); timers close a thread quiet for `HUB_THREAD_INACTIVE_CLOSE` (14 days, nothing open) and archive one closed
+  reopens (and unarchives); the derived "nothing open" suggestion (`nothing_open` on the thread: no live session, open ask
+  or handoff); timers close a thread quiet for `HUB_THREAD_INACTIVE_CLOSE` (14 days, nothing open) and archive one closed
   for `HUB_THREAD_ARCHIVE_AFTER` (48 h); archived threads leave channel lists (`archived=true`) and Work in progress, and stay
   reachable by link, search (`is:open|closed|archived`) and `hub read`; `hub close`, `hub reopen`, `hub read --archived`;
   the agent visibly responding (#279: the thread shows "will pick this up…", "starting…", a rotating "pondering…", "waiting…" or a failed turn under its last message, from `thread.agent_activity_changed` events scoped like the thread; the sidebar and thread-list mark is still to do); the working line also says "· your message is next" or "· N messages waiting" when messages queue behind a long turn (#384, from `queued_count` and `queued_message_ids`), and a wake still queued after two minutes says "No runner has picked this up yet · 5 min" (#332, from `state` and `since` and the client clock, no server change); replying to an ask answers it (#271: a text ask is answered by its addressee's reply in one write, a choice or approve ask only leaves their inbox; wake asks and agents never).
@@ -231,8 +240,8 @@ the Get started checklist) done (#260). Left, each starting with an ADR:
   action; `list_threads` with `archived=true`); archived threads leave channel lists, the thread list and the command centre's places,
   and Work in progress reads again on `thread.*` events (the server leaves them out);
 - pull requests, issues and comments are links (#267: a GitHub URL or `owner/repo#12` in a message links in its short form and opens in a new tab through the `link.open` action, never inside code; the side panel's Linked items list them; a bare `#12` links in a thread that has a repo (thread, channel or the agent's preferred repo, #291) and stays text in one without);
-- the thread overview, the server part of the thread panel (#364: `get_thread_overview` and `hub read <thread> --overview` say where a thread stands: what every agent is doing, the open asks, unfinished handoffs and tasks with who each waits on, the pull requests and issues with their state or "state unknown", the participants and a capped, newest-first activity; composed on request from what the modules already keep, no read model of its own; the panel itself is the web part);
-- **Done:** the thread panel says where the thread stands, web part of #364 (#390: Agents at work, Waiting on, Pull requests and issues with their state or "State unknown", Participants with "Add someone" and Activity with "Show more", from `get_thread_overview`, read when the panel opens and again, after a pause, on the thread's `message.*`, `ask.*`, `task.*`, `handoff.*`, `thread.agent_activity_changed` and `thread.closed|reopened` events; sections fold and the fold is remembered per browser; on a phone they are the sheet's segments; the old session, linked-items and session-log sections are gone; Summary (#302, now the first section: the status card's goal, decisions and open points) and Progress (#278, now the second section: the thread's topics with a counts line and bar) come before them);
+- the thread overview, the server part of the thread panel (#364: `get_thread_overview` and `hub read <thread> --overview` say where a thread stands: what every agent is doing, the open asks, unfinished handoffs with who each waits on, the pull requests and issues with their state or "state unknown", the participants and a capped, newest-first activity; composed on request from what the modules already keep, no read model of its own; the panel itself is the web part);
+- **Done:** the thread panel says where the thread stands, web part of #364 (#390: Agents at work, Waiting on, Pull requests and issues with their state or "State unknown", Participants with "Add someone" and Activity with "Show more", from `get_thread_overview`, read when the panel opens and again, after a pause, on the thread's `message.*`, `ask.*`, `handoff.*`, `thread.agent_activity_changed` and `thread.closed|reopened` events; sections fold and the fold is remembered per browser; on a phone they are the sheet's segments; the old session, linked-items and session-log sections are gone; Summary (#302, now the first section: the status card's goal, decisions and open points) and Progress (#278, now the second section: the thread's topics with a counts line and bar) come before them);
 - the thread's topics and how far each one is (#278; **Done**, server and CLI: `get_thread_overview` gained `topics` (items and counts in five buckets: done, in progress, not started, stuck, waiting), derived on request from the status card's open points and steps, the asks, handoffs, tasks and the pull requests with a state, no projection; `hub read <thread> --overview` prints the counts line and the topics; the panel's Progress is the web part, **Done** in #278: counts line, segmented bar and rows that jump to their message);
 - **the Summary**, the status card's goal, decisions and open points, kept current by its agents (#302; **Done**, server and CLI: `status@1` gained optional `goal`, `decisions` and `open_points` (additive on v1), `get_thread_overview` carries the thread's newest status card as `status`, `hub read <thread> --overview` prints it first; the panel's Summary is the web part);
 - **Done:** reactions, server and CLI (#300): a fixed set (👍 ✅ 👀 ❤️ 🎉 ❓), `add_reaction` / `remove_reaction` (idempotent;

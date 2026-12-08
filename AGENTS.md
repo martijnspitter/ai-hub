@@ -43,6 +43,7 @@ Each area has an `AGENTS.md` with its invariants and the pitfalls we already hit
 | a module (domain/app/store/httpapi), adding a module | [`apps/hub/internal/server/modules/AGENTS.md`](apps/hub/internal/server/modules/AGENTS.md) |
 | the write path, events, projectors, reactors | [`apps/hub/internal/server/platform/eventstore/AGENTS.md`](apps/hub/internal/server/platform/eventstore/AGENTS.md) |
 | the `hub` CLI | [`apps/hub/internal/clients/cli/AGENTS.md`](apps/hub/internal/clients/cli/AGENTS.md) |
+| the `hub-server` command (`serve`, `init`, `healthcheck`) | [`apps/hub/internal/server/command/AGENTS.md`](apps/hub/internal/server/command/AGENTS.md) |
 | the web app (layers, boundaries, i18n, design system) | [`apps/web/AGENTS.md`](apps/web/AGENTS.md) |
 | `hub daemon`: waking your agent's headless harness sessions (pi, Claude Code: recipes of flags, ADR-0029) | [`apps/hub/internal/runner/daemon/README.md`](apps/hub/internal/runner/daemon/README.md) |
 
@@ -73,7 +74,7 @@ How guidance is organised (root vs area files vs skills): [ADR-0023](docs/adr/00
   `clients/` (cli, desktopnotify), `shared/` (pure packages both sides use: cards, runnerauth, termsafe, buildinfo, kernel, apispec,
   skills, exitcode, the generated client). The `hub` binary must not link server packages: `make lint-boundaries` and depguard
   enforce it (tests excepted).
-- Event-sourced modular monolith: `apps/hub/internal/server/modules/<module>/{domain,app,store,httpapi}` (see `apps/hub/internal/server/modules/AGENTS.md`).
+- Event-sourced modular monolith: `apps/hub/internal/server/modules/<module>/{domain,app,store,httpapi,events}` (`events` re-exports the module's event payloads read-only; see `apps/hub/internal/server/modules/AGENTS.md`).
   - `domain` is pure: no IO, no SQL, no other modules.
   - Modules interact only via events or exported `app` interfaces.
   - `httpapi` handlers do decode → app → encode, and nothing else. Auth is declared in the spec (`security: []` = public).
@@ -102,7 +103,7 @@ How guidance is organised (root vs area files vs skills): [ADR-0023](docs/adr/00
   (`eventsReceived(batch)` → slice reducers = client-side projections).
 - TanStack Router routes parse params and render one view. Loaders don't fetch.
 - `apps/web/src/{app,core,features/<feature>/…,shared}`. `core` never imports `features`. Features import each other only via `index.ts`.
-- Our own design system (Tailwind + Radix). Tests: pure Vitest for logic, Playwright for views/use cases, no React Testing Library.
+- Our own design system (Tailwind + Base UI, ADR-0033). Tests: pure Vitest for logic, Playwright for views/use cases, no React Testing Library.
 
 ## Workflow
 - **Planning:** GitHub issues, organised as milestone → epic → slice epic → issues (`docs/ROADMAP.md`). Reference the issue in commits and PRs.
@@ -123,7 +124,7 @@ How guidance is organised (root vs area files vs skills): [ADR-0023](docs/adr/00
   |---|---|
   | `make setup` | install dependencies (pnpm, Playwright chromium, Go modules) and copy the embedded files (`make assets`) |
   | `make assets` | copy the files the hub embeds (spec, hub skill) into `apps/hub` (gitignored; cheap, copies only) |
-| `make web-add PKG="…"` | add web dependencies (`DEV=1` for devDependencies). Justify every new dependency in the PR description. |
+  | `make web-add PKG="…"` | add web dependencies (`DEV=1` for devDependencies). Justify every new dependency in the PR description. |
   | `make check` | what CI's required jobs run, except what needs a PR, a browser or an image: lint, `test-go`, `test-web`, `test-release`, `build-web`, `build-go`, then `gen-check` last (it runs `gen`, so it rewrites generated files and fails on drift). CI-only: the `roadmap` check (needs the PR body), `make e2e` (the `web` job), `make docker` and `make smoke` (the `docker` job). Run before every push. |
   | `make lint` / `make lint-api` / `make lint-go` / `make lint-boundaries` / `make lint-web` / `make lint-migrations` / `make lint-docs` / `make lint-release` | all / Redocly (API rules in `packages/api/redocly.yaml`) / golangci-lint (incl. depguard architecture rules) / Biome + TypeScript (web) / no migration on `main` edited, renamed or deleted / docs drift: relative links and paths, operation names, `make` targets, the ADR index and `_Avoid_` words in the UI copy (`apps/hub/tools/docscheck`, allow-lists in `allow.go`) / actionlint (workflows) + shellcheck (`deploy/install.sh`) |
   | `make check-roadmap` | the `roadmap` check: a PR whose description closes an issue updates `docs/ROADMAP.md` or says `Roadmap: no change (<why>)` (`PR_BODY`, `BASE`) |
@@ -145,6 +146,11 @@ How guidance is organised (root vs area files vs skills): [ADR-0023](docs/adr/00
   | `make db-reset` | **delete all local hub data** and start a fresh Postgres (spike data is disposable, ADR-0022) |
   | `make docker` | build the self-hosting image (`deploy/Dockerfile`, web app embedded) |
   | `make smoke` | start the built image against a throwaway Postgres (own network, free ports) and check `/` (200, HTML, `no-cache`, ETag), a hashed asset (`immutable`) and a missing one (404), `/v1/info`'s version (the ldflags), `/readyz` and one message through `/v1/events`; cleans up on exit (`deploy/smoke.sh`; `SMOKE_IMAGE=<image>` skips the build). CI runs it in the `docker` job. Needs Docker. |
+  | `make lint-api-compat` | fail on a breaking API change against the newest `v*` tag unless `info.version` is bumped (oasdiff, ADR-0032) |
+  | `make bench` | benchmarks (SSE fan-out, rebuild; Docker, minutes, not in `check`) |
+  | `make e2e-flaky` | list the flaky tests of the last `CI=1 make e2e` run and fail over `E2E_FLAKY_BUDGET` |
+  | `make gen-actions` / `make gen-icons` / `make concept-shots` | regenerate `docs/design/actions.md` from the action registry / the favicons from `favicon.svg` / the concepts' screenshots |
+  | `make review-baseline` / `make review-baseline-timings` | the measured baseline of the architecture review (`docs/reviews/2026-12/`) |
   | `make up` / `make down` | full stack in Docker (dev mode), wait until healthy / stop |
 
 - **Toolchain:** Go (version in `apps/hub/go.mod`), Node 26, pnpm (version in root `package.json`), Docker. Go dev tools are pinned in

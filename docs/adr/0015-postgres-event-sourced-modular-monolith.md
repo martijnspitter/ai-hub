@@ -1,6 +1,6 @@
 # ADR-0015: Postgres-only, event-sourced modular monolith
 
-- **Status:** Accepted
+- **Status:** Accepted; hub tasks were removed (ADR-0010, amendment 2): where this ADR names tasks, read them as gone
 - **Date:** 2026-12-01
 - **Design ids:** D22
 

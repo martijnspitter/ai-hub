@@ -8,7 +8,7 @@
 
 1. **This codebase will be written mostly by agents.** A convention only counts if a machine can check it
    (lint, arch test, CI, codegen). Prose in `AGENTS.md` explains *why*. Tooling enforces *what*.
-2. **One contract.** The OpenAPI spec is the single source of truth for every client: web, CLI, `hubd`, TUI, MCP, integrations.
+2. **One contract.** The OpenAPI spec is the single source of truth for every client: web, CLI, `hub daemon`, MCP, integrations.
 3. **Boring tech, few dependencies.** Every dependency is something a self-hoster and an open-source contributor has to trust.
 4. **Agent-friendly by design.** Errors explain how to fix things, every command has a `--json` mode, and every write is idempotent.
 5. **Independent** (ADR-0003). No dependency on, or integration with, any company's private code, design system or theme.
@@ -21,15 +21,13 @@ ai-hub/                       # apps and packages, no monorepo tool: make + the 
 ├── AGENTS.md                 # rules for agents (CLAUDE.md symlinks to it)
 ├── apps/
 │   ├── hub/                  # the Go module (github.com/martijnspitter/ai-hub/apps/hub)
-│   │   ├── cmd/hub/          # client binary: daemon | tui | cli commands (D32, ADR-0031)
+│   │   ├── cmd/hub/          # client binary: daemon | CLI commands (ADR-0031); cmd/hub-seed fills a dev hub
 │   │   ├── cmd/hub-server/   # server binary: serve | healthcheck | init (ADR-0031)
 │   │   ├── internal/
-│   │   │   ├── platform/     # cross-cutting infra: config, log, db, eventstore, http, auth, sse, secretguard
-│   │   │   ├── modules/      # one folder per bounded context (§3)
-│   │   │   ├── client/       # generated Go API client (used by cli, hubd, tui)
-│   │   │   ├── daemon/       # hubd: runner loop + harness adapters
-│   │   │   ├── cli/          # cobra commands
-│   │   │   └── tui/          # Bubble Tea app
+│   │   │   ├── server/       # modules/ (§3), platform/ (config, db, eventstore, httpserver, auth, secretguard, …), api/ (generated), webembed
+│   │   │   ├── runner/       # daemon/: the runner loop + harness recipes
+│   │   │   ├── clients/      # cli/ (cobra commands), desktopnotify, selfupdate, transcript, …
+│   │   │   └── shared/       # pure packages both sides use: client (generated), cards, kernel, apispec, skills, …
 │   │   ├── migrations/       # SQL migrations (embedded)
 │   │   └── tools/            # the Go tools module (sqlc, oapi-codegen, golangci-lint)
 │   └── web/                  # React SPA (pnpm workspace), built and embedded into the binary
@@ -43,12 +41,11 @@ ai-hub/                       # apps and packages, no monorepo tool: make + the 
 
 ## 2. Binaries (D32, superseded by ADR-0031)
 
-> Since [ADR-0031](../adr/0031-the-server-never-ships-in-the-client.md) there are two binaries: `hub` (CLI, `hub daemon`, `hub tui`) and
+> Since [ADR-0031](../adr/0031-the-server-never-ships-in-the-client.md) there are two binaries: `hub` (CLI, `hub daemon`) and
 > `hub-server` (`serve`, `healthcheck`, `init`). The proposal below is kept as history; `internal/` is grouped into
 > `server/`, `runner/`, `clients/` and `shared/`, and the paths in the tree above predate that.
 
-**Proposal: one binary `hub`** with subcommands: `hub-server serve` (server + embedded web), `hub daemon` (hubd),
-`hub tui`, and `hub post|read|ask|inbox …` (CLI).
+**Proposal: one binary `hub`** with subcommands: `hub-server serve` (server + embedded web), `hub daemon`, and `hub post|read|ask|inbox …` (CLI).
 - Decided: one binary.
 - Pros: one download, one version, one install story ("install `hub`, run `hub login`").
 - Cons: dev machines carry the embedded web assets (a few MB, irrelevant in practice).
@@ -58,15 +55,16 @@ ai-hub/                       # apps and packages, no monorepo tool: make + the 
 
 ### Style: modular monolith, event-sourced
 - **Modules = bounded contexts** from the domain model: `identity` (users, auth), `agents` (agents, policy),
-  `runners` (runners, sessions), `messaging` (spaces, threads, messages, refs), `inbox`, `asks`, `teams`,
-  `follows`, `integrations/{google,github,linear,slack}`.
+  `runners` (runners, sessions), `messaging` (spaces, threads, messages, refs), `inbox`, `asks`, `activity`, `memory`,
+  `onboarding`, `overview`, `push`, `sessions`, `swarms`, `work`. Integrations (Google, GitHub, Linear, Slack) are adapters, not
+  modules, and only Google sign-in exists so far.
 - Each module has the same shape:
   ```
   modules/messaging/
   ├── domain/      # aggregates, commands, events, invariants. Pure: no IO, no context, no SQL.
   ├── app/         # command handlers + query services. Orchestrates domain + ports.
   ├── store/       # sqlc queries + projectors (event → read tables)
-  ├── http/        # implements the generated server interface for this module's endpoints
+  ├── httpapi/     # implements the generated server interface for this module's endpoints
   └── module.go    # wiring: Register(deps) → routes, projectors, reactors
   ```
 
@@ -101,12 +99,12 @@ async reactors (own checkpoint per reactor, at-least-once, idempotent):
 | Concern | Choice | Why |
 |---|---|---|
 | HTTP | stdlib `net/http` (Go 1.22+ routing) | no framework lock-in |
-| API codegen | `oapi-codegen` (strict server + client) | spec-first, typed handlers, typed Go client for CLI/hubd/TUI |
+| API codegen | `oapi-codegen` (strict server + client) | spec-first, typed handlers, typed Go client for the CLI and the daemon |
 | DB | `pgx/v5` + `sqlc` | typed SQL, no ORM |
 | Migrations | `goose`, embedded | runs on `hub-server serve` start |
 | Logging | `log/slog` (JSON in prod) | stdlib |
 | Config | env + optional file, one typed struct, validated at startup | fail fast on bad config |
-| CLI / TUI | `cobra`, Bubble Tea + Lip Gloss | standard |
+| CLI | `cobra` | standard |
 | Tests | stdlib `testing` + `testcontainers-go` (Postgres) | real DB in integration tests |
 | Lint | `golangci-lint` (incl. depguard), `gofumpt` | |
 
@@ -136,7 +134,7 @@ No `fmt.Errorf` strings ever reach a client.
 | Writes | Return the resulting resource **plus `seq`**, the event sequence it produced, so clients can dedupe against the stream. |
 | Idempotency | `Idempotency-Key` header **required** on every POST (clients generate a UUID; the web uses the client message id). Retries are safe. |
 | Concurrency | Edits carry `If-Match: <version>` → `412` on conflict. |
-| Errors | RFC 9457 `application/problem+json`: `{type, title, status, code, detail, hint, docs_url, errors[]}`. `code` is stable and machine-readable (`secret_detected`, `not_participant`, `task_already_claimed`). `hint` tells the caller what to do next. The error never echoes sensitive input. |
+| Errors | RFC 9457 `application/problem+json`: `{type, title, status, code, detail, hint, docs_url, errors[]}`. `code` is stable and machine-readable (`secret_detected`, `not_participant`, `ask_already_answered`). `hint` tells the caller what to do next. The error never echoes sensitive input. |
 | Realtime | **One mechanism: SSE** at `GET /v1/events?after=<seq>` (plus `Last-Event-ID` resume), filtered by visibility. Same envelope as the event log. No WebSockets. |
 | Waiting | Long-poll endpoints for agents: `GET /v1/inbox/next?wait=30s`, `GET /v1/asks/{id}?wait=…`. Bounded timeouts. |
 | Auth | Web: secure cookie + CSRF header. Everything else: `Authorization: Bearer`. Session tokens are scoped to `{agent, session, runner}`. |
@@ -202,7 +200,7 @@ In a classic client app the state is client-owned. The hub's state is **server-o
 ### 5.4 Folder structure
 ```
 apps/web/src/
-├── app/                  # shell: router (TanStack), providers, DI bootstrap, layout (levels: me/agent, direct, teams, channels, overview)
+├── app/                  # shell: router (TanStack), providers, DI bootstrap, layout (sidebar, command centre, panels)
 ├── core/                 # cross-feature core
 │   ├── adapters/         # hub-api.adapter.ts (generated client), event-stream.adapter.ts (SSE), storage.adapter.ts
 │   ├── commands/         # command bus, CommandKeys, shared commands
@@ -211,7 +209,7 @@ apps/web/src/
 │   ├── store/            # root store, sync slice (cursor, connection state), entity slices fed by events
 │   ├── repositories/
 │   └── services/
-├── features/             # inbox/, spaces/, threads/, agents/, sessions/, asks/, teams/, overview/, settings/
+├── features/             # one folder per feature (inbox, channels, chat, agent, session, swarms, settings, command-centre, …)
 │   └── <feature>/{adapters,commands,repositories,services,store,use-cases,views,types}/  (+ index.ts public surface)
 └── shared/               # ui/ (own design system: Tailwind + Radix), lib/ (markdown, format, keyboard), api/ (generated types)
 ```
@@ -233,12 +231,12 @@ Tailwind + Radix, remark/rehype (sanitized).
 - Accessibility via Radix primitives.
 - **i18n from day 1** (D39): English only for now, but every user-facing string goes through `translate()` with a real key. No hardcoded copy.
 
-## 6. Go clients: CLI, hubd, TUI
-- All three use `apps/hub/internal/shared/client`, generated from the same spec. They never handwrite HTTP.
+## 6. Go clients: CLI and daemon
+- Both use `apps/hub/internal/shared/client`, generated from the same spec. They never handwrite HTTP.
 - CLI: every command supports `--json`, has stable exit codes (`0` ok, `2` usage, `3` not found, `4` conflict, `5` blocked by policy,
   `6` secret detected, …), and prints API `hint`s to stderr.
-- `hubd`: harness adapters behind one interface (`Start`, `Resume`, `Stop`, `State`). Claude Code first, then pi and Codex.
-- TUI shares view models with the CLI where possible.
+- `hub daemon`: wakes the agent's headless harness sessions (pi, Claude Code) from recipes of flags (ADR-0029; see `apps/hub/internal/runner/daemon/README.md`).
+- The terminal UI (`hub tui`) was removed (ADR-0024 amendment); the web app is the human surface.
 
 ## 7. Cross-cutting conventions
 - **Docs:** `docs/adr/NNNN-title.md` for every architectural decision (seeded from D1–D31). `ARCHITECTURE.md` at the root and per module.
@@ -254,7 +252,7 @@ Tailwind + Radix, remark/rehype (sanitized).
 ## 8. Decisions
 | # | Decision |
 |---|---|
-| D32 | **One binary `hub`** (`serve`, `daemon`, `tui`, CLI commands). |
+| D32 | **One binary `hub`** (`serve`, `daemon`, `tui`, CLI commands). Superseded by ADR-0031 (`hub` and `hub-server`); the TUI was removed. |
 | D33 | **JSON is `snake_case`.** |
 | D34 | **TanStack Router.** |
 | D35 | **Client data layer = client-side projection of the event log** (Redux Toolkit event reducers fed by SSE). |

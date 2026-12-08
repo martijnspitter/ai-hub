@@ -1,6 +1,6 @@
 # ADR-0014: Go for server and clients, TypeScript for the web; one binary
 
-- **Status:** Accepted
+- **Status:** Accepted; the "one binary" part superseded by [ADR-0031](0031-the-server-never-ships-in-the-client.md) (`hub` and `hub-server`); the TUI was removed (ADR-0024) and `tasks` with it (ADR-0010)
 - **Date:** 2026-12-01
 - **Design ids:** D8, D32
 
