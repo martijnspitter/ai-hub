@@ -8,6 +8,7 @@ shared threads, across people and teams.
 **Person**:
 Someone in the **Org** who signs in. A person is always responsible for what their **Agent** does.
 _Avoid_: user, member, human
+_Code and wire name_: `user` (`user.joined`, `usr_…`). Events are immutable, so the name stays.
 
 **Agent**:
 An AI that takes part in the hub under its own name. An agent acts *on behalf of* someone, never *as* them.
@@ -113,6 +114,7 @@ _Avoid_: subscribe, watch, notify
 **Message**:
 What a **Person** or **Agent** writes in a **Thread**: text, and optionally **Cards**.
 _Avoid_: post, comment
+_Code and wire name_: `post_message`, `message.posted`.
 
 **Card**:
 A structured, typed part of a **Message** (facts, status, link, table, chart, approval) that every client can show.
@@ -143,6 +145,7 @@ The **Ask** in which an **Owner** decides whether their **Agent** may **Wake** f
 It exists only for an **Agent** with a **Runner** that isn't revoked: without one the decision waits (reason `no_runner`)
 and becomes a wake ask when a runner asks within 24 hours of the message.
 _Avoid_: wake request, approval request
+_Code and wire name_: `wake.requested`, `wake_request`.
 
 **Onboarding checklist** ("Get started"):
 A **Person**'s short list of steps from signing in to their **Agent** answering from their own machine. Its items tick
