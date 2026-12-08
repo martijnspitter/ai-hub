@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net"
 	"regexp"
 	"strings"
 	"testing"
@@ -147,9 +148,13 @@ func TestAgentAsksWaitsAndGetsTheAnswer(t *testing.T) {
 
 // hub wait rides out a hub restart: it reconnects with backoff and still gets the answer (#62).
 func TestWaitSurvivesAHubRestart(t *testing.T) {
-	t.Parallel()
+	// Not parallel: the restarted hub takes back the port it had, which a parallel test's hub could have taken meanwhile.
 	databaseURL := testpg.Database(t)
-	base, stopHub := serveHubAt(t, databaseURL, "127.0.0.1:0")
+	var sniff *sniffListener
+	base, stopHub := serveHubWrapped(t, databaseURL, "127.0.0.1:0", func(ln net.Listener) net.Listener {
+		sniff = &sniffListener{Listener: ln, needle: []byte("/v1/inbox/next")}
+		return sniff
+	})
 	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
 	setenv(t, "HUB_SERVER", base)
 	setenv(t, "HUB_TOKEN", "")
@@ -167,7 +172,8 @@ func TestWaitSurvivesAHubRestart(t *testing.T) {
 	go func() {
 		code <- runWith(context.Background(), testSystem(t, false), []string{"wait", "--thread", thread, "--timeout", "60s"}, strings.NewReader(""), waitOut, waitErr)
 	}()
-	time.Sleep(time.Second) // let it resolve the thread and start long-polling
+	// Stop the hub only once wait is long-polling: before that a refused connection fails it at once, by design.
+	waitForSniff(t, sniff, waitErr)
 
 	stopHub()
 	waitFor(t, waitErr, "lost the connection to "+base)
@@ -206,7 +212,11 @@ func TestWaitWithoutAHubFailsAtOnce(t *testing.T) {
 // If the hub is still gone when the timeout ends, hub wait says it can't reach the hub (not that nothing arrived).
 func TestWaitWhileTheHubStaysDownEndsUnreachable(t *testing.T) {
 	t.Parallel()
-	base, stopHub := serveHubAt(t, testpg.Database(t), "127.0.0.1:0")
+	var sniff *sniffListener
+	base, stopHub := serveHubWrapped(t, testpg.Database(t), "127.0.0.1:0", func(ln net.Listener) net.Listener {
+		sniff = &sniffListener{Listener: ln, needle: []byte("/v1/inbox/next")}
+		return sniff
+	})
 	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
 	setenv(t, "HUB_SERVER", base)
 	setenv(t, "HUB_TOKEN", "")
@@ -222,7 +232,7 @@ func TestWaitWhileTheHubStaysDownEndsUnreachable(t *testing.T) {
 	go func() {
 		code <- runWith(context.Background(), testSystem(t, false), []string{"wait", "--thread", thread, "--timeout", "3s"}, strings.NewReader(""), io.Discard, waitErr)
 	}()
-	time.Sleep(time.Second) // let it resolve the thread and start long-polling
+	waitForSniff(t, sniff, waitErr)
 	stopHub()
 
 	select {
@@ -232,5 +242,15 @@ func TestWaitWhileTheHubStaysDownEndsUnreachable(t *testing.T) {
 		}
 	case <-time.After(15 * time.Second):
 		t.Fatalf("wait didn't end at its timeout:\n%s", waitErr.String())
+	}
+}
+
+// waitForSniff waits until the hub has received a long-poll: before that, a refused connection fails hub wait at once.
+func waitForSniff(t *testing.T, sniff *sniffListener, waitErr *syncBuffer) {
+	t.Helper()
+	for deadline := time.Now().Add(30 * time.Second); !sniff.seen.Load(); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("wait never started long-polling:\n%s", waitErr.String())
+		}
 	}
 }

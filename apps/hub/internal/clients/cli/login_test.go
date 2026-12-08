@@ -16,15 +16,11 @@ import (
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/testpg"
 )
 
-// smallPool keeps each test hub to a few Postgres connections: tests run in parallel, one hub each, and the shared
-// Postgres refuses more than 100 connections in all (the default pool is one per CPU).
-const smallPool = "&pool_max_conns=4"
-
 func startHub(t *testing.T) string {
 	t.Helper()
 	cfg := config.Defaults()
 	cfg.Dev = true
-	cfg.Database.URL = testpg.Database(t) + smallPool
+	cfg.Database.URL = testpg.Database(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	s, err := server.New(ctx, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {

@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -153,9 +154,41 @@ func TestWatchUnknownTargetFails(t *testing.T) {
 // serveHubAt runs a hub on addr ("127.0.0.1:0" for any port) against databaseURL until stop is called.
 func serveHubAt(t *testing.T, databaseURL, addr string) (base string, stop func()) {
 	t.Helper()
+	return serveHubWrapped(t, databaseURL, addr, nil)
+}
+
+// sniffListener flags when a client has sent a request whose bytes contain needle, so a test can wait on the hub
+// having received it instead of sleeping.
+type sniffListener struct {
+	net.Listener
+	needle []byte
+	seen   atomic.Bool
+}
+
+type sniffConn struct {
+	net.Conn
+	l *sniffListener
+}
+
+func (l *sniffListener) Accept() (net.Conn, error) {
+	c, err := l.Listener.Accept()
+	return sniffConn{c, l}, err
+}
+
+func (c sniffConn) Read(b []byte) (int, error) {
+	n, err := c.Conn.Read(b)
+	if bytes.Contains(b[:n], c.l.needle) {
+		c.l.seen.Store(true)
+	}
+	return n, err
+}
+
+// serveHubWrapped is serveHubAt with the listener passed through wrap (when not nil).
+func serveHubWrapped(t *testing.T, databaseURL, addr string, wrap func(net.Listener) net.Listener) (base string, stop func()) {
+	t.Helper()
 	cfg := config.Defaults()
 	cfg.Dev = true
-	cfg.Database.URL = databaseURL + smallPool
+	cfg.Database.URL = databaseURL
 	ctx, cancel := context.WithCancel(context.Background())
 	s, err := server.New(ctx, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
@@ -167,6 +200,9 @@ func serveHubAt(t *testing.T, databaseURL, addr string) (base string, stop func(
 	if err != nil {
 		cancel()
 		t.Fatal(err)
+	}
+	if wrap != nil {
+		ln = wrap(ln)
 	}
 	done := make(chan error, 1)
 	go func() { done <- s.Serve(ctx, ln) }()
