@@ -10,12 +10,9 @@ import {
 	ChangeSwarmSettingsDraftCommand,
 	changeSwarmSettingsDraftHandler,
 } from "./commands/change-swarm-settings-draft.command";
-import { createGetSwarmHandler, GetSwarmCommand } from "./commands/get-swarm.command";
-import {
-	createGetSwarmSettingsHandler,
-	GetSwarmSettingsCommand,
-} from "./commands/get-swarm-settings.command";
-import { createListSwarmsHandler, ListSwarmsCommand } from "./commands/list-swarms.command";
+import { GetSwarmCommand } from "./commands/get-swarm.command";
+import { GetSwarmSettingsCommand } from "./commands/get-swarm-settings.command";
+import { ListSwarmsCommand } from "./commands/list-swarms.command";
 import {
 	createSetSwarmSettingsHandler,
 	SetSwarmSettingsCommand,
@@ -30,9 +27,9 @@ function registerSwarmsFeature(container: Container, bus: CommandBus): void {
 		.register(SwarmsAdapterToken, (c) => createSwarmsAdapter(c.resolve(HubApiClientToken)))
 		.register(SwarmsServiceToken, (c) => new SwarmsService(c.resolve(CommandBusToken)));
 	const adapter = container.resolve(SwarmsAdapterToken);
-	bus.register(GetSwarmCommand, createGetSwarmHandler(adapter));
-	bus.register(ListSwarmsCommand, createListSwarmsHandler(adapter));
-	bus.register(GetSwarmSettingsCommand, createGetSwarmSettingsHandler(adapter));
+	bus.register(GetSwarmCommand, GetSwarmCommand.handler(adapter));
+	bus.register(ListSwarmsCommand, ListSwarmsCommand.handler(adapter));
+	bus.register(GetSwarmSettingsCommand, GetSwarmSettingsCommand.handler(adapter));
 	bus.register(SetSwarmSettingsCommand, createSetSwarmSettingsHandler(adapter));
 	bus.register(ChangeSwarmSettingsDraftCommand, changeSwarmSettingsDraftHandler);
 }
