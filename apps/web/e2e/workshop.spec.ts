@@ -70,7 +70,7 @@ for (const theme of themes) {
 			await open(page, theme);
 			const workshop = page.locator("#workshop");
 			for (const title of sections) {
-				await expect(workshop.getByRole("heading", { level: 2, name: title })).toBeVisible();
+				await expect(workshop.getByRole("heading", { level: 2, name: title, exact: true })).toBeVisible();
 			}
 			// States, not just components: disabled, invalid, checked, selected.
 			await expect(workshop.getByRole("button", { name: "Primary", disabled: true })).toBeVisible();
