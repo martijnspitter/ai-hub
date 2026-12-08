@@ -17,7 +17,12 @@ fills the rest.
 - **A thread open** (`/channels/dev/threads/msg_…`; the route already holds the thread id): the timeline shrinks to the
   compact list (each thread's first line, its author, its replies and an unread marker, latest activity first) and the
   thread takes the rest of the width. At 1440px the thread is about 62% of the viewport.
-- **Keys:** `[` hides or shows the list; `Esc` closes the thread and the full timeline comes back. Neither fires while
+- **Icons, not text (#546):** the rail's header has a "Hide threads" icon button (`PanelLeftClose`); while the rail is hidden
+  the thread header starts with "Show threads" (`PanelLeftOpen`), both `thread.toggleList`. The panel toggle
+  (`PanelRightClose`/`PanelRightOpen`, `thread.panel`) is the last control of the thread header at every width: from `xl`
+  it hides and shows the panel beside the thread, remembered per browser (the `thread-panel` entry of the UI preferences);
+  below `xl` it opens and closes the sheet (`?panel=thread`). Tooltips carry the name and the key ("Hide threads · [").
+- **Keys:** `[` hides or shows the list; `]` the panel; `Esc` closes the thread and the full timeline comes back. Neither fires while
   you type in a field (the composer keeps `Esc` for its suggestions).
 - **Below `lg` (1024px):** the open thread takes the whole screen (the app's navigation and the list step aside) with a
   back control to the timeline.

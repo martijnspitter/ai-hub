@@ -21,7 +21,14 @@ import {
 	Maximize2,
 	Menu,
 	Minus,
+<<<<<<< HEAD
 	Scan,
+=======
+	PanelLeftClose,
+	PanelLeftOpen,
+	PanelRightClose,
+	PanelRightOpen,
+>>>>>>> origin/main
 	Search,
 	SmilePlus,
 	Star,
@@ -54,6 +61,7 @@ const icons = {
 	bellOff: BellOff,
 	bellRing: BellRing,
 	repo: GitBranch,
+<<<<<<< HEAD
 	expand: Maximize2,
 	fit: Scan,
 	zoomIn: ZoomIn,
@@ -61,6 +69,12 @@ const icons = {
 	copy: Copy,
 	download: Download,
 	downloadImage: ImageDown,
+=======
+	panelLeftClose: PanelLeftClose,
+	panelLeftOpen: PanelLeftOpen,
+	panelRightClose: PanelRightClose,
+	panelRightOpen: PanelRightOpen,
+>>>>>>> origin/main
 } as const;
 
 export type IconName = keyof typeof icons;

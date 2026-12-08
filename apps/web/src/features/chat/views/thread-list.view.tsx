@@ -1,6 +1,7 @@
 import { translate } from "@/core/i18n/translate";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
+import { IconButton } from "@/shared/ui/icon-button";
 import type { SpaceLink } from "../types/chat.types";
 import type { ThreadListItemViewModel } from "../types/thread.types";
 import { SpaceLinkView } from "./space-link.view";
@@ -15,12 +16,15 @@ const active = "bg-selected hover:bg-selected";
  */
 export function ThreadListView({
 	title,
+	onHide,
 	link,
 	items,
 	older,
 	onLoadOlder,
 }: {
 	title: string;
+	/** Hides the list (`[`). */
+	onHide: () => void;
 	link: SpaceLink;
 	items: readonly ThreadListItemViewModel[];
 	older: "none" | "more" | "loading";
@@ -31,10 +35,17 @@ export function ThreadListView({
 			aria-label={translate("threads.list.label")}
 			className="hidden w-72 shrink-0 flex-col border-line border-r bg-surface lg:flex"
 		>
-			<header className="border-line border-b px-4 py-3">
-				<SpaceLinkView link={link} className="font-semibold hover:underline">
+			<header className="flex items-center justify-between gap-2 border-line border-b py-2 pr-2 pl-4">
+				<SpaceLinkView link={link} className="truncate font-semibold hover:underline">
 					{title}
 				</SpaceLinkView>
+				<IconButton
+					icon="panelLeftClose"
+					label={translate("thread.list.hide")}
+					hint={translate("thread.list.hide.hint")}
+					expanded={true}
+					onClick={onHide}
+				/>
 			</header>
 			<ol className="min-h-0 flex-1 overflow-y-auto">
 				{items.map((item) => (

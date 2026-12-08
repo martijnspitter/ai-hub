@@ -1,7 +1,12 @@
 // Whether the viewport is narrow (a phone), reported into the store. Only this adapter listens to the viewport's
 // size (ADR-0018); layout itself is CSS, this only tells the use cases what the CSS is doing.
 import type { UnknownAction } from "@reduxjs/toolkit";
-import { narrowBreakpoint, viewportChanged } from "../store/layout.slice";
+import {
+	narrowBreakpoint,
+	panelWideChanged,
+	viewportChanged,
+	wideBreakpoint,
+} from "../store/layout.slice";
 
 /** The media query that is true below the breakpoint. */
 export const narrowQuery = `(max-width: ${narrowBreakpoint - 0.02}px)`;
@@ -13,8 +18,8 @@ export interface NarrowMedia {
 	onChange(callback: () => void): () => void;
 }
 
-function browserNarrowMedia(): NarrowMedia {
-	const list = window.matchMedia(narrowQuery);
+function browserMedia(query: string): NarrowMedia {
+	const list = window.matchMedia(query);
 	return {
 		get matches() {
 			return list.matches;
@@ -29,13 +34,32 @@ function browserNarrowMedia(): NarrowMedia {
 /** Reports whether the viewport is narrow now and whenever that changes. Returns how to stop. */
 export function startViewportAdapter(
 	dispatch: (action: UnknownAction) => void,
-	media: NarrowMedia = browserNarrowMedia(),
+	media: NarrowMedia = browserMedia(narrowQuery),
 ): () => void {
 	let last: boolean | null = null;
 	const report = () => {
 		if (media.matches !== last) {
 			last = media.matches;
 			dispatch(viewportChanged({ narrow: media.matches }));
+		}
+	};
+	report();
+	return media.onChange(report);
+}
+
+/** The media query that is true from the wide breakpoint up. */
+export const wideQuery = `(min-width: ${wideBreakpoint}px)`;
+
+/** Reports whether the viewport is wide enough for a side panel beside the page, now and whenever that changes. */
+export function startWideViewportAdapter(
+	dispatch: (action: UnknownAction) => void,
+	media: NarrowMedia = browserMedia(wideQuery),
+): () => void {
+	let last: boolean | null = null;
+	const report = () => {
+		if (media.matches !== last) {
+			last = media.matches;
+			dispatch(panelWideChanged(media.matches));
 		}
 	};
 	report();

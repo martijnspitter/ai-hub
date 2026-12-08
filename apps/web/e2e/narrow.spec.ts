@@ -396,7 +396,7 @@ test("the sheet's sections are segments, and nothing in them is too small to tap
 }) => {
 	await mockInbox(page, []);
 	await page.goto("/channels/dev/threads/msg_review");
-	await page.getByRole("link", { name: "Details" }).tap();
+	await page.getByRole("button", { name: "Show details" }).tap();
 	const sheet = page.getByRole("dialog", { name: "Thread details" });
 	await expect(sheet).toBeVisible();
 	await settled(sheet);
@@ -443,7 +443,7 @@ for (const theme of themes) {
 		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
 		await mockInbox(page, []);
 		await page.goto("/channels/dev/threads/msg_review");
-		await page.getByRole("link", { name: "Details" }).tap();
+		await page.getByRole("button", { name: "Show details" }).tap();
 		const sheet = page.getByRole("dialog", { name: "Thread details" });
 		await expect(sheet.getByText("The panel shows where the thread stands")).toBeVisible();
 		await settled(sheet);
@@ -462,7 +462,7 @@ for (const theme of themes) {
 test("the thread's details are a sheet: scrim, ✕ and a drag down close it", async ({ page }) => {
 	await mockInbox(page, []);
 	await page.goto("/channels/dev/threads/msg_review");
-	const details = page.getByRole("link", { name: "Details" });
+	const details = page.getByRole("button", { name: "Show details" });
 	const sheet = page.getByRole("dialog", { name: "Thread details" });
 
 	await details.tap();
@@ -574,7 +574,7 @@ for (const theme of themes) {
 		await page.goto("/channels/dev/threads/msg_review");
 		await expect(page.getByRole("region", { name: "Thread" })).toBeVisible();
 		await shoot(page, theme, "thread");
-		await page.getByRole("link", { name: "Details" }).tap();
+		await page.getByRole("button", { name: "Show details" }).tap();
 		await expect(page.getByRole("dialog", { name: "Thread details" })).toBeVisible();
 		await settled(page.getByRole("dialog", { name: "Thread details" }));
 		await shoot(page, theme, "sheet");

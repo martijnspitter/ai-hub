@@ -1,5 +1,7 @@
 // English copy of the thread-overview feature. Merged into the app bundle in app/i18n.ts.
 export const en = {
+	"panel.title": "Thread details",
+	"panel.close": "Close details",
 	"overview.loading": "Loading where this thread stands…",
 	"overview.failed": "Couldn't load where this thread stands.",
 	"overview.fold": "Fold or open {title}",
