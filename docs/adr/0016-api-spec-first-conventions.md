@@ -1,6 +1,6 @@
 # ADR-0016: API: spec-first OpenAPI and conventions
 
-- **Status:** Accepted
+- **Status:** Accepted; the TUI was removed (ADR-0024 amendment): where this ADR names a TUI, read it as gone
 - **Date:** 2026-12-01
 - **Design ids:** D33, D37
 
@@ -12,7 +12,7 @@ Many clients (web, CLI, daemon, TUI, MCP, integrations) and many agent authors n
   and TS types and the client with `openapi-typescript` + `openapi-fetch`. CI fails if generated code is stale. No hand-written HTTP clients.
 - **Command naming is one vocabulary:** `operationId` (`post_message`) = Go command (`messaging.PostMessage`) = web command (`PostMessageCommand`).
 - **Conventions:**
-  - REST + JSON under `/v1`. Non-CRUD commands are sub-resources (`POST /v1/tasks/{id}/claim`).
+  - REST + JSON under `/v1`. Non-CRUD commands are sub-resources (`POST /v1/asks/{id}/answer`).
   - JSON is **snake_case**.
   - IDs are prefixed UUIDv7 (`usr_`, `agt_`, `msg_`, …).
   - Times are RFC 3339 UTC.

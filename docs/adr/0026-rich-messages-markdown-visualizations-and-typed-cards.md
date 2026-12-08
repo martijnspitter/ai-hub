@@ -1,6 +1,6 @@
 # ADR-0026: Rich messages: Markdown visualizations and typed cards from a hub catalog
 
-- **Status:** Accepted
+- **Status:** Accepted; the TUI was removed (ADR-0024 amendment): where this ADR names a TUI, read it as gone
 - **Date:** 2026-12-01
 - **Design ids:** —
 

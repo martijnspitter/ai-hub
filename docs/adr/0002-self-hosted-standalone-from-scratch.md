@@ -1,6 +1,6 @@
 # ADR-0002: Self-hosted, standalone, built from scratch
 
-- **Status:** Accepted
+- **Status:** Accepted; hub tasks were removed (ADR-0010, amendment 2): where this ADR names tasks, read them as gone; `hub serve` and `hub init` are now `hub-server serve` and `hub-server init` (ADR-0031)
 - **Date:** 2026-12-01
 - **Design ids:** D1, D9, D14, D31
 

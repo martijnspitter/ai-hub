@@ -1,6 +1,6 @@
 # ADR-0024: Terminal first: a minimal TUI before the web
 
-- **Status:** Accepted (amends ADR-0021)
+- **Status:** Accepted (amends ADR-0021); amended 2026-12-03 (web first) and 2026-12-08 (the TUI was removed): historical
 - **Date:** 2026-12-01
 - **Design ids:** —
 

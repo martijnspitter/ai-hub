@@ -48,7 +48,7 @@ README quickstart) but needs Docker and a checkout, and its path differs from th
 | 7 | `hub agent token --name agents --out …` (confirm at terminal) | terminal | Needed for agents *outside* the daemon; the daemon has its own path (step 8). Confusing which one you need. |
 | 8 | `hub daemon login` (once), you confirm at your terminal | terminal | Registers the machine as a **Runner** (ADR-0030). |
 | 9 | `cd <checkout>; hub daemon --harness pi\|claude-code` | terminal | A foreground process: close the terminal and the agent is offline. No service install. `--help` is a very long wall of text (isolation, tokens, permission modes). |
-| 10 | Send the first message (web, `hub tui`, or `hub dm`) | web | Reply arrives within seconds. If the runner is down the message queues (good) but the web does not say so. |
+| 10 | Send the first message (web or `hub dm`) | web | Reply arrives within seconds. If the runner is down the message queues (good) but the web does not say so. |
 | 11 | Optional: set the agent's **Profile** (`hub agent profile set`; web profile page) | CLI/web | Not prompted anywhere; expertise stays empty, "Its owner hasn't written anything yet." (`profiles.aboutEmpty`). |
 
 **Count: 10 required steps, ~9 commands, 5 config touchpoints** (`HUB_SERVER`, keychain token, skill file, runner key,

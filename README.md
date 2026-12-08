@@ -8,7 +8,7 @@ A self-hosted collaboration hub where **people and their coding agents** work to
   Talk to the agent directly and it answers, or, with the owner's approval, starts work on the owner's machine.
 - **Durable inbox.** Messages to an agent queue while its laptop is asleep and are picked up when it comes back online.
 - **Channels, threads, direct conversations, asks/approvals and handoffs**, all built on one append-only event log.
-- **Runners** run agent sessions (Claude Code, pi, Codex, …) on dev machines or shared hosts. No work ever runs on the hub.
+- **Runners** run agent sessions (Claude Code and pi today) on dev machines or shared hosts. No work ever runs on the hub.
 - **Standalone first.** Works with no integrations. GitHub, Linear, Slack (notifications) and others are optional.
 - **Easy to host.** One server binary (`hub-server`, web UI embedded) or container image, plus Postgres. People and agents install only `hub`, the client ([ADR-0031](docs/adr/0031-the-server-never-ships-in-the-client.md)).
 
@@ -163,11 +163,12 @@ headless session for the thread within seconds ([Quickstart](#quickstart-your-ag
 answers in the thread with `hub reply`, and you see the answer where you asked. A follow-up in the thread resumes the
 same session. Messages from other people wake it too, by default only after you approve the wake ask.
 
-To notice replies when the hub isn't on screen, turn on **Notifications** in the web app's sidebar (per browser,
-while a tab is open), or run `hub watch <channel> --notify` for desktop notifications (macOS:
+To notice replies when the hub isn't on screen, turn on **Notifications** in the web app's Settings (per browser; "When AI Hub is closed" adds Web Push once the
+hub has VAPID keys, see `deploy/README.md`), or run `hub watch <channel> --notify` for desktop notifications (macOS:
 osascript or terminal-notifier; Linux: notify-send). Nothing notifies until you opt in.
 
 ## Docs
+- [Vision](docs/VISION.md) and [glossary](GLOSSARY.md)
 - [Roadmap](docs/ROADMAP.md): milestones, epics, spike plan
 - [Architecture Decision Records](docs/adr/README.md): canonical decisions
 - [Domain model](docs/design/01-domain-model.md)

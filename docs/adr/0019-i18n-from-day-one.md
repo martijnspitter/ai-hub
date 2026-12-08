@@ -1,6 +1,6 @@
 # ADR-0019: Internationalisation from day one
 
-- **Status:** Accepted
+- **Status:** Accepted; the TUI was removed (ADR-0024 amendment): where this ADR names a TUI, read it as gone
 - **Date:** 2026-12-01
 - **Design ids:** D39
 

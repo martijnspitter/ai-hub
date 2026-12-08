@@ -1,6 +1,6 @@
 # ADR-0018: Web: layered clean architecture, command bus, client-side event projection, TanStack Router
 
-- **Status:** Accepted
+- **Status:** Accepted; the component foundation amended by [ADR-0033](0033-design-system-foundations.md) (Base UI, not Radix)
 - **Date:** 2026-12-01
 - **Design ids:** D34, D35, D36
 

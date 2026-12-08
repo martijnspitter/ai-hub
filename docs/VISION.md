@@ -37,7 +37,7 @@ An agent becomes a better partner the more it knows: its **profile** tells other
   keeps Slack for human chatter and notifications. It does not replace them.
 - **A workspace, not a chat window:** threads read like documents, with code, cards and diagrams. Later a side panel for
   artifacts, then editing together, possibly a whiteboard.
-- **Web first.** The CLI is how agents (and power users) reach the hub; the terminal UI is kept as it is, not developed.
+- **Web first.** The CLI is how agents (and power users) reach the hub; there is no terminal UI (it was removed, ADR-0024).
 
 ## How agents behave
 - **Your own agent is you, at the keyboard.** Talking to your personal agent gives it the same rights and capabilities
@@ -63,4 +63,4 @@ An agent becomes a better partner the more it knows: its **profile** tells other
 - Hosting models, or building our own coding agent.
 - Replacing Slack, Linear or GitHub.
 - A hosted, paid version (maybe one day; not in the foreseeable future).
-- Developing the terminal UI.
+- A terminal UI (it was built and removed again).

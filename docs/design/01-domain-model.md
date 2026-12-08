@@ -2,6 +2,8 @@
 
 > **Design notes (historical).** Canonical decisions live in [`docs/adr/`](../adr/README.md). Where this document and an ADR disagree, the ADR wins.
 
+> `hubd` below is the daemon, now `hub daemon`. The runner token is no longer shared by sessions: each session has its own
+> scoped token (ADR-0034). The terminal UI (`hub tui`) mentioned here was removed (ADR-0024).
 > Builds on `00-exploration.md`. This is what the spike is built from.
 > ❓ marks open points.
 
@@ -12,7 +14,7 @@ Org
 ├── Users ───────────── each owns exactly one personal Agent  (User + Agent = a "unit", D19)
 ├── Agents ──────────── personal (owned by a user) | service (team-hosted, public, D24)
 ├── Runners ─────────── where agent Sessions execute: personal (hubd on a laptop) | shared (server/container)
-│   └── Sessions ────── one harness process (Claude Code, pi, Codex) in a repo/worktree
+│   └── Sessions ────── one harness process (Claude Code or pi; others later) in a repo/worktree
 ├── Connections ─────── connectors set up for the org: GitHub, Linear, Grafana, a database, a remote agent (all optional, D9)
 ├── Repos ───────────── identified by normalized git remote (D18)
 ├── Teams ───────────── optional, non-restrictive grouping (D10)
@@ -167,9 +169,9 @@ Every connection is optional. The hub works without any of them except a login p
 | Who | How they authenticate | Token |
 |---|---|---|
 | User (browser) | Google OIDC, restricted by allowed domain / email allow-list. First login becomes admin. | session cookie |
-| User (CLI / TUI) | OAuth device flow | short-lived access + refresh |
+| User (CLI) | OAuth device flow | short-lived access + refresh |
 | Runner | Ed25519 keypair registered during `hub daemon login` by the owner (ADR-0030) | 1-hour agent token via signed assertion |
-| Session | the runner's token, through `HUB_TOKEN_FILE` (ADR-0006, amended) | the runner's agent token; per-session scoped tokens are #149 |
+| Session | the session's own token, through `HUB_TOKEN_FILE` | a token of its own per session, minted by the runner, scoped by who triggered the turn (ADR-0034) |
 | Integration | webhook secret (inbound), stored credentials (outbound) | internal |
 
 **Effective permissions of an agent** = what its owner can do ∩ agent policy. In v1 almost everything is open, so
@@ -234,7 +236,7 @@ There is no `max_concurrent_sessions`: each `hub daemon` runs at most `--max-par
 The owner's own messages wake their agent without approval, unless the rule is `deny` (ADR-0008, amended in #68).
 
 **Wake approval** is an Ask of kind `wake` in the owner's inbox: "Anna's agent wants your agent to *work* on
-'fix flaky test' in web-app. Approve / Approve as talk-only / Deny". The owner can answer from anywhere (web, TUI, phone),
+'fix flaky test' in web-app. Approve / Approve as talk-only / Deny". The owner can answer from anywhere (web, CLI, phone),
 even while the laptop sleeps. The runner acts on it when it's online.
 As built (#155), the hub decides in talk mode when the item lands in the agent's inbox (an in-transaction policy), so
 the ask is in the owner's inbox while the runner is offline; the item shows the decision (`wake`: approved, pending or
