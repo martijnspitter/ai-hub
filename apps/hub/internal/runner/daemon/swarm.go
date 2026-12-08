@@ -146,7 +146,14 @@ func (d *Daemon) runSubAgent(ctx, runCtx context.Context, sw client.Swarm, sub c
 		d.mu.Unlock()
 	}()
 	state, usage := client.SubAgentEndStateFailed, Usage{}
-	defer func() { d.finishSubAgent(sw.Id, sub.Number, state, usage, "", log) }()
+	reported := false
+	report := func() {
+		if !reported {
+			reported = true
+			d.finishSubAgent(sw.Id, sub.Number, state, usage, "", log)
+		}
+	}
+	defer report()
 
 	// A stop that arrives while the sub-agent is still starting (its session, its worktree) is a stop, not a failure.
 	stoppedEarly := func() bool { return runCtx.Err() != nil && ctx.Err() == nil }
@@ -234,6 +241,9 @@ func (d *Daemon) runSubAgent(ctx, runCtx context.Context, sw client.Swarm, sub c
 	}
 	d.cleanWorktrees(context.WithoutCancel(ctx))
 	if (state == client.SubAgentEndStateDone || state == client.SubAgentEndStateFailed) && ctx.Err() == nil {
+		// The hub must know the sub-agent ended before the lead is woken: the wake's token is minted from the swarm
+		// record, which refuses a wake for a sub-agent not yet done (the wake would be lost, nothing retries it).
+		report()
 		end := EndedSubAgent{Number: sub.Number, Thread: sub.ThreadId, How: d.howEnded(ctx, sub.ThreadId, state)}
 		d.wakeLead(ctx, sw.Id, sw.KeyHash, end, log)
 	}
