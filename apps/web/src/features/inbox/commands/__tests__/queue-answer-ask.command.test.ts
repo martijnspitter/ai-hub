@@ -57,4 +57,20 @@ describe("QueueAnswerAskCommand handler", () => {
 		fire();
 		expect(sent).toEqual([payload]);
 	});
+
+	it("keeps the note with the waiting answer and sends it along (#406)", () => {
+		const { timers, fire } = fakeTimers();
+		const dispatched: UnknownAction[] = [];
+		const sent: unknown[] = [];
+		const withNote = { ...payload, note: "Keep the old endpoint for a week." };
+
+		createQueueAnswerAskHandler(timers, (answer) => sent.push(answer))(
+			QueueAnswerAskCommand(withNote),
+			{ dispatch: (action) => dispatched.push(action) },
+		);
+
+		expect(dispatched).toEqual([answerQueued(withNote)]);
+		fire();
+		expect(sent).toEqual([withNote]);
+	});
 });

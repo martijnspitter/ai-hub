@@ -86,6 +86,15 @@ export interface ApprovalCardViewModel {
 	readonly status: string;
 	/** The answer waiting for your confirmation, as a question; null when none is. */
 	readonly confirming: string | null;
+	/** "Add a note" (#406): offered to you on an open choice or approve ask only; null otherwise. */
+	readonly note: ApprovalNoteViewModel | null;
+}
+
+interface ApprovalNoteViewModel {
+	/** The field is open (after "Add a note"). */
+	readonly open: boolean;
+	readonly text: string;
+	readonly maxLength: number;
 }
 
 export interface ApprovalOptionViewModel {
@@ -98,7 +107,9 @@ export interface ApprovalOptionViewModel {
 
 /** What an approval card's buttons call: answer (or ask to confirm first), confirm, or cancel the confirmation. */
 export interface ApprovalHandlers {
-	readonly onAnswer: (askId: string, answer: string, confirm: boolean) => void;
+	readonly onAnswer: (askId: string, answer: string, confirm: boolean, note?: string) => void;
+	readonly onOpenNote: (askId: string) => void;
+	readonly onChangeNote: (askId: string, text: string) => void;
 	readonly onConfirmAnswer: () => void;
 	readonly onCancelAnswer: () => void;
 }
@@ -109,6 +120,8 @@ export interface CardContext {
 	readonly confirming: { readonly askId: string; readonly answer: string } | null;
 	/** Answers given and not yet answered by the hub (#292), by ask: the answer the person gave. */
 	readonly pending: Readonly<Record<string, string>>;
+	/** The notes being written for asks (#406), by ask. */
+	readonly notes: Readonly<Record<string, { readonly open: boolean; readonly text: string }>>;
 }
 
 /** One step of a handoff card: where the handoff has been and is. */

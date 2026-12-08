@@ -1,5 +1,6 @@
 import { markdownLabels } from "@/core/i18n/markdown-labels";
 import { translate } from "@/core/i18n/translate";
+import { AskNoteFieldView } from "@/features/cards";
 import { InboxEmptyView } from "@/features/onboarding";
 import { Button } from "@/shared/ui/button";
 import { CommandLink } from "@/shared/ui/command-link";
@@ -48,6 +49,8 @@ export function InboxView() {
 										onAnswer={handlers.onAnswer}
 										onConfirm={handlers.onConfirmAnswer}
 										onCancel={handlers.onCancelAnswer}
+										onOpenNote={handlers.onOpenNote}
+										onChangeNote={handlers.onChangeNote}
 									/>
 								)}
 								<footer className="flex gap-2">
@@ -73,12 +76,22 @@ function AskAnswers({
 	onAnswer,
 	onConfirm,
 	onCancel,
+	onOpenNote,
+	onChangeNote,
 }: {
 	itemId: string;
 	ask: InboxAskViewModel;
-	onAnswer: (itemId: string, askId: string, answer: string, confirm: boolean) => void;
+	onAnswer: (
+		itemId: string,
+		askId: string,
+		answer: string,
+		confirm: boolean,
+		note?: string,
+	) => void;
 	onConfirm: () => void;
 	onCancel: () => void;
+	onOpenNote: (askId: string) => void;
+	onChangeNote: (askId: string, text: string) => void;
 }) {
 	if (ask.confirming) {
 		return (
@@ -96,21 +109,35 @@ function AskAnswers({
 		);
 	}
 	return (
-		<fieldset
-			aria-label={translate("inbox.ask.answers")}
-			className="flex flex-wrap items-center gap-2"
-		>
-			{ask.answers.map((a) => (
-				<Button
-					key={a.answer}
-					variant={a.variant}
-					onClick={() => onAnswer(itemId, ask.id, a.answer, a.confirm)}
-				>
-					{a.label}
+		<div className="flex flex-col gap-2">
+			<fieldset
+				aria-label={translate("inbox.ask.answers")}
+				className="flex flex-wrap items-center gap-2"
+			>
+				{ask.answers.map((a) => (
+					<Button
+						key={a.answer}
+						variant={a.variant}
+						onClick={() => onAnswer(itemId, ask.id, a.answer, a.confirm, ask.note?.text)}
+					>
+						{a.label}
+					</Button>
+				))}
+				{ask.pending && <p className="text-ink-muted text-sm">{ask.pending}</p>}
+				{ask.textHint && <p className="text-ink-muted text-sm">{ask.textHint}</p>}
+			</fieldset>
+			{ask.note && !ask.note.open && (
+				<Button variant="ghost" className="self-start" onClick={() => onOpenNote(ask.id)}>
+					{translate("card.approval.addNote")}
 				</Button>
-			))}
-			{ask.pending && <p className="text-ink-muted text-sm">{ask.pending}</p>}
-			{ask.textHint && <p className="text-ink-muted text-sm">{ask.textHint}</p>}
-		</fieldset>
+			)}
+			{ask.note?.open && (
+				<AskNoteFieldView
+					text={ask.note.text}
+					maxLength={ask.note.maxLength}
+					onChange={(text) => onChangeNote(ask.id, text)}
+				/>
+			)}
+		</div>
 	);
 }

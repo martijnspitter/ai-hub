@@ -19,6 +19,7 @@ import type { CardContext } from "@/features/cards";
 import {
 	InboxServiceToken,
 	useAskConfirmationRepository,
+	useAskNotesRepository,
 	usePendingAnswersByAskRepository,
 	useUnreadThreadsRepository,
 } from "@/features/inbox";
@@ -94,6 +95,7 @@ export function useChat(
 		meId: me?.user.id ?? null,
 		confirming: confirming && { askId: confirming.askId, answer: confirming.answer },
 		pending: pendingAnswers,
+		notes: useAskNotesRepository(),
 	};
 	const { self, actors, loaded: conversationsLoaded } = useConversationsRepository();
 	const channelName = space.kind === "channel" ? space.channel : null;
@@ -334,13 +336,13 @@ export function useChat(
 	};
 
 	// The hub decides who may answer; the card changes when message.card_updated arrives.
-	const answerAsk = (askId: string, answer: string, confirm: boolean) => {
+	const answerAsk = (askId: string, answer: string, confirm: boolean, note = "") => {
 		if (!confirm) {
 			void inbox.changeConfirmation(scope, null);
 		}
 		void actions.runById(
 			"ask.answer",
-			contextOf({ askId, answer, confirm: String(confirm), scope }),
+			contextOf({ askId, answer, confirm: String(confirm), scope, note }),
 		);
 	};
 	const confirmAnswer = () => {
@@ -353,6 +355,7 @@ export function useChat(
 					answer: confirming.answer,
 					confirm: "false",
 					now: "true",
+					note: confirming.note ?? "",
 				}),
 			);
 		}
@@ -484,6 +487,9 @@ export function useChat(
 			onAnswer: answerAsk,
 			onConfirmAnswer: confirmAnswer,
 			onCancelAnswer: () => void inbox.changeConfirmation(scope, null),
+			onOpenNote: (askId: string) =>
+				void actions.runById("ask.note", contextOf({ askId, canNote: "true" })),
+			onChangeNote: (askId: string, text: string) => void inbox.changeNote(askId, { text }),
 			onToggleThreadList: toggleThreadList,
 			onToggleThreadPanel: toggleThreadPanel,
 			onOpenPath: (path: string) => void actions.runById("nav.open", contextOf({ path })),

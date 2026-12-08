@@ -336,6 +336,34 @@ test("inbox → answer an ask → thread → reply", async ({ page }) => {
 	expect(replies[0]?.postDataJSON()).toEqual({ body: "Looks good, merging." });
 });
 
+test("add a note to an ask's answer on the phone (#587)", async ({ page }) => {
+	await page.clock.install();
+	await mockInbox(page, [
+		{
+			...askItem,
+			ask: { ...wakeAsk, id: "ask_note", kind: "approve", options: ["approve", "deny"] },
+		},
+	]);
+	const answers = await mockAnswerAsk(page);
+
+	await page.goto("/inbox");
+	const entry = page.getByRole("list", { name: "Inbox" }).getByRole("listitem");
+	const add = entry.getByRole("button", { name: "Add a note" });
+	await expectTouchTargets(page, entry);
+	await add.tap();
+	const field = entry.getByRole("textbox", { name: "Note" });
+	expect(await field.evaluate((node) => getComputedStyle(node).fontSize)).toBe("16px");
+	await field.fill("Keep the old endpoint for a week.");
+	expect(await noSidewaysScroll(page)).toBe(true);
+	await entry.getByRole("button", { name: "Approve", exact: true }).tap();
+	await page.clock.runFor(5000);
+	await expect.poll(() => answers.length).toBe(1);
+	expect(answers[0]?.postDataJSON()).toEqual({
+		answer: "approve",
+		note: "Keep the old endpoint for a week.",
+	});
+});
+
 test("an irreversible ask keeps its confirm step on the phone", async ({ page }) => {
 	const deploy: Ask = {
 		...wakeAsk,

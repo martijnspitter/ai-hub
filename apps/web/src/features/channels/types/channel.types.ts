@@ -76,6 +76,8 @@ export interface MessageAnswers {
 	readonly answer: string;
 	/** The option's label, "Approved" / "Denied", or the text. */
 	readonly answerLabel: string;
+	/** The note the answer came with (#406), Markdown; absent without. */
+	readonly note?: string;
 }
 
 /** The reactions there are (add_reaction), in the order the web offers them. */

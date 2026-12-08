@@ -26,13 +26,19 @@ export function CardView({ card, approval }: { card: CardViewModel; approval: Ap
 					options={card.options}
 					status={card.status}
 					confirming={card.confirming}
+					note={card.note}
 					labels={{
 						answers: translate("card.approval.answers"),
 						cantUndo: translate("card.approval.cantUndo"),
 						confirmYes: translate("card.approval.confirmYes"),
 						confirmNo: translate("card.approval.confirmNo"),
+						addNote: translate("card.approval.addNote"),
 					}}
-					onAnswer={(answer, confirm) => approval.onAnswer(card.askId, answer, confirm)}
+					onOpenNote={() => approval.onOpenNote(card.askId)}
+					onChangeNote={(text) => approval.onChangeNote(card.askId, text)}
+					onAnswer={(answer, confirm) =>
+						approval.onAnswer(card.askId, answer, confirm, card.note?.text)
+					}
 					onConfirm={approval.onConfirmAnswer}
 					onCancel={approval.onCancelAnswer}
 				/>

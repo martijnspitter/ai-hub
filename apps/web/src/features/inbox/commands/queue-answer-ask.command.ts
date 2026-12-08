@@ -6,6 +6,8 @@ export interface QueuedAnswer {
 	readonly itemId: string | null;
 	readonly askId: string;
 	readonly answer: string;
+	/** The note that goes with the answer (#406), trimmed; absent without. */
+	readonly note?: string;
 }
 
 /**

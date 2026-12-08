@@ -2,6 +2,7 @@ import type { ComponentProps } from "react";
 import { cx } from "@/shared/lib/cx";
 import { Badge, type BadgeTone } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
+import { AskNoteFieldView } from "./ask-note-field.view";
 
 interface ApprovalCardOption {
 	readonly answer: string;
@@ -18,6 +19,8 @@ interface ApprovalCardLabels {
 	readonly cantUndo: string;
 	readonly confirmYes: string;
 	readonly confirmNo: string;
+	/** The button that opens the note field, e.g. "Add a note". */
+	readonly addNote: string;
 }
 
 export interface ApprovalCardProps extends Omit<ComponentProps<"section">, "title"> {
@@ -34,10 +37,18 @@ export interface ApprovalCardProps extends Omit<ComponentProps<"section">, "titl
 	readonly status: string;
 	/** An answer waiting for confirmation, as a question; null when none is. */
 	readonly confirming: string | null;
+	/** The note field of an ask that takes one (#406); null when it takes none. */
+	readonly note: {
+		readonly open: boolean;
+		readonly text: string;
+		readonly maxLength: number;
+	} | null;
 	readonly labels: ApprovalCardLabels;
 	readonly onAnswer: (answer: string, confirm: boolean) => void;
 	readonly onConfirm: () => void;
 	readonly onCancel: () => void;
+	readonly onOpenNote: () => void;
+	readonly onChangeNote: (text: string) => void;
 }
 
 /**
@@ -52,10 +63,13 @@ export function ApprovalCardView({
 	options,
 	status,
 	confirming,
+	note,
 	labels,
 	onAnswer,
 	onConfirm,
 	onCancel,
+	onOpenNote,
+	onChangeNote,
 	className,
 	...props
 }: ApprovalCardProps) {
@@ -100,6 +114,14 @@ export function ApprovalCardView({
 						))}
 					</fieldset>
 				)
+			)}
+			{note && !confirming && options.length > 0 && !note.open && (
+				<Button variant="ghost" className="self-start" onClick={onOpenNote}>
+					{labels.addNote}
+				</Button>
+			)}
+			{note?.open && !confirming && (
+				<AskNoteFieldView text={note.text} maxLength={note.maxLength} onChange={onChangeNote} />
 			)}
 			<p className="text-ink-muted text-xs">{status}</p>
 		</section>

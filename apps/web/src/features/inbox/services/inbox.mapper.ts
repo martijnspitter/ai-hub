@@ -2,7 +2,14 @@ import type { ListRow } from "@/core/actions/use-list-selection";
 import { formatDateTime } from "@/core/i18n/format";
 import { type TranslationKey, translate } from "@/core/i18n/translate";
 import { paths } from "@/shared/lib/paths";
-import type { AskConfirmation, InboxAsk, InboxItemKind, InboxRecord } from "../types/inbox.types";
+import {
+	type AskConfirmation,
+	type AskNoteDraft,
+	askNoteMaxLength,
+	type InboxAsk,
+	type InboxItemKind,
+	type InboxRecord,
+} from "../types/inbox.types";
 import type { InboxAskViewModel, InboxItemViewModel } from "../types/inbox-item.types";
 
 const kinds: Record<InboxItemKind, TranslationKey> = {
@@ -27,6 +34,7 @@ export function toInboxItemViewModel(
 	{ item, channelName }: InboxRecord,
 	confirming: AskConfirmation | null,
 	pending: Readonly<Record<string, string>> = {},
+	notes: Readonly<Record<string, AskNoteDraft>> = {},
 ): InboxItemViewModel {
 	return {
 		id: item.id,
@@ -55,6 +63,7 @@ export function toInboxItemViewModel(
 						item.ask,
 						confirming?.itemId === item.id ? confirming.answer : null,
 						pending[item.ask.id] ?? null,
+						notes[item.ask.id] ?? null,
 					)
 				: null,
 	};
@@ -73,6 +82,7 @@ function toAskViewModel(
 	ask: InboxAsk,
 	confirming: string | null,
 	pending: string | null,
+	note: AskNoteDraft | null,
 ): InboxAskViewModel {
 	const fixed = ask.kind === "approve" || ask.kind === "wake";
 	const label = (answer: string) => {
@@ -97,6 +107,11 @@ function toAskViewModel(
 			confirming === null
 				? null
 				: translate("card.approval.confirm", { answer: label(confirming) }),
+		// Only a choice or approve ask takes a note: the hub refuses it on the others (`note_not_allowed`).
+		note:
+			(ask.kind === "choice" || ask.kind === "approve") && pending === null
+				? { open: note?.open ?? false, text: note?.text ?? "", maxLength: askNoteMaxLength }
+				: null,
 	};
 }
 
@@ -122,6 +137,7 @@ export function toAskSelection(item: InboxItemViewModel, scope: string): Record<
 		itemId: item.id,
 		askId: ask.id,
 		scope,
+		...(ask.note && ask.confirming === null ? { canNote: "true" } : {}),
 		...(approve ? { approve: approve.confirm ? "confirm" : "answer" } : {}),
 		...(deny ? { deny: "answer" } : {}),
 	};

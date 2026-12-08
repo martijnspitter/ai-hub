@@ -3,6 +3,7 @@ import { contextOf, emptyActionContext } from "@/core/actions/action";
 import { NavigateCommand } from "@/core/commands/navigate.command";
 import { AnswerAskCommand } from "../../commands/answer-ask.command";
 import { ChangeAskConfirmationCommand } from "../../commands/change-ask-confirmation.command";
+import { ChangeAskNoteCommand } from "../../commands/change-ask-note.command";
 import { CompleteInboxItemCommand } from "../../commands/complete-inbox-item.command";
 import { MarkThreadReadCommand } from "../../commands/mark-thread-read.command";
 import { QueueAnswerAskCommand } from "../../commands/queue-answer-ask.command";
@@ -89,6 +90,52 @@ describe("ask.answer", () => {
 
 	it("creates nothing without an ask and an answer", () => {
 		expect(answer.command(emptyActionContext)).toBeNull();
+	});
+
+	it("carries the trimmed note in the one command, queued, confirmed or sent at once (#406)", () => {
+		const note = "Keep the old endpoint for a week.";
+		expect(
+			answer.command(
+				contextOf({ askId: "ask_1", answer: "approve", confirm: "false", note: `  ${note}\n` }),
+			),
+		).toEqual(QueueAnswerAskCommand({ itemId: null, askId: "ask_1", answer: "approve", note }));
+		expect(
+			answer.command(
+				contextOf({ askId: "ask_1", answer: "approve", confirm: "false", now: "true", note }),
+			),
+		).toEqual(AnswerAskCommand({ itemId: null, askId: "ask_1", answer: "approve", note }));
+		expect(
+			answer.command(
+				contextOf({ askId: "ask_1", answer: "approve", confirm: "true", scope: "s1", note }),
+			),
+		).toEqual(
+			ChangeAskConfirmationCommand({
+				scope: "s1",
+				confirmation: { itemId: null, askId: "ask_1", answer: "approve", note },
+			}),
+		);
+	});
+
+	it("sends no note field for a blank note", () => {
+		expect(
+			answer.command(contextOf({ askId: "ask_1", answer: "approve", confirm: "false", note: " " })),
+		).toEqual(QueueAnswerAskCommand({ itemId: null, askId: "ask_1", answer: "approve" }));
+	});
+});
+
+describe("ask.note (#406)", () => {
+	const note = find(askActions, "ask.note");
+
+	it("opens the note field of the selected ask, bound to n", () => {
+		expect(note.keybinding).toBe("n");
+		expect(note.command(contextOf({ askId: "ask_1", canNote: "true" }))).toEqual(
+			ChangeAskNoteCommand({ askId: "ask_1", change: { open: true } }),
+		);
+	});
+
+	it("creates nothing for an ask that takes no note (text, wake) or without an ask", () => {
+		expect(note.command(contextOf({ askId: "ask_1" }))).toBeNull();
+		expect(note.command(emptyActionContext)).toBeNull();
 	});
 });
 

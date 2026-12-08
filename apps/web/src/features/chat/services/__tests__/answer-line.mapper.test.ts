@@ -37,6 +37,7 @@ describe("toAnswerLine", () => {
 			mode: "line",
 			question: "Which database?",
 			label: "B · Postgres",
+			note: null,
 			path: "/channels/dev/threads/msg_root?message=msg_q1",
 		});
 	});
@@ -81,6 +82,7 @@ describe("toAnswerLine", () => {
 			mode: "line",
 			question: "",
 			label: "B · Postgres",
+			note: null,
 			path: "",
 		});
 	});
@@ -104,5 +106,22 @@ describe("toAnswerLine", () => {
 
 	it("a message that answers nothing has no line", () => {
 		expect(toAnswerLine(answering(undefined), threadPath)).toBeNull();
+	});
+
+	it("carries the note of an answer, to show under the choice (#406)", () => {
+		const note = "Rename the flag to `cache_backend`.";
+		expect(toAnswerLine(answering({ ...base, note }), threadPath)).toMatchObject({
+			mode: "line",
+			label: "B · Postgres",
+			note,
+		});
+	});
+
+	it("has no note for an answer by reply: the person's words are the body", () => {
+		const line = toAnswerLine(
+			answering({ ...base, kind: "text", answer: "Postgres", note: "ignored" }, "Postgres"),
+			threadPath,
+		);
+		expect(line).toMatchObject({ mode: "reply", note: null });
 	});
 });
