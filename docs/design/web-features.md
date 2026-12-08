@@ -49,13 +49,21 @@ Reference event projection of spaces (channels and direct conversations), thread
 
 ## chat
 Draws threads and messages (optimistic `messageSending`, confirmed by `message.posted`). An open thread fills the page beside a
-compact thread list. Cards a message carries are drawn by `views/*-card.view.tsx`. A message with `answers`
+compact thread list. Cards a message carries are drawn by the `cards` feature (`CardView`, `toCardViewModels`); chat passes it the context (who is looking, a pending answer) and the approval handlers. A message with `answers`
 (`answer-line.mapper.ts`) shows "↳ answer to <question>: <label>" and links to the question (`?message=`); deleting the question
-empties `question` on its answers. A thread opens scrolled to `?message=<id>` (`FollowScroll` `focusId`).
+empties `question` on its answers. A thread in a timeline opens by clicking anywhere on its row (`Selectable` `onOpen`, #552; the "N replies" link stays the real link). A thread opens scrolled to `?message=<id>` (`FollowScroll` `focusId`).
 Bodies render only through `shared/ui/markdown.tsx` (sanitized, no raw HTML). ` ```mermaid ` and ` ```vega-lite ` fences are
 `shared/ui/visualization.tsx` (ADR-0026; libraries load by dynamic import in `*-renderer.ts`; settings and the inline-only spec
 check in `shared/lib/visualizations.ts`). Other fences are `shared/ui/code-block.tsx` (Shiki, dynamic import in
 `code-highlighter.ts`, css-variables theme over `--color-code-*`).
+
+## cards
+Draws the cards a message carries (ADR-0026, GLOSSARY "Card"): `services/card.mapper.ts` maps a card's `type@version` and data to a
+view model (a card of an unknown type or with data of the wrong shape isn't drawn: the message body stands for it), and
+`views/card.view.tsx` picks the design-system component (`views/*-card.view.tsx`: approval, handoff, facts, status, link, table,
+chart). Copy is `card.*`. No events, commands or state of its own: the approval card's buttons call handlers `chat` passes in (its
+`answer_ask` actions and confirmation), and the `handoff@1` and `approval@1` cards arrive as `message.card_updated|posted`, which
+`channels` projects. Public surface: `CardView`, `toCardViewModels` and the card types.
 
 ## repos
 The repo picker. `list_known_repos` (a read of `list_agents`: the hub has no repo list of its own; `unknown_repo` accepts what a
@@ -116,7 +124,7 @@ embed its empty states (`SelfChatEmptyView`, `InboxEmptyView`, `RunnerCommandsVi
 open) opens the `handoff.agent` command view (other people's agents from `list_agents`, never your own, none without an owner;
 fuzzy over name and expertise; detail pane is the profile; `⌘K` has "Open profile"). `↵` is `handoff.compose`: a dialog kept per
 thread (`handoffs.drafts[threadId]`); `handoff.create` sends `create_handoff`. Nothing is predicted: the `handoff@1` card arrives
-as `message.card_updated|posted` and `chat` draws it (`handoff-card.view.tsx`; the PR link is a link only when http(s)).
+as `message.card_updated|posted` and `cards` draws it (`handoff-card.view.tsx`; the PR link is a link only when http(s)).
 
 ## activity
 What agents do in a thread, under its last message. `get_thread_activity` seeds it (quiet), then

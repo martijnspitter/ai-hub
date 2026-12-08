@@ -11,6 +11,7 @@ Every state change in the hub goes through `Execute` ([ADR-0015](../../../../../
 - **Projectors are deterministic and in-transaction**; a projector error rolls back the events too. They read only
   the event (never the clock, other tables' state that isn't theirs, or random ids), so `Rebuild` reproduces their read
   models exactly.
+- **A projector's `Project` is an `eventstore.Router`** (`router.go`): `eventstore.On(r, TypeX, onX)` registers a handler that gets the payload decoded into its own type, one handler per event type, no `switch e.Type` and no hand-written `e.Decode`. An unregistered type is ignored; a second registration of a type panics. Pin the handled types in a `projector_test.go` (see `modules/asks/store`).
 - **Side effects outside the database only in Reactors**, after commit: delivery is at least once and in seq order, so
   handlers must be idempotent. Never call external systems from a projector, policy or decide func.
 - **A reactor never blocks forever on one event** (#495): after `RunnerOptions.MaxAttempts` (default `DefaultMaxAttempts`)

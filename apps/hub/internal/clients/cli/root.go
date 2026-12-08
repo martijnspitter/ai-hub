@@ -136,6 +136,7 @@ func newRootCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra
 		newDeleteCmd(opts, stdout),
 		newReactCmd(opts, stdout),
 		newCloseCmd(opts, stdout),
+		newArchiveCmd(opts, stdout),
 		newReopenCmd(opts, stdout),
 		newMuteCmd(opts, stdout),
 		newUnmuteCmd(opts, stdout),

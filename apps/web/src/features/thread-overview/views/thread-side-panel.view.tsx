@@ -29,7 +29,7 @@ export function ThreadSidePanelView({
 	myMessageIds: ReadonlySet<string>;
 	/** `?panel=thread`: below `xl` the panel is then shown as a sheet. */
 	open: boolean;
-	/** The person hid the panel beside the thread (from `xl`). */
+	/** The person hid the panel beside the thread (from `xl`); an explicit `?panel=thread` still shows it. */
 	hiddenWide: boolean;
 	/** Where the sheet's close link goes (the thread without `?panel=`). */
 	closeHref: string;
@@ -66,7 +66,7 @@ export function ThreadSidePanelView({
 		<SidePanel
 			aria-label={translate("panel.title")}
 			sheet
-			className={cx(!open && "max-xl:hidden", hiddenWide && "xl:hidden")}
+			className={cx(!open && "max-xl:hidden", hiddenWide && !open && "xl:hidden")}
 		>
 			{open && (
 				<CommandLink

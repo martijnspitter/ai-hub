@@ -86,32 +86,49 @@ func toThread(t store.Thread) domain.Thread {
 
 // CloseThread closes the thread that ref (any message in it) belongs to. Anyone who can see the thread may: closing is
 // about relevance, not privacy (ADR-0007). Closing a closed thread changes nothing. An agent token only acts in turns its
-// owner started: the operation says so (x-session-scope: agent).
-func (s *Service) CloseThread(ctx context.Context, a auth.Actor, idemKey, ref string) (ThreadView, error) {
-	return s.changeState(ctx, a, "close_thread", idemKey, ref, domain.CloseThread)
+// owner started: the operation says so (x-session-scope: agent). onOpenAsks (domain.OpenAsksKeep, Refuse or Cancel;
+// empty is keep) says what happens to an ask still open for the closer in it (#545). The closer's inbox items for the
+// thread are settled in the same write, by the inbox policy.
+func (s *Service) CloseThread(ctx context.Context, a auth.Actor, idemKey, ref, onOpenAsks string) (ThreadView, error) {
+	return s.changeState(ctx, a, "close_thread", idemKey, ref, onOpenAsks, domain.CloseThread)
+}
+
+// ArchiveThread archives the thread from any state (#545): an open one is closed first, as CloseThread does.
+func (s *Service) ArchiveThread(ctx context.Context, a auth.Actor, idemKey, ref, onOpenAsks string) (ThreadView, error) {
+	return s.changeState(ctx, a, "archive_thread", idemKey, ref, onOpenAsks, domain.ArchiveThread)
 }
 
 // ReopenThread opens a closed or archived thread again; reopening an open one changes nothing.
 func (s *Service) ReopenThread(ctx context.Context, a auth.Actor, idemKey, ref string) (ThreadView, error) {
-	return s.changeState(ctx, a, "reopen_thread", idemKey, ref, domain.ReopenThread)
+	return s.changeState(ctx, a, "reopen_thread", idemKey, ref, "",
+		func(t domain.Thread, actorID string, _ []domain.OpenAsk, _ string) ([]kernel.Event, error) {
+			return domain.ReopenThread(t, actorID)
+		})
 }
 
-func (s *Service) changeState(ctx context.Context, a auth.Actor, op, idemKey, ref string,
-	decide func(domain.Thread, string) ([]kernel.Event, error),
+func (s *Service) changeState(ctx context.Context, a auth.Actor, op, idemKey, ref, onOpenAsks string,
+	decide func(t domain.Thread, actorID string, openAsks []domain.OpenAsk, onOpenAsks string) ([]kernel.Event, error),
 ) (ThreadView, error) {
+	if onOpenAsks == "" {
+		onOpenAsks = domain.OpenAsksKeep
+	}
 	unit, err := s.unit(ctx, a)
 	if err != nil {
 		return ThreadView{}, err
 	}
 	threadID := ""
-	_, err = eventstore.Execute(ctx, s.events, s.withSession(ctx, a, ref, a.Command(op, idemKey, eventstore.HashRequest(ref))),
+	_, err = eventstore.Execute(ctx, s.events, s.withSession(ctx, a, ref, a.Command(op, idemKey, eventstore.HashRequest(ref, onOpenAsks))),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
 			th, sp, err := threadFor(ctx, store.New(tx), ref, unit)
 			if err != nil {
 				return eventstore.Decision[string]{}, err
 			}
 			threadID = th.ID
-			events, err := decide(th, a.ID)
+			asks, err := s.openAsksFor(ctx, tx, th, a.ID)
+			if err != nil {
+				return eventstore.Decision[string]{}, err
+			}
+			events, err := decide(th, a.ID, asks, onOpenAsks)
 			return decision(scopeOf(sp), events, err, th.ID)
 		})
 	if err != nil {
@@ -119,6 +136,23 @@ func (s *Service) changeState(ctx context.Context, a auth.Actor, op, idemKey, re
 	}
 	p, err := s.ReadThread(ctx, a, threadID, ThreadRead{Limit: 1})
 	return p.Thread, err
+}
+
+// openAsksFor is what is still open for the actor in a thread they can see and that is open (a closed one is not closed
+// again): asked about before the thread closes. The asks are locked until the command commits.
+func (s *Service) openAsksFor(ctx context.Context, tx pgx.Tx, th domain.Thread, actorID string) ([]domain.OpenAsk, error) {
+	if s.openAsks == nil || !th.Exists || th.State != domain.ThreadOpen {
+		return nil, nil
+	}
+	asks, err := s.openAsks.OpenAsksFor(ctx, tx, th.ID, actorID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.OpenAsk, len(asks))
+	for i, a := range asks {
+		out[i] = domain.OpenAsk{ID: a.ID, Question: a.Question}
+	}
+	return out, nil
 }
 
 // threadFor reads the thread that ref (any message in it) belongs to, with its space, as the actor's unit sees it: a

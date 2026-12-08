@@ -111,11 +111,14 @@ type AskExpired struct {
 // EventType implements kernel.Event.
 func (AskExpired) EventType() string { return TypeAskExpired }
 
-// AskCancelled records that an open ask was closed because its question (the message MessageID) was deleted.
+// AskCancelled records that an open ask was closed because its question (the message MessageID) was deleted, or its
+// thread was closed anyway (#545).
 // For a wake ask that means the agent stays asleep.
 type AskCancelled struct {
 	AskID     string `json:"ask_id"`
 	MessageID string `json:"message_id"`
+	// Reason is CancelThreadClosed when its thread was closed anyway (#545); empty means CancelQuestionDeleted.
+	Reason string `json:"reason,omitempty"`
 }
 
 // EventType implements kernel.Event.
@@ -156,7 +159,7 @@ var (
 		"Read the answer with GET /v1/asks/{ask_id} (hub ask show <id>).")
 	errExpired = kernel.Conflict("ask_closed", "this ask expired before it was answered",
 		"Ask again if it still matters (hub ask create).")
-	errCancelled = kernel.Conflict("ask_closed", "this ask was cancelled: its question was deleted",
+	errCancelled = kernel.Conflict("ask_closed", "this ask was cancelled: its question was deleted, or its thread was closed",
 		"Nothing to answer; ask again if it still matters (hub ask create).")
 )
 
@@ -394,6 +397,28 @@ func Cancel(a Ask) []kernel.Event {
 		return nil
 	}
 	return []kernel.Event{AskCancelled{AskID: a.ID, MessageID: a.MessageID}}
+}
+
+// Why an ask was cancelled (ask.cancelled's reason, the API's cancel_reason).
+const (
+	CancelQuestionDeleted = "question_deleted"
+	CancelThreadClosed    = "thread_closed"
+)
+
+// ForOthersToo reports whether the ask is also for someone outside closer (the closer's unit: the person and their
+// personal agent, or an agent alone).
+func ForOthersToo(a Ask, closer []string) bool {
+	return slices.ContainsFunc(a.AskedFor, func(id string) bool { return !slices.Contains(closer, id) })
+}
+
+// CancelForClosedThread cancels an open ask because the person it is for closed its thread anyway (#545): the asker
+// sees it closed without an answer. It only does so for an ask that is for the closer alone (closer is their unit):
+// an ask that is also for someone else stays open for them. Answered, expired and cancelled asks stay as they are.
+func CancelForClosedThread(a Ask, closer []string) []kernel.Event {
+	if !a.Exists || a.State != StateOpen || ForOthersToo(a, closer) {
+		return nil
+	}
+	return []kernel.Event{AskCancelled{AskID: a.ID, MessageID: a.MessageID, Reason: CancelThreadClosed}}
 }
 
 // Answer labels of an approve ask, as a reader sees them.

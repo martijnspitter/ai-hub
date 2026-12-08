@@ -1,13 +1,13 @@
 import { formatDateTime } from "@/core/i18n/format";
 import { isTranslationKey, translate } from "@/core/i18n/translate";
+import type { CardContext } from "@/features/cards";
+import { toCardViewModels } from "@/features/cards";
 import type { Message } from "@/features/channels";
 import { shortRepo } from "@/shared/lib/repos";
-import type { CardContext } from "../types/card.types";
 import type { PendingMessage } from "../types/chat.types";
 import type { MessageViewModel, PendingMessageViewModel } from "../types/message.types";
 import { toAnswerLine } from "./answer-line.mapper";
 import { toAuthorViewModel } from "./author.mapper";
-import { toCardViewModels } from "./card.mapper";
 import { toReactionChips, toReactionChoices } from "./reaction.mapper";
 
 /** context: who is looking and an answer waiting for confirmation, for approval cards (#90). */

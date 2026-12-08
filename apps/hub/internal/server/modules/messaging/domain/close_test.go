@@ -32,11 +32,11 @@ func applyThread(t Thread, e kernel.Event) Thread {
 var (
 	rootPosted = MessagePosted{MessageID: thr, ThreadID: thr, SpaceID: dev, AuthorID: anna, Body: "Starting"}
 	closedBy   = ThreadClosed{ThreadID: thr, SpaceID: dev, Reason: CloseManual, ClosedBy: anna}
-	archived   = ThreadArchived{ThreadID: thr, SpaceID: dev}
+	archived   = ThreadArchived{ThreadID: thr, SpaceID: dev, Reason: ArchiveTimer}
 )
 
 func closeBy(actor string) func(Thread) ([]kernel.Event, error) {
-	return func(t Thread) ([]kernel.Event, error) { return CloseThread(t, actor) }
+	return func(t Thread) ([]kernel.Event, error) { return CloseThread(t, actor, nil, OpenAsksKeep) }
 }
 
 func TestAnyoneWhoSeesAThreadClosesIt(t *testing.T) {
@@ -116,4 +116,53 @@ func TestNothingOpenIsOnlyForOpenThreadsWithoutWork(t *testing.T) {
 	if !NothingOpen(ThreadOpen, false) || NothingOpen(ThreadOpen, true) || NothingOpen(ThreadClosedState, false) || NothingOpen(ThreadArchivedState, false) {
 		t.Fatal("nothing open means an open thread without open work")
 	}
+}
+
+var openAsk = []OpenAsk{{ID: "ask_1", Question: "May I merge #12?"}}
+
+func closeWith(onOpenAsks string, asks []OpenAsk) func(Thread) ([]kernel.Event, error) {
+	return func(t Thread) ([]kernel.Event, error) { return CloseThread(t, anna, asks, onOpenAsks) }
+}
+
+func archiveWith(onOpenAsks string, asks []OpenAsk) func(Thread) ([]kernel.Event, error) {
+	return func(t Thread) ([]kernel.Event, error) { return ArchiveThread(t, anna, asks, onOpenAsks) }
+}
+
+func TestCloseAnywayAsksForTheOpenAsksToBeCancelled(t *testing.T) {
+	kerneltest.Given(t, Thread{}, applyThread, rootPosted).When(closeWith(OpenAsksCancel, openAsk)).
+		Then(ThreadClosed{ThreadID: thr, SpaceID: dev, Reason: CloseManual, ClosedBy: anna, CancelOpenAsks: true})
+	// Kept by default: the ask and its item stay, as before.
+	kerneltest.Given(t, Thread{}, applyThread, rootPosted).When(closeWith(OpenAsksKeep, openAsk)).Then(closedBy)
+}
+
+func TestClosingRefusesWhileAnAskIsOpenForTheCloserWhenAskedTo(t *testing.T) {
+	kerneltest.Given(t, Thread{}, applyThread, rootPosted).When(closeWith(OpenAsksRefuse, openAsk)).ThenError("thread_has_open_asks")
+	kerneltest.Given(t, Thread{}, applyThread, rootPosted).When(archiveWith(OpenAsksRefuse, openAsk)).ThenError("thread_has_open_asks")
+	// Nothing open for them, or nothing to close: nothing to refuse.
+	kerneltest.Given(t, Thread{}, applyThread, rootPosted).When(closeWith(OpenAsksRefuse, nil)).Then(closedBy)
+	kerneltest.Given(t, Thread{}, applyThread, rootPosted, closedBy).When(closeWith(OpenAsksRefuse, openAsk)).ThenNothing()
+
+	err := ErrOpenAsks(openAsk)
+	if len(err.Fields) != 1 || err.Fields[0].Field != "ask_1" || err.Fields[0].Detail != "May I merge #12?" || err.Hint == "" {
+		t.Fatalf("the refusal names the open ask: %+v", err)
+	}
+}
+
+func TestArchiveWorksFromAnyState(t *testing.T) {
+	manual := ThreadArchived{ThreadID: thr, SpaceID: dev, Reason: ArchiveManual}
+	// Open: closed first (with everything closing does), then archived.
+	kerneltest.Given(t, Thread{}, applyThread, rootPosted).When(archiveWith(OpenAsksCancel, openAsk)).
+		Then(ThreadClosed{ThreadID: thr, SpaceID: dev, Reason: CloseManual, ClosedBy: anna, CancelOpenAsks: true}, manual)
+	// Closed: archived straight away.
+	kerneltest.Given(t, Thread{}, applyThread, rootPosted, closedBy).When(archiveWith(OpenAsksKeep, nil)).Then(manual)
+	// Archived: nothing, so a repeat changes nothing; and a thread the actor can't see isn't there.
+	kerneltest.Given(t, Thread{}, applyThread, rootPosted, closedBy, archived).When(archiveWith(OpenAsksKeep, nil)).ThenNothing()
+	kerneltest.Given(t, Thread{}, applyThread).When(archiveWith(OpenAsksKeep, nil)).ThenError("thread_not_found")
+}
+
+func TestANewMessageReopensAThreadArchivedByHand(t *testing.T) {
+	manual := ThreadArchived{ThreadID: thr, SpaceID: dev, Reason: ArchiveManual}
+	reply := func(th Thread) ([]kernel.Event, error) { return ReopenedBy(th, agent, "msg_2"), nil }
+	kerneltest.Given(t, Thread{}, applyThread, rootPosted, closedBy, manual).When(reply).
+		Then(ThreadUnarchived{ThreadID: thr, SpaceID: dev}, ThreadReopened{ThreadID: thr, SpaceID: dev, ReopenedBy: agent, MessageID: "msg_2"})
 }

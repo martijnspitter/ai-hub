@@ -104,6 +104,34 @@ code inside ran in the woken session. Agents now pass Markdown on stdin with a q
 - ```` ```mermaid ```` and ```` ```vega-lite ```` fences still draw diagrams and charts (ADR-0026); the code block is
   their fallback.
 
+## 4. Closing and archiving (#287, #545)
+
+A thread is **open**, **closed** or **archived** (glossary). The server decides; the web draws what it is told.
+
+```
+open ──close (person or agent, or the quiet rule)──▶ closed ──48 h, or archive now──▶ archived
+  ▲                                                     │                                  │
+  └───────────────── a new message, or reopen ──────────┴──────────────────────────────────┘
+open ──archive──▶ (closed, then) archived        closed ──archive──▶ archived        archived ──archive──▶ unchanged
+```
+
+- **Two actions, Close and Archive.** `archive_thread` works from any state (an open thread gets `thread.closed` first, then
+  `thread.archived` with reason `manual`; the timer's archives say `timer`). Same rights as `close_thread`: anyone who can
+  see the thread, an agent only in a turn its owner started (`x-session-scope: agent`, ADR-0034).
+- **Closing settles your inbox, in the same write.** The closer's open `mention`, `dm`, `reply` and `follow` items for the
+  thread become `done` (the existing event); a person's call settles their personal agent's items too, so it isn't woken on
+  a finished thread (a running turn isn't stopped: that stays the session's stop); an agent's call settles only its own,
+  never its owner's (ADR-0027). **Other people's inboxes are untouched**: their items stay and the thread shows "Closed".
+  The hub's own closes (the quiet rule) settle nothing. Repeating a close changes nothing.
+- **An open ask for you** is never settled silently. `close_thread` and `archive_thread` take `open_asks`: `keep` (the
+  default, as before: the ask and its item stay), `refuse` (nothing is closed: 409 `thread_has_open_asks`, with one entry in
+  `errors` per ask, `field` its id and `detail` its question), `cancel` (close anyway: an ask for you alone becomes `cancelled` with
+  `cancel_reason` `thread_closed`, its inbox item is dismissed, and the asker sees it "closed without an answer"; an
+  ask that is also for someone else stays open for them, and only your own item for it is dismissed). The web
+  sends `refuse` first and, on that problem, asks "1 question for you is still open: answer it, or close anyway" (inside
+  `⌘K` when it started there), then repeats the call with `cancel`; `hub close` and `hub archive` do the same with
+  `--cancel-asks`.
+
 ## Sources
 
 - Linear, *Agent Interaction Guidelines (AIG)*: <https://linear.app/developers/aig>. "An agent should always disclose

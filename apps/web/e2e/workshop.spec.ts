@@ -14,6 +14,7 @@ const themes = ["light", "dark", "high-contrast"] as const;
 
 const sections = [
 	"Button",
+	"Icon button",
 	"Text fields",
 	"Choices",
 	"Overlays",
@@ -77,6 +78,18 @@ for (const theme of themes) {
 				"aria-invalid",
 				"true",
 			);
+			// An icon button's states: pressed and expanded are announced, and its tooltip says the name and the key.
+			await expect(workshop.getByRole("button", { name: "Muted" })).toHaveAttribute(
+				"aria-pressed",
+				"true",
+			);
+			await expect(workshop.getByRole("button", { name: "Show details" })).toHaveAttribute(
+				"aria-expanded",
+				"true",
+			);
+			await workshop.getByRole("button", { name: "Hide details" }).focus();
+			await expect(page.getByText("Hide details · ]")).toBeVisible();
+			await page.evaluate(() => (document.activeElement as HTMLElement).blur());
 			await expect(workshop.getByRole("checkbox", { name: "Checked", exact: true })).toBeChecked();
 			await expect(workshop.getByRole("checkbox", { name: "Indeterminate" })).toHaveAttribute(
 				"aria-checked",

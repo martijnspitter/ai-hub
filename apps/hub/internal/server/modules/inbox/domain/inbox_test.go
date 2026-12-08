@@ -288,3 +288,41 @@ func TestConfusedRecipient(t *testing.T) {
 		}
 	}
 }
+
+// Closing a thread settles the closer's items, and their agent's when a person closes: never the owner's when an agent does,
+// and never an ask, someone else's item, another thread's or a final one (#545).
+func TestSettleOnClose(t *testing.T) {
+	item := func(id, kind, thread, recipient, state string) ReadItem {
+		return ReadItem{Item: Item{Exists: true, ID: id, RecipientID: recipient, State: state}, Kind: kind, ThreadID: thread}
+	}
+	items := []ReadItem{
+		item("inb_a", KindMention, "msg_t", bob, StatePending),
+		item("inb_b", KindDM, "msg_t", bobAgent, StateDelivered),
+		item("inb_c", KindReply, "msg_t", bob, StateAcked),
+		item("inb_follow", KindFollow, "msg_t", bobAgent, StatePending),
+		item("inb_ask", KindAsk, "msg_t", bob, StatePending),
+		item("inb_confused", KindConfused, "msg_t", bob, StatePending),
+		item("inb_other", KindMention, "msg_other", bob, StatePending),
+		item("inb_carol", KindMention, "msg_t", carol, StatePending),
+		item("inb_done", KindMention, "msg_t", bob, StateDone),
+		item("inb_dismissed", KindMention, "msg_t", bobAgent, StateDismissed),
+	}
+	ids := func(events []kernel.Event) []string {
+		var out []string
+		for _, e := range events {
+			out = append(out, e.(ItemDone).ItemID)
+		}
+		return out
+	}
+	person := ClearedByClosing(bob, []string{bob, bobAgent})
+	if got, want := ids(SettleOnClose(items, person, "msg_t")), []string{"inb_a", "inb_b", "inb_c", "inb_follow"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("a person closing: got %v, want %v", got, want)
+	}
+	agent := ClearedByClosing(bobAgent, []string{bob, bobAgent})
+	if got, want := ids(SettleOnClose(items, agent, "msg_t")), []string{"inb_b", "inb_follow"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("an agent closing clears only its own (ADR-0027): got %v, want %v", got, want)
+	}
+	if got := ClearedByClosing(carol, []string{carol}); !reflect.DeepEqual(got, []string{carol}) {
+		t.Fatalf("a person without an agent: %v", got)
+	}
+}

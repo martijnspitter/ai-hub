@@ -5,6 +5,7 @@ package domain
 import (
 	"encoding/json"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
@@ -309,6 +310,38 @@ func MarkThreadRead(items []ReadItem, actorID, threadID string, upToSeq int64) [
 	for _, it := range items {
 		if it.RecipientID != actorID || it.ThreadID != threadID || !slices.Contains(ReadKinds, it.Kind) ||
 			it.MessageSeq > upToSeq || !slices.Contains(OpenStates, it.State) {
+			continue
+		}
+		out = append(out, ItemDone{ItemID: it.ID, RecipientID: it.RecipientID})
+	}
+	return out
+}
+
+// CloseKinds are the kinds of item closing a thread settles for the closer (#545): what mark-read settles, minus
+// "confused" (a ❓ on an agent's message isn't about the thread being done). An ask is never one of them: it needs an
+// answer, or the explicit choice to close anyway.
+var CloseKinds = []string{KindMention, KindDM, KindReply, KindFollow}
+
+// ClearedByClosing is who a close clears for: a person clears their own items and their personal agent's (their
+// unit), an agent only its own, never its owner's (ADR-0027). The unit comes from the identity module, which knows who
+// owns whom; it always contains the closer.
+func ClearedByClosing(closerID string, unit []string) []string {
+	if strings.HasPrefix(closerID, "agt_") {
+		return []string{closerID}
+	}
+	if !slices.Contains(unit, closerID) {
+		return append([]string{closerID}, unit...)
+	}
+	return unit
+}
+
+// SettleOnClose completes the open items a thread's closing settles: the cleared actors' own items of CloseKinds for
+// messages in the thread. Others' items, asks and items that are done or dismissed stay as they are.
+func SettleOnClose(items []ReadItem, cleared []string, threadID string) []kernel.Event {
+	var out []kernel.Event
+	for _, it := range items {
+		if it.ThreadID != threadID || !slices.Contains(cleared, it.RecipientID) || !slices.Contains(CloseKinds, it.Kind) ||
+			!slices.Contains(OpenStates, it.State) {
 			continue
 		}
 		out = append(out, ItemDone{ItemID: it.ID, RecipientID: it.RecipientID})

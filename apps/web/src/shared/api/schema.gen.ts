@@ -777,11 +777,55 @@ export interface paths {
          *     archived. Closing changes nothing else: nothing is deleted, and a new message, or `reopen_thread`, opens it again.
          *     Closing a closed or archived thread changes nothing and returns it.
          *
+         *     **Closing settles your inbox for the thread (#545), in the same write as `thread.closed`:** the caller's open
+         *     `mention`, `dm`, `reply` and `follow` items for it become `done`. A person's call settles their personal agent's
+         *     items too, so the agent isn't woken on a finished thread (a running turn isn't stopped); an agent's call settles
+         *     only its own, never its owner's (ADR-0027). Other people's items stay as they are. `ask` items are never settled
+         *     this way: they wait for an answer, or for the choice below.
+         *
+         *     **An open ask for you:** if the caller is asked something in the thread that is still open (text, choice or
+         *     approve asks; not wake approvals), `open_asks` says what closing does with it. `keep` (the default, as before):
+         *     the ask and its inbox item stay. `refuse`: nothing is closed, the answer is 409 `thread_has_open_asks`, whose
+         *     `errors` name each open ask (`field` is the ask id, `detail` its question) so a client can say "1 question for you
+         *     is still open: answer it, or close anyway". `cancel`: close anyway, and each of those asks is `cancelled` with
+         *     reason `thread_closed` (the asker sees it closed without an answer), its inbox item dismissed, if it is for the
+         *     caller alone (their own unit: the person and their agent). An ask that is also for someone else is not the
+         *     caller's to withdraw: it stays open, with the others' items, and only the caller's own item for it is dismissed.
+         *     `refuse` still names every open ask for the caller. Events: `thread.closed` (with `cancel_open_asks`), then
+         *     `ask.cancelled` and the item events (`inbox.item_dismissed`).
+         *
          *     An agent closes a thread only in a turn its owner started: a session token needs the `agent` scope, so a turn woken
          *     by someone else (`thread`, `brief`) gets 403 `token_scope`. A thread in a direct conversation you can't see is 404
          *     `thread_not_found`. Events: `thread.closed`.
          */
         post: operations["close_thread"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/threads/{thread_id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archive a thread now
+         * @description Puts the thread away now (#545), from any state, instead of waiting the 48 hours after closing: an **open** thread
+         *     is closed first (`thread.closed` with everything closing does, see `close_thread`: the caller's inbox settled, and
+         *     `open_asks` for an ask still open for them) and then archived; a **closed** thread is archived straight away; an
+         *     archived one changes nothing and is returned. Archived threads leave channel lists (`archived=true` lists them) and
+         *     come back with a new message or `reopen_thread`. Who may, the session scope (`agent`: owner turns only, ADR-0034)
+         *     and the answers are as for `close_thread`, including 409 `thread_has_open_asks` for `open_asks` `refuse`. A thread
+         *     you can't see is 404 `thread_not_found`. Events: `thread.closed` (for an open thread), `thread.archived` with
+         *     reason `manual`.
+         */
+        post: operations["archive_thread"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2781,6 +2825,17 @@ export interface components {
              */
             nothing_open: boolean;
         };
+        /** @description What closing (or archiving) does with an ask that is still open for the caller in the thread (#545). */
+        CloseThreadRequest: {
+            /**
+             * @description `keep` (default): the ask and its inbox item stay open. `refuse`: answer 409 `thread_has_open_asks` and close
+             *     nothing. `cancel`: close anyway; an ask for the caller alone becomes `cancelled` with reason `thread_closed`, one that
+             *     is also for someone else stays open (only the caller's item for it is dismissed).
+             * @default keep
+             * @enum {string}
+             */
+            open_asks: "keep" | "refuse" | "cancel";
+        };
         SetNotifyRequest: {
             /**
              * @description `normal`: replies in threads you posted in, direct messages, mentions and asks. `muted`: only asks and mentions.
@@ -4084,10 +4139,12 @@ export interface components {
             answer: string;
             answered_by: string;
         };
-        /** @description The payload of `ask.cancelled` (asks module): records that an open ask was closed because its question (the message MessageID) was deleted. */
+        /** @description The payload of `ask.cancelled` (asks module): records that an open ask was closed because its question (the message MessageID) was deleted, or its thread was closed anyway. */
         AskCancelledPayload: {
             ask_id: string;
             message_id: string;
+            /** @description `question_deleted` (the default when absent) or `thread_closed` (its thread was closed anyway, #545). */
+            reason?: string;
         };
         /** @description The payload of `ask.created` (asks module): records a new ask. */
         AskCreatedPayload: {
@@ -4518,6 +4575,8 @@ export interface components {
         ThreadArchivedPayload: {
             thread_id: string;
             space_id: string;
+            /** @description `manual` (someone archived it, `archive_thread`) or `timer` (the hub archived it after it stayed closed). Absent on events from before #545: the timer's. */
+            reason?: string;
         };
         /** @description The payload of `thread.closed` (messaging module): records that a thread was closed. */
         ThreadClosedPayload: {
@@ -4526,6 +4585,8 @@ export interface components {
             /** @description `manual` (someone closed it) or `inactive` (the hub closed it after it went quiet). */
             reason: string;
             closed_by?: string;
+            /** @description Set when the closer chose to close anyway (`open_asks` `cancel`): the asks still open for them in the thread are cancelled with it. */
+            cancel_open_asks?: boolean;
         };
         /** @description The payload of `thread.notify_set` (inbox module): records that an actor chose a mode for a thread. */
         ThreadNotifySetPayload: {
@@ -4919,7 +4980,7 @@ export interface components {
         AskKind: "text" | "choice" | "approve" | "wake";
         /**
          * @description `open` until one of the people asked answers it (`answered`), its deadline passes (`expired`) or its
-         *     question message is deleted (`cancelled`).
+         *     question message is deleted or its thread is closed anyway (`cancelled`, see `cancel_reason`).
          * @enum {string}
          */
         AskState: "open" | "answered" | "expired" | "cancelled";
@@ -4963,6 +5024,8 @@ export interface components {
             answered_by?: components["schemas"]["Actor"];
             /** Format: date-time */
             answered_at?: string | null;
+            /** @description Why it was cancelled, once `cancelled`. `question_deleted` or `thread_closed` (closed without an answer). Clients must tolerate other values. */
+            cancel_reason?: string | null;
             wake?: components["schemas"]["AskWakeContext"];
             /** @description What happens when it is approved or chosen, as the asker put it; for wake asks, as the hub says it. Null without one, and once its question message is deleted. */
             consequence?: string | null;
@@ -7313,9 +7376,54 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CloseThreadRequest"];
+            };
+        };
         responses: {
             /** @description The thread, closed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    archive_thread: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Id of any message in the thread (usually the root). */
+                thread_id: components["parameters"]["ThreadId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CloseThreadRequest"];
+            };
+        };
+        responses: {
+            /** @description The thread, archived. */
             200: {
                 headers: {
                     [name: string]: unknown;

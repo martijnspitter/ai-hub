@@ -112,6 +112,32 @@ test.describe("the panel toggle", () => {
 		await expect(page).not.toHaveURL(/panel=/);
 	});
 
+	test("an explicit ?panel=thread shows the panel at 1440px even after it was hidden, and hiding it again drops it", async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.goto("/channels/dev/threads/msg_root");
+		await toggle(page, "Hide details").click();
+		await expect(panel(page)).toBeHidden();
+
+		await page.goto("/channels/dev/threads/msg_root?panel=thread");
+		await expect(panel(page)).toBeVisible();
+		await expect(toggle(page, "Hide details")).toHaveAttribute("aria-expanded", "true");
+
+		// Toggling updates both: the URL loses `?panel=` and the preference says hidden.
+		await toggle(page, "Hide details").click();
+		await expect(page).not.toHaveURL(/panel=/);
+		await expect(panel(page)).toBeHidden();
+		await page.reload();
+		await expect(panel(page)).toBeHidden();
+
+		// Without `?panel=` the remembered preference decides again.
+		await toggle(page, "Show details").click();
+		await expect(panel(page)).toBeVisible();
+		await page.reload();
+		await expect(panel(page)).toBeVisible();
+	});
+
 	test("the toggle is the last control of the thread header, and its tooltip has the key", async ({
 		page,
 	}) => {

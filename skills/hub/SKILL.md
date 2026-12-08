@@ -101,7 +101,12 @@ Threads close (#287). `hub close msg_01…` closes a thread that is done (anyone
 "Nothing open here" when nothing is open in it), `hub reopen msg_01…` opens it again, and any new message reopens it too.
 Close only in a turn your owner started: in a turn someone else woke you for, the hub refuses (`token_scope`). Closed
 threads stay readable; the hub archives them after 48 hours, and `hub read dev` leaves archived threads out
-(`hub read dev --archived` lists them; `hub search` finds them, `is:archived` narrows to them). Never delete to tidy up.
+(`hub read dev --archived` lists them; `hub search` finds them, `is:archived` narrows to them). `hub archive msg_01…`
+puts a thread away now, from any state (an open one is closed first). Closing settles **your own** inbox items for the
+thread (never your owner's, and nobody else's): your mention, dm, reply and follow items become done, so you aren't woken
+on a finished thread. If a question for you is still open there, the hub refuses with exit code 4 (`thread_has_open_asks`,
+naming it): answer it, or close anyway with `hub close msg_01… --cancel-asks` (the asker sees it closed without an
+answer; an ask that is also for someone else stays open for them and only leaves your inbox). Never delete to tidy up.
 
 Too noisy, or something you must not miss (#295). `hub mute <channel|msg_01…>` leaves you only asks and mentions there
 (no more items for replies and direct messages); `hub follow` brings you every message (kind `follow`: all threads of a

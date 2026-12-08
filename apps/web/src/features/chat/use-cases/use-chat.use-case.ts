@@ -15,6 +15,7 @@ import { useUiPrefsRepository } from "@/core/repositories/use-ui-prefs.repositor
 import { ActionServiceToken } from "@/core/services/action.service";
 import { SelectionServiceToken } from "@/core/services/selection.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
+import type { CardContext } from "@/features/cards";
 import {
 	InboxServiceToken,
 	useAskConfirmationRepository,
@@ -45,11 +46,8 @@ import {
 } from "../services/chat.service";
 import { conversationLabel, participantHandles } from "../services/conversation-label.mapper";
 import { toPendingMessageViewModel, toThreadMessageViewModels } from "../services/message.mapper";
-
 import { messageFocusScope, messageReactScope } from "../services/message-scope.mapper";
-
 import { toNotifyViewModel } from "../services/notify.mapper";
-
 import { toSendContext } from "../services/send-context.mapper";
 import { spacePath } from "../services/space-link.mapper";
 import {
@@ -60,7 +58,6 @@ import {
 } from "../services/thread-list.mapper";
 import { toThreadMoves } from "../services/thread-moves.mapper";
 import { toTimelineItemViewModel } from "../services/timeline.mapper";
-import type { CardContext } from "../types/card.types";
 import type { Actor, ChatSpace, SpaceLink } from "../types/chat.types";
 import type { PendingMessageViewModel } from "../types/message.types";
 import type { OpenThreadViewModel } from "../types/thread.types";
@@ -190,12 +187,12 @@ export function useChat(
 		.sort(
 			(a, b) => compareTimestamps(a.root.createdAt, b.root.createdAt) || a.id.localeCompare(b.id),
 		)
-		.map((summary) => toTimelineItemViewModel(summary, cardContext));
+		.map((summary) => toTimelineItemViewModel(summary, cardContext, spacePath(link, summary.id)));
 	// Without a thread open, the timeline is the list of threads: `j`/`k`/`enter` select and open one. (With a thread
 	// open the thread actions move through the thread list.)
 	const list = useListSelection(
 		scope,
-		threadId ? [] : timeline.map((item) => ({ id: item.id, openPath: spacePath(link, item.id) })),
+		threadId ? [] : timeline.map((item) => ({ id: item.id, openPath: item.path })),
 	);
 	const waiting =
 		space.kind === "self" && !conversationsLoaded
@@ -240,8 +237,8 @@ export function useChat(
 				panelPath: withPanel(threadPath, panelOpen ? null : panelValue.thread),
 				panelWide: wide,
 				panelHidden,
-				// Beside the thread from `xl` unless the person hid it; below that a sheet, while `?panel=` asks for it.
-				panelShown: wide ? !panelHidden : panelOpen,
+				// `?panel=thread` always shows it; from `xl` it is also beside the thread unless the person hid it.
+				panelShown: panelOpen || (wide && !panelHidden),
 				reactingMessageId: reacting ?? "",
 				listScope: scope,
 				moves: toThreadMoves(
@@ -399,11 +396,22 @@ export function useChat(
 			contextOf({ channelId: channel.id, channelNotify }),
 		);
 
-	const toggleThreadPanel = () =>
-		void actions.runById(
-			"thread.panel",
-			contextOf({ panelPath: openThread?.panelPath ?? "", ...(wide ? { panelWide: "true" } : {}) }),
-		);
+	// From `xl` the remembered preference decides, but an explicit `?panel=thread` wins (#232, #546): hiding the panel
+	// then also drops it from the URL, so both say the same.
+	const toggleThreadPanel = () => {
+		const path = openThread?.panelPath ?? "";
+		if (!wide || !panelOpen) {
+			void actions.runById(
+				"thread.panel",
+				contextOf({ panelPath: path, ...(wide ? { panelWide: "true" } : {}) }),
+			);
+			return;
+		}
+		if (!panelHidden) {
+			void actions.runById("thread.panel", contextOf({ panelPath: path, panelWide: "true" }));
+		}
+		void actions.runById("nav.open", contextOf({ path }));
+	};
 
 	const toggleThreadList = () =>
 		void actions.runById("thread.toggleList", contextOf({ listScope: scope }));
@@ -467,7 +475,7 @@ export function useChat(
 			onCancelAnswer: () => void inbox.changeConfirmation(scope, null),
 			onToggleThreadList: toggleThreadList,
 			onToggleThreadPanel: toggleThreadPanel,
-			onDismissPanel: (path: string) => void actions.runById("nav.open", contextOf({ path })),
+			onOpenPath: (path: string) => void actions.runById("nav.open", contextOf({ path })),
 			onCloseThread: closeThread,
 			onReopenThread: reopenThread,
 			onToggleThreadMute: toggleThreadMute,

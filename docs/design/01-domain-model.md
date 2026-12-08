@@ -341,7 +341,13 @@ Not events: reads, typing indicators, cursor positions, rejected commands (logge
   `thread.unarchived` for an archived thread). A policy in the message's own transaction reopens a closed or archived thread
   when a message is posted in it. Two timers (every 10 minutes, coordination only: ADR-0006) close an open thread that nobody
   wrote in or reopened for `HUB_THREAD_INACTIVE_CLOSE` (default 14 days, `0` off) when nothing is open in it (`thread.closed
-  {reason: inactive}`), and archive a thread closed for `HUB_THREAD_ARCHIVE_AFTER` (default 48 h, `0` off; `thread.archived`).
+  {reason: inactive}`), and archive a thread closed for `HUB_THREAD_ARCHIVE_AFTER` (default 48 h, `0` off; `thread.archived {reason: timer}`).
+  `archive_thread` (#545) works from any state: `thread.closed` if the thread is open, then `thread.archived {reason: manual}`.
+  A manual `thread.closed` (`closed_by` set) settles the closer's inbox in the same transaction (the inbox policy: `done` on
+  their open mention, dm, reply and follow items for the thread, and on their personal agent's when a person closed; an
+  agent clears only its own, ADR-0027); with `cancel_open_asks` the asks policy also cancels the asks still open for the
+  closer in it (`ask.cancelled {reason: thread_closed}`, whose items the inbox policy dismisses). `open_asks: refuse` makes
+  the command fail with 409 `thread_has_open_asks` instead, before anything is written.
   "Open" work is a live session, an open ask, an unfinished handoff (each module answers through a
   port); `nothing_open` on the thread is the same question, derived on read for the web's suggestion to close. Topics (#278)
   will count too. Archived threads are left out of channel and conversation thread lists (`archived=true` lists only them) and of
