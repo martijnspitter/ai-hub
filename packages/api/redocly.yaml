@@ -26,9 +26,9 @@ rules:
   rule/property-names-snake-case:
     subject:
       type: SchemaProperties
-    message: JSON property names must be snake_case (ADR-0016).
+    message: JSON property names must be snake_case (ADR-0016); only EventPayloads' keys are event types, dotted snake_case (message.posted).
     assertions:
-      casing: snake_case
+      pattern: /^[a-z0-9]+(_[a-z0-9]+)*(\.[a-z0-9]+(_[a-z0-9]+)*)*$/
 
   rule/operation-has-problem-default:
     subject:

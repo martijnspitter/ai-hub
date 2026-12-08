@@ -6,8 +6,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	asksevents "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/events"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/inbox/domain"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/inbox/store"
+	messagingevents "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/events"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
@@ -35,42 +37,8 @@ type Asks interface {
 	AskedFor(ctx context.Context, tx pgx.Tx, messageID string) ([]string, error)
 }
 
-// Other modules' events; their payloads are the contract the policy reads.
-const (
-	typeMessagePosted  = "message.posted"
-	typeAskAnswered    = "ask.answered"
-	typeAskExpired     = "ask.expired"
-	typeAskCancelled   = "ask.cancelled"
-	typeMessageDeleted = "message.deleted"
-	typeReactionAdded  = "reaction.added"
-)
-
-// reactionAdded is the part of the reaction.added payload the inbox needs.
-type reactionAdded struct {
-	MessageID     string `json:"message_id"`
-	ThreadID      string `json:"thread_id"`
-	SpaceID       string `json:"space_id"`
-	AuthorID      string `json:"author_id"`
-	AuthorOwnerID string `json:"author_owner_id"`
-	Emoji         string `json:"emoji"`
-}
-
 // questionMark is the one reaction that creates an inbox item, for the owner of the agent whose message it is on.
 const questionMark = "❓"
-
-// askClosed is the part of the ask.answered, ask.expired and ask.cancelled payloads the inbox needs.
-type askClosed struct {
-	MessageID string `json:"message_id"`
-}
-
-// messagePosted is the part of the message.posted payload the inbox needs.
-type messagePosted struct {
-	MessageID string   `json:"message_id"`
-	ThreadID  string   `json:"thread_id"`
-	SpaceID   string   `json:"space_id"`
-	AuthorID  string   `json:"author_id"`
-	Mentions  []string `json:"mentions"`
-}
 
 // Policy creates inbox items for the people and agents a posted message needs, in the same transaction
 // (domain.Recipients decides who), and closes the items of an ask once it is answered, expires or is cancelled, and dismisses a deleted message's open items.
@@ -93,13 +61,13 @@ func (Policy) Name() string { return "inbox" }
 // React implements eventstore.Policy.
 func (p Policy) React(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]eventstore.NewEvent, error) {
 	switch e.Type {
-	case typeMessagePosted:
+	case messagingevents.TypeMessagePosted:
 		return p.posted(ctx, tx, e)
-	case typeAskAnswered, typeAskExpired, typeAskCancelled:
+	case asksevents.TypeAskAnswered, asksevents.TypeAskExpired, asksevents.TypeAskCancelled:
 		return closeAskItems(ctx, tx, e)
-	case typeMessageDeleted:
+	case messagingevents.TypeMessageDeleted:
 		return deleted(ctx, tx, e)
-	case typeReactionAdded:
+	case messagingevents.TypeReactionAdded:
 		return p.confused(ctx, tx, e)
 	}
 	return nil, nil
@@ -108,7 +76,7 @@ func (p Policy) React(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]
 // confused creates the item for a ❓ on an agent's message, for the agent's owner (#300). Every other reaction
 // creates nothing: reactions never wake an agent or reach an inbox.
 func (p Policy) confused(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]eventstore.NewEvent, error) {
-	var r reactionAdded
+	var r messagingevents.ReactionAdded
 	if err := e.Decode(&r); err != nil {
 		return nil, err
 	}
@@ -137,9 +105,7 @@ func (p Policy) confused(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 
 // deleted dismisses the open items of a deleted message (#99).
 func deleted(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]eventstore.NewEvent, error) {
-	var m struct {
-		MessageID string `json:"message_id"`
-	}
+	var m messagingevents.MessageDeleted
 	if err := e.Decode(&m); err != nil {
 		return nil, err
 	}
@@ -157,7 +123,7 @@ func deleted(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]eventstor
 }
 
 func (p Policy) posted(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]eventstore.NewEvent, error) {
-	var m messagePosted
+	var m messagingevents.MessagePosted
 	if err := e.Decode(&m); err != nil {
 		return nil, err
 	}
@@ -217,7 +183,7 @@ func notifyModes(ctx context.Context, tx pgx.Tx, threadID, spaceID string) (thre
 // closeAskItems marks the open ask items of an answered, expired or cancelled ask done: nobody needs to answer it any
 // more. (A cancelled ask's items were dismissed with its deleted question already.)
 func closeAskItems(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]eventstore.NewEvent, error) {
-	var a askClosed
+	var a asksevents.AskExpired // the ask.answered, ask.expired and ask.cancelled payloads all carry message_id
 	if err := e.Decode(&a); err != nil {
 		return nil, err
 	}

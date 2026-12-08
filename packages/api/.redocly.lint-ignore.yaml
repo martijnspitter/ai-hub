@@ -1,0 +1,7 @@
+# Redocly's lint ignore list (see https://redocly.com/docs/cli/).
+# EventPayloads (#487) maps each event type to its payload schema; no operation references it, because the SSE stream's
+# schema is a plain text/event-stream string. Clients (the web app's generated types) and the per-module events tests
+# read it by name.
+openapi.yaml:
+  no-unused-components:
+    - '#/components/schemas/EventPayloads'

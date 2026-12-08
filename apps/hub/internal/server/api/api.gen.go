@@ -1653,6 +1653,18 @@ type AgentPolicy struct {
 	WakeWork WakeRule `json:"wake_work"`
 }
 
+// AgentPolicyChangedPayload The payload of `agent.policy_changed` (asks module): records an agent's whole policy after its owner changed it.
+type AgentPolicyChangedPayload struct {
+	AgentId           string    `json:"agent_id"`
+	AgentThreadBudget *int      `json:"agent_thread_budget,omitempty"`
+	AllowedSenders    *[]string `json:"allowed_senders,omitempty"`
+	AnyoneMayWake     bool      `json:"anyone_may_wake"`
+	AwayCover         bool      `json:"away_cover"`
+	MaxAgentHops      *int      `json:"max_agent_hops,omitempty"`
+	WakeTalk          string    `json:"wake_talk"`
+	WakeWork          string    `json:"wake_work"`
+}
+
 // AgentPresence defines model for AgentPresence.
 type AgentPresence struct {
 	AgentId string `json:"agent_id"`
@@ -1686,6 +1698,26 @@ type AgentProfile struct {
 
 	// Tags Expertise tags written by the owner, lowercase (`api`, `payments`, `postgres`).
 	Tags []string `json:"tags"`
+}
+
+// AgentProfileUpdatedPayload The payload of `agent.profile_updated` (identity module): records that an owner changed their agent's profile.
+type AgentProfileUpdatedPayload struct {
+	AgentId       string    `json:"agent_id"`
+	Description   string    `json:"description"`
+	DisplayName   *string   `json:"display_name,omitempty"`
+	Expertise     string    `json:"expertise"`
+	Name          *string   `json:"name,omitempty"`
+	PreferredRepo *string   `json:"preferred_repo,omitempty"`
+	Tags          *[]string `json:"tags"`
+}
+
+// AgentRegisteredPayload The payload of `agent.registered` (identity module): records a new agent identity.
+type AgentRegisteredPayload struct {
+	AgentId     string  `json:"agent_id"`
+	DisplayName string  `json:"display_name"`
+	Handle      string  `json:"handle"`
+	Kind        string  `json:"kind"`
+	OwnerUserId *string `json:"owner_user_id,omitempty"`
 }
 
 // AgentTokenResponse defines model for AgentTokenResponse.
@@ -1858,6 +1890,49 @@ type Ask struct {
 	Wake *AskWakeContext `json:"wake,omitempty"`
 }
 
+// AskAnsweredPayload The payload of `ask.answered` (asks module): records the answer of one of the people asked.
+type AskAnsweredPayload struct {
+	Answer     string `json:"answer"`
+	AnsweredBy string `json:"answered_by"`
+	AskId      string `json:"ask_id"`
+	MessageId  string `json:"message_id"`
+}
+
+// AskCancelledPayload The payload of `ask.cancelled` (asks module): records that an open ask was closed because its question (the message MessageID) was deleted.
+type AskCancelledPayload struct {
+	AskId     string `json:"ask_id"`
+	MessageId string `json:"message_id"`
+}
+
+// AskCreatedPayload The payload of `ask.created` (asks module): records a new ask.
+type AskCreatedPayload struct {
+	AskId        string     `json:"ask_id"`
+	AskedBy      string     `json:"asked_by"`
+	AskedFor     *[]string  `json:"asked_for"`
+	Consequence  *string    `json:"consequence,omitempty"`
+	ExpiresAt    *time.Time `json:"expires_at,omitempty"`
+	Irreversible *bool      `json:"irreversible,omitempty"`
+	Kind         string     `json:"kind"`
+	MessageId    string     `json:"message_id"`
+	Options      *[]string  `json:"options,omitempty"`
+	Question     string     `json:"question"`
+	SpaceId      string     `json:"space_id"`
+	ThreadId     string     `json:"thread_id"`
+	Wake         *struct {
+		AgentId         string `json:"agent_id"`
+		ItemId          string `json:"item_id"`
+		Mode            string `json:"mode"`
+		ThreadId        string `json:"thread_id"`
+		TriggerAuthorId string `json:"trigger_author_id"`
+	} `json:"wake,omitempty"`
+}
+
+// AskExpiredPayload The payload of `ask.expired` (asks module): records that an ask's deadline passed without an answer.
+type AskExpiredPayload struct {
+	AskId     string `json:"ask_id"`
+	MessageId string `json:"message_id"`
+}
+
 // AskKind `text`: answered with free text. `choice`: one of `options`. `approve`: approve or deny. `wake`: may an agent
 // wake up (created by the hub for request_wake; approve, approve_thread for talk, approve_talk for work, or
 // deny).
@@ -1973,6 +2048,22 @@ type Channel struct {
 // `following`: every message. Clients must tolerate other values.
 // The caller's own setting. Absent when the hub doesn't say.
 type ChannelNotify string
+
+// ChannelCreatedPayload The payload of `channel.created` (messaging module): records a new channel.
+type ChannelCreatedPayload struct {
+	CreatedBy string  `json:"created_by"`
+	Name      string  `json:"name"`
+	Repo      *string `json:"repo,omitempty"`
+	SpaceId   string  `json:"space_id"`
+	Topic     *string `json:"topic,omitempty"`
+}
+
+// ChannelRepoSetPayload The payload of `channel.repo_set` (messaging module): records that a member set or cleared (Repo "") the repo of a channel.
+type ChannelRepoSetPayload struct {
+	Repo    *string `json:"repo,omitempty"`
+	SetBy   string  `json:"set_by"`
+	SpaceId string  `json:"space_id"`
+}
 
 // ChartCardV1 The `chart@1` card: a Vega-Lite chart that the web app draws, with a summary that terminals and agents read
 // instead. Same rules as a ```` ```vega-lite ```` block (ADR-0026): inline data only, so a spec with `url`,
@@ -2143,6 +2234,20 @@ type DirectConversation struct {
 	Participants []Actor `json:"participants"`
 }
 
+// DirectConversationCreatedPayload The payload of `direct_conversation.created` (messaging module): records a new direct conversation between people and/or agents.
+type DirectConversationCreatedPayload struct {
+	CreatedBy    string    `json:"created_by"`
+	Participants *[]string `json:"participants"`
+	SpaceId      string    `json:"space_id"`
+}
+
+// DirectConversationParticipantAddedPayload The payload of `direct_conversation.participant_added` (messaging module): records someone joining a direct conversation.
+type DirectConversationParticipantAddedPayload struct {
+	ActorId string `json:"actor_id"`
+	AddedBy string `json:"added_by"`
+	SpaceId string `json:"space_id"`
+}
+
 // EditMessageRequest What changes; what you leave out stays. At least one of the two.
 type EditMessageRequest struct {
 	// Body The new Markdown body (still required to be non-empty).
@@ -2162,6 +2267,7 @@ type Event struct {
 	OccurredAt time.Time `json:"occurred_at"`
 
 	// Payload The event's data as stored (snake_case), e.g. `message.posted` has `message_id`, `thread_id`, `space_id`, `author_id`, `body`.
+	// Its shape depends on `type`: see `EventPayloads` (`EventPayloads[type]`). Event types and properties may be added; ignore what you don't know.
 	Payload map[string]any `json:"payload"`
 
 	// Seq Position in the event log; also the SSE `id:`. Resume with `after=<seq>`.
@@ -2175,6 +2281,262 @@ type Event struct {
 
 	// Via How a request was made (provenance).
 	Via *Via `json:"via,omitempty"`
+}
+
+// EventCard A card in a message event (ADR-0026): what the message stores, without the `text` the API adds when it reads the message.
+type EventCard struct {
+	// Data The card's content, matching the catalog schema of `type@version`.
+	Data any `json:"data"`
+
+	// Type e.g. `facts`.
+	Type    string `json:"type"`
+	Version int    `json:"version"`
+}
+
+// EventPayloads The payload of every event type the hub emits, by event type: `Event.payload` of an event whose `type` is `X` is `EventPayloads[X]`. One property per event type, so clients derive typed payloads from it (the web app does). Each module's `events` package (apps/hub/internal/server/modules/*/events) is checked against it by a test, so a payload that changes without this spec fails the build. Clients must ignore event types and payload properties they don't know.
+type EventPayloads struct {
+	// AgentPolicyChanged The payload of `agent.policy_changed` (asks module): records an agent's whole policy after its owner changed it.
+	AgentPolicyChanged *AgentPolicyChangedPayload `json:"agent.policy_changed,omitempty"`
+
+	// AgentProfileUpdated The payload of `agent.profile_updated` (identity module): records that an owner changed their agent's profile.
+	AgentProfileUpdated *AgentProfileUpdatedPayload `json:"agent.profile_updated,omitempty"`
+
+	// AgentRegistered The payload of `agent.registered` (identity module): records a new agent identity.
+	AgentRegistered *AgentRegisteredPayload `json:"agent.registered,omitempty"`
+
+	// AskAnswered The payload of `ask.answered` (asks module): records the answer of one of the people asked.
+	AskAnswered *AskAnsweredPayload `json:"ask.answered,omitempty"`
+
+	// AskCancelled The payload of `ask.cancelled` (asks module): records that an open ask was closed because its question (the message MessageID) was deleted.
+	AskCancelled *AskCancelledPayload `json:"ask.cancelled,omitempty"`
+
+	// AskCreated The payload of `ask.created` (asks module): records a new ask.
+	AskCreated *AskCreatedPayload `json:"ask.created,omitempty"`
+
+	// AskExpired The payload of `ask.expired` (asks module): records that an ask's deadline passed without an answer.
+	AskExpired *AskExpiredPayload `json:"ask.expired,omitempty"`
+
+	// ChannelCreated The payload of `channel.created` (messaging module): records a new channel.
+	ChannelCreated *ChannelCreatedPayload `json:"channel.created,omitempty"`
+
+	// ChannelRepoSet The payload of `channel.repo_set` (messaging module): records that a member set or cleared (Repo "") the repo of a channel.
+	ChannelRepoSet *ChannelRepoSetPayload `json:"channel.repo_set,omitempty"`
+
+	// DirectConversationCreated The payload of `direct_conversation.created` (messaging module): records a new direct conversation between people and/or agents.
+	DirectConversationCreated *DirectConversationCreatedPayload `json:"direct_conversation.created,omitempty"`
+
+	// DirectConversationParticipantAdded The payload of `direct_conversation.participant_added` (messaging module): records someone joining a direct conversation.
+	DirectConversationParticipantAdded *DirectConversationParticipantAddedPayload `json:"direct_conversation.participant_added,omitempty"`
+
+	// HandoffAccepted The payload of `handoff.accepted` (asks module): records that the owner accepted a handoff, as work or for talk only.
+	HandoffAccepted *HandoffAcceptedPayload `json:"handoff.accepted,omitempty"`
+
+	// HandoffDeclined The payload of `handoff.declined` (asks module): records that the owner declined.
+	HandoffDeclined *HandoffDeclinedPayload `json:"handoff.declined,omitempty"`
+
+	// HandoffFinished The payload of `handoff.finished` (asks module): records the outcome the agent reported for a handoff.
+	HandoffFinished *HandoffFinishedPayload `json:"handoff.finished,omitempty"`
+
+	// HandoffRequested The payload of `handoff.requested` (asks module): records that someone asked an agent to take on work; AskID is the owner's approval card.
+	HandoffRequested *HandoffRequestedPayload `json:"handoff.requested,omitempty"`
+
+	// HandoffWorking The payload of `handoff.working` (asks module): records that the agent's work session for the handoff was woken.
+	HandoffWorking *HandoffWorkingPayload `json:"handoff.working,omitempty"`
+
+	// InboxItemAcked The payload of `inbox.item_acked` (inbox module): records that the recipient has taken an item.
+	InboxItemAcked *InboxItemAckedPayload `json:"inbox.item_acked,omitempty"`
+
+	// InboxItemCreated The payload of `inbox.item_created` (inbox module): records a new item in the recipient's inbox.
+	InboxItemCreated *InboxItemCreatedPayload `json:"inbox.item_created,omitempty"`
+
+	// InboxItemDelivered The payload of `inbox.item_delivered` (inbox module): records that an item was handed to one of the recipient's clients, theirs until LeaseExpiresAt.
+	InboxItemDelivered *InboxItemDeliveredPayload `json:"inbox.item_delivered,omitempty"`
+
+	// InboxItemDismissed The payload of `inbox.item_dismissed` (inbox module): records that the recipient set an item aside without acting on it.
+	InboxItemDismissed *InboxItemDismissedPayload `json:"inbox.item_dismissed,omitempty"`
+
+	// InboxItemDone The payload of `inbox.item_done` (inbox module): records that the recipient has dealt with an item.
+	InboxItemDone *InboxItemDonePayload `json:"inbox.item_done,omitempty"`
+
+	// MemoryEntryAdded The payload of `memory.entry_added` (memory module): records a new memory entry of an agent.
+	MemoryEntryAdded *MemoryEntryAddedPayload `json:"memory.entry_added,omitempty"`
+
+	// MemoryEntryDeleted The payload of `memory.entry_deleted` (memory module): records that an entry was removed (the event's actor is who removed it).
+	MemoryEntryDeleted *MemoryEntryDeletedPayload `json:"memory.entry_deleted,omitempty"`
+
+	// MemoryEntryEdited The payload of `memory.entry_edited` (memory module): records the new text of an entry and its new version.
+	MemoryEntryEdited *MemoryEntryEditedPayload `json:"memory.entry_edited,omitempty"`
+
+	// MessageCardUpdated The payload of `message.card_updated` (messaging module): records that the hub updated one of its own cards on a message in place, e.g.
+	MessageCardUpdated *MessageCardUpdatedPayload `json:"message.card_updated,omitempty"`
+
+	// MessageDeleted The payload of `message.deleted` (messaging module): records that a message was deleted; its actor deleted it.
+	MessageDeleted *MessageDeletedPayload `json:"message.deleted,omitempty"`
+
+	// MessageEdited The payload of `message.edited` (messaging module): records an edit: the message as it is now.
+	MessageEdited *MessageEditedPayload `json:"message.edited,omitempty"`
+
+	// MessagePosted The payload of `message.posted` (messaging module): records a message.
+	MessagePosted *MessagePostedPayload `json:"message.posted,omitempty"`
+
+	// OnboardingDismissed The payload of `onboarding.dismissed` (onboarding module): records that a person hid their checklist for good.
+	OnboardingDismissed *OnboardingDismissedPayload `json:"onboarding.dismissed,omitempty"`
+
+	// OrgAllowListChanged The payload of `org.allow_list_changed` (identity module): records that an admin changed who may join.
+	OrgAllowListChanged *OrgAllowListChangedPayload `json:"org.allow_list_changed,omitempty"`
+
+	// OrgNamed The payload of `org.named` (identity module): records that an admin named the Org.
+	OrgNamed *OrgNamedPayload `json:"org.named,omitempty"`
+
+	// PushSubscriptionAdded The payload of `push.subscription_added` (push module): records that a person's browser may be pushed to.
+	PushSubscriptionAdded *PushSubscriptionAddedPayload `json:"push.subscription_added,omitempty"`
+
+	// PushSubscriptionRemoved The payload of `push.subscription_removed` (push module): records that a browser is not pushed to any more.
+	PushSubscriptionRemoved *PushSubscriptionRemovedPayload `json:"push.subscription_removed,omitempty"`
+
+	// ReactionAdded The payload of `reaction.added` (messaging module): records that the event's actor reacted to a message.
+	ReactionAdded *ReactionAddedPayload `json:"reaction.added,omitempty"`
+
+	// ReactionRemoved The payload of `reaction.removed` (messaging module): records that the event's actor took their reaction back.
+	ReactionRemoved *ReactionRemovedPayload `json:"reaction.removed,omitempty"`
+
+	// RepoDiscovered The payload of `repo.discovered` (identity module): records that the hub saw a repo for the first time, in a runner's inventory (ADR-0013).
+	RepoDiscovered *RepoDiscoveredPayload `json:"repo.discovered,omitempty"`
+
+	// RunnerInventoryReported The payload of `runner.inventory_reported` (identity module): records what a runner can run: its harnesses, repos and isolation.
+	RunnerInventoryReported *RunnerInventoryReportedPayload `json:"runner.inventory_reported,omitempty"`
+
+	// RunnerPresenceChanged The payload of `runner.presence_changed` (identity module): records that a runner connected (idle or working), changed between them, or disconnected (offline).
+	RunnerPresenceChanged *RunnerPresenceChangedPayload `json:"runner.presence_changed,omitempty"`
+
+	// RunnerRegistered The payload of `runner.registered` (identity module): records that an owner registered a runner for their personal agent with its public key.
+	RunnerRegistered *RunnerRegisteredPayload `json:"runner.registered,omitempty"`
+
+	// RunnerRevoked The payload of `runner.revoked` (identity module): records that a runner was revoked.
+	RunnerRevoked *RunnerRevokedPayload `json:"runner.revoked,omitempty"`
+
+	// ScopeDenied The payload of `scope.denied` (asks module): records that the owner denied the request.
+	ScopeDenied *ScopeDeniedPayload `json:"scope.denied,omitempty"`
+
+	// ScopeExpired The payload of `scope.expired` (asks module): records the end of a scope request's grant.
+	ScopeExpired *ScopeExpiredPayload `json:"scope.expired,omitempty"`
+
+	// ScopeGranted The payload of `scope.granted` (asks module): records that the owner granted a scope.
+	ScopeGranted *ScopeGrantedPayload `json:"scope.granted,omitempty"`
+
+	// ScopeRequested The payload of `scope.requested` (asks module): records that a session asked its owner for a scope.
+	ScopeRequested *ScopeRequestedPayload `json:"scope.requested,omitempty"`
+
+	// SessionTokenIssued The payload of `session.token_issued` (sessions module): is the audit trail of a minted session token (ADR-0034 decision 10).
+	SessionTokenIssued *SessionTokenIssuedPayload `json:"session.token_issued,omitempty"`
+
+	// SpaceMemberJoined The payload of `space.member_joined` (messaging module): records an actor joining a space.
+	SpaceMemberJoined *SpaceMemberJoinedPayload `json:"space.member_joined,omitempty"`
+
+	// SpaceMemberLeft The payload of `space.member_left` (messaging module): records an actor leaving a space.
+	SpaceMemberLeft *SpaceMemberLeftPayload `json:"space.member_left,omitempty"`
+
+	// SpaceNotifySet The payload of `space.notify_set` (inbox module): records that an actor chose a mode for a channel.
+	SpaceNotifySet *SpaceNotifySetPayload `json:"space.notify_set,omitempty"`
+
+	// SwarmSettingsUpdated The payload of `swarm.settings_updated` (swarms module): records that the owner changed their agent's swarm settings.
+	SwarmSettingsUpdated *SwarmSettingsUpdatedPayload `json:"swarm.settings_updated,omitempty"`
+
+	// SwarmStarted The payload of `swarm.started` (swarms module): records a swarm a personal agent leads, with its swarm channel.
+	SwarmStarted *SwarmStartedPayload `json:"swarm.started,omitempty"`
+
+	// SwarmStopped The payload of `swarm.stopped` (swarms module): records that the swarm's work is done.
+	SwarmStopped *SwarmStoppedPayload `json:"swarm.stopped,omitempty"`
+
+	// SwarmSubAgentAdded The payload of `swarm.sub_agent_added` (swarms module): records a sub-agent the agent asks for.
+	SwarmSubAgentAdded *SwarmSubAgentAddedPayload `json:"swarm.sub_agent_added,omitempty"`
+
+	// SwarmSubAgentFinished The payload of `swarm.sub_agent_finished` (swarms module): records how a sub-agent ended, with what the harness reported it cost.
+	SwarmSubAgentFinished *SwarmSubAgentFinishedPayload `json:"swarm.sub_agent_finished,omitempty"`
+
+	// SwarmSubAgentStarted The payload of `swarm.sub_agent_started` (swarms module): records a runner taking a requested sub-agent.
+	SwarmSubAgentStarted *SwarmSubAgentStartedPayload `json:"swarm.sub_agent_started,omitempty"`
+
+	// SwarmSubAgentStopRequested The payload of `swarm.sub_agent_stop_requested` (swarms module): records that a running sub-agent must stop.
+	SwarmSubAgentStopRequested *SwarmSubAgentStopRequestedPayload `json:"swarm.sub_agent_stop_requested,omitempty"`
+
+	// SwarmChannelArchived The payload of `swarm_channel.archived` (messaging module): records that the swarm's work is done and its channel archived.
+	SwarmChannelArchived *SwarmChannelArchivedPayload `json:"swarm_channel.archived,omitempty"`
+
+	// SwarmChannelOpened The payload of `swarm_channel.opened` (messaging module): records a swarm channel a personal agent opens for its swarm.
+	SwarmChannelOpened *SwarmChannelOpenedPayload `json:"swarm_channel.opened,omitempty"`
+
+	// ThreadAgentActivityChanged The payload of `thread.agent_activity_changed` (activity module): tells the readers of a thread that an agent's activity in it changed, with what it is now.
+	ThreadAgentActivityChanged *ThreadAgentActivityChangedPayload `json:"thread.agent_activity_changed,omitempty"`
+
+	// ThreadArchived The payload of `thread.archived` (messaging module): records that a thread that stayed closed was archived.
+	ThreadArchived *ThreadArchivedPayload `json:"thread.archived,omitempty"`
+
+	// ThreadClosed The payload of `thread.closed` (messaging module): records that a thread was closed.
+	ThreadClosed *ThreadClosedPayload `json:"thread.closed,omitempty"`
+
+	// ThreadNotifySet The payload of `thread.notify_set` (inbox module): records that an actor chose a mode for a thread.
+	ThreadNotifySet *ThreadNotifySetPayload `json:"thread.notify_set,omitempty"`
+
+	// ThreadReopened The payload of `thread.reopened` (messaging module): records that a closed thread is open again.
+	ThreadReopened *ThreadReopenedPayload `json:"thread.reopened,omitempty"`
+
+	// ThreadUnarchived The payload of `thread.unarchived` (messaging module): records that an archived thread is back among the others (it is reopened right after).
+	ThreadUnarchived *ThreadUnarchivedPayload `json:"thread.unarchived,omitempty"`
+
+	// ThreadSessionHeld The payload of `thread_session.held` (sessions module): records that a holder took or renewed the hold on a session, and the state it reported.
+	ThreadSessionHeld *ThreadSessionHeldPayload `json:"thread_session.held,omitempty"`
+
+	// ThreadSessionReleased The payload of `thread_session.released` (sessions module): records that a session's hold ended, leaving it idle (resumable) or ended.
+	ThreadSessionReleased *ThreadSessionReleasedPayload `json:"thread_session.released,omitempty"`
+
+	// ThreadSessionStarted The payload of `thread_session.started` (sessions module): records a new session bound to a thread for an agent, held by Holder until HeldUntil.
+	ThreadSessionStarted *ThreadSessionStartedPayload `json:"thread_session.started,omitempty"`
+
+	// ThreadSessionStopRequested The payload of `thread_session.stop_requested` (sessions module): records that the owner asked the holder to stop the session's running turn.
+	ThreadSessionStopRequested *ThreadSessionStopRequestedPayload `json:"thread_session.stop_requested,omitempty"`
+
+	// ThreadSessionUsageReported The payload of `thread_session.usage_reported` (sessions module): is what one turn used (#297).
+	ThreadSessionUsageReported *ThreadSessionUsageReportedPayload `json:"thread_session.usage_reported,omitempty"`
+
+	// TokenIssued The payload of `token.issued` (identity module): records a minted token.
+	TokenIssued *TokenIssuedPayload `json:"token.issued,omitempty"`
+
+	// TokenRevoked The payload of `token.revoked` (identity module): records that one token ended before it expired, and why.
+	TokenRevoked *TokenRevokedPayload `json:"token.revoked,omitempty"`
+
+	// UserDeactivated The payload of `user.deactivated` (identity module): records that an admin deactivated a person.
+	UserDeactivated *UserDeactivatedPayload `json:"user.deactivated,omitempty"`
+
+	// UserJoined The payload of `user.joined` (identity module): records a person's first sign-in; Provider and Subject are their first login identity.
+	UserJoined *UserJoinedPayload `json:"user.joined,omitempty"`
+
+	// UserLoginLinked The payload of `user.login_linked` (identity module): records that a person signed in with a new login identity whose verified email is theirs.
+	UserLoginLinked *UserLoginLinkedPayload `json:"user.login_linked,omitempty"`
+
+	// UserProfileUpdated The payload of `user.profile_updated` (identity module): records that a person changed their own display name.
+	UserProfileUpdated *UserProfileUpdatedPayload `json:"user.profile_updated,omitempty"`
+
+	// UserReactivated The payload of `user.reactivated` (identity module): records that an admin let a deactivated person sign in again.
+	UserReactivated *UserReactivatedPayload `json:"user.reactivated,omitempty"`
+
+	// UserRoleChanged The payload of `user.role_changed` (identity module): records that an admin made a person an admin or a member.
+	UserRoleChanged *UserRoleChangedPayload `json:"user.role_changed,omitempty"`
+
+	// UserTokensRevoked The payload of `user.tokens_revoked` (identity module): records that tokens of a person (person and agent tokens) were revoked by an admin, or because the person was deactivated.
+	UserTokensRevoked *UserTokensRevokedPayload `json:"user.tokens_revoked,omitempty"`
+
+	// WakeAsked The payload of `wake.asked` (asks module): records that the wake ask of a decision that waited for a runner (#167) is now there.
+	WakeAsked *WakeAskedPayload `json:"wake.asked,omitempty"`
+
+	// WakeGrantCreated The payload of `wake.grant_created` (asks module): records a thread grant: the owner approved a wake ask for the whole thread.
+	WakeGrantCreated *WakeGrantCreatedPayload `json:"wake.grant_created,omitempty"`
+
+	// WakeGrantRevoked The payload of `wake.grant_revoked` (asks module): records that the owner revoked a thread grant before it expired.
+	WakeGrantRevoked *WakeGrantRevokedPayload `json:"wake.grant_revoked,omitempty"`
+
+	// WakeRequested The payload of `wake.requested` (asks module): records a wake request and the policy's decision about it.
+	WakeRequested *WakeRequestedPayload `json:"wake.requested,omitempty"`
 }
 
 // FactsCardV1 The `facts@1` card: labelled values, such as a pull request's number, checks and reviewer.
@@ -2268,6 +2630,14 @@ type Handoff struct {
 	What      string    `json:"what"`
 }
 
+// HandoffAcceptedPayload The payload of `handoff.accepted` (asks module): records that the owner accepted a handoff, as work or for talk only.
+type HandoffAcceptedPayload struct {
+	AcceptedBy     string `json:"accepted_by"`
+	BriefMessageId string `json:"brief_message_id"`
+	HandoffId      string `json:"handoff_id"`
+	Mode           string `json:"mode"`
+}
+
 // HandoffCardV1 The `handoff@1` card: a handoff (glossary, #173) in the thread it was made in, with where it stands. Only the
 // hub attaches it (when create_handoff succeeds) and updates it in place as the handoff is accepted, starts
 // working and is done or failed; clients can't send it (`card_type_reserved`). It has no buttons: the agent's
@@ -2314,10 +2684,43 @@ type HandoffCardV1Actor struct {
 	Id          string `json:"id"`
 }
 
+// HandoffDeclinedPayload The payload of `handoff.declined` (asks module): records that the owner declined.
+type HandoffDeclinedPayload struct {
+	DeclinedBy string `json:"declined_by"`
+	HandoffId  string `json:"handoff_id"`
+}
+
+// HandoffFinishedPayload The payload of `handoff.finished` (asks module): records the outcome the agent reported for a handoff.
+type HandoffFinishedPayload struct {
+	HandoffId string  `json:"handoff_id"`
+	Outcome   string  `json:"outcome"`
+	PrUrl     *string `json:"pr_url,omitempty"`
+	Summary   *string `json:"summary,omitempty"`
+}
+
+// HandoffRequestedPayload The payload of `handoff.requested` (asks module): records that someone asked an agent to take on work; AskID is the owner's approval card.
+type HandoffRequestedPayload struct {
+	AgentId       string  `json:"agent_id"`
+	AskId         string  `json:"ask_id"`
+	CardMessageId *string `json:"card_message_id,omitempty"`
+	HandoffId     string  `json:"handoff_id"`
+	OwnerId       string  `json:"owner_id"`
+	Repo          *string `json:"repo,omitempty"`
+	RequesterId   string  `json:"requester_id"`
+	SpaceId       string  `json:"space_id"`
+	ThreadId      string  `json:"thread_id"`
+	What          string  `json:"what"`
+}
+
 // HandoffState `requested`: waiting for the agent's owner. `accepted`: the owner accepted it (see `mode`). `declined`: the
 // owner said no, or never answered. `working`: the agent's work session started. `done` / `failed`: the agent
 // reported the outcome.
 type HandoffState string
+
+// HandoffWorkingPayload The payload of `handoff.working` (asks module): records that the agent's work session for the handoff was woken.
+type HandoffWorkingPayload struct {
+	HandoffId string `json:"handoff_id"`
+}
 
 // HoldThreadSessionRequest defines model for HoldThreadSessionRequest.
 type HoldThreadSessionRequest struct {
@@ -2382,6 +2785,41 @@ type InboxItem struct {
 
 	// Wake Items in an agent's inbox only. Whether the agent may wake up for it in talk mode (#155).
 	Wake *InboxItemWake `json:"wake,omitempty"`
+}
+
+// InboxItemAckedPayload The payload of `inbox.item_acked` (inbox module): records that the recipient has taken an item.
+type InboxItemAckedPayload struct {
+	ItemId      string `json:"item_id"`
+	RecipientId string `json:"recipient_id"`
+}
+
+// InboxItemCreatedPayload The payload of `inbox.item_created` (inbox module): records a new item in the recipient's inbox.
+type InboxItemCreatedPayload struct {
+	ItemId      string `json:"item_id"`
+	Kind        string `json:"kind"`
+	MessageId   string `json:"message_id"`
+	RecipientId string `json:"recipient_id"`
+	SpaceId     string `json:"space_id"`
+	ThreadId    string `json:"thread_id"`
+}
+
+// InboxItemDeliveredPayload The payload of `inbox.item_delivered` (inbox module): records that an item was handed to one of the recipient's clients, theirs until LeaseExpiresAt.
+type InboxItemDeliveredPayload struct {
+	ItemId         string    `json:"item_id"`
+	LeaseExpiresAt time.Time `json:"lease_expires_at"`
+	RecipientId    string    `json:"recipient_id"`
+}
+
+// InboxItemDismissedPayload The payload of `inbox.item_dismissed` (inbox module): records that the recipient set an item aside without acting on it.
+type InboxItemDismissedPayload struct {
+	ItemId      string `json:"item_id"`
+	RecipientId string `json:"recipient_id"`
+}
+
+// InboxItemDonePayload The payload of `inbox.item_done` (inbox module): records that the recipient has dealt with an item.
+type InboxItemDonePayload struct {
+	ItemId      string `json:"item_id"`
+	RecipientId string `json:"recipient_id"`
 }
 
 // InboxItemKind Why the item is in your inbox: the message is a question that waits for your answer (`ask`, see the item's
@@ -2521,6 +2959,27 @@ type MemoryEntry struct {
 	Version int `json:"version"`
 }
 
+// MemoryEntryAddedPayload The payload of `memory.entry_added` (memory module): records a new memory entry of an agent.
+type MemoryEntryAddedPayload struct {
+	AgentId string `json:"agent_id"`
+	EntryId string `json:"entry_id"`
+	Text    string `json:"text"`
+}
+
+// MemoryEntryDeletedPayload The payload of `memory.entry_deleted` (memory module): records that an entry was removed (the event's actor is who removed it).
+type MemoryEntryDeletedPayload struct {
+	AgentId string `json:"agent_id"`
+	EntryId string `json:"entry_id"`
+}
+
+// MemoryEntryEditedPayload The payload of `memory.entry_edited` (memory module): records the new text of an entry and its new version.
+type MemoryEntryEditedPayload struct {
+	AgentId string `json:"agent_id"`
+	EntryId string `json:"entry_id"`
+	Text    string `json:"text"`
+	Version int    `json:"version"`
+}
+
 // MemoryEntryRequest defines model for MemoryEntryRequest.
 type MemoryEntryRequest struct {
 	// Text Plain text of at most 1000 characters (counted by the hub).
@@ -2629,6 +3088,58 @@ type MessageAnswers struct {
 // MessageAnswersKind The ask's kind. Wake asks post no answer message.
 type MessageAnswersKind string
 
+// MessageCardUpdatedPayload The payload of `message.card_updated` (messaging module): records that the hub updated one of its own cards on a message in place, e.g.
+type MessageCardUpdatedPayload struct {
+	AuthorId  string       `json:"author_id"`
+	Cards     *[]EventCard `json:"cards"`
+	MessageId string       `json:"message_id"`
+	SpaceId   string       `json:"space_id"`
+	ThreadId  string       `json:"thread_id"`
+	Version   int          `json:"version"`
+}
+
+// MessageDeletedPayload The payload of `message.deleted` (messaging module): records that a message was deleted; its actor deleted it.
+type MessageDeletedPayload struct {
+	AuthorId  string `json:"author_id"`
+	MessageId string `json:"message_id"`
+	SpaceId   string `json:"space_id"`
+	ThreadId  string `json:"thread_id"`
+}
+
+// MessageEditedPayload The payload of `message.edited` (messaging module): records an edit: the message as it is now.
+type MessageEditedPayload struct {
+	AuthorId  string       `json:"author_id"`
+	Body      string       `json:"body"`
+	Cards     *[]EventCard `json:"cards,omitempty"`
+	Mentions  *[]string    `json:"mentions,omitempty"`
+	MessageId string       `json:"message_id"`
+	SpaceId   string       `json:"space_id"`
+	ThreadId  string       `json:"thread_id"`
+	Version   int          `json:"version"`
+}
+
+// MessagePostedPayload The payload of `message.posted` (messaging module): records a message.
+type MessagePostedPayload struct {
+	Answers *struct {
+		Answer            string `json:"answer"`
+		AnswerLabel       string `json:"answer_label"`
+		AskId             string `json:"ask_id"`
+		Kind              string `json:"kind"`
+		Question          string `json:"question"`
+		QuestionMessageId string `json:"question_message_id"`
+	} `json:"answers,omitempty"`
+	AnswersQuestion *string      `json:"answers_question,omitempty"`
+	AuthorId        string       `json:"author_id"`
+	Body            string       `json:"body"`
+	Cards           *[]EventCard `json:"cards,omitempty"`
+	Hop             *int         `json:"hop,omitempty"`
+	Mentions        *[]string    `json:"mentions,omitempty"`
+	MessageId       string       `json:"message_id"`
+	Repo            *string      `json:"repo,omitempty"`
+	SpaceId         string       `json:"space_id"`
+	ThreadId        string       `json:"thread_id"`
+}
+
 // NextCursor Opaque cursor for the next page, or null when there are no more items.
 type NextCursor = string
 
@@ -2677,6 +3188,11 @@ type OnboardingCommand struct {
 	Key string `json:"key"`
 }
 
+// OnboardingDismissedPayload The payload of `onboarding.dismissed` (onboarding module): records that a person hid their checklist for good.
+type OnboardingDismissedPayload struct {
+	UserId string `json:"user_id"`
+}
+
 // OnboardingItem defines model for OnboardingItem.
 type OnboardingItem struct {
 	// Commands What to run in a terminal, in order, with this hub's URL and version filled in.
@@ -2696,6 +3212,19 @@ type OnboardingItem struct {
 // Org defines model for Org.
 type Org struct {
 	// Name The Org's name; empty until an admin names it.
+	Name string `json:"name"`
+}
+
+// OrgAllowListChangedPayload The payload of `org.allow_list_changed` (identity module): records that an admin changed who may join.
+type OrgAllowListChangedPayload struct {
+	BeforeDomains *[]string `json:"before_domains"`
+	BeforeEmails  *[]string `json:"before_emails"`
+	Domains       *[]string `json:"domains"`
+	Emails        *[]string `json:"emails"`
+}
+
+// OrgNamedPayload The payload of `org.named` (identity module): records that an admin named the Org.
+type OrgNamedPayload struct {
 	Name string `json:"name"`
 }
 
@@ -2808,6 +3337,22 @@ type PushSubscription struct {
 	Id string `json:"id"`
 }
 
+// PushSubscriptionAddedPayload The payload of `push.subscription_added` (push module): records that a person's browser may be pushed to.
+type PushSubscriptionAddedPayload struct {
+	Auth           string `json:"auth"`
+	Endpoint       string `json:"endpoint"`
+	P256dh         string `json:"p256dh"`
+	SubscriptionId string `json:"subscription_id"`
+	UserId         string `json:"user_id"`
+}
+
+// PushSubscriptionRemovedPayload The payload of `push.subscription_removed` (push module): records that a browser is not pushed to any more.
+type PushSubscriptionRemovedPayload struct {
+	Reason         string `json:"reason"`
+	SubscriptionId string `json:"subscription_id"`
+	UserId         string `json:"user_id"`
+}
+
 // Reaction One emoji on a message, and who reacted with it.
 type Reaction struct {
 	// Actors Who reacted, earliest first.
@@ -2819,9 +3364,28 @@ type Reaction struct {
 	Emoji ReactionEmoji `json:"emoji"`
 }
 
+// ReactionAddedPayload The payload of `reaction.added` (messaging module): records that the event's actor reacted to a message.
+type ReactionAddedPayload struct {
+	AuthorId      string  `json:"author_id"`
+	AuthorOwnerId *string `json:"author_owner_id,omitempty"`
+	Emoji         string  `json:"emoji"`
+	MessageId     string  `json:"message_id"`
+	SpaceId       string  `json:"space_id"`
+	ThreadId      string  `json:"thread_id"`
+}
+
 // ReactionEmoji The reactions there are (#300): 👍 ok, ✅ done, 👀 seen and working on it, ❤️, 🎉, ❓ confused (on an agent's
 // message it also puts an item in its owner's inbox). A variation selector after ❤ is optional.
 type ReactionEmoji string
+
+// ReactionRemovedPayload The payload of `reaction.removed` (messaging module): records that the event's actor took their reaction back.
+type ReactionRemovedPayload struct {
+	AuthorId  string `json:"author_id"`
+	Emoji     string `json:"emoji"`
+	MessageId string `json:"message_id"`
+	SpaceId   string `json:"space_id"`
+	ThreadId  string `json:"thread_id"`
+}
 
 // RebuildProjectionsRequest defines model for RebuildProjectionsRequest.
 type RebuildProjectionsRequest struct {
@@ -2881,6 +3445,13 @@ type ReplyToThreadRequest struct {
 
 	// Cards Typed cards from the hub's catalog (ADR-0026), shown below the body.
 	Cards *[]CardInput `json:"cards,omitempty"`
+}
+
+// RepoDiscoveredPayload The payload of `repo.discovered` (identity module): records that the hub saw a repo for the first time, in a runner's inventory (ADR-0013).
+type RepoDiscoveredPayload struct {
+	AgentId string `json:"agent_id"`
+	Remote  string `json:"remote"`
+	RepoId  string `json:"repo_id"`
 }
 
 // ReportThreadSessionUsageRequest defines model for ReportThreadSessionUsageRequest.
@@ -2957,6 +3528,18 @@ type Runner struct {
 	Repos []string `json:"repos"`
 }
 
+// RunnerInventoryReportedPayload The payload of `runner.inventory_reported` (identity module): records what a runner can run: its harnesses, repos and isolation.
+type RunnerInventoryReportedPayload struct {
+	AgentId   string    `json:"agent_id"`
+	Harnesses *[]string `json:"harnesses"`
+
+	// Isolation `none`, `nono` or `srt`; absent before #152.
+	Isolation        *string   `json:"isolation,omitempty"`
+	IsolationVersion *string   `json:"isolation_version,omitempty"`
+	Repos            *[]string `json:"repos"`
+	RunnerId         string    `json:"runner_id"`
+}
+
 // RunnerIsolation The sandbox a runner wraps its sessions in (ADR-0029, #152): `none`, or `nono` or `srt` (process sandboxes).
 // Sessions that aren't the owner's own work mode run inside it. Omit in a status report to keep what it reported before.
 type RunnerIsolation struct {
@@ -2971,6 +3554,30 @@ type RunnerIsolationName string
 
 // RunnerPresence `working`: connected, running a turn. `idle`: connected. `offline`: not connected.
 type RunnerPresence string
+
+// RunnerPresenceChangedPayload The payload of `runner.presence_changed` (identity module): records that a runner connected (idle or working), changed between them, or disconnected (offline).
+type RunnerPresenceChangedPayload struct {
+	AgentId string `json:"agent_id"`
+
+	// Presence `working`: connected, running a turn. `idle`: connected. `offline`: not connected.
+	Presence RunnerPresence `json:"presence"`
+	RunnerId string         `json:"runner_id"`
+}
+
+// RunnerRegisteredPayload The payload of `runner.registered` (identity module): records that an owner registered a runner for their personal agent with its public key.
+type RunnerRegisteredPayload struct {
+	AgentId   string `json:"agent_id"`
+	Name      string `json:"name"`
+	PublicKey string `json:"public_key"`
+	RunnerId  string `json:"runner_id"`
+	UserId    string `json:"user_id"`
+}
+
+// RunnerRevokedPayload The payload of `runner.revoked` (identity module): records that a runner was revoked.
+type RunnerRevokedPayload struct {
+	AgentId  string `json:"agent_id"`
+	RunnerId string `json:"runner_id"`
+}
 
 // RunnerStatusRequest defines model for RunnerStatusRequest.
 type RunnerStatusRequest struct {
@@ -2994,8 +3601,36 @@ type RunnerTokenRequest struct {
 	Assertion string `json:"assertion"`
 }
 
+// ScopeDeniedPayload The payload of `scope.denied` (asks module): records that the owner denied the request.
+type ScopeDeniedPayload struct {
+	DeniedBy  string `json:"denied_by"`
+	RequestId string `json:"request_id"`
+}
+
 // ScopeDuration `turn`: until the session's turn ends. `thread_24h`: the thread, until 24 hours after the grant.
 type ScopeDuration string
+
+// ScopeExpiredPayload The payload of `scope.expired` (asks module): records the end of a scope request's grant.
+type ScopeExpiredPayload struct {
+	GrantId   *string `json:"grant_id,omitempty"`
+	RequestId string  `json:"request_id"`
+}
+
+// ScopeGrantedPayload The payload of `scope.granted` (asks module): records that the owner granted a scope.
+type ScopeGrantedPayload struct {
+	AgentId   string    `json:"agent_id"`
+	Duration  string    `json:"duration"`
+	ExpiresAt time.Time `json:"expires_at"`
+	GrantId   string    `json:"grant_id"`
+	HoldSeq   int64     `json:"hold_seq"`
+	Kind      string    `json:"kind"`
+	OwnerId   string    `json:"owner_id"`
+	RequestId string    `json:"request_id"`
+	RunnerId  *string   `json:"runner_id,omitempty"`
+	SessionId string    `json:"session_id"`
+	Target    string    `json:"target"`
+	ThreadId  string    `json:"thread_id"`
+}
 
 // ScopeRequest A session's ask for a wider scope (ADR-0034, Scope asks) and where it stands. Its approval card (`ask_id`) is
 // the owner's.
@@ -3049,6 +3684,23 @@ type ScopeRequestKind string
 // ScopeRequestState `open` waits for the owner; `granted` is live; `denied`; `expired` means the turn ended unanswered, or the
 // grant ended (its turn ended, 24 hours passed, the session was released).
 type ScopeRequestState string
+
+// ScopeRequestedPayload The payload of `scope.requested` (asks module): records that a session asked its owner for a scope.
+type ScopeRequestedPayload struct {
+	AgentId         string    `json:"agent_id"`
+	AskId           string    `json:"ask_id"`
+	Duration        string    `json:"duration"`
+	ExpiresAt       time.Time `json:"expires_at"`
+	HoldSeq         int64     `json:"hold_seq"`
+	Kind            string    `json:"kind"`
+	OwnerId         string    `json:"owner_id"`
+	RequestId       string    `json:"request_id"`
+	RunnerId        *string   `json:"runner_id,omitempty"`
+	SessionId       string    `json:"session_id"`
+	Target          string    `json:"target"`
+	ThreadId        string    `json:"thread_id"`
+	TriggerActorIds *[]string `json:"trigger_actor_ids,omitempty"`
+}
 
 // SearchHit A thread that matches a search, with its best matching message as a snippet.
 type SearchHit struct {
@@ -3113,6 +3765,21 @@ type Session struct {
 	// ExpiresAt When the session cookie expires.
 	ExpiresAt time.Time `json:"expires_at"`
 	Me        Me        `json:"me"`
+}
+
+// SessionTokenIssuedPayload The payload of `session.token_issued` (sessions module): is the audit trail of a minted session token (ADR-0034 decision 10).
+type SessionTokenIssuedPayload struct {
+	AgentId         string    `json:"agent_id"`
+	ExpiresAt       time.Time `json:"expires_at"`
+	Mode            string    `json:"mode"`
+	RunnerId        string    `json:"runner_id"`
+	Scope           string    `json:"scope"`
+	SessionId       string    `json:"session_id"`
+	SwarmId         *string   `json:"swarm_id,omitempty"`
+	ThreadId        string    `json:"thread_id"`
+	TokenId         string    `json:"token_id"`
+	TriggerActorId  *string   `json:"trigger_actor_id,omitempty"`
+	TriggerActorIds *[]string `json:"trigger_actor_ids,omitempty"`
 }
 
 // SessionTokenResponse defines model for SessionTokenResponse.
@@ -3243,6 +3910,25 @@ type SetUserRoleRequestRole string
 // SettingSource Where a setting's value comes from: `env` (the server's environment, read-only here), `database` (an admin set it)
 // or `default` (nobody did).
 type SettingSource string
+
+// SpaceMemberJoinedPayload The payload of `space.member_joined` (messaging module): records an actor joining a space.
+type SpaceMemberJoinedPayload struct {
+	ActorId string `json:"actor_id"`
+	SpaceId string `json:"space_id"`
+}
+
+// SpaceMemberLeftPayload The payload of `space.member_left` (messaging module): records an actor leaving a space.
+type SpaceMemberLeftPayload struct {
+	ActorId string `json:"actor_id"`
+	SpaceId string `json:"space_id"`
+}
+
+// SpaceNotifySetPayload The payload of `space.notify_set` (inbox module): records that an actor chose a mode for a channel.
+type SpaceNotifySetPayload struct {
+	ActorId string `json:"actor_id"`
+	Mode    string `json:"mode"`
+	SpaceId string `json:"space_id"`
+}
 
 // StartSwarmRequest defines model for StartSwarmRequest.
 type StartSwarmRequest struct {
@@ -3417,6 +4103,18 @@ type Swarm struct {
 	UpdatedAt time.Time  `json:"updated_at"`
 }
 
+// SwarmChannelArchivedPayload The payload of `swarm_channel.archived` (messaging module): records that the swarm's work is done and its channel archived.
+type SwarmChannelArchivedPayload struct {
+	SpaceId string `json:"space_id"`
+}
+
+// SwarmChannelOpenedPayload The payload of `swarm_channel.opened` (messaging module): records a swarm channel a personal agent opens for its swarm.
+type SwarmChannelOpenedPayload struct {
+	AgentId string `json:"agent_id"`
+	SpaceId string `json:"space_id"`
+	Title   string `json:"title"`
+}
+
 // SwarmSettings How an agent's swarms run. Empty and 0 are "not set".
 type SwarmSettings struct {
 	// HubMaxSubAgents The hub's limit (`HUB_MAX_SUB_AGENTS`), the most `max_sub_agents` may be.
@@ -3432,8 +4130,69 @@ type SwarmSettings struct {
 	SubAgentModel string `json:"sub_agent_model"`
 }
 
+// SwarmSettingsUpdatedPayload The payload of `swarm.settings_updated` (swarms module): records that the owner changed their agent's swarm settings.
+type SwarmSettingsUpdatedPayload struct {
+	AgentId       string `json:"agent_id"`
+	MaxSubAgents  int    `json:"max_sub_agents"`
+	Model         string `json:"model"`
+	SubAgentModel string `json:"sub_agent_model"`
+}
+
+// SwarmStartedPayload The payload of `swarm.started` (swarms module): records a swarm a personal agent leads, with its swarm channel.
+type SwarmStartedPayload struct {
+	AgentId      string  `json:"agent_id"`
+	ChannelId    string  `json:"channel_id"`
+	KeyHash      string  `json:"key_hash"`
+	MaxSubAgents int     `json:"max_sub_agents"`
+	SwarmId      string  `json:"swarm_id"`
+	ThreadId     *string `json:"thread_id,omitempty"`
+	Title        string  `json:"title"`
+}
+
 // SwarmState `working` until the swarm stops (its channel is archived then).
 type SwarmState string
+
+// SwarmStoppedPayload The payload of `swarm.stopped` (swarms module): records that the swarm's work is done.
+type SwarmStoppedPayload struct {
+	AgentId string `json:"agent_id"`
+	SwarmId string `json:"swarm_id"`
+}
+
+// SwarmSubAgentAddedPayload The payload of `swarm.sub_agent_added` (swarms module): records a sub-agent the agent asks for.
+type SwarmSubAgentAddedPayload struct {
+	AgentId  string `json:"agent_id"`
+	Brief    string `json:"brief"`
+	Number   int    `json:"number"`
+	SwarmId  string `json:"swarm_id"`
+	ThreadId string `json:"thread_id"`
+}
+
+// SwarmSubAgentFinishedPayload The payload of `swarm.sub_agent_finished` (swarms module): records how a sub-agent ended, with what the harness reported it cost.
+type SwarmSubAgentFinishedPayload struct {
+	AgentId      string   `json:"agent_id"`
+	CostUsd      *float32 `json:"cost_usd,omitempty"`
+	InputTokens  *int64   `json:"input_tokens,omitempty"`
+	Number       int      `json:"number"`
+	OutputTokens *int64   `json:"output_tokens,omitempty"`
+	Reason       *string  `json:"reason,omitempty"`
+	State        string   `json:"state"`
+	SwarmId      string   `json:"swarm_id"`
+}
+
+// SwarmSubAgentStartedPayload The payload of `swarm.sub_agent_started` (swarms module): records a runner taking a requested sub-agent.
+type SwarmSubAgentStartedPayload struct {
+	AgentId  string  `json:"agent_id"`
+	Number   int     `json:"number"`
+	RunnerId *string `json:"runner_id,omitempty"`
+	SwarmId  string  `json:"swarm_id"`
+}
+
+// SwarmSubAgentStopRequestedPayload The payload of `swarm.sub_agent_stop_requested` (swarms module): records that a running sub-agent must stop.
+type SwarmSubAgentStopRequestedPayload struct {
+	AgentId string `json:"agent_id"`
+	Number  int    `json:"number"`
+	SwarmId string `json:"swarm_id"`
+}
 
 // TableCardV1 The `table@1` card: columns and rows of short text, such as test timings. Every row has one cell per column.
 // Terminals print it as an aligned table; the web scrolls wide tables sideways.
@@ -3529,6 +4288,44 @@ type ThreadActivityEntry struct {
 // ThreadActivityEntryType Clients must tolerate other values.
 type ThreadActivityEntryType string
 
+// ThreadAgentActivityChangedPayload The payload of `thread.agent_activity_changed` (activity module): tells the readers of a thread that an agent's activity in it changed, with what it is now.
+type ThreadAgentActivityChangedPayload struct {
+	AgentHandle      string    `json:"agent_handle"`
+	AgentId          string    `json:"agent_id"`
+	AgentName        string    `json:"agent_name"`
+	AskId            *string   `json:"ask_id,omitempty"`
+	OwnerName        *string   `json:"owner_name,omitempty"`
+	QueuedCount      *int      `json:"queued_count,omitempty"`
+	QueuedMessageIds *[]string `json:"queued_message_ids,omitempty"`
+	RunnerOffline    *bool     `json:"runner_offline,omitempty"`
+	Since            time.Time `json:"since"`
+	State            string    `json:"state"`
+	ThreadId         string    `json:"thread_id"`
+}
+
+// ThreadArchivedPayload The payload of `thread.archived` (messaging module): records that a thread that stayed closed was archived.
+type ThreadArchivedPayload struct {
+	SpaceId  string `json:"space_id"`
+	ThreadId string `json:"thread_id"`
+}
+
+// ThreadClosedPayload The payload of `thread.closed` (messaging module): records that a thread was closed.
+type ThreadClosedPayload struct {
+	ClosedBy *string `json:"closed_by,omitempty"`
+
+	// Reason `manual` (someone closed it) or `inactive` (the hub closed it after it went quiet).
+	Reason   string `json:"reason"`
+	SpaceId  string `json:"space_id"`
+	ThreadId string `json:"thread_id"`
+}
+
+// ThreadNotifySetPayload The payload of `thread.notify_set` (inbox module): records that an actor chose a mode for a thread.
+type ThreadNotifySetPayload struct {
+	ActorId  string `json:"actor_id"`
+	Mode     string `json:"mode"`
+	ThreadId string `json:"thread_id"`
+}
+
 // ThreadOverview Where a thread stands now (#364), the sections of the thread panel.
 type ThreadOverview struct {
 	Activity struct {
@@ -3602,6 +4399,14 @@ type ThreadReference struct {
 // ThreadReferenceKind `either`: written as `owner/repo#12`, which is a pull request or an issue. Clients must tolerate other values.
 type ThreadReferenceKind string
 
+// ThreadReopenedPayload The payload of `thread.reopened` (messaging module): records that a closed thread is open again.
+type ThreadReopenedPayload struct {
+	MessageId  *string `json:"message_id,omitempty"`
+	ReopenedBy *string `json:"reopened_by,omitempty"`
+	SpaceId    string  `json:"space_id"`
+	ThreadId   string  `json:"thread_id"`
+}
+
 // ThreadSession A harness session bound to a thread for an agent (ADR-0006). One per agent and thread at a time.
 type ThreadSession struct {
 	// Agent Embedded in responses wherever someone or something acted, so clients never need a second lookup.
@@ -3669,15 +4474,76 @@ type ThreadSession struct {
 // restarted, stopped) have no reason.
 type ThreadSessionEndReason string
 
+// ThreadSessionHeldPayload The payload of `thread_session.held` (sessions module): records that a holder took or renewed the hold on a session, and the state it reported.
+type ThreadSessionHeldPayload struct {
+	AgentId   string    `json:"agent_id"`
+	HeldUntil time.Time `json:"held_until"`
+	Holder    string    `json:"holder"`
+	Note      *string   `json:"note,omitempty"`
+	SessionId string    `json:"session_id"`
+
+	// State `starting` (just bound, its first turn is about to run) → `working` (a turn runs) / `waiting` (a turn waits,
+	// e.g. for an answer) → `idle` (between turns; resumable) → `ended` (replaced by a new session, or restarted).
+	State ThreadSessionState `json:"state"`
+}
+
 // ThreadSessionHoldSeconds How long the hold lasts unless renewed.
 type ThreadSessionHoldSeconds = int
 
 // ThreadSessionHolder Who holds the session, e.g. `hub-daemon@<host>/<pid>`. One process, one holder.
 type ThreadSessionHolder = string
 
+// ThreadSessionReleasedPayload The payload of `thread_session.released` (sessions module): records that a session's hold ended, leaving it idle (resumable) or ended.
+type ThreadSessionReleasedPayload struct {
+	AgentId   string  `json:"agent_id"`
+	Reason    *string `json:"reason,omitempty"`
+	SessionId string  `json:"session_id"`
+
+	// State `starting` (just bound, its first turn is about to run) → `working` (a turn runs) / `waiting` (a turn waits,
+	// e.g. for an answer) → `idle` (between turns; resumable) → `ended` (replaced by a new session, or restarted).
+	State ThreadSessionState `json:"state"`
+}
+
+// ThreadSessionStartedPayload The payload of `thread_session.started` (sessions module): records a new session bound to a thread for an agent, held by Holder until HeldUntil.
+type ThreadSessionStartedPayload struct {
+	AgentId   string    `json:"agent_id"`
+	Harness   string    `json:"harness"`
+	HeldUntil time.Time `json:"held_until"`
+	Holder    string    `json:"holder"`
+
+	// Mode `talk`: a read-only session. `work`: a session that may change code (ADR-0008).
+	Mode      WakeMode `json:"mode"`
+	Repo      *string  `json:"repo,omitempty"`
+	ResumeId  string   `json:"resume_id"`
+	RunnerId  *string  `json:"runner_id,omitempty"`
+	SessionId string   `json:"session_id"`
+	ThreadId  string   `json:"thread_id"`
+}
+
 // ThreadSessionState `starting` (just bound, its first turn is about to run) → `working` (a turn runs) / `waiting` (a turn waits,
 // e.g. for an answer) → `idle` (between turns; resumable) → `ended` (replaced by a new session, or restarted).
 type ThreadSessionState string
+
+// ThreadSessionStopRequestedPayload The payload of `thread_session.stop_requested` (sessions module): records that the owner asked the holder to stop the session's running turn.
+type ThreadSessionStopRequestedPayload struct {
+	AgentId   string `json:"agent_id"`
+	SessionId string `json:"session_id"`
+}
+
+// ThreadSessionUsageReportedPayload The payload of `thread_session.usage_reported` (sessions module): is what one turn used (#297).
+type ThreadSessionUsageReportedPayload struct {
+	AgentId          string   `json:"agent_id"`
+	CacheReadTokens  *int64   `json:"cache_read_tokens,omitempty"`
+	CacheWriteTokens *int64   `json:"cache_write_tokens,omitempty"`
+	CostUsd          *float32 `json:"cost_usd,omitempty"`
+	Harness          string   `json:"harness"`
+	InputTokens      *int64   `json:"input_tokens,omitempty"`
+	Model            *string  `json:"model,omitempty"`
+	OutputTokens     *int64   `json:"output_tokens,omitempty"`
+	SessionId        string   `json:"session_id"`
+	SwarmId          *string  `json:"swarm_id,omitempty"`
+	ThreadId         string   `json:"thread_id"`
+}
 
 // ThreadStatus The thread's newest `status@1` card (the Summary of the thread panel): the one whose message was posted or edited
 // last, among the root and the newest replies. Absent when the thread has none.
@@ -3753,6 +4619,12 @@ type ThreadTopics struct {
 	Items []ThreadTopic `json:"items"`
 }
 
+// ThreadUnarchivedPayload The payload of `thread.unarchived` (messaging module): records that an archived thread is back among the others (it is reopened right after).
+type ThreadUnarchivedPayload struct {
+	SpaceId  string `json:"space_id"`
+	ThreadId string `json:"thread_id"`
+}
+
 // ThreadWaitingOn defines model for ThreadWaitingOn.
 type ThreadWaitingOn struct {
 	// Id `ask_…` or `hnd_…`.
@@ -3775,6 +4647,20 @@ type ThreadWaitingOn struct {
 // ThreadWaitingOnKind Clients must tolerate other values.
 type ThreadWaitingOnKind string
 
+// TokenIssuedPayload The payload of `token.issued` (identity module): records a minted token.
+type TokenIssuedPayload struct {
+	AgentId   *string   `json:"agent_id,omitempty"`
+	ExpiresAt time.Time `json:"expires_at"`
+	Kind      string    `json:"kind"`
+	Mode      *string   `json:"mode,omitempty"`
+	Name      *string   `json:"name,omitempty"`
+	RunnerId  *string   `json:"runner_id,omitempty"`
+	Scope     *string   `json:"scope,omitempty"`
+	SessionId *string   `json:"session_id,omitempty"`
+	TokenId   string    `json:"token_id"`
+	UserId    string    `json:"user_id"`
+}
+
 // TokenResponse defines model for TokenResponse.
 type TokenResponse struct {
 	ExpiresAt time.Time `json:"expires_at"`
@@ -3785,6 +4671,17 @@ type TokenResponse struct {
 
 	// TokenType How to send the token: `Authorization: Bearer <token>`.
 	TokenType TokenType `json:"token_type"`
+}
+
+// TokenRevokedPayload The payload of `token.revoked` (identity module): records that one token ended before it expired, and why.
+type TokenRevokedPayload struct {
+	AgentId   *string `json:"agent_id,omitempty"`
+	Kind      string  `json:"kind"`
+	Reason    string  `json:"reason"`
+	RunnerId  *string `json:"runner_id,omitempty"`
+	SessionId *string `json:"session_id,omitempty"`
+	TokenId   string  `json:"token_id"`
+	UserId    string  `json:"user_id"`
 }
 
 // TokenType How to send the token: `Authorization: Bearer <token>`.
@@ -3905,6 +4802,54 @@ type User struct {
 // UserRole defines model for User.Role.
 type UserRole string
 
+// UserDeactivatedPayload The payload of `user.deactivated` (identity module): records that an admin deactivated a person.
+type UserDeactivatedPayload struct {
+	UserId string `json:"user_id"`
+}
+
+// UserJoinedPayload The payload of `user.joined` (identity module): records a person's first sign-in; Provider and Subject are their first login identity.
+type UserJoinedPayload struct {
+	AvatarUrl   *string `json:"avatar_url,omitempty"`
+	DisplayName string  `json:"display_name"`
+	Email       string  `json:"email"`
+	Handle      string  `json:"handle"`
+	Provider    string  `json:"provider"`
+	Role        string  `json:"role"`
+	Subject     string  `json:"subject"`
+	UserId      string  `json:"user_id"`
+}
+
+// UserLoginLinkedPayload The payload of `user.login_linked` (identity module): records that a person signed in with a new login identity whose verified email is theirs.
+type UserLoginLinkedPayload struct {
+	Email    string `json:"email"`
+	Provider string `json:"provider"`
+	Subject  string `json:"subject"`
+	UserId   string `json:"user_id"`
+}
+
+// UserProfileUpdatedPayload The payload of `user.profile_updated` (identity module): records that a person changed their own display name.
+type UserProfileUpdatedPayload struct {
+	DisplayName string `json:"display_name"`
+	UserId      string `json:"user_id"`
+}
+
+// UserReactivatedPayload The payload of `user.reactivated` (identity module): records that an admin let a deactivated person sign in again.
+type UserReactivatedPayload struct {
+	UserId string `json:"user_id"`
+}
+
+// UserRoleChangedPayload The payload of `user.role_changed` (identity module): records that an admin made a person an admin or a member.
+type UserRoleChangedPayload struct {
+	Role   string `json:"role"`
+	UserId string `json:"user_id"`
+}
+
+// UserTokensRevokedPayload The payload of `user.tokens_revoked` (identity module): records that tokens of a person (person and agent tokens) were revoked by an admin, or because the person was deactivated.
+type UserTokensRevokedPayload struct {
+	TokenIds *[]string `json:"token_ids"`
+	UserId   string    `json:"user_id"`
+}
+
 // Via How a request was made (provenance).
 type Via struct {
 	// Credential The kind of token the request came with (ADR-0027), so misuse is visible in the audit trail.
@@ -3936,6 +4881,13 @@ type Via struct {
 // ViaCredential The kind of token the request came with (ADR-0027), so misuse is visible in the audit trail.
 type ViaCredential string
 
+// WakeAskedPayload The payload of `wake.asked` (asks module): records that the wake ask of a decision that waited for a runner (#167) is now there.
+type WakeAskedPayload struct {
+	AgentId   string `json:"agent_id"`
+	AskId     string `json:"ask_id"`
+	RequestId string `json:"request_id"`
+}
+
 // WakeGrant A thread grant (#156, ADR-0008): the owner approved one sender's follow-ups in one thread, so they wake the
 // agent in talk mode without a new ask until `expires_at`. Deny rules and the loop guard still apply.
 type WakeGrant struct {
@@ -3957,6 +4909,24 @@ type WakeGrant struct {
 
 	// ThreadId The thread it covers (its root message's id).
 	ThreadId string `json:"thread_id"`
+}
+
+// WakeGrantCreatedPayload The payload of `wake.grant_created` (asks module): records a thread grant: the owner approved a wake ask for the whole thread.
+type WakeGrantCreatedPayload struct {
+	AgentId   string    `json:"agent_id"`
+	AskId     string    `json:"ask_id"`
+	ExpiresAt time.Time `json:"expires_at"`
+	GrantId   string    `json:"grant_id"`
+	OwnerId   string    `json:"owner_id"`
+	SenderId  string    `json:"sender_id"`
+	ThreadId  string    `json:"thread_id"`
+}
+
+// WakeGrantRevokedPayload The payload of `wake.grant_revoked` (asks module): records that the owner revoked a thread grant before it expired.
+type WakeGrantRevokedPayload struct {
+	AgentId string `json:"agent_id"`
+	GrantId string `json:"grant_id"`
+	OwnerId string `json:"owner_id"`
 }
 
 // WakeMode `talk`: a read-only session. `work`: a session that may change code (ADR-0008).
@@ -4004,6 +4974,24 @@ type WakeRequest struct {
 // the agent had no runner when the message arrived, so there was no ask; there is none (`ask` is absent)
 // unless the decision is at most 24 hours old, in which case this call has just made it.
 type WakeRequestReason string
+
+// WakeRequestedPayload The payload of `wake.requested` (asks module): records a wake request and the policy's decision about it.
+type WakeRequestedPayload struct {
+	AgentId         string  `json:"agent_id"`
+	AskId           *string `json:"ask_id,omitempty"`
+	Decision        string  `json:"decision"`
+	GrantId         *string `json:"grant_id,omitempty"`
+	HandoffId       *string `json:"handoff_id,omitempty"`
+	ItemId          string  `json:"item_id"`
+	MessageId       string  `json:"message_id"`
+	Mode            string  `json:"mode"`
+	Reason          string  `json:"reason"`
+	RequestId       string  `json:"request_id"`
+	RunnerOffline   *bool   `json:"runner_offline,omitempty"`
+	SpaceId         string  `json:"space_id"`
+	ThreadId        string  `json:"thread_id"`
+	TriggerAuthorId string  `json:"trigger_author_id"`
+}
 
 // WakeRule `auto`: wake without asking. `ask_owner`: ask the owner first. `deny`: don't wake.
 type WakeRule string

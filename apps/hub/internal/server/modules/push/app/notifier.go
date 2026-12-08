@@ -18,6 +18,7 @@ import (
 
 	webpush "github.com/SherClockHolmes/webpush-go"
 
+	inboxevents "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/inbox/events"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/push/store"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
 )
@@ -38,16 +39,6 @@ const (
 	payloadType    = "inbox_item"
 	payloadTitle   = "AI Hub"
 )
-
-// typeItemCreated is the inbox's event that says an actor needs attention: the inbox policy already applied mute,
-// follow and the rest when it decided to create the item, so push reuses that decision and makes no second one.
-const typeItemCreated = "inbox.item_created"
-
-type itemCreated struct {
-	RecipientID string `json:"recipient_id"`
-	Kind        string `json:"kind"`
-	ThreadID    string `json:"thread_id"`
-}
 
 // Options tune a Notifier.
 type Options struct {
@@ -104,10 +95,12 @@ func (*Notifier) Name() string { return "push" }
 // Handle implements eventstore.Reactor. It returns an error only when the database fails (the runner then retries the
 // event): a push service that fails never blocks the queue.
 func (n *Notifier) Handle(ctx context.Context, e eventstore.Recorded) error {
-	if e.Type != typeItemCreated || n.opts.Now().Sub(e.OccurredAt) > n.opts.MaxAge {
+	if e.Type != inboxevents.TypeItemCreated || n.opts.Now().Sub(e.OccurredAt) > n.opts.MaxAge {
 		return nil
 	}
-	var item itemCreated
+	// inbox.item_created says an actor needs attention: the inbox policy already applied mute, follow and the rest when it
+	// decided to create the item, so push reuses that decision and makes no second one.
+	var item inboxevents.ItemCreated
 	if err := e.Decode(&item); err != nil {
 		return err
 	}

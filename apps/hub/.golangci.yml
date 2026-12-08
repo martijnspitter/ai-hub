@@ -89,7 +89,18 @@ linters:
         # ADR-0015: modules talk only through events or another module's exported app interface. Code in modules/<m>/ may not
         # import another module's domain, store or httpapi. depguard has no "another module" wildcard, so there is one rule per
         # module (module-<m>-is-isolated); a new module needs its own entry here. Another module's app is allowed (as an
-        # exported interface), and so will be its read-only events package (D2, #487): it's simply not denied. Tests are excepted.
+        # exported interface), and so is its read-only events package (D2, #487): it's simply not denied. Tests are excepted.
+        # A module's events package only re-exports what its own domain emits (#487): stdlib, kernel and the modules' own
+        # domain packages. (depguard has no "same module" wildcard; module-<m>-is-isolated denies another module's domain.)
+        events-are-read-only:
+          list-mode: strict
+          files:
+            - "**/internal/server/modules/*/events/**"
+            - "!$test"
+          allow:
+            - $gostd
+            - github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel
+            - github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules
         module-activity-is-isolated:
           files:
             - "**/internal/server/modules/activity/**"
