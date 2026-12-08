@@ -2113,12 +2113,14 @@ type ChartCardV1 struct {
 // CloseThreadRequest What closing (or archiving) does with an ask that is still open for the caller in the thread (#545).
 type CloseThreadRequest struct {
 	// OpenAsks `keep` (default): the ask and its inbox item stay open. `refuse`: answer 409 `thread_has_open_asks` and close
-	// nothing. `cancel`: close anyway; the ask becomes `cancelled` with reason `thread_closed`.
+	// nothing. `cancel`: close anyway; an ask for the caller alone becomes `cancelled` with reason `thread_closed`, one that
+	// is also for someone else stays open (only the caller's item for it is dismissed).
 	OpenAsks *CloseThreadRequestOpenAsks `json:"open_asks,omitempty"`
 }
 
 // CloseThreadRequestOpenAsks `keep` (default): the ask and its inbox item stay open. `refuse`: answer 409 `thread_has_open_asks` and close
-// nothing. `cancel`: close anyway; the ask becomes `cancelled` with reason `thread_closed`.
+// nothing. `cancel`: close anyway; an ask for the caller alone becomes `cancelled` with reason `thread_closed`, one that
+// is also for someone else stays open (only the caller's item for it is dismissed).
 type CloseThreadRequestOpenAsks string
 
 // CreateAgentTokenRequest defines model for CreateAgentTokenRequest.

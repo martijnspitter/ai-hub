@@ -787,9 +787,12 @@ export interface paths {
          *     approve asks; not wake approvals), `open_asks` says what closing does with it. `keep` (the default, as before):
          *     the ask and its inbox item stay. `refuse`: nothing is closed, the answer is 409 `thread_has_open_asks`, whose
          *     `errors` name each open ask (`field` is the ask id, `detail` its question) so a client can say "1 question for you
-         *     is still open: answer it, or close anyway". `cancel`: close anyway, and each of those asks becomes `cancelled` with
-         *     reason `thread_closed` (the asker sees it closed without an answer), its inbox item dismissed. Events:
-         *     `thread.closed` (with `cancel_open_asks`), then `ask.cancelled` and the item events.
+         *     is still open: answer it, or close anyway". `cancel`: close anyway, and each of those asks is `cancelled` with
+         *     reason `thread_closed` (the asker sees it closed without an answer), its inbox item dismissed, if it is for the
+         *     caller alone (their own unit: the person and their agent). An ask that is also for someone else is not the
+         *     caller's to withdraw: it stays open, with the others' items, and only the caller's own item for it is dismissed.
+         *     `refuse` still names every open ask for the caller. Events: `thread.closed` (with `cancel_open_asks`), then
+         *     `ask.cancelled` and the item events (`inbox.item_dismissed`).
          *
          *     An agent closes a thread only in a turn its owner started: a session token needs the `agent` scope, so a turn woken
          *     by someone else (`thread`, `brief`) gets 403 `token_scope`. A thread in a direct conversation you can't see is 404
@@ -2826,7 +2829,8 @@ export interface components {
         CloseThreadRequest: {
             /**
              * @description `keep` (default): the ask and its inbox item stay open. `refuse`: answer 409 `thread_has_open_asks` and close
-             *     nothing. `cancel`: close anyway; the ask becomes `cancelled` with reason `thread_closed`.
+             *     nothing. `cancel`: close anyway; an ask for the caller alone becomes `cancelled` with reason `thread_closed`, one that
+             *     is also for someone else stays open (only the caller's item for it is dismissed).
              * @default keep
              * @enum {string}
              */

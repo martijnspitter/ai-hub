@@ -54,7 +54,7 @@ func (p Policy) React(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]
 	case messagingevents.TypeMessageDeleted:
 		return cancelDeleted(ctx, tx, e)
 	case messagingevents.TypeThreadClosed:
-		return cancelForClosedThread(ctx, tx, e)
+		return p.cancelForClosedThread(ctx, tx, e)
 	case inboxevents.TypeItemCreated:
 		return p.decideWake(ctx, tx, e)
 	case identityevents.TypeRunnerRevoked:
@@ -98,9 +98,12 @@ func cancelDeleted(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]eve
 	return out, nil
 }
 
-// cancelForClosedThread cancels the open asks for the closer when they chose to close anyway (thread.closed with
-// cancel_open_asks). The closing command locked those asks (OpenAsksFor), so an answer racing it has to wait.
-func cancelForClosedThread(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]eventstore.NewEvent, error) {
+// cancelForClosedThread settles the open asks for the closer when they chose to close anyway (thread.closed with
+// cancel_open_asks). The closing command locked those asks (OpenAsksFor), so an answer racing it has to wait. An ask
+// that is for the closer alone is cancelled (the inbox policy dismisses its items). An ask that is also for someone
+// else stays open, and so do the others' items: only the closer's own items for it are dismissed, so it leaves their
+// inbox and nobody can withdraw a question meant for another person.
+func (p Policy) cancelForClosedThread(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]eventstore.NewEvent, error) {
 	var c messagingevents.ThreadClosed
 	if err := e.Decode(&c); err != nil {
 		return nil, err
@@ -108,13 +111,30 @@ func cancelForClosedThread(ctx context.Context, tx pgx.Tx, e eventstore.Recorded
 	if !c.CancelOpenAsks || c.ClosedBy == "" {
 		return nil, nil
 	}
+	closer := []string{c.ClosedBy}
+	if !kernel.HasPrefix(c.ClosedBy, "agt") { // a person closes for their unit; an agent only for itself (ADR-0027)
+		unit, err := p.waker.actors.Unit(ctx, tx, c.ClosedBy)
+		if err != nil {
+			return nil, err
+		}
+		closer = unit
+	}
 	rows, err := store.New(tx).OpenAsksForInThread(ctx, store.OpenAsksForInThreadParams{ThreadID: c.ThreadID, ActorID: c.ClosedBy})
 	if err != nil {
 		return nil, err
 	}
 	var out []eventstore.NewEvent
 	for _, row := range rows {
-		for _, ev := range domain.CancelForClosedThread(toAsk(row)) {
+		ask := toAsk(row)
+		if domain.ForOthersToo(ask, closer) {
+			dismissed, err := inboxapp.DismissAskItems(ctx, tx, row.MessageID, closer)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, dismissed...)
+			continue
+		}
+		for _, ev := range domain.CancelForClosedThread(ask, closer) {
 			out = append(out, askEvent(row.ID, row.Scope, ev))
 		}
 	}

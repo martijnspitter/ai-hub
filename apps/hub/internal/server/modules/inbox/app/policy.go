@@ -250,6 +250,22 @@ func itemEvent(itemID, recipientID string, e kernel.Event) eventstore.NewEvent {
 	return eventstore.NewEvent{Subject: "inbox_item:" + itemID, Scope: auth.ActorScope(recipientID), Data: e}
 }
 
+// DismissAskItems dismisses the recipients' open ask items of the ask whose question is messageID, in the command's
+// transaction: they closed the thread anyway while the ask stays open for others (#545). The asks module calls it.
+func DismissAskItems(ctx context.Context, tx pgx.Tx, messageID string, recipientIDs []string) ([]eventstore.NewEvent, error) {
+	items, err := store.New(tx).OpenItemsOfMessageOfKind(ctx, store.OpenItemsOfMessageOfKindParams{MessageID: messageID, Kind: domain.KindAsk})
+	if err != nil {
+		return nil, err
+	}
+	var out []eventstore.NewEvent
+	for _, it := range items {
+		if slices.Contains(recipientIDs, it.RecipientID) {
+			out = append(out, itemEvent(it.ID, it.RecipientID, domain.ItemDismissed{ItemID: it.ID, RecipientID: it.RecipientID}))
+		}
+	}
+	return out, nil
+}
+
 // CompleteAskItems marks recipientID's open ask items of the ask whose question is messageID done, in the command's
 // transaction: they responded in its thread (#271). The ask itself stays as it is. The asks module calls it.
 func CompleteAskItems(ctx context.Context, tx pgx.Tx, messageID, recipientID string) ([]eventstore.NewEvent, error) {

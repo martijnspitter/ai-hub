@@ -405,10 +405,17 @@ const (
 	CancelThreadClosed    = "thread_closed"
 )
 
+// ForOthersToo reports whether the ask is also for someone outside closer (the closer's unit: the person and their
+// personal agent, or an agent alone).
+func ForOthersToo(a Ask, closer []string) bool {
+	return slices.ContainsFunc(a.AskedFor, func(id string) bool { return !slices.Contains(closer, id) })
+}
+
 // CancelForClosedThread cancels an open ask because the person it is for closed its thread anyway (#545): the asker
-// sees it closed without an answer. Answered, expired and cancelled asks stay as they are.
-func CancelForClosedThread(a Ask) []kernel.Event {
-	if !a.Exists || a.State != StateOpen {
+// sees it closed without an answer. It only does so for an ask that is for the closer alone (closer is their unit):
+// an ask that is also for someone else stays open for them. Answered, expired and cancelled asks stay as they are.
+func CancelForClosedThread(a Ask, closer []string) []kernel.Event {
+	if !a.Exists || a.State != StateOpen || ForOthersToo(a, closer) {
 		return nil
 	}
 	return []kernel.Event{AskCancelled{AskID: a.ID, MessageID: a.MessageID, Reason: CancelThreadClosed}}

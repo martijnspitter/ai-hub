@@ -120,8 +120,9 @@ open ──archive──▶ (closed, then) archived        closed ──archive�
   The hub's own closes (the quiet rule) settle nothing. Repeating a close changes nothing.
 - **An open ask for you** is never settled silently. `close_thread` and `archive_thread` take `open_asks`: `keep` (the
   default, as before: the ask and its item stay), `refuse` (nothing is closed: 409 `thread_has_open_asks`, with one entry in
-  `errors` per ask, `field` its id and `detail` its question), `cancel` (close anyway: the ask becomes `cancelled` with
-  `cancel_reason` `thread_closed`, its inbox item is dismissed, and the asker sees it "closed without an answer"). The web
+  `errors` per ask, `field` its id and `detail` its question), `cancel` (close anyway: an ask for you alone becomes `cancelled` with
+  `cancel_reason` `thread_closed`, its inbox item is dismissed, and the asker sees it "closed without an answer"; an
+  ask that is also for someone else stays open for them, and only your own item for it is dismissed). The web
   sends `refuse` first and, on that problem, asks "1 question for you is still open: answer it, or close anyway" (inside
   `⌘K` when it started there), then repeats the call with `cancel`; `hub close` and `hub archive` do the same with
   `--cancel-asks`.

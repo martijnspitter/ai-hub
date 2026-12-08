@@ -169,6 +169,42 @@ func TestClosingAThreadWithAnOpenAskForTheCloser(t *testing.T) {
 	}
 }
 
+// An ask for several people isn't Anna's to withdraw: closing anyway cancels only what is for her alone. The ask for Anna
+// and Bob stays open with Bob's item; only Anna's own item for it is dismissed (#545).
+func TestClosingAnywayLeavesAnAskForSeveralPeopleOpen(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newCloseFixture(t)
+	ask := func(question string, for_ ...string) client.Ask {
+		return createAsk(t, f.bobsAgent, client.CreateAskRequest{Kind: client.CreateAskKindApprove, Question: question, For: for_, ThreadId: &f.root.Id})
+	}
+	shared, alone := ask("May we merge #12?", "anna", "bob"), ask("May I merge #13?", "anna")
+
+	if r := closeThread(t, f.anna, f.root.Id, client.CloseThreadOpenAsksRefuse); r.StatusCode() != 409 ||
+		r.ApplicationproblemJSONDefault == nil || r.ApplicationproblemJSONDefault.Errors == nil || len(*r.ApplicationproblemJSONDefault.Errors) != 2 {
+		t.Fatalf("refuse names both asks, they are still open for Anna: %d %s", r.StatusCode(), r.Body)
+	}
+	if r := closeThread(t, f.anna, f.root.Id, client.CloseThreadOpenAsksCancel); r.JSON200 == nil || r.JSON200.State != client.ThreadStateClosed {
+		t.Fatalf("close anyway: %d %s", r.StatusCode(), r.Body)
+	}
+	if a, _ := f.bobsAgent.GetAskWithResponse(ctx, shared.Id, &client.GetAskParams{}); a.JSON200 == nil || a.JSON200.State != client.AskStateOpen {
+		t.Fatalf("the ask for Anna and Bob stays open: %s", a.Body)
+	}
+	if len(askItems(inbox(t, f.bob))) != 1 {
+		t.Fatalf("Bob's item for it stays open")
+	}
+	if len(askItems(inbox(t, f.anna))) != 0 || len(askItems(inbox(t, f.anna, client.InboxItemStateDismissed))) != 2 {
+		t.Fatalf("Anna's items for both asks are dismissed")
+	}
+	got, _ := f.bobsAgent.GetAskWithResponse(ctx, alone.Id, &client.GetAskParams{})
+	if got.JSON200 == nil || got.JSON200.State != client.AskStateCancelled || got.JSON200.CancelReason == nil || *got.JSON200.CancelReason != "thread_closed" {
+		t.Fatalf("the ask for Anna alone is cancelled with thread_closed: %s", got.Body)
+	}
+	if a := answerAsk(f.bob, shared.Id, "approve"); a.StatusCode() != 200 {
+		t.Fatalf("Bob can still answer the shared ask: %d %s", a.StatusCode(), a.Body)
+	}
+}
+
 // Without a choice an open ask stays as it was before #545 (the default doesn't change for existing clients).
 func TestClosingKeepsAnOpenAskByDefault(t *testing.T) {
 	t.Parallel()
