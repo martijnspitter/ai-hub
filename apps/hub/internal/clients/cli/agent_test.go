@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestMain points the whole package at a scratch config dir, so no test can reach the real keychain or the owner's
@@ -35,6 +36,9 @@ func testSystem(t *testing.T, interactive bool) system {
 		},
 		interactive: func(io.Reader) bool { return interactive },
 		versions:    builtVersions,
+		// Short waits: the tests restart hubs and approve logins, and shouldn't wait real seconds for it.
+		reconnectMin: 20 * time.Millisecond,
+		loginPoll:    10 * time.Millisecond,
 	}
 }
 

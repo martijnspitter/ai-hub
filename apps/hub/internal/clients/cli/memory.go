@@ -53,21 +53,13 @@ put secrets in: the hub refuses them.`,
 }
 
 func allMemory(ctx context.Context, api *client.ClientWithResponses, server string) ([]client.MemoryEntry, error) {
-	var all []client.MemoryEntry
-	params := &client.ListMemoryParams{Limit: intp(200)}
-	for {
-		resp, err := api.ListMemoryWithResponse(ctx, params)
-		if err != nil {
-			return nil, unreachable(server, err)
+	return listAll(func(after *string) ([]client.MemoryEntry, *string, error) {
+		resp, err := api.ListMemoryWithResponse(ctx, &client.ListMemoryParams{After: after, Limit: intp(200)})
+		if err = checkBody(server, resp, err); err != nil {
+			return nil, nil, err
 		}
-		if resp.JSON200 == nil {
-			return nil, problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
-		}
-		all = append(all, resp.JSON200.Data...)
-		if params.After = resp.JSON200.NextCursor; params.After == nil {
-			return all, nil
-		}
-	}
+		return resp.JSON200.Data, resp.JSON200.NextCursor, nil
+	})
 }
 
 func newMemoryAddCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command {
@@ -86,11 +78,8 @@ func newMemoryAddCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Co
 				return err
 			}
 			resp, err := s.api.AddMemoryEntryWithResponse(cmd.Context(), &client.AddMemoryEntryParams{IdempotencyKey: newKey(key)}, client.MemoryEntryRequest{Text: text})
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON201 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			if opts.json {
 				return encode(stdout, resp.JSON201)
@@ -138,11 +127,8 @@ corrected as it is now; with it, only that version (exit code 4 if it changed si
 			}
 			resp, err := s.api.EditMemoryEntryWithResponse(cmd.Context(), args[0],
 				&client.EditMemoryEntryParams{IfMatch: strconv.Quote(strconv.Itoa(version)), IdempotencyKey: newKey(key)}, client.MemoryEntryRequest{Text: text})
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON200 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			if opts.json {
 				return encode(stdout, resp.JSON200)
@@ -168,11 +154,8 @@ func newMemoryRmCmd(opts *options, stdout io.Writer) *cobra.Command {
 				return err
 			}
 			resp, err := s.api.DeleteMemoryEntryWithResponse(cmd.Context(), args[0], &client.DeleteMemoryEntryParams{IdempotencyKey: newKey(key)})
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.StatusCode() != client.StatusNoContent {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkStatus(s.server, resp, err, client.StatusNoContent); err != nil {
+				return err
 			}
 			if opts.json {
 				return encode(stdout, map[string]string{"removed": args[0]})

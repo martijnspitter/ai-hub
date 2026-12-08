@@ -47,11 +47,8 @@ direct conversations and replies in threads you have posted in. Without --all on
 				params.State = &states
 			}
 			resp, err := s.api.ListInboxWithResponse(cmd.Context(), params)
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON200 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			if opts.json {
 				return encode(stdout, resp.JSON200)
@@ -76,11 +73,8 @@ then, it is handed out again.`,
 				return err
 			}
 			resp, err := s.api.AckInboxItemWithResponse(cmd.Context(), args[0], &client.AckInboxItemParams{IdempotencyKey: newKey(key)})
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON200 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			return printInboxItemState(stdout, opts, *resp.JSON200)
 		},
@@ -95,11 +89,8 @@ then, it is handed out again.`,
 				return err
 			}
 			resp, err := s.api.CompleteInboxItemWithResponse(cmd.Context(), args[0], &client.CompleteInboxItemParams{IdempotencyKey: newKey(key)})
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON200 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			return printInboxItemState(stdout, opts, *resp.JSON200)
 		},
@@ -114,11 +105,8 @@ then, it is handed out again.`,
 				return err
 			}
 			resp, err := s.api.DismissInboxItemWithResponse(cmd.Context(), args[0], &client.DismissInboxItemParams{IdempotencyKey: newKey(key)})
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON200 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			return printInboxItemState(stdout, opts, *resp.JSON200)
 		},
@@ -205,16 +193,13 @@ can't be reached at the start or is still unreachable when --timeout ends.`,
 				}
 				params.ThreadId, hubAnswered = &root, true
 			}
-			it, err := waitForItem(cmd.Context(), s, params, timeout, hubAnswered, stderr)
+			it, err := waitForItem(cmd.Context(), opts.sys, s, params, timeout, hubAnswered, stderr)
 			if err != nil {
 				return err
 			}
 			ack, err := s.api.AckInboxItemWithResponse(cmd.Context(), it.Id, &client.AckInboxItemParams{IdempotencyKey: newKey("")})
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if ack.JSON200 == nil {
-				return problemError(ack.ApplicationproblemJSONDefault, ack.StatusCode())
+			if err = checkBody(s.server, ack, err); err != nil {
+				return err
 			}
 			if opts.json {
 				return encode(stdout, ack.JSON200)
@@ -231,11 +216,8 @@ can't be reached at the start or is still unreachable when --timeout ends.`,
 // threadRoot resolves any message id in a thread to the thread's id (its root message), which items are filed under.
 func threadRoot(ctx context.Context, s *session, ref string) (string, error) {
 	resp, err := s.api.GetThreadWithResponse(ctx, ref, &client.GetThreadParams{Limit: intp(1)})
-	if err != nil {
-		return "", unreachable(s.server, err)
-	}
-	if resp.JSON200 == nil {
-		return "", problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+	if err = checkBody(s.server, resp, err); err != nil {
+		return "", err
 	}
 	return resp.JSON200.Thread.Id, nil
 }
@@ -243,9 +225,9 @@ func threadRoot(ctx context.Context, s *session, ref string) (string, error) {
 // waitForItem long-polls next_inbox_item, in polls of at most waitPoll, until an item arrives or timeout passes.
 // Once the hub has answered (hubAnswered, or a first poll), it rides out a hub restart: a lost connection or a 5xx is
 // retried with backoff until the timeout, noted on stderr. If the hub can't be reached at the start, it fails at once.
-func waitForItem(ctx context.Context, s *session, params client.NextInboxItemParams, timeout time.Duration, hubAnswered bool, stderr io.Writer) (client.InboxItem, error) {
+func waitForItem(ctx context.Context, sys system, s *session, params client.NextInboxItemParams, timeout time.Duration, hubAnswered bool, stderr io.Writer) (client.InboxItem, error) {
 	deadline := time.Now().Add(timeout)
-	retry := reconnectRetryMin
+	backoff := sys.backoff()
 	var lost error // why the last poll failed, while reconnecting
 	for {
 		left := time.Until(deadline)
@@ -268,21 +250,21 @@ func waitForItem(ctx context.Context, s *session, params client.NextInboxItemPar
 		case resp.JSON200 != nil:
 			return *resp.JSON200, nil
 		case resp.StatusCode() == 204:
-			hubAnswered, lost, retry = true, nil, reconnectRetryMin
+			hubAnswered, lost = true, nil
+			backoff.Reset()
 			continue
 		case resp.StatusCode() >= 500 && hubAnswered:
-			lost = problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			lost = problemOfResponse(resp)
 		default:
-			return client.InboxItem{}, problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			return client.InboxItem{}, problemOfResponse(resp)
 		}
-		pause := max(min(retry, time.Until(deadline)), 0)
+		pause := max(min(backoff.Next(), time.Until(deadline)), 0)
 		_, _ = fmt.Fprintf(stderr, "lost the connection to %s (%v); retrying in %s\n", s.server, lost, pause.Round(time.Millisecond))
 		select {
 		case <-ctx.Done():
 			return client.InboxItem{}, unreachable(s.server, ctx.Err())
 		case <-time.After(pause):
 		}
-		retry = min(retry*2, reconnectRetryMax)
 	}
 }
 

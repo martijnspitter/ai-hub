@@ -65,11 +65,8 @@ func newSwarmStartCmd(opts *options, stdout io.Writer) *cobra.Command {
 				req.MaxSubAgents = &max
 			}
 			resp, err := s.api.StartSwarmWithResponse(cmd.Context(), &client.StartSwarmParams{IdempotencyKey: newKey(key), HubSwarmKey: swarmKey(opts.sys)}, req)
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON201 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			return outputSwarms(opts, stdout, false, []client.Swarm{*resp.JSON201}, resp.JSON201)
 		},
@@ -97,11 +94,8 @@ func newSwarmAddCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Com
 			}
 			resp, err := s.api.AddSubAgentWithResponse(cmd.Context(), args[0], &client.AddSubAgentParams{IdempotencyKey: newKey(key), HubSwarmKey: swarmKey(opts.sys)},
 				client.AddSubAgentRequest{Brief: brief})
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON201 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			return outputSwarms(opts, stdout, long, []client.Swarm{*resp.JSON201}, resp.JSON201)
 		},
@@ -129,11 +123,8 @@ func newSwarmStopCmd(opts *options, stdout io.Writer) *cobra.Command {
 				req.SubAgent = &subAgent
 			}
 			resp, err := s.api.StopSwarmWithResponse(cmd.Context(), args[0], &client.StopSwarmParams{IdempotencyKey: newKey(key)}, req)
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON200 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			return outputSwarms(opts, stdout, long, []client.Swarm{*resp.JSON200}, resp.JSON200)
 		},
@@ -157,11 +148,8 @@ func newSwarmStatusCmd(opts *options, stdout io.Writer) *cobra.Command {
 			}
 			if len(args) == 1 {
 				resp, err := s.api.GetSwarmWithResponse(cmd.Context(), args[0], &client.GetSwarmParams{})
-				if err != nil {
-					return unreachable(s.server, err)
-				}
-				if resp.JSON200 == nil {
-					return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+				if err = checkBody(s.server, resp, err); err != nil {
+					return err
 				}
 				return outputSwarms(opts, stdout, long, []client.Swarm{*resp.JSON200}, resp.JSON200)
 			}
@@ -169,20 +157,17 @@ func newSwarmStatusCmd(opts *options, stdout io.Writer) *cobra.Command {
 			if stopped {
 				states = []client.SwarmState{client.SwarmStateStopped}
 			}
-			var all []client.Swarm
 			params := &client.ListSwarmsParams{State: &states, Limit: intp(100)}
-			for {
+			all, err := listAll(func(after *string) ([]client.Swarm, *string, error) {
+				params.After = after
 				resp, err := s.api.ListSwarmsWithResponse(cmd.Context(), params)
-				if err != nil {
-					return unreachable(s.server, err)
+				if err = checkBody(s.server, resp, err); err != nil {
+					return nil, nil, err
 				}
-				if resp.JSON200 == nil {
-					return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
-				}
-				all = append(all, resp.JSON200.Data...)
-				if params.After = resp.JSON200.NextCursor; params.After == nil {
-					break
-				}
+				return resp.JSON200.Data, resp.JSON200.NextCursor, nil
+			})
+			if err != nil {
+				return err
 			}
 			return outputSwarms(opts, stdout, long, all, all)
 		},

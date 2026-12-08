@@ -69,11 +69,8 @@ func newScopeAskCmd(opts *options, stdout io.Writer) *cobra.Command {
 				return err
 			}
 			resp, err := s.api.RequestScopeWithResponse(cmd.Context(), &client.RequestScopeParams{IdempotencyKey: newKey(key)}, req)
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON201 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			if opts.json {
 				return encode(stdout, resp.JSON201)
@@ -104,11 +101,8 @@ func newScopeStatusCmd(opts *options, stdout io.Writer) *cobra.Command {
 			}
 			if len(args) == 1 {
 				resp, err := s.api.GetScopeRequestWithResponse(cmd.Context(), args[0])
-				if err != nil {
-					return unreachable(s.server, err)
-				}
-				if resp.JSON200 == nil {
-					return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+				if err = checkBody(s.server, resp, err); err != nil {
+					return err
 				}
 				if opts.json {
 					return encode(stdout, resp.JSON200)
@@ -116,11 +110,8 @@ func newScopeStatusCmd(opts *options, stdout io.Writer) *cobra.Command {
 				return renderScope(stdout, *resp.JSON200)
 			}
 			resp, err := s.api.ListScopeRequestsWithResponse(cmd.Context(), &client.ListScopeRequestsParams{})
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON200 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			if opts.json {
 				return encode(stdout, resp.JSON200)
@@ -157,11 +148,8 @@ hub ask answer <ask-id> "this turn" do the same.`,
 				return err
 			}
 			got, err := s.api.GetScopeRequestWithResponse(cmd.Context(), args[0])
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if got.JSON200 == nil {
-				return problemError(got.ApplicationproblemJSONDefault, got.StatusCode())
+			if err = checkBody(s.server, got, err); err != nil {
+				return err
 			}
 			who := "an unknown trigger"
 			if names := triggerNames(*got.JSON200); names != "" {
@@ -172,11 +160,8 @@ hub ask answer <ask-id> "this turn" do the same.`,
 				return err
 			}
 			resp, err := s.api.AnswerScopeRequestWithResponse(cmd.Context(), args[0], &client.AnswerScopeRequestParams{IdempotencyKey: newKey(key)}, client.AnswerScopeRequest{Answer: answer})
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON200 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			if opts.json {
 				return encode(stdout, resp.JSON200)

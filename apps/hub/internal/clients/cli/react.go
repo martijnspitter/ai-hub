@@ -45,24 +45,19 @@ word: thumbsup (+1, ok), check (done), eyes (seen), heart, tada, question (confu
 				return err
 			}
 			var msg *client.Message
-			var problem *client.Problem
-			var status int
 			if remove {
 				resp, err := s.api.RemoveReactionWithResponse(cmd.Context(), args[0], string(emoji), &client.RemoveReactionParams{IdempotencyKey: newKey(key)})
-				if err != nil {
-					return unreachable(s.server, err)
+				if err = checkBody(s.server, resp, err); err != nil {
+					return err
 				}
-				msg, problem, status = resp.JSON200, resp.ApplicationproblemJSONDefault, resp.StatusCode()
+				msg = resp.JSON200
 			} else {
 				resp, err := s.api.AddReactionWithResponse(cmd.Context(), args[0], &client.AddReactionParams{IdempotencyKey: newKey(key)},
 					client.AddReactionJSONRequestBody{Emoji: emoji})
-				if err != nil {
-					return unreachable(s.server, err)
+				if err = checkBody(s.server, resp, err); err != nil {
+					return err
 				}
-				msg, problem, status = resp.JSON200, resp.ApplicationproblemJSONDefault, resp.StatusCode()
-			}
-			if msg == nil {
-				return problemError(problem, status)
+				msg = resp.JSON200
 			}
 			if opts.json {
 				return encode(stdout, msg)

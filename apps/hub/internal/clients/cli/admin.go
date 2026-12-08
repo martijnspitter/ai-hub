@@ -32,11 +32,8 @@ An unknown name fails and lists the projections. Admins only, signed in as thems
 			}
 			resp, err := s.api.RebuildProjectionsWithResponse(cmd.Context(), &client.RebuildProjectionsParams{IdempotencyKey: newKey(key)},
 				client.RebuildProjectionsRequest{Projection: args[0]})
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON200 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			if opts.json {
 				return encode(stdout, resp.JSON200)

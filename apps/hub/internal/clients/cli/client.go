@@ -152,3 +152,49 @@ func trigger(sys system) *string {
 	}
 	return nil
 }
+
+// checkBody is the one place a response is turned into an error: err (the call failed) is "cannot reach hub", and a
+// response without a parsed 2xx body is the API's problem. resp is a pointer to a generated *WithResponse.
+func checkBody(server string, resp any, err error) error {
+	if err != nil {
+		return unreachable(server, err)
+	}
+	if !client.HasBody(resp) {
+		return problemOfResponse(resp)
+	}
+	return nil
+}
+
+// checkStatus is checkBody for operations that answer with a status and no body (204).
+func checkStatus(server string, resp interface{ StatusCode() int }, err error, want int) error {
+	if err != nil {
+		return unreachable(server, err)
+	}
+	if resp.StatusCode() != want {
+		return problemOfResponse(resp)
+	}
+	return nil
+}
+
+func problemOfResponse(resp any) error {
+	p, status := client.ProblemOf(resp)
+	return problemError(p, status)
+}
+
+// listAll follows a cursor-paged list to its end. page fetches the page after the given cursor (nil for the first)
+// and returns its items and the next cursor (nil on the last page).
+func listAll[T any](page func(after *string) (data []T, next *string, err error)) ([]T, error) {
+	var all []T
+	var after *string
+	for {
+		data, next, err := page(after)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, data...)
+		if next == nil {
+			return all, nil
+		}
+		after = next
+	}
+}

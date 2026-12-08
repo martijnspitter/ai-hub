@@ -51,11 +51,8 @@ Dev login (hubs in dev mode that offer it: no Google configured, or HUB_DEV_LOGI
 				return &exitError{code: ExitUsage, msg: err.Error()}
 			}
 			info, err := anon.GetServerInfoWithResponse(cmd.Context())
-			if err != nil {
-				return unreachable(server, err)
-			}
-			if info.JSON200 == nil {
-				return problemError(info.ApplicationproblemJSONDefault, info.StatusCode())
+			if err = checkBody(server, info, err); err != nil {
+				return err
 			}
 			// Before signing in: a token is no use to a CLI the hub refuses.
 			if !versions.compatibleWith(info.JSON200.ApiVersion) {
@@ -68,11 +65,8 @@ Dev login (hubs in dev mode that offer it: no Google configured, or HUB_DEV_LOGI
 			// Dev login only when the hub offers it (dev mode without Google, or HUB_DEV_LOGIN=true) and
 			// --google isn't set; otherwise Google's device flow.
 			providers, err := anon.ListLoginProvidersWithResponse(cmd.Context())
-			if err != nil {
-				return unreachable(server, err)
-			}
-			if providers.JSON200 == nil {
-				return problemError(providers.ApplicationproblemJSONDefault, providers.StatusCode())
+			if err = checkBody(server, providers, err); err != nil {
+				return err
 			}
 			devOffered := false
 			for _, p := range providers.JSON200.Data {
@@ -89,7 +83,7 @@ Dev login (hubs in dev mode that offer it: no Google configured, or HUB_DEV_LOGI
 				if opts.json {
 					prompt = stderr
 				}
-				tok, err = deviceLogin(cmd.Context(), anon, server, tokenName, !noBrowser, prompt)
+				tok, err = deviceLogin(cmd.Context(), opts.sys, anon, server, tokenName, !noBrowser, prompt)
 			}
 			if err != nil {
 				return err
@@ -130,24 +124,18 @@ func devLogin(ctx context.Context, api *client.ClientWithResponses, server, emai
 		body.DisplayName = &name
 	}
 	resp, err := api.CreateDevTokenWithResponse(ctx, body)
-	if err != nil {
-		return nil, unreachable(server, err)
-	}
-	if resp.JSON201 == nil {
-		return nil, problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+	if err = checkBody(server, resp, err); err != nil {
+		return nil, err
 	}
 	return resp.JSON201, nil
 }
 
 // deviceLogin signs in with Google's device flow, brokered by the hub (start_device_login, poll_device_login): it
 // shows the person a code and URL, then polls until they approve.
-func deviceLogin(ctx context.Context, api *client.ClientWithResponses, server, tokenName string, openBrowser bool, prompt io.Writer) (*client.TokenResponse, error) {
+func deviceLogin(ctx context.Context, sys system, api *client.ClientWithResponses, server, tokenName string, openBrowser bool, prompt io.Writer) (*client.TokenResponse, error) {
 	resp, err := api.StartDeviceLoginWithResponse(ctx, client.DeviceLoginRequest{TokenName: &tokenName})
-	if err != nil {
-		return nil, unreachable(server, err)
-	}
-	if resp.JSON201 == nil {
-		return nil, problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+	if err = checkBody(server, resp, err); err != nil {
+		return nil, err
 	}
 	dl := resp.JSON201
 	_, _ = fmt.Fprintf(prompt, "To sign in to %s, open\n\n    %s\n\nand enter the code\n\n    %s\n\nWaiting for you to approve (Ctrl-C to cancel)…\n",
@@ -155,7 +143,7 @@ func deviceLogin(ctx context.Context, api *client.ClientWithResponses, server, t
 	if openBrowser {
 		openInBrowser(ctx, dl.VerificationUrl)
 	}
-	interval := time.Duration(dl.Interval) * time.Second
+	interval := sys.pollEvery(time.Duration(dl.Interval) * time.Second)
 	for {
 		select {
 		case <-ctx.Done():
@@ -170,9 +158,9 @@ func deviceLogin(ctx context.Context, api *client.ClientWithResponses, server, t
 		case poll.JSON201 != nil:
 			return poll.JSON201, nil
 		case poll.JSON202 != nil:
-			interval = time.Duration(poll.JSON202.Interval) * time.Second
+			interval = sys.pollEvery(time.Duration(poll.JSON202.Interval) * time.Second)
 		default:
-			return nil, problemError(poll.ApplicationproblemJSONDefault, poll.StatusCode())
+			return nil, problemOfResponse(poll)
 		}
 	}
 }
@@ -242,11 +230,8 @@ func newWhoamiCmd(opts *options, stdout io.Writer) *cobra.Command {
 				return err
 			}
 			resp, err := s.api.GetMeWithResponse(cmd.Context(), &client.GetMeParams{})
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON200 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			me := resp.JSON200
 			if opts.json {

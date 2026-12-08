@@ -123,11 +123,8 @@ again replaces this machine's runner (the old one is revoked). Revoke a runner w
 				return err
 			}
 			info, err := s.api.GetServerInfoWithResponse(cmd.Context())
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if info.JSON200 == nil {
-				return problemError(info.ApplicationproblemJSONDefault, info.StatusCode())
+			if err = checkBody(s.server, info, err); err != nil {
+				return err
 			}
 			pub, priv, err := ed25519.GenerateKey(rand.Reader)
 			if err != nil {
@@ -139,11 +136,8 @@ again replaces this machine's runner (the old one is revoked). Revoke a runner w
 			}
 			resp, err := s.api.RegisterRunnerWithResponse(cmd.Context(), &client.RegisterRunnerParams{IdempotencyKey: newKey("")},
 				client.RegisterRunnerRequest{Name: &name, PublicKey: base64.RawURLEncoding.EncodeToString(pub)})
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON201 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			runner := resp.JSON201
 			runners, err := loadRunners(opts.sys.env)
@@ -188,20 +182,15 @@ idle or offline), harnesses and repos. Revoked runners are left out.`,
 			if err != nil {
 				return err
 			}
-			var all []client.Runner
-			var after *string
-			for {
+			all, err := listAll(func(after *string) ([]client.Runner, *string, error) {
 				resp, err := s.api.ListRunnersWithResponse(cmd.Context(), &client.ListRunnersParams{After: after, Limit: intp(200)})
-				if err != nil {
-					return unreachable(s.server, err)
+				if err = checkBody(s.server, resp, err); err != nil {
+					return nil, nil, err
 				}
-				if resp.JSON200 == nil {
-					return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
-				}
-				all = append(all, resp.JSON200.Data...)
-				if after = resp.JSON200.NextCursor; after == nil {
-					break
-				}
+				return resp.JSON200.Data, resp.JSON200.NextCursor, nil
+			})
+			if err != nil {
+				return err
 			}
 			if opts.json {
 				return encode(stdout, all)
@@ -226,11 +215,8 @@ idle or offline), harnesses and repos. Revoked runners are left out.`,
 				return err
 			}
 			resp, err := s.api.RevokeRunnerWithResponse(cmd.Context(), args[0])
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.StatusCode() != client.StatusNoContent {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkStatus(s.server, resp, err, client.StatusNoContent); err != nil {
+				return err
 			}
 			if runners, err := loadRunners(opts.sys.env); err == nil && runners.Servers[s.server].RunnerID == args[0] {
 				delete(runners.Servers, s.server)

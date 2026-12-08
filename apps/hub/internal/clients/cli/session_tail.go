@@ -98,11 +98,8 @@ func findThreadSession(ctx context.Context, s *session, id string) (client.Threa
 	var after *string
 	for {
 		resp, err := s.api.ListThreadSessionsWithResponse(ctx, &client.ListThreadSessionsParams{State: &states, After: after, Limit: intp(100)})
-		if err != nil {
-			return client.ThreadSession{}, unreachable(s.server, err)
-		}
-		if resp.JSON200 == nil {
-			return client.ThreadSession{}, problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+		if err = checkBody(s.server, resp, err); err != nil {
+			return client.ThreadSession{}, err
 		}
 		for _, ts := range resp.JSON200.Data {
 			if ts.Id == id {
