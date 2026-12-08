@@ -1,0 +1,22 @@
+{
+  "type": "runner.inventory_reported",
+  "version": 1,
+  "required": [
+    "agent_id",
+    "harnesses",
+    "repos",
+    "runner_id"
+  ],
+  "example": {
+    "runner_id": "x",
+    "agent_id": "x",
+    "harnesses": [
+      "x"
+    ],
+    "repos": [
+      "x"
+    ],
+    "isolation": "x",
+    "isolation_version": "x"
+  }
+}

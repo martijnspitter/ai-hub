@@ -1,0 +1,23 @@
+{
+  "type": "thread_session.usage_reported",
+  "version": 1,
+  "required": [
+    "agent_id",
+    "harness",
+    "session_id",
+    "thread_id"
+  ],
+  "example": {
+    "session_id": "x",
+    "agent_id": "x",
+    "thread_id": "x",
+    "harness": "x",
+    "swarm_id": "x",
+    "model": "x",
+    "input_tokens": 1,
+    "output_tokens": 1,
+    "cache_read_tokens": 1,
+    "cache_write_tokens": 1,
+    "cost_usd": 1.5
+  }
+}

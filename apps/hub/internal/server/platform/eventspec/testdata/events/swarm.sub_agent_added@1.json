@@ -1,0 +1,18 @@
+{
+  "type": "swarm.sub_agent_added",
+  "version": 1,
+  "required": [
+    "agent_id",
+    "brief",
+    "number",
+    "swarm_id",
+    "thread_id"
+  ],
+  "example": {
+    "swarm_id": "x",
+    "agent_id": "x",
+    "number": 1,
+    "thread_id": "x",
+    "brief": "x"
+  }
+}

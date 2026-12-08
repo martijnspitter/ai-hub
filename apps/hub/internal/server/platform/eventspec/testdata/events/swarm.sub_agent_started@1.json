@@ -1,0 +1,15 @@
+{
+  "type": "swarm.sub_agent_started",
+  "version": 1,
+  "required": [
+    "agent_id",
+    "number",
+    "swarm_id"
+  ],
+  "example": {
+    "swarm_id": "x",
+    "agent_id": "x",
+    "number": 1,
+    "runner_id": "x"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "type": "agent.profile_updated",
+  "version": 1,
+  "required": [
+    "agent_id",
+    "description",
+    "expertise",
+    "tags"
+  ],
+  "example": {
+    "agent_id": "x",
+    "description": "x",
+    "expertise": "x",
+    "tags": [
+      "x"
+    ],
+    "preferred_repo": "x",
+    "display_name": "x",
+    "name": "x"
+  }
+}

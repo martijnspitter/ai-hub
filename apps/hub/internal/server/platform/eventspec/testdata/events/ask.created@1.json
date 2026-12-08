@@ -1,0 +1,39 @@
+{
+  "type": "ask.created",
+  "version": 1,
+  "required": [
+    "ask_id",
+    "asked_by",
+    "asked_for",
+    "kind",
+    "message_id",
+    "question",
+    "space_id",
+    "thread_id"
+  ],
+  "example": {
+    "ask_id": "x",
+    "kind": "x",
+    "question": "x",
+    "options": [
+      "x"
+    ],
+    "asked_by": "x",
+    "asked_for": [
+      "x"
+    ],
+    "message_id": "x",
+    "thread_id": "x",
+    "space_id": "x",
+    "expires_at": "2026-12-01T10:00:00Z",
+    "wake": {
+      "agent_id": "x",
+      "mode": "x",
+      "item_id": "x",
+      "thread_id": "x",
+      "trigger_author_id": "x"
+    },
+    "consequence": "x",
+    "irreversible": true
+  }
+}

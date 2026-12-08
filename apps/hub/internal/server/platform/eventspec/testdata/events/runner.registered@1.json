@@ -1,0 +1,18 @@
+{
+  "type": "runner.registered",
+  "version": 1,
+  "required": [
+    "agent_id",
+    "name",
+    "public_key",
+    "runner_id",
+    "user_id"
+  ],
+  "example": {
+    "runner_id": "x",
+    "agent_id": "x",
+    "user_id": "x",
+    "name": "x",
+    "public_key": "x"
+  }
+}

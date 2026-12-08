@@ -1,0 +1,11 @@
+{
+  "type": "scope.expired",
+  "version": 1,
+  "required": [
+    "request_id"
+  ],
+  "example": {
+    "request_id": "x",
+    "grant_id": "x"
+  }
+}

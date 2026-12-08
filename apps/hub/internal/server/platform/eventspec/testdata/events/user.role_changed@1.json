@@ -1,0 +1,12 @@
+{
+  "type": "user.role_changed",
+  "version": 1,
+  "required": [
+    "role",
+    "user_id"
+  ],
+  "example": {
+    "user_id": "x",
+    "role": "x"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "type": "inbox.item_delivered",
+  "version": 2,
+  "required": [
+    "item_id",
+    "lease_expires_at",
+    "recipient_id"
+  ],
+  "example": {
+    "item_id": "x",
+    "recipient_id": "x",
+    "lease_expires_at": "2026-12-01T10:00:00Z"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "type": "space.member_joined",
+  "version": 1,
+  "required": [
+    "actor_id",
+    "space_id"
+  ],
+  "example": {
+    "space_id": "x",
+    "actor_id": "x"
+  }
+}

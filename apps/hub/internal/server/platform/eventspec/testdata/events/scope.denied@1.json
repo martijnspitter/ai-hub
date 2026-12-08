@@ -1,0 +1,12 @@
+{
+  "type": "scope.denied",
+  "version": 1,
+  "required": [
+    "denied_by",
+    "request_id"
+  ],
+  "example": {
+    "request_id": "x",
+    "denied_by": "x"
+  }
+}

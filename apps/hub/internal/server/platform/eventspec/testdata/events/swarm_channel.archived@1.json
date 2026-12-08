@@ -1,0 +1,10 @@
+{
+  "type": "swarm_channel.archived",
+  "version": 1,
+  "required": [
+    "space_id"
+  ],
+  "example": {
+    "space_id": "x"
+  }
+}

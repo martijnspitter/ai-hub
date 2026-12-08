@@ -1,0 +1,16 @@
+{
+  "type": "memory.entry_edited",
+  "version": 1,
+  "required": [
+    "agent_id",
+    "entry_id",
+    "text",
+    "version"
+  ],
+  "example": {
+    "entry_id": "x",
+    "agent_id": "x",
+    "text": "x",
+    "version": 1
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "type": "inbox.item_done",
+  "version": 1,
+  "required": [
+    "item_id",
+    "recipient_id"
+  ],
+  "example": {
+    "item_id": "x",
+    "recipient_id": "x"
+  }
+}

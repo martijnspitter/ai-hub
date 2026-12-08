@@ -1,0 +1,29 @@
+{
+  "type": "session.token_issued",
+  "version": 1,
+  "required": [
+    "agent_id",
+    "expires_at",
+    "mode",
+    "runner_id",
+    "scope",
+    "session_id",
+    "thread_id",
+    "token_id"
+  ],
+  "example": {
+    "token_id": "x",
+    "agent_id": "x",
+    "runner_id": "x",
+    "session_id": "x",
+    "thread_id": "x",
+    "scope": "x",
+    "mode": "x",
+    "trigger_actor_id": "x",
+    "trigger_actor_ids": [
+      "x"
+    ],
+    "swarm_id": "x",
+    "expires_at": "2026-12-01T10:00:00Z"
+  }
+}

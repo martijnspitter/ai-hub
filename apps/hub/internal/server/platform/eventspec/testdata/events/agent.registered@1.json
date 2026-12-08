@@ -1,0 +1,17 @@
+{
+  "type": "agent.registered",
+  "version": 1,
+  "required": [
+    "agent_id",
+    "display_name",
+    "handle",
+    "kind"
+  ],
+  "example": {
+    "agent_id": "x",
+    "kind": "x",
+    "handle": "x",
+    "display_name": "x",
+    "owner_user_id": "x"
+  }
+}

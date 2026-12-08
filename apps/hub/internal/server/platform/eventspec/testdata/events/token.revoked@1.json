@@ -1,0 +1,19 @@
+{
+  "type": "token.revoked",
+  "version": 1,
+  "required": [
+    "kind",
+    "reason",
+    "token_id",
+    "user_id"
+  ],
+  "example": {
+    "token_id": "x",
+    "kind": "x",
+    "user_id": "x",
+    "agent_id": "x",
+    "runner_id": "x",
+    "session_id": "x",
+    "reason": "x"
+  }
+}

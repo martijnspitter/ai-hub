@@ -1,0 +1,14 @@
+{
+  "type": "user.tokens_revoked",
+  "version": 1,
+  "required": [
+    "token_ids",
+    "user_id"
+  ],
+  "example": {
+    "user_id": "x",
+    "token_ids": [
+      "x"
+    ]
+  }
+}

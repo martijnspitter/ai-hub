@@ -31,7 +31,11 @@ Stored events are never rewritten and never change meaning. To change a payload'
 2. Register an `Upcaster{Type, From: 1, Upcast}` that turns a version 1 payload into version 2: pure and
    deterministic, JSON in, JSON out. Pass it in `Options.Upcasters` where the Store is built (`internal/server/server.go`).
    Upcasters chain per type from version 1 (1→2, 2→3, …); `New` panics on a gap or a duplicate.
-3. Test it with an old payload (see `versions_test.go`: release 1 writes, release 2 reads).
+3. Run `make golden-events` to write the new version's golden (`platform/eventspec/testdata/events/<type>@<version>.json`)
+   and **keep the old version's golden**: `TestEventPayloadsKeepTheirGoldenSchema` fails when a payload loses, renames or
+   retypes a field, or gains a required one, without that bump, or when an earlier golden or its upcaster is missing.
+   Adding an optional (`omitempty`) field needs no bump.
+4. Test it with an old payload (see `versions_test.go`: release 1 writes, release 2 reads).
 
 Then:
 - Only the current version can be written: writing any other fails, so a bump without an upcaster (or the reverse)

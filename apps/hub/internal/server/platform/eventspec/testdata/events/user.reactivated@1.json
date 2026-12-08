@@ -1,0 +1,10 @@
+{
+  "type": "user.reactivated",
+  "version": 1,
+  "required": [
+    "user_id"
+  ],
+  "example": {
+    "user_id": "x"
+  }
+}

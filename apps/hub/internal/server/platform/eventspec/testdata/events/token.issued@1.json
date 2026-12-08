@@ -1,0 +1,22 @@
+{
+  "type": "token.issued",
+  "version": 1,
+  "required": [
+    "expires_at",
+    "kind",
+    "token_id",
+    "user_id"
+  ],
+  "example": {
+    "token_id": "x",
+    "kind": "x",
+    "user_id": "x",
+    "agent_id": "x",
+    "runner_id": "x",
+    "session_id": "x",
+    "name": "x",
+    "scope": "x",
+    "mode": "x",
+    "expires_at": "2026-12-01T10:00:00Z"
+  }
+}

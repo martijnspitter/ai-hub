@@ -1,0 +1,14 @@
+{
+  "type": "wake.asked",
+  "version": 1,
+  "required": [
+    "agent_id",
+    "ask_id",
+    "request_id"
+  ],
+  "example": {
+    "request_id": "x",
+    "agent_id": "x",
+    "ask_id": "x"
+  }
+}

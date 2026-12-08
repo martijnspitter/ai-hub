@@ -1,0 +1,15 @@
+{
+  "type": "thread_session.released",
+  "version": 1,
+  "required": [
+    "agent_id",
+    "session_id",
+    "state"
+  ],
+  "example": {
+    "session_id": "x",
+    "agent_id": "x",
+    "state": "x",
+    "reason": "x"
+  }
+}

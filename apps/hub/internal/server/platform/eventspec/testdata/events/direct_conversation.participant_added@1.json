@@ -1,0 +1,14 @@
+{
+  "type": "direct_conversation.participant_added",
+  "version": 1,
+  "required": [
+    "actor_id",
+    "added_by",
+    "space_id"
+  ],
+  "example": {
+    "space_id": "x",
+    "actor_id": "x",
+    "added_by": "x"
+  }
+}

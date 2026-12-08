@@ -1,0 +1,18 @@
+{
+  "type": "push.subscription_added",
+  "version": 1,
+  "required": [
+    "auth",
+    "endpoint",
+    "p256dh",
+    "subscription_id",
+    "user_id"
+  ],
+  "example": {
+    "subscription_id": "x",
+    "user_id": "x",
+    "endpoint": "x",
+    "p256dh": "x",
+    "auth": "x"
+  }
+}
