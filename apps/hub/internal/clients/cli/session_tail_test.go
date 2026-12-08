@@ -66,7 +66,7 @@ func tailFixture(t *testing.T) (sessionID, home string) {
 
 func putPiTranscript(t *testing.T, home, fixture string) string {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join("..", "..", "shared", "transcript", "testdata", fixture))
+	raw, err := os.ReadFile(filepath.Join("..", "transcript", "testdata", fixture))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +85,7 @@ func TestSessionTailRendersTheTranscriptOnTheRunnersMachine(t *testing.T) {
 	putPiTranscript(t, home, "pi.jsonl")
 
 	code, out, errOut := run(t, "session", "tail", id)
-	want, _ := os.ReadFile(filepath.Join("..", "..", "shared", "transcript", "testdata", "pi.golden"))
+	want, _ := os.ReadFile(filepath.Join("..", "transcript", "testdata", "pi.golden"))
 	if code != ExitOK || out != string(want) {
 		t.Fatalf("session tail: %d\n%s\n%s", code, out, errOut)
 	}
