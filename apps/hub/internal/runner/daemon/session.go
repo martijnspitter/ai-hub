@@ -292,7 +292,7 @@ func (d *Daemon) runTurnHeld(ctx context.Context, threadID string, items []clien
 	// A lead woken for its sub-agents (#195) gets its swarm's own key again, in a new window.
 	var swarmKey, prompt string
 	if hash, ok := leadWakeHash(latest.Id); ok {
-		if swarmKey = d.reopenSwarmKey(hash); swarmKey == "" {
+		if swarmKey = d.keys.reopenSwarmKey(hash); swarmKey == "" {
 			log.InfoContext(ctx, "the swarm is no longer at work; not waking its lead")
 			d.release(s.Id, client.ReleaseThreadSessionStateIdle)
 			return turnDone, nil
@@ -304,7 +304,7 @@ func (d *Daemon) runTurnHeld(ctx context.Context, threadID string, items []clien
 	} else {
 		swarmKey = d.swarmKeyFor(mode, forOthers, threadID, latest.ChannelId)
 	}
-	d.setLeadRepo(swarmKey, c.repo)
+	d.keys.setLeadRepo(swarmKey, c.repo)
 	var usage Usage
 	if d.cfg.BeforeHarness != nil {
 		d.cfg.BeforeHarness(threadID)
@@ -316,8 +316,8 @@ func (d *Daemon) runTurnHeld(ctx context.Context, threadID string, items []clien
 		usage: &usage,
 	}, log)
 	d.reportUsage(s.Id, "", usage, log)
-	d.endSwarmKey(swarmKey) // a key is only good while its turn runs, however it ended
-	tok.close()             // so is the session's token (a nil one, with no runner, does nothing)
+	d.keys.endSwarmKey(swarmKey) // a key is only good while its turn runs, however it ended
+	tok.close()                  // so is the session's token (a nil one, with no runner, does nothing)
 	stopRenewing()
 	switch {
 	case stopped.Load() && ctx.Err() == nil:

@@ -170,7 +170,8 @@ type Daemon struct {
 	slots    chan struct{} // one per turn that may run at once
 	subSlots chan struct{} // one per sub-agent that may run at once (#175)
 
-	cleanMu          sync.Mutex // serializes cleanWorktrees
+	keys             *swarmKeys // the swarm keys issued to owner work-mode turns (#175), with their own lock
+	wt               worktrees  // the work sessions' git worktrees, with their own lock
 	mu               sync.Mutex
 	agent            string                        // the id of the agent the daemon acts as, once asked (guarded by mu)
 	tracked          map[string]bool               // items taken and not yet settled: a redelivery of one starts nothing new
@@ -184,8 +185,6 @@ type Daemon struct {
 	wakeTold         map[string]pendingWake        // what the lead wake turn running in a thread is about to be told
 	leadWakes        map[string]bool               // swarms (key hash) with a lead wake waiting in a thread queue (#195)
 	turns            int                           // turns running now: the runner is working while there are any
-	swarmKeys        map[string]swarmKeyEntry      // SHA-256 (hex) of the swarm keys issued to owner work-mode turns, when their turns ran, and the raw key while the swarm works (#175, #195)
-	liveSwarms       map[string]bool               // key hashes of the swarms at work, as last seen
 	subAgents        map[string]context.CancelFunc // sub-agents running here (#175), by swarm id and number, with what stops them
 	wg               sync.WaitGroup
 
@@ -218,10 +217,12 @@ func New(cfg Config) *Daemon {
 	cfg = cfg.withDefaults()
 	d := &Daemon{
 		cfg: cfg, subSlots: make(chan struct{}, cfg.MaxSubAgents), log: cfg.Logger.With("harness", cfg.Recipe.Harness), slots: make(chan struct{}, cfg.MaxParallel),
-		subAgents: map[string]context.CancelFunc{}, swarmKeys: map[string]swarmKeyEntry{}, liveSwarms: map[string]bool{}, tracked: map[string]bool{}, modes: map[string]client.WakeMode{}, handoffs: map[string]bool{}, threads: map[string]*threadQueue{}, queuedDuringTurn: map[string]bool{}, attempts: map[string]int{}, leadWakes: map[string]bool{}, leadEnded: map[string]pendingWake{}, leadFails: map[string]int{}, wakeTold: map[string]pendingWake{}, turnsChanged: make(chan struct{}, 1),
+		subAgents: map[string]context.CancelFunc{}, tracked: map[string]bool{}, modes: map[string]client.WakeMode{}, handoffs: map[string]bool{}, threads: map[string]*threadQueue{}, queuedDuringTurn: map[string]bool{}, attempts: map[string]int{}, leadWakes: map[string]bool{}, leadEnded: map[string]pendingWake{}, leadFails: map[string]int{}, wakeTold: map[string]pendingWake{}, turnsChanged: make(chan struct{}, 1),
 		gates: map[string]*gate{}, gateChanged: make(chan struct{}), paused: map[string]string{},
 	}
-	d.loadSwarmKeys()
+	d.keys = newSwarmKeys(cfg.SwarmKeyFile, cfg.SwarmKeySkew, d.log)
+	d.wt = worktrees{root: cfg.WorktreeRoot, log: d.log}
+	d.keys.loadSwarmKeys()
 	return d
 }
 

@@ -352,12 +352,8 @@ func (d *Daemon) turnClass(threadID string, leadWake bool) int {
 	if leadWake {
 		return classLead
 	}
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	for _, e := range d.swarmKeys {
-		if e.LeadThread == threadID {
-			return classLead
-		}
+	if d.keys.isLeadThread(threadID) {
+		return classLead
 	}
 	return classOther
 }

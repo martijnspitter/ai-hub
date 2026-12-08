@@ -5,11 +5,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
@@ -32,8 +34,8 @@ var unsafePath = regexp.MustCompile(`[^A-Za-z0-9._-]`)
 
 // worktreeRoot is the folder of the worktrees, with symlinks resolved as git reports paths (macOS: /var is
 // /private/var), so paths compare equal.
-func (d *Daemon) worktreeRoot() string {
-	root := d.cfg.WorktreeRoot
+func (w *worktrees) rootDir() string {
+	root := w.root
 	if root == "" {
 		cache, err := os.UserCacheDir()
 		if err != nil {
@@ -49,17 +51,17 @@ func (d *Daemon) worktreeRoot() string {
 
 // worktreePath is the thread's worktree: stable across turns, so a resumed harness session finds its directory.
 func (d *Daemon) worktreePath(threadID string) string {
-	return d.worktreePathIn(d.homes()[0].Dir, threadID)
+	return d.wt.pathIn(d.homes()[0].Dir, threadID)
 }
 
 // worktreePathIn is the thread's worktree of the home folder dir: each home has its own names, so homes never share one.
-func (d *Daemon) worktreePathIn(dir, threadID string) string {
+func (w *worktrees) pathIn(dir, threadID string) string {
 	sum := sha256.Sum256([]byte(dir))
 	name := unsafePath.ReplaceAllString(filepath.Base(dir), "_") + "-" + hex.EncodeToString(sum[:3]) + "-" + threadShort(threadID)
-	return filepath.Join(d.worktreeRoot(), name)
+	return filepath.Join(w.rootDir(), name)
 }
 
-func (d *Daemon) git(ctx context.Context, dir string, args ...string) (string, error) {
+func (w *worktrees) git(ctx context.Context, dir string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
 	out, err := cmd.CombinedOutput()
 	text := strings.TrimSpace(string(out))
@@ -70,8 +72,8 @@ func (d *Daemon) git(ctx context.Context, dir string, args ...string) (string, e
 }
 
 // isGitRepo is whether dir is the top of a git working tree (not a folder inside someone else's).
-func (d *Daemon) isGitRepo(ctx context.Context, dir string) bool {
-	top, err := d.git(ctx, dir, "rev-parse", "--show-toplevel")
+func (w *worktrees) isGitRepo(ctx context.Context, dir string) bool {
+	top, err := w.git(ctx, dir, "rev-parse", "--show-toplevel")
 	if err != nil {
 		return false
 	}
@@ -83,41 +85,63 @@ func (d *Daemon) isGitRepo(ctx context.Context, dir string) bool {
 // worktree is where a work session for the thread runs, and its branch: the thread's worktree of the home folder,
 // created on first use, when the home folder is a git repo; else the home folder itself, with no branch.
 func (d *Daemon) worktree(ctx context.Context, home Home, threadID string) (dir, branch string, err error) {
-	if !d.isGitRepo(ctx, home.Dir) {
-		return home.Dir, "", nil
+	return d.wt.create(ctx, home.Dir, threadID)
+}
+
+// worktrees are the git worktrees of the daemon's work sessions: where they live, how they are made and cleaned. It
+// owns the one lock of cleaning (#513) and nothing of the daemon's other state.
+type worktrees struct {
+	root string       // Config.WorktreeRoot: "" for the default
+	log  *slog.Logger // where cleaning says what it did
+	mu   sync.Mutex   // serializes clean: five callers, one cleaning at a time, across the homes
+}
+
+func (w *worktrees) create(ctx context.Context, home, threadID string) (dir, branch string, err error) {
+	if !w.isGitRepo(ctx, home) {
+		return home, "", nil
 	}
-	if err := os.MkdirAll(d.worktreeRoot(), 0o700); err != nil {
+	if err := os.MkdirAll(w.rootDir(), 0o700); err != nil {
 		return "", "", err
 	}
-	branch, dir = branchPrefix+threadShort(threadID), d.worktreePathIn(home.Dir, threadID)
+	branch, dir = branchPrefix+threadShort(threadID), w.pathIn(home, threadID)
 	if _, err := os.Stat(dir); err == nil {
 		return dir, branch, nil
 	}
-	if _, err := d.git(ctx, home.Dir, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch); err == nil {
-		_, err = d.git(ctx, home.Dir, "worktree", "add", dir, branch)
+	if _, err := w.git(ctx, home, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch); err == nil {
+		_, err = w.git(ctx, home, "worktree", "add", dir, branch)
 		return dir, branch, err
 	}
-	_, err = d.git(ctx, home.Dir, "worktree", "add", "-b", branch, dir)
+	_, err = w.git(ctx, home, "worktree", "add", "-b", branch, dir)
 	return dir, branch, err
 }
 
 // cleanWorktrees cleans up after finished work sessions in every home (#518): see cleanHomeWorktrees.
 func (d *Daemon) cleanWorktrees(ctx context.Context) {
-	d.cleanMu.Lock() // five callers: one cleaning at a time, across the homes
-	defer d.cleanMu.Unlock()
+	homes := d.homes()
+	dirs := make([]string, len(homes))
+	for i, h := range homes {
+		dirs[i] = h.Dir
+	}
+	d.wt.clean(ctx, dirs, d.liveThreads)
+}
+
+// clean cleans the worktrees of each of these home folders, listing the live threads (once) only when one is a git repo.
+func (w *worktrees) clean(ctx context.Context, homes []string, liveThreads func(context.Context) (map[string]bool, error)) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
 	var live map[string]bool
-	for _, h := range d.homes() {
-		if h.Dir == "" || !d.isGitRepo(ctx, h.Dir) {
+	for _, dir := range homes {
+		if dir == "" || !w.isGitRepo(ctx, dir) {
 			continue
 		}
 		if live == nil {
 			var err error
-			if live, err = d.liveThreads(ctx); err != nil {
-				d.log.WarnContext(ctx, "couldn't list sessions to clean worktrees", "error", err)
+			if live, err = liveThreads(ctx); err != nil {
+				w.log.WarnContext(ctx, "couldn't list sessions to clean worktrees", "error", err)
 				return
 			}
 		}
-		d.cleanHomeWorktrees(ctx, h.Dir, live)
+		w.cleanHomeWorktrees(ctx, dir, live)
 	}
 }
 
@@ -125,14 +149,14 @@ func (d *Daemon) cleanWorktrees(ctx context.Context) {
 // when the worktree has no uncommitted changes and its branch is merged into the home folder's HEAD or its upstream
 // is gone (deleted after a merge). It never touches anything outside the worktree root, nor another home's
 // worktrees. Failures are logged and retried next time.
-func (d *Daemon) cleanHomeWorktrees(ctx context.Context, home string, live map[string]bool) {
-	list, err := d.git(ctx, home, "worktree", "list", "--porcelain")
+func (w *worktrees) cleanHomeWorktrees(ctx context.Context, home string, live map[string]bool) {
+	list, err := w.git(ctx, home, "worktree", "list", "--porcelain")
 	if err != nil {
-		d.log.WarnContext(ctx, "couldn't list worktrees", "error", err)
+		w.log.WarnContext(ctx, "couldn't list worktrees", "error", err)
 		return
 	}
-	root := d.worktreeRoot() + string(filepath.Separator)
-	mine := strings.TrimSuffix(filepath.Base(d.worktreePathIn(home, "x")), "x") // the names of this home folder's worktrees
+	root := w.rootDir() + string(filepath.Separator)
+	mine := strings.TrimSuffix(filepath.Base(w.pathIn(home, "x")), "x") // the names of this home folder's worktrees
 	// One block per worktree: "worktree <path>", "HEAD <sha>", then "branch refs/heads/<b>" or "detached".
 	for _, block := range strings.Split(list, "\n\n") {
 		var path, head, branch string
@@ -156,16 +180,16 @@ func (d *Daemon) cleanHomeWorktrees(ctx context.Context, home string, live map[s
 		}
 		switch {
 		case branch != "":
-			d.cleanWorktree(ctx, home, path, branch)
+			w.cleanWorktree(ctx, home, path, branch)
 		case detached && head != "":
-			d.cleanDetachedWorktree(ctx, home, path, head)
+			w.cleanDetachedWorktree(ctx, home, path, head)
 		}
 	}
 }
 
 // defaultRef is the remote's default branch (origin/main, via origin/HEAD), or "" when the home folder has none.
-func (d *Daemon) defaultRef(ctx context.Context, home string) string {
-	ref, err := d.git(ctx, home, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD")
+func (w *worktrees) defaultRef(ctx context.Context, home string) string {
+	ref, err := w.git(ctx, home, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD")
 	if err != nil {
 		return ""
 	}
@@ -173,12 +197,12 @@ func (d *Daemon) defaultRef(ctx context.Context, home string) string {
 }
 
 // reachable is whether commit is an ancestor of the home folder's HEAD or of the default branch.
-func (d *Daemon) reachable(ctx context.Context, home, commit, def string) bool {
+func (w *worktrees) reachable(ctx context.Context, home, commit, def string) bool {
 	for _, into := range []string{"HEAD", def} {
 		if into == "" {
 			continue
 		}
-		if _, err := d.git(ctx, home, "merge-base", "--is-ancestor", commit, into); err == nil {
+		if _, err := w.git(ctx, home, "merge-base", "--is-ancestor", commit, into); err == nil {
 			return true
 		}
 	}
@@ -189,68 +213,68 @@ func (d *Daemon) reachable(ctx context.Context, home, commit, def string) bool {
 // rebase merge, which leaves different commits: merging the tip into the default branch (in memory, no checkout)
 // must give exactly the default branch's tree. A later commit with real changes makes the trees differ, so it
 // keeps the branch. A conflict, an old git without merge-tree --write-tree, or no default branch all mean "no".
-func (d *Daemon) contentMerged(ctx context.Context, home, tip, def string) bool {
+func (w *worktrees) contentMerged(ctx context.Context, home, tip, def string) bool {
 	if def == "" {
 		return false
 	}
-	merged, err := d.git(ctx, home, "merge-tree", "--write-tree", def, tip)
+	merged, err := w.git(ctx, home, "merge-tree", "--write-tree", def, tip)
 	if err != nil {
 		return false
 	}
-	want, err := d.git(ctx, home, "rev-parse", def+"^{tree}")
+	want, err := w.git(ctx, home, "rev-parse", def+"^{tree}")
 	return err == nil && merged == want
 }
 
-func (d *Daemon) cleanDetachedWorktree(ctx context.Context, home, path, head string) {
-	if status, err := d.git(ctx, path, "status", "--porcelain"); err != nil || status != "" {
-		d.log.InfoContext(ctx, "keeping the worktree of a finished session: it has uncommitted changes", "path", path, "head", head)
+func (w *worktrees) cleanDetachedWorktree(ctx context.Context, home, path, head string) {
+	if status, err := w.git(ctx, path, "status", "--porcelain"); err != nil || status != "" {
+		w.log.InfoContext(ctx, "keeping the worktree of a finished session: it has uncommitted changes", "path", path, "head", head)
 		return
 	}
-	if !d.reachable(ctx, home, head, d.defaultRef(ctx, home)) {
-		d.log.InfoContext(ctx, "keeping the detached worktree of a finished session: its commit isn't merged", "path", path, "head", head)
+	if !w.reachable(ctx, home, head, w.defaultRef(ctx, home)) {
+		w.log.InfoContext(ctx, "keeping the detached worktree of a finished session: its commit isn't merged", "path", path, "head", head)
 		return
 	}
-	if _, err := d.git(ctx, home, "worktree", "remove", path); err != nil {
-		d.log.WarnContext(ctx, "couldn't remove a worktree", "path", path, "error", err)
+	if _, err := w.git(ctx, home, "worktree", "remove", path); err != nil {
+		w.log.WarnContext(ctx, "couldn't remove a worktree", "path", path, "error", err)
 		return
 	}
-	d.log.Info("removed the detached worktree of a finished work session", "path", path, "head", head)
+	w.log.Info("removed the detached worktree of a finished work session", "path", path, "head", head)
 }
 
 // cleanWorktree removes a finished session's clean worktree and its branch only when the branch's work is merged:
 // reachable from the home folder's HEAD or the default branch, or (for a squash merge) when its upstream is gone
 // and its content is already on the default branch. A gone upstream alone proves nothing: later local commits
 // would be lost. Deleting uses git's safe -d; -D only follows a content check above, since git can't see a squash.
-func (d *Daemon) cleanWorktree(ctx context.Context, home, path, branch string) {
-	if status, err := d.git(ctx, path, "status", "--porcelain"); err != nil || status != "" {
-		d.log.InfoContext(ctx, "keeping the worktree of a finished session: it has uncommitted changes", "path", path, "branch", branch)
+func (w *worktrees) cleanWorktree(ctx context.Context, home, path, branch string) {
+	if status, err := w.git(ctx, path, "status", "--porcelain"); err != nil || status != "" {
+		w.log.InfoContext(ctx, "keeping the worktree of a finished session: it has uncommitted changes", "path", path, "branch", branch)
 		return
 	}
-	def := d.defaultRef(ctx, home)
+	def := w.defaultRef(ctx, home)
 	forceOK := false
-	if !d.reachable(ctx, home, "refs/heads/"+branch, def) {
-		track, _ := d.git(ctx, home, "for-each-ref", "--format=%(upstream:track)", "refs/heads/"+branch)
-		if track != "[gone]" || !d.contentMerged(ctx, home, "refs/heads/"+branch, def) {
-			d.log.InfoContext(ctx, "keeping the worktree of a finished session: its branch isn't merged into the home folder's HEAD or the default branch (unpushed or unmerged work)", "path", path, "branch", branch)
+	if !w.reachable(ctx, home, "refs/heads/"+branch, def) {
+		track, _ := w.git(ctx, home, "for-each-ref", "--format=%(upstream:track)", "refs/heads/"+branch)
+		if track != "[gone]" || !w.contentMerged(ctx, home, "refs/heads/"+branch, def) {
+			w.log.InfoContext(ctx, "keeping the worktree of a finished session: its branch isn't merged into the home folder's HEAD or the default branch (unpushed or unmerged work)", "path", path, "branch", branch)
 			return
 		}
 		forceOK = true
 	}
-	if _, err := d.git(ctx, home, "worktree", "remove", path); err != nil {
-		d.log.WarnContext(ctx, "couldn't remove a worktree", "path", path, "error", err)
+	if _, err := w.git(ctx, home, "worktree", "remove", path); err != nil {
+		w.log.WarnContext(ctx, "couldn't remove a worktree", "path", path, "error", err)
 		return
 	}
-	if _, err := d.git(ctx, home, "branch", "-d", branch); err != nil {
+	if _, err := w.git(ctx, home, "branch", "-d", branch); err != nil {
 		if !forceOK {
-			d.log.InfoContext(ctx, "kept a worktree's branch: git refuses to delete it", "branch", branch, "path", path, "error", err)
+			w.log.InfoContext(ctx, "kept a worktree's branch: git refuses to delete it", "branch", branch, "path", path, "error", err)
 			return
 		}
-		if _, err := d.git(ctx, home, "branch", "-D", branch); err != nil { // squash-merged: verified above
-			d.log.WarnContext(ctx, "couldn't delete a worktree's branch", "branch", branch, "error", err)
+		if _, err := w.git(ctx, home, "branch", "-D", branch); err != nil { // squash-merged: verified above
+			w.log.WarnContext(ctx, "couldn't delete a worktree's branch", "branch", branch, "error", err)
 			return
 		}
 	}
-	d.log.Info("removed the worktree of a finished work session", "path", path, "branch", branch)
+	w.log.Info("removed the worktree of a finished work session", "path", path, "branch", branch)
 }
 
 // liveThreads are the threads (by threadShort) that have a session that hasn't ended (or sat idle past FreshFor) or a turn that runs.
