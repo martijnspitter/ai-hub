@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"math"
 	"slices"
 	"strconv"
@@ -33,6 +34,8 @@ type Service struct {
 	copies     ContentCopies
 	sessions   SessionModes // nil: no write has a known session mode
 	repos      KnownRepos
+	txHandles  TxHandles
+	logger     *slog.Logger
 	askReplies AskReplies         // nil: replies never touch asks
 	seenOf     func() SeenSeqs    // nil: `since=me` only counts the actor's own replies
 	notifyOf   func() NotifyModes // nil: views carry no notification mode
@@ -140,6 +143,19 @@ type KnownRepos interface {
 	KnownRepo(ctx context.Context, tx pgx.Tx, repo string) (bool, error)
 }
 
+// TxHandles resolves handles to profiles in the command's transaction, so a mention sees the same snapshot as the
+// decision that carries it. The identity module implements it (identityapp.TxActors).
+type TxHandles interface {
+	ProfilesByHandle(ctx context.Context, tx pgx.Tx, handles []string) (map[string]auth.Profile, error)
+}
+
+// WithTxHandles resolves mentions through the command's transaction; without it they resolve through the directory,
+// outside the transaction.
+func WithTxHandles(h TxHandles) Option { return func(s *Service) { s.txHandles = h } }
+
+// WithLogger sets where the service reports what it can't return to its caller (default: nowhere).
+func WithLogger(l *slog.Logger) Option { return func(s *Service) { s.logger = l } }
+
 // WithKnownRepos makes channels and threads accept only repos the hub knows; without it only the form is checked.
 func WithKnownRepos(r KnownRepos) Option { return func(s *Service) { s.repos = r } }
 
@@ -176,7 +192,10 @@ type Admins interface {
 // New creates the service. directory resolves authors, mentions and units, admins tells admins apart (both
 // implemented by the identity module); copies are other modules' copies of message content (nil: none).
 func New(events *eventstore.Store, pool *pgxpool.Pool, directory auth.Directory, admins Admins, copies ContentCopies, opts ...Option) *Service {
-	s := &Service{events: events, q: store.New(pool), db: pool, directory: directory, admins: admins, copies: copies, clock: kernel.SystemClock{}}
+	s := &Service{
+		events: events, q: store.New(pool), db: pool, directory: directory, admins: admins, copies: copies,
+		clock: kernel.SystemClock{}, logger: slog.New(slog.DiscardHandler),
+	}
 	for _, o := range opts {
 		o(s)
 	}
@@ -360,11 +379,27 @@ func (s *Service) unit(ctx context.Context, a auth.Actor) ([]string, error) {
 // Mentions resolves the handles mentioned in body to actor ids; unknown handles stay plain text. Other modules that
 // post messages (an ask's question) use it too.
 func (s *Service) Mentions(ctx context.Context, body string) ([]string, error) {
+	return s.resolveMentions(body, func(handles []string) (map[string]auth.Profile, error) {
+		return s.directory.ProfilesByHandle(ctx, handles)
+	})
+}
+
+// MentionsTx is Mentions read through the command's transaction: call it inside the decide function.
+func (s *Service) MentionsTx(ctx context.Context, tx pgx.Tx, body string) ([]string, error) {
+	if s.txHandles == nil {
+		return s.Mentions(ctx, body)
+	}
+	return s.resolveMentions(body, func(handles []string) (map[string]auth.Profile, error) {
+		return s.txHandles.ProfilesByHandle(ctx, tx, handles)
+	})
+}
+
+func (s *Service) resolveMentions(body string, lookup func([]string) (map[string]auth.Profile, error)) ([]string, error) {
 	handles := domain.MentionedHandles(body)
 	if len(handles) == 0 {
 		return nil, nil
 	}
-	found, err := s.directory.ProfilesByHandle(ctx, handles)
+	found, err := lookup(handles)
 	if err != nil {
 		return nil, err
 	}
@@ -507,10 +542,6 @@ func requestHash(ref, body string, attached []cards.Card, extra ...string) strin
 // an agent reacts to (Hub-Trigger, "" for none): the loop guard counts from it (#95).
 func (s *Service) Post(ctx context.Context, a auth.Actor, idemKey, ref, body string, attached []cards.Card, trigger, repo string) (MessageView, error) {
 	id := kernel.NewID("msg")
-	mentions, err := s.Mentions(ctx, body)
-	if err != nil {
-		return MessageView{}, err
-	}
 	unit, err := s.unit(ctx, a)
 	if err != nil {
 		return MessageView{}, err
@@ -548,6 +579,10 @@ func (s *Service) Post(ctx context.Context, a auth.Actor, idemKey, ref, body str
 			if err != nil {
 				return eventstore.Decision[string]{}, err
 			}
+			mentions, err := s.MentionsTx(ctx, tx, body)
+			if err != nil {
+				return eventstore.Decision[string]{}, err
+			}
 			events, err := domain.Post(c, a.ID, id, body, attached, mentions, hop)
 			if err == nil {
 				events, err = domain.StartedIn(events, id, repo)
@@ -569,10 +604,6 @@ func (s *Service) Reply(ctx context.Context, a auth.Actor, idemKey, ref, body st
 		return MessageView{}, auth.ErrPersonOnly
 	}
 	id := kernel.NewID("msg")
-	mentions, err := s.Mentions(ctx, body)
-	if err != nil {
-		return MessageView{}, err
-	}
 	unit, err := s.unit(ctx, a)
 	if err != nil {
 		return MessageView{}, err
@@ -580,6 +611,10 @@ func (s *Service) Reply(ctx context.Context, a auth.Actor, idemKey, ref, body st
 	out, err := eventstore.Execute(ctx, s.events, s.withSession(ctx, a, ref, a.Command("reply_to_thread", idemKey, requestHash(ref, body, attached, answersAskOf(answersAsk)...))),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
 			hop := func(threadID string) (int, error) { return s.guard(ctx, tx, a.ID, unit, trigger, threadID) }
+			mentions, err := s.MentionsTx(ctx, tx, body)
+			if err != nil {
+				return eventstore.Decision[string]{}, err
+			}
 			placed, err := replyAs(ctx, store.New(tx), a.ID, unit, ref, id, body, attached, mentions, hop)
 			if err != nil {
 				return eventstore.Decision[string]{}, err
@@ -1054,10 +1089,6 @@ func (s *Service) StartDirect(ctx context.Context, a auth.Actor, idemKey string,
 // participant adds them (ADR-0007).
 func (s *Service) PostDirect(ctx context.Context, a auth.Actor, idemKey, conversationID, body string, attached []cards.Card, trigger, repo string) (MessageView, error) {
 	id := kernel.NewID("msg")
-	mentions, err := s.Mentions(ctx, body)
-	if err != nil {
-		return MessageView{}, err
-	}
 	unit, err := s.unit(ctx, a)
 	if err != nil {
 		return MessageView{}, err
@@ -1078,6 +1109,10 @@ func (s *Service) PostDirect(ctx context.Context, a auth.Actor, idemKey, convers
 				return eventstore.Decision[string]{}, err
 			}
 			hop, err := s.guard(ctx, tx, a.ID, unit, trigger, "")
+			if err != nil {
+				return eventstore.Decision[string]{}, err
+			}
+			mentions, err := s.MentionsTx(ctx, tx, body)
 			if err != nil {
 				return eventstore.Decision[string]{}, err
 			}

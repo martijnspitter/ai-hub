@@ -173,6 +173,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger, opts ...Op
 	var asks *asksapp.Service
 	messaging := messagingapp.New(events, pool, identity, identity, asksapp.TxAsks{}, messagingapp.WithLimits(asksapp.TxAsks{}), messagingapp.WithAskReplies(asksapp.TxAsks{}),
 		messagingapp.WithKnownRepos(identityapp.TxRepos{}),
+		messagingapp.WithTxHandles(identityapp.TxActors{}), messagingapp.WithLogger(logger),
 		// What is open in a thread (#287): a live session, an open ask or handoff keeps it from closing by itself.
 		messagingapp.WithOpenWork(openWork(sessionsapp.ThreadsWithOpenWork), openWork(asksapp.ThreadsWithOpenWork)), messagingapp.WithSessionModes(sessionModes{func() *sessionsapp.Service { return sessions }}),
 		messagingapp.WithSeenSeqs(func() messagingapp.SeenSeqs { return inbox }),
