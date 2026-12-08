@@ -33,62 +33,81 @@ func requestHash(ref, body string, attached []cards.Card, extra ...string) strin
 	return eventstore.HashRequest(ref, body, attached, extra)
 }
 
-// Post starts a thread in a channel, with the cards attached (checked against the catalog). trigger is the message
-// an agent reacts to (Hub-Trigger, "" for none): the loop guard counts from it (#95).
-func (s *Service) Post(ctx context.Context, a auth.Actor, idemKey, ref, body string, attached []cards.Card, trigger, repo string) (MessageView, error) {
-	id := kernel.NewID("msg")
-	mentions, err := s.Mentions(ctx, body)
-	if err != nil {
+// newMessage is what every message write knows before its transaction: the id the message will have, who it mentions
+// and the writer's unit.
+type newMessage struct {
+	id       string
+	mentions []string
+	unit     []string
+}
+
+// post is the shape the three message writes share: resolve the mentions and the unit, run decide in the command's
+// transaction, and read the message back. When the write is refused for the loop guard, the actor is told about it
+// (notifyLimit) with limitRef, the thread or message the guard counted for. Each write passes the rules that are its
+// own as decide.
+func (s *Service) post(ctx context.Context, a auth.Actor, cmd eventstore.Command, body, limitRef, trigger string,
+	decide func(ctx context.Context, tx pgx.Tx, m newMessage) (eventstore.Decision[string], error),
+) (MessageView, error) {
+	m := newMessage{id: kernel.NewID("msg")}
+	var err error
+	if m.mentions, err = s.Mentions(ctx, body); err != nil {
 		return MessageView{}, err
 	}
-	unit, err := s.unit(ctx, a)
-	if err != nil {
+	if m.unit, err = s.unit(ctx, a); err != nil {
 		return MessageView{}, err
 	}
-	out, err := eventstore.Execute(ctx, s.events, a.Command("post_message", idemKey, requestHash(ref, body, attached, repoExtra(repo)...)),
-		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
-			q := store.New(tx)
-			repo, err := s.checkRepo(ctx, tx, repo)
-			if err != nil {
-				return eventstore.Decision[string]{}, err
-			}
-			if sw, ok, err := swarmByRef(ctx, q, ref); err != nil || ok {
-				if err != nil {
-					return eventstore.Decision[string]{}, err
-				}
-				hop, err := s.guard(ctx, tx, a.ID, unit, trigger, "")
-				if err != nil {
-					return eventstore.Decision[string]{}, err
-				}
-				events, err := domain.PostSwarm(sw, unit, a.ID, id, body, attached, hop)
-				if err == nil {
-					events, err = domain.StartedIn(events, id, repo)
-				}
-				return decision(swarmScope(sw), events, err, id)
-			}
-			sp, err := resolveChannel(ctx, q, ref)
-			if err != nil {
-				return eventstore.Decision[string]{}, err
-			}
-			c, err := channelState(ctx, q, sp, a.ID)
-			if err != nil {
-				return eventstore.Decision[string]{}, err
-			}
-			hop, err := s.guard(ctx, tx, a.ID, unit, trigger, "")
-			if err != nil {
-				return eventstore.Decision[string]{}, err
-			}
-			events, err := domain.Post(c, a.ID, id, body, attached, mentions, hop)
-			if err == nil {
-				events, err = domain.StartedIn(events, id, repo)
-			}
-			return decision(orgScope, events, err, id)
-		})
+	out, err := eventstore.Execute(ctx, s.events, cmd, func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
+		return decide(ctx, tx, m)
+	})
 	if err != nil {
-		s.notifyLimit(ctx, a, err, trigger, trigger)
+		s.notifyLimit(ctx, a, err, limitRef, trigger)
 		return MessageView{}, err
 	}
 	return s.Message(ctx, out.Result)
+}
+
+// Post starts a thread in a channel, with the cards attached (checked against the catalog). trigger is the message
+// an agent reacts to (Hub-Trigger, "" for none): the loop guard counts from it (#95).
+func (s *Service) Post(ctx context.Context, a auth.Actor, idemKey, ref, body string, attached []cards.Card, trigger, repo string) (MessageView, error) {
+	cmd := a.Command("post_message", idemKey, requestHash(ref, body, attached, repoExtra(repo)...))
+	return s.post(ctx, a, cmd, body, trigger, trigger, func(ctx context.Context, tx pgx.Tx, m newMessage) (eventstore.Decision[string], error) {
+		q := store.New(tx)
+		repo, err := s.checkRepo(ctx, tx, repo)
+		if err != nil {
+			return eventstore.Decision[string]{}, err
+		}
+		if sw, ok, err := swarmByRef(ctx, q, ref); err != nil || ok {
+			if err != nil {
+				return eventstore.Decision[string]{}, err
+			}
+			hop, err := s.guard(ctx, tx, a.ID, m.unit, trigger, "")
+			if err != nil {
+				return eventstore.Decision[string]{}, err
+			}
+			events, err := domain.PostSwarm(sw, m.unit, a.ID, m.id, body, attached, hop)
+			if err == nil {
+				events, err = domain.StartedIn(events, m.id, repo)
+			}
+			return decision(swarmScope(sw), events, err, m.id)
+		}
+		sp, err := resolveChannel(ctx, q, ref)
+		if err != nil {
+			return eventstore.Decision[string]{}, err
+		}
+		c, err := channelState(ctx, q, sp, a.ID)
+		if err != nil {
+			return eventstore.Decision[string]{}, err
+		}
+		hop, err := s.guard(ctx, tx, a.ID, m.unit, trigger, "")
+		if err != nil {
+			return eventstore.Decision[string]{}, err
+		}
+		events, err := domain.Post(c, a.ID, m.id, body, attached, m.mentions, hop)
+		if err == nil {
+			events, err = domain.StartedIn(events, m.id, repo)
+		}
+		return decision(orgScope, events, err, m.id)
+	})
 }
 
 // Reply adds a message to the thread that ref (any message in it) belongs to, in a channel or a direct
@@ -98,91 +117,63 @@ func (s *Service) Reply(ctx context.Context, a auth.Actor, idemKey, ref, body st
 	if answersAsk != "" && a.Credential != auth.CredentialPerson {
 		return MessageView{}, auth.ErrPersonOnly
 	}
-	id := kernel.NewID("msg")
-	mentions, err := s.Mentions(ctx, body)
-	if err != nil {
-		return MessageView{}, err
-	}
-	unit, err := s.unit(ctx, a)
-	if err != nil {
-		return MessageView{}, err
-	}
-	out, err := eventstore.Execute(ctx, s.events, s.withSession(ctx, a, ref, a.Command("reply_to_thread", idemKey, requestHash(ref, body, attached, answersAskOf(answersAsk)...))),
-		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
-			hop := func(threadID string) (int, error) { return s.guard(ctx, tx, a.ID, unit, trigger, threadID) }
-			placed, err := replyAs(ctx, store.New(tx), a.ID, unit, ref, id, body, attached, mentions, hop)
+	cmd := s.withSession(ctx, a, ref, a.Command("reply_to_thread", idemKey, requestHash(ref, body, attached, answersAskOf(answersAsk)...)))
+	return s.post(ctx, a, cmd, body, ref, trigger, func(ctx context.Context, tx pgx.Tx, m newMessage) (eventstore.Decision[string], error) {
+		hop := func(threadID string) (int, error) { return s.guard(ctx, tx, a.ID, m.unit, trigger, threadID) }
+		placed, err := replyAs(ctx, store.New(tx), a.ID, m.unit, ref, m.id, body, attached, m.mentions, hop)
+		if err != nil {
+			return eventstore.Decision[string]{}, err
+		}
+		events := placed.Events
+		if s.askReplies != nil && a.Credential == auth.CredentialPerson {
+			// One write: the reply is the answer (a text ask), or it responds to a choice or approve ask (its item is done).
+			var more []eventstore.NewEvent
+			if answersAsk != "" {
+				var ref AnswerRef
+				if more, ref, err = s.askReplies.AnswerByReply(ctx, tx, a.ID, answersAsk, placed.ThreadID, body); err == nil {
+					placed, err = withAnswers(placed, ref)
+					events = placed.Events
+				}
+			} else {
+				more, err = s.askReplies.CompleteByReply(ctx, tx, a.ID, placed.ThreadID)
+			}
 			if err != nil {
 				return eventstore.Decision[string]{}, err
 			}
-			events := placed.Events
-			if s.askReplies != nil && a.Credential == auth.CredentialPerson {
-				// One write: the reply is the answer (a text ask), or it responds to a choice or approve ask (its item is done).
-				var more []eventstore.NewEvent
-				if answersAsk != "" {
-					var ref AnswerRef
-					if more, ref, err = s.askReplies.AnswerByReply(ctx, tx, a.ID, answersAsk, placed.ThreadID, body); err == nil {
-						placed, err = withAnswers(placed, ref)
-						events = placed.Events
-					}
-				} else {
-					more, err = s.askReplies.CompleteByReply(ctx, tx, a.ID, placed.ThreadID)
-				}
-				if err != nil {
-					return eventstore.Decision[string]{}, err
-				}
-				events = append(events, more...)
-			}
-			return eventstore.Decision[string]{Events: events, Result: id}, nil
-		})
-	if err != nil {
-		s.notifyLimit(ctx, a, err, ref, trigger)
-		return MessageView{}, err
-	}
-	return s.Message(ctx, out.Result)
+			events = append(events, more...)
+		}
+		return eventstore.Decision[string]{Events: events, Result: m.id}, nil
+	})
 }
 
 // PostDirect starts a thread in a direct conversation the actor can see. Mentioning someone who isn't a
 // participant adds them (ADR-0007).
 func (s *Service) PostDirect(ctx context.Context, a auth.Actor, idemKey, conversationID, body string, attached []cards.Card, trigger, repo string) (MessageView, error) {
-	id := kernel.NewID("msg")
-	mentions, err := s.Mentions(ctx, body)
-	if err != nil {
-		return MessageView{}, err
-	}
-	unit, err := s.unit(ctx, a)
-	if err != nil {
-		return MessageView{}, err
-	}
-	out, err := eventstore.Execute(ctx, s.events, a.Command("post_direct_message", idemKey, requestHash(conversationID, body, attached, repoExtra(repo)...)),
-		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
-			q := store.New(tx)
-			repo, err := s.checkRepo(ctx, tx, repo)
-			if err != nil {
-				return eventstore.Decision[string]{}, err
-			}
-			sp, err := resolveDirect(ctx, q, conversationID)
-			if err != nil {
-				return eventstore.Decision[string]{}, err
-			}
-			d, err := directState(ctx, q, sp)
-			if err != nil {
-				return eventstore.Decision[string]{}, err
-			}
-			hop, err := s.guard(ctx, tx, a.ID, unit, trigger, "")
-			if err != nil {
-				return eventstore.Decision[string]{}, err
-			}
-			events, err := domain.PostDirect(d, unit, a.ID, id, body, attached, mentions, hop)
-			if err == nil {
-				events, err = domain.StartedIn(events, id, repo)
-			}
-			return decision(scopeOf(sp), events, err, id)
-		})
-	if err != nil {
-		s.notifyLimit(ctx, a, err, trigger, trigger)
-		return MessageView{}, err
-	}
-	return s.Message(ctx, out.Result)
+	cmd := a.Command("post_direct_message", idemKey, requestHash(conversationID, body, attached, repoExtra(repo)...))
+	return s.post(ctx, a, cmd, body, trigger, trigger, func(ctx context.Context, tx pgx.Tx, m newMessage) (eventstore.Decision[string], error) {
+		q := store.New(tx)
+		repo, err := s.checkRepo(ctx, tx, repo)
+		if err != nil {
+			return eventstore.Decision[string]{}, err
+		}
+		sp, err := resolveDirect(ctx, q, conversationID)
+		if err != nil {
+			return eventstore.Decision[string]{}, err
+		}
+		d, err := directState(ctx, q, sp)
+		if err != nil {
+			return eventstore.Decision[string]{}, err
+		}
+		hop, err := s.guard(ctx, tx, a.ID, m.unit, trigger, "")
+		if err != nil {
+			return eventstore.Decision[string]{}, err
+		}
+		events, err := domain.PostDirect(d, m.unit, a.ID, m.id, body, attached, m.mentions, hop)
+		if err == nil {
+			events, err = domain.StartedIn(events, m.id, repo)
+		}
+		return decision(scopeOf(sp), events, err, m.id)
+	})
 }
 
 // answersAskOf is the part of a reply's request hash that names the ask it answers: nothing without one, so replies
