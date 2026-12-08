@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -10,11 +11,12 @@ import (
 func run(t *testing.T, args ...string) (int, string, string) {
 	t.Helper()
 	var out, errOut bytes.Buffer
-	code := Run(args, strings.NewReader(""), &out, &errOut)
+	code := runWith(context.Background(), testSystem(t, false), args, strings.NewReader(""), &out, &errOut)
 	return code, out.String(), errOut.String()
 }
 
 func TestVersionHuman(t *testing.T) {
+	t.Parallel()
 	code, out, _ := run(t, "version")
 	if code != ExitOK {
 		t.Fatalf("exit code = %d, want %d", code, ExitOK)
@@ -25,6 +27,7 @@ func TestVersionHuman(t *testing.T) {
 }
 
 func TestVersionJSON(t *testing.T) {
+	t.Parallel()
 	code, out, _ := run(t, "version", "--json")
 	if code != ExitOK {
 		t.Fatalf("exit code = %d, want %d", code, ExitOK)
@@ -41,6 +44,7 @@ func TestVersionJSON(t *testing.T) {
 }
 
 func TestUnknownCommandIsUsageError(t *testing.T) {
+	t.Parallel()
 	code, _, errOut := run(t, "nope")
 	if code != ExitUsage {
 		t.Fatalf("exit code = %d, want %d", code, ExitUsage)
@@ -52,6 +56,7 @@ func TestUnknownCommandIsUsageError(t *testing.T) {
 
 // ADR-0031: the server's commands live in hub-server; hub doesn't know them.
 func TestServerCommandsAreNotInHub(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"serve", "healthcheck", "init"} {
 		if code, _, errOut := run(t, name); code != ExitUsage || !strings.Contains(errOut, "unknown command") {
 			t.Errorf("hub %s: exit code %d, stderr %q; want a usage error", name, code, errOut)

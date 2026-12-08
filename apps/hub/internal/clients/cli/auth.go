@@ -39,7 +39,7 @@ a token. Google's client secrets stay on the hub.
 Dev login (hubs in dev mode that offer it: no Google configured, or HUB_DEV_LOGIN=true): the email (default: git config user.email) is all it takes.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			server := serverURL(opts.server)
+			server := serverURL(opts.sys.env, opts.server)
 			// Sign in anonymously: an old token for this hub may be expired or revoked, and the hub rejects bad tokens.
 			versions, err := opts.sys.versions()
 			if err != nil {

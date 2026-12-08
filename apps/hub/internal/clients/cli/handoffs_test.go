@@ -11,13 +11,14 @@ import (
 
 // An agent hands work to another person's agent from the CLI; the owner accepts; the agent asked reports the outcome.
 func TestHandoffsFromTheCLI(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
-	t.Setenv("HUB_SERVER", startHub(t))
-	t.Setenv("HUB_TOKEN", "")
-	t.Setenv("HUB_TOKEN_FILE", "")
+	setenv(t, "HUB_SERVER", startHub(t))
+	setenv(t, "HUB_TOKEN", "")
+	setenv(t, "HUB_TOKEN_FILE", "")
 	login := func(email, name string) string {
-		t.Setenv("HUB_CONFIG_DIR", t.TempDir())
-		t.Setenv("HUB_TOKEN", "")
+		setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+		setenv(t, "HUB_TOKEN", "")
 		if code, _, errOut := run(t, "login", "--email", email, "--name", name); code != ExitOK {
 			t.Fatalf("login %s: %s", email, errOut)
 		}
@@ -36,7 +37,7 @@ func TestHandoffsFromTheCLI(t *testing.T) {
 		t.Fatalf("post_message: %s", root.Body)
 	}
 
-	t.Setenv("HUB_TOKEN", annasAgent)
+	setenv(t, "HUB_TOKEN", annasAgent)
 	if code, _, _ := run(t, "handoff", "bob/agent", "Add the retry column"); code != ExitUsage {
 		t.Fatalf("a handoff without --thread: exit %d", code)
 	}
@@ -61,7 +62,7 @@ func TestHandoffsFromTheCLI(t *testing.T) {
 		t.Fatalf("an agent's go-ahead: exit %d", code)
 	}
 
-	t.Setenv("HUB_TOKEN", bobsAgent)
+	setenv(t, "HUB_TOKEN", bobsAgent)
 	if code, _, _ := run(t, "handoff", "finish", h.Id); code != ExitUsage {
 		t.Fatalf("finish without --done or --failed: exit %d", code)
 	}

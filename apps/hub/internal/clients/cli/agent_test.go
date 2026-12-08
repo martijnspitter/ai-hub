@@ -19,21 +19,17 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		panic(err)
 	}
-	// The agent session running the tests has HUB_* of its own (token, server, swarm key…): tests must not pick them up.
-	for _, kv := range os.Environ() {
-		if name, _, _ := strings.Cut(kv, "="); strings.HasPrefix(name, "HUB_") {
-			_ = os.Unsetenv(name)
-		}
-	}
-	_ = os.Setenv("HUB_CONFIG_DIR", dir)
+	testEnvs.root = dir
 	code := m.Run()
 	_ = os.RemoveAll(dir)
 	os.Exit(code)
 }
 
 // testSystem never touches the OS keychain; interactive says whether stdin counts as a person's terminal.
-func testSystem(interactive bool) system {
+func testSystem(t *testing.T, interactive bool) system {
 	return system{
+		getenv:  getenvFor(t),
+		environ: environFor(t),
 		run: func(context.Context, string, string, ...string) ([]byte, error) {
 			panic("tests must not run keychain tools")
 		},
@@ -46,7 +42,7 @@ func testSystem(interactive bool) system {
 func runAtTerminal(t *testing.T, answer string, args ...string) (int, string, string) {
 	t.Helper()
 	var out, errOut bytes.Buffer
-	code := runWith(context.Background(), testSystem(true), args, strings.NewReader(answer), &out, &errOut)
+	code := runWith(context.Background(), testSystem(t, true), args, strings.NewReader(answer), &out, &errOut)
 	return code, out.String(), errOut.String()
 }
 
@@ -62,11 +58,12 @@ func mintAgentToken(t *testing.T) string {
 }
 
 func TestAgentTokensAreOwnerOnlyAndConfirmedAtATerminal(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
-	t.Setenv("HUB_CONFIG_DIR", dir)
-	t.Setenv("HUB_SERVER", startHub(t))
-	t.Setenv("HUB_TOKEN", "")
-	t.Setenv("HUB_TOKEN_FILE", "")
+	setenv(t, "HUB_CONFIG_DIR", dir)
+	setenv(t, "HUB_SERVER", startHub(t))
+	setenv(t, "HUB_TOKEN", "")
+	setenv(t, "HUB_TOKEN_FILE", "")
 	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
 		t.Fatalf("login: %s", errOut)
 	}
@@ -87,8 +84,8 @@ func TestAgentTokensAreOwnerOnlyAndConfirmedAtATerminal(t *testing.T) {
 		t.Fatalf("agent token: %d %q %q", code, out, errOut)
 	}
 
-	t.Setenv("HUB_TOKEN", token)
-	t.Setenv("HUB_HARNESS", "pi")
+	setenv(t, "HUB_TOKEN", token)
+	setenv(t, "HUB_HARNESS", "pi")
 	if code, out, _ := run(t, "whoami"); code != ExitOK || !strings.Contains(out, "acting as Anna's agent (@anna/agent), on behalf of Anna") ||
 		!strings.Contains(out, "via agent token · pi") {
 		t.Fatalf("whoami with the agent token: %d %q", code, out)
@@ -100,8 +97,8 @@ func TestAgentTokensAreOwnerOnlyAndConfirmedAtATerminal(t *testing.T) {
 	if code, _, errOut := run(t, "tokens"); code != ExitForbidden || !strings.Contains(errOut, "person_only") {
 		t.Fatalf("tokens with an agent token: %d %q", code, errOut)
 	}
-	t.Setenv("HUB_TOKEN", "")
-	t.Setenv("HUB_HARNESS", "")
+	setenv(t, "HUB_TOKEN", "")
+	setenv(t, "HUB_HARNESS", "")
 
 	// Minted once into a file only the person can read, for HUB_TOKEN_FILE.
 	file := filepath.Join(dir, "agent-token")
@@ -113,11 +110,11 @@ func TestAgentTokensAreOwnerOnlyAndConfirmedAtATerminal(t *testing.T) {
 	if err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatalf("token file: %v %v", err, info)
 	}
-	t.Setenv("HUB_TOKEN_FILE", file)
+	setenv(t, "HUB_TOKEN_FILE", file)
 	if code, out, _ := run(t, "whoami", "--json"); code != ExitOK || !strings.Contains(out, `"handle":"anna/agent"`) {
 		t.Fatalf("whoami with HUB_TOKEN_FILE: %d %q", code, out)
 	}
-	t.Setenv("HUB_TOKEN_FILE", "")
+	setenv(t, "HUB_TOKEN_FILE", "")
 
 	code, out, _ = run(t, "tokens", "--json")
 	var tokens []struct {
@@ -140,19 +137,20 @@ func TestAgentTokensAreOwnerOnlyAndConfirmedAtATerminal(t *testing.T) {
 	if code, out, errOut := runAtTerminal(t, "yes\n", "tokens", "revoke", tokens[2].ID); code != ExitOK || !strings.Contains(out, "Revoked") {
 		t.Fatalf("revoke: %d %q %q", code, out, errOut)
 	}
-	t.Setenv("HUB_TOKEN_FILE", file)
+	setenv(t, "HUB_TOKEN_FILE", file)
 	if code, _, _ := run(t, "whoami"); code != ExitUnauthenticated {
 		t.Fatalf("whoami with a revoked agent token: %d", code)
 	}
 }
 
 func TestActingAsSomeoneElseWasRemoved(t *testing.T) {
-	t.Setenv("HUB_TOKEN", "")
+	t.Parallel()
+	setenv(t, "HUB_TOKEN", "")
 	if code, _, errOut := run(t, "whoami", "--as", "agent"); code != ExitUsage || !strings.Contains(errOut, "unknown flag") {
 		t.Fatalf("--as: %d %q", code, errOut)
 	}
 	// An agent following old instructions would act as its owner: refuse instead.
-	t.Setenv("HUB_AS", "agent")
+	setenv(t, "HUB_AS", "agent")
 	if code, _, errOut := run(t, "whoami"); code != ExitUsage || !strings.Contains(errOut, "HUB_AS") || !strings.Contains(errOut, "HUB_TOKEN") {
 		t.Fatalf("HUB_AS: %d %q", code, errOut)
 	}
@@ -160,10 +158,11 @@ func TestActingAsSomeoneElseWasRemoved(t *testing.T) {
 
 // Profiles (#172): the owner writes, everyone finds, the agent reads but can't write its own.
 func TestAgentProfilesAreFoundWithHubAgents(t *testing.T) {
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
-	t.Setenv("HUB_SERVER", startHub(t))
-	t.Setenv("HUB_TOKEN", "")
-	t.Setenv("HUB_TOKEN_FILE", "")
+	t.Parallel()
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_SERVER", startHub(t))
+	setenv(t, "HUB_TOKEN", "")
+	setenv(t, "HUB_TOKEN_FILE", "")
 	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
 		t.Fatalf("login: %s", errOut)
 	}
@@ -179,7 +178,7 @@ func TestAgentProfilesAreFoundWithHubAgents(t *testing.T) {
 		t.Fatalf("hub agent profile set: %d %s %s", code, out, errOut)
 	}
 	// The agent finds the expert, reads its own profile, and can't change it.
-	t.Setenv("HUB_TOKEN", agentToken)
+	setenv(t, "HUB_TOKEN", agentToken)
 	if code, out, _ := run(t, "agents", "--expertise", "payments"); code != ExitOK || !strings.Contains(out, "Anna's agent") || !strings.Contains(out, "Billing") {
 		t.Fatalf("hub agents --expertise: %d %s", code, out)
 	}
@@ -196,10 +195,11 @@ func TestAgentProfilesAreFoundWithHubAgents(t *testing.T) {
 
 // Memory (#84): the owner and the agent write the same memory with hub memory.
 func TestHubMemoryIsSharedByTheOwnerAndTheAgent(t *testing.T) {
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
-	t.Setenv("HUB_SERVER", startHub(t))
-	t.Setenv("HUB_TOKEN", "")
-	t.Setenv("HUB_TOKEN_FILE", "")
+	t.Parallel()
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_SERVER", startHub(t))
+	setenv(t, "HUB_TOKEN", "")
+	setenv(t, "HUB_TOKEN_FILE", "")
 	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
 		t.Fatalf("login: %s", errOut)
 	}
@@ -210,7 +210,7 @@ func TestHubMemoryIsSharedByTheOwnerAndTheAgent(t *testing.T) {
 	if code, out, errOut := run(t, "memory", "add", "Anna prefers short answers"); code != ExitOK || !strings.Contains(out, "Remembered as mem_") {
 		t.Fatalf("hub memory add as the owner: %d %s %s", code, out, errOut)
 	}
-	t.Setenv("HUB_TOKEN", agentToken)
+	setenv(t, "HUB_TOKEN", agentToken)
 	if code, out, errOut := run(t, "memory", "add", "The deploy runs from the ops channel"); code != ExitOK {
 		t.Fatalf("hub memory add as the agent: %d %s %s", code, out, errOut)
 	}
@@ -243,10 +243,11 @@ func TestHubMemoryIsSharedByTheOwnerAndTheAgent(t *testing.T) {
 
 // Repos (#291): a preferred repo, a channel's and a thread's are remotes a runner reported, never paths.
 func TestReposOfProfilesChannelsAndThreadsThroughTheCLI(t *testing.T) {
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
-	t.Setenv("HUB_SERVER", startHub(t))
-	t.Setenv("HUB_TOKEN", "")
-	t.Setenv("HUB_TOKEN_FILE", "")
+	t.Parallel()
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_SERVER", startHub(t))
+	setenv(t, "HUB_TOKEN", "")
+	setenv(t, "HUB_TOKEN_FILE", "")
 	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
 		t.Fatalf("login: %s", errOut)
 	}
@@ -284,10 +285,11 @@ func TestReposOfProfilesChannelsAndThreadsThroughTheCLI(t *testing.T) {
 }
 
 func TestHubMeSetAndAgentNameThroughTheCLI(t *testing.T) {
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
-	t.Setenv("HUB_SERVER", startHub(t))
-	t.Setenv("HUB_TOKEN", "")
-	t.Setenv("HUB_TOKEN_FILE", "")
+	t.Parallel()
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_SERVER", startHub(t))
+	setenv(t, "HUB_TOKEN", "")
+	setenv(t, "HUB_TOKEN_FILE", "")
 	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
 		t.Fatalf("login: %s", errOut)
 	}
@@ -308,14 +310,14 @@ func TestHubMeSetAndAgentNameThroughTheCLI(t *testing.T) {
 	if code, out, _ := run(t, "whoami"); code != ExitOK || !strings.Contains(out, "your agent Ziggy (@anna/agent), on behalf of Anna de Vries") {
 		t.Fatalf("whoami as the person: %d %s", code, out)
 	}
-	t.Setenv("HUB_TOKEN", agentToken)
+	setenv(t, "HUB_TOKEN", agentToken)
 	if code, out, _ := run(t, "whoami"); code != ExitOK || !strings.Contains(out, "acting as Ziggy (@anna/agent), on behalf of Anna de Vries") {
 		t.Fatalf("whoami as the agent: %d %s", code, out)
 	}
 	if code, _, errOut := runAtTerminal(t, "yes\n", "me", "set", "--name", "Boss"); code != ExitForbidden || !strings.Contains(errOut, "person_only") {
 		t.Fatalf("an agent renames its owner: %d %s", code, errOut)
 	}
-	t.Setenv("HUB_TOKEN", "")
+	setenv(t, "HUB_TOKEN", "")
 	if code, _, errOut := runAtTerminal(t, "yes\n", "agent", "profile", "set", "--name", "Anna de Vries"); code == ExitOK || !strings.Contains(errOut, "name_taken") {
 		t.Fatalf("a name equal to the person's: %d %s", code, errOut)
 	}

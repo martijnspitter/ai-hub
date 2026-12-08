@@ -3,7 +3,6 @@ package cli
 import (
 	"fmt"
 	"io"
-	"os"
 	"strconv"
 	"strings"
 
@@ -42,8 +41,8 @@ handoff work and sub-agents have none, so they can't start sub-agents that run w
 
 // swarmKey is the swarm key hub daemon gives only an agent's own work-mode turns (HUB_SWARM_KEY): the hub refuses to
 // start a swarm, or add to one, without the right one.
-func swarmKey() *string {
-	if key := os.Getenv("HUB_SWARM_KEY"); key != "" {
+func swarmKey(sys system) *string {
+	if key := sys.env("HUB_SWARM_KEY"); key != "" {
 		return &key
 	}
 	return nil
@@ -65,7 +64,7 @@ func newSwarmStartCmd(opts *options, stdout io.Writer) *cobra.Command {
 			if max > 0 {
 				req.MaxSubAgents = &max
 			}
-			resp, err := s.api.StartSwarmWithResponse(cmd.Context(), &client.StartSwarmParams{IdempotencyKey: newKey(key), HubSwarmKey: swarmKey()}, req)
+			resp, err := s.api.StartSwarmWithResponse(cmd.Context(), &client.StartSwarmParams{IdempotencyKey: newKey(key), HubSwarmKey: swarmKey(opts.sys)}, req)
 			if err != nil {
 				return unreachable(s.server, err)
 			}
@@ -96,7 +95,7 @@ func newSwarmAddCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Com
 			if err != nil {
 				return err
 			}
-			resp, err := s.api.AddSubAgentWithResponse(cmd.Context(), args[0], &client.AddSubAgentParams{IdempotencyKey: newKey(key), HubSwarmKey: swarmKey()},
+			resp, err := s.api.AddSubAgentWithResponse(cmd.Context(), args[0], &client.AddSubAgentParams{IdempotencyKey: newKey(key), HubSwarmKey: swarmKey(opts.sys)},
 				client.AddSubAgentRequest{Brief: brief})
 			if err != nil {
 				return unreachable(s.server, err)

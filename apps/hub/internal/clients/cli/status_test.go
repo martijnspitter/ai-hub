@@ -12,11 +12,12 @@ import (
 
 // hub status shows the unit's work in progress: the same for the owner and the agent (#176).
 func TestStatusShowsWhoWaitsOnWhom(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
-	t.Setenv("HUB_SERVER", startHub(t))
-	t.Setenv("HUB_TOKEN", "")
-	t.Setenv("HUB_TOKEN_FILE", "")
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_SERVER", startHub(t))
+	setenv(t, "HUB_TOKEN", "")
+	setenv(t, "HUB_TOKEN_FILE", "")
 	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
 		t.Fatalf("login: %s", errOut)
 	}
@@ -32,7 +33,7 @@ func TestStatusShowsWhoWaitsOnWhom(t *testing.T) {
 		t.Fatalf("create_ask: %v %s", err, ask.Body)
 	}
 	for who, token := range map[string]string{"the owner": "", "the agent": agentToken} {
-		t.Setenv("HUB_TOKEN", token)
+		setenv(t, "HUB_TOKEN", token)
 		code, out, errOut := run(t, "status")
 		if code != ExitOK || !strings.Contains(out, "Waiting on you") || !strings.Contains(out, ask.JSON201.Id) || !strings.Contains(out, "Lunch?") ||
 			!strings.Contains(out, "waiting on person") || !strings.Contains(out, "(Bob)") {
@@ -49,6 +50,7 @@ func TestStatusShowsWhoWaitsOnWhom(t *testing.T) {
 }
 
 func TestBylineSaysTheModeOfTheSessionAndStatusShowsTheNote(t *testing.T) {
+	t.Parallel()
 	harness, work := "claude-code", client.WakeModeWork
 	m := client.Message{Author: client.Actor{DisplayName: "Anna's agent", Handle: "anna/agent"}, Via: &client.Via{Harness: &harness, Mode: &work}}
 	if got := byline(m); got != "Anna's agent (@anna/agent) · claude-code · work mode" {
