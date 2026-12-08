@@ -1015,10 +1015,6 @@ linters:
         linters: [gocognit]
         text: "func `\\(eventStream\\)\\.VisitStreamEventsResponse`"
         # (eventStream).VisitStreamEventsResponse scores 37: long decision function; split by case. #496
-      - path: ^internal/server/modules/activity/store/projector\.go$
-        linters: [gocognit]
-        text: "func `\\(Projector\\)\\.Project`"
-        # (Projector).Project scores 69: projector: one switch over every event type; one method per event. #496
       - path: ^internal/server/modules/asks/app/session_trigger\.go$
         linters: [gocognit]
         text: "func `\\(\\*Service\\)\\.TurnTrigger`"
@@ -1027,10 +1023,6 @@ linters:
         linters: [gocognit]
         text: "func `\\(waker\\)\\.decide`"
         # (waker).decide scores 51: long decision function; split by case. #496
-      - path: ^internal/server/modules/asks/store/projector\.go$
-        linters: [gocognit]
-        text: "func `\\(Projector\\)\\.Project`"
-        # (Projector).Project scores 47: projector: one switch over every event type; one method per event. #496
       - path: ^internal/server/modules/identity/app/agent_profiles\.go$
         linters: [gocognit]
         text: "func `\\(\\*Service\\)\\.UpdateAgentProfile`"
@@ -1039,14 +1031,6 @@ linters:
         linters: [gocognit]
         text: "func `SetOrg`"
         # SetOrg scores 37: long decision function; split by case. #496
-      - path: ^internal/server/modules/identity/store/projector\.go$
-        linters: [gocognit]
-        text: "func `\\(Projector\\)\\.Project`"
-        # (Projector).Project scores 45: projector: one switch over every event type; one method per event. #496
-      - path: ^internal/server/modules/messaging/store/projector\.go$
-        linters: [gocognit]
-        text: "func `\\(Projector\\)\\.Project`"
-        # (Projector).Project scores 81: projector: one switch over every event type; one method per event. #496
       - path: ^internal/server/modules/overview/app/service\.go$
         linters: [gocognit]
         text: "func `messageFacts`"
