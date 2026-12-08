@@ -53,6 +53,11 @@ Read the diff, not the description. Check, and fix or send back:
   forward-only and numbered above main's newest (`make lint-migrations`).
 - **Boundaries:** `hub` never links server code (`make lint-boundaries`, ADR-0031); web layers (ADR-0018), every user
   intent an action that runs one command (ADR-0033, `apps/web/AGENTS.md`); i18n for every string (ADR-0019).
+- **Guardrails (`make lint`, #436):** don't eyeball what a tool checks. gocognit (30 per function), dupl (100 tokens),
+  deadcode, the Go file budget (800 lines), web import cycles and the size budget per feature, knip and the docs drift
+  check all fail the build. A PR that **adds to an exception list** (`apps/hub/.golangci.yml` rules, `apps/hub/scripts/guardrails/*.allow`,
+  `apps/web/lint/guardrails.test.ts`) needs the owner's say-so: send it back for a refactor. `make lint` also prints the
+  direct dependencies the PR adds; each needs a justification in the PR description.
 - **Vocabulary:** names, UI strings and docs use GLOSSARY.md terms.
 - **UI changes:** look at it: `make preview PR=<n>` runs the PR on a seeded hub (own worktree, database and port; Ctrl-C
   removes them; it runs the PR's code here, so it refuses a fork's PR unless `PREVIEW_UNTRUSTED=1`), and the PR's CI run has the Playwright screenshots as the `screenshots` artifact. No PNGs committed:

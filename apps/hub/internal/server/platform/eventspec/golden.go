@@ -40,61 +40,88 @@ func CheckGolden(t *testing.T, events []kernel.Event, upcastFrom map[string][]in
 	t.Helper()
 	for _, e := range events {
 		typ, cur := e.EventType(), kernel.VersionOf(e)
-		t.Run(typ, func(t *testing.T) {
-			rt := reflect.TypeOf(e)
-			full := reflect.New(rt).Elem()
-			fill(full)
-			fullJSON := marshal(t, full.Interface())
-			zeroKeys := keysOf(decode(t, marshal(t, reflect.New(rt).Elem().Interface())))
+		t.Run(typ, func(t *testing.T) { checkGoldenOf(t, e, typ, cur, upcastFrom[typ]) })
+	}
+}
 
-			path := goldenPath(typ, cur)
-			raw, err := os.ReadFile(path)
-			switch {
-			case os.IsNotExist(err) && *update:
-				writeGolden(t, path, golden{Type: typ, Version: cur, Required: zeroKeys, Example: fullJSON})
-				return
-			case os.IsNotExist(err):
-				t.Fatalf("no golden for %s at version %d (%s). New event type, or a version bump? Run `make golden-events` "+
-					"and commit the file. If you changed an existing payload without bumping the version, that is the bug: see below.\n%s", typ, cur, path, howTo(typ, cur))
-			case err != nil:
-				t.Fatal(err)
-			}
-			var g golden
-			if err := json.Unmarshal(raw, &g); err != nil {
-				t.Fatalf("%s: %v", path, err)
-			}
+// checkGoldenOf runs CheckGolden's checks for one event type at its current version.
+func checkGoldenOf(t *testing.T, e kernel.Event, typ string, cur int, upcasters []int) {
+	t.Helper()
+	rt := reflect.TypeOf(e)
+	full := reflect.New(rt).Elem()
+	fill(full)
+	fullJSON := marshal(t, full.Interface())
+	zeroKeys := keysOf(decode(t, marshal(t, reflect.New(rt).Elem().Interface())))
 
-			// Today's struct must read what version cur wrote, without losing a field.
-			back := reflect.New(rt)
-			dec := json.NewDecoder(bytes.NewReader(g.Example))
-			if err := dec.Decode(back.Interface()); err != nil {
-				t.Errorf("%s no longer decodes its version %d example (a field's type changed?): %v\n%s", typ, cur, err, howTo(typ, cur))
-				return
-			}
-			var lost []string
-			diff(decode(t, g.Example), decode(t, marshal(t, back.Elem().Interface())), "payload", &lost)
-			for _, l := range lost {
-				t.Errorf("%s version %d: %s\n%s", typ, cur, l, howTo(typ, cur))
-			}
-			// Only optional fields may be added.
-			known := keysOf(decode(t, g.Example))
-			for _, k := range zeroKeys {
-				if !contains(known, k) {
-					t.Errorf("%s version %d: new field %q is always written (no omitempty). Old events don't have it: make it optional "+
-						"(`omitempty`), or bump the version.\n%s", typ, cur, k, howTo(typ, cur))
-				}
-			}
+	g, ok := readGolden(t, typ, cur, zeroKeys, fullJSON)
+	if !ok {
+		return
+	}
+	checkDecodes(t, rt, typ, cur, g)
+	checkOnlyOptionalAdded(t, typ, cur, g, zeroKeys)
+	checkEarlierVersions(t, typ, cur, upcasters)
+}
 
-			// Every earlier version keeps its golden and has an upcaster.
-			for v := 1; v < cur; v++ {
-				if _, err := os.Stat(goldenPath(typ, v)); err != nil {
-					t.Errorf("%s is at version %d but %s is missing: keep the old golden of every earlier version", typ, cur, goldenPath(typ, v))
-				}
-				if !slicesContains(upcastFrom[typ], v) {
-					t.Errorf("%s is at version %d but has no upcaster from version %d: register an eventstore.Upcaster{Type, From: %d}", typ, cur, v, v)
-				}
-			}
-		})
+// readGolden reads the golden of typ at version cur; with -update it writes a missing one (and reports !ok).
+func readGolden(t *testing.T, typ string, cur int, zeroKeys []string, fullJSON json.RawMessage) (golden, bool) {
+	t.Helper()
+	path := goldenPath(typ, cur)
+	raw, err := os.ReadFile(path)
+	switch {
+	case os.IsNotExist(err) && *update:
+		writeGolden(t, path, golden{Type: typ, Version: cur, Required: zeroKeys, Example: fullJSON})
+		return golden{}, false
+	case os.IsNotExist(err):
+		t.Fatalf("no golden for %s at version %d (%s). New event type, or a version bump? Run `make golden-events` "+
+			"and commit the file. If you changed an existing payload without bumping the version, that is the bug: see below.\n%s", typ, cur, path, howTo(typ, cur))
+	case err != nil:
+		t.Fatal(err)
+	}
+	var g golden
+	if err := json.Unmarshal(raw, &g); err != nil {
+		t.Fatalf("%s: %v", path, err)
+	}
+	return g, true
+}
+
+// checkDecodes: today's struct must read what version cur wrote, without losing a field.
+func checkDecodes(t *testing.T, rt reflect.Type, typ string, cur int, g golden) {
+	t.Helper()
+	back := reflect.New(rt)
+	dec := json.NewDecoder(bytes.NewReader(g.Example))
+	if err := dec.Decode(back.Interface()); err != nil {
+		t.Errorf("%s no longer decodes its version %d example (a field's type changed?): %v\n%s", typ, cur, err, howTo(typ, cur))
+		return
+	}
+	var lost []string
+	diff(decode(t, g.Example), decode(t, marshal(t, back.Elem().Interface())), "payload", &lost)
+	for _, l := range lost {
+		t.Errorf("%s version %d: %s\n%s", typ, cur, l, howTo(typ, cur))
+	}
+}
+
+// checkOnlyOptionalAdded: a field the golden doesn't have must be omitempty.
+func checkOnlyOptionalAdded(t *testing.T, typ string, cur int, g golden, zeroKeys []string) {
+	t.Helper()
+	known := keysOf(decode(t, g.Example))
+	for _, k := range zeroKeys {
+		if !contains(known, k) {
+			t.Errorf("%s version %d: new field %q is always written (no omitempty). Old events don't have it: make it optional "+
+				"(`omitempty`), or bump the version.\n%s", typ, cur, k, howTo(typ, cur))
+		}
+	}
+}
+
+// checkEarlierVersions: every earlier version keeps its golden and has an upcaster.
+func checkEarlierVersions(t *testing.T, typ string, cur int, upcasters []int) {
+	t.Helper()
+	for v := 1; v < cur; v++ {
+		if _, err := os.Stat(goldenPath(typ, v)); err != nil {
+			t.Errorf("%s is at version %d but %s is missing: keep the old golden of every earlier version", typ, cur, goldenPath(typ, v))
+		}
+		if !slicesContains(upcasters, v) {
+			t.Errorf("%s is at version %d but has no upcaster from version %d: register an eventstore.Upcaster{Type, From: %d}", typ, cur, v, v)
+		}
 	}
 }
 

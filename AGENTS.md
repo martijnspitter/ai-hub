@@ -125,9 +125,10 @@ How guidance is organised (root vs area files vs skills): [ADR-0023](docs/adr/00
   | `make assets` | copy the files the hub embeds (spec, hub skill) into `apps/hub` (gitignored; cheap, copies only) |
 | `make web-add PKG="…"` | add web dependencies (`DEV=1` for devDependencies). Justify every new dependency in the PR description. |
   | `make check` | what CI's required jobs run, except what needs a PR, a browser or an image: lint, `test-go`, `test-web`, `test-release`, `build-web`, `build-go`, then `gen-check` last (it runs `gen`, so it rewrites generated files and fails on drift). CI-only: the `roadmap` check (needs the PR body), `make e2e` (the `web` job), `make docker` and `make smoke` (the `docker` job). Run before every push. |
-  | `make lint` / `make lint-api` / `make lint-go` / `make lint-boundaries` / `make lint-web` / `make lint-migrations` / `make lint-docs` / `make lint-release` | all / Redocly (API rules in `packages/api/redocly.yaml`) / golangci-lint (incl. depguard architecture rules) / Biome + TypeScript (web) / no migration on `main` edited, renamed or deleted / docs drift: relative links and paths, operation names, `make` targets, the ADR index and `_Avoid_` words in the UI copy (`apps/hub/tools/docscheck`, allow-lists in `allow.go`) / actionlint (workflows) + shellcheck (`deploy/install.sh`) |
+  | `make lint` / `make lint-api` / `make lint-go` / `make lint-go-guardrails` / `make lint-boundaries` / `make lint-web` / `make lint-migrations` / `make lint-docs` / `make lint-release` | all / Redocly (API rules in `packages/api/redocly.yaml`) / golangci-lint (incl. depguard architecture rules, gocognit, dupl) / dead code and file size (guardrails below) / the `hub` binary links no server package / Biome + TypeScript + knip + web guardrails / no migration on `main` edited, renamed or deleted / docs drift: relative links and paths, operation names, `make` targets, the ADR index and `_Avoid_` words in the UI copy (`apps/hub/tools/docscheck`, allow-lists in `allow.go`) / actionlint (workflows) + shellcheck (`deploy/install.sh`) |
   | time budget | measured on a laptop (Docker running, 2026-12): `make check` 3 min cold (1 min with Go's test cache warm) → **budget 4 min**; `make e2e` 1 min (433 tests) → **budget 2 min**. Over budget: find the slowest tests (`go test -json`, Playwright's list reporter) and fix the cause (a per-test migration, a real sleep, a spec that does what a unit test could) before raising a number. A test whose deadline needs raising to pass is a flake: see the tdd skill. |
   | `make check-roadmap` | the `roadmap` check: a PR whose description closes an issue updates `docs/ROADMAP.md` or says `Roadmap: no change (<why>)` (`PR_BODY`, `BASE`) |
+  | `make report-new-deps` | prints the direct dependencies (Go, web) added since `origin/main`; part of `make lint`, information only: justify each in the PR description |
   | `make fmt` | format Go (gofumpt, goimports) and web (Biome) |
   | `make test` / `make test-go` / `make test-web` | Go tests (`-race`; `PKG=./internal/runner/daemon/ COUNT=20 TIMEOUT=60m` narrows, repeats, extends the deadline; integration tests start Postgres via Docker) / Vitest (web) |
   | `make e2e` | Playwright end-to-end tests (builds and previews the web app). Screenshots land in `apps/web/screenshots/` (gitignored; CI uploads them as the `screenshots` artifact and links it in a PR comment). Don't commit PNGs: `docs/screenshots/` keeps only the images a doc references. |
@@ -147,6 +148,19 @@ How guidance is organised (root vs area files vs skills): [ADR-0023](docs/adr/00
   | `make docker` | build the self-hosting image (`deploy/Dockerfile`, web app embedded) |
   | `make smoke` | start the built image against a throwaway Postgres (own network, free ports) and check `/` (200, HTML, `no-cache`, ETag), a hashed asset (`immutable`) and a missing one (404), `/v1/info`'s version (the ldflags), `/readyz` and one message through `/v1/events`; cleans up on exit (`deploy/smoke.sh`; `SMOKE_IMAGE=<image>` skips the build). CI runs it in the `docker` job. Needs Docker. |
   | `make up` / `make down` | full stack in Docker (dev mode), wait until healthy / stop |
+
+  **Guardrails** in `make lint` (#436; thresholds from `docs/reviews/2026-12/baseline.md`). Each tool has **one** exception list with a reason and an issue per entry; lists only shrink, and adding to one needs the owner's say-so:
+
+  | Check | Threshold | Exceptions |
+  |---|---|---|
+  | gocognit | cognitive complexity 30 per function (baseline: 40 above 30, max 91) | `apps/hub/.golangci.yml`, `exclusions.rules`: 27 functions |
+  | dupl | 100 tokens (baseline: 24 clone pairs) | same file: 9 files |
+  | deadcode | both binaries and the seed tool as roots | `apps/hub/scripts/guardrails/deadcode.allow`: 8 (7 test seams, 1 dead) |
+  | Go file size | 800 lines, non-generated, non-test (largest today: 731) | `apps/hub/scripts/guardrails/file-size.allow`: none |
+  | web import cycles | none | `apps/web/lint/guardrails.test.ts` `CYCLE_EXCEPTIONS`: 1 (agent, chat, thread-overview) |
+  | web size per feature | 2000 lines of source | same file, `FEATURE_EXCEPTIONS`: `chat` |
+  | web unused files, exports, dependencies | knip | `apps/web/knip.json` |
+  | `*WithResponse` shape | `ProblemOf` and `HasBody` read every generated response (`shared/client/response_shape_test.go`) | none |
 
 - **Toolchain:** Go (version in `apps/hub/go.mod`), Node 26, pnpm (version in root `package.json`), Docker. Go dev tools are pinned in
   `apps/hub/tools/go.mod` and run through `make`, so they never enter the app's `go.mod`.

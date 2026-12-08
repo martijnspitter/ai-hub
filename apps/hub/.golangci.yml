@@ -8,7 +8,9 @@ linters:
   enable:
     - bodyclose
     - depguard
+    - dupl
     - errorlint
+    - gocognit
     - gocritic
     - misspell
     - noctx
@@ -17,6 +19,13 @@ linters:
     - unconvert
     - usestdlibvars
   settings:
+    # Complexity and duplication guardrails (#436). Thresholds come from the architecture review baseline
+    # (docs/reviews/2026-12/baseline.md, 1.3 and 1.4): 40 functions scored above 30 and 24 clone pairs at 100 tokens.
+    # Tests are not measured (exclusions below). Exceptions: the lists at the end of `exclusions.rules`.
+    gocognit:
+      min-complexity: 30
+    dupl:
+      threshold: 100
     depguard:
       rules:
         # ADR-0015: domain code is pure — no IO, no SQL, no infrastructure.
@@ -960,6 +969,139 @@ linters:
   exclusions:
     presets:
       - std-error-handling
+    rules:
+      - path: _test\.go$
+        linters: [gocognit, dupl]
+      # --- guardrail exceptions (#436). ONE list per tool, each with a reason and an issue; it only shrinks. -------------
+      # Adding to it needs the owner's say-so: refactor (or generate) instead. Every entry is a debt of epic #496.
+      # gocognit: a function scoring above 30 (the score is in the comment). Matched by file and function name.
+      - path: ^internal/clients/cli/agent_profiles\.go$
+        linters: [gocognit]
+        text: "func `newAgentProfileCmd`"
+        # newAgentProfileCmd scores 36: cobra command builder: flags and RunE inline in one closure; split into helpers. #496
+      - path: ^internal/clients/cli/daemon\.go$
+        linters: [gocognit]
+        text: "func `newDaemonCmd`"
+        # newDaemonCmd scores 42: cobra command builder: flags and RunE inline in one closure; split into helpers. #496
+      - path: ^internal/clients/cli/edit\.go$
+        linters: [gocognit]
+        text: "func `newEditCmd`"
+        # newEditCmd scores 34: cobra command builder: flags and RunE inline in one closure; split into helpers. #496
+      - path: ^internal/clients/cli/messaging\.go$
+        linters: [gocognit]
+        text: "func `newChannelsCmd`"
+        # newChannelsCmd scores 33: cobra command builder: flags and RunE inline in one closure; split into helpers. #496
+      - path: ^internal/clients/cli/overview\.go$
+        linters: [gocognit]
+        text: "func `renderOverview`"
+        # renderOverview scores 41: cobra command builder: flags and RunE inline in one closure; split into helpers. #496
+      - path: ^internal/clients/cli/people_admin\.go$
+        linters: [gocognit]
+        text: "func `newPeopleAdminCmds`"
+        # newPeopleAdminCmds scores 50: cobra command builder: flags and RunE inline in one closure; split into helpers. #496
+      - path: ^internal/runner/daemon/session\.go$
+        linters: [gocognit]
+        text: "func `\\(\\*Daemon\\)\\.exec`"
+        # (*Daemon).exec scores 33: long decision function; split by case. #496
+      - path: ^internal/runner/daemon/session\.go$
+        linters: [gocognit]
+        text: "func `\\(\\*Daemon\\)\\.runTurnHeld`"
+        # (*Daemon).runTurnHeld scores 43: long decision function; split by case. #496
+      - path: ^internal/server/compat\.go$
+        linters: [gocognit]
+        text: "func `adaptPreviousVersion`"
+        # adaptPreviousVersion scores 48: long decision function; split by case. #496
+      - path: ^internal/server/events\.go$
+        linters: [gocognit]
+        text: "func `\\(eventStream\\)\\.VisitStreamEventsResponse`"
+        # (eventStream).VisitStreamEventsResponse scores 37: long decision function; split by case. #496
+      - path: ^internal/server/modules/activity/store/projector\.go$
+        linters: [gocognit]
+        text: "func `\\(Projector\\)\\.Project`"
+        # (Projector).Project scores 69: projector: one switch over every event type; one method per event. #496
+      - path: ^internal/server/modules/asks/app/session_trigger\.go$
+        linters: [gocognit]
+        text: "func `\\(\\*Service\\)\\.TurnTrigger`"
+        # (*Service).TurnTrigger scores 36: long decision function; split by case. #496
+      - path: ^internal/server/modules/asks/app/wake\.go$
+        linters: [gocognit]
+        text: "func `\\(waker\\)\\.decide`"
+        # (waker).decide scores 51: long decision function; split by case. #496
+      - path: ^internal/server/modules/asks/store/projector\.go$
+        linters: [gocognit]
+        text: "func `\\(Projector\\)\\.Project`"
+        # (Projector).Project scores 47: projector: one switch over every event type; one method per event. #496
+      - path: ^internal/server/modules/identity/app/agent_profiles\.go$
+        linters: [gocognit]
+        text: "func `\\(\\*Service\\)\\.UpdateAgentProfile`"
+        # (*Service).UpdateAgentProfile scores 34: long decision function; split by case. #496
+      - path: ^internal/server/modules/identity/domain/org\.go$
+        linters: [gocognit]
+        text: "func `SetOrg`"
+        # SetOrg scores 37: long decision function; split by case. #496
+      - path: ^internal/server/modules/identity/store/projector\.go$
+        linters: [gocognit]
+        text: "func `\\(Projector\\)\\.Project`"
+        # (Projector).Project scores 45: projector: one switch over every event type; one method per event. #496
+      - path: ^internal/server/modules/messaging/store/projector\.go$
+        linters: [gocognit]
+        text: "func `\\(Projector\\)\\.Project`"
+        # (Projector).Project scores 81: projector: one switch over every event type; one method per event. #496
+      - path: ^internal/server/modules/overview/app/service\.go$
+        linters: [gocognit]
+        text: "func `messageFacts`"
+        # messageFacts scores 48: long decision function; split by case. #496
+      - path: ^internal/server/modules/overview/app/topics\.go$
+        linters: [gocognit]
+        text: "func `DeriveTopics`"
+        # DeriveTopics scores 32: long decision function; split by case. #496
+      - path: ^internal/server/modules/work/app/service\.go$
+        linters: [gocognit]
+        text: "func `Derive`"
+        # Derive scores 34: long decision function; split by case. #496
+      - path: ^internal/server/platform/config/config\.go$
+        linters: [gocognit]
+        text: "func `applyEnv`"
+        # applyEnv scores 40: long decision function; split by case. #496
+      - path: ^internal/server/platform/eventspec/eventspec\.go$
+        linters: [gocognit]
+        text: "func `walk`"
+        # walk scores 69: long decision function; split by case. #496
+      - path: ^internal/server/platform/eventstore/rebuild\.go$
+        linters: [gocognit]
+        text: "func `\\(\\*Store\\)\\.Rebuild`"
+        # (*Store).Rebuild scores 34: long decision function; split by case. #496
+      - path: ^internal/server/platform/eventstore/store\.go$
+        linters: [gocognit]
+        text: "func `\\(\\*Store\\)\\.appendAndProject`"
+        # (*Store).appendAndProject scores 48: projector: one switch over every event type; one method per event. #496
+      - path: ^internal/server/platform/eventstore/store\.go$
+        linters: [gocognit]
+        text: "func `Execute`"
+        # Execute scores 35: long decision function; split by case. #496
+      - path: ^internal/server/work\.go$
+        linters: [gocognit]
+        text: "func `workSources`"
+        # workSources scores 58: long decision function; split by case. #496
+      # dupl (>= 100 tokens): clone pairs that exist today, by file. Extract a helper, then delete the entry. #496
+      - path: ^internal/clients/cli/agent\.go$
+        linters: [dupl]
+      - path: ^internal/clients/cli/asks\.go$
+        linters: [dupl]
+      - path: ^internal/clients/cli/credentials\.go$
+        linters: [dupl]
+      - path: ^internal/clients/cli/inbox\.go$
+        linters: [dupl]
+      - path: ^internal/clients/cli/messaging\.go$
+        linters: [dupl]
+      - path: ^internal/clients/cli/runners\.go$
+        linters: [dupl]
+      - path: ^internal/server/modules/asks/httpapi/handoffs\.go$
+        linters: [dupl]
+      - path: ^internal/server/modules/asks/httpapi/scopes\.go$
+        linters: [dupl]
+      - path: ^internal/server/modules/messaging/httpapi/handlers\.go$
+        linters: [dupl]
 
 formatters:
   enable:
@@ -968,4 +1110,4 @@ formatters:
   settings:
     goimports:
       local-prefixes:
-        - github.com/martijnspitter/ai-hub/apps/hub
+      - github.com/martijnspitter/ai-hub/apps/hub

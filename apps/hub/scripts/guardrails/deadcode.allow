@@ -1,0 +1,10 @@
+# Functions deadcode reports as unreachable from cmd/hub, cmd/hub-server and cmd/hub-seed (#436). The only list for
+# deadcode: "<file relative to apps/hub> <function> # reason (#issue)". It only shrinks. Test seams (a test calls it)
+# are legitimate; real dead code is a debt of epic #506 (cleanup).
+internal/runner/daemon/gate.go Daemon.kick # test seam: gate_internal_test.go (#506)
+internal/runner/daemon/worktree.go Daemon.worktreePath # test seam: worktree_clean_internal_test.go (#506)
+internal/server/server.go WithPushClient # test seam: push_test.go injects a fake push client (#506)
+internal/server/session_scope.go hasSessionTarget # test seam: session_scope_internal_test.go (#506)
+internal/server/modules/messaging/app/close.go WithClock # test seam: close_test.go (#506)
+internal/server/platform/config/config.go IsValidationError # test seam: config_test.go (#506)
+internal/shared/cards/cards.go Schema # test seam: cards_test.go (#506)
