@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -28,16 +29,17 @@ const prReplyText = `  PR is up for #13: green, ready for review.
 
 // An agent replies with a facts card from the CLI; hub read, hub watch and --json show it (#86).
 func TestPostAndReadCards(t *testing.T) {
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
-	t.Setenv("HUB_SERVER", startHub(t))
-	t.Setenv("HUB_TOKEN", "")
+	t.Parallel()
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_SERVER", startHub(t))
+	setenv(t, "HUB_TOKEN", "")
 	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
 		t.Fatalf("login: %s", errOut)
 	}
 	run(t, "channels", "create", "dev")
 	_, out, _ := run(t, "post", "dev", "Starting on #13.")
 	thread := threadID.FindString(out)
-	t.Setenv("HUB_TOKEN", mintAgentToken(t))
+	setenv(t, "HUB_TOKEN", mintAgentToken(t))
 	file := filepath.Join(t.TempDir(), "pr.json")
 	if err := os.WriteFile(file, []byte(prCardJSON), 0o600); err != nil {
 		t.Fatal(err)
@@ -96,6 +98,6 @@ func TestPostAndReadCards(t *testing.T) {
 func runWithStdin(t *testing.T, stdin string, args ...string) (int, string, string) {
 	t.Helper()
 	var out, errOut strings.Builder
-	code := Run(args, strings.NewReader(stdin), &out, &errOut)
+	code := runWith(context.Background(), testSystem(t, false), args, strings.NewReader(stdin), &out, &errOut)
 	return code, out.String(), errOut.String()
 }

@@ -18,7 +18,7 @@ import (
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
-// Reconnect backoff for `hub watch` and `hub wait`.
+// Reconnect backoff for `hub watch` and `hub wait`; the minimum can be shortened through system.reconnectMin.
 const (
 	reconnectRetryMin = time.Second
 	reconnectRetryMax = 30 * time.Second
@@ -83,11 +83,8 @@ func watch(ctx context.Context, opts *options, ref string, notifier desktopnotif
 		return err
 	}
 	boot, err := s.api.GetBootstrapWithResponse(ctx, &client.GetBootstrapParams{})
-	if err != nil {
-		return unreachable(s.server, err)
-	}
-	if boot.JSON200 == nil {
-		return problemError(boot.ApplicationproblemJSONDefault, boot.StatusCode())
+	if err = checkBody(s.server, boot, err); err != nil {
+		return err
 	}
 	target, title, err := resolveWatchTarget(ctx, s, ref)
 	if err != nil {
@@ -112,7 +109,7 @@ func watch(ctx context.Context, opts *options, ref string, notifier desktopnotif
 			}
 		}
 	}
-	return followTarget(ctx, s, target, boot.JSON200.Seq, func(e client.Event) error {
+	return followTarget(ctx, opts.sys, s, target, boot.JSON200.Seq, func(e client.Event) error {
 		if opts.json {
 			return encode(stdout, e)
 		}
@@ -128,7 +125,7 @@ func notifyInboxItem(ctx context.Context, s *session, notifier desktopnotify.Not
 		return err
 	}
 	if resp.JSON200 == nil {
-		return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+		return problemOfResponse(resp)
 	}
 	for _, it := range resp.JSON200.Data {
 		if it.Id == e.Payload["item_id"] {
@@ -141,33 +138,28 @@ func notifyInboxItem(ctx context.Context, s *session, notifier desktopnotify.Not
 func resolveWatchTarget(ctx context.Context, s *session, ref string) (watchTarget, string, error) {
 	if strings.HasPrefix(ref, "msg_") {
 		resp, err := s.api.GetThreadWithResponse(ctx, ref, &client.GetThreadParams{Limit: intp(1)})
-		if err != nil {
-			return watchTarget{}, "", unreachable(s.server, err)
-		}
-		if resp.JSON200 == nil {
-			return watchTarget{}, "", problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+		if err = checkBody(s.server, resp, err); err != nil {
+			return watchTarget{}, "", err
 		}
 		t := resp.JSON200.Thread
 		return watchTarget{threadID: t.Id}, fmt.Sprintf("thread %s in #%s", t.Id, t.ChannelName), nil
 	}
 	resp, err := s.api.GetChannelWithResponse(ctx, ref)
-	if err != nil {
-		return watchTarget{}, "", unreachable(s.server, err)
-	}
-	if resp.JSON200 == nil {
-		return watchTarget{}, "", problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+	if err = checkBody(s.server, resp, err); err != nil {
+		return watchTarget{}, "", err
 	}
 	return watchTarget{channelID: resp.JSON200.Id}, "#" + resp.JSON200.Name, nil
 }
 
 // followTarget streams events after seq and calls show for the target's new messages, and onInbox (if set) for
 // every inbox event. It reconnects with backoff from the last seq it saw, and returns nil when ctx ends (Ctrl-C).
-func followTarget(ctx context.Context, s *session, target watchTarget, seq int64, show func(client.Event) error, onInbox func(client.Event), stderr io.Writer) error {
-	retry := reconnectRetryMin
+func followTarget(ctx context.Context, sys system, s *session, target watchTarget, seq int64, show func(client.Event) error, onInbox func(client.Event), stderr io.Writer) error {
+	backoff := sys.backoff()
 	for {
 		var showErr error
 		err := client.FollowEvents(ctx, s.api.ClientInterface, seq, func(e client.Event) error {
-			seq, retry = e.Seq, reconnectRetryMin
+			seq = e.Seq
+			backoff.Reset()
 			if onInbox != nil && strings.HasPrefix(e.Type, "inbox.") {
 				onInbox(e)
 			}
@@ -188,14 +180,14 @@ func followTarget(ctx context.Context, s *session, target watchTarget, seq int64
 		case errors.As(err, &problem) && problem.Status < 500:
 			return problemError(problem.Problem, problem.Status)
 		case errors.Is(err, client.ErrStreamEnded):
-			retry = reconnectRetryMin // we were connected; the hub went away
+			backoff.Reset() // we were connected; the hub went away
 		}
+		retry := backoff.Next()
 		_, _ = fmt.Fprintf(stderr, "lost the connection to %s (%v); reconnecting in %s\n", s.server, err, retry)
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-time.After(retry):
 		}
-		retry = min(retry*2, reconnectRetryMax)
 	}
 }

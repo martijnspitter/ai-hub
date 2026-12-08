@@ -14,8 +14,8 @@ import (
 	"github.com/charmbracelet/x/term"
 	"github.com/spf13/cobra"
 
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/clients/selfupdate"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/buildinfo"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/selfupdate"
 )
 
 // updateSystem is how `hub update` and the new-version notice reach the world: where releases come from, which binary
@@ -65,12 +65,13 @@ type updateCheck struct {
 	cancel context.CancelFunc
 }
 
-func startUpdateCheck(u *updateSystem, args []string) *updateCheck {
-	if u == nil || os.Getenv("HUB_NO_UPDATE_CHECK") == "1" || os.Getenv("HUB_HARNESS") != "" ||
+func startUpdateCheck(sys system, args []string) *updateCheck {
+	u := sys.updates
+	if u == nil || sys.env("HUB_NO_UPDATE_CHECK") == "1" || sys.env("HUB_HARNESS") != "" ||
 		!buildinfo.IsRelease(u.current) || (len(args) > 0 && args[0] == "update") {
 		return nil
 	}
-	dir, err := configDir()
+	dir, err := configDir(sys.env)
 	if err != nil {
 		return nil
 	}

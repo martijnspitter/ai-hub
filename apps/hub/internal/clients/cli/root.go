@@ -7,12 +7,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/apispec"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/buildinfo"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/termsafe"
 )
 
@@ -26,16 +29,36 @@ type options struct {
 // system is how the CLI reaches the OS beyond its streams: the keychain and the terminal. Tests replace it, so
 // they never touch the real keychain.
 type system struct {
-	keychain    tokenStore                  // where `hub login` stores the person token; nil without an OS keychain
-	run         commandRunner               // runs the keychain tools for tokens stored in one
-	interactive func(io.Reader) bool        // whether stdin is a terminal a person types into
-	versions    func() (cliVersions, error) // what this CLI was built as; tests pretend to be other versions
-	updates     *updateSystem               // where `hub update` and the new-version notice look; nil: no notice
+	keychain     tokenStore                  // where `hub login` stores the person token; nil without an OS keychain
+	run          commandRunner               // runs the keychain tools for tokens stored in one
+	interactive  func(io.Reader) bool        // whether stdin is a terminal a person types into
+	versions     func() (cliVersions, error) // what this CLI was built as; tests pretend to be other versions
+	updates      *updateSystem               // where `hub update` and the new-version notice look; nil: no notice
+	reconnectMin time.Duration               // the first pause when `hub watch` or `hub wait` reconnect; zero is reconnectRetryMin
+	loginPoll    time.Duration               // how often `hub login` polls for the approval; zero follows the hub
+	getenv       func(string) string         // reads the environment; tests pass their own, so they can run in parallel
+	environ      func() []string             // the whole environment, as KEY=value (the daemon passes it on to woken sessions)
+}
+
+// env reads an environment variable through the seam; a system without one has an empty environment.
+func (s system) env(name string) string {
+	if s.getenv == nil {
+		return ""
+	}
+	return s.getenv(name)
+}
+
+// envList is the whole environment, as KEY=value.
+func (s system) envList() []string {
+	if s.environ == nil {
+		return nil
+	}
+	return s.environ()
 }
 
 func osSystem() system {
 	return system{
-		keychain: systemKeychain(), run: runCommand, interactive: stdinIsTerminal,
+		keychain: systemKeychain(os.Getenv), getenv: os.Getenv, environ: os.Environ, run: runCommand, interactive: stdinIsTerminal,
 		versions: builtVersions, updates: osUpdates(),
 	}
 }
@@ -61,17 +84,13 @@ func runWith(ctx context.Context, sys system, args []string, stdin io.Reader, ra
 	root.SetOut(stdout)
 	root.SetErr(stderr)
 
-	check := startUpdateCheck(sys.updates, args)
+	check := startUpdateCheck(sys, args)
 	err := root.ExecuteContext(ctx)
 	defer check.finish(opts, rawStderr, stderr)
 	if err == nil {
 		return ExitOK
 	}
 	code, hint := exitCodeAndHint(err)
-	var typed *exitError
-	if !errors.As(err, &typed) && isUsageError(err) {
-		code = ExitUsage
-	}
 	_, _ = fmt.Fprintln(stderr, "error:", err)
 	if hint != "" {
 		_, _ = fmt.Fprintln(stderr, "hint:", hint)
@@ -150,6 +169,7 @@ func newRootCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra
 		newOnboardingCmd(opts, stdout),
 		newUpdateCmd(opts, stdout),
 	)
+	markUsageErrors(root)
 	return root
 }
 
@@ -184,13 +204,61 @@ func orUnknown(s string) string {
 	return s
 }
 
-// isUsageError detects cobra's argument and flag validation errors.
-func isUsageError(err error) bool {
-	msg := err.Error()
-	for _, p := range []string{"unknown command", "unknown flag", "unknown shorthand flag", "accepts ", "requires ", "invalid argument", "flag needs an argument"} {
-		if strings.Contains(msg, p) {
-			return true
+// usageError is a command, flag or argument the user got wrong: exit code 2, decided by type, not by error text.
+func usageError(err error) error {
+	var typed *exitError
+	if err == nil || errors.As(err, &typed) {
+		return err
+	}
+	return &exitError{code: ExitUsage, msg: err.Error()}
+}
+
+// markUsageErrors makes cobra's own validation errors typed: flag parse errors through the flag error func, argument
+// errors by wrapping every command's Args validator. The root, which has subcommands and no validator, rejects a word
+// that is no command the way cobra does, with its suggestions.
+func markUsageErrors(root *cobra.Command) {
+	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return usageError(err) })
+	var wrap func(c *cobra.Command)
+	wrap = func(c *cobra.Command) {
+		args := c.Args
+		if args == nil && !c.HasParent() {
+			args = func(c *cobra.Command, args []string) error {
+				if len(args) == 0 {
+					return nil
+				}
+				msg := fmt.Sprintf("unknown command %q for %q", args[0], c.CommandPath())
+				if s := c.SuggestionsFor(args[0]); len(s) > 0 {
+					msg += "\n\nDid you mean this?\n\t" + strings.Join(s, "\n\t")
+				}
+				return errors.New(msg)
+			}
+		}
+		if !c.HasParent() {
+			c.RunE = func(c *cobra.Command, _ []string) error { return c.Help() }
+		}
+		if args != nil {
+			c.Args = func(c *cobra.Command, a []string) error { return usageError(args(c, a)) }
+		}
+		for _, sub := range c.Commands() {
+			wrap(sub)
 		}
 	}
-	return false
+	wrap(root)
+}
+
+// backoff is the pause between reconnect attempts of `hub watch` and `hub wait`.
+func (s system) backoff() *client.Backoff {
+	first := s.reconnectMin
+	if first <= 0 {
+		first = reconnectRetryMin
+	}
+	return client.NewBackoff(first, reconnectRetryMax)
+}
+
+// pollEvery is how long `hub login` waits before the next poll: what the hub asked for, unless a test shortens it.
+func (s system) pollEvery(fromHub time.Duration) time.Duration {
+	if s.loginPoll > 0 {
+		return s.loginPoll
+	}
+	return fromHub
 }

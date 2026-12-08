@@ -13,12 +13,13 @@ import (
 // Given an agent in a turn in a thread, when its owner replies there, then the CLI says the agent reads the message
 // next (#367), and --json lists it; a reply to an idle agent says nothing of the kind.
 func TestReplyToAnAgentInATurnSaysItReadsTheMessageNext(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
-	t.Setenv("HUB_SERVER", startHub(t))
-	t.Setenv("HUB_TOKEN", "")
-	t.Setenv("HUB_TOKEN_FILE", "")
-	t.Setenv("HUB_TRIGGER", "")
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_SERVER", startHub(t))
+	setenv(t, "HUB_TOKEN", "")
+	setenv(t, "HUB_TOKEN_FILE", "")
+	setenv(t, "HUB_TRIGGER", "")
 	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
 		t.Fatalf("login: %s", errOut)
 	}
@@ -36,7 +37,7 @@ func TestReplyToAnAgentInATurnSaysItReadsTheMessageNext(t *testing.T) {
 		t.Fatalf("reply to an idle agent: %d %q %q", code, out, errOut)
 	}
 
-	t.Setenv("HUB_TOKEN", mintAgentToken(t))
+	setenv(t, "HUB_TOKEN", mintAgentToken(t))
 	agent := agentClient(t)
 	s, err := agent.StartThreadSessionWithResponse(ctx, &client.StartThreadSessionParams{IdempotencyKey: newKey("")},
 		client.StartThreadSessionRequest{ThreadId: thread, Harness: "pi", ResumeId: "3f0c2a8e-6b1d-4c57-9a2e-0d4b7e1f5c93", Mode: &[]client.WakeMode{client.WakeModeTalk}[0], Holder: "daemon-1"})
@@ -48,7 +49,7 @@ func TestReplyToAnAgentInATurnSaysItReadsTheMessageNext(t *testing.T) {
 		client.HoldThreadSessionRequest{Holder: "daemon-1", State: h}); err != nil || r.JSON200 == nil {
 		t.Fatalf("hold_thread_session: %v %s", err, r.Body)
 	}
-	t.Setenv("HUB_TOKEN", "")
+	setenv(t, "HUB_TOKEN", "")
 
 	code, out, errOut = run(t, "reply", thread, "@anna/agent one more thing")
 	if code != ExitOK || !strings.Contains(out, "Anna's agent is in a turn in this thread (") || !strings.Contains(out, "); it reads your message next.") {
@@ -73,6 +74,7 @@ func TestReplyToAnAgentInATurnSaysItReadsTheMessageNext(t *testing.T) {
 }
 
 func TestTurnLength(t *testing.T) {
+	t.Parallel()
 	for d, want := range map[time.Duration]string{10 * time.Second: "under a minute", 24 * time.Minute: "24 min", 65 * time.Minute: "1 h 5 min"} {
 		if got := turnLength(d); got != want {
 			t.Errorf("%v: %q, want %q", d, got, want)

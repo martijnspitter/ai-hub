@@ -18,10 +18,10 @@ const tailResumeID = "7b1e0c52-3a4d-4f6e-8a90-1c2d3e4f5a6b"
 func tailFixture(t *testing.T) (sessionID, home string) {
 	t.Helper()
 	ctx := context.Background()
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
-	t.Setenv("HUB_SERVER", startHub(t))
-	t.Setenv("HUB_TOKEN", "")
-	t.Setenv("HUB_TOKEN_FILE", "")
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_SERVER", startHub(t))
+	setenv(t, "HUB_TOKEN", "")
+	setenv(t, "HUB_TOKEN_FILE", "")
 	home = t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, "cache"))
@@ -41,11 +41,11 @@ func tailFixture(t *testing.T) (sessionID, home string) {
 	if code, out, errOut := runAtTerminal(t, "yes\n", "daemon", "login", "--name", "anna's laptop"); code != ExitOK {
 		t.Fatalf("daemon login: %d %s %s", code, out, errOut)
 	}
-	key, ok, err := runnerKeyFor(os.Getenv("HUB_SERVER"))
+	key, ok, err := runnerKeyFor(getenvFor(t), getenvFor(t)("HUB_SERVER"))
 	if err != nil || !ok {
 		t.Fatalf("runner key: %v %v", ok, err)
 	}
-	anon, err := client.NewClientWithResponses(os.Getenv("HUB_SERVER") + "/v1")
+	anon, err := client.NewClientWithResponses(getenvFor(t)("HUB_SERVER") + "/v1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,20 +53,20 @@ func tailFixture(t *testing.T) (sessionID, home string) {
 	if err != nil {
 		t.Fatalf("runner token: %v", err)
 	}
-	t.Setenv("HUB_TOKEN", token)
+	setenv(t, "HUB_TOKEN", token)
 	talk := client.WakeModeTalk
 	started, err := agentClient(t).StartThreadSessionWithResponse(ctx, &client.StartThreadSessionParams{IdempotencyKey: "start-tail"},
 		client.StartThreadSessionRequest{ThreadId: thread, Harness: "pi", ResumeId: tailResumeID, Mode: &talk, Holder: "hub-daemon@laptop/1"})
 	if err != nil || started.JSON201 == nil {
 		t.Fatalf("start_thread_session: %v %s", err, started.Body)
 	}
-	t.Setenv("HUB_TOKEN", "") // Anna, the owner
+	setenv(t, "HUB_TOKEN", "") // Anna, the owner
 	return started.JSON201.Id, home
 }
 
 func putPiTranscript(t *testing.T, home, fixture string) string {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join("..", "..", "shared", "transcript", "testdata", fixture))
+	raw, err := os.ReadFile(filepath.Join("..", "transcript", "testdata", fixture))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +85,7 @@ func TestSessionTailRendersTheTranscriptOnTheRunnersMachine(t *testing.T) {
 	putPiTranscript(t, home, "pi.jsonl")
 
 	code, out, errOut := run(t, "session", "tail", id)
-	want, _ := os.ReadFile(filepath.Join("..", "..", "shared", "transcript", "testdata", "pi.golden"))
+	want, _ := os.ReadFile(filepath.Join("..", "transcript", "testdata", "pi.golden"))
 	if code != ExitOK || out != string(want) {
 		t.Fatalf("session tail: %d\n%s\n%s", code, out, errOut)
 	}
@@ -106,7 +106,7 @@ func TestSessionTailFollowsAppendedLines(t *testing.T) {
 	var out, errOut syncBuffer
 	done := make(chan int, 1)
 	go func() {
-		done <- RunContext(ctx, []string{"session", "tail", id, "--follow"}, strings.NewReader(""), &out, &errOut)
+		done <- runWith(ctx, testSystem(t, false), []string{"session", "tail", id, "--follow"}, strings.NewReader(""), &out, &errOut)
 	}()
 	waitFor(t, &out, "Done.")
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
@@ -134,7 +134,7 @@ func TestSessionTailErrors(t *testing.T) {
 
 	// Another machine (a config dir without this runner's key): its name, exit 3.
 	putPiTranscript(t, home, "pi.jsonl")
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
 	if code, out, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
 		t.Fatalf("login: %d %s %s", code, out, errOut)
 	}
@@ -144,7 +144,7 @@ func TestSessionTailErrors(t *testing.T) {
 	}
 
 	// Not your agent's session: Bob's owner can't read it, and nor can a session id that doesn't exist (exit 5).
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
 	if code, _, errOut := run(t, "login", "--email", "bob@acme.test", "--name", "Bob"); code != ExitOK {
 		t.Fatalf("login bob: %s", errOut)
 	}

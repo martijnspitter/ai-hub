@@ -8,10 +8,10 @@ runs:
     # version still comes from `packageManager` in the root package.json.
     # Composite steps can't set timeout-minutes: callers put it on the step
     # that uses this action (a hung setup fails fast: re-run the job to retry).
-    - uses: pnpm/action-setup@v6
+    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
       with:
         standalone: true
-    - uses: actions/setup-node@v7
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
       with:
         node-version: 26
         cache: pnpm

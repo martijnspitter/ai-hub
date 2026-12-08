@@ -31,23 +31,18 @@ func newNotifyCmd(opts *options, stdout io.Writer, verb, short, long, mode, did 
 			ref, thread := notifyTarget(args[0])
 			body := client.SetNotifyRequest{Mode: client.SetNotifyRequestMode(mode)}
 			var n *client.Notify
-			var problem *client.Problem
-			var status int
 			if thread {
 				resp, err := s.api.SetThreadNotifyWithResponse(cmd.Context(), ref, &client.SetThreadNotifyParams{IdempotencyKey: newKey(key)}, body)
-				if err != nil {
-					return unreachable(s.server, err)
+				if err = checkBody(s.server, resp, err); err != nil {
+					return err
 				}
-				n, problem, status = resp.JSON200, resp.ApplicationproblemJSONDefault, resp.StatusCode()
+				n = resp.JSON200
 			} else {
 				resp, err := s.api.SetChannelNotifyWithResponse(cmd.Context(), ref, &client.SetChannelNotifyParams{IdempotencyKey: newKey(key)}, body)
-				if err != nil {
-					return unreachable(s.server, err)
+				if err = checkBody(s.server, resp, err); err != nil {
+					return err
 				}
-				n, problem, status = resp.JSON200, resp.ApplicationproblemJSONDefault, resp.StatusCode()
-			}
-			if n == nil {
-				return problemError(problem, status)
+				n = resp.JSON200
 			}
 			if opts.json {
 				return encode(stdout, n)

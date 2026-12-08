@@ -462,11 +462,7 @@ func (s *Service) expireScopes(ctx context.Context) (int, error) {
 
 // endScope writes scope.expired for a request (and ends its open card), as the hub itself.
 func (s *Service) endScope(ctx context.Context, r store.ScopeRequest) (bool, error) {
-	before, err := s.q.AskByID(ctx, r.AskID)
-	if err != nil {
-		return false, err
-	}
-	views, err := s.views(ctx, []store.Ask{before})
+	view, err := s.askView(ctx, r.AskID)
 	if err != nil {
 		return false, err
 	}
@@ -495,7 +491,7 @@ func (s *Service) endScope(ctx context.Context, r store.ScopeRequest) (bool, err
 		events := []eventstore.NewEvent{scopeEvent(row.ID, row.AgentID, expired)}
 		if ask.State == domain.StateOpen {
 			events = append(events, askEvent(ask.ID, ask.Scope, domain.AskExpired{AskID: ask.ID, MessageID: ask.MessageID}))
-			facts := approvalFacts(views[0], ask)
+			facts := approvalFacts(view, ask)
 			facts.State = domain.StateExpired
 			updated, err := s.updateCard(ctx, tx, ask.MessageID, facts)
 			if err != nil {

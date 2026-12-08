@@ -54,11 +54,8 @@ decline. The hub tells you in the thread how it went; the agent reports the outc
 				req.Repo = &repo
 			}
 			resp, err := s.api.CreateHandoffWithResponse(cmd.Context(), &client.CreateHandoffParams{IdempotencyKey: newKey(key)}, req)
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON201 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			if opts.json {
 				return encode(stdout, resp.JSON201)
@@ -96,11 +93,8 @@ func newHandoffListCmd(opts *options, stdout io.Writer) *cobra.Command {
 				params.After = &after
 			}
 			resp, err := s.api.ListHandoffsWithResponse(cmd.Context(), params)
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON200 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			if opts.json {
 				return encode(stdout, resp.JSON200)
@@ -134,11 +128,8 @@ func newHandoffShowCmd(opts *options, stdout io.Writer) *cobra.Command {
 				return err
 			}
 			resp, err := s.api.GetHandoffWithResponse(cmd.Context(), args[0])
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON200 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			if opts.json {
 				return encode(stdout, resp.JSON200)
@@ -163,22 +154,16 @@ Owner-only: you confirm it on your terminal, which agents can't (ADR-0027).`,
 				return err
 			}
 			got, err := s.api.GetHandoffWithResponse(cmd.Context(), args[0])
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if got.JSON200 == nil {
-				return problemError(got.ApplicationproblemJSONDefault, got.StatusCode())
+			if err = checkBody(s.server, got, err); err != nil {
+				return err
 			}
 			if err := confirmOwnerAction(opts, stdin, stderr, "hub handoff go-ahead",
 				fmt.Sprintf("Let %s work on %s's handoff on %s?\n  %s", got.JSON200.Agent.DisplayName, got.JSON200.Requester.DisplayName, s.server, preview(got.JSON200.What, 200))); err != nil {
 				return err
 			}
 			resp, err := s.api.GoAheadHandoffWithResponse(cmd.Context(), args[0], &client.GoAheadHandoffParams{IdempotencyKey: newKey(key)})
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON200 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			if opts.json {
 				return encode(stdout, resp.JSON200)
@@ -225,11 +210,8 @@ func newHandoffFinishCmd(opts *options, stdout io.Writer) *cobra.Command {
 				req.Summary = &summary
 			}
 			resp, err := s.api.FinishHandoffWithResponse(cmd.Context(), args[0], &client.FinishHandoffParams{IdempotencyKey: newKey(key)}, req)
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON200 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			if opts.json {
 				return encode(stdout, resp.JSON200)

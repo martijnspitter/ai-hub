@@ -22,6 +22,7 @@ import (
 )
 
 func newDaemonCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
+	var debug bool
 	var (
 		harness, workdir, bin, permissionMode, isolation, claudeTokenFile, reposDir string
 		homeArgs                                                                    []string
@@ -109,14 +110,21 @@ shows waiting and you get one ask per pause.`,
 			if permissionMode != "" && permissionMode != daemon.PermissionAcceptEdits && permissionMode != daemon.PermissionBypassPermissions {
 				return &exitError{code: ExitUsage, msg: "unknown --claude-permission-mode " + permissionMode, hint: "use acceptEdits or bypassPermissions"}
 			}
+			if !cmd.Flags().Changed("limit-window") {
+				w, err := envDuration(opts.sys.env, "HUB_DAEMON_LIMIT_WINDOW", daemon.DefaultLimitWindow)
+				if err != nil {
+					return err
+				}
+				limitWindow = w
+			}
 			if workdir != "" {
 				homeArgs = []string{workdir}
 			}
-			sandbox, err := newSandboxConfig(cmd.Context(), isolation, recipe.Harness, claudeTokenFile, allowDomains)
+			sandbox, err := newSandboxConfig(cmd.Context(), opts.sys.env, isolation, recipe.Harness, claudeTokenFile, allowDomains)
 			if err != nil {
 				return err
 			}
-			dirs, err := daemonHomeDirs(homeArgs, cmd.Flags().Changed("home") || workdir != "", reposDir)
+			dirs, err := daemonHomeDirs(opts.sys.env, homeArgs, cmd.Flags().Changed("home") || workdir != "", reposDir)
 			if err != nil {
 				return err
 			}
@@ -155,8 +163,8 @@ shows waiting and you get one ask per pause.`,
 			defer stop()
 			d := daemon.New(daemon.Config{
 				API: s.api, Server: s.server, TokenFile: creds.tokenFile, SessionTokenDir: creds.tokenDir, Recipe: recipe, Homes: homes, ClaudePermissionMode: permissionMode,
-				Isolation: sandbox.name, IsolationVersion: sandbox.version, ClaudeCredential: sandbox.claudeCredential, AllowDomains: allowDomains, Env: os.Environ(),
-				MaxParallel: maxParallel, FreshFor: freshFor, LimitWindow: limitWindow, Logger: slog.New(handler), Runner: inventory,
+				Isolation: sandbox.name, IsolationVersion: sandbox.version, ClaudeCredential: sandbox.claudeCredential, AllowDomains: allowDomains, Env: opts.sys.envList(),
+				MaxParallel: maxParallel, FreshFor: freshFor, LimitWindow: limitWindow, Logger: slog.New(handler), LogHarnessOutput: debug, Runner: inventory,
 				RunnerID: creds.runnerID, Model: model, SubAgentModel: subAgentModel, MaxSubAgents: maxSubAgents, SwarmKeyFile: swarmKeyFile(),
 			})
 			return d.Run(ctx)
@@ -166,27 +174,28 @@ shows waiting and you get one ask per pause.`,
 	cmd.Flags().StringVar(&bin, "harness-bin", "", "path to the harness's executable (default: pi or claude on PATH)")
 	cmd.Flags().StringArrayVar(&homeArgs, "home", nil, "your agent's home folder: where it works from; repeat it for one folder per repo, the first is the default "+
 		"(env HUB_DAEMON_HOME, or HUB_DAEMON_HOMES comma-separated; --workdir is the old name)")
-	cmd.Flags().StringVar(&reposDir, "repos-dir", envOr("HUB_DAEMON_REPOS_DIR", ""),
+	cmd.Flags().StringVar(&reposDir, "repos-dir", envOr(opts.sys.env, "HUB_DAEMON_REPOS_DIR", ""),
 		"a folder whose direct children that are git repos are homes too, after the --home folders (env HUB_DAEMON_REPOS_DIR)")
-	cmd.Flags().StringVar(&permissionMode, "claude-permission-mode", envOr("HUB_DAEMON_CLAUDE_PERMISSION_MODE", ""),
+	cmd.Flags().StringVar(&permissionMode, "claude-permission-mode", envOr(opts.sys.env, "HUB_DAEMON_CLAUDE_PERMISSION_MODE", ""),
 		"Claude Code's permission mode in work mode: acceptEdits (default) or bypassPermissions (env HUB_DAEMON_CLAUDE_PERMISSION_MODE)")
 	cmd.Flags().StringVar(&workdir, "workdir", "", "the old name of --home")
 	_ = cmd.Flags().MarkHidden("workdir")
-	cmd.Flags().StringVar(&isolation, "isolation", envOr("HUB_DAEMON_ISOLATION", daemon.IsolationNone),
+	cmd.Flags().StringVar(&isolation, "isolation", envOr(opts.sys.env, "HUB_DAEMON_ISOLATION", daemon.IsolationNone),
 		"wrap sessions that aren't your own work mode in a sandbox: "+strings.Join(daemon.IsolationNames, ", ")+"; srt is refused when the hub is on this machine (env HUB_DAEMON_ISOLATION)")
-	cmd.Flags().StringVar(&claudeTokenFile, "claude-token-file", envOr("HUB_DAEMON_CLAUDE_TOKEN_FILE", ""),
+	cmd.Flags().StringVar(&claudeTokenFile, "claude-token-file", envOr(opts.sys.env, "HUB_DAEMON_CLAUDE_TOKEN_FILE", ""),
 		"with --isolation and claude-code: a file holding the token from `claude setup-token` (or an API key) (env HUB_DAEMON_CLAUDE_TOKEN_FILE)")
-	cmd.Flags().StringSliceVar(&allowDomains, "isolation-allow-domain", splitEnv("HUB_DAEMON_ISOLATION_ALLOW_DOMAINS"),
+	cmd.Flags().StringSliceVar(&allowDomains, "isolation-allow-domain", splitEnv(opts.sys.env, "HUB_DAEMON_ISOLATION_ALLOW_DOMAINS"),
 		"a host sandboxed sessions may reach besides their model provider and the hub (repeatable)")
-	cmd.Flags().StringVar(&model, "model", envOr("HUB_DAEMON_MODEL", ""),
+	cmd.Flags().StringVar(&model, "model", envOr(opts.sys.env, "HUB_DAEMON_MODEL", ""),
 		"the model your agent's own sessions run on, as the harness names it (env HUB_DAEMON_MODEL; default: the harness's own)")
-	cmd.Flags().StringVar(&subAgentModel, "sub-agent-model", envOr("HUB_DAEMON_SUB_AGENT_MODEL", ""),
+	cmd.Flags().StringVar(&subAgentModel, "sub-agent-model", envOr(opts.sys.env, "HUB_DAEMON_SUB_AGENT_MODEL", ""),
 		"the model its sub-agents run on, as the harness names it, e.g. a cheaper one (env HUB_DAEMON_SUB_AGENT_MODEL; default: the harness's own)")
 	cmd.Flags().IntVar(&maxSubAgents, "max-sub-agents", 4, "sub-agents that may run at once on this machine")
 	cmd.Flags().IntVar(&maxParallel, "max-parallel", 2, "threads that may run a turn at once")
-	cmd.Flags().DurationVar(&limitWindow, "limit-window", envDuration("HUB_DAEMON_LIMIT_WINDOW", daemon.DefaultLimitWindow),
+	cmd.Flags().DurationVar(&limitWindow, "limit-window", daemon.DefaultLimitWindow,
 		"how long the model's usage window lasts: a wait for a usage limit with no reset time is capped at its end, a reset further away asks you (env HUB_DAEMON_LIMIT_WINDOW)")
 	cmd.Flags().DurationVar(&freshFor, "fresh-for", 12*time.Hour, "resume a thread's session idle up to this long, else start a new one")
+	cmd.Flags().BoolVar(&debug, "debug", false, "also log the last 2 KiB of a failed turn's harness output (it can hold secrets: off by default)")
 	cmd.AddCommand(newDaemonLoginCmd(opts, stdin, stdout, stderr))
 	return cmd
 }
@@ -194,10 +203,10 @@ shows waiting and you get one ask per pause.`,
 // daemonHomeDirs are the home folders of a daemon, absolute and without repeats, in order: the --home flags when any
 // were given, else HUB_DAEMON_HOMES (comma-separated) and HUB_DAEMON_HOME, else the working directory; then the git
 // repos among the direct children of reposDir (#518).
-func daemonHomeDirs(flags []string, flagGiven bool, reposDir string) ([]string, error) {
+func daemonHomeDirs(getenv func(string) string, flags []string, flagGiven bool, reposDir string) ([]string, error) {
 	paths := flags
 	if !flagGiven {
-		paths = append(splitEnv("HUB_DAEMON_HOMES"), splitEnv("HUB_DAEMON_HOME")...)
+		paths = append(splitEnv(getenv, "HUB_DAEMON_HOMES"), splitEnv(getenv, "HUB_DAEMON_HOME")...)
 		if len(paths) == 0 && reposDir == "" {
 			paths = []string{"."}
 		}
@@ -245,8 +254,8 @@ type daemonCreds struct {
 // daemonCredentials picks the daemon's credentials: an explicit agent token wins (the simple path); otherwise this
 // machine's runner key for the server. Never the owner's sign-in (ADR-0027).
 func daemonCredentials(ctx context.Context, opts *options) (daemonCreds, error) {
-	if os.Getenv("HUB_TOKEN") != "" || os.Getenv("HUB_TOKEN_FILE") != "" {
-		tokenFile, cleanup, err := daemonTokenFile()
+	if opts.sys.env("HUB_TOKEN") != "" || opts.sys.env("HUB_TOKEN_FILE") != "" {
+		tokenFile, cleanup, err := daemonTokenFile(opts.sys)
 		if err != nil {
 			return daemonCreds{}, err
 		}
@@ -257,8 +266,8 @@ func daemonCredentials(ctx context.Context, opts *options) (daemonCreds, error) 
 		}
 		return daemonCreds{session: s, tokenFile: tokenFile, cleanup: cleanup}, nil
 	}
-	server := serverURL(opts.server)
-	key, ok, err := runnerKeyFor(server)
+	server := serverURL(opts.sys.env, opts.server)
+	key, ok, err := runnerKeyFor(opts.sys.env, server)
 	if err != nil {
 		return daemonCreds{}, err
 	}
@@ -292,7 +301,7 @@ func daemonCredentials(ctx context.Context, opts *options) (daemonCreds, error) 
 		return daemonCreds{}, unreachable(server, err)
 	}
 	s, err := openSessionOf(opts, server, client.Credentials{
-		TokenSource: tokens.Token, Harness: os.Getenv("HUB_HARNESS"), Label: os.Getenv("HUB_SESSION_LABEL"),
+		TokenSource: tokens.Token, Harness: opts.sys.env("HUB_HARNESS"), Label: opts.sys.env("HUB_SESSION_LABEL"),
 	}, true)
 	if err != nil {
 		cleanup()
@@ -303,9 +312,9 @@ func daemonCredentials(ctx context.Context, opts *options) (daemonCreds, error) 
 
 // daemonTokenFile is the file holding the agent token for woken sessions: HUB_TOKEN_FILE, or a private copy of
 // HUB_TOKEN removed when the daemon stops. The daemon never runs on the owner's sign-in (ADR-0027).
-func daemonTokenFile() (path string, cleanup func(), err error) {
-	if os.Getenv("HUB_TOKEN") == "" {
-		if path = os.Getenv("HUB_TOKEN_FILE"); path != "" {
+func daemonTokenFile(sys system) (path string, cleanup func(), err error) {
+	if sys.env("HUB_TOKEN") == "" {
+		if path = sys.env("HUB_TOKEN_FILE"); path != "" {
 			abs, err := filepath.Abs(path)
 			return abs, func() {}, err
 		}
@@ -319,7 +328,7 @@ func daemonTokenFile() (path string, cleanup func(), err error) {
 		return "", nil, err
 	}
 	path = filepath.Join(dir, "agent-token")
-	if err := writeSecretFile(path, os.Getenv("HUB_TOKEN")+"\n"); err != nil {
+	if err := writeSecretFile(path, sys.env("HUB_TOKEN")+"\n"); err != nil {
 		_ = os.RemoveAll(dir)
 		return "", nil, err
 	}
@@ -329,11 +338,8 @@ func daemonTokenFile() (path string, cleanup func(), err error) {
 // requireAgent fails unless the token acts as an agent.
 func requireAgent(ctx context.Context, s *session) error {
 	resp, err := s.api.GetMeWithResponse(ctx, &client.GetMeParams{})
-	if err != nil {
-		return unreachable(s.server, err)
-	}
-	if resp.JSON200 == nil {
-		return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+	if err = checkBody(s.server, resp, err); err != nil {
+		return err
 	}
 	if resp.JSON200.ActingAs.Type != client.ActorTypeAgent {
 		return &exitError{
@@ -378,11 +384,8 @@ session, resumed for every follow-up. Without --all, ended sessions are left out
 				params.State = &states
 			}
 			resp, err := s.api.ListThreadSessionsWithResponse(cmd.Context(), params)
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON200 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			if opts.json {
 				return encode(stdout, resp.JSON200)
@@ -407,11 +410,8 @@ session, resumed for every follow-up. Without --all, ended sessions are left out
 				return err
 			}
 			list, err := s.api.ListThreadSessionsWithResponse(cmd.Context(), &client.ListThreadSessionsParams{ThreadId: &root})
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if list.JSON200 == nil {
-				return problemError(list.ApplicationproblemJSONDefault, list.StatusCode())
+			if err = checkBody(s.server, list, err); err != nil {
+				return err
 			}
 			if len(list.JSON200.Data) == 0 {
 				return &exitError{code: ExitNotFound, msg: "thread " + root + " has no open session", hint: "its next wake-up starts one; see hub sessions --all"}
@@ -419,11 +419,8 @@ session, resumed for every follow-up. Without --all, ended sessions are left out
 			resp, err := s.api.ReleaseThreadSessionWithResponse(cmd.Context(), list.JSON200.Data[0].Id,
 				&client.ReleaseThreadSessionParams{IdempotencyKey: newKey(key)},
 				client.ReleaseThreadSessionRequest{State: client.ReleaseThreadSessionStateEnded})
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON200 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			if opts.json {
 				return encode(stdout, resp.JSON200)
@@ -460,24 +457,30 @@ func renderSessions(w io.Writer, list []client.ThreadSession) error {
 }
 
 // envOr is the environment variable's value, or fallback when it is unset or empty.
-func envOr(name, fallback string) string {
-	if v := os.Getenv(name); v != "" {
+func envOr(getenv func(string) string, name, fallback string) string {
+	if v := getenv(name); v != "" {
 		return v
 	}
 	return fallback
 }
 
-// envDuration is the duration in the environment variable, else fallback; one that doesn't parse is the fallback too.
-func envDuration(name string, fallback time.Duration) time.Duration {
-	if d, err := time.ParseDuration(os.Getenv(name)); err == nil && d > 0 {
-		return d
+// envDuration is the duration in the environment variable, else fallback when it is unset or empty. One that
+// doesn't parse, or isn't positive, is an ExitConfig error naming the variable.
+func envDuration(getenv func(string) string, name string, fallback time.Duration) (time.Duration, error) {
+	v := getenv(name)
+	if v == "" {
+		return fallback, nil
 	}
-	return fallback
+	d, err := time.ParseDuration(v)
+	if err != nil || d <= 0 {
+		return 0, &exitError{code: ExitConfig, msg: name + "=" + v + " isn't a positive duration", hint: "use a Go duration such as 5h or 90m, or unset " + name}
+	}
+	return d, nil
 }
 
-func splitEnv(name string) []string {
+func splitEnv(getenv func(string) string, name string) []string {
 	var out []string
-	for _, v := range strings.Split(os.Getenv(name), ",") {
+	for _, v := range strings.Split(getenv(name), ",") {
 		if v = strings.TrimSpace(v); v != "" {
 			out = append(out, v)
 		}
@@ -493,7 +496,7 @@ type sandboxConfig struct {
 
 // newSandboxConfig checks that the chosen sandbox is installed, reads its version and, for Claude Code, the
 // credential it runs with inside it. Anything missing fails the start with a hint: isolation never silently drops.
-func newSandboxConfig(ctx context.Context, name, harness, claudeTokenFile string, allowDomains []string) (sandboxConfig, error) {
+func newSandboxConfig(ctx context.Context, getenv func(string) string, name, harness, claudeTokenFile string, allowDomains []string) (sandboxConfig, error) {
 	switch name {
 	case daemon.IsolationNone:
 		return sandboxConfig{name: name}, nil
@@ -514,7 +517,7 @@ func newSandboxConfig(ctx context.Context, name, harness, claudeTokenFile string
 	if harness != "claude-code" {
 		return cfg, nil
 	}
-	cred, err := claudeCredential(claudeTokenFile)
+	cred, err := claudeCredential(getenv, claudeTokenFile)
 	if err != nil {
 		return sandboxConfig{}, err
 	}
@@ -555,7 +558,7 @@ func lastField(s string) string {
 
 // claudeCredential is what a sandboxed Claude Code session logs in with: the file's token, else the daemon's
 // environment. A token file must be readable by its owner only.
-func claudeCredential(file string) (string, error) {
+func claudeCredential(getenv func(string) string, file string) (string, error) {
 	hint := "run claude setup-token, save the token in a file (chmod 600) and pass it with --claude-token-file or HUB_DAEMON_CLAUDE_TOKEN_FILE"
 	token := ""
 	switch {
@@ -572,10 +575,10 @@ func claudeCredential(file string) (string, error) {
 			return "", &exitError{code: ExitConfig, msg: "can't read the Claude token file: " + err.Error(), hint: hint}
 		}
 		token = strings.TrimSpace(string(raw))
-	case os.Getenv("CLAUDE_CODE_OAUTH_TOKEN") != "":
-		return "CLAUDE_CODE_OAUTH_TOKEN=" + os.Getenv("CLAUDE_CODE_OAUTH_TOKEN"), nil
-	case os.Getenv("ANTHROPIC_API_KEY") != "":
-		return "ANTHROPIC_API_KEY=" + os.Getenv("ANTHROPIC_API_KEY"), nil
+	case getenv("CLAUDE_CODE_OAUTH_TOKEN") != "":
+		return "CLAUDE_CODE_OAUTH_TOKEN=" + getenv("CLAUDE_CODE_OAUTH_TOKEN"), nil
+	case getenv("ANTHROPIC_API_KEY") != "":
+		return "ANTHROPIC_API_KEY=" + getenv("ANTHROPIC_API_KEY"), nil
 	}
 	if token == "" {
 		return "", &exitError{code: ExitConfig, msg: "isolated Claude Code sessions need their own login: your keychain is out of the sandbox's reach", hint: hint}

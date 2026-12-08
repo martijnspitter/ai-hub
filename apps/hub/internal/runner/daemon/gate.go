@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -80,14 +81,14 @@ func (d *Daemon) gateKey(model string) string {
 
 // kick wakes every turn waiting at a gate to look again.
 func (d *Daemon) kick() {
-	d.gateMu.Lock()
+	d.limits.mu.Lock()
 	d.kickLocked()
-	d.gateMu.Unlock()
+	d.limits.mu.Unlock()
 }
 
 func (d *Daemon) kickLocked() {
-	close(d.gateChanged)
-	d.gateChanged = make(chan struct{})
+	close(d.limits.changed)
+	d.limits.changed = make(chan struct{})
 }
 
 // gateWait blocks until a turn of this class may start on the gate: at once when there is no gate. probe is true when
@@ -97,10 +98,10 @@ func (d *Daemon) gateWait(ctx context.Context, key string, class int, onWait fun
 	registered := false
 	var told time.Time
 	for {
-		d.gateMu.Lock()
-		g := d.gates[key]
+		d.limits.mu.Lock()
+		g := d.limits.gates[key]
 		if g == nil {
-			d.gateMu.Unlock()
+			d.limits.mu.Unlock()
 			return false, nil
 		}
 		if !registered {
@@ -115,11 +116,11 @@ func (d *Daemon) gateWait(ctx context.Context, key string, class int, onWait fun
 			}
 			d.dropIfDone(key, g)
 			d.kickLocked()
-			d.gateMu.Unlock()
+			d.limits.mu.Unlock()
 			return probe, nil
 		}
-		until, probing, changed := g.until, !now.Before(g.until), d.gateChanged
-		d.gateMu.Unlock()
+		until, probing, changed := g.until, !now.Before(g.until), d.limits.changed
+		d.limits.mu.Unlock()
 		if onWait != nil && !until.Equal(told) {
 			told = until
 			if probing {
@@ -134,13 +135,13 @@ func (d *Daemon) gateWait(ctx context.Context, key string, class int, onWait fun
 		}
 		select {
 		case <-ctx.Done():
-			d.gateMu.Lock()
-			if g := d.gates[key]; g != nil {
+			d.limits.mu.Lock()
+			if g := d.limits.gates[key]; g != nil {
 				g.waiting[class]--
 				d.dropIfDone(key, g)
 				d.kickLocked()
 			}
-			d.gateMu.Unlock()
+			d.limits.mu.Unlock()
 			return false, ctx.Err()
 		case <-changed:
 		case <-time.After(wait):
@@ -151,7 +152,7 @@ func (d *Daemon) gateWait(ctx context.Context, key string, class int, onWait fun
 // dropIfDone removes a cleared gate once nobody waits at it. Call with gateMu held.
 func (d *Daemon) dropIfDone(key string, g *gate) {
 	if g.cleared && g.empty() == 0 {
-		delete(d.gates, key)
+		delete(d.limits.gates, key)
 	}
 }
 
@@ -166,15 +167,15 @@ const (
 // gateDone reports how a turn went: a probe that got through opens the gate for the others, a limited turn closes it
 // (again). It returns the gate's state when it was closed, for the owner's notice and the session's note.
 func (d *Daemon) gateDone(key, model string, probe bool, res gateResult, lim Limit) (until time.Time, notice bool) {
-	d.gateMu.Lock()
-	defer d.gateMu.Unlock()
-	g := d.gates[key]
+	d.limits.mu.Lock()
+	defer d.limits.mu.Unlock()
+	g := d.limits.gates[key]
 	switch res {
 	case gateLimited:
 		now := d.now()
 		if g == nil || (g.cleared && g.empty() == 0) {
 			g = &gate{model: model, started: now}
-			d.gates[key] = g
+			d.limits.gates[key] = g
 		}
 		switch {
 		case g.probing || (!now.Before(g.until)) || g.cleared:
@@ -228,9 +229,9 @@ func (d *Daemon) escalate(g *gate, lim Limit, now time.Time) {
 
 // gateClear opens the gate: a probe got through (it finished, or ran a while without hitting the limit again).
 func (d *Daemon) gateClear(key string, probe bool) {
-	d.gateMu.Lock()
-	defer d.gateMu.Unlock()
-	if g := d.gates[key]; g != nil && g.probing && probe {
+	d.limits.mu.Lock()
+	defer d.limits.mu.Unlock()
+	if g := d.limits.gates[key]; g != nil && g.probing && probe {
 		d.clearLocked(key, g)
 	}
 }
@@ -347,17 +348,24 @@ func (e *pausedError) Error() string {
 }
 func (e *pausedError) Unwrap() error { return e.err }
 
+// limitGates are the usage-limit gates of the daemon (#340), by harness and model, with the one lock that guards them.
+type limitGates struct {
+	mu      sync.Mutex
+	gates   map[string]*gate // while one is closed or lets its waiting turns through
+	changed chan struct{}    // closed (and replaced) whenever a gate changes, to wake the turns waiting at one
+}
+
+func newLimitGates() limitGates {
+	return limitGates{gates: map[string]*gate{}, changed: make(chan struct{})}
+}
+
 // turnClass is the class of a thread's turn: a lead's (its wake, or its own thread) goes first when a gate opens.
 func (d *Daemon) turnClass(threadID string, leadWake bool) int {
 	if leadWake {
 		return classLead
 	}
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	for _, e := range d.swarmKeys {
-		if e.LeadThread == threadID {
-			return classLead
-		}
+	if d.keys.isLeadThread(threadID) {
+		return classLead
 	}
 	return classOther
 }
@@ -368,11 +376,11 @@ func (d *Daemon) turnClass(threadID string, leadWake bool) int {
 // and never stops the wait.
 func (d *Daemon) noticeLimit(key, model string, until time.Time) {
 	ctx, stop := context.WithCancel(d.baseCtx())
-	d.gateMu.Lock()
-	if g := d.gates[key]; g != nil {
+	d.limits.mu.Lock()
+	if g := d.limits.gates[key]; g != nil {
 		g.stopWatch = stop
 	}
-	d.gateMu.Unlock()
+	d.limits.mu.Unlock()
 	d.wg.Add(1)
 	go func() {
 		defer d.wg.Done()
@@ -464,16 +472,16 @@ func (d *Daemon) restoreLimits(ctx context.Context) {
 			continue
 		}
 		key := d.gateKey(model)
-		d.gateMu.Lock()
-		g := d.gates[key]
+		d.limits.mu.Lock()
+		g := d.limits.gates[key]
 		if g == nil {
 			g = &gate{model: model, started: now, hits: 1, noticed: true}
-			d.gates[key] = g
+			d.limits.gates[key] = g
 		}
 		if until.After(g.until) {
 			g.until = until
 		}
-		d.gateMu.Unlock()
+		d.limits.mu.Unlock()
 		d.log.InfoContext(ctx, "keeping a usage-limit pause from before the restart", "gate", key, "until", until)
 	}
 }

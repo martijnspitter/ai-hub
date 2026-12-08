@@ -22,7 +22,7 @@ func TestIsolatedCredentialsNeverAppearInArguments(t *testing.T) {
 	const secret = "fake-credential-for-a-test"
 	root := t.TempDir()
 	d := New(Config{
-		Recipe: Recipe{Harness: "claude-code", Bin: "sh"}, Server: "https://hub.acme.test", TokenFile: "/run/agent-token",
+		Recipe: claudeRecipeWithBin("sh"), Server: "https://hub.acme.test", TokenFile: "/run/agent-token",
 		Isolation: IsolationNono, ClaudeCredential: "CLAUDE_CODE_OAUTH_TOKEN=" + secret, Env: os.Environ(), SandboxRoot: root,
 	})
 	name, argv, env, cleanup, err := d.isolate(execTurn{mode: client.WakeModeTalk, dir: t.TempDir()}, []string{"-p", "hello"}, nil)
@@ -64,7 +64,7 @@ func TestIsolatedCredentialReachesTheHarnessInsideNono(t *testing.T) {
 	}
 	root := t.TempDir()
 	d := New(Config{
-		Recipe: Recipe{Harness: "claude-code", Bin: harness}, Server: "http://127.0.0.1:1", TokenFile: harness,
+		Recipe: claudeRecipeWithBin(harness), Server: "http://127.0.0.1:1", TokenFile: harness,
 		Isolation: IsolationNono, ClaudeCredential: "CLAUDE_CODE_OAUTH_TOKEN=fake-credential-for-a-test", Env: os.Environ(), SandboxRoot: root,
 	})
 	dir := t.TempDir()
@@ -79,4 +79,10 @@ func TestIsolatedCredentialReachesTheHarnessInsideNono(t *testing.T) {
 	if err != nil || !strings.Contains(string(out), "token=fake-credential-for-a-test") || !strings.HasSuffix(strings.TrimSpace(string(out)), "0") {
 		t.Fatalf("inside nono: %v\n%s\nargv: %q", err, out, argv)
 	}
+}
+
+func claudeRecipeWithBin(bin string) Recipe {
+	r := ClaudeCode
+	r.Bin = bin
+	return r
 }

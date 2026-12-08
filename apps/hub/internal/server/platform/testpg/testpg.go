@@ -37,7 +37,7 @@ var shared struct {
 }
 
 // start starts the shared container on first use.
-func start(t *testing.T) {
+func start(t testing.TB) {
 	t.Helper()
 	shared.once.Do(func() {
 		ctr, err := postgres.Run(context.Background(), Image,
@@ -149,19 +149,19 @@ func createTemplate(ctx context.Context) (string, error) {
 // tests in one test binary share a single container (started on first use, removed when the process exits); the
 // migrations run once into a template database and each call clones it, so it costs milliseconds. The database is
 // dropped when the test ends. Use EmptyDatabase for a test that needs no schema or an old one.
-func Database(t *testing.T) string {
+func Database(t testing.TB) string {
 	t.Helper()
 	return create(t, true)
 }
 
 // EmptyDatabase returns the URL of a fresh database with no schema at all, for tests that migrate it themselves
 // (to an old version) or restore a dump into it.
-func EmptyDatabase(t *testing.T) string {
+func EmptyDatabase(t testing.TB) string {
 	t.Helper()
 	return create(t, false)
 }
 
-func create(t *testing.T, migrated bool) string {
+func create(t testing.TB, migrated bool) string {
 	t.Helper()
 	start(t)
 	ctx := context.Background()

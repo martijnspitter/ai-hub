@@ -67,21 +67,15 @@ the message changed since). Only the author edits a message: an agent its own, w
 			version := ifMatch
 			if version == 0 {
 				current, err := s.api.GetMessageWithResponse(cmd.Context(), args[0])
-				if err != nil {
-					return unreachable(s.server, err)
-				}
-				if current.JSON200 == nil {
-					return problemError(current.ApplicationproblemJSONDefault, current.StatusCode())
+				if err = checkBody(s.server, current, err); err != nil {
+					return err
 				}
 				version = current.JSON200.Version
 			}
 			resp, err := s.api.EditMessageWithResponse(cmd.Context(), args[0],
 				&client.EditMessageParams{IfMatch: strconv.Quote(strconv.Itoa(version)), IdempotencyKey: newKey(key)}, req)
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON200 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			if opts.json {
 				return encode(stdout, resp.JSON200)

@@ -265,31 +265,18 @@ func (s *Service) Answer(ctx context.Context, a auth.Actor, idemKey, askID, answ
 	if err != nil {
 		return AskView{}, err
 	}
-	unit, err := s.Directory.Unit(ctx, a.ID)
-	if err != nil {
-		return AskView{}, err
-	}
-	notice := ""
-	if view.Ask.Kind == domain.KindWake && view.WakeAgent != nil && view.WakeTriggerAuthor != nil &&
-		view.WakeTriggerAuthor.ID != eventstore.SystemActor {
-		notice = deniedNotice(*view.WakeTriggerAuthor, *view.WakeAgent, ownerDeclined(*view.WakeAgent, *view.Ask.WakeMode))
-	}
 	answerer, err := s.resolve(ctx, []string{a.ID})
 	if err != nil {
 		return AskView{}, err
 	}
 	now := s.Clock.Now()
-	// A scope request's card (#277): whether the turn it was made in is over, read before the command (no pool reads
-	// while it holds the append lock).
-	turnOver := false
-	if sr, err := s.q.ScopeRequestOfAsk(ctx, askID); err == nil {
-		if turnOver, err = s.turnOver(ctx, sr); err != nil {
-			return AskView{}, err
-		}
-	} else if !errors.Is(err, pgx.ErrNoRows) {
+	res, err := s.resolutionOf(ctx, view, answering{actor: a, now: now})
+	if err != nil {
 		return AskView{}, err
 	}
-	replyID, noticeID := kernel.NewID("msg"), kernel.NewID("msg")
+	if err := res.PrepareAnswer(ctx); err != nil {
+		return AskView{}, err
+	}
 	_, err = eventstore.Execute(ctx, s.events, a.Command("answer_ask", idemKey, eventstore.HashRequest(askID, answer)),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
 			row, err := store.New(tx).LockAsk(ctx, askID)
@@ -304,39 +291,11 @@ func (s *Service) Answer(ctx context.Context, a auth.Actor, idemKey, askID, answ
 				return eventstore.Decision[string]{}, err
 			}
 			events := []eventstore.NewEvent{askEvent(row.ID, row.Scope, answered)}
-			// A handoff's approval card (#173): the answer decides the handoff.
-			handoff, err := store.New(tx).LockHandoffOfAsk(ctx, row.ID)
-			isHandoff := err == nil
-			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			decided, err := res.Answered(ctx, tx, row, answered)
+			if err != nil {
 				return eventstore.Decision[string]{}, err
 			}
-			if isHandoff {
-				decided, err := s.answerHandoff(ctx, tx, handoff, a.ID, answered.Answer)
-				if err != nil {
-					return eventstore.Decision[string]{}, err
-				}
-				events = append(events, decided...)
-			}
-			// A scope request's approval card (#277): the answer decides it. Nothing is posted in the conversation, so
-			// the owner's answer doesn't wake the agent.
-			scopeReq, err := store.New(tx).LockScopeRequestOfAsk(ctx, row.ID)
-			isScope := err == nil
-			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-				return eventstore.Decision[string]{}, err
-			}
-			if isScope {
-				decided, err := domain.DecideScope(toScope(scopeReq), a.ID, answered.Answer, kernel.NewID("sgr"), turnOver, now)
-				if err != nil {
-					return eventstore.Decision[string]{}, err
-				}
-				events = append(events, scopeEvent(scopeReq.ID, scopeReq.AgentID, decided))
-			}
-			if row.Kind == domain.KindWake {
-				// Approve for this thread (#156): the sender's follow-ups in the thread wake the agent without an ask.
-				if grant, ok := domain.GrantThread(answered, wakeContextOfRow(row), kernel.NewID("wgr"), a.UserID, now); ok {
-					events = append(events, grantEvent(grant.GrantID, a.UserID, grant))
-				}
-			}
+			events = append(events, decided...)
 			// The approval card shows the answer (#90): the hub's update, after the ask's lock, as deleting does.
 			facts := approvalFacts(view, row)
 			facts.State, facts.Answer, facts.AnsweredAt = domain.StateAnswered, answered.Answer, &now
@@ -347,22 +306,11 @@ func (s *Service) Answer(ctx context.Context, a auth.Actor, idemKey, askID, answ
 				return eventstore.Decision[string]{}, err
 			}
 			events = append(events, updated...)
-			if row.Kind != domain.KindWake && !isHandoff && !isScope {
-				placed, err := s.Threads.ReplyAs(ctx, tx, a.ID, unit, row.MessageID, replyID,
-					domain.AnswerBody(row.ID, row.Kind, answered.Answer), nil, nil, answerRef(row, answered.Answer))
-				if err != nil {
-					return eventstore.Decision[string]{}, err
-				}
-				events = append(events, placed.Events...)
+			followed, err := res.Followed(ctx, tx, row, answered)
+			if err != nil {
+				return eventstore.Decision[string]{}, err
 			}
-			if domain.DeniesWake(row.Kind, answered.Answer) && notice != "" {
-				placed, err := s.Threads.PostNotice(ctx, tx, *row.WakeThreadID, noticeID, notice, []string{*row.WakeTriggerAuthorID})
-				if err != nil {
-					return eventstore.Decision[string]{}, err
-				}
-				events = append(events, placed.Events...)
-			}
-			return eventstore.Decision[string]{Events: events, Result: row.ID}, nil
+			return eventstore.Decision[string]{Events: append(events, followed...), Result: row.ID}, nil
 		})
 	if err != nil {
 		return AskView{}, err
@@ -562,71 +510,58 @@ func (s *Service) ExpireDue(ctx context.Context) (int, error) {
 	}
 	expired := 0
 	for _, id := range ids {
-		// Who the approval card names, read before the command (no pool reads while it holds the append lock).
-		before, err := s.q.AskByID(ctx, id)
+		ok, err := s.expireAsk(ctx, id, now)
 		if err != nil {
 			return expired, fmt.Errorf("expire %s: %w", id, err)
 		}
-		views, err := s.views(ctx, []store.Ask{before})
-		if err != nil {
-			return expired, fmt.Errorf("expire %s: %w", id, err)
-		}
-		// A handoff's approval card that expires declines the handoff: its card shows it (#187). Read like the people above.
-		var handoff *store.Handoff
-		var requester, agent auth.Profile
-		if h, err := s.q.HandoffOfAsk(ctx, id); err == nil {
-			handoff = &h
-			if requester, agent, _, err = s.handoffPeople(ctx, h); err != nil {
-				return expired, fmt.Errorf("expire %s: %w", id, err)
-			}
-		} else if !errors.Is(err, pgx.ErrNoRows) {
-			return expired, fmt.Errorf("expire %s: %w", id, err)
-		}
-		cmd := eventstore.Command{ActorID: eventstore.SystemActor, Operation: "expire_ask"}
-		out, err := eventstore.Execute(ctx, s.events, cmd, func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[bool], error) {
-			row, err := store.New(tx).LockAsk(ctx, id)
-			if err != nil {
-				return eventstore.Decision[bool]{}, err
-			}
-			events := domain.Expire(toAsk(row), now)
-			out := make([]eventstore.NewEvent, len(events))
-			for i, e := range events {
-				out[i] = askEvent(row.ID, row.Scope, e)
-			}
-			if len(out) > 0 {
-				facts := approvalFacts(views[0], row)
-				facts.State = domain.StateExpired
-				updated, err := s.updateCard(ctx, tx, row.MessageID, facts)
-				if err != nil {
-					return eventstore.Decision[bool]{}, err
-				}
-				out = append(out, updated...)
-				if handoff != nil {
-					locked, err := store.New(tx).LockHandoffOfAsk(ctx, id)
-					if err != nil {
-						return eventstore.Decision[bool]{}, err
-					}
-					if locked.State == domain.HandoffRequested {
-						shown, err := s.updateHandoffCard(ctx, tx, locked, requester, agent, domain.HandoffDeclined, "", "", "")
-						if err != nil {
-							return eventstore.Decision[bool]{}, err
-						}
-						out = append(out, shown...)
-					}
-				}
-			}
-			return eventstore.Decision[bool]{Events: out, Result: len(out) > 0}, nil
-		})
-		if err != nil {
-			return expired, fmt.Errorf("expire %s: %w", id, err)
-		}
-		if out.Result {
+		if ok {
 			expired++
 		}
 	}
 	// Scope requests whose turn is over, or whose grant ended (#277).
 	ended, err := s.expireScopes(ctx)
 	return expired + ended, err
+}
+
+// expireAsk expires one due ask as the hub itself, through its kind's resolution; false when it was not open.
+func (s *Service) expireAsk(ctx context.Context, id string, now time.Time) (bool, error) {
+	view, err := s.askView(ctx, id)
+	if err != nil {
+		return false, err
+	}
+	res, err := s.resolutionOf(ctx, view, answering{actor: auth.Actor{ID: eventstore.SystemActor}, now: now})
+	if err != nil {
+		return false, err
+	}
+	if err := res.PrepareExpiry(ctx); err != nil {
+		return false, err
+	}
+	cmd := eventstore.Command{ActorID: eventstore.SystemActor, Operation: "expire_ask"}
+	out, err := eventstore.Execute(ctx, s.events, cmd, func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[bool], error) {
+		row, err := store.New(tx).LockAsk(ctx, id)
+		if err != nil {
+			return eventstore.Decision[bool]{}, err
+		}
+		var out []eventstore.NewEvent
+		for _, e := range domain.Expire(toAsk(row), now) {
+			out = append(out, askEvent(row.ID, row.Scope, e))
+		}
+		if len(out) == 0 {
+			return eventstore.Decision[bool]{}, nil
+		}
+		facts := approvalFacts(view, row)
+		facts.State = domain.StateExpired
+		updated, err := s.updateCard(ctx, tx, row.MessageID, facts)
+		if err != nil {
+			return eventstore.Decision[bool]{}, err
+		}
+		kind, err := res.Expired(ctx, tx, row)
+		if err != nil {
+			return eventstore.Decision[bool]{}, err
+		}
+		return eventstore.Decision[bool]{Events: append(append(out, updated...), kind...), Result: true}, nil
+	})
+	return out.Result, err
 }
 
 // RunExpiry expires due asks every interval until ctx is cancelled.

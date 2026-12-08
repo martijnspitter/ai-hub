@@ -10,8 +10,8 @@ import (
 )
 
 // runAs runs a command as a CLI built as v.
-func runAs(v cliVersions, args ...string) (int, string, string) {
-	sys := testSystem(false)
+func runAs(t *testing.T, v cliVersions, args ...string) (int, string, string) {
+	sys := testSystem(t, false)
 	sys.versions = func() (cliVersions, error) { return v, nil }
 	var out, errOut bytes.Buffer
 	code := runWith(context.Background(), sys, args, strings.NewReader(""), &out, &errOut)
@@ -19,9 +19,10 @@ func runAs(v cliVersions, args ...string) (int, string, string) {
 }
 
 func TestAnIncompatibleCLIIsRefusedWithItsOwnExitCode(t *testing.T) {
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
-	t.Setenv("HUB_SERVER", startHub(t))
-	t.Setenv("HUB_TOKEN", "")
+	t.Parallel()
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_SERVER", startHub(t))
+	setenv(t, "HUB_TOKEN", "")
 	if code, out, errOut := run(t, "info"); code != ExitOK || !strings.Contains(out, "(compatible)") {
 		t.Fatalf("info from this CLI: %d %q %q", code, out, errOut)
 	}
@@ -31,22 +32,22 @@ func TestAnIncompatibleCLIIsRefusedWithItsOwnExitCode(t *testing.T) {
 
 	future := cliVersions{version: "v9.0.0", apiVersion: "9.0.0"}
 	for _, args := range [][]string{{"whoami"}, {"channels"}, {"post", "dev", "from the future"}} {
-		code, _, errOut := runAs(future, args...)
+		code, _, errOut := runAs(t, future, args...)
 		if code != ExitIncompatible || !strings.Contains(errOut, "client_incompatible") || !strings.Contains(errOut, "hint:") || !strings.Contains(errOut, "hub update") {
 			t.Fatalf("%v: %d %q", args, code, errOut)
 		}
 	}
-	code, _, errOut := runAs(future, "login", "--email", "anna@acme.test")
+	code, _, errOut := runAs(t, future, "login", "--email", "anna@acme.test")
 	if code != ExitIncompatible || !strings.Contains(errOut, "can't talk to the hub") || !strings.Contains(errOut, "hint:") {
 		t.Fatalf("login: %d %q", code, errOut)
 	}
 	// hub info never refuses: it shows what to install.
-	code, out, errOut := runAs(future, "info")
+	code, out, errOut := runAs(t, future, "info")
 	if code != ExitOK || !strings.Contains(out, "this CLI: hub v9.0.0 · api 9.0.0 (incompatible") {
 		t.Fatalf("info: %d %q %q", code, out, errOut)
 	}
 	// Neither does hub logout: it still revokes the token.
-	if code, _, errOut := runAs(future, "logout"); code != ExitOK {
+	if code, _, errOut := runAs(t, future, "logout"); code != ExitOK {
 		t.Fatalf("logout: %d %q", code, errOut)
 	}
 	if code, _, errOut := run(t, "whoami"); code != ExitUnauthenticated {
@@ -55,6 +56,7 @@ func TestAnIncompatibleCLIIsRefusedWithItsOwnExitCode(t *testing.T) {
 }
 
 func TestAnOlderCLIWarnsOncePerCommand(t *testing.T) {
+	t.Parallel()
 	hub := client.HubVersions{APIVersion: "0.1.2", Version: "v0.3.0"}
 	for _, tc := range []struct {
 		name string
@@ -87,6 +89,7 @@ func TestAnOlderCLIWarnsOncePerCommand(t *testing.T) {
 }
 
 func TestTheCLISpeaksTheAPIVersionItWasBuiltFrom(t *testing.T) {
+	t.Parallel()
 	v, err := builtVersions()
 	if err != nil || v.apiVersion == "" || v.clientVersion().APIVersion != v.apiVersion ||
 		!strings.HasPrefix(v.clientVersion().UserAgent, "hub-cli/") {

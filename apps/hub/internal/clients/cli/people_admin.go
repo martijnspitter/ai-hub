@@ -24,20 +24,15 @@ func newAdminUsersCmd(opts *options, stdout io.Writer) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			var all []client.User
-			var after *string
-			for {
+			all, err := listAll(func(after *string) ([]client.User, *string, error) {
 				resp, err := s.api.ListUsersWithResponse(cmd.Context(), &client.ListUsersParams{After: after, Limit: intp(200)})
-				if err != nil {
-					return unreachable(s.server, err)
+				if err = checkBody(s.server, resp, err); err != nil {
+					return nil, nil, err
 				}
-				if resp.JSON200 == nil {
-					return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
-				}
-				all = append(all, resp.JSON200.Data...)
-				if after = resp.JSON200.NextCursor; after == nil {
-					break
-				}
+				return resp.JSON200.Data, resp.JSON200.NextCursor, nil
+			})
+			if err != nil {
+				return err
 			}
 			if opts.json {
 				return encode(stdout, all)
@@ -61,7 +56,7 @@ func userState(u client.User) string {
 
 func newPeopleAdminCmds(opts *options, stdin io.Reader, stdout, stderr io.Writer) []*cobra.Command {
 	// changeUser runs a change to a person after the admin confirms it, and prints the person.
-	changeUser := func(command, question string, call func(s *session) (*client.User, *client.Problem, int, error)) error {
+	changeUser := func(command, question string, call func(s *session) (*client.User, error)) error {
 		s, err := newSession(opts)
 		if err != nil {
 			return err
@@ -69,12 +64,9 @@ func newPeopleAdminCmds(opts *options, stdin io.Reader, stdout, stderr io.Writer
 		if err := confirmOwnerAction(opts, stdin, stderr, command, question+" on "+s.server+"?"); err != nil {
 			return err
 		}
-		u, problem, status, err := call(s)
+		u, err := call(s)
 		if err != nil {
-			return unreachable(s.server, err)
-		}
-		if u == nil {
-			return problemError(problem, status)
+			return err
 		}
 		if opts.json {
 			return encode(stdout, u)
@@ -93,12 +85,12 @@ active admin can't be deactivated. Undo it with hub admin reactivate.`,
 		Example: "  hub admin deactivate bob",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return changeUser("hub admin deactivate", "Deactivate @"+args[0]+" and revoke all their tokens", func(s *session) (*client.User, *client.Problem, int, error) {
+			return changeUser("hub admin deactivate", "Deactivate @"+args[0]+" and revoke all their tokens", func(s *session) (*client.User, error) {
 				r, err := s.api.DeactivateUserWithResponse(cmd.Context(), args[0], &client.DeactivateUserParams{IdempotencyKey: newKey(key)})
-				if err != nil {
-					return nil, nil, 0, err
+				if err = checkBody(s.server, r, err); err != nil {
+					return nil, err
 				}
-				return r.JSON200, r.ApplicationproblemJSONDefault, r.StatusCode(), nil
+				return r.JSON200, nil
 			})
 		},
 	}
@@ -108,12 +100,12 @@ active admin can't be deactivated. Undo it with hub admin reactivate.`,
 		Example: "  hub admin reactivate bob",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return changeUser("hub admin reactivate", "Reactivate @"+args[0], func(s *session) (*client.User, *client.Problem, int, error) {
+			return changeUser("hub admin reactivate", "Reactivate @"+args[0], func(s *session) (*client.User, error) {
 				r, err := s.api.ReactivateUserWithResponse(cmd.Context(), args[0], &client.ReactivateUserParams{IdempotencyKey: newKey(key)})
-				if err != nil {
-					return nil, nil, 0, err
+				if err = checkBody(s.server, r, err); err != nil {
+					return nil, err
 				}
-				return r.JSON200, r.ApplicationproblemJSONDefault, r.StatusCode(), nil
+				return r.JSON200, nil
 			})
 		},
 	}
@@ -124,13 +116,13 @@ active admin can't be deactivated. Undo it with hub admin reactivate.`,
   hub admin role anna member`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return changeUser("hub admin role", "Make @"+args[0]+" "+args[1], func(s *session) (*client.User, *client.Problem, int, error) {
+			return changeUser("hub admin role", "Make @"+args[0]+" "+args[1], func(s *session) (*client.User, error) {
 				r, err := s.api.SetUserRoleWithResponse(cmd.Context(), args[0], &client.SetUserRoleParams{IdempotencyKey: newKey(key)},
 					client.SetUserRoleRequest{Role: client.SetUserRoleRequestRole(args[1])})
-				if err != nil {
-					return nil, nil, 0, err
+				if err = checkBody(s.server, r, err); err != nil {
+					return nil, err
 				}
-				return r.JSON200, r.ApplicationproblemJSONDefault, r.StatusCode(), nil
+				return r.JSON200, nil
 			})
 		},
 	}
@@ -147,20 +139,15 @@ active admin can't be deactivated. Undo it with hub admin reactivate.`,
 			if err != nil {
 				return err
 			}
-			var all []client.ApiToken
-			var after *string
-			for {
+			all, err := listAll(func(after *string) ([]client.ApiToken, *string, error) {
 				resp, err := s.api.ListUserTokensWithResponse(cmd.Context(), args[0], &client.ListUserTokensParams{After: after, Limit: intp(200)})
-				if err != nil {
-					return unreachable(s.server, err)
+				if err = checkBody(s.server, resp, err); err != nil {
+					return nil, nil, err
 				}
-				if resp.JSON200 == nil {
-					return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
-				}
-				all = append(all, resp.JSON200.Data...)
-				if after = resp.JSON200.NextCursor; after == nil {
-					break
-				}
+				return resp.JSON200.Data, resp.JSON200.NextCursor, nil
+			})
+			if err != nil {
+				return err
 			}
 			if opts.json {
 				return encode(stdout, all)
@@ -201,23 +188,16 @@ active admin can't be deactivated. Undo it with hub admin reactivate.`,
 			if err := confirmOwnerAction(opts, stdin, stderr, "hub admin revoke", "Revoke "+what+" on "+s.server+"?"); err != nil {
 				return err
 			}
-			var status int
-			var problem *client.Problem
 			if all {
 				r, err := s.api.RevokeUserTokensWithResponse(cmd.Context(), args[0])
-				if err != nil {
-					return unreachable(s.server, err)
+				if err = checkStatus(s.server, r, err, client.StatusNoContent); err != nil {
+					return err
 				}
-				status, problem = r.StatusCode(), r.ApplicationproblemJSONDefault
 			} else {
 				r, err := s.api.RevokeUserTokenWithResponse(cmd.Context(), args[0], args[1])
-				if err != nil {
-					return unreachable(s.server, err)
+				if err = checkStatus(s.server, r, err, client.StatusNoContent); err != nil {
+					return err
 				}
-				status, problem = r.StatusCode(), r.ApplicationproblemJSONDefault
-			}
-			if status != client.StatusNoContent {
-				return problemError(problem, status)
 			}
 			if opts.json {
 				return encode(stdout, map[string]string{"revoked": what})

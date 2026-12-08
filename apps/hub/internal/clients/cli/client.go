@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
@@ -12,11 +11,11 @@ import (
 const defaultServer = "http://127.0.0.1:8080"
 
 // serverURL resolves the hub base URL: --server, then $HUB_SERVER, then the local default.
-func serverURL(flag string) string {
+func serverURL(getenv func(string) string, flag string) string {
 	if flag != "" {
 		return strings.TrimRight(flag, "/")
 	}
-	if v := os.Getenv("HUB_SERVER"); v != "" {
+	if v := getenv("HUB_SERVER"); v != "" {
 		return strings.TrimRight(v, "/")
 	}
 	return defaultServer
@@ -40,7 +39,7 @@ func newSession(opts *options) (*session, error) {
 // openSession is newSession; without versioned, requests don't say which API version this CLI speaks, so even an
 // incompatible hub answers them (hub logout must always work).
 func openSession(opts *options, versioned bool) (*session, error) {
-	if os.Getenv("HUB_AS") != "" {
+	if opts.sys.env("HUB_AS") != "" {
 		// Without HUB_TOKEN, an agent following old instructions would act as its owner.
 		return nil, &exitError{
 			code: ExitUsage, msg: "HUB_AS was removed: the token decides who you act as (ADR-0027)",
@@ -48,11 +47,11 @@ func openSession(opts *options, versioned bool) (*session, error) {
 		}
 	}
 	ctx := context.Background()
-	server := serverURL(opts.server)
-	token := os.Getenv("HUB_TOKEN")
+	server := serverURL(opts.sys.env, opts.server)
+	token := opts.sys.env("HUB_TOKEN")
 	var err error
-	if token == "" && os.Getenv("HUB_TOKEN_FILE") != "" {
-		token, err = tokenFromFile(os.Getenv("HUB_TOKEN_FILE"))
+	if token == "" && opts.sys.env("HUB_TOKEN_FILE") != "" {
+		token, err = tokenFromFile(opts.sys.env("HUB_TOKEN_FILE"))
 	} else if token == "" {
 		token, err = loginToken(ctx, opts.sys, server)
 	}
@@ -60,7 +59,7 @@ func openSession(opts *options, versioned bool) (*session, error) {
 		return nil, err
 	}
 	return openSessionOf(opts, server, client.Credentials{
-		Token: token, Harness: os.Getenv("HUB_HARNESS"), Label: os.Getenv("HUB_SESSION_LABEL"), Repo: os.Getenv("HUB_REPO"),
+		Token: token, Harness: opts.sys.env("HUB_HARNESS"), Label: opts.sys.env("HUB_SESSION_LABEL"), Repo: opts.sys.env("HUB_REPO"),
 	}, versioned)
 }
 
@@ -147,9 +146,55 @@ func exitCodeFor(p *client.Problem) int {
 
 // trigger is the message a woken session reacts to: hub daemon sets HUB_TRIGGER, and writes send it as Hub-Trigger
 // so the loop guard can count (#95). nil without one.
-func trigger() *string {
-	if t := os.Getenv("HUB_TRIGGER"); t != "" {
+func trigger(sys system) *string {
+	if t := sys.env("HUB_TRIGGER"); t != "" {
 		return &t
 	}
 	return nil
+}
+
+// checkBody is the one place a response is turned into an error: err (the call failed) is "cannot reach hub", and a
+// response without a parsed 2xx body is the API's problem. resp is a pointer to a generated *WithResponse.
+func checkBody(server string, resp any, err error) error {
+	if err != nil {
+		return unreachable(server, err)
+	}
+	if !client.HasBody(resp) {
+		return problemOfResponse(resp)
+	}
+	return nil
+}
+
+// checkStatus is checkBody for operations that answer with a status and no body (204).
+func checkStatus(server string, resp interface{ StatusCode() int }, err error, want int) error {
+	if err != nil {
+		return unreachable(server, err)
+	}
+	if resp.StatusCode() != want {
+		return problemOfResponse(resp)
+	}
+	return nil
+}
+
+func problemOfResponse(resp any) error {
+	p, status := client.ProblemOf(resp)
+	return problemError(p, status)
+}
+
+// listAll follows a cursor-paged list to its end. page fetches the page after the given cursor (nil for the first)
+// and returns its items and the next cursor (nil on the last page).
+func listAll[T any](page func(after *string) (data []T, next *string, err error)) ([]T, error) {
+	var all []T
+	var after *string
+	for {
+		data, next, err := page(after)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, data...)
+		if next == nil {
+			return all, nil
+		}
+		after = next
+	}
 }

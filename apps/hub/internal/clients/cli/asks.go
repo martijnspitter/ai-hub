@@ -41,11 +41,8 @@ Without --all only open asks are shown. Answer one with: hub ask answer <ask-id>
 				params.State = &[]client.AskState{client.AskStateOpen, client.AskStateAnswered, client.AskStateExpired, client.AskStateCancelled}
 			}
 			resp, err := s.api.ListAsksWithResponse(cmd.Context(), params)
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON200 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			if opts.json {
 				return encode(stdout, resp.JSON200)
@@ -123,11 +120,8 @@ can't be undone. Asks are for people: agents never answer them.`,
 				req.Irreversible = &irreversible
 			}
 			resp, err := s.api.CreateAskWithResponse(cmd.Context(), &client.CreateAskParams{IdempotencyKey: newKey(key)}, req)
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON201 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			a := resp.JSON201
 			if opts.json {
@@ -172,11 +166,8 @@ Answering is owner-only: you confirm it on your terminal, which agents can't (AD
 			}
 			id, answer := args[0], strings.Join(args[1:], " ")
 			got, err := s.api.GetAskWithResponse(cmd.Context(), id, &client.GetAskParams{})
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if got.JSON200 == nil {
-				return problemError(got.ApplicationproblemJSONDefault, got.StatusCode())
+			if err = checkBody(s.server, got, err); err != nil {
+				return err
 			}
 			if err := confirmOwnerAction(opts, stdin, stderr, "hub ask answer",
 				fmt.Sprintf("Answer %q to %s's ask on %s?\n  %s", answer, got.JSON200.AskedBy.DisplayName, s.server, preview(got.JSON200.Question, 200))); err != nil {
@@ -184,11 +175,8 @@ Answering is owner-only: you confirm it on your terminal, which agents can't (AD
 			}
 			resp, err := s.api.AnswerAskWithResponse(cmd.Context(), id, &client.AnswerAskParams{IdempotencyKey: newKey(key)},
 				client.AnswerAskRequest{Answer: answer})
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON200 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			if opts.json {
 				return encode(stdout, resp.JSON200)
@@ -219,11 +207,8 @@ func newAskShowCmd(opts *options, stdout io.Writer) *cobra.Command {
 					params.Wait = intp(int(math.Ceil(min(left, waitPoll).Seconds())))
 				}
 				resp, err := s.api.GetAskWithResponse(cmd.Context(), args[0], params)
-				if err != nil {
-					return unreachable(s.server, err)
-				}
-				if resp.JSON200 == nil {
-					return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+				if err = checkBody(s.server, resp, err); err != nil {
+					return err
 				}
 				a := resp.JSON200
 				if a.State == client.AskStateOpen && time.Until(deadline) > 0 {
@@ -329,11 +314,8 @@ your approval. Change it with hub agent policy set.`,
 				return err
 			}
 			resp, err := s.api.GetAgentPolicyWithResponse(cmd.Context(), &client.GetAgentPolicyParams{})
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON200 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			if opts.json {
 				return encode(stdout, resp.JSON200)
@@ -395,11 +377,8 @@ Changing the policy is owner-only: you confirm it on your terminal, which agents
 				return err
 			}
 			resp, err := s.api.SetAgentPolicyWithResponse(cmd.Context(), &client.SetAgentPolicyParams{IdempotencyKey: newKey(key)}, req)
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON200 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			if opts.json {
 				return encode(stdout, resp.JSON200)
@@ -451,20 +430,15 @@ else in the thread is asked about as usual. Revoked and expired grants are left 
 			if err != nil {
 				return err
 			}
-			var all []client.WakeGrant
-			var after *string
-			for {
+			all, err := listAll(func(after *string) ([]client.WakeGrant, *string, error) {
 				resp, err := s.api.ListWakeGrantsWithResponse(cmd.Context(), &client.ListWakeGrantsParams{After: after, Limit: intp(200)})
-				if err != nil {
-					return unreachable(s.server, err)
+				if err = checkBody(s.server, resp, err); err != nil {
+					return nil, nil, err
 				}
-				if resp.JSON200 == nil {
-					return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
-				}
-				all = append(all, resp.JSON200.Data...)
-				if after = resp.JSON200.NextCursor; after == nil {
-					break
-				}
+				return resp.JSON200.Data, resp.JSON200.NextCursor, nil
+			})
+			if err != nil {
+				return err
 			}
 			if opts.json {
 				return encode(stdout, all)
@@ -485,11 +459,8 @@ else in the thread is asked about as usual. Revoked and expired grants are left 
 				return err
 			}
 			resp, err := s.api.RevokeWakeGrantWithResponse(cmd.Context(), args[0])
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.StatusCode() != client.StatusNoContent {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkStatus(s.server, resp, err, client.StatusNoContent); err != nil {
+				return err
 			}
 			if opts.json {
 				return encode(stdout, map[string]string{"revoked": args[0]})

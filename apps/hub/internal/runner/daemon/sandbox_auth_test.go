@@ -22,7 +22,7 @@ func piAuthDaemon(t *testing.T) (*Daemon, string) {
 	}
 	root := t.TempDir()
 	d := New(Config{
-		Recipe: Recipe{Harness: "pi", Bin: "sh"}, Server: "https://hub.acme.test", TokenFile: "/run/agent-token",
+		Recipe: piRecipeWithBin("sh"), Server: "https://hub.acme.test", TokenFile: "/run/agent-token",
 		Isolation: IsolationNono, Env: append(os.Environ(), "PI_CODING_AGENT_DIR="+owner), SandboxRoot: root,
 	})
 	return d, filepath.Join(root, "pi", "pi", "auth.json")
@@ -103,8 +103,14 @@ func TestFailedPiLoginCopyTakesNoReference(t *testing.T) {
 	if _, _, _, _, err := d.isolate(execTurn{mode: client.WakeModeTalk, dir: t.TempDir()}, nil, nil); err == nil {
 		t.Fatal("want an error")
 	}
-	if d.authRefs != 0 {
-		t.Fatalf("refs = %d", d.authRefs)
+	if len(d.shared.refs) != 0 {
+		t.Fatalf("refs = %v", d.shared.refs)
 	}
 	_ = auth
+}
+
+func piRecipeWithBin(bin string) Recipe {
+	r := Pi
+	r.Bin = bin
+	return r
 }

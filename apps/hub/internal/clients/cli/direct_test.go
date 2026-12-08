@@ -10,6 +10,7 @@ import (
 var conversationID = regexp.MustCompile(`spc_[0-9a-z]{26}`)
 
 func TestDMArgsSplitHandlesFromText(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		args          []string
 		handles, text []string
@@ -27,21 +28,22 @@ func TestDMArgsSplitHandlesFromText(t *testing.T) {
 }
 
 func TestDirectMessagesThroughTheCLI(t *testing.T) {
-	t.Setenv("HUB_SERVER", startHub(t))
-	t.Setenv("HUB_TOKEN", "")
+	t.Parallel()
+	setenv(t, "HUB_SERVER", startHub(t))
+	setenv(t, "HUB_TOKEN", "")
 	dirs := map[string]string{}
 	for _, who := range []string{"anna", "bob", "carol"} {
 		dirs[who] = t.TempDir()
-		t.Setenv("HUB_CONFIG_DIR", dirs[who])
+		setenv(t, "HUB_CONFIG_DIR", dirs[who])
 		if code, _, errOut := run(t, "login", "--email", who+"@acme.test", "--name", strings.ToUpper(who[:1])+who[1:]); code != ExitOK {
 			t.Fatalf("login %s: %s", who, errOut)
 		}
 	}
-	as := func(who string) { t.Setenv("HUB_CONFIG_DIR", dirs[who]) }
+	as := func(who string) { setenv(t, "HUB_CONFIG_DIR", dirs[who]) }
 
 	// Anna's agent messages Bob twice: the second message continues the same conversation.
 	as("anna")
-	t.Setenv("HUB_TOKEN", mintAgentToken(t))
+	setenv(t, "HUB_TOKEN", mintAgentToken(t))
 	code, out, errOut := run(t, "dm", "bob", "Can you review the migration?")
 	if code != ExitOK || !strings.Contains(out, "Sent to Anna's agent (@anna/agent), Bob (@bob) as Anna's agent") {
 		t.Fatalf("dm: %d %q %q", code, out, errOut)
@@ -51,7 +53,7 @@ func TestDirectMessagesThroughTheCLI(t *testing.T) {
 	if code != ExitOK || conversationID.FindString(out) != conv {
 		t.Fatalf("dm again: %d %q %q", code, out, errOut)
 	}
-	t.Setenv("HUB_TOKEN", "")
+	setenv(t, "HUB_TOKEN", "")
 
 	as("bob")
 	if code, out, _ := run(t, "conversations"); code != ExitOK || !strings.Contains(out, conv) || !strings.Contains(out, "Anna's agent (@anna/agent)") {

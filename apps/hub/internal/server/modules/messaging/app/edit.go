@@ -19,13 +19,6 @@ import (
 // question of an open ask can't be edited (#128).
 func (s *Service) EditMessage(ctx context.Context, a auth.Actor, idemKey, messageID string, ifMatch int, body *string, attached *[]cards.Card) (MessageView, error) {
 	edit := domain.Edit{Body: body, Cards: attached}
-	if body != nil {
-		mentions, err := s.Mentions(ctx, *body)
-		if err != nil {
-			return MessageView{}, err
-		}
-		edit.Mentions = mentions
-	}
 	unit, err := s.unit(ctx, a)
 	if err != nil {
 		return MessageView{}, err
@@ -45,6 +38,12 @@ func (s *Service) EditMessage(ctx context.Context, a auth.Actor, idemKey, messag
 			message, sp, state, err := lockMessage(ctx, store.New(tx), messageID, unit)
 			if err != nil {
 				return eventstore.Decision[string]{}, err
+			}
+			edit := edit
+			if body != nil {
+				if edit.Mentions, err = s.MentionsTx(ctx, tx, *body); err != nil {
+					return eventstore.Decision[string]{}, err
+				}
 			}
 			events, err := domain.EditMessage(state, a.ID, ifMatch, edit)
 			if err == nil && len(events) > 0 && refused != nil {

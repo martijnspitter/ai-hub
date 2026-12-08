@@ -175,6 +175,12 @@ func (TxActors) Profiles(ctx context.Context, tx pgx.Tx, ids []string) (map[stri
 	return profiles(ctx, store.New(tx), ids)
 }
 
+// ProfilesByHandle resolves handles (anna, anna/agent) to profiles, read through tx so a command sees the people
+// its own transaction created. Unknown handles are left out.
+func (TxActors) ProfilesByHandle(ctx context.Context, tx pgx.Tx, handles []string) (map[string]auth.Profile, error) {
+	return profilesByHandle(ctx, store.New(tx), handles)
+}
+
 // Unit returns the actor ids that form actorID's unit (ADR-0005), read through tx.
 func (TxActors) Unit(ctx context.Context, tx pgx.Tx, actorID string) ([]string, error) {
 	return unit(ctx, store.New(tx), actorID)
