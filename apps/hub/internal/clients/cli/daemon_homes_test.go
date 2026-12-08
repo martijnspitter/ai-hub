@@ -4,7 +4,9 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 )
 
 func realDir(t *testing.T) string {
@@ -98,5 +100,23 @@ func TestReposDirScansDirectChildrenForGitRepos(t *testing.T) {
 	}
 	if _, err := daemonHomeDirs(getenvFor(t), nil, false, reposDirWith(t)); err == nil {
 		t.Fatal("a --repos-dir without git repos was accepted")
+	}
+}
+
+func TestEnvDurationRejectsABadValue(t *testing.T) {
+	t.Parallel()
+	get := func(v string) func(string) string { return func(string) string { return v } }
+	if d, err := envDuration(get(""), "X", time.Hour); err != nil || d != time.Hour {
+		t.Fatalf("unset: %v %v", d, err)
+	}
+	if d, err := envDuration(get("90m"), "X", time.Hour); err != nil || d != 90*time.Minute {
+		t.Fatalf("90m: %v %v", d, err)
+	}
+	for _, bad := range []string{"5hours", "-1h", "0"} {
+		_, err := envDuration(get(bad), "HUB_DAEMON_LIMIT_WINDOW", time.Hour)
+		code, hint := exitCodeAndHint(err)
+		if code != ExitConfig || !strings.Contains(err.Error(), "HUB_DAEMON_LIMIT_WINDOW") || hint == "" {
+			t.Fatalf("%q: code %d err %v hint %q", bad, code, err, hint)
+		}
 	}
 }
