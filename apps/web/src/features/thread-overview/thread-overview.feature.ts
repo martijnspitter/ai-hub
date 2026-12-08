@@ -12,10 +12,7 @@ import {
 	ChangeActivityLimitCommand,
 	createChangeActivityLimitHandler,
 } from "./commands/change-activity-limit.command";
-import {
-	createGetThreadOverviewHandler,
-	GetThreadOverviewCommand,
-} from "./commands/get-thread-overview.command";
+import { GetThreadOverviewCommand } from "./commands/get-thread-overview.command";
 import {
 	ThreadOverviewService,
 	ThreadOverviewServiceToken,
@@ -36,7 +33,7 @@ function registerThreadOverviewFeature(container: Container, bus: CommandBus): v
 		);
 	bus.register(
 		GetThreadOverviewCommand,
-		createGetThreadOverviewHandler(container.resolve(ThreadOverviewAdapterToken)),
+		GetThreadOverviewCommand.handler(container.resolve(ThreadOverviewAdapterToken)),
 	);
 	bus.register(ChangeActivityLimitCommand, createChangeActivityLimitHandler());
 }
