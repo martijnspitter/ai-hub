@@ -89,7 +89,7 @@ export function ChatView({
 					open={viewModel.thread.panelOpen}
 					closeHref={viewModel.thread.panelPath}
 					narrow={viewModel.thread.narrow}
-					onDismiss={handlers.onDismissPanel}
+					onDismiss={handlers.onOpenPath}
 				/>
 			</div>
 		);
@@ -188,7 +188,10 @@ export function ChatView({
 								key={item.id}
 								selected={item.id === viewModel.selectedId}
 								onSelect={() => handlers.onSelect(item.id)}
-								className="border-line border-t py-3 first:border-t-0 first:pt-0 data-[selected=true]:bg-selected"
+								onOpen={() => handlers.onOpenPath(item.path)}
+								openHref={item.path}
+								openLabel={translate("chat.openThread")}
+								className="border-line border-t py-3 first:border-t-0 first:pt-0 hover:bg-hover data-[selected=true]:bg-selected"
 							>
 								<MessageView message={item.message} approval={handlers} />
 								<footer className="mt-2 flex items-baseline gap-2 text-xs">

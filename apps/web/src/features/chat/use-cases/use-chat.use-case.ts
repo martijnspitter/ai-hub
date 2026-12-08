@@ -187,12 +187,12 @@ export function useChat(
 		.sort(
 			(a, b) => compareTimestamps(a.root.createdAt, b.root.createdAt) || a.id.localeCompare(b.id),
 		)
-		.map((summary) => toTimelineItemViewModel(summary, cardContext));
+		.map((summary) => toTimelineItemViewModel(summary, cardContext, spacePath(link, summary.id)));
 	// Without a thread open, the timeline is the list of threads: `j`/`k`/`enter` select and open one. (With a thread
 	// open the thread actions move through the thread list.)
 	const list = useListSelection(
 		scope,
-		threadId ? [] : timeline.map((item) => ({ id: item.id, openPath: spacePath(link, item.id) })),
+		threadId ? [] : timeline.map((item) => ({ id: item.id, openPath: item.path })),
 	);
 	const waiting =
 		space.kind === "self" && !conversationsLoaded
@@ -453,7 +453,7 @@ export function useChat(
 			onConfirmAnswer: confirmAnswer,
 			onCancelAnswer: () => void inbox.changeConfirmation(scope, null),
 			onToggleThreadList: toggleThreadList,
-			onDismissPanel: (path: string) => void actions.runById("nav.open", contextOf({ path })),
+			onOpenPath: (path: string) => void actions.runById("nav.open", contextOf({ path })),
 			onCloseThread: closeThread,
 			onReopenThread: reopenThread,
 			onToggleThreadMute: toggleThreadMute,
