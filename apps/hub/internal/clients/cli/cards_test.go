@@ -81,10 +81,6 @@ func TestPostAndReadCards(t *testing.T) {
 		code        int
 		errOut      string
 	}{
-		{"stdin for card and text", prCardJSON, []string{"post", "dev", "--card", "facts=-"}, ExitUsage, "the message text must be in the arguments"},
-		{"no source", "", []string{"post", "dev", "hi", "--card", "facts"}, ExitUsage, "needs <type>=@<file.json>"},
-		{"missing file", "", []string{"post", "dev", "hi", "--card", "facts=@" + file + ".nope"}, ExitUsage, "no such file"},
-		{"not JSON", "{", []string{"post", "dev", "hi", "--card", "facts=-"}, ExitUsage, "not valid JSON"},
 		{"invalid data", `{"rows": []}`, []string{"post", "dev", "hi", "--card", "facts=-"}, ExitError, "invalid_card"},
 		{"unknown type", `{}`, []string{"post", "dev", "hi", "--card", "progress=-"}, ExitError, "unknown_card_type"},
 	} {

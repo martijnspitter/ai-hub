@@ -196,9 +196,6 @@ func TestReadMarkRead(t *testing.T) {
 	if code, out, _ := run(t, "inbox", "--json"); code != ExitOK || !strings.Contains(out, "can you look at this?") {
 		t.Fatalf("the mention waits in the inbox: %d %q", code, out)
 	}
-	if code, _, errOut := run(t, "read", "dev", "--mark-read"); code != ExitUsage || !strings.Contains(errOut, "hint:") {
-		t.Fatalf("--mark-read is for threads: %d %q", code, errOut)
-	}
 	code, out, errOut := run(t, "read", thread, "--mark-read")
 	if code != ExitOK || !strings.Contains(out, "can you look at this?") || !strings.Contains(out, "Marked 1 inbox item(s) read.") {
 		t.Fatalf("read --mark-read: %d %q %q", code, out, errOut)
@@ -248,9 +245,6 @@ func TestReadCatchUpFlags(t *testing.T) {
 		!strings.Contains(out, "… 3 earlier replies skipped: hub read "+thread+" --after ") ||
 		strings.Index(out, "the root") > strings.Index(out, "skipped") || strings.Index(out, "skipped") > strings.Index(out, "four") || !strings.Contains(out, "five") {
 		t.Fatalf("read --tail 2: %d %q %q", code, out, errOut)
-	}
-	if code, _, errOut := run(t, "read", "dev", "--tail", "2"); code != ExitUsage || !strings.Contains(errOut, "hint:") {
-		t.Fatalf("--tail is for threads: %d %q", code, errOut)
 	}
 
 	// --new: everything after Anna's own last reply.

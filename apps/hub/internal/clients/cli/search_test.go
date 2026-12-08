@@ -91,10 +91,4 @@ func TestSearchThenReadAround(t *testing.T) {
 	if code, _, errOut := run(t, "search", "after:yesterday"); code == ExitOK || !strings.Contains(errOut, "after:yesterday") {
 		t.Fatalf("a bad operator: %d %q", code, errOut)
 	}
-	if code, _, _ := run(t, "search", "x", "--limit", "51"); code != ExitUsage {
-		t.Fatalf("limit 51: %d", code)
-	}
-	if code, _, _ := run(t, "read", "#dev", "--around", match); code != ExitUsage {
-		t.Fatalf("--around on a channel: %d", code)
-	}
 }

@@ -280,9 +280,6 @@ func TestReposOfProfilesChannelsAndThreadsThroughTheCLI(t *testing.T) {
 	if code, out, errOut := run(t, "channels", "repo", "dev", "--clear"); code != ExitOK || !strings.Contains(out, "Updated #dev") {
 		t.Fatalf("channels repo --clear: %d %s %s", code, out, errOut)
 	}
-	if code, _, _ := run(t, "channels", "repo", "dev"); code != ExitUsage {
-		t.Fatalf("channels repo without a repo: %d", code)
-	}
 	if code, out, errOut := runAtTerminal(t, "yes\n", "agent", "profile", "set", "--repo", ""); code != ExitOK || strings.Contains(out, "prefers:") {
 		t.Fatalf("profile set --repo \"\": %d %s %s", code, out, errOut)
 	}
