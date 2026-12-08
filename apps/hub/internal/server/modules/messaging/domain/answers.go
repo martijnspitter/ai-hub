@@ -16,6 +16,8 @@ type AnswerRef struct {
 	// AnswerLabel is what the answer is called to a reader: the option of a choice ask, "Approved" or "Denied"
 	// for an approve ask, the text itself for a text ask.
 	AnswerLabel string `json:"answer_label"`
+	// Note (#406) is what a choice or approve answer came with, Markdown; empty when it came with none.
+	Note string `json:"note,omitempty"`
 }
 
 // WithAnswers marks the message messageID that events post as the answer to ref.

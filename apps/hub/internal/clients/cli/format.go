@@ -195,7 +195,7 @@ func footer(w io.Writer, next *string, more, tip string) error {
 func shownBody(m client.Message) string {
 	if m.DeletedAt == nil {
 		if a := m.Answers; a != nil && m.EditedAt == nil {
-			return answerLine(*a)
+			return answerLine(*a) + noteLines(a.Note)
 		}
 		return m.Body
 	}
@@ -215,6 +215,15 @@ func answerLine(a client.MessageAnswers) string {
 		q = fmt.Sprintf("\"%s\"", preview(a.Question, 80))
 	}
 	return fmt.Sprintf("↳ answer to %s (%s): %s", q, a.AskId, a.AnswerLabel)
+}
+
+// noteLines is the note an answer came with (#406), under its answer line: "" without one, else a line break and the
+// note's lines, indented so they hang under the answer.
+func noteLines(note *string) string {
+	if note == nil || strings.TrimSpace(*note) == "" {
+		return ""
+	}
+	return "\n  " + strings.ReplaceAll(strings.TrimSpace(*note), "\n", "\n  ")
 }
 
 // byline is "Anna's agent (@anna/agent) · claude-code · work mode · acme/web-app · #13 agent CLI · mentions Bob (@bob)".

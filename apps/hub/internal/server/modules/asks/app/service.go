@@ -262,6 +262,12 @@ func (s *Service) resolveHandles(ctx context.Context, handles []string) ([]strin
 // answer of a text, choice or approve ask is posted as their reply in the ask's thread, so the asker gets it in
 // their inbox. A denied wake-up is reported in the thread that would have woken the agent.
 func (s *Service) Answer(ctx context.Context, a auth.Actor, idemKey, askID, answer string) (AskView, error) {
+	return s.AnswerWithNote(ctx, a, idemKey, askID, answer, "")
+}
+
+// AnswerWithNote is Answer with the note a choice or approve answer may carry (#406). A handoff's approval card and a
+// scope request take none: they are decided by an explicit yes or no.
+func (s *Service) AnswerWithNote(ctx context.Context, a auth.Actor, idemKey, askID, answer, note string) (AskView, error) {
 	view, err := s.Ask(ctx, a, askID)
 	if err != nil {
 		return AskView{}, err
@@ -275,10 +281,13 @@ func (s *Service) Answer(ctx context.Context, a auth.Actor, idemKey, askID, answ
 	if err != nil {
 		return AskView{}, err
 	}
+	if _, plain := res.(*plainResolution); !plain && strings.TrimSpace(note) != "" {
+		return AskView{}, domain.ErrNoteNotAllowed
+	}
 	if err := res.PrepareAnswer(ctx); err != nil {
 		return AskView{}, err
 	}
-	_, err = eventstore.Execute(ctx, s.events, a.Command("answer_ask", idemKey, eventstore.HashRequest(askID, answer)),
+	_, err = eventstore.Execute(ctx, s.events, a.Command("answer_ask", idemKey, eventstore.HashRequest(askID, answer, note)),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
 			row, err := store.New(tx).LockAsk(ctx, askID)
 			if errors.Is(err, pgx.ErrNoRows) {
@@ -287,10 +296,11 @@ func (s *Service) Answer(ctx context.Context, a auth.Actor, idemKey, askID, answ
 			if err != nil {
 				return eventstore.Decision[string]{}, err
 			}
-			answered, err := domain.Answer(toAsk(row), a.ID, answer, now)
+			answered, err := domain.Answer(toAsk(row), a.ID, answer, note, now)
 			if err != nil {
 				return eventstore.Decision[string]{}, err
 			}
+			answered.AnswerMessageID = res.answerMessageID()
 			events := []eventstore.NewEvent{askEvent(row.ID, row.Scope, answered)}
 			decided, err := res.Answered(ctx, tx, row, answered)
 			if err != nil {
@@ -320,10 +330,10 @@ func (s *Service) Answer(ctx context.Context, a auth.Actor, idemKey, askID, answ
 }
 
 // answerRef is what the answer message says about the ask it answers (#341).
-func answerRef(row store.Ask, answer string) *messagingapp.AnswerRef {
+func answerRef(row store.Ask, answer, note string) *messagingapp.AnswerRef {
 	return &messagingapp.AnswerRef{
 		AskID: row.ID, QuestionMessageID: row.MessageID, Question: row.Question, Kind: row.Kind,
-		Answer: answer, AnswerLabel: domain.AnswerLabel(row.Kind, answer),
+		Answer: answer, AnswerLabel: domain.AnswerLabel(row.Kind, answer), Note: note,
 	}
 }
 

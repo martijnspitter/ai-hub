@@ -177,17 +177,30 @@ func (TxAsks) CheckEdit(ctx context.Context, tx pgx.Tx, messageID string) (refus
 // its options) into ask.created, so deleting the message blanks them there too. It locks the ask first, so an
 // answer and the deletion queue up instead of deadlocking or answering a question that is gone.
 func (TxAsks) Redactions(ctx context.Context, tx pgx.Tx, messageID string) ([]eventstore.Redaction, error) {
-	row, err := store.New(tx).LockAskOfQuestion(ctx, messageID)
+	q := store.New(tx)
+	var out []eventstore.Redaction
+	// The message is the answer of an ask (#406): the note it showed is blanked in ask.answered too.
+	answered, err := q.LockAskOfAnswer(ctx, &messageID)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, err
+	}
+	if err == nil {
+		out = append(out, eventstore.Redaction{
+			Type: domain.TypeAskAnswered, Subject: "ask:" + answered.ID, Match: map[string]any{"answer_message_id": messageID},
+			Fields: domain.NoteFields,
+		})
+	}
+	row, err := q.LockAskOfQuestion(ctx, messageID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
+		return out, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	return []eventstore.Redaction{{
+	return append(out, eventstore.Redaction{
 		Type: domain.TypeAskCreated, Subject: "ask:" + row.ID, Match: map[string]any{"message_id": messageID},
 		Fields: domain.QuestionFields,
-	}}, nil
+	}), nil
 }
 
 var _ messagingapp.AskReplies = TxAsks{}
@@ -211,7 +224,7 @@ func (t TxAsks) AnswerByReply(ctx context.Context, tx pgx.Tx, actorID, askID, th
 	if err != nil {
 		return nil, messagingapp.AnswerRef{}, err
 	}
-	return []eventstore.NewEvent{askEvent(row.ID, row.Scope, answered)}, *answerRef(row, answered.Answer), nil
+	return []eventstore.NewEvent{askEvent(row.ID, row.Scope, answered)}, *answerRef(row, answered.Answer, ""), nil
 }
 
 // CompleteByReply implements messagingapp.AskReplies: a reply in the thread of an open choice or approve ask for

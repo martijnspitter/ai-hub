@@ -106,7 +106,7 @@ func (h *Asks) AnswerAsk(ctx context.Context, req api.AnswerAskRequestObject) (a
 	if err != nil {
 		return nil, err
 	}
-	v, err := h.svc.Answer(ctx, a, req.Params.IdempotencyKey, req.AskId, req.Body.Answer)
+	v, err := h.svc.AnswerWithNote(ctx, a, req.Params.IdempotencyKey, req.AskId, req.Body.Answer, deref(req.Body.Note))
 	if err != nil {
 		return nil, err
 	}
@@ -238,7 +238,7 @@ func ToAsk(v app.AskView) api.Ask {
 	out := api.Ask{
 		Id: r.ID, Kind: api.AskKind(r.Kind), State: api.AskState(r.State), Question: r.Question, Options: r.Options,
 		AskedBy: toActor(v.AskedBy), AskedFor: make([]api.Actor, len(v.AskedFor)), MessageId: r.MessageID,
-		ThreadId: r.ThreadID, ChannelId: r.SpaceID, ExpiresAt: r.ExpiresAt, Answer: r.Answer, AnsweredAt: r.AnsweredAt,
+		ThreadId: r.ThreadID, ChannelId: r.SpaceID, ExpiresAt: r.ExpiresAt, Answer: r.Answer, AnswerNote: r.AnswerNote, AnsweredAt: r.AnsweredAt,
 		CreatedAt: r.CreatedAt, Irreversible: &r.Irreversible,
 	}
 	if r.Consequence != "" {
@@ -309,4 +309,12 @@ func (h *Asks) AsksByMessage(ctx context.Context, messageIDs []string) (map[stri
 		out[id] = ToAsk(v)
 	}
 	return out, nil
+}
+
+// deref is the value of an optional field, "" when absent.
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
