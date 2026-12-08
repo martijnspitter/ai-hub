@@ -247,12 +247,9 @@ func TestWorktreesAreCleanedUpPerHome(t *testing.T) {
 		}
 	}
 	run(t, h.cfg)
-	eventually(t, "the worktrees of both homes are gone", func() bool {
-		return !worktreeOf(t, h.web, dirA) && !worktreeOf(t, h.api, dirB)
+	// The branch goes after its worktree: wait for both.
+	eventually(t, "the worktrees and branches of both homes are gone", func() bool {
+		return !worktreeOf(t, h.web, dirA) && !worktreeOf(t, h.api, dirB) &&
+			gitIn(t, h.web, "branch", "--list", "agent/*") == "" && gitIn(t, h.api, "branch", "--list", "agent/*") == ""
 	})
-	for _, branches := range []string{gitIn(t, h.web, "branch", "--list", "agent/*"), gitIn(t, h.api, "branch", "--list", "agent/*")} {
-		if branches != "" {
-			t.Fatalf("a branch is left: %q", branches)
-		}
-	}
 }

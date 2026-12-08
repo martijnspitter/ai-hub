@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/runner/daemon"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
 // Given an agent thread whose session sat idle past FreshFor, when someone writes in it again, then the new session is
@@ -24,6 +25,11 @@ func TestANewSessionOnAnOngoingThreadIsToldToCatchUp(t *testing.T) {
 		t.Fatalf("the first wake of a thread: %+v", first)
 	}
 
+	// The turn is over once its session is idle: a reply sooner arrives during the turn and adds a "messages arrived" note.
+	eventually(t, "the first session is idle", func() bool {
+		s := sessions(t, r.anna, question.ThreadId)
+		return len(s) == 1 && s[0].State == client.ThreadSessionStateIdle
+	})
 	clk.advance(2 * time.Hour) // the session sat idle past FreshFor: nobody resumes it
 	reply(t, r.anna, question.ThreadId, "Where do you stand?")
 	eventually(t, "the second turn ran", func() bool { return len(r.turnsIn(t, question.ThreadId)) == 2 })

@@ -1305,7 +1305,7 @@ export async function mockGetMe(page: Page, me: () => HubBootstrap["me"]) {
 }
 
 /**
- * The quiet reads the app makes in the background on most pages, answered empty: the event stream (empty), runners, thread sessions, wake
+ * The quiet reads the app makes in the background on most pages, answered empty: the event stream (empty), runners, search (no hits), thread sessions, wake
  * grants, usage, push status, swarm settings, and any thread's activity and overview. `e2e/fixtures.ts` registers it before every
  * test, so a spec that doesn't care about them needn't mock them, and one that does mocks them itself (later mocks win).
  * Anything else under `/v1` that no mock handles fails the test.
@@ -1319,6 +1319,12 @@ export async function mockQuietReads(page: Page) {
 	await page.route(
 		(url) => url.pathname === "/v1/me/push",
 		(route) => route.fulfill({ json: { enabled: false, public_key: "" } }),
+	);
+	// The palette's quiet `is:open` read of the recents (#451, #512) fires whenever it opens, in a spec that mocks the
+	// channel's threads and not the search. A spec that asserts on searches adds `mockSearch` later.
+	await page.route(
+		(url) => url.pathname === "/v1/search",
+		(route) => route.fulfill({ json: { data: [], next_cursor: null } }),
 	);
 	await page.route("**/v1/me/agent/swarm-settings", (route) =>
 		route.fulfill({
