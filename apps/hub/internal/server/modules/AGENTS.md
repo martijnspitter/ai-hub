@@ -1,6 +1,6 @@
 # internal/server/modules — bounded contexts
 
-One folder per bounded context, each shaped the same ([ADR-0015](../../../../docs/adr/0015-postgres-event-sourced-modular-monolith.md)):
+One folder per bounded context, each shaped the same ([ADR-0015](../../../../../docs/adr/0015-postgres-event-sourced-modular-monolith.md)):
 
 | Folder | Holds | Rules |
 |---|---|---|

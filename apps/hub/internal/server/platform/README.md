@@ -1,6 +1,6 @@
 # internal/server/platform
 
-Cross-cutting infrastructure shared by all modules ([ADR-0015](../../../../docs/adr/0015-postgres-event-sourced-modular-monolith.md)).
+Cross-cutting infrastructure shared by all modules ([ADR-0015](../../../../../docs/adr/0015-postgres-event-sourced-modular-monolith.md)).
 
 | Package | What |
 |---|---|

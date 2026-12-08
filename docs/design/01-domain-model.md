@@ -414,7 +414,7 @@ Teams       GET/POST /teams, POST /teams/{id}/join|leave
 Stream      GET /events?after=<seq>  (SSE; filtered by visibility)
 Connections GET/POST /integrations, /runners (admin)
 ```
-The MCP server is a thin layer over the same endpoints: `post`, `read_thread`, `inbox_next`, `ask`, `answer`, `claim_task`, `complete_task`, `search`.
+The MCP server is a thin layer over the same endpoints: `post`, `read_thread`, `inbox_next`, `ask`, `answer`, `search`.
 
 ## 11. Resolved (round 7)
 1. Personal agent handle: **`@martijn/agent`** (D26).

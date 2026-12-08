@@ -17,7 +17,7 @@ HUB_ENV_FILE ?= $(HOME)/.config/ai-hub/hub.env
 
 .DEFAULT_GOAL := help
 
-.PHONY: seed preview gen-actions gen-tokens gen-icons assets docker db-reset install help setup web-add check lint lint-go lint-boundaries lint-web lint-api lint-api-compat lint-migrations lint-release gen-check fmt test test-go bench test-web e2e e2e-flaky gen build build-web build-go dist release-notes release test-release dev dev-web db up down protect-main review-baseline review-baseline-timings
+.PHONY: seed preview gen-actions gen-tokens gen-icons assets docker db-reset install help setup web-add check lint lint-go lint-boundaries lint-web lint-api lint-api-compat lint-migrations lint-docs lint-release gen-check fmt test test-go bench test-web e2e e2e-flaky gen build build-web build-go dist release-notes release test-release dev dev-web db up down protect-main review-baseline review-baseline-timings
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -48,7 +48,7 @@ check: ## Lint, tests, builds, release-script tests and gen-check (CI minus road
 	$(MAKE) lint test-go test-web test-release build-web build-go
 	$(MAKE) gen-check
 
-lint: lint-api lint-api-compat lint-go lint-boundaries lint-web lint-migrations lint-release ## Lint API description, Go, web, migrations and the release files
+lint: lint-api lint-api-compat lint-go lint-boundaries lint-web lint-migrations lint-docs lint-release ## Lint API description, Go, web, migrations, the docs and the release files
 
 lint-go: assets
 	$(GO_TOOL) golangci-lint run ./...
@@ -94,6 +94,10 @@ lint-migrations: ## Fail if a migration on main was changed, or a new one isn't 
 			exit 1; \
 		fi; \
 	done
+
+lint-docs: ## Docs drift (#438): relative links and paths, operations, make targets, ADR index, avoided terms in UI copy
+	go -C $(HUB_DIR)/tools test ./docscheck
+	go -C $(HUB_DIR)/tools run ./docscheck $(CURDIR)
 
 # Pinned like the tools in apps/hub/tools/go.mod; `go run …@version` because actionlint's YAML library conflicts with theirs.
 ACTIONLINT := go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
