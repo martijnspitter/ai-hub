@@ -127,7 +127,15 @@ func (h *Messaging) ListThreads(ctx context.Context, req api.ListThreadsRequestO
 	if err != nil {
 		return nil, err
 	}
-	views, next, err := h.svc.ListThreads(ctx, a, req.Channel, str(req.Params.After), limitOf(req.Params.Limit), req.Params.Archived != nil && *req.Params.Archived)
+	var (
+		views []app.ThreadView
+		next  string
+	)
+	if req.Params.Participant != nil {
+		views, next, err = h.svc.ListMyThreads(ctx, a, req.Channel, str(req.Params.After), limitOf(req.Params.Limit))
+	} else {
+		views, next, err = h.svc.ListThreads(ctx, a, req.Channel, str(req.Params.After), limitOf(req.Params.Limit), req.Params.Archived != nil && *req.Params.Archived)
+	}
 	if err != nil {
 		return nil, err
 	}

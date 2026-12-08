@@ -110,6 +110,21 @@ WHERE t.space_id = sqlc.arg(space_id)::text AND t.last_seq < sqlc.arg(before_seq
 ORDER BY t.last_seq DESC
 LIMIT sqlc.arg(max_rows);
 
+-- name: ListThreadsOfUnit :many
+-- A channel's threads in which one of the unit's actors posted or was mentioned (#553), by the unit's latest such
+-- message (unit_seq, the cursor), newest first. Archived threads are left out; a deleted message counts for nothing.
+SELECT sqlc.embed(t), sqlc.embed(m), s.name AS channel_name, u.unit_seq
+FROM (
+  SELECT thread_id, max(seq)::bigint AS unit_seq FROM messages
+  WHERE space_id = sqlc.arg(space_id)::text AND deleted_at IS NULL
+    AND (author_id = ANY(sqlc.arg(unit)::text[]) OR mentions && sqlc.arg(unit)::text[])
+  GROUP BY thread_id
+) u
+JOIN threads t ON t.id = u.thread_id JOIN messages m ON m.id = t.id JOIN spaces s ON s.id = t.space_id
+WHERE u.unit_seq < sqlc.arg(before_seq)::bigint AND t.state <> 'archived'
+ORDER BY u.unit_seq DESC
+LIMIT sqlc.arg(max_rows);
+
 -- name: MessagesInThread :many
 SELECT * FROM messages
 WHERE thread_id = sqlc.arg(thread_id)::text AND seq > sqlc.arg(after_seq)::bigint
