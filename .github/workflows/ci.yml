@@ -56,7 +56,8 @@ jobs:
           any go '^(apps/hub/|packages/api/|skills/|deploy/|\.github/|\.githooks/|Makefile$|package\.json$|pnpm-)'
           any web '^(apps/web/|packages/api/|\.github/|Makefile$|package\.json$|pnpm-|docs/design/05-information-architecture\.md$|docs/design/actions\.md$)'
 
-  # Docs drift (#438): links, paths, operations, make targets, the ADR index and avoided terms. Not a required check yet.
+  # Docs drift (#438): links, paths, operations, make targets, the ADR index and avoided terms. A required check: skipped when no docs
+  # file changed, which still reports as passed.
   docs-lint:
     needs: changes
     if: needs.changes.outputs.docs == 'true'
