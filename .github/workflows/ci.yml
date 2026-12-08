@@ -199,6 +199,12 @@ jobs:
           context: .
           file: deploy/Dockerfile
           push: false
+          # Loaded, so the next step can start it. The version is what `make smoke` expects /v1/info to report.
+          load: true
+          tags: ai-hub:smoke
+          build-args: VERSION=smoke-${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max,ignore-error=true
+      # Starts that image (#476): Postgres, GET /, a hashed asset, /v1/info's version, /readyz and one message through SSE.
+      - run: make smoke SMOKE_IMAGE=ai-hub:smoke SMOKE_VERSION=smoke-${{ github.sha }}
 

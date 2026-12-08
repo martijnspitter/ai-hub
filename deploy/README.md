@@ -5,6 +5,7 @@
 | File | Purpose |
 |---|---|
 | `Dockerfile` | Minimal non-root image with the `hub-server` binary, web app embedded (distroless; ADR-0031). Build with `make docker`. |
+| `smoke.sh` | The smoke test of the image (`make smoke`, run by CI's `docker` job): see "Smoke test". |
 | `docker-compose.yml` | **Local evaluation/development in dev mode**: hub + Postgres, published on localhost only. |
 | `backup-cronjob.yaml` | A Kubernetes CronJob that backs up the hub's database nightly (`pg_dump`). See "Backups and restore". |
 | `install.sh` | Installs `hub` from a release, checksum-verified, into `~/.local/bin`. See the README, "Join your team's hub". |
@@ -16,6 +17,15 @@ make dev     # start only Postgres in Docker, run `hub-server serve --dev` from 
 ```
 
 Hosting a shared, production instance is covered in #29.
+
+## Smoke test
+
+`make smoke` starts the real artifact, which nothing else does: it builds the image with a known `VERSION`, runs it (dev
+mode) against a throwaway Postgres on a private Docker network, with the hub published on a free localhost port, and checks
+`GET /` (200, HTML, `no-cache`, an ETag), a hashed asset (200, `immutable`) and a missing one (404), that `/v1/info` reports the
+version the image was built with (so the `-ldflags` module path still matches), `/readyz`, and one message posted through
+the API arriving on the `/v1/events` stream. It removes everything it started, also when it fails. CI runs it in the `docker`
+job right after the image build (`make smoke SMOKE_IMAGE=<image>` skips the build). The script is `smoke.sh`.
 
 ## Releases
 

@@ -124,7 +124,7 @@ How guidance is organised (root vs area files vs skills): [ADR-0023](docs/adr/00
   | `make setup` | install dependencies (pnpm, Playwright chromium, Go modules) and copy the embedded files (`make assets`) |
   | `make assets` | copy the files the hub embeds (spec, hub skill) into `apps/hub` (gitignored; cheap, copies only) |
 | `make web-add PKG="…"` | add web dependencies (`DEV=1` for devDependencies). Justify every new dependency in the PR description. |
-  | `make check` | what CI's required jobs run, except what needs a PR, a browser or an image: lint, `test-go`, `test-web`, `test-release`, `build-web`, `build-go`, then `gen-check` last (it runs `gen`, so it rewrites generated files and fails on drift). CI-only: the `roadmap` check (needs the PR body), `make e2e` (the `web` job) and `make docker`. Run before every push. |
+  | `make check` | what CI's required jobs run, except what needs a PR, a browser or an image: lint, `test-go`, `test-web`, `test-release`, `build-web`, `build-go`, then `gen-check` last (it runs `gen`, so it rewrites generated files and fails on drift). CI-only: the `roadmap` check (needs the PR body), `make e2e` (the `web` job), `make docker` and `make smoke` (the `docker` job). Run before every push. |
   | `make lint` / `make lint-api` / `make lint-go` / `make lint-boundaries` / `make lint-web` / `make lint-migrations` / `make lint-docs` / `make lint-release` | all / Redocly (API rules in `packages/api/redocly.yaml`) / golangci-lint (incl. depguard architecture rules) / Biome + TypeScript (web) / no migration on `main` edited, renamed or deleted / docs drift: relative links and paths, operation names, `make` targets, the ADR index and `_Avoid_` words in the UI copy (`apps/hub/tools/docscheck`, allow-lists in `allow.go`) / actionlint (workflows) + shellcheck (`deploy/install.sh`) |
   | `make check-roadmap` | the `roadmap` check: a PR whose description closes an issue updates `docs/ROADMAP.md` or says `Roadmap: no change (<why>)` (`PR_BODY`, `BASE`) |
   | `make fmt` | format Go (gofumpt, goimports) and web (Biome) |
@@ -144,6 +144,7 @@ How guidance is organised (root vs area files vs skills): [ADR-0023](docs/adr/00
   | `make db` | start only Postgres (Docker, `127.0.0.1:55432`) |
   | `make db-reset` | **delete all local hub data** and start a fresh Postgres (spike data is disposable, ADR-0022) |
   | `make docker` | build the self-hosting image (`deploy/Dockerfile`, web app embedded) |
+  | `make smoke` | start the built image against a throwaway Postgres (own network, free ports) and check `/` (200, HTML, `no-cache`, ETag), a hashed asset (`immutable`) and a missing one (404), `/v1/info`'s version (the ldflags), `/readyz` and one message through `/v1/events`; cleans up on exit (`deploy/smoke.sh`; `SMOKE_IMAGE=<image>` skips the build). CI runs it in the `docker` job. Needs Docker. |
   | `make up` / `make down` | full stack in Docker (dev mode), wait until healthy / stop |
 
 - **Toolchain:** Go (version in `apps/hub/go.mod`), Node 26, pnpm (version in root `package.json`), Docker. Go dev tools are pinned in
