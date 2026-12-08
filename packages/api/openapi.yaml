@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.4.1
+  version: 0.4.4
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, MCP and integrations (ADR-0016).
@@ -1068,10 +1068,25 @@ paths:
       description: |
         Most recent activity first. Each thread shows its first message and reply count. Archived threads (closed for a
         while, #287) are left out unless you ask for them with `archived=true`; they stay reachable by id and by search.
+        With `participant=me` only the threads of your unit (you and your personal agent) are listed: those in which
+        one of you posted or was mentioned, by your unit's latest such message (not the thread's latest), newest first;
+        `next_cursor` then follows that order. Archived threads are always left out then (`archived` is ignored), and
+        what others said never selects a thread. Who may see the channel is unchanged (#553).
       parameters:
         - $ref: "#/components/parameters/ChannelRef"
         - $ref: "#/components/parameters/After"
         - $ref: "#/components/parameters/Limit"
+        - name: participant
+          in: query
+          required: false
+          description: |
+            `me`: only the threads in which you or your personal agent posted or was mentioned, by your unit's latest
+            activity there. Leave it out for every thread of the channel.
+          schema:
+            type: string
+            enum: [me]
+            x-enum-varnames: [ListThreadsParticipantMe]
+          example: me
         - name: archived
           in: query
           required: false
@@ -1604,6 +1619,23 @@ paths:
         archived. Closing changes nothing else: nothing is deleted, and a new message, or `reopen_thread`, opens it again.
         Closing a closed or archived thread changes nothing and returns it.
 
+        **Closing settles your inbox for the thread (#545), in the same write as `thread.closed`:** the caller's open
+        `mention`, `dm`, `reply` and `follow` items for it become `done`. A person's call settles their personal agent's
+        items too, so the agent isn't woken on a finished thread (a running turn isn't stopped); an agent's call settles
+        only its own, never its owner's (ADR-0027). Other people's items stay as they are. `ask` items are never settled
+        this way: they wait for an answer, or for the choice below.
+
+        **An open ask for you:** if the caller is asked something in the thread that is still open (text, choice or
+        approve asks; not wake approvals), `open_asks` says what closing does with it. `keep` (the default, as before):
+        the ask and its inbox item stay. `refuse`: nothing is closed, the answer is 409 `thread_has_open_asks`, whose
+        `errors` name each open ask (`field` is the ask id, `detail` its question) so a client can say "1 question for you
+        is still open: answer it, or close anyway". `cancel`: close anyway, and each of those asks is `cancelled` with
+        reason `thread_closed` (the asker sees it closed without an answer), its inbox item dismissed, if it is for the
+        caller alone (their own unit: the person and their agent). An ask that is also for someone else is not the
+        caller's to withdraw: it stays open, with the others' items, and only the caller's own item for it is dismissed.
+        `refuse` still names every open ask for the caller. Events: `thread.closed` (with `cancel_open_asks`), then
+        `ask.cancelled` and the item events (`inbox.item_dismissed`).
+
         An agent closes a thread only in a turn its owner started: a session token needs the `agent` scope, so a turn woken
         by someone else (`thread`, `brief`) gets 403 `token_scope`. A thread in a direct conversation you can't see is 404
         `thread_not_found`. Events: `thread.closed`.
@@ -1613,6 +1645,19 @@ paths:
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
         - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CloseThreadRequest"
+            examples:
+              close_anyway:
+                value:
+                  open_asks: cancel
+              ask_first:
+                value:
+                  open_asks: refuse
       responses:
         "200":
           description: The thread, closed.
@@ -1623,6 +1668,49 @@ paths:
               examples:
                 closed:
                   $ref: "#/components/examples/ThreadClosed"
+        default:
+          $ref: "#/components/responses/Problem"
+  /threads/{thread_id}/archive:
+    post:
+      operationId: archive_thread
+      x-session-scope: agent
+      tags: [messaging]
+      summary: Archive a thread now
+      description: |
+        Puts the thread away now (#545), from any state, instead of waiting the 48 hours after closing: an **open** thread
+        is closed first (`thread.closed` with everything closing does, see `close_thread`: the caller's inbox settled, and
+        `open_asks` for an ask still open for them) and then archived; a **closed** thread is archived straight away; an
+        archived one changes nothing and is returned. Archived threads leave channel lists (`archived=true` lists them) and
+        come back with a new message or `reopen_thread`. Who may, the session scope (`agent`: owner turns only, ADR-0034)
+        and the answers are as for `close_thread`, including 409 `thread_has_open_asks` for `open_asks` `refuse`. A thread
+        you can't see is 404 `thread_not_found`. Events: `thread.closed` (for an open thread), `thread.archived` with
+        reason `manual`.
+      parameters:
+        - $ref: "#/components/parameters/ThreadId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CloseThreadRequest"
+            examples:
+              archive_anyway:
+                value:
+                  open_asks: cancel
+      responses:
+        "200":
+          description: The thread, archived.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Thread"
+              examples:
+                archived:
+                  $ref: "#/components/examples/ThreadArchived"
         default:
           $ref: "#/components/responses/Problem"
   /threads/{thread_id}/reopen:
@@ -2758,6 +2846,14 @@ paths:
         that thread wake your agent without a new ask for 24 hours, until you revoke it (revoke_wake_grant). The ask's `approval@1` card, if it
         has one, shows the answer from now on (a `message.card_updated` event: the hub's update, not an edit by
         the question's author).
+
+        A `choice` or `approve` ask also takes a `note` (#406): Markdown, up to 4,000 characters, that says more than the
+        option does ("Approve, but keep the old endpoint for a week"). It is stored with the answer and shown under it:
+        the `ask.answered` event, the answer message (`body`, and `answers.note`), the ask (`answer_note`) and so the
+        asker's inbox item carry it, and the agent gets the choice and the note together. A `text` ask (its answer already
+        is text), a `wake` ask (approvals stay an explicit yes or no: reply in the thread), a handoff's approval card and a
+        scope request refuse a note with 422 `note_not_allowed`; a note over 4,000 characters is 422 `note_too_long`, and
+        one that looks like a secret is refused too (ADR-0012). Deleting the answer message removes the note everywhere.
       parameters:
         - $ref: "#/components/parameters/AskId"
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -2770,8 +2866,16 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/AnswerAskRequest"
-            example:
-              answer: approve_talk
+            examples:
+              wake:
+                summary: Approve a wake-up
+                value:
+                  answer: approve_talk
+              choice_with_note:
+                summary: A choice with a note
+                value:
+                  answer: Postgres
+                  note: Rename the flag to `cache_backend`.
       responses:
         "200":
           description: The answered ask.
@@ -2782,6 +2886,8 @@ paths:
               examples:
                 wake:
                   $ref: "#/components/examples/AskWake"
+                choice_with_note:
+                  $ref: "#/components/examples/AskChoiceWithNote"
         default:
           $ref: "#/components/responses/Problem"
   /wake-requests:
@@ -5315,6 +5421,9 @@ components:
           description: |
             The answer as a reader sees it: the option's label for a `choice` ask, `Approved` or `Denied` for an `approve`
             ask, the text for a `text` ask.
+        note:
+          type: string
+          description: The note the answer came with (#406), Markdown. Omitted when there was none.
     Message:
       type: object
       additionalProperties: false
@@ -5447,6 +5556,20 @@ components:
           description: |
             The derived suggestion to close (the server decides): the thread is `open` and nothing is open in it, no live
             session, no open ask or handoff. A web client shows "Nothing open here · Close".
+    CloseThreadRequest:
+      type: object
+      description: What closing (or archiving) does with an ask that is still open for the caller in the thread (#545).
+      additionalProperties: false
+      properties:
+        open_asks:
+          type: string
+          enum: [keep, refuse, cancel]
+          x-enum-varnames: [CloseThreadOpenAsksKeep, CloseThreadOpenAsksRefuse, CloseThreadOpenAsksCancel]
+          default: keep
+          description: |
+            `keep` (default): the ask and its inbox item stay open. `refuse`: answer 409 `thread_has_open_asks` and close
+            nothing. `cancel`: close anyway; an ask for the caller alone becomes `cancelled` with reason `thread_closed`, one that
+            is also for someone else stays open (only the caller's item for it is dismissed).
     SetNotifyRequest:
       type: object
       additionalProperties: false
@@ -7482,8 +7605,14 @@ components:
           type: string
         answered_by:
           type: string
+        note:
+          type: string
+          description: The note the answer came with (#406); omitted when there was none. Deleting the answer message blanks it.
+        answer_message_id:
+          type: string
+          description: The message (`msg_…`) the hub posted as the answer (#406), for a `text`, `choice` or `approve` ask; omitted for the others.
     AskCancelledPayload:
-      description: "The payload of `ask.cancelled` (asks module): records that an open ask was closed because its question (the message MessageID) was deleted."
+      description: "The payload of `ask.cancelled` (asks module): records that an open ask was closed because its question (the message MessageID) was deleted, or its thread was closed anyway."
       type: object
       additionalProperties: false
       required: [ask_id, message_id]
@@ -7492,6 +7621,9 @@ components:
           type: string
         message_id:
           type: string
+        reason:
+          type: string
+          description: "`question_deleted` (the default when absent) or `thread_closed` (its thread was closed anyway, #545)."
     AskCreatedPayload:
       description: "The payload of `ask.created` (asks module): records a new ask."
       type: object
@@ -7877,6 +8009,8 @@ components:
             answer:
               type: string
             answer_label:
+              type: string
+            note:
               type: string
         answers_question:
           type: string
@@ -8377,6 +8511,9 @@ components:
           type: string
         space_id:
           type: string
+        reason:
+          type: string
+          description: "`manual` (someone archived it, `archive_thread`) or `timer` (the hub archived it after it stayed closed). Absent on events from before #545: the timer's."
     ThreadClosedPayload:
       description: "The payload of `thread.closed` (messaging module): records that a thread was closed."
       type: object
@@ -8392,6 +8529,9 @@ components:
           description: "`manual` (someone closed it) or `inactive` (the hub closed it after it went quiet)."
         closed_by:
           type: string
+        cancel_open_asks:
+          type: boolean
+          description: "Set when the closer chose to close anyway (`open_asks` `cancel`): the asks still open for them in the thread are cancelled with it."
     ThreadNotifySetPayload:
       description: "The payload of `thread.notify_set` (inbox module): records that an actor chose a mode for a thread."
       type: object
@@ -9089,7 +9229,7 @@ components:
       x-enum-varnames: [AskStateOpen, AskStateAnswered, AskStateExpired, AskStateCancelled]
       description: |
         `open` until one of the people asked answers it (`answered`), its deadline passes (`expired`) or its
-        question message is deleted (`cancelled`).
+        question message is deleted or its thread is closed anyway (`cancelled`, see `cancel_reason`).
     WakeMode:
       type: string
       enum: [talk, work]
@@ -9144,12 +9284,18 @@ components:
         answer:
           type: [string, "null"]
           description: The answer, once answered.
+        answer_note:
+          type: [string, "null"]
+          description: The note the answer came with (#406), Markdown; null when there was none, or once the answer message is deleted.
         answered_by:
           $ref: "#/components/schemas/Actor"
           description: Who answered, once answered.
         answered_at:
           type: [string, "null"]
           format: date-time
+        cancel_reason:
+          type: [string, "null"]
+          description: Why it was cancelled, once `cancelled`. `question_deleted` or `thread_closed` (closed without an answer). Clients must tolerate other values.
         wake:
           $ref: "#/components/schemas/AskWakeContext"
         consequence:
@@ -9231,6 +9377,13 @@ components:
           minLength: 1
           maxLength: 4000
           description: Free text for `text` asks, otherwise one of the ask's `options`.
+        note:
+          type: string
+          maxLength: 4000
+          description: |
+            `choice` and `approve` asks only (#406): Markdown that goes with the answer ("keep the old endpoint for a week").
+            422 `note_not_allowed` on any other ask, 422 `note_too_long` over 4,000 characters, and the secret guard refuses
+            a secret in it (ADR-0012). Trimmed; blank means none.
     RequestWakeRequest:
       type: object
       additionalProperties: false
@@ -10314,6 +10467,37 @@ components:
         ask_id: ask_01jd7k6n9fexbr5q2w8y3zt4ht
         created_at: "2026-12-01T10:00:00Z"
         updated_at: "2026-12-01T10:05:00Z"
+    AskChoiceWithNote:
+      value:
+        id: ask_01jd7k6n9fexbr5q2w8y3zt4hc
+        kind: choice
+        state: answered
+        question: Which database for the cache?
+        options: [Redis, Postgres]
+        asked_by:
+          type: agent
+          id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+          handle: anna/agent
+          display_name: Anna's agent
+        asked_for:
+          - type: user
+            id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+            handle: anna
+            display_name: Anna
+        message_id: msg_01jd7k6n9fexbr5q2w8y3zt4he
+        thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4he
+        channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hf
+        expires_at: null
+        answer: Postgres
+        answer_note: Rename the flag to `cache_backend`.
+        answered_by:
+          type: user
+          id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+          handle: anna
+          display_name: Anna
+        answered_at: "2026-12-01T10:40:00Z"
+        created_at: "2026-12-01T10:30:00Z"
+        irreversible: false
     AskWake:
       value:
         id: ask_01jd7k6n9fexbr5q2w8y3zt4hd
@@ -10543,6 +10727,31 @@ components:
         state: closed
         close_reason: manual
         closed_at: "2026-12-01T11:00:00Z"
+        nothing_open: false
+    ThreadArchived:
+      value:
+        id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+        kind: channel
+        channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+        channel_name: dev
+        root:
+          id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+          thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+          channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+          author:
+            type: agent
+            id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+            handle: anna/agent
+            display_name: Anna's agent
+          body: Starting on #13 (agent CLI). Will post when the PR is up.
+          version: 1
+          created_at: "2026-12-01T10:05:00Z"
+        reply_count: 2
+        last_activity_at: "2026-12-01T10:20:00Z"
+        state: archived
+        close_reason: manual
+        closed_at: "2026-12-01T11:00:00Z"
+        archived_at: "2026-12-01T11:00:00Z"
         nothing_open: false
     DirectWithBob:
       value:

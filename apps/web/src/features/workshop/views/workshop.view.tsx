@@ -3,6 +3,7 @@ import { translate } from "@/core/i18n/translate";
 import { ActivityLineView } from "@/features/activity";
 import { AnswerLineView } from "@/features/chat";
 import { ThreadOverviewBodyView } from "@/features/thread-overview";
+import { visualizationViewerLabels } from "@/features/visualization";
 import { Avatar } from "@/shared/ui/avatar";
 import { Badge, type BadgeTone } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -11,6 +12,7 @@ import { Combobox } from "@/shared/ui/combobox";
 import { Dialog, DialogClose } from "@/shared/ui/dialog";
 import { fieldClass } from "@/shared/ui/field-styles";
 import { Icon } from "@/shared/ui/icon";
+import { IconButton } from "@/shared/ui/icon-button";
 import { Input } from "@/shared/ui/input";
 import { KeyCaps } from "@/shared/ui/key-caps";
 import { List, ListHeading, ListRow, ListRowContent } from "@/shared/ui/list";
@@ -25,6 +27,7 @@ import { Tabs } from "@/shared/ui/tabs";
 import { Textarea } from "@/shared/ui/textarea";
 import { Toast } from "@/shared/ui/toast";
 import { Tooltip, TooltipProvider } from "@/shared/ui/tooltip";
+import { VisualizationViewer } from "@/shared/ui/visualization-viewer";
 import { useWorkshop } from "../use-cases/use-workshop.use-case";
 
 const noOverviewHandlers = {
@@ -35,6 +38,31 @@ const noOverviewHandlers = {
 	onJump: () => undefined,
 	onAddSomeone: () => undefined,
 };
+
+/** A diagram and a chart for the viewer's specimens. */
+const sampleDiagram = [
+	"flowchart LR",
+	'  A["Anna\'s agent"] -- "ask for scope" --> H["Hub"]',
+	'  H -- "approval card" --> B["Bob"]',
+	'  B -- "approve" --> H',
+	'  H -. "scope granted" .-> A',
+].join("\n");
+const sampleChart = JSON.stringify({
+	title: "PRs per lane",
+	data: {
+		values: [
+			{ lane: "daily", prs: 3 },
+			{ lane: "cards", prs: 5 },
+		],
+	},
+	mark: "bar",
+	encoding: {
+		x: { field: "lane", type: "nominal" },
+		y: { field: "prs", type: "quantitative" },
+	},
+});
+const copyNothing = () => Promise.resolve(true);
+const downloadNothing = () => undefined;
 
 const tones: readonly BadgeTone[] = ["neutral", "accent", "success", "warning", "danger"];
 
@@ -111,6 +139,37 @@ export function WorkshopView() {
 							<Icon name="search" />
 							{translate("workshop.sample.search")}
 						</Button>
+					</Specimen>
+				</Section>
+
+				<Section id="ws-icon-button" title={translate("workshop.iconButton")}>
+					<Specimen label={translate("workshop.state.default")}>
+						<IconButton
+							icon="panelRightClose"
+							label={translate("workshop.sample.iconButton")}
+							hint={translate("workshop.sample.iconButtonHint")}
+						/>
+					</Specimen>
+					<Specimen label={translate("workshop.state.pressed")}>
+						<IconButton
+							icon="panelLeftClose"
+							label={translate("workshop.sample.iconButtonPressed")}
+							pressed
+						/>
+					</Specimen>
+					<Specimen label={translate("workshop.state.expanded")}>
+						<IconButton
+							icon="panelRightOpen"
+							label={translate("workshop.sample.iconButtonExpanded")}
+							expanded
+						/>
+					</Specimen>
+					<Specimen label={translate("workshop.state.focus")}>
+						<IconButton
+							icon="panelRightClose"
+							label={translate("workshop.sample.iconButtonFocus")}
+							className="outline-2 outline-focus outline-offset-2"
+						/>
 					</Specimen>
 				</Section>
 
@@ -296,6 +355,24 @@ export function WorkshopView() {
 						<Tooltip label={translate("workshop.sample.tooltip")}>
 							<Button>{translate("workshop.open.tooltip")}</Button>
 						</Tooltip>
+					</Specimen>
+					<Specimen label={translate("workshop.visualizationViewer")}>
+						<VisualizationViewer
+							trigger={<Button>{translate("workshop.open.diagramViewer")}</Button>}
+							kind="mermaid"
+							source={sampleDiagram}
+							labels={visualizationViewerLabels()}
+							onCopy={copyNothing}
+							onDownload={downloadNothing}
+						/>
+						<VisualizationViewer
+							trigger={<Button>{translate("workshop.open.chartViewer")}</Button>}
+							kind="vega-lite"
+							source={sampleChart}
+							labels={visualizationViewerLabels()}
+							onCopy={copyNothing}
+							onDownload={downloadNothing}
+						/>
 					</Specimen>
 				</Section>
 

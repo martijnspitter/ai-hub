@@ -3,13 +3,13 @@
 
 export { toMessage, toThread } from "./adapters/messages-mapping.adapter";
 export { channelsFeature } from "./channels.feature";
-
 export { GetThreadCommand } from "./commands/get-thread.command";
 export { ListChannelsCommand } from "./commands/list-channels.command";
 export { ListThreadsCommand } from "./commands/list-threads.command";
-
 export { useChannelsRepository } from "./repositories/use-channels.repository";
 export { useThreadsRepository } from "./repositories/use-threads.repository";
+export { ChannelsServiceToken } from "./services/channels.service";
+export { toStateLabel, toThreadTitle } from "./services/thread-title.mapper";
 export {
 	MESSAGE_POSTED,
 	renamedMessage,
@@ -25,7 +25,7 @@ export {
 	selectMessage,
 	selectThreadMessages,
 } from "./store/messages.slice";
-export { olderThreadsLoaded, spaceThreadsLoaded } from "./store/snapshots";
+export { olderThreadsLoaded, sidebarThreadsLoaded, spaceThreadsLoaded } from "./store/snapshots";
 export {
 	selectArchivedThreadsInChannel,
 	selectLiveThreadsInChannel,

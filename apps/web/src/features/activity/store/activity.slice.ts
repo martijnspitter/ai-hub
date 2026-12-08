@@ -1,4 +1,4 @@
-import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
+import { createSelector, createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import { eventsReceived, isEventOfType } from "@/core/store/events";
 import { signedOut } from "@/core/store/session";
 import type { ActivityState, AgentActivity, ThreadActivitySnapshot } from "../types/activity.types";
@@ -81,3 +81,17 @@ export interface ActivityRootState {
 
 export const selectThreadActivity = (state: ActivityRootState, threadId: string) =>
 	state.activity.byThread[threadId];
+
+/** The threads where an agent is at work (starting or working, #553): the sidebar's working mark. */
+export const selectWorkingThreads = createSelector(
+	[(state: ActivityRootState) => state.activity.byThread],
+	(byThread) => {
+		const out: Record<string, true> = {};
+		for (const [threadId, agents] of Object.entries(byThread)) {
+			if (agents.some((a) => a.state === "working" || a.state === "starting")) {
+				out[threadId] = true;
+			}
+		}
+		return out as Readonly<Record<string, true>>;
+	},
+);

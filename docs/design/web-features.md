@@ -30,13 +30,15 @@ renames their agent while it carries the derived name. A named agent is never sh
 Reference event projection of spaces (channels and direct conversations), threads and messages.
 - A `Channel` has `isMember`, `memberCount` (`space.member_joined|left`) and `notify`. `join_channel` and `create_channel` predict
   nothing and take `open` ("run a command, then open the result").
+- `toThreadTitle` and `toStateLabel` (a thread's title and its "Closed"/"Archived" mark) live here; the sidebar's thread rows (`channel-threads`) and
+  the lists share them.
 - The sidebar lists direct conversations (10 most recent, plus unread, starred, open: `directNavEntries`) and your channels.
   "New" opens the command centre in `chat.direct` (`conversation.new`, `g d`), "+" in `chat.channels` (`channel.browse`, `g c`:
   All / Joined / Not joined, `↵` opens or joins, `⌘↵` joins and stays, no match offers "Create #name"). There are no "All" pages:
   `/direct` and `/channels` redirect home.
 - A thread has a `state` (`open`, `closed`, `archived`) kept by `thread.closed|reopened|archived|unarchived` (a reply to an
-  archived thread arrives as `unarchived` then `reopened`). `nothingOpen` is the hub's suggestion, withdrawn by a reply. Close and
-  reopen predict nothing; `thread.leave` is `Esc`. Lists use `selectLiveThreadsInChannel`; "Archived" is `?archived=true`
+  archived thread arrives as `unarchived` then `reopened`). `nothingOpen` is the hub's suggestion, withdrawn by a reply. Reopen
+  predicts nothing (closing and archiving are the `thread-lifecycle` feature); `thread.leave` is `Esc`. Lists use `selectLiveThreadsInChannel`; "Archived" is `?archived=true`
   (first page only).
 - Mute and follow: `Channel.notify` / `ThreadSummary.notify` (`normal`, `muted`, `following`, yours only) from
   `space.notify_set` / `thread.notify_set` (only events whose `actor_id` is who the web acts as). `NotifyMenuView` runs
@@ -47,15 +49,49 @@ Reference event projection of spaces (channels and direct conversations), thread
   what events brought) are the actions `reaction.pick` (`r`, on the message under pointer or focus; `message-scope.mapper.ts`),
   `reaction.add|remove|close`, nothing predicted.
 
+## channel-threads
+A channel in the sidebar unfolds into its last threads (#553). Operation `list_threads` with `participant=me` and `limit=5` (your unit's
+threads, by your unit's latest message), else without `participant` (the channel's most active), read by `ListThreadsCommand` with
+`sidebar` (`sidebarThreadsLoaded`; the cursor of the channel view is untouched) only while the channel is unfolded; `get_thread_activity`
+for the shown threads (the working mark). Event `message.posted` (the slice moves a thread of yours to the front: your or your agent's
+message, or one that mentions either; a thread it doesn't know triggers a re-read), `thread.archived` and friends through the threads
+projection. The fold is `UiPrefs.unfolded` (per channel, per browser; the local command `show_channel_threads`), the actions `channel.showThreads` (`→`) and
+`channel.hideThreads` (`←`) in the `channel` context, which the open channel and a focused sidebar row both publish. `ChatNavView` nests
+`ChannelFoldToggleView` and `ChannelThreadsView`; `useSidebarRows` gives the sidebar a keyboard selection (`core/actions/use-sidebar-selection.ts`:
+the `sidebar-row` context exists only while focus is in the sidebar, then `j`/`k`/`↵`, `sidebar.*`, win over the list's).
+
 ## chat
 Draws threads and messages (optimistic `messageSending`, confirmed by `message.posted`). An open thread fills the page beside a
-compact thread list. Cards a message carries are drawn by `views/*-card.view.tsx`. A message with `answers`
+compact thread list. Cards a message carries are drawn by the `cards` feature (`CardView`, `toCardViewModels`); chat passes it the context (who is looking, a pending answer) and the approval handlers. A message with `answers`
 (`answer-line.mapper.ts`) shows "↳ answer to <question>: <label>" and links to the question (`?message=`); deleting the question
-empties `question` on its answers. A thread in a timeline opens by clicking anywhere on its row (`Selectable` `onOpen`, #552; the "N replies" link stays the real link). A thread opens scrolled to `?message=<id>` (`FollowScroll` `focusId`).
+empties `question` on its answers. The answer's `note` (#406) shows under the choice as Markdown. A thread in a timeline opens by clicking anywhere on its row (`Selectable` `onOpen`, #552; the "N replies" link stays the real link). A thread opens scrolled to `?message=<id>` (`FollowScroll` `focusId`).
 Bodies render only through `shared/ui/markdown.tsx` (sanitized, no raw HTML). ` ```mermaid ` and ` ```vega-lite ` fences are
 `shared/ui/visualization.tsx` (ADR-0026; libraries load by dynamic import in `*-renderer.ts`; settings and the inline-only spec
 check in `shared/lib/visualizations.ts`). Other fences are `shared/ui/code-block.tsx` (Shiki, dynamic import in
-`code-highlighter.ts`, css-variables theme over `--color-code-*`).
+`code-highlighter.ts`, css-variables theme over `--color-code-*`). A drawn diagram or chart has an expand button
+(`visualization.expand`, `shift+f` on the block under the pointer or focus): see `visualization`.
+
+## thread-lifecycle
+Closing and archiving a thread (#287, #545, #584). Operations `close_thread`, `archive_thread` (both with `open_asks`), events
+`thread.closed|archived` (the thread's state itself is the channels projection; this feature only ends a pending question).
+Actions: `thread.close` (`x`) and `thread.archive` (`shift+e`) on the open thread (`thread` context), `thread.closeSelected` and
+`thread.archiveSelected` on the thread selected in a channel's list (`thread-row` context, published by the chat's list rows),
+and the header's Close button and Archive icon button (`ThreadLifecycleButtonsView`). The commands send `open_asks: refuse`
+first: the adapter turns the 409 `thread_has_open_asks` into the open asks (so no problem notice), and the handler's one
+dispatch is the confirmation (`closeConfirmations` slice, by thread). It shows as a banner in the thread
+(`ThreadCloseConfirmationView`) with "Close anyway" (`thread.confirm`: the same command with `anyway`, `open_asks: cancel`) and
+"Keep it open" (`thread.keepOpen`). Started in the command centre (it adds `origin: command-centre` to the context of what it
+runs), it is asked there, in the `thread.closeConfirm` view, once (`thread.confirmShown` hands it to the thread). The events
+`thread.closed|archived` end the question. Nothing is predicted: the state, the inbox marker (`inbox.item_done`) and the channel
+list change when the events arrive.
+
+## cards
+Draws the cards a message carries (ADR-0026, GLOSSARY "Card"): `services/card.mapper.ts` maps a card's `type@version` and data to a
+view model (a card of an unknown type or with data of the wrong shape isn't drawn: the message body stands for it), and
+`views/card.view.tsx` picks the design-system component (`views/*-card.view.tsx`: approval, handoff, facts, status, link, table,
+chart). Copy is `card.*`. No events, commands or state of its own: the approval card's buttons call handlers `chat` passes in (its
+`answer_ask` actions and confirmation), and the `handoff@1` and `approval@1` cards arrive as `message.card_updated|posted`, which
+`channels` projects. Public surface: `CardView`, `toCardViewModels` and the card types.
 
 ## repos
 The repo picker. `list_known_repos` (a read of `list_agents`: the hub has no repo list of its own; `unknown_repo` accepts what a
@@ -71,6 +107,10 @@ optimistically, asks never. Answering an ask that can be undone is queued: `ask.
 (a `pendingAnswers` entry and a 5 s timer, `pending-answer-timers.adapter.ts`); `PendingAnswersView` (toast: Undo `mod+z`,
 "Send now") runs `undo_answer_ask` or `send_answer_ask_now`; when the timer ends `answer_ask` goes out and the entry stays
 `sending` until `ask.answered`; `pagehide` sends what waits. Irreversible asks confirm first and run `answer_ask` at once.
+A choice or approve ask takes a note (#406, #587): "Add a note" (`ask.note`, `n` on the selected item) opens a field below the
+options, on the inbox item and on the `approval@1` card (`AskNoteFieldView` in `cards`); the text is a draft (`change_ask_note`,
+the `askNotes` slice by ask id) that goes with the answer as `note` of `queue_answer_ask`/`answer_ask` (and of the confirmation);
+the draft leaves with the answer, so Undo takes the note back with it. Text, wake, handoff and scope asks offer none.
 `ThreadLinkView` resolves `/threads/$threadId` (a push names only the thread).
 
 ## notifications
@@ -116,7 +156,7 @@ embed its empty states (`SelfChatEmptyView`, `InboxEmptyView`, `RunnerCommandsVi
 open) opens the `handoff.agent` command view (other people's agents from `list_agents`, never your own, none without an owner;
 fuzzy over name and expertise; detail pane is the profile; `⌘K` has "Open profile"). `↵` is `handoff.compose`: a dialog kept per
 thread (`handoffs.drafts[threadId]`); `handoff.create` sends `create_handoff`. Nothing is predicted: the `handoff@1` card arrives
-as `message.card_updated|posted` and `chat` draws it (`handoff-card.view.tsx`; the PR link is a link only when http(s)).
+as `message.card_updated|posted` and `cards` draws it (`handoff-card.view.tsx`; the PR link is a link only when http(s)).
 
 ## activity
 What agents do in a thread, under its last message. `get_thread_activity` seeds it (quiet), then
@@ -155,6 +195,19 @@ The command centre's list shows the first hits; "Search messages for …" pushes
 ## shell
 The app's frame: sidebar, navigation, connection badge, placeholder pages, overlays. Narrow layout: see
 [04-design-language.md §10a](04-design-language.md).
+
+## visualization
+The full-screen viewer of a diagram or chart (#551, ADR-0026). `Visualization` (`shared/ui/visualization.tsx`) shows an expand
+button on a drawn block (top right on hover and focus, always on touch) that runs `visualization.expand` through
+`VisualizationProvider` (`core/adapters/navigation.adapter.tsx`, which also publishes the block under the pointer or focus
+as the `visualization` context, so `shift+f` and `⌘K` act on it). The viewer (`VisualizationViewerView`, mounted in the
+shell's overlays; state in the `visualization` slice) is `shared/ui/visualization-viewer.tsx`: a Base UI dialog over the whole
+viewport that draws the same source again with the same renderers and sanitising (`use-visualization-drawing.ts`), so the
+theme tokens are re-read and a theme change redraws it. Zoom and pan change the SVG's `viewBox` (the math is pure, in
+`shared/lib/pan-zoom.ts`): the wheel and a pinch zoom around the pointer, a drag pans, `+` `-` `0` (fit) `1` (actual size)
+and the arrows are the viewer's own keys (like a canvas's, handled before the page's keybindings), from fit (or 100% for a
+small drawing) to 800%, with the percentage shown. Copy source is `code.copy`; `visualization.download` saves the SVG as
+drawn or a PNG painted from it on a canvas (`adapters/download.adapter.ts`, twice the size, on the viewer's background).
 
 ## theme, settings, notices, audit, workshop
 `theme`: `theme.set|cycle`, per browser, `data-theme` on `<html>`. `settings`: Settings pages (Profile, My agent,

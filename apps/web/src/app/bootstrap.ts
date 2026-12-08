@@ -14,7 +14,11 @@ import { createReloadAdapter } from "@/core/adapters/reload.adapter";
 import { createSignOutHooks, SignOutHooksToken } from "@/core/adapters/sign-out-hooks.adapter";
 import { createStorageAdapter, StorageAdapterToken } from "@/core/adapters/storage.adapter";
 import { createUiPrefsAdapter, UiPrefsAdapterToken } from "@/core/adapters/ui-prefs.adapter";
-import { startViewportAdapter, startVisibleHeightAdapter } from "@/core/adapters/viewport.adapter";
+import {
+	startViewportAdapter,
+	startVisibleHeightAdapter,
+	startWideViewportAdapter,
+} from "@/core/adapters/viewport.adapter";
 import { createWindowAdapter } from "@/core/adapters/window.adapter";
 import { ChangeDrawerCommand, changeDrawerHandler } from "@/core/commands/change-drawer.command";
 import {
@@ -40,9 +44,11 @@ import {
 } from "@/core/commands/then-open";
 import {
 	createLoadUiPrefsHandler,
+	createShowChannelThreadsHandler,
 	createToggleSectionHandler,
 	createToggleStarHandler,
 	LoadUiPrefsCommand,
+	ShowChannelThreadsCommand,
 	ToggleSectionCommand,
 	ToggleStarCommand,
 } from "@/core/commands/ui-prefs.command";
@@ -67,6 +73,8 @@ export function bootstrapApp() {
 	startAppViewAdapter(store.dispatch);
 	// Whether the viewport is narrow (a phone): the shell swaps its sidebar for a drawer (docs/design/04 §10a).
 	startViewportAdapter(store.dispatch);
+	// Whether a side panel fits beside the page (`xl`): its toggle hides it there and opens a sheet below.
+	startWideViewportAdapter(store.dispatch);
 	startVisibleHeightAdapter(document.documentElement.style);
 	// Every action, registered once: a duplicate id or two actions on the same keys throw here, at startup.
 	const registry = new ActionRegistry().register(
@@ -131,6 +139,10 @@ export function bootstrapApp() {
 		.register(
 			ToggleSectionCommand,
 			createToggleSectionHandler(container.resolve(UiPrefsAdapterToken)),
+		)
+		.register(
+			ShowChannelThreadsCommand,
+			createShowChannelThreadsHandler(container.resolve(UiPrefsAdapterToken)),
 		)
 		.register(CopyTextCommand, createCopyTextHandler(createClipboardAdapter()))
 		.register(OpenLinkCommand, createOpenLinkHandler(createWindowAdapter()))

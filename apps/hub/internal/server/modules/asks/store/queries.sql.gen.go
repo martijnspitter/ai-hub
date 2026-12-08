@@ -170,7 +170,7 @@ func (q *Queries) ApprovedWakesOfThread(ctx context.Context, arg ApprovedWakesOf
 }
 
 const askByID = `-- name: AskByID :one
-SELECT id, kind, state, question, options, asked_by, asked_for, message_id, thread_id, space_id, scope, expires_at, answer, answered_by, answered_at, wake_agent_id, wake_mode, wake_item_id, wake_thread_id, wake_trigger_author_id, created_at, seq, consequence, irreversible FROM asks WHERE id = $1
+SELECT id, kind, state, question, options, asked_by, asked_for, message_id, thread_id, space_id, scope, expires_at, answer, answered_by, answered_at, wake_agent_id, wake_mode, wake_item_id, wake_thread_id, wake_trigger_author_id, created_at, seq, consequence, irreversible, cancel_reason, answer_note, answer_message_id FROM asks WHERE id = $1
 `
 
 func (q *Queries) AskByID(ctx context.Context, id string) (Ask, error) {
@@ -201,12 +201,15 @@ func (q *Queries) AskByID(ctx context.Context, id string) (Ask, error) {
 		&i.Seq,
 		&i.Consequence,
 		&i.Irreversible,
+		&i.CancelReason,
+		&i.AnswerNote,
+		&i.AnswerMessageID,
 	)
 	return i, err
 }
 
 const askOfQuestion = `-- name: AskOfQuestion :one
-SELECT id, kind, state, question, options, asked_by, asked_for, message_id, thread_id, space_id, scope, expires_at, answer, answered_by, answered_at, wake_agent_id, wake_mode, wake_item_id, wake_thread_id, wake_trigger_author_id, created_at, seq, consequence, irreversible FROM asks WHERE message_id = $1
+SELECT id, kind, state, question, options, asked_by, asked_for, message_id, thread_id, space_id, scope, expires_at, answer, answered_by, answered_at, wake_agent_id, wake_mode, wake_item_id, wake_thread_id, wake_trigger_author_id, created_at, seq, consequence, irreversible, cancel_reason, answer_note, answer_message_id FROM asks WHERE message_id = $1
 `
 
 func (q *Queries) AskOfQuestion(ctx context.Context, messageID string) (Ask, error) {
@@ -237,6 +240,9 @@ func (q *Queries) AskOfQuestion(ctx context.Context, messageID string) (Ask, err
 		&i.Seq,
 		&i.Consequence,
 		&i.Irreversible,
+		&i.CancelReason,
+		&i.AnswerNote,
+		&i.AnswerMessageID,
 	)
 	return i, err
 }
@@ -254,7 +260,7 @@ func (q *Queries) AskedForMessage(ctx context.Context, messageID string) ([]stri
 }
 
 const asksByMessageIDs = `-- name: AsksByMessageIDs :many
-SELECT id, kind, state, question, options, asked_by, asked_for, message_id, thread_id, space_id, scope, expires_at, answer, answered_by, answered_at, wake_agent_id, wake_mode, wake_item_id, wake_thread_id, wake_trigger_author_id, created_at, seq, consequence, irreversible FROM asks WHERE message_id = ANY($1::text[])
+SELECT id, kind, state, question, options, asked_by, asked_for, message_id, thread_id, space_id, scope, expires_at, answer, answered_by, answered_at, wake_agent_id, wake_mode, wake_item_id, wake_thread_id, wake_trigger_author_id, created_at, seq, consequence, irreversible, cancel_reason, answer_note, answer_message_id FROM asks WHERE message_id = ANY($1::text[])
 `
 
 func (q *Queries) AsksByMessageIDs(ctx context.Context, messageIds []string) ([]Ask, error) {
@@ -291,6 +297,9 @@ func (q *Queries) AsksByMessageIDs(ctx context.Context, messageIds []string) ([]
 			&i.Seq,
 			&i.Consequence,
 			&i.Irreversible,
+			&i.CancelReason,
+			&i.AnswerNote,
+			&i.AnswerMessageID,
 		); err != nil {
 			return nil, err
 		}
@@ -303,7 +312,7 @@ func (q *Queries) AsksByMessageIDs(ctx context.Context, messageIds []string) ([]
 }
 
 const asksOfThread = `-- name: AsksOfThread :many
-SELECT id, kind, state, question, options, asked_by, asked_for, message_id, thread_id, space_id, scope, expires_at, answer, answered_by, answered_at, wake_agent_id, wake_mode, wake_item_id, wake_thread_id, wake_trigger_author_id, created_at, seq, consequence, irreversible FROM asks WHERE thread_id = $1 AND kind <> 'wake' ORDER BY seq DESC LIMIT 100
+SELECT id, kind, state, question, options, asked_by, asked_for, message_id, thread_id, space_id, scope, expires_at, answer, answered_by, answered_at, wake_agent_id, wake_mode, wake_item_id, wake_thread_id, wake_trigger_author_id, created_at, seq, consequence, irreversible, cancel_reason, answer_note, answer_message_id FROM asks WHERE thread_id = $1 AND kind <> 'wake' ORDER BY seq DESC LIMIT 100
 `
 
 // The asks asked in a thread (#364), wake approvals left out, newest first: the thread overview shows what waits and what was answered.
@@ -341,6 +350,9 @@ func (q *Queries) AsksOfThread(ctx context.Context, threadID string) ([]Ask, err
 			&i.Seq,
 			&i.Consequence,
 			&i.Irreversible,
+			&i.CancelReason,
+			&i.AnswerNote,
+			&i.AnswerMessageID,
 		); err != nil {
 			return nil, err
 		}
@@ -350,6 +362,16 @@ func (q *Queries) AsksOfThread(ctx context.Context, threadID string) ([]Ask, err
 		return nil, err
 	}
 	return items, nil
+}
+
+const blankAskAnswerNote = `-- name: BlankAskAnswerNote :exec
+UPDATE asks SET answer_note = NULL WHERE answer_message_id = $1
+`
+
+// The answer message was deleted (#406): the note it showed goes too.
+func (q *Queries) BlankAskAnswerNote(ctx context.Context, answerMessageID *string) error {
+	_, err := q.db.Exec(ctx, blankAskAnswerNote, answerMessageID)
+	return err
 }
 
 const blankAskQuestion = `-- name: BlankAskQuestion :exec
@@ -563,7 +585,7 @@ func (q *Queries) InsertWakeRequest(ctx context.Context, arg InsertWakeRequestPa
 }
 
 const listAsks = `-- name: ListAsks :many
-SELECT id, kind, state, question, options, asked_by, asked_for, message_id, thread_id, space_id, scope, expires_at, answer, answered_by, answered_at, wake_agent_id, wake_mode, wake_item_id, wake_thread_id, wake_trigger_author_id, created_at, seq, consequence, irreversible FROM asks
+SELECT id, kind, state, question, options, asked_by, asked_for, message_id, thread_id, space_id, scope, expires_at, answer, answered_by, answered_at, wake_agent_id, wake_mode, wake_item_id, wake_thread_id, wake_trigger_author_id, created_at, seq, consequence, irreversible, cancel_reason, answer_note, answer_message_id FROM asks
 WHERE ($1::text = ANY(asked_for) OR asked_by = $1::text)
   AND state = ANY($2::text[]) AND seq < $3::bigint
 ORDER BY seq DESC
@@ -617,6 +639,9 @@ func (q *Queries) ListAsks(ctx context.Context, arg ListAsksParams) ([]Ask, erro
 			&i.Seq,
 			&i.Consequence,
 			&i.Irreversible,
+			&i.CancelReason,
+			&i.AnswerNote,
+			&i.AnswerMessageID,
 		); err != nil {
 			return nil, err
 		}
@@ -629,7 +654,7 @@ func (q *Queries) ListAsks(ctx context.Context, arg ListAsksParams) ([]Ask, erro
 }
 
 const lockAsk = `-- name: LockAsk :one
-SELECT id, kind, state, question, options, asked_by, asked_for, message_id, thread_id, space_id, scope, expires_at, answer, answered_by, answered_at, wake_agent_id, wake_mode, wake_item_id, wake_thread_id, wake_trigger_author_id, created_at, seq, consequence, irreversible FROM asks WHERE id = $1 FOR UPDATE
+SELECT id, kind, state, question, options, asked_by, asked_for, message_id, thread_id, space_id, scope, expires_at, answer, answered_by, answered_at, wake_agent_id, wake_mode, wake_item_id, wake_thread_id, wake_trigger_author_id, created_at, seq, consequence, irreversible, cancel_reason, answer_note, answer_message_id FROM asks WHERE id = $1 FOR UPDATE
 `
 
 // Locks the ask for an answer or its expiry, before the append lock, so two of them queue up instead of deadlocking.
@@ -661,12 +686,55 @@ func (q *Queries) LockAsk(ctx context.Context, id string) (Ask, error) {
 		&i.Seq,
 		&i.Consequence,
 		&i.Irreversible,
+		&i.CancelReason,
+		&i.AnswerNote,
+		&i.AnswerMessageID,
+	)
+	return i, err
+}
+
+const lockAskOfAnswer = `-- name: LockAskOfAnswer :one
+SELECT id, kind, state, question, options, asked_by, asked_for, message_id, thread_id, space_id, scope, expires_at, answer, answered_by, answered_at, wake_agent_id, wake_mode, wake_item_id, wake_thread_id, wake_trigger_author_id, created_at, seq, consequence, irreversible, cancel_reason, answer_note, answer_message_id FROM asks WHERE answer_message_id = $1 FOR UPDATE
+`
+
+// Locks the ask whose answer is this message, before the append lock, so deleting the answer and answering queue up.
+func (q *Queries) LockAskOfAnswer(ctx context.Context, answerMessageID *string) (Ask, error) {
+	row := q.db.QueryRow(ctx, lockAskOfAnswer, answerMessageID)
+	var i Ask
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.State,
+		&i.Question,
+		&i.Options,
+		&i.AskedBy,
+		&i.AskedFor,
+		&i.MessageID,
+		&i.ThreadID,
+		&i.SpaceID,
+		&i.Scope,
+		&i.ExpiresAt,
+		&i.Answer,
+		&i.AnsweredBy,
+		&i.AnsweredAt,
+		&i.WakeAgentID,
+		&i.WakeMode,
+		&i.WakeItemID,
+		&i.WakeThreadID,
+		&i.WakeTriggerAuthorID,
+		&i.CreatedAt,
+		&i.Seq,
+		&i.Consequence,
+		&i.Irreversible,
+		&i.CancelReason,
+		&i.AnswerNote,
+		&i.AnswerMessageID,
 	)
 	return i, err
 }
 
 const lockAskOfQuestion = `-- name: LockAskOfQuestion :one
-SELECT id, kind, state, question, options, asked_by, asked_for, message_id, thread_id, space_id, scope, expires_at, answer, answered_by, answered_at, wake_agent_id, wake_mode, wake_item_id, wake_thread_id, wake_trigger_author_id, created_at, seq, consequence, irreversible FROM asks WHERE message_id = $1 FOR UPDATE
+SELECT id, kind, state, question, options, asked_by, asked_for, message_id, thread_id, space_id, scope, expires_at, answer, answered_by, answered_at, wake_agent_id, wake_mode, wake_item_id, wake_thread_id, wake_trigger_author_id, created_at, seq, consequence, irreversible, cancel_reason, answer_note, answer_message_id FROM asks WHERE message_id = $1 FOR UPDATE
 `
 
 // Locks the ask whose question is this message, before the append lock, so deleting the question and answering
@@ -699,6 +767,9 @@ func (q *Queries) LockAskOfQuestion(ctx context.Context, messageID string) (Ask,
 		&i.Seq,
 		&i.Consequence,
 		&i.Irreversible,
+		&i.CancelReason,
+		&i.AnswerNote,
+		&i.AnswerMessageID,
 	)
 	return i, err
 }
@@ -727,7 +798,7 @@ func (q *Queries) LockGrant(ctx context.Context, id string) (WakeGrant, error) {
 }
 
 const newestOpenChoiceAsk = `-- name: NewestOpenChoiceAsk :one
-SELECT id, kind, state, question, options, asked_by, asked_for, message_id, thread_id, space_id, scope, expires_at, answer, answered_by, answered_at, wake_agent_id, wake_mode, wake_item_id, wake_thread_id, wake_trigger_author_id, created_at, seq, consequence, irreversible FROM asks
+SELECT id, kind, state, question, options, asked_by, asked_for, message_id, thread_id, space_id, scope, expires_at, answer, answered_by, answered_at, wake_agent_id, wake_mode, wake_item_id, wake_thread_id, wake_trigger_author_id, created_at, seq, consequence, irreversible, cancel_reason, answer_note, answer_message_id FROM asks
 WHERE thread_id = $1::text AND state = 'open' AND kind IN ('choice', 'approve')
   AND $2::text = ANY(asked_for)
 ORDER BY seq DESC
@@ -768,8 +839,75 @@ func (q *Queries) NewestOpenChoiceAsk(ctx context.Context, arg NewestOpenChoiceA
 		&i.Seq,
 		&i.Consequence,
 		&i.Irreversible,
+		&i.CancelReason,
+		&i.AnswerNote,
+		&i.AnswerMessageID,
 	)
 	return i, err
+}
+
+const openAsksForInThread = `-- name: OpenAsksForInThread :many
+SELECT id, kind, state, question, options, asked_by, asked_for, message_id, thread_id, space_id, scope, expires_at, answer, answered_by, answered_at, wake_agent_id, wake_mode, wake_item_id, wake_thread_id, wake_trigger_author_id, created_at, seq, consequence, irreversible, cancel_reason, answer_note, answer_message_id FROM asks
+WHERE thread_id = $1::text AND state = 'open' AND kind IN ('text', 'choice', 'approve')
+  AND $2::text = ANY(asked_for)
+ORDER BY seq
+FOR UPDATE
+`
+
+type OpenAsksForInThreadParams struct {
+	ThreadID string
+	ActorID  string
+}
+
+// The open text, choice and approve asks for this actor in the thread (wake asks never), oldest first: what closing the
+// thread asks about (#545). Locked, before the append lock like an answer's: an answer and the close queue up instead of
+// deadlocking, and a close that cancels the ask doesn't race one that answers it.
+func (q *Queries) OpenAsksForInThread(ctx context.Context, arg OpenAsksForInThreadParams) ([]Ask, error) {
+	rows, err := q.db.Query(ctx, openAsksForInThread, arg.ThreadID, arg.ActorID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Ask
+	for rows.Next() {
+		var i Ask
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.State,
+			&i.Question,
+			&i.Options,
+			&i.AskedBy,
+			&i.AskedFor,
+			&i.MessageID,
+			&i.ThreadID,
+			&i.SpaceID,
+			&i.Scope,
+			&i.ExpiresAt,
+			&i.Answer,
+			&i.AnsweredBy,
+			&i.AnsweredAt,
+			&i.WakeAgentID,
+			&i.WakeMode,
+			&i.WakeItemID,
+			&i.WakeThreadID,
+			&i.WakeTriggerAuthorID,
+			&i.CreatedAt,
+			&i.Seq,
+			&i.Consequence,
+			&i.Irreversible,
+			&i.CancelReason,
+			&i.AnswerNote,
+			&i.AnswerMessageID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const policyOf = `-- name: PolicyOf :one
@@ -794,14 +932,18 @@ func (q *Queries) PolicyOf(ctx context.Context, agentID string) (AgentPolicy, er
 }
 
 const setAskAnswered = `-- name: SetAskAnswered :exec
-UPDATE asks SET state = 'answered', answer = $2, answered_by = $3, answered_at = $4 WHERE id = $1
+UPDATE asks SET state = 'answered', answer = $2, answered_by = $3, answered_at = $4,
+                answer_note = $5, answer_message_id = $6
+WHERE id = $1
 `
 
 type SetAskAnsweredParams struct {
-	ID         string
-	Answer     *string
-	AnsweredBy *string
-	AnsweredAt *time.Time
+	ID              string
+	Answer          *string
+	AnsweredBy      *string
+	AnsweredAt      *time.Time
+	AnswerNote      *string
+	AnswerMessageID *string
 }
 
 func (q *Queries) SetAskAnswered(ctx context.Context, arg SetAskAnsweredParams) error {
@@ -810,16 +952,23 @@ func (q *Queries) SetAskAnswered(ctx context.Context, arg SetAskAnsweredParams) 
 		arg.Answer,
 		arg.AnsweredBy,
 		arg.AnsweredAt,
+		arg.AnswerNote,
+		arg.AnswerMessageID,
 	)
 	return err
 }
 
 const setAskCancelled = `-- name: SetAskCancelled :exec
-UPDATE asks SET state = 'cancelled' WHERE id = $1
+UPDATE asks SET state = 'cancelled', cancel_reason = $2 WHERE id = $1
 `
 
-func (q *Queries) SetAskCancelled(ctx context.Context, id string) error {
-	_, err := q.db.Exec(ctx, setAskCancelled, id)
+type SetAskCancelledParams struct {
+	ID           string
+	CancelReason *string
+}
+
+func (q *Queries) SetAskCancelled(ctx context.Context, arg SetAskCancelledParams) error {
+	_, err := q.db.Exec(ctx, setAskCancelled, arg.ID, arg.CancelReason)
 	return err
 }
 

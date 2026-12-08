@@ -1,5 +1,6 @@
 // English copy of the command-centre feature. Merged into the app bundle in app/i18n.ts.
 export const en = {
+	"keyboard.where.visualization": "On a diagram or chart",
 	"keyboard.where.settings": "In settings",
 	"keyboard.where.pendingAnswer": "While an answer can be undone",
 	"actions.commandCentre.open": "Open the command centre",
@@ -31,6 +32,7 @@ export const en = {
 	"commandCentre.view.direct": "New conversation",
 	"commandCentre.view.channels": "Channels",
 	"commandCentre.view.handoffAgent": "Hand off to",
+	"commandCentre.view.closeConfirm": "Open questions",
 	"commandCentre.view.sessionsToStop": "Stop a session",
 	"commandCentre.view.subAgentsToStop": "Stop a sub-agent",
 	"commandCentre.view.grants": "Revoke a grant",
@@ -55,6 +57,8 @@ export const en = {
 	"keyboard.where.thread": "In a thread",
 	"keyboard.where.channel": "In a channel's threads",
 	"keyboard.where.list": "In a list",
+	"keyboard.where.sidebarRow": "With a row of the sidebar selected",
+	"keyboard.where.threadRow": "On the selected thread",
 	"keyboard.where.grant": "On the selected grant",
 	"keyboard.where.ownSession": "On a session of your agent",
 	"keyboard.where.workSession": "On the selected session",

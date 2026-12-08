@@ -61,7 +61,9 @@ export class CommandCentreService implements ICommandCentreService {
 			await this.#actions.runById("nav.open", contextOf({ path: target }));
 		} else {
 			const action = this.#registry.get(target);
-			if (!action || (await this.#actions.run(action, context)) === null) {
+			// What runs knows it was started here (a refusal to close is then asked here too, #584).
+			const fromHere = { ...context, data: { ...context.data, origin: "command-centre" } };
+			if (!action || (await this.#actions.run(action, fromHere)) === null) {
 				return;
 			}
 		}

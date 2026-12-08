@@ -3,8 +3,7 @@ import type { CommandViewData } from "@/core/actions/command-view";
 import { useInjected } from "@/core/di/use-injected";
 import { useRequestStatusRepository } from "@/core/repositories/use-request-status.repository";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
-import { useChannelsRepository, useThreadsRepository } from "@/features/channels";
-import { toThreadTitle } from "@/features/chat";
+import { toThreadTitle, useChannelsRepository, useThreadsRepository } from "@/features/channels";
 import { paths } from "@/shared/lib/paths";
 import {
 	useWakeGrantsRepository,

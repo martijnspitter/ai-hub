@@ -85,6 +85,44 @@ func (s *Service) threads(ctx context.Context, a auth.Actor, sp store.Space, par
 		rows = rows[:limit]
 		next = strconv.FormatInt(rows[len(rows)-1].Thread.LastSeq, 10)
 	}
+	return s.threadViews(ctx, a, sp, participants, rows, next)
+}
+
+// ListMyThreads returns a channel's threads in which the actor's unit (the person and their personal agent) posted or
+// was mentioned, newest activity of the unit first (#553). Another person's activity never selects a thread. The
+// cursor is the unit's activity seq. Archived threads are left out.
+func (s *Service) ListMyThreads(ctx context.Context, a auth.Actor, ref, after string, limit int) ([]ThreadView, string, error) {
+	sp, err := resolveChannel(ctx, s.q, ref)
+	if err != nil {
+		return nil, "", err
+	}
+	before := int64(math.MaxInt64)
+	if after != "" {
+		if before, err = strconv.ParseInt(after, 10, 64); err != nil {
+			return nil, "", errInvalidCursor
+		}
+	}
+	unit, err := s.unit(ctx, a)
+	if err != nil {
+		return nil, "", err
+	}
+	mine, err := s.q.ListThreadsOfUnit(ctx, store.ListThreadsOfUnitParams{SpaceID: sp.ID, Unit: unit, BeforeSeq: before, MaxRows: int32(limit + 1)})
+	if err != nil {
+		return nil, "", err
+	}
+	next := ""
+	if len(mine) > limit {
+		mine = mine[:limit]
+		next = strconv.FormatInt(mine[len(mine)-1].UnitSeq, 10)
+	}
+	rows := make([]store.ListThreadsRow, len(mine))
+	for i, r := range mine {
+		rows[i] = store.ListThreadsRow{Thread: r.Thread, Message: r.Message, ChannelName: r.ChannelName}
+	}
+	return s.threadViews(ctx, a, sp, nil, rows, next)
+}
+
+func (s *Service) threadViews(ctx context.Context, a auth.Actor, sp store.Space, participants []auth.Profile, rows []store.ListThreadsRow, next string) ([]ThreadView, string, error) {
 	msgs := make([]store.Message, len(rows))
 	for i, r := range rows {
 		msgs[i] = r.Message

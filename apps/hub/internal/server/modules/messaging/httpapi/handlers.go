@@ -127,7 +127,15 @@ func (h *Messaging) ListThreads(ctx context.Context, req api.ListThreadsRequestO
 	if err != nil {
 		return nil, err
 	}
-	views, next, err := h.svc.ListThreads(ctx, a, req.Channel, str(req.Params.After), limitOf(req.Params.Limit), req.Params.Archived != nil && *req.Params.Archived)
+	var (
+		views []app.ThreadView
+		next  string
+	)
+	if req.Params.Participant != nil {
+		views, next, err = h.svc.ListMyThreads(ctx, a, req.Channel, str(req.Params.After), limitOf(req.Params.Limit))
+	} else {
+		views, next, err = h.svc.ListThreads(ctx, a, req.Channel, str(req.Params.After), limitOf(req.Params.Limit), req.Params.Archived != nil && *req.Params.Archived)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -436,6 +444,9 @@ func toMessage(v app.MessageView) api.Message {
 			AskId: a.AskID, QuestionMessageId: a.QuestionMessageID, Question: a.Question, Kind: api.MessageAnswersKind(a.Kind),
 			Answer: a.Answer, AnswerLabel: a.AnswerLabel,
 		}
+		if a.Note != "" {
+			m.Answers.Note = &a.Note
+		}
 	}
 	if v.Via.Credential != "" || v.Via.Harness != "" || v.Via.Label != "" || v.Via.Repo != "" || v.Via.RunnerID != "" || v.Via.Mode != "" || v.Via.SessionID != "" {
 		m.Via = &api.Via{}
@@ -534,11 +545,32 @@ func (h *Messaging) CloseThread(ctx context.Context, req api.CloseThreadRequestO
 	if err != nil {
 		return nil, err
 	}
-	v, err := h.svc.CloseThread(ctx, a, req.Params.IdempotencyKey, req.ThreadId)
+	v, err := h.svc.CloseThread(ctx, a, req.Params.IdempotencyKey, req.ThreadId, openAsks(req.Body))
 	if err != nil {
 		return nil, err
 	}
 	return api.CloseThread200JSONResponse(toThread(v)), nil
+}
+
+// ArchiveThread implements archive_thread.
+func (h *Messaging) ArchiveThread(ctx context.Context, req api.ArchiveThreadRequestObject) (api.ArchiveThreadResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	v, err := h.svc.ArchiveThread(ctx, a, req.Params.IdempotencyKey, req.ThreadId, openAsks(req.Body))
+	if err != nil {
+		return nil, err
+	}
+	return api.ArchiveThread200JSONResponse(toThread(v)), nil
+}
+
+// openAsks is what the caller chose for an ask still open for them: empty (the app reads it as keep) without a body.
+func openAsks(b *api.CloseThreadRequest) string {
+	if b == nil || b.OpenAsks == nil {
+		return ""
+	}
+	return string(*b.OpenAsks)
 }
 
 // ReopenThread implements reopen_thread.

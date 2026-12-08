@@ -20,6 +20,7 @@ import {
 	mockPost,
 	mockServerInfo,
 	mockSession,
+	mockSidebarThreads,
 	mockThread,
 	mockThreadOverview,
 	mockThreadSessions,
@@ -336,6 +337,34 @@ test("inbox → answer an ask → thread → reply", async ({ page }) => {
 	expect(replies[0]?.postDataJSON()).toEqual({ body: "Looks good, merging." });
 });
 
+test("add a note to an ask's answer on the phone (#587)", async ({ page }) => {
+	await page.clock.install();
+	await mockInbox(page, [
+		{
+			...askItem,
+			ask: { ...wakeAsk, id: "ask_note", kind: "approve", options: ["approve", "deny"] },
+		},
+	]);
+	const answers = await mockAnswerAsk(page);
+
+	await page.goto("/inbox");
+	const entry = page.getByRole("list", { name: "Inbox" }).getByRole("listitem");
+	const add = entry.getByRole("button", { name: "Add a note" });
+	await expectTouchTargets(page, entry);
+	await add.tap();
+	const field = entry.getByRole("textbox", { name: "Note" });
+	expect(await field.evaluate((node) => getComputedStyle(node).fontSize)).toBe("16px");
+	await field.fill("Keep the old endpoint for a week.");
+	expect(await noSidewaysScroll(page)).toBe(true);
+	await entry.getByRole("button", { name: "Approve", exact: true }).tap();
+	await page.clock.runFor(5000);
+	await expect.poll(() => answers.length).toBe(1);
+	expect(answers[0]?.postDataJSON()).toEqual({
+		answer: "approve",
+		note: "Keep the old endpoint for a week.",
+	});
+});
+
 test("an irreversible ask keeps its confirm step on the phone", async ({ page }) => {
 	const deploy: Ask = {
 		...wakeAsk,
@@ -391,12 +420,67 @@ test("the drawer opens from ☰ and closes with the scrim, ✕, Esc or a choice"
 	await expect(drawer).toBeVisible();
 });
 
+/** What the hub lists for #dev under the sidebar's unfolded channel (#553): the review thread is the one opened. */
+const sidebarThreads = () => {
+	const at = (hour: number) => `2026-12-01T${hour}:00:00Z`;
+	const other = (id: string, body: string, hour: number) =>
+		thread(message(id, id, bob, body, at(hour)), 1, at(hour));
+	return {
+		mine: [
+			thread(mention, 1, at(14)),
+			other("msg_build", "Fix the build", 13),
+			other("msg_docs", "Write the docs", 12),
+		],
+		active: [],
+	};
+};
+
+test("a channel unfolds into its threads in the drawer; a thread opens and closes the drawer (#553)", async ({
+	page,
+}) => {
+	await mockInbox(page, []);
+	await mockSidebarThreads(page, dev, sidebarThreads);
+	await page.goto("/inbox");
+
+	await page.getByRole("button", { name: "Open navigation" }).tap();
+	const drawer = page.getByRole("dialog", { name: "Navigation" });
+	await drawer.getByRole("button", { name: "Show threads in #dev" }).tap();
+
+	const threads = drawer.getByRole("list", { name: "Threads in #dev" });
+	await expect(threads.getByRole("listitem")).toHaveText([
+		/^@anna can you review the migration/,
+		/^Fix the build/,
+		/^Write the docs/,
+	]);
+	await expectTouchTargets(page, drawer);
+	expect(await noSidewaysScroll(page)).toBe(true);
+
+	await threads.getByRole("link", { name: /review the migration/ }).tap();
+	await expect(page).toHaveURL(/\/channels\/dev\/threads\/msg_review$/);
+	await expect(drawer).toHaveCount(0);
+});
+
+for (const theme of themes) {
+	test(`the drawer with an unfolded channel in ${theme} (#553)`, async ({ page }) => {
+		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
+		await mockInbox(page, [mentionItem]);
+		await mockSidebarThreads(page, dev, sidebarThreads);
+		await page.goto("/inbox");
+		await page.getByRole("button", { name: "Open navigation" }).tap();
+		const drawer = page.getByRole("dialog", { name: "Navigation" });
+		await drawer.getByRole("button", { name: "Show threads in #dev" }).tap();
+		await expect(drawer.getByRole("list", { name: "Threads in #dev" })).toBeVisible();
+		await settled(drawer);
+		await shoot(page, theme, "drawer-threads");
+	});
+}
+
 test("the sheet's sections are segments, and nothing in them is too small to tap (#390)", async ({
 	page,
 }) => {
 	await mockInbox(page, []);
 	await page.goto("/channels/dev/threads/msg_review");
-	await page.getByRole("link", { name: "Details" }).tap();
+	await page.getByRole("button", { name: "Show details" }).tap();
 	const sheet = page.getByRole("dialog", { name: "Thread details" });
 	await expect(sheet).toBeVisible();
 	await settled(sheet);
@@ -443,7 +527,7 @@ for (const theme of themes) {
 		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
 		await mockInbox(page, []);
 		await page.goto("/channels/dev/threads/msg_review");
-		await page.getByRole("link", { name: "Details" }).tap();
+		await page.getByRole("button", { name: "Show details" }).tap();
 		const sheet = page.getByRole("dialog", { name: "Thread details" });
 		await expect(sheet.getByText("The panel shows where the thread stands")).toBeVisible();
 		await settled(sheet);
@@ -462,7 +546,7 @@ for (const theme of themes) {
 test("the thread's details are a sheet: scrim, ✕ and a drag down close it", async ({ page }) => {
 	await mockInbox(page, []);
 	await page.goto("/channels/dev/threads/msg_review");
-	const details = page.getByRole("link", { name: "Details" });
+	const details = page.getByRole("button", { name: "Show details" });
 	const sheet = page.getByRole("dialog", { name: "Thread details" });
 
 	await details.tap();
@@ -574,7 +658,7 @@ for (const theme of themes) {
 		await page.goto("/channels/dev/threads/msg_review");
 		await expect(page.getByRole("region", { name: "Thread" })).toBeVisible();
 		await shoot(page, theme, "thread");
-		await page.getByRole("link", { name: "Details" }).tap();
+		await page.getByRole("button", { name: "Show details" }).tap();
 		await expect(page.getByRole("dialog", { name: "Thread details" })).toBeVisible();
 		await settled(page.getByRole("dialog", { name: "Thread details" }));
 		await shoot(page, theme, "sheet");

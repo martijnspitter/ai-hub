@@ -54,6 +54,7 @@ const (
 const (
 	MaxQuestion  = 4000
 	MaxAnswer    = 4000
+	MaxNote      = 4000 // the note of a choice or approve answer (#406)
 	MaxAskedFor  = 10
 	MaxOptions   = 8
 	MaxOptionLen = 100
@@ -97,7 +98,17 @@ type AskAnswered struct {
 	MessageID  string `json:"message_id"`
 	Answer     string `json:"answer"`
 	AnsweredBy string `json:"answered_by"`
+	// Note (#406) is what a choice or approve answer came with: Markdown, up to MaxNote characters. It is also in the
+	// answer message, so deleting that message redacts it (NoteFields).
+	Note string `json:"note,omitempty"`
+	// AnswerMessageID is the message the hub posted as the answer (text, choice and approve asks): it says which message's
+	// deletion redacts the note.
+	AnswerMessageID string `json:"answer_message_id,omitempty"`
 }
+
+// NoteFields are the ask.answered payload keys that hold what the answer's note said: deleting the answer message
+// redacts them (#406), like the message's own content (messaging/domain.ContentFields).
+var NoteFields = []string{"note"}
 
 // EventType implements kernel.Event.
 func (AskAnswered) EventType() string { return TypeAskAnswered }
@@ -111,11 +122,14 @@ type AskExpired struct {
 // EventType implements kernel.Event.
 func (AskExpired) EventType() string { return TypeAskExpired }
 
-// AskCancelled records that an open ask was closed because its question (the message MessageID) was deleted.
+// AskCancelled records that an open ask was closed because its question (the message MessageID) was deleted, or its
+// thread was closed anyway (#545).
 // For a wake ask that means the agent stays asleep.
 type AskCancelled struct {
 	AskID     string `json:"ask_id"`
 	MessageID string `json:"message_id"`
+	// Reason is CancelThreadClosed when its thread was closed anyway (#545); empty means CancelQuestionDeleted.
+	Reason string `json:"reason,omitempty"`
 }
 
 // EventType implements kernel.Event.
@@ -156,7 +170,7 @@ var (
 		"Read the answer with GET /v1/asks/{ask_id} (hub ask show <id>).")
 	errExpired = kernel.Conflict("ask_closed", "this ask expired before it was answered",
 		"Ask again if it still matters (hub ask create).")
-	errCancelled = kernel.Conflict("ask_closed", "this ask was cancelled: its question was deleted",
+	errCancelled = kernel.Conflict("ask_closed", "this ask was cancelled: its question was deleted, or its thread was closed",
 		"Nothing to answer; ask again if it still matters (hub ask create).")
 )
 
@@ -297,9 +311,19 @@ func checkAskedFor(askedBy string, askedFor []string) error {
 	return nil
 }
 
+// Errors of an answer's note (#406).
+var (
+	// ErrNoteNotAllowed is returned for a note on an ask that takes none.
+	ErrNoteNotAllowed = kernel.Invalid("note_not_allowed", "only a choice or approve ask takes a note with its answer",
+		"A text ask's answer already is text; a wake ask is answered with an explicit yes or no, so reply in its thread instead.")
+	errNoteTooLong = kernel.Invalid("note_too_long", "the note is longer than 4,000 characters",
+		"Shorten it, and post the details in the thread.")
+)
+
 // Answer records answer, by answererID, to an open ask that is for them. For asks with options the answer must
-// be one of them (approve-talk is read as approve_talk); free text is trimmed.
-func Answer(a Ask, answererID, answer string, now time.Time) (AskAnswered, error) {
+// be one of them (approve-talk is read as approve_talk); free text is trimmed. A choice or approve ask also takes a
+// note (#406), trimmed: blank means none; any other kind refuses one.
+func Answer(a Ask, answererID, answer, note string, now time.Time) (AskAnswered, error) {
 	if !a.Exists {
 		return AskAnswered{}, ErrAskNotFound
 	}
@@ -309,7 +333,15 @@ func Answer(a Ask, answererID, answer string, now time.Time) (AskAnswered, error
 	if err := a.stillOpen(now); err != nil {
 		return AskAnswered{}, err
 	}
-	answer = strings.TrimSpace(answer)
+	answer, note = strings.TrimSpace(answer), strings.TrimSpace(note)
+	if note != "" {
+		if a.Kind != KindChoice && a.Kind != KindApprove {
+			return AskAnswered{}, ErrNoteNotAllowed
+		}
+		if utf8.RuneCountInString(note) > MaxNote {
+			return AskAnswered{}, errNoteTooLong
+		}
+	}
 	if a.Kind == KindText {
 		switch {
 		case answer == "":
@@ -329,7 +361,7 @@ func Answer(a Ask, answererID, answer string, now time.Time) (AskAnswered, error
 		return AskAnswered{}, kernel.Invalid("invalid_answer", "answer with one of: "+strings.Join(a.Options, ", "),
 			"Pick one of the ask's options.")
 	}
-	return AskAnswered{AskID: a.ID, MessageID: a.MessageID, Answer: a.Options[i], AnsweredBy: answererID}, nil
+	return AskAnswered{AskID: a.ID, MessageID: a.MessageID, Answer: a.Options[i], AnsweredBy: answererID, Note: note}, nil
 }
 
 // AnswerByReply records body, the reply answererID posts in threadID, as the answer to an open text ask that is for
@@ -349,7 +381,7 @@ func AnswerByReply(a Ask, answererID, threadID, body string, now time.Time) (Ask
 	if a.ThreadID != threadID {
 		return AskAnswered{}, ErrAskNotInThread
 	}
-	return Answer(a, answererID, body, now)
+	return Answer(a, answererID, body, "", now)
 }
 
 func (a Ask) stillOpen(now time.Time) error {
@@ -396,6 +428,28 @@ func Cancel(a Ask) []kernel.Event {
 	return []kernel.Event{AskCancelled{AskID: a.ID, MessageID: a.MessageID}}
 }
 
+// Why an ask was cancelled (ask.cancelled's reason, the API's cancel_reason).
+const (
+	CancelQuestionDeleted = "question_deleted"
+	CancelThreadClosed    = "thread_closed"
+)
+
+// ForOthersToo reports whether the ask is also for someone outside closer (the closer's unit: the person and their
+// personal agent, or an agent alone).
+func ForOthersToo(a Ask, closer []string) bool {
+	return slices.ContainsFunc(a.AskedFor, func(id string) bool { return !slices.Contains(closer, id) })
+}
+
+// CancelForClosedThread cancels an open ask because the person it is for closed its thread anyway (#545): the asker
+// sees it closed without an answer. It only does so for an ask that is for the closer alone (closer is their unit):
+// an ask that is also for someone else stays open for them. Answered, expired and cancelled asks stay as they are.
+func CancelForClosedThread(a Ask, closer []string) []kernel.Event {
+	if !a.Exists || a.State != StateOpen || ForOthersToo(a, closer) {
+		return nil
+	}
+	return []kernel.Event{AskCancelled{AskID: a.ID, MessageID: a.MessageID, Reason: CancelThreadClosed}}
+}
+
 // Answer labels of an approve ask, as a reader sees them.
 const (
 	LabelApproved = "Approved"
@@ -415,8 +469,13 @@ func AnswerLabel(kind, answer string) string {
 }
 
 // AnswerBody is the message that carries an answer (#341), for readers that only see text: the answer's label in
-// bold and the ask it answers. It never copies the question: that would put someone else's text in the answer's
-// message (the question's author may delete it). The question is in the message's answers field.
-func AnswerBody(askID, kind, answer string) string {
-	return "**" + AnswerLabel(kind, answer) + "** (answer to " + askID + ")"
+// bold and the ask it answers, and under it the note the answer came with (#406). It never copies the question: that
+// would put someone else's text in the answer's message (the question's author may delete it). The question is in the
+// message's answers field.
+func AnswerBody(askID, kind, answer, note string) string {
+	body := "**" + AnswerLabel(kind, answer) + "** (answer to " + askID + ")"
+	if note != "" {
+		body += "\n\n" + note
+	}
+	return body
 }

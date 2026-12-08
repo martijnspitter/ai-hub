@@ -34,4 +34,10 @@ export interface InboxAskViewModel {
 	readonly textHint: string | null;
 	/** The answer waiting for your confirmation, as a question; null when none is. */
 	readonly confirming: string | null;
+	/** "Add a note" (#406): offered on choice and approve asks only, and not while an answer is on its way; null otherwise. */
+	readonly note: {
+		readonly open: boolean;
+		readonly text: string;
+		readonly maxLength: number;
+	} | null;
 }

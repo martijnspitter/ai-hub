@@ -6,6 +6,7 @@ import { translate } from "@/core/i18n/translate";
 import { useUiPrefsRepository } from "@/core/repositories/use-ui-prefs.repository";
 import { ActionServiceToken } from "@/core/services/action.service";
 import { UiPrefsServiceToken } from "@/core/services/ui-prefs.service";
+import { useSidebarRows } from "@/features/channel-threads";
 import type { NotifyMode } from "@/features/channels";
 import { useSpacesNeedingYouRepository, useUnreadRepository } from "@/features/inbox";
 import { useChatChannelsRepository } from "../repositories/use-chat-channels.repository";
@@ -34,13 +35,18 @@ export interface NavEntryViewModel {
 	readonly notify: NotifyViewModel | null;
 	/** The channel's setting, carried to its actions. */
 	readonly notifyMode: string;
+	/** A channel's name as routes carry it (`dev`); empty for a direct conversation. */
+	readonly name: string;
+	/** Whether the channel shows its threads under it (#553); always false for a direct conversation. */
+	readonly unfolded: boolean;
 }
 
 /**
  * The sidebar holds your conversations (docs/design/05 §6, #282): the 10 most recent direct conversations (older
  * unread ones too) and every channel you are a member of, starred ones pinned first in each. "New" and "+" open the
  * pickers. Stars and folds are kept per browser. Opening one only navigates: items clear when their thread is opened
- * (#238) or by hand.
+ * (#238) or by hand. A channel unfolds into its last threads (#553, `features/channel-threads`); `j`/`k` move through
+ * the rows, those threads included, while one has focus.
  */
 export function useChatNav() {
 	const service = useInjected(ChatServiceToken);
@@ -74,7 +80,9 @@ export function useChatNav() {
 		spaceId: string,
 		label: string,
 		notify: NotifyMode | null = null,
+		name = "",
 	): NavEntryViewModel => {
+		const unfolded = name !== "" && prefs.unfolded.includes(spaceId);
 		const starred = prefs.starred.includes(spaceId);
 		const marker = unreadMarker(count(spaceId), notify === "muted", needsYou[spaceId] === true);
 		return {
@@ -92,6 +100,8 @@ export function useChatNav() {
 			starLabel: translate(starred ? "nav.unstar" : "nav.star", { name: label }),
 			notify: notify === null ? null : toNotifyViewModel(notify, label, null),
 			notifyMode: notify ?? "normal",
+			name,
+			unfolded,
 		};
 	};
 	const direct = conversations
@@ -104,17 +114,21 @@ export function useChatNav() {
 				channel.id,
 				translate("channels.name", { name: channel.name }),
 				channel.notify ?? "normal",
+				channel.name,
 			),
-			name: channel.name,
 		}));
+	const directEntries = directNavEntries(direct, prefs.starred, conversationId ?? null);
+	const channelRows = channelNavEntries(channelEntries, prefs.starred);
+	const { selectedId, handlers: rows } = useSidebarRows(directEntries, channelRows);
 	return {
 		viewModel: {
+			selectedId,
 			direct: {
-				entries: directNavEntries(direct, prefs.starred, conversationId ?? null),
+				entries: directEntries,
 				folded: prefs.folded.includes("direct"),
 			},
 			channels: {
-				entries: channelNavEntries(channelEntries, prefs.starred),
+				entries: channelRows,
 				folded: prefs.folded.includes("channels"),
 			},
 		},
@@ -133,6 +147,7 @@ export function useChatNav() {
 				),
 			onNewConversation: () => void actions.runById("conversation.new", contextOf({})),
 			onBrowseChannels: () => void actions.runById("channel.browse", contextOf({})),
+			...rows,
 			onToggleSection: (section: string) =>
 				void actions.runById("sidebar.toggleSection", contextOf({ section })),
 		},

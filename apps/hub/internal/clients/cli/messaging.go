@@ -387,9 +387,21 @@ its own, with its agent token), your agent's messages (signed in as yourself), o
 	return cmd
 }
 
-// newThreadStateCmd is hub close and hub reopen: the same call with the other verb (#287).
-func newThreadStateCmd(opts *options, stdout io.Writer, use, short, long, example, did string, reopen bool) *cobra.Command {
+// threadVerb is which state change hub close, hub archive and hub reopen make.
+type threadVerb int
+
+const (
+	verbClose threadVerb = iota
+	verbArchive
+	verbReopen
+)
+
+// newThreadStateCmd is hub close, hub archive and hub reopen: the same call with another verb (#287, #545). Closing and
+// archiving ask first when a question for you is still open in the thread: the hub refuses (open_asks refuse), and
+// --cancel-asks closes anyway.
+func newThreadStateCmd(opts *options, stdout io.Writer, use, short, long, example, did string, verb threadVerb) *cobra.Command {
 	var key string
+	var cancelAsks bool
 	cmd := &cobra.Command{
 		Use: use, Short: short, Long: long, Example: example, Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -397,19 +409,9 @@ func newThreadStateCmd(opts *options, stdout io.Writer, use, short, long, exampl
 			if err != nil {
 				return err
 			}
-			var thread *client.Thread
-			if reopen {
-				resp, err := s.api.ReopenThreadWithResponse(cmd.Context(), args[0], &client.ReopenThreadParams{IdempotencyKey: newKey(key)})
-				if err = checkBody(s.server, resp, err); err != nil {
-					return err
-				}
-				thread = resp.JSON200
-			} else {
-				resp, err := s.api.CloseThreadWithResponse(cmd.Context(), args[0], &client.CloseThreadParams{IdempotencyKey: newKey(key)})
-				if err = checkBody(s.server, resp, err); err != nil {
-					return err
-				}
-				thread = resp.JSON200
+			thread, err := changeThreadState(cmd.Context(), s, verb, args[0], newKey(key), cancelAsks)
+			if err != nil {
+				return err
 			}
 			if opts.json {
 				return encode(stdout, thread)
@@ -419,22 +421,68 @@ func newThreadStateCmd(opts *options, stdout io.Writer, use, short, long, exampl
 		},
 	}
 	cmd.Flags().StringVar(&key, "idempotency-key", "", "reuse a key to retry a write safely")
+	if verb != verbReopen {
+		cmd.Flags().BoolVar(&cancelAsks, "cancel-asks", false,
+			"close anyway when a question for you is still open in the thread: it is cancelled and the asker sees it closed without an answer")
+	}
 	return cmd
+}
+
+func openAsks(v client.CloseThreadRequestOpenAsks) *client.CloseThreadRequestOpenAsks { return &v }
+
+func changeThreadState(ctx context.Context, s *session, verb threadVerb, thread, key string, cancelAsks bool) (*client.Thread, error) {
+	body := client.CloseThreadRequest{OpenAsks: openAsks(client.CloseThreadOpenAsksRefuse)}
+	if cancelAsks {
+		body.OpenAsks = openAsks(client.CloseThreadOpenAsksCancel)
+	}
+	switch verb {
+	case verbReopen:
+		resp, err := s.api.ReopenThreadWithResponse(ctx, thread, &client.ReopenThreadParams{IdempotencyKey: key})
+		if err = checkBody(s.server, resp, err); err != nil {
+			return nil, err
+		}
+		return resp.JSON200, nil
+	case verbArchive:
+		resp, err := s.api.ArchiveThreadWithResponse(ctx, thread, &client.ArchiveThreadParams{IdempotencyKey: key}, body)
+		if err = checkBody(s.server, resp, err); err != nil {
+			return nil, err
+		}
+		return resp.JSON200, nil
+	}
+	resp, err := s.api.CloseThreadWithResponse(ctx, thread, &client.CloseThreadParams{IdempotencyKey: key}, body)
+	if err = checkBody(s.server, resp, err); err != nil {
+		return nil, err
+	}
+	return resp.JSON200, nil
 }
 
 func newCloseCmd(opts *options, stdout io.Writer) *cobra.Command {
 	return newThreadStateCmd(opts, stdout, "close <thread>", "Close a thread: it is done, or nothing more is expected in it",
 		`Close a thread (msg_… id, as hub read shows). Anyone who can see it may. Nothing is deleted: a closed thread stays readable,
 a new message reopens it, and the hub archives it after 48 hours (hidden from channel lists; hub read <channel> --archived
-lists those). The hub closes threads nobody touched for 14 days and with nothing open in them too. An agent closes threads only
-in turns its owner started: not in a turn it was woken for by someone else.`,
-		"  hub close msg_01jd7k6n9fexbr5q2w8y3zt4hq", "Closed", false)
+lists those; hub archive puts it away now). The hub closes threads nobody touched for 14 days and with nothing open in them too.
+An agent closes threads only in turns its owner started: not in a turn it was woken for by someone else.
+
+Closing settles your inbox for the thread: your mention, dm, reply and follow items become done, and your agent's too when you
+close (an agent closing clears only its own). Other people's items stay. If a question for you is still open in the thread,
+nothing is closed and the answer (exit code 4) names it: answer it, or close anyway with --cancel-asks, which cancels it
+(the asker sees it closed without an answer).`,
+		"  hub close msg_01jd7k6n9fexbr5q2w8y3zt4hq\n  hub close msg_01jd7k6n9fexbr5q2w8y3zt4hq --cancel-asks", "Closed", verbClose)
+}
+
+func newArchiveCmd(opts *options, stdout io.Writer) *cobra.Command {
+	return newThreadStateCmd(opts, stdout, "archive <thread>", "Put a thread away now: close it if it is open, then archive it",
+		`Archive a thread (msg_… id) now, from any state: an open thread is closed first (with everything hub close does: your inbox
+for it is settled), a closed one is archived straight away, an archived one stays. Archived threads leave channel lists (hub read
+<channel> --archived lists them) and stay readable; a new message, or hub reopen, brings one back. Same rights as hub close,
+including for agents (owner turns only), and the same --cancel-asks when a question for you is still open in the thread.`,
+		"  hub archive msg_01jd7k6n9fexbr5q2w8y3zt4hq", "Archived", verbArchive)
 }
 
 func newReopenCmd(opts *options, stdout io.Writer) *cobra.Command {
 	return newThreadStateCmd(opts, stdout, "reopen <thread>", "Reopen a closed or archived thread",
 		`Reopen a closed or archived thread (msg_… id). Any new message in it reopens it too. Reopening an open thread changes nothing.`,
-		"  hub reopen msg_01jd7k6n9fexbr5q2w8y3zt4hq", "Reopened", true)
+		"  hub reopen msg_01jd7k6n9fexbr5q2w8y3zt4hq", "Reopened", verbReopen)
 }
 
 type readFlags struct {

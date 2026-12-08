@@ -40,4 +40,5 @@ export const en = {
 	"actions.ask.undo": "Undo the answer just given",
 	"actions.ask.sendNow": "Send the answer just given now",
 	"actions.ask.deny": "Deny the selected ask",
+	"actions.ask.note": "Add a note to the answer of the selected ask",
 } as const;

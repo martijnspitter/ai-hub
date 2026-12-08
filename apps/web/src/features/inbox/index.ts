@@ -2,6 +2,8 @@
 
 export { inboxFeature } from "./inbox.feature";
 export { useAskConfirmationRepository } from "./repositories/use-ask-confirmation.repository";
+export { useAskNotesRepository } from "./repositories/use-ask-notes.repository";
+export { useInboxRepository } from "./repositories/use-inbox.repository";
 export { useInboxCountRepository } from "./repositories/use-inbox-count.repository";
 export { usePendingAnswersByAskRepository } from "./repositories/use-pending-answers.repository";
 export { useSpacesNeedingYouRepository } from "./repositories/use-spaces-needing-you.repository";
@@ -9,14 +11,12 @@ export { useThreadTextAsksRepository } from "./repositories/use-thread-text-asks
 export { useUnreadRepository } from "./repositories/use-unread.repository";
 export { useUnreadThreadsRepository } from "./repositories/use-unread-threads.repository";
 export { InboxServiceToken } from "./services/inbox.service";
-
 export {
 	INBOX_ITEM_CREATED,
 	INBOX_ITEM_DISMISSED,
 	INBOX_ITEM_DONE,
 	isInboxItemEvent,
 } from "./store/inbox-events";
-
 export type {
 	InboxItemKind,
 	ThreadTextAsk,

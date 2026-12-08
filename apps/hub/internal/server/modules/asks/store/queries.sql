@@ -8,13 +8,33 @@ VALUES (sqlc.arg(id), sqlc.arg(kind), 'open', sqlc.arg(question), sqlc.arg(optio
         sqlc.arg(created_at), sqlc.arg(seq), sqlc.arg(consequence), sqlc.arg(irreversible));
 
 -- name: SetAskAnswered :exec
-UPDATE asks SET state = 'answered', answer = $2, answered_by = $3, answered_at = $4 WHERE id = $1;
+UPDATE asks SET state = 'answered', answer = $2, answered_by = $3, answered_at = $4,
+                answer_note = sqlc.narg(answer_note), answer_message_id = sqlc.narg(answer_message_id)
+WHERE id = $1;
+
+-- name: LockAskOfAnswer :one
+-- Locks the ask whose answer is this message, before the append lock, so deleting the answer and answering queue up.
+SELECT * FROM asks WHERE answer_message_id = $1 FOR UPDATE;
+
+-- name: BlankAskAnswerNote :exec
+-- The answer message was deleted (#406): the note it showed goes too.
+UPDATE asks SET answer_note = NULL WHERE answer_message_id = $1;
 
 -- name: SetAskExpired :exec
 UPDATE asks SET state = 'expired' WHERE id = $1;
 
 -- name: SetAskCancelled :exec
-UPDATE asks SET state = 'cancelled' WHERE id = $1;
+UPDATE asks SET state = 'cancelled', cancel_reason = $2 WHERE id = $1;
+
+-- name: OpenAsksForInThread :many
+-- The open text, choice and approve asks for this actor in the thread (wake asks never), oldest first: what closing the
+-- thread asks about (#545). Locked, before the append lock like an answer's: an answer and the close queue up instead of
+-- deadlocking, and a close that cancels the ask doesn't race one that answers it.
+SELECT * FROM asks
+WHERE thread_id = sqlc.arg(thread_id)::text AND state = 'open' AND kind IN ('text', 'choice', 'approve')
+  AND sqlc.arg(actor_id)::text = ANY(asked_for)
+ORDER BY seq
+FOR UPDATE;
 
 -- name: BlankAskQuestion :exec
 -- The ask's question was deleted (#117): what it said goes, the ask stays.

@@ -144,9 +144,9 @@ can't be undone. Asks are for people: agents never answer them.`,
 }
 
 func newAskAnswerCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
-	var key string
+	var key, note string
 	cmd := &cobra.Command{
-		Use:   "answer <ask-id> <answer…>",
+		Use:   "answer <ask-id> <answer…> [--note <text>]",
 		Short: "Answer an ask that is for you: approve, deny, approve-talk, approve-thread, a choice or text (owner-only)",
 		Long: `Answer an ask that is for you. Approve and wake asks take approve or deny (wake-ups for work also
 approve-talk: wake up, but read-only; wake-ups for talk also approve-thread: wake up, and let the same sender's
@@ -156,6 +156,11 @@ options; text asks any text.
 
   hub ask answer ask_… approve
   hub ask answer ask_… "after lunch"
+  hub ask answer ask_… postgres --note "Rename the flag to cache_backend."
+
+A choice or approve answer (not a text ask, a wake ask or a handoff's card) can carry a note: Markdown that goes with
+the answer, up to 4,000 characters. The asking agent gets the choice and the note together, so say there what else
+it should do. --note - types the note at the terminal after you confirm: finish it with Ctrl-D.
 
 Answering is owner-only: you confirm it on your terminal, which agents can't (ADR-0027).`,
 		Args: cobra.MinimumNArgs(2),
@@ -165,16 +170,31 @@ Answering is owner-only: you confirm it on your terminal, which agents can't (AD
 				return err
 			}
 			id, answer := args[0], strings.Join(args[1:], " ")
+			readNote := note == "-"
+			if readNote {
+				note = ""
+			}
 			got, err := s.api.GetAskWithResponse(cmd.Context(), id, &client.GetAskParams{})
 			if err = checkBody(s.server, got, err); err != nil {
 				return err
 			}
 			if err := confirmOwnerAction(opts, stdin, stderr, "hub ask answer",
-				fmt.Sprintf("Answer %q to %s's ask on %s?\n  %s", answer, got.JSON200.AskedBy.DisplayName, s.server, preview(got.JSON200.Question, 200))); err != nil {
+				answerQuestion(answer, note, readNote, got.JSON200.AskedBy.DisplayName, s.server, got.JSON200.Question)); err != nil {
 				return err
 			}
+			if readNote { // after the confirmation, which reads its line from the same terminal
+				raw, err := io.ReadAll(io.LimitReader(stdin, 1<<20))
+				if err != nil {
+					return err
+				}
+				note = string(raw)
+			}
+			req := client.AnswerAskRequest{Answer: answer}
+			if strings.TrimSpace(note) != "" {
+				req.Note = &note
+			}
 			resp, err := s.api.AnswerAskWithResponse(cmd.Context(), id, &client.AnswerAskParams{IdempotencyKey: newKey(key)},
-				client.AnswerAskRequest{Answer: answer})
+				req)
 			if err = checkBody(s.server, resp, err); err != nil {
 				return err
 			}
@@ -186,7 +206,20 @@ Answering is owner-only: you confirm it on your terminal, which agents can't (AD
 		},
 	}
 	cmd.Flags().StringVar(&key, "idempotency-key", "", "reuse a key to retry a write safely")
+	cmd.Flags().StringVar(&note, "note", "", "choice and approve asks: a note that goes with the answer (Markdown, up to 4,000 characters); - types it at the terminal")
 	return cmd
+}
+
+// answerQuestion is what the owner confirms: the answer, its note (typed after the confirmation for --note -), and the ask.
+func answerQuestion(answer, note string, noteFromTerminal bool, asker, server, question string) string {
+	text := fmt.Sprintf("Answer %q to %s's ask on %s?\n  %s", answer, asker, server, preview(question, 200))
+	switch {
+	case noteFromTerminal:
+		text += "\n  with a note you type next (finish with Ctrl-D)"
+	case strings.TrimSpace(note) != "":
+		text += "\n  with the note: " + preview(note, 200)
+	}
+	return text
 }
 
 func newAskShowCmd(opts *options, stdout io.Writer) *cobra.Command {
@@ -261,6 +294,9 @@ func renderAsk(w io.Writer, a client.Ask) error {
 	}
 	if len(a.Options) > 0 {
 		_, _ = fmt.Fprintf(w, "  options: %s\n", strings.Join(answerWords(a.Options), " | "))
+	}
+	if n := strings.TrimSpace(deref(a.AnswerNote)); n != "" {
+		_, _ = fmt.Fprintf(w, "  note: %s\n", strings.ReplaceAll(n, "\n", "\n        "))
 	}
 	if c := deref(a.Consequence); c != "" {
 		_, _ = fmt.Fprintf(w, "  what happens: %s\n", c)

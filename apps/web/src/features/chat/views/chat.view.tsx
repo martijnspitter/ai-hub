@@ -1,6 +1,8 @@
 import { translate } from "@/core/i18n/translate";
 import { AgentPresenceView } from "@/features/agent";
 import { SelfChatEmptyView } from "@/features/onboarding";
+import { ThreadCloseConfirmationView } from "@/features/thread-lifecycle";
+import { ThreadSidePanelView } from "@/features/thread-overview";
 import { paths } from "@/shared/lib/paths";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -19,7 +21,6 @@ import { SpaceStarView } from "./space-star.view";
 import { ThreadView } from "./thread.view";
 import { ThreadActionsView } from "./thread-actions.view";
 import { ThreadListView } from "./thread-list.view";
-import { ThreadSidePanelView } from "./thread-side-panel.view";
 
 /**
  * A channel or direct conversation. Without a thread open: its timeline, top-level messages oldest first with the
@@ -50,6 +51,7 @@ export function ChatView({
 					threadId={viewModel.thread.id}
 					closePath={viewModel.thread.closePath}
 					panelPath={viewModel.thread.panelPath}
+					panelWide={viewModel.thread.panelWide}
 					listScope={viewModel.thread.listScope}
 					moves={viewModel.thread.moves}
 					state={viewModel.thread.state}
@@ -58,6 +60,7 @@ export function ChatView({
 				/>
 				{!viewModel.thread.listHidden && (
 					<ThreadListView
+						onHide={handlers.onToggleThreadList}
 						title={viewModel.title}
 						link={viewModel.link}
 						items={viewModel.thread.list}
@@ -76,6 +79,7 @@ export function ChatView({
 					onRetrySend={handlers.onRetrySend}
 					onDiscard={handlers.onDiscard}
 					onToggleList={handlers.onToggleThreadList}
+					onTogglePanel={handlers.onToggleThreadPanel}
 					onClose={handlers.onCloseThread}
 					onReopen={handlers.onReopenThread}
 					reactions={handlers}
@@ -87,6 +91,7 @@ export function ChatView({
 					threadPath={viewModel.thread.threadPath}
 					myMessageIds={viewModel.thread.myMessageIds}
 					open={viewModel.thread.panelOpen}
+					hiddenWide={viewModel.thread.panelHidden}
 					closeHref={viewModel.thread.panelPath}
 					narrow={viewModel.thread.narrow}
 					onDismiss={handlers.onOpenPath}
@@ -96,6 +101,7 @@ export function ChatView({
 	}
 	return (
 		<section aria-label={viewModel.title} className="flex h-full min-h-0 min-w-0 flex-col gap-3">
+			<ThreadCloseConfirmationView threadId={null} />
 			<header className="flex flex-col gap-0.5">
 				<div className="flex items-center gap-2">
 					<h1 className="font-semibold text-2xl">{viewModel.title}</h1>

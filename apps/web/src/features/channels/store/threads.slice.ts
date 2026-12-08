@@ -26,6 +26,7 @@ import {
 	archivedThreadsLoaded,
 	channelThreadsLoaded,
 	olderThreadsLoaded,
+	sidebarThreadsLoaded,
 	spaceThreadsLoaded,
 	threadLoaded,
 } from "./snapshots";
@@ -91,6 +92,11 @@ const threadsSlice = createSlice({
 					mergeSnapshot(state, thread);
 				}
 				state.olderCursor[action.payload.spaceId] = action.payload.nextCursor;
+			})
+			.addCase(sidebarThreadsLoaded, (state, action) => {
+				for (const thread of action.payload.threads) {
+					mergeSnapshot(state, thread);
+				}
 			})
 			.addCase(archivedThreadsLoaded, (state, action) => {
 				for (const thread of action.payload.threads) {

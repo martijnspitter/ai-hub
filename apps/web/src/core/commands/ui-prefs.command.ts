@@ -11,11 +11,20 @@ export const ToggleStarCommand = defineCommand<{ readonly spaceId: string }, voi
 	"local",
 );
 
+/** The section whose fold means the thread's details panel is hidden beside the thread (from `xl`, #546). */
+export const threadPanelPref = "thread-panel";
+
 /** Local command: folds a sidebar section or opens it again. */
 export const ToggleSectionCommand = defineCommand<{ readonly section: string }, void>(
 	"toggle_section",
 	"local",
 );
+
+/** Local command: shows a channel's threads under it in the sidebar, or hides them (#553). */
+export const ShowChannelThreadsCommand = defineCommand<
+	{ readonly channelId: string; readonly unfolded: boolean },
+	void
+>("show_channel_threads", "local");
 
 export function createLoadUiPrefsHandler(
 	prefs: IUiPrefsAdapter,
@@ -38,5 +47,15 @@ export function createToggleSectionHandler(
 ): CommandHandler<ReturnType<typeof ToggleSectionCommand>> {
 	return (command, { dispatch }) => {
 		dispatch(uiPrefsChanged(prefs.toggleSection(command.payload.section)));
+	};
+}
+
+export function createShowChannelThreadsHandler(
+	prefs: IUiPrefsAdapter,
+): CommandHandler<ReturnType<typeof ShowChannelThreadsCommand>> {
+	return (command, { dispatch }) => {
+		dispatch(
+			uiPrefsChanged(prefs.setUnfolded(command.payload.channelId, command.payload.unfolded)),
+		);
 	};
 }

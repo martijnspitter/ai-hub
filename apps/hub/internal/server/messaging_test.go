@@ -201,3 +201,26 @@ func TestThreadsArePagedByLatestActivity(t *testing.T) {
 		t.Fatalf("thread order = %v, want %v", got, want)
 	}
 }
+
+func TestThreadsOfMyUnitOverHTTP(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	base := startServer(t, true)
+	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
+	bob, _ := signIn(t, base, "bob@acme.test", "Bob", false)
+	_, _ = anna.CreateChannelWithResponse(ctx, &client.CreateChannelParams{IdempotencyKey: key()}, client.CreateChannelRequest{Name: "dev"})
+	mine, _ := anna.PostMessageWithResponse(ctx, "dev", &client.PostMessageParams{IdempotencyKey: key()}, client.PostMessageRequest{Body: "Anna's"})
+	theirs, _ := bob.PostMessageWithResponse(ctx, "dev", &client.PostMessageParams{IdempotencyKey: key()}, client.PostMessageRequest{Body: "Bob's"})
+	_, _ = anna.ReplyToThreadWithResponse(ctx, theirs.JSON201.Id, &client.ReplyToThreadParams{IdempotencyKey: key()}, client.ReplyToThreadRequest{Body: "me too"})
+	_, _ = bob.ReplyToThreadWithResponse(ctx, mine.JSON201.Id, &client.ReplyToThreadParams{IdempotencyKey: key()}, client.ReplyToThreadRequest{Body: "Bob's later reply"})
+
+	me := client.ListThreadsParticipantMe
+	r, _ := anna.ListThreadsWithResponse(ctx, "dev", &client.ListThreadsParams{Participant: &me, Limit: ptr(1)})
+	if r.JSON200 == nil || len(r.JSON200.Data) != 1 || r.JSON200.Data[0].Id != theirs.JSON201.Id || r.JSON200.NextCursor == nil {
+		t.Fatalf("anna's newest own activity is in Bob's thread, with a next page: %s", r.Body)
+	}
+	r, _ = anna.ListThreadsWithResponse(ctx, "dev", &client.ListThreadsParams{Participant: &me, After: r.JSON200.NextCursor, Limit: ptr(1)})
+	if r.JSON200 == nil || len(r.JSON200.Data) != 1 || r.JSON200.Data[0].Id != mine.JSON201.Id || r.JSON200.NextCursor != nil {
+		t.Fatalf("page two is her own thread: %s", r.Body)
+	}
+}

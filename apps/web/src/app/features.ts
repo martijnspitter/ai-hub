@@ -11,6 +11,8 @@ import type { Feature } from "@/core/di/feature";
 import { activityFeature } from "@/features/activity";
 import { agentFeature } from "@/features/agent";
 import { auditFeature } from "@/features/audit";
+import { cardsFeature } from "@/features/cards";
+import { channelThreadsFeature } from "@/features/channel-threads";
 import { channelsFeature } from "@/features/channels";
 import { chatFeature } from "@/features/chat";
 import { commandCentreFeature } from "@/features/command-centre";
@@ -28,8 +30,10 @@ import { settingsFeature } from "@/features/settings";
 import { shellFeature } from "@/features/shell";
 import { swarmsFeature } from "@/features/swarms";
 import { themeFeature } from "@/features/theme";
+import { threadLifecycleFeature } from "@/features/thread-lifecycle";
 import { threadOverviewFeature } from "@/features/thread-overview";
 import { usageFeature } from "@/features/usage";
+import { visualizationFeature } from "@/features/visualization";
 import { workFeature } from "@/features/work";
 
 export const features = [
@@ -38,8 +42,11 @@ export const features = [
 	noticesFeature,
 	sessionFeature,
 	channelsFeature,
+	channelThreadsFeature,
 	inboxFeature,
+	cardsFeature,
 	chatFeature,
+	threadLifecycleFeature,
 	agentFeature,
 	profilesFeature,
 	swarmsFeature,
@@ -49,6 +56,7 @@ export const features = [
 	activityFeature,
 	threadOverviewFeature,
 	usageFeature,
+	visualizationFeature,
 	auditFeature,
 	workFeature,
 	onboardingFeature,

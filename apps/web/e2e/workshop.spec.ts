@@ -14,6 +14,7 @@ const themes = ["light", "dark", "high-contrast"] as const;
 
 const sections = [
 	"Button",
+	"Icon button",
 	"Text fields",
 	"Choices",
 	"Overlays",
@@ -69,7 +70,9 @@ for (const theme of themes) {
 			await open(page, theme);
 			const workshop = page.locator("#workshop");
 			for (const title of sections) {
-				await expect(workshop.getByRole("heading", { level: 2, name: title })).toBeVisible();
+				await expect(
+					workshop.getByRole("heading", { level: 2, name: title, exact: true }),
+				).toBeVisible();
 			}
 			// States, not just components: disabled, invalid, checked, selected.
 			await expect(workshop.getByRole("button", { name: "Primary", disabled: true })).toBeVisible();
@@ -77,6 +80,18 @@ for (const theme of themes) {
 				"aria-invalid",
 				"true",
 			);
+			// An icon button's states: pressed and expanded are announced, and its tooltip says the name and the key.
+			await expect(workshop.getByRole("button", { name: "Muted" })).toHaveAttribute(
+				"aria-pressed",
+				"true",
+			);
+			await expect(workshop.getByRole("button", { name: "Show details" })).toHaveAttribute(
+				"aria-expanded",
+				"true",
+			);
+			await workshop.getByRole("button", { name: "Hide details" }).focus();
+			await expect(page.getByText("Hide details · ]")).toBeVisible();
+			await page.evaluate(() => (document.activeElement as HTMLElement).blur());
 			await expect(workshop.getByRole("checkbox", { name: "Checked", exact: true })).toBeChecked();
 			await expect(workshop.getByRole("checkbox", { name: "Indeterminate" })).toHaveAttribute(
 				"aria-checked",
@@ -120,6 +135,18 @@ for (const theme of themes) {
 			await shoot(menu, `workshop-menu-${theme}.png`, info, `214-workshop-menu-${theme}.png`);
 			await page.keyboard.press("Escape");
 			await expect(menu).toBeHidden();
+
+			// The diagram viewer: full screen, the drawing fitted, in this theme.
+			await page.setViewportSize({ width: 1280, height: 800 });
+			await workshop.getByRole("button", { name: "Open diagram viewer" }).click();
+			const viewer = page.getByRole("dialog", { name: "Diagram" });
+			await expect(viewer).toBeVisible();
+			await expect(viewer.getByRole("application")).toHaveAttribute("data-ready", "true");
+			await expect(viewer.getByRole("status", { name: "Zoom" })).toHaveText(/%$/);
+			await shoot(viewer, `workshop-viewer-${theme}.png`, info, `551-viewer-${theme}.png`);
+			await page.keyboard.press("Escape");
+			await expect(viewer).toBeHidden();
+			await page.setViewportSize({ width: 1440, height: 4000 });
 
 			await workshop.getByRole("combobox", { name: "Select" }).first().click();
 			const listbox = page.getByRole("listbox");

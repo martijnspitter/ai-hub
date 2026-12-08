@@ -6,6 +6,7 @@ import type {
 	ChannelWithThreads,
 	Message,
 	NotifyMode,
+	SidebarThreads,
 	ThreadSummary,
 	ThreadsPage,
 	ThreadWithMessages,
@@ -17,6 +18,11 @@ export interface IChannelsAdapter {
 	listChannels(): Promise<Channel[]>;
 	/** A channel (by id or name) and its most recently active threads (`get_channel` + `list_threads`). */
 	listThreads(channel: string): Promise<ChannelWithThreads>;
+	/**
+	 * The threads the sidebar shows under a channel (by id), `SIDEBAR_THREADS` at most (`list_threads`): those of your
+	 * unit (`participant=me`), else the channel's most recently active ones (#553).
+	 */
+	listSidebarThreads(channelId: string): Promise<SidebarThreads>;
 	/** The page of a channel's (by id) threads after a cursor (`list_threads`). */
 	listOlderThreads(channelId: string, after: string): Promise<ThreadsPage>;
 	/** Joins a channel by name (`join_channel`); a no-op for members. Resolves to the channel's name. */
@@ -27,8 +33,6 @@ export interface IChannelsAdapter {
 	getThread(threadId: string): Promise<ThreadWithMessages>;
 	/** A channel's archived threads, the first page (`list_threads` with `archived=true`). */
 	listArchivedThreads(channel: string): Promise<readonly ThreadSummary[]>;
-	/** Closes a thread (`close_thread`); the state change arrives as `thread.closed`. */
-	closeThread(threadId: string, key: string): Promise<void>;
 	/** Opens a closed or archived thread again (`reopen_thread`); it arrives as `thread.reopened`. */
 	reopenThread(threadId: string, key: string): Promise<void>;
 	/** Puts your reaction on a message (`add_reaction`); it arrives as `reaction.added`. */
@@ -47,6 +51,8 @@ export const ChannelsAdapterToken = createToken<IChannelsAdapter>("ChannelsAdapt
 
 /** The API's page size limit. */
 const PAGE = 200;
+/** How many threads the sidebar shows under a channel. */
+const SIDEBAR_THREADS = 5;
 /** How many threads a channel view loads at a time; older ones load on request. */
 const THREADS_PAGE = 100;
 
@@ -81,6 +87,23 @@ export function createChannelsAdapter(client: HubApiClient): IChannelsAdapter {
 				threads: page.data.map(toThread),
 				nextCursor: page.next_cursor ?? null,
 			};
+		},
+		async listSidebarThreads(channelId) {
+			const path = { channel: channelId };
+			const mine = await unwrap(
+				client.GET("/channels/{channel}/threads", {
+					params: { path, query: { limit: SIDEBAR_THREADS, participant: "me" } },
+				}),
+			);
+			if (mine.data.length > 0) {
+				return { kind: "mine", threads: mine.data.map(toThread) };
+			}
+			const active = await unwrap(
+				client.GET("/channels/{channel}/threads", {
+					params: { path, query: { limit: SIDEBAR_THREADS } },
+				}),
+			);
+			return { kind: "active", threads: active.data.map(toThread) };
 		},
 		async listOlderThreads(channelId, after) {
 			const page = await unwrap(
@@ -118,13 +141,6 @@ export function createChannelsAdapter(client: HubApiClient): IChannelsAdapter {
 				}),
 			);
 			return page.data.map(toThread);
-		},
-		async closeThread(threadId, key) {
-			await unwrap(
-				client.POST("/threads/{thread_id}/close", {
-					params: { path: { thread_id: threadId }, header: { "Idempotency-Key": key } },
-				}),
-			);
 		},
 		async reopenThread(threadId, key) {
 			await unwrap(

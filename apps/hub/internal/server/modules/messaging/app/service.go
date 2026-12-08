@@ -30,6 +30,7 @@ type Service struct {
 	txHandles  TxHandles
 	logger     *slog.Logger
 	askReplies AskReplies         // nil: replies never touch asks
+	openAsks   OpenAsksFor        // nil: closing never asks about asks
 	seenOf     func() SeenSeqs    // nil: `since=me` only counts the actor's own replies
 	notifyOf   func() NotifyModes // nil: views carry no notification mode
 	openWork   []OpenWork         // nil: nothing is ever open in a thread but its messages
@@ -87,6 +88,21 @@ type AskReplies interface {
 	// (the ask stays open); it does nothing when there is none.
 	CompleteByReply(ctx context.Context, tx pgx.Tx, actorID, threadID string) ([]eventstore.NewEvent, error)
 }
+
+// OpenAsk is an ask still open for someone in a thread, as closing the thread names it (#545).
+type OpenAsk struct {
+	ID       string
+	Question string // on one line
+}
+
+// OpenAsksFor tells which asks are still open for an actor in a thread, locked in the command's transaction (before the
+// append lock, so an answer and the close queue up). The asks module implements it (asksapp.TxAsks).
+type OpenAsksFor interface {
+	OpenAsksFor(ctx context.Context, tx pgx.Tx, threadID, actorID string) ([]OpenAsk, error)
+}
+
+// WithOpenAsks makes closing a thread know about the asks open for the closer: it can refuse, or cancel them (#545).
+func WithOpenAsks(o OpenAsksFor) Option { return func(s *Service) { s.openAsks = o } }
 
 // WithAskReplies lets a person's reply in a thread answer or respond to an ask in it.
 func WithAskReplies(r AskReplies) Option { return func(s *Service) { s.askReplies = r } }

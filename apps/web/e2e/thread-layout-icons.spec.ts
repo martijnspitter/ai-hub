@@ -1,0 +1,202 @@
+// The thread's two layout toggles are icon buttons where they belong (#546): the threads rail has its own, the thread
+// header brings the rail back, and the panel toggle sits at the right end of the header at every width.
+import { expect, type Page, test } from "./fixtures";
+import {
+	annasAgent,
+	bob,
+	channel,
+	message,
+	mockChannels,
+	mockChannelThreads,
+	mockEventStream,
+	mockServerInfo,
+	mockSession,
+	mockThread,
+	mockThreadOverview,
+	overviewOf,
+	thread,
+} from "./hub-mocks";
+import { screenshotPath } from "./screenshots";
+
+const dev = channel("dev", "Building the hub with the hub");
+const root = message(
+	"msg_root",
+	"msg_root",
+	annasAgent,
+	"## Plan for #546",
+	"2026-12-01T10:05:00Z",
+);
+const reply = message("msg_reply", "msg_root", bob, "Looks good to me.", "2026-12-01T10:30:00Z");
+
+const pane = (page: Page) => page.getByRole("region", { name: "Thread" });
+const rail = (page: Page) => page.getByRole("navigation", { name: "Threads" });
+const panel = (page: Page) => page.getByRole("complementary", { name: "Thread details" });
+
+test.beforeEach(async ({ page }) => {
+	await mockServerInfo(page);
+	await mockSession(page);
+	await mockEventStream(page);
+	await mockChannels(page, [dev]);
+	await mockChannelThreads(page, dev, [thread(root, 1, reply.created_at)]);
+	await mockThread(page, thread(root, 1, reply.created_at), [root, reply]);
+	await mockThreadOverview(page, "msg_root", () =>
+		overviewOf("msg_root", { participants: [annasAgent, bob] }),
+	);
+});
+
+test.describe("the threads rail toggle", () => {
+	test("the rail's icon hides it and the header's icon brings it back, as [ does", async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.goto("/channels/dev/threads/msg_root");
+		await expect(rail(page)).toBeVisible();
+		// Only while the rail is hidden does the header carry the icon.
+		await expect(pane(page).getByRole("button", { name: "Show threads" })).toHaveCount(0);
+
+		await rail(page).getByRole("button", { name: "Hide threads" }).click();
+		await expect(rail(page)).toHaveCount(0);
+		const show = pane(page).getByRole("button", { name: "Show threads" });
+		await expect(show).toHaveAttribute("aria-expanded", "false");
+		await page.screenshot({ path: screenshotPath("546-rail-hidden.png") });
+
+		await show.click();
+		await expect(rail(page)).toBeVisible();
+
+		await page.keyboard.press("[");
+		await expect(rail(page)).toHaveCount(0);
+		await page.keyboard.press("[");
+		await expect(rail(page)).toBeVisible();
+	});
+
+	test("the tooltips name the icon and its key", async ({ page }) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.goto("/channels/dev/threads/msg_root");
+		await rail(page).getByRole("button", { name: "Hide threads" }).hover();
+		await expect(page.getByText("Hide threads · [", { exact: true })).toBeVisible();
+		await page.keyboard.press("[");
+		await pane(page).getByRole("button", { name: "Show threads" }).hover();
+		await expect(page.getByText("Show threads · [", { exact: true })).toBeVisible();
+	});
+});
+
+test.describe("the panel toggle", () => {
+	const toggle = (page: Page, name: "Hide details" | "Show details") =>
+		pane(page).getByRole("button", { name });
+
+	test("at 1440px it hides and shows the panel, as ] does, and the choice survives a reload", async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.goto("/channels/dev/threads/msg_root");
+		await expect(panel(page)).toBeVisible();
+		await expect(toggle(page, "Hide details")).toHaveAttribute("aria-expanded", "true");
+
+		await toggle(page, "Hide details").click();
+		await expect(panel(page)).toBeHidden();
+		await expect(toggle(page, "Show details")).toHaveAttribute("aria-expanded", "false");
+		await page.screenshot({ path: screenshotPath("546-panel-hidden.png") });
+
+		await page.reload();
+		await expect(pane(page)).toBeVisible();
+		await expect(panel(page)).toBeHidden();
+		await expect(toggle(page, "Show details")).toBeVisible();
+
+		await toggle(page, "Show details").click();
+		await expect(panel(page)).toBeVisible();
+
+		await page.keyboard.press("]");
+		await expect(panel(page)).toBeHidden();
+		await page.keyboard.press("]");
+		await expect(panel(page)).toBeVisible();
+		await expect(page).not.toHaveURL(/panel=/);
+	});
+
+	test("an explicit ?panel=thread shows the panel at 1440px even after it was hidden, and hiding it again drops it", async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.goto("/channels/dev/threads/msg_root");
+		await toggle(page, "Hide details").click();
+		await expect(panel(page)).toBeHidden();
+
+		await page.goto("/channels/dev/threads/msg_root?panel=thread");
+		await expect(panel(page)).toBeVisible();
+		await expect(toggle(page, "Hide details")).toHaveAttribute("aria-expanded", "true");
+
+		// Toggling updates both: the URL loses `?panel=` and the preference says hidden.
+		await toggle(page, "Hide details").click();
+		await expect(page).not.toHaveURL(/panel=/);
+		await expect(panel(page)).toBeHidden();
+		await page.reload();
+		await expect(panel(page)).toBeHidden();
+
+		// Without `?panel=` the remembered preference decides again.
+		await toggle(page, "Show details").click();
+		await expect(panel(page)).toBeVisible();
+		await page.reload();
+		await expect(panel(page)).toBeVisible();
+	});
+
+	test("the toggle is the last control of the thread header, and its tooltip has the key", async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.goto("/channels/dev/threads/msg_root");
+		const header = pane(page).locator("header").first();
+		await expect(header.getByRole("button").last()).toHaveAccessibleName("Hide details");
+		await toggle(page, "Hide details").hover();
+		await expect(page.getByText("Hide details · ]", { exact: true })).toBeVisible();
+		await expect(header.getByRole("button", { name: "Hide threads" })).toHaveCount(0);
+		await expect(header.getByText(/^(Hide|Show) threads$/)).toHaveCount(0);
+	});
+
+	test("at 1024px it opens the sheet and closes it, and ] does the same", async ({ page }) => {
+		await page.setViewportSize({ width: 1024, height: 900 });
+		await page.goto("/channels/dev/threads/msg_root");
+		await expect(panel(page)).toBeHidden();
+
+		await toggle(page, "Show details").click();
+		await expect(page).toHaveURL(/\?panel=thread$/);
+		await expect(panel(page)).toBeVisible();
+		await expect(toggle(page, "Hide details")).toHaveAttribute("aria-expanded", "true");
+
+		await page.keyboard.press("]");
+		await expect(page).not.toHaveURL(/panel=/);
+		await expect(panel(page)).toBeHidden();
+		await page.keyboard.press("]");
+		await expect(panel(page)).toBeVisible();
+		await toggle(page, "Hide details").click();
+		await expect(panel(page)).toBeHidden();
+	});
+
+	test("at 390px it opens the sheet", async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.goto("/channels/dev/threads/msg_root");
+		const button = toggle(page, "Show details");
+		const box = await button.boundingBox();
+		expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
+		expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+		await button.click();
+		await expect(page).toHaveURL(/\?panel=thread$/);
+		await expect(page.getByRole("dialog", { name: "Thread details" })).toBeVisible();
+	});
+});
+
+for (const theme of ["light", "dark", "high-contrast"] as const) {
+	test(`the thread header with its icons in ${theme}`, async ({ page }) => {
+		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.goto("/channels/dev/threads/msg_root");
+		await expect(panel(page)).toBeVisible();
+		await page.screenshot({ path: screenshotPath(`546-thread-icons-${theme}.png`) });
+		const unnamed = await pane(page)
+			.getByRole("button")
+			.evaluateAll(
+				(buttons) =>
+					buttons.filter((b) => !b.getAttribute("aria-label") && !(b.textContent ?? "").trim())
+						.length,
+			);
+		expect(unnamed).toBe(0);
+	});
+}

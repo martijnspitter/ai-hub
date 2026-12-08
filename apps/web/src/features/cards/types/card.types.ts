@@ -1,0 +1,156 @@
+import type { BadgeTone } from "@/shared/ui/badge";
+
+/** One labelled value of a facts card; `link` is an http(s) URL or null. */
+export interface FactsRowViewModel {
+	readonly key: string;
+	readonly label: string;
+	readonly value: string;
+	readonly link: string | null;
+}
+
+/**
+ * The cards this client draws, by catalog entry (ADR-0026). A card whose type@version it doesn't know, or whose data
+ * doesn't have the expected shape, isn't listed: the message body stands for it.
+ */
+export type CardViewModel =
+	| {
+			readonly kind: "facts@1";
+			readonly key: string;
+			readonly title: string | null;
+			readonly rows: readonly FactsRowViewModel[];
+	  }
+	| {
+			readonly kind: "link@1";
+			readonly key: string;
+			/** What it is in words, e.g. "Pull request". */
+			readonly linkKind: string;
+			/** e.g. "acme/web-app#42"; empty when the card doesn't say. */
+			readonly where: string;
+			readonly title: string;
+			readonly url: string;
+			readonly state: { readonly label: string; readonly tone: BadgeTone } | null;
+	  }
+	| {
+			readonly kind: "table@1";
+			readonly key: string;
+			readonly caption: string | null;
+			readonly columns: readonly string[];
+			readonly rows: readonly { readonly key: string; readonly cells: readonly string[] }[];
+	  }
+	| {
+			readonly kind: "chart@1";
+			readonly key: string;
+			readonly title: string | null;
+			readonly summary: string;
+			/** The Vega-Lite spec as JSON, checked again (inline data only) when it is drawn. */
+			readonly spec: string;
+	  }
+	| ApprovalCardViewModel
+	| HandoffCardViewModel
+	| {
+			readonly kind: "status@1";
+			readonly key: string;
+			readonly title: string;
+			/** The state in words, e.g. "Working", and its tone. */
+			readonly state: string;
+			readonly tone: BadgeTone;
+			readonly steps: readonly StatusStepViewModel[];
+			readonly link: { readonly label: string; readonly url: string } | null;
+	  };
+
+/** One step of a status card, its state in words and its tone. */
+export interface StatusStepViewModel {
+	readonly key: string;
+	readonly title: string;
+	readonly state: string;
+	readonly tone: BadgeTone;
+}
+
+/**
+ * The `approval@1` card (#90): an ask the hub shows with buttons. Buttons only for the people asked while it is open
+ * (the hub decides again when one is pressed); an answer that can't be undone asks for a confirmation first.
+ */
+export interface ApprovalCardViewModel {
+	readonly kind: "approval@1";
+	readonly key: string;
+	readonly askId: string;
+	/** "Waiting for an answer", "Approved", "Expired"… and its tone. */
+	readonly state: { readonly label: string; readonly tone: BadgeTone };
+	/** "Anna's agent asks Anna". */
+	readonly asked: string;
+	/** What happens: the asker's words ("Anna's agent says: …"), or the hub's for a wake-up; null without. */
+	readonly consequence: string | null;
+	/** The answer buttons, for you only while it is open; empty otherwise. */
+	readonly options: readonly ApprovalOptionViewModel[];
+	/** Open: who it waits for and until when; answered: who answered what, when; expired: that nobody did. */
+	readonly status: string;
+	/** The answer waiting for your confirmation, as a question; null when none is. */
+	readonly confirming: string | null;
+	/** "Add a note" (#406): offered to you on an open choice or approve ask only; null otherwise. */
+	readonly note: ApprovalNoteViewModel | null;
+}
+
+interface ApprovalNoteViewModel {
+	/** The field is open (after "Add a note"). */
+	readonly open: boolean;
+	readonly text: string;
+	readonly maxLength: number;
+}
+
+export interface ApprovalOptionViewModel {
+	readonly answer: string;
+	readonly label: string;
+	readonly variant: "primary" | "secondary";
+	/** It can't be undone: pressing it asks for a confirmation first. */
+	readonly confirm: boolean;
+}
+
+/** What an approval card's buttons call: answer (or ask to confirm first), confirm, or cancel the confirmation. */
+export interface ApprovalHandlers {
+	readonly onAnswer: (askId: string, answer: string, confirm: boolean, note?: string) => void;
+	readonly onOpenNote: (askId: string) => void;
+	readonly onChangeNote: (askId: string, text: string) => void;
+	readonly onConfirmAnswer: () => void;
+	readonly onCancelAnswer: () => void;
+}
+
+/** What drawing cards needs beyond their data: who is looking, and an answer waiting for confirmation. */
+export interface CardContext {
+	readonly meId: string | null;
+	readonly confirming: { readonly askId: string; readonly answer: string } | null;
+	/** Answers given and not yet answered by the hub (#292), by ask: the answer the person gave. */
+	readonly pending: Readonly<Record<string, string>>;
+	/** The notes being written for asks (#406), by ask. */
+	readonly notes: Readonly<Record<string, { readonly open: boolean; readonly text: string }>>;
+}
+
+/** One step of a handoff card: where the handoff has been and is. */
+export interface HandoffStepViewModel {
+	readonly key: string;
+	readonly label: string;
+	/** `done`: passed; `current`: where it stands; `pending`: still to come; `failed`: ended there without success. */
+	readonly status: "done" | "current" | "pending" | "failed";
+}
+
+/**
+ * The `handoff@1` card (#187): a handoff the hub follows in its thread, updated in place as it moves from requested to
+ * accepted, working and done or failed. No buttons: the agent's owner answers on their own approval card.
+ */
+interface HandoffCardViewModel {
+	readonly kind: "handoff@1";
+	readonly key: string;
+	readonly handoffId: string;
+	/** "Waiting for the owner", "Working", "Done"… and its tone. */
+	readonly state: { readonly label: string; readonly tone: BadgeTone };
+	/** "Anna asks Bob's agent". */
+	readonly title: string;
+	readonly what: string;
+	readonly repo: string | null;
+	/** How the owner accepted it ("Work", "Plan first: talk only"); null before. */
+	readonly mode: string | null;
+	readonly steps: readonly HandoffStepViewModel[];
+	/** What was done, or why it failed; null without. */
+	readonly summary: string | null;
+	/** The pull request: only an http(s) URL, null otherwise. */
+	readonly pullRequest: string | null;
+}

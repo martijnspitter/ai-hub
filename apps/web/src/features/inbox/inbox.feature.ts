@@ -12,6 +12,7 @@ import {
 	ChangeAskConfirmationCommand,
 	changeAskConfirmationHandler,
 } from "./commands/change-ask-confirmation.command";
+import { ChangeAskNoteCommand, changeAskNoteHandler } from "./commands/change-ask-note.command";
 import {
 	CompleteInboxItemCommand,
 	createCompleteInboxItemHandler,
@@ -35,6 +36,7 @@ import {
 } from "./commands/undo-answer-ask.command";
 import { InboxService, InboxServiceToken } from "./services/inbox.service";
 import { askConfirmationsReducer } from "./store/ask-confirmations.slice";
+import { askNotesReducer } from "./store/ask-notes.slice";
 import { inboxReducer } from "./store/inbox.slice";
 import { inboxEventTypes } from "./store/inbox-events";
 import { pendingAnswersReducer } from "./store/pending-answers.slice";
@@ -47,7 +49,12 @@ function registerInboxFeature(container: Container, bus: CommandBus): void {
 	const adapter = container.resolve(InboxAdapterToken);
 	const timers = createPendingAnswerTimers();
 	// An answer's undo window ended (#292): send it; when that fails the ask is given back to be answered again.
-	const send = async (answer: { itemId: string | null; askId: string; answer: string }) => {
+	const send = async (answer: {
+		itemId: string | null;
+		askId: string;
+		answer: string;
+		note?: string;
+	}) => {
 		const result = await bus.execute(AnswerAskCommand(answer));
 		if (!result.ok) {
 			await bus.execute(UndoAnswerAskCommand({ askId: answer.askId }));
@@ -64,7 +71,8 @@ function registerInboxFeature(container: Container, bus: CommandBus): void {
 		)
 		.register(UndoAnswerAskCommand, createUndoAnswerAskHandler(timers))
 		.register(SendAnswerAskNowCommand, createSendAnswerAskNowHandler(timers))
-		.register(ChangeAskConfirmationCommand, changeAskConfirmationHandler);
+		.register(ChangeAskConfirmationCommand, changeAskConfirmationHandler)
+		.register(ChangeAskNoteCommand, changeAskNoteHandler);
 }
 
 /** The feature, as `app/features.ts` lists it. */
@@ -73,6 +81,7 @@ export const inboxFeature = defineFeature({
 	reducers: {
 		inbox: inboxReducer,
 		askConfirmations: askConfirmationsReducer,
+		askNotes: askNotesReducer,
 		pendingAnswers: pendingAnswersReducer,
 	},
 	eventTypes: inboxEventTypes,

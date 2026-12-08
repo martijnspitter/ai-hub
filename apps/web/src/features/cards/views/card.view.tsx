@@ -1,0 +1,111 @@
+import { markdownLabels } from "@/core/i18n/markdown-labels";
+import { translate } from "@/core/i18n/translate";
+import type { ApprovalHandlers, CardViewModel } from "../types/card.types";
+import { ApprovalCardView } from "./approval-card.view";
+import { ChartCardView } from "./chart-card.view";
+import { FactsCardView } from "./facts-card.view";
+import { HandoffCardView } from "./handoff-card.view";
+import { LinkCardView } from "./link-card.view";
+import { StatusCardView } from "./status-card.view";
+import { TableCardView } from "./table-card.view";
+
+/**
+ * A message's card, drawn by the design-system component for its type@version (ADR-0026). An approval card's buttons
+ * call `approval`.
+ */
+export function CardView({ card, approval }: { card: CardViewModel; approval: ApprovalHandlers }) {
+	switch (card.kind) {
+		case "approval@1":
+			return (
+				<ApprovalCardView
+					aria-label={translate("card.approval")}
+					state={card.state.label}
+					tone={card.state.tone}
+					asked={card.asked}
+					consequence={card.consequence}
+					options={card.options}
+					status={card.status}
+					confirming={card.confirming}
+					note={card.note}
+					labels={{
+						answers: translate("card.approval.answers"),
+						cantUndo: translate("card.approval.cantUndo"),
+						confirmYes: translate("card.approval.confirmYes"),
+						confirmNo: translate("card.approval.confirmNo"),
+						addNote: translate("card.approval.addNote"),
+					}}
+					onOpenNote={() => approval.onOpenNote(card.askId)}
+					onChangeNote={(text) => approval.onChangeNote(card.askId, text)}
+					onAnswer={(answer, confirm) =>
+						approval.onAnswer(card.askId, answer, confirm, card.note?.text)
+					}
+					onConfirm={approval.onConfirmAnswer}
+					onCancel={approval.onCancelAnswer}
+				/>
+			);
+		case "handoff@1":
+			return (
+				<HandoffCardView
+					aria-label={translate("card.handoff")}
+					title={card.title}
+					state={card.state.label}
+					tone={card.state.tone}
+					what={card.what}
+					repo={card.repo}
+					mode={card.mode}
+					steps={card.steps}
+					summary={card.summary}
+					pullRequest={card.pullRequest}
+					labels={{
+						steps: translate("card.handoff.steps"),
+						pullRequest: translate("card.handoff.pullRequest"),
+					}}
+				/>
+			);
+		case "facts@1":
+			return (
+				<FactsCardView aria-label={translate("card.facts")} title={card.title} rows={card.rows} />
+			);
+		case "status@1":
+			return (
+				<StatusCardView
+					aria-label={translate("card.status")}
+					title={card.title}
+					state={card.state}
+					tone={card.tone}
+					steps={card.steps}
+					link={card.link}
+				/>
+			);
+		case "link@1":
+			return (
+				<LinkCardView
+					aria-label={translate("card.link")}
+					kind={card.linkKind}
+					where={card.where}
+					title={card.title}
+					url={card.url}
+					state={card.state}
+				/>
+			);
+		case "table@1":
+			return (
+				<TableCardView
+					aria-label={translate("card.table")}
+					caption={card.caption}
+					columns={card.columns}
+					rows={card.rows}
+				/>
+			);
+		case "chart@1":
+			return (
+				<ChartCardView
+					aria-label={translate("card.chart")}
+					title={card.title}
+					summary={card.summary}
+					spec={card.spec}
+					labels={markdownLabels()}
+				/>
+			);
+	}
+}

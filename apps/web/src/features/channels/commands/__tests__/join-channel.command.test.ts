@@ -20,12 +20,12 @@ describe("JoinChannelCommand handler", () => {
 		const adapter: IChannelsAdapter = {
 			listChannels: unused,
 			listThreads: unused,
+			listSidebarThreads: unused,
 			listOlderThreads: unused,
 			listArchivedThreads: unused,
 			setChannelNotify: unused,
 			setChannelRepo: unused,
 			setThreadNotify: unused,
-			closeThread: unused,
 			reopenThread: unused,
 			addReaction: unused,
 			removeReaction: unused,

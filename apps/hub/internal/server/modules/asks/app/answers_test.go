@@ -72,7 +72,7 @@ func TestEveryAnswerKindCarriesItsQuestion(t *testing.T) {
 			if *m.Answers != want {
 				t.Fatalf("answers = %+v, want %+v", *m.Answers, want)
 			}
-			if !tc.byReply && m.Message.Body != domain.AnswerBody(ask.Ask.ID, tc.create.Kind, want.Answer) {
+			if !tc.byReply && m.Message.Body != domain.AnswerBody(ask.Ask.ID, tc.create.Kind, want.Answer, "") {
 				t.Fatalf("body = %q", m.Message.Body)
 			}
 			if tc.byReply && m.Message.Body != tc.answer {

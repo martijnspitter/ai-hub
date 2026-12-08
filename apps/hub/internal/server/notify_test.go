@@ -144,7 +144,7 @@ func TestAFollowedClosedThreadReopensForItsFollowers(t *testing.T) {
 	if r := setThreadNotify(t, w.carol, thread, client.SetNotifyRequestModeFollowing); r.JSON200 == nil {
 		t.Fatalf("follow: %s", r.Body)
 	}
-	if r, _ := w.bob.CloseThreadWithResponse(ctx, thread, &client.CloseThreadParams{IdempotencyKey: key()}); r.JSON200 == nil {
+	if r, _ := w.bob.CloseThreadWithResponse(ctx, thread, &client.CloseThreadParams{IdempotencyKey: key()}, client.CloseThreadRequest{}); r.JSON200 == nil {
 		t.Fatalf("close: %s", r.Body)
 	}
 	reply(t, w.anna, thread, "one more thing")

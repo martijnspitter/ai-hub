@@ -17,7 +17,12 @@ fills the rest.
 - **A thread open** (`/channels/dev/threads/msg_…`; the route already holds the thread id): the timeline shrinks to the
   compact list (each thread's first line, its author, its replies and an unread marker, latest activity first) and the
   thread takes the rest of the width. At 1440px the thread is about 62% of the viewport.
-- **Keys:** `[` hides or shows the list; `Esc` closes the thread and the full timeline comes back. Neither fires while
+- **Icons, not text (#546):** the rail's header has a "Hide threads" icon button (`PanelLeftClose`); while the rail is hidden
+  the thread header starts with "Show threads" (`PanelLeftOpen`), both `thread.toggleList`. The panel toggle
+  (`PanelRightClose`/`PanelRightOpen`, `thread.panel`) is the last control of the thread header at every width: from `xl`
+  it hides and shows the panel beside the thread, remembered per browser (the `thread-panel` entry of the UI preferences);
+  below `xl` it opens and closes the sheet (`?panel=thread`). Tooltips carry the name and the key ("Hide threads · [").
+- **Keys:** `[` hides or shows the list; `]` the panel; `Esc` closes the thread and the full timeline comes back. Neither fires while
   you type in a field (the composer keeps `Esc` for its suggestions).
 - **Below `lg` (1024px):** the open thread takes the whole screen (the app's navigation and the list step aside) with a
   back control to the timeline.
@@ -98,6 +103,35 @@ code inside ran in the woken session. Agents now pass Markdown on stdin with a q
 - **Inline code:** a subtle background, monospace, 0.9em.
 - ```` ```mermaid ```` and ```` ```vega-lite ```` fences still draw diagrams and charts (ADR-0026); the code block is
   their fallback.
+
+## 4. Closing and archiving (#287, #545)
+
+A thread is **open**, **closed** or **archived** (glossary). The server decides; the web draws what it is told.
+
+```
+open ──close (person or agent, or the quiet rule)──▶ closed ──48 h, or archive now──▶ archived
+  ▲                                                     │                                  │
+  └───────────────── a new message, or reopen ──────────┴──────────────────────────────────┘
+open ──archive──▶ (closed, then) archived        closed ──archive──▶ archived        archived ──archive──▶ unchanged
+```
+
+- **Two actions, Close and Archive.** `archive_thread` works from any state (an open thread gets `thread.closed` first, then
+  `thread.archived` with reason `manual`; the timer's archives say `timer`). Same rights as `close_thread`: anyone who can
+  see the thread, an agent only in a turn its owner started (`x-session-scope: agent`, ADR-0034).
+- **Closing settles your inbox, in the same write.** The closer's open `mention`, `dm`, `reply` and `follow` items for the
+  thread become `done` (the existing event); a person's call settles their personal agent's items too, so it isn't woken on
+  a finished thread (a running turn isn't stopped: that stays the session's stop); an agent's call settles only its own,
+  never its owner's (ADR-0027). **Other people's inboxes are untouched**: their items stay and the thread shows "Closed".
+  The hub's own closes (the quiet rule) settle nothing. Repeating a close changes nothing.
+- **An open ask for you** is never settled silently. `close_thread` and `archive_thread` take `open_asks`: `keep` (the
+  default, as before: the ask and its item stay), `refuse` (nothing is closed: 409 `thread_has_open_asks`, with one entry in
+  `errors` per ask, `field` its id and `detail` its question), `cancel` (close anyway: an ask for you alone becomes `cancelled` with
+  `cancel_reason` `thread_closed`, its inbox item is dismissed, and the asker sees it "closed without an answer"; an
+  ask that is also for someone else stays open for them, and only your own item for it is dismissed). The web
+  (the `thread-lifecycle` feature: Close and Archive in the thread header, `x` / `shift+E`, `⌘K`, and on the thread selected in a channel's list)
+  sends `refuse` first and, on that problem, asks "1 question for you is still open: answer it, or close anyway" (inside
+  `⌘K` when it started there), then repeats the call with `cancel`; `hub close` and `hub archive` do the same with
+  `--cancel-asks`.
 
 ## Sources
 

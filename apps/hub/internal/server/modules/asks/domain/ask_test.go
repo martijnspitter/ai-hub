@@ -48,7 +48,7 @@ func created(kind string, options []string, expiresAt *time.Time, askedFor ...st
 
 func answer(by, text string, at time.Time) func(Ask) ([]kernel.Event, error) {
 	return func(a Ask) ([]kernel.Event, error) {
-		e, err := Answer(a, by, text, at)
+		e, err := Answer(a, by, text, "", at)
 		if err != nil {
 			return nil, err
 		}
@@ -258,6 +258,51 @@ func TestCheckQuestionEdit(t *testing.T) {
 	kerneltest.Given(t, Ask{}, apply).When(edit).ThenNothing()
 }
 
+// A choice or approve answer carries a note (#406); a text or wake ask refuses one.
+func TestAnswerWithNote(t *testing.T) {
+	withNote := func(by, text, note string) func(Ask) ([]kernel.Event, error) {
+		return func(a Ask) ([]kernel.Event, error) {
+			e, err := Answer(a, by, text, note, now)
+			if err != nil {
+				return nil, err
+			}
+			return []kernel.Event{e}, nil
+		}
+	}
+	approve := created(KindApprove, []string{AnswerApprove, AnswerDeny}, nil, anna)
+	choice := created(KindChoice, []string{"Redis", "Postgres"}, nil, anna)
+	t.Run("a choice carries a trimmed note", func(t *testing.T) {
+		kerneltest.Given(t, Ask{}, apply, choice).When(withNote(anna, "postgres", "  Rename the flag.\n")).
+			Then(AskAnswered{AskID: askID, MessageID: question, Answer: "Postgres", AnsweredBy: anna, Note: "Rename the flag."})
+	})
+	t.Run("an approval carries a note", func(t *testing.T) {
+		kerneltest.Given(t, Ask{}, apply, approve).When(withNote(anna, "approve", "but keep the old endpoint for a week")).
+			Then(AskAnswered{AskID: askID, MessageID: question, Answer: AnswerApprove, AnsweredBy: anna, Note: "but keep the old endpoint for a week"})
+	})
+	t.Run("a blank note is none", func(t *testing.T) {
+		kerneltest.Given(t, Ask{}, apply, approve).When(withNote(anna, "deny", "  \n")).
+			Then(AskAnswered{AskID: askID, MessageID: question, Answer: AnswerDeny, AnsweredBy: anna})
+	})
+	t.Run("a text ask refuses a note", func(t *testing.T) {
+		kerneltest.Given(t, Ask{}, apply, created(KindText, nil, nil, anna)).When(withNote(anna, "Thursday", "more")).ThenError("note_not_allowed")
+	})
+	t.Run("a wake ask refuses a note", func(t *testing.T) {
+		kerneltest.Given(t, Ask{}, apply, created(KindWake, []string{AnswerApprove, AnswerDeny}, nil, anna)).
+			When(withNote(anna, "approve", "more")).ThenError("note_not_allowed")
+	})
+	t.Run("a note has a limit", func(t *testing.T) {
+		kerneltest.Given(t, Ask{}, apply, approve).When(withNote(anna, "approve", strings.Repeat("x", MaxNote+1))).ThenError("note_too_long")
+		kerneltest.Given(t, Ask{}, apply, approve).When(withNote(anna, "approve", strings.Repeat("x", MaxNote))).
+			Then(AskAnswered{AskID: askID, MessageID: question, Answer: AnswerApprove, AnsweredBy: anna, Note: strings.Repeat("x", MaxNote)})
+	})
+	t.Run("the note is under the answer in its message", func(t *testing.T) {
+		want := "**Postgres** (answer to ask_1)\n\nRename the flag to `cache_backend`."
+		if got := AnswerBody("ask_1", KindChoice, "Postgres", "Rename the flag to `cache_backend`."); got != want {
+			t.Fatalf("body %q, want %q", got, want)
+		}
+	})
+}
+
 func TestAnswerLabelAndBody(t *testing.T) {
 	for _, tc := range []struct{ name, kind, answer, label, body string }{
 		{"text", KindText, "Thursday.", "Thursday.", "**Thursday.** (answer to ask_1)"},
@@ -269,9 +314,32 @@ func TestAnswerLabelAndBody(t *testing.T) {
 			if got := AnswerLabel(tc.kind, tc.answer); got != tc.label {
 				t.Fatalf("label %q, want %q", got, tc.label)
 			}
-			if got := AnswerBody("ask_1", tc.kind, tc.answer); got != tc.body {
+			if got := AnswerBody("ask_1", tc.kind, tc.answer, ""); got != tc.body {
 				t.Fatalf("body %q, want %q", got, tc.body)
 			}
 		})
+	}
+}
+
+// Closing the thread anyway cancels the open ask that is for the closer alone, with the reason the asker sees (#545).
+// An ask that is also for someone else stays open: one person can't withdraw a question meant for another.
+func TestCancelForClosedThread(t *testing.T) {
+	annaUnit := []string{anna, annaAgent}
+	cancel := func(a Ask) ([]kernel.Event, error) { return CancelForClosedThread(a, annaUnit), nil }
+	open := created(KindApprove, []string{AnswerApprove, AnswerDeny}, nil, anna)
+	kerneltest.Given(t, Ask{}, apply, open).When(cancel).Then(AskCancelled{AskID: askID, MessageID: question, Reason: CancelThreadClosed})
+	kerneltest.Given(t, Ask{}, apply, created(KindApprove, []string{AnswerApprove, AnswerDeny}, nil, anna, annaAgent)).When(cancel).
+		Then(AskCancelled{AskID: askID, MessageID: question, Reason: CancelThreadClosed})
+	kerneltest.Given(t, Ask{}, apply, created(KindApprove, []string{AnswerApprove, AnswerDeny}, nil, anna, bob)).When(cancel).ThenNothing()
+	kerneltest.Given(t, Ask{}, apply, open, AskCancelled{AskID: askID, MessageID: question, Reason: CancelThreadClosed}).When(cancel).ThenNothing()
+	kerneltest.Given(t, Ask{}, apply, open, AskAnswered{AskID: askID, MessageID: question, Answer: AnswerApprove, AnsweredBy: anna}).When(cancel).ThenNothing()
+}
+
+func TestForOthersToo(t *testing.T) {
+	if !ForOthersToo(Ask{AskedFor: []string{anna, bob}}, []string{anna, annaAgent}) {
+		t.Fatal("an ask for Anna and Bob is for someone else too")
+	}
+	if ForOthersToo(Ask{AskedFor: []string{anna, annaAgent}}, []string{anna, annaAgent}) {
+		t.Fatal("an ask for Anna's unit alone is not")
 	}
 }

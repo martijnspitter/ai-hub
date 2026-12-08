@@ -11,7 +11,6 @@ import { reactionActions } from "./actions/reaction.action";
 import { threadStateActions } from "./actions/thread-state.action";
 import { ChannelsAdapterToken, createChannelsAdapter } from "./adapters/channels.adapter";
 import { AddReactionCommand, createAddReactionHandler } from "./commands/add-reaction.command";
-import { CloseThreadCommand, createCloseThreadHandler } from "./commands/close-thread.command";
 import {
 	CreateChannelCommand,
 	createCreateChannelHandler,
@@ -59,7 +58,6 @@ function registerChannelsFeature(container: Container, bus: CommandBus): void {
 		.register(GetThreadCommand, GetThreadCommand.handler(adapter))
 		.register(JoinChannelCommand, createJoinChannelHandler(adapter))
 		.register(CreateChannelCommand, createCreateChannelHandler(adapter))
-		.register(CloseThreadCommand, createCloseThreadHandler(adapter))
 		.register(ReopenThreadCommand, createReopenThreadHandler(adapter))
 		.register(AddReactionCommand, createAddReactionHandler(adapter))
 		.register(RemoveReactionCommand, createRemoveReactionHandler(adapter))

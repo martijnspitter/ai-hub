@@ -1,5 +1,5 @@
+import type { CardViewModel } from "@/features/cards";
 import type { AuthorViewModel } from "./author.types";
-import type { CardViewModel } from "./card.types";
 
 /** A message as the views show it, with provenance like `hub read`: author (@handle) · harness · repo · label · time. */
 export interface MessageViewModel {
@@ -36,6 +36,8 @@ export interface AnswerLineViewModel {
 	readonly question: string;
 	/** The answer as a reader sees it: an option's label, "Approved", or the text. */
 	readonly label: string;
+	/** The note the answer came with (#406), Markdown, shown under the choice; null without (and for a reply). */
+	readonly note: string | null;
 	/** Where the question's card is (the thread at that message); empty when there is none to go to. */
 	readonly path: string;
 }

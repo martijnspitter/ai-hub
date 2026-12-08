@@ -76,6 +76,8 @@ export interface MessageAnswers {
 	readonly answer: string;
 	/** The option's label, "Approved" / "Denied", or the text. */
 	readonly answerLabel: string;
+	/** The note the answer came with (#406), Markdown; absent without. */
+	readonly note?: string;
 }
 
 /** The reactions there are (add_reaction), in the order the web offers them. */
@@ -135,4 +137,13 @@ export interface ChannelWithThreads {
 	readonly channel: Channel;
 	readonly threads: readonly ThreadSummary[];
 	readonly nextCursor: string | null;
+}
+
+/**
+ * What the sidebar shows under a channel (#553): the threads of your unit (`mine`, newest activity of you or your agent
+ * first), or when you have none there the channel's most recently active ones (`active`).
+ */
+export interface SidebarThreads {
+	readonly kind: "mine" | "active";
+	readonly threads: readonly ThreadSummary[];
 }

@@ -11,6 +11,8 @@ export interface IUiPrefsAdapter {
 	toggleStar(spaceId: string): UiPrefs;
 	/** Folds the section, or opens it again; returns what is stored now. */
 	toggleSection(section: string): UiPrefs;
+	/** Shows a channel's threads under it in the sidebar, or hides them; returns what is stored now. */
+	setUnfolded(spaceId: string, unfolded: boolean): UiPrefs;
 }
 
 export const UiPrefsAdapterToken = createToken<IUiPrefsAdapter>("UiPrefsAdapter");
@@ -29,13 +31,13 @@ function parseUiPrefs(raw: string | null): UiPrefs {
 	try {
 		const parsed: unknown = raw === null ? null : JSON.parse(raw);
 		if (typeof parsed === "object" && parsed !== null) {
-			const { starred, folded } = parsed as Record<string, unknown>;
-			return { starred: strings(starred), folded: strings(folded) };
+			const { starred, folded, unfolded } = parsed as Record<string, unknown>;
+			return { starred: strings(starred), folded: strings(folded), unfolded: strings(unfolded) };
 		}
 	} catch {
 		// Anything unreadable is the same as nothing stored.
 	}
-	return { starred: [], folded: [] };
+	return { starred: [], folded: [], unfolded: [] };
 }
 
 const toggled = (list: readonly string[], id: string): string[] =>
@@ -65,6 +67,11 @@ export function createUiPrefsAdapter(storage: IStorageAdapter): IUiPrefsAdapter 
 		toggleSection: (section) => {
 			const prefs = read();
 			return write({ ...prefs, folded: toggled(prefs.folded, section) });
+		},
+		setUnfolded: (spaceId, unfolded) => {
+			const prefs = read();
+			const others = prefs.unfolded.filter((id) => id !== spaceId);
+			return write({ ...prefs, unfolded: unfolded ? [...others, spaceId] : others });
 		},
 	};
 }

@@ -20,6 +20,7 @@ describe("ReopenThreadCommand handler", () => {
 		const adapter: IChannelsAdapter = {
 			listChannels: unused,
 			listThreads: unused,
+			listSidebarThreads: unused,
 			listOlderThreads: unused,
 			listArchivedThreads: unused,
 			getThread: unused,
@@ -28,7 +29,6 @@ describe("ReopenThreadCommand handler", () => {
 			setChannelNotify: unused,
 			setChannelRepo: unused,
 			setThreadNotify: unused,
-			closeThread: unused,
 			addReaction: unused,
 			removeReaction: unused,
 			reopenThread: async (threadId, key) => {

@@ -95,7 +95,7 @@ test("[ hides and shows the thread list, Esc closes the thread", async ({ page }
 	await expect(pane(page).getByRole("button", { name: "Show threads" })).toBeVisible();
 	await page.keyboard.press("[");
 	await expect(list(page)).toBeVisible();
-	await pane(page).getByRole("button", { name: "Hide threads" }).click();
+	await list(page).getByRole("button", { name: "Hide threads" }).click();
 	await expect(list(page)).toHaveCount(0);
 
 	// Typing in the composer never triggers a shortcut.
@@ -148,7 +148,7 @@ test("the side panel says where the thread stands, and what is missing (#214, #3
 
 test.describe("the details panel is in the URL (#232)", () => {
 	const details = (page: Page) => page.getByRole("complementary", { name: "Thread details" });
-	const toggle = (page: Page) => pane(page).getByRole("link", { name: "Details" });
+	const toggle = (page: Page) => pane(page).getByRole("button", { name: /^(Show|Hide) details$/ });
 
 	test.beforeEach(async ({ page }) => {
 		await page.setViewportSize({ width: 1000, height: 900 });
@@ -160,7 +160,7 @@ test.describe("the details panel is in the URL (#232)", () => {
 		await page.goto("/channels/dev/threads/msg_root");
 		await expect(details(page)).toBeHidden();
 
-		// Mouse: the Details link in the thread's header, and the sheet's own close link.
+		// Mouse: the panel button in the thread's header, and the sheet's own close link.
 		await toggle(page).click();
 		await expect(page).toHaveURL(/\/channels\/dev\/threads\/msg_root\?panel=thread$/);
 		await expect(details(page)).toBeVisible();
@@ -207,6 +207,6 @@ test.describe("the details panel is in the URL (#232)", () => {
 
 		await page.setViewportSize({ width: 1440, height: 900 });
 		await expect(details(page)).toBeVisible();
-		await expect(toggle(page)).toBeHidden();
+		await expect(toggle(page)).toHaveAccessibleName("Hide details");
 	});
 });

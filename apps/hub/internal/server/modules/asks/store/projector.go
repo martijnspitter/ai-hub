@@ -71,7 +71,10 @@ func onAskCreated(ctx context.Context, q *Queries, e eventstore.Recorded, ev dom
 }
 
 func onAskAnswered(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.AskAnswered) error {
-	return q.SetAskAnswered(ctx, SetAskAnsweredParams{ID: ev.AskID, Answer: &ev.Answer, AnsweredBy: &ev.AnsweredBy, AnsweredAt: &e.OccurredAt})
+	return q.SetAskAnswered(ctx, SetAskAnsweredParams{
+		ID: ev.AskID, Answer: &ev.Answer, AnsweredBy: &ev.AnsweredBy, AnsweredAt: &e.OccurredAt,
+		AnswerNote: nonEmpty(ev.Note), AnswerMessageID: nonEmpty(ev.AnswerMessageID),
+	})
 }
 
 func onAskExpired(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.AskExpired) error {
@@ -79,12 +82,27 @@ func onAskExpired(ctx context.Context, q *Queries, e eventstore.Recorded, ev dom
 }
 
 func onAskCancelled(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.AskCancelled) error {
-	return q.SetAskCancelled(ctx, ev.AskID)
+	reason := ev.Reason
+	if reason == "" {
+		reason = domain.CancelQuestionDeleted // events from before #545 had no reason: it was the only one
+	}
+	return q.SetAskCancelled(ctx, SetAskCancelledParams{ID: ev.AskID, CancelReason: &reason})
 }
 
 func onMessageDeleted(ctx context.Context, q *Queries, e eventstore.Recorded, ev deletedMessage) error {
 	// An ask's question was deleted (#117): its copy of what the question said goes too, whatever its state.
-	return q.BlankAskQuestion(ctx, ev.MessageID)
+	if err := q.BlankAskQuestion(ctx, ev.MessageID); err != nil {
+		return err
+	}
+	// An ask's answer message was deleted (#406): the note it showed goes too.
+	return q.BlankAskAnswerNote(ctx, &ev.MessageID)
+}
+
+func nonEmpty(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }
 
 func onWakeRequested(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.WakeRequested) error {

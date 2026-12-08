@@ -80,6 +80,11 @@ link, with the values its command needs; it appears in the command centre only w
 | `swarmSettings.save` | Save the swarm settings |  | `set_swarm_settings` |
 | `theme.set` | Choose a theme |  | `set_theme` |
 | `theme.cycle` | Switch theme (system, light, dark, high contrast) | `g t` | `cycle_theme` |
+| `thread.confirm` | Close or archive anyway |  | `close_thread` |
+| `thread.keepOpen` | Keep the thread as it is |  | `change_close_confirmation` |
+| `thread.confirmShown` | Hand the confirmation to the thread |  | `change_close_confirmation` |
+| `visualization.close` | Close the diagram viewer |  | `close_visualization_viewer` |
+| `visualization.download` | Save a diagram or chart as a file |  |  |
 | `subAgent.choose` | Stop a sub-agent… |  | `open_command_view` |
 | `subAgent.confirmStop` | Stop this sub-agent |  | `change_stop_confirmation` |
 | `session.choose` | Stop a session… |  | `open_command_view` |
@@ -102,6 +107,8 @@ link, with the values its command needs; it appears in the command centre only w
 
 | Action | What it does | Keys | Command |
 |---|---|---|---|
+| `channel.showThreads` | Show the channel's threads in the sidebar | `arrowright` | `show_channel_threads` |
+| `channel.hideThreads` | Hide the channel's threads in the sidebar | `arrowleft` | `show_channel_threads` |
 | `channel.chooseRepo` | Set the channel's repo… |  | `open_command_view` |
 | `channel.toggleArchived` | Show or hide a channel's archived threads |  | `navigate` |
 
@@ -112,16 +119,17 @@ link, with the values its command needs; it appears in the command centre only w
 | `thread.toggleMute` | Mute or unmute the thread | `m` | `set_thread_notify` |
 | `thread.toggleFollow` | Follow or unfollow the thread | `f` | `set_thread_notify` |
 | `reaction.pick` | React to the message | `r` | `change_selection` |
-| `thread.close` | Close the thread (it is done) | `x` |  |
 | `thread.reopen` | Reopen the thread | `shift+r` |  |
 | `thread.leave` | Leave the thread | `escape` | `navigate` |
 | `thread.next` | Open the next thread in the list | `j` | `navigate` |
 | `thread.previous` | Open the previous thread in the list | `k` | `navigate` |
 | `thread.first` | Open the first thread in the list | `g g` | `navigate` |
 | `thread.last` | Open the last thread in the list | `shift+g` | `navigate` |
-| `thread.panel` | Show or hide the thread details | `]` | `navigate` |
+| `thread.panel` | Show or hide the thread details | `]` | `toggle_section` |
 | `thread.toggleList` | Hide or show the thread list | `[` | `toggle_thread_list` |
 | `handoff.choose` | Hand off a thread… |  |  |
+| `thread.close` | Close the thread (it is done) | `x` |  |
+| `thread.archive` | Archive the thread (put it away) | `shift+e` | `archive_thread` |
 
 ## In the reply box
 
@@ -146,6 +154,7 @@ link, with the values its command needs; it appears in the command centre only w
 | Action | What it does | Keys | Command |
 |---|---|---|---|
 | `ask.answer` | Answer an ask |  | `queue_answer_ask` |
+| `ask.note` | Add a note to the answer of the selected ask | `n` |  |
 | `ask.approve` | Approve the selected ask | `a` |  |
 | `ask.deny` | Deny the selected ask | `d` |  |
 
@@ -191,12 +200,33 @@ link, with the values its command needs; it appears in the command centre only w
 | `list.open` | Open the selected item | `enter` | `navigate` |
 | `list.preview` | Show the selected item in the side panel | `space` | `navigate` |
 
+## With a row of the sidebar selected
+
+| Action | What it does | Keys | Command |
+|---|---|---|---|
+| `sidebar.next` | Select the next row in the sidebar | `j` | `change_selection` |
+| `sidebar.previous` | Select the previous row in the sidebar | `k` | `change_selection` |
+| `sidebar.open` | Open the selected row in the sidebar | `enter` | `navigate` |
+
 ## In the swarms list
 
 | Action | What it does | Keys | Command |
 |---|---|---|---|
 | `swarms.live` | Show the swarms at work | `1` | `navigate` |
 | `swarms.archived` | Show the archived swarms | `2` | `navigate` |
+
+## On the selected thread
+
+| Action | What it does | Keys | Command |
+|---|---|---|---|
+| `thread.closeSelected` | Close the selected thread | `x` |  |
+| `thread.archiveSelected` | Archive the selected thread | `shift+e` | `archive_thread` |
+
+## On a diagram or chart
+
+| Action | What it does | Keys | Command |
+|---|---|---|---|
+| `visualization.expand` | Expand a diagram or chart | `shift+f` |  |
 
 ## On the selected sub-agent
 

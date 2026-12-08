@@ -5,6 +5,7 @@ Layered clean architecture ([ADR-0018](../../docs/adr/0018-web-layered-clean-arc
 design system and actions ([ADR-0033](../../docs/adr/0033-design-system-foundations.md)).
 `features/server-info` is the reference feature (View → Use case → Service → Command → Handler → Adapter),
 `features/channels` the reference event projection.
+`features/cards` draws the cards a message carries (view models and views, no state); `features/chat` uses it via its `index.ts`.
 
 **What each feature shows, the operations and events it uses, its entry point:** [`docs/design/web-features.md`](../../docs/design/web-features.md)
 (current state: update the feature's section in the PR that changes it, not this file). Places and routes:
@@ -89,6 +90,11 @@ a failing test names the rule.
   `OpenCommandViewCommand` or `commandCentre.open|push` with `view`; a deep-link route renders `CommandViewLinkView`. Not for
   a command that runs at once (an action in the root list) or a form with several fields (a dialog). `j`/`k` don't move the
   highlight while the search box has focus: the arrows do.
+- **The sidebar's rows have their own selection (#553).** The channels and direct conversations (and the threads unfolded under a channel,
+  `features/channel-threads`) are one list for `j`/`k`/`↵`: `useSidebarRows` → `core/actions/use-sidebar-selection.ts` publishes the
+  `sidebar-row` context (and the focused channel's own `channel` context) **only while focus is in the sidebar**; the nav's `onBlur`
+  ends it. `sidebar-row` is declared exclusive with `list` and `thread` in `action-contexts.ts` because the shell registers its actions
+  first. A channel unfolds with `→`/`←` (`channel.showThreads|hideThreads`, `UiPrefs.unfolded`); never a second place for the fold state.
 - **State for one view lives in a slice, by view scope.** A use case takes a scope with `useId()` and ends it on unmount
   (`IViewScopeService.end` → `viewScopeEnded`); scoped slices drop its entries then. Read/write status:
   `IViewScopeService.track(scope, name, request)` with `useRequestStatusRepository` / `useLoadStatusRepository`. **Drafts,
@@ -174,3 +180,8 @@ server, proxies `/v1` to `HUB_SERVER`, default `http://127.0.0.1:8080`, so the c
 - **GritQL regexes:** a capturing group counts as a variable and breaks the plugin; use `(?:…)` and anchor with `^…$`.
 - **Dynamic imports only** for Mermaid, vega-lite and Shiki (`*-renderer.ts`, `code-highlighter.ts`): a static import
   bloats the main bundle. Message bodies render only through `shared/ui/markdown.tsx` (sanitized, no raw HTML).
+- **Diagrams and charts** are drawn by `use-visualization-drawing.ts` (Mermaid strict mode, no HTML labels, inline-only
+  Vega-Lite) for both the block in a message and the full-screen viewer (#551, `features/visualization`): the viewer never
+  takes an SVG from anywhere else, and its zoom and pan only change the `viewBox` (`shared/lib/pan-zoom.ts`, pure). A
+  block gets its expand button from `VisualizationProvider`; don't add another entry point that bypasses the
+  `visualization.expand` action.

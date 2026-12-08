@@ -6,6 +6,8 @@ import { mergeTranslations, registerTranslations } from "@/core/i18n/translate";
 import { en as activity } from "@/features/activity/i18n/en";
 import { en as agent } from "@/features/agent/i18n/en";
 import { en as audit } from "@/features/audit/i18n/en";
+import { en as cards } from "@/features/cards/i18n/en";
+import { en as channelThreads } from "@/features/channel-threads/i18n/en";
 import { en as channels } from "@/features/channels/i18n/en";
 import { en as chat } from "@/features/chat/i18n/en";
 import { en as commandCentre } from "@/features/command-centre/i18n/en";
@@ -23,8 +25,10 @@ import { en as settings } from "@/features/settings/i18n/en";
 import { en as shell } from "@/features/shell/i18n/en";
 import { en as swarms } from "@/features/swarms/i18n/en";
 import { en as theme } from "@/features/theme/i18n/en";
+import { en as threadLifecycle } from "@/features/thread-lifecycle/i18n/en";
 import { en as threadOverview } from "@/features/thread-overview/i18n/en";
 import { en as usage } from "@/features/usage/i18n/en";
+import { en as visualization } from "@/features/visualization/i18n/en";
 import { en as work } from "@/features/work/i18n/en";
 import { en as workshop } from "@/features/workshop/i18n/en";
 
@@ -33,10 +37,13 @@ export const translations = mergeTranslations(
 	activity,
 	agent,
 	audit,
+	cards,
 	channels,
+	channelThreads,
 	chat,
 	commandCentre,
 	handoffs,
+	threadLifecycle,
 	inbox,
 	notices,
 	notifications,
@@ -52,6 +59,7 @@ export const translations = mergeTranslations(
 	theme,
 	threadOverview,
 	usage,
+	visualization,
 	work,
 	workshop,
 );

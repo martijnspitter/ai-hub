@@ -1,12 +1,14 @@
 import type { UnknownAction } from "@reduxjs/toolkit";
 import { describe, expect, it } from "vitest";
-import { viewportChanged } from "@/core/store/layout.slice";
+import { panelWideChanged, viewportChanged } from "@/core/store/layout.slice";
 import {
 	type NarrowMedia,
 	narrowQuery,
 	startViewportAdapter,
 	startVisibleHeightAdapter,
+	startWideViewportAdapter,
 	type VisibleViewport,
+	wideQuery,
 } from "../viewport.adapter";
 
 function fakeMedia(matches: boolean) {
@@ -44,6 +46,20 @@ describe("startViewportAdapter", () => {
 			viewportChanged({ narrow: true }),
 			viewportChanged({ narrow: false }),
 		]);
+	});
+	it("reports whether a side panel fits beside the page, until stopped", () => {
+		const { media, set } = fakeMedia(false);
+		const dispatched: UnknownAction[] = [];
+
+		const stop = startWideViewportAdapter((action) => dispatched.push(action), media);
+		set(true);
+		stop();
+		set(false);
+
+		expect(dispatched).toEqual([panelWideChanged(false), panelWideChanged(true)]);
+	});
+	it("asks for widths from 1280px up for the side panel", () => {
+		expect(wideQuery).toBe("(min-width: 1280px)");
 	});
 	it("asks for widths below 768px", () => {
 		expect(narrowQuery).toBe("(max-width: 767.98px)");

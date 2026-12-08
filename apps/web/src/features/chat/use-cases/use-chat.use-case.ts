@@ -2,6 +2,7 @@ import { useEffect, useId } from "react";
 import { contextOf } from "@/core/actions/action";
 import { useListSelection } from "@/core/actions/use-list-selection";
 import type { CommandResult } from "@/core/commands/command";
+import { threadPanelPref } from "@/core/commands/ui-prefs.command";
 import { useInjected } from "@/core/di/use-injected";
 import { translate } from "@/core/i18n/translate";
 import { useLayoutRepository } from "@/core/repositories/use-layout.repository";
@@ -10,12 +11,16 @@ import {
 	useRequestStatusRepository,
 } from "@/core/repositories/use-request-status.repository";
 import { useSelectionRepository } from "@/core/repositories/use-selection.repository";
+import { useUiPrefsRepository } from "@/core/repositories/use-ui-prefs.repository";
 import { ActionServiceToken } from "@/core/services/action.service";
 import { SelectionServiceToken } from "@/core/services/selection.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
+import type { CardContext } from "@/features/cards";
+import { toStateLabel, toThreadTitle } from "@/features/channels";
 import {
 	InboxServiceToken,
 	useAskConfirmationRepository,
+	useAskNotesRepository,
 	usePendingAnswersByAskRepository,
 	useUnreadThreadsRepository,
 } from "@/features/inbox";
@@ -43,22 +48,13 @@ import {
 } from "../services/chat.service";
 import { conversationLabel, participantHandles } from "../services/conversation-label.mapper";
 import { toPendingMessageViewModel, toThreadMessageViewModels } from "../services/message.mapper";
-
 import { messageFocusScope, messageReactScope } from "../services/message-scope.mapper";
-
 import { toNotifyViewModel } from "../services/notify.mapper";
-
 import { toSendContext } from "../services/send-context.mapper";
 import { spacePath } from "../services/space-link.mapper";
-import {
-	toStateHint,
-	toStateLabel,
-	toThreadListItemViewModels,
-	toThreadTitle,
-} from "../services/thread-list.mapper";
+import { toStateHint, toThreadListItemViewModels } from "../services/thread-list.mapper";
 import { toThreadMoves } from "../services/thread-moves.mapper";
 import { toTimelineItemViewModel } from "../services/timeline.mapper";
-import type { CardContext } from "../types/card.types";
 import type { Actor, ChatSpace, SpaceLink } from "../types/chat.types";
 import type { PendingMessageViewModel } from "../types/message.types";
 import type { OpenThreadViewModel } from "../types/thread.types";
@@ -81,7 +77,8 @@ export function useChat(
 	const service = useInjected(ChatServiceToken);
 	const inbox = useInjected(InboxServiceToken);
 	const actions = useInjected(ActionServiceToken);
-	const { narrow } = useLayoutRepository();
+	const { narrow, wide } = useLayoutRepository();
+	const panelHidden = useUiPrefsRepository().folded.includes(threadPanelPref);
 	const scopes = useInjected(ViewScopeServiceToken);
 	const selection = useInjected(SelectionServiceToken);
 	const scope = useId();
@@ -94,6 +91,7 @@ export function useChat(
 		meId: me?.user.id ?? null,
 		confirming: confirming && { askId: confirming.askId, answer: confirming.answer },
 		pending: pendingAnswers,
+		notes: useAskNotesRepository(),
 	};
 	const { self, actors, loaded: conversationsLoaded } = useConversationsRepository();
 	const channelName = space.kind === "channel" ? space.channel : null;
@@ -192,7 +190,18 @@ export function useChat(
 	// open the thread actions move through the thread list.)
 	const list = useListSelection(
 		scope,
-		threadId ? [] : timeline.map((item) => ({ id: item.id, openPath: item.path })),
+		threadId
+			? []
+			: timeline.map((item) => ({
+					id: item.id,
+					openPath: item.path,
+					// The selected thread closes or archives with `x` and `shift+E` (#584).
+					itemContexts: ["thread-row"],
+					itemData: {
+						threadId: item.id,
+						threadState: threads.find((t) => t.id === item.id)?.state ?? "open",
+					},
+				})),
 	);
 	const waiting =
 		space.kind === "self" && !conversationsLoaded
@@ -235,6 +244,10 @@ export function useChat(
 				threadPath,
 				narrow,
 				panelPath: withPanel(threadPath, panelOpen ? null : panelValue.thread),
+				panelWide: wide,
+				panelHidden,
+				// `?panel=thread` always shows it; from `xl` it is also beside the thread unless the person hid it.
+				panelShown: panelOpen || (wide && !panelHidden),
 				reactingMessageId: reacting ?? "",
 				listScope: scope,
 				moves: toThreadMoves(
@@ -319,13 +332,13 @@ export function useChat(
 	};
 
 	// The hub decides who may answer; the card changes when message.card_updated arrives.
-	const answerAsk = (askId: string, answer: string, confirm: boolean) => {
+	const answerAsk = (askId: string, answer: string, confirm: boolean, note = "") => {
 		if (!confirm) {
 			void inbox.changeConfirmation(scope, null);
 		}
 		void actions.runById(
 			"ask.answer",
-			contextOf({ askId, answer, confirm: String(confirm), scope }),
+			contextOf({ askId, answer, confirm: String(confirm), scope, note }),
 		);
 	};
 	const confirmAnswer = () => {
@@ -338,6 +351,7 @@ export function useChat(
 					answer: confirming.answer,
 					confirm: "false",
 					now: "true",
+					note: confirming.note ?? "",
 				}),
 			);
 		}
@@ -391,6 +405,23 @@ export function useChat(
 			"channel.toggleFollow",
 			contextOf({ channelId: channel.id, channelNotify }),
 		);
+
+	// From `xl` the remembered preference decides, but an explicit `?panel=thread` wins (#232, #546): hiding the panel
+	// then also drops it from the URL, so both say the same.
+	const toggleThreadPanel = () => {
+		const path = openThread?.panelPath ?? "";
+		if (!wide || !panelOpen) {
+			void actions.runById(
+				"thread.panel",
+				contextOf({ panelPath: path, ...(wide ? { panelWide: "true" } : {}) }),
+			);
+			return;
+		}
+		if (!panelHidden) {
+			void actions.runById("thread.panel", contextOf({ panelPath: path, panelWide: "true" }));
+		}
+		void actions.runById("nav.open", contextOf({ path }));
+	};
 
 	const toggleThreadList = () =>
 		void actions.runById("thread.toggleList", contextOf({ listScope: scope }));
@@ -452,7 +483,11 @@ export function useChat(
 			onAnswer: answerAsk,
 			onConfirmAnswer: confirmAnswer,
 			onCancelAnswer: () => void inbox.changeConfirmation(scope, null),
+			onOpenNote: (askId: string) =>
+				void actions.runById("ask.note", contextOf({ askId, canNote: "true" })),
+			onChangeNote: (askId: string, text: string) => void inbox.changeNote(askId, { text }),
 			onToggleThreadList: toggleThreadList,
+			onToggleThreadPanel: toggleThreadPanel,
 			onOpenPath: (path: string) => void actions.runById("nav.open", contextOf({ path })),
 			onCloseThread: closeThread,
 			onReopenThread: reopenThread,

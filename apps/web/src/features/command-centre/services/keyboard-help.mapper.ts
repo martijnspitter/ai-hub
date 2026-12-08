@@ -10,6 +10,8 @@ const whereLabels: Readonly<Record<string, TranslationKey>> = {
 	thread: "keyboard.where.thread",
 	channel: "keyboard.where.channel",
 	list: "keyboard.where.list",
+	"sidebar-row": "keyboard.where.sidebarRow",
+	"thread-row": "keyboard.where.threadRow",
 	swarms: "keyboard.where.swarms",
 	"agent-panel": "keyboard.where.agentPanel",
 	grant: "keyboard.where.grant",
@@ -23,6 +25,7 @@ const whereLabels: Readonly<Record<string, TranslationKey>> = {
 	"sub-agent": "keyboard.where.subAgent",
 	settings: "keyboard.where.settings",
 	"pending-answer": "keyboard.where.pendingAnswer",
+	visualization: "keyboard.where.visualization",
 };
 
 export function hasWhereLabel(where: string): boolean {

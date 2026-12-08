@@ -163,7 +163,7 @@ How guidance is organised (root vs area files vs skills): [ADR-0023](docs/adr/00
   | dupl | 100 tokens (baseline: 24 clone pairs) | same file: 9 files |
   | deadcode | both binaries and the seed tool as roots | `apps/hub/scripts/guardrails/deadcode.allow`: 8 (7 test seams, 1 dead) |
   | Go file size | 800 lines, non-generated, non-test (largest today: 731) | `apps/hub/scripts/guardrails/file-size.allow`: none |
-  | web import cycles | none | `apps/web/lint/guardrails.test.ts` `CYCLE_EXCEPTIONS`: 1 (agent, chat, thread-overview) |
+  | web import cycles | none | `apps/web/lint/guardrails.test.ts` `CYCLE_EXCEPTIONS`: none |
   | web size per feature | 2000 lines of source | same file, `FEATURE_EXCEPTIONS`: `chat` |
   | web unused files, exports, dependencies | knip | `apps/web/knip.json` |
   | `*WithResponse` shape | `ProblemOf` and `HasBody` read every generated response (`shared/client/response_shape_test.go`) | none |
