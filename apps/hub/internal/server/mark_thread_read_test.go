@@ -28,6 +28,7 @@ func markedRead(t *testing.T, c *client.ClientWithResponses, thread string, upTo
 }
 
 func TestMarkThreadReadCompletesOnlyYourOwnReadableItemsUpToSeq(t *testing.T) {
+	t.Parallel()
 	base := startServer(t, true)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
 	annasAgent, _ := signIn(t, base, "anna@acme.test", "Anna", true)

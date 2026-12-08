@@ -18,6 +18,7 @@ func get(t *testing.T, h http.Handler, method, target string) (int, string, stri
 }
 
 func TestWebAppServesFilesAndFallsBackToIndexForRoutes(t *testing.T) {
+	t.Parallel()
 	assets := fstest.MapFS{
 		"index.html":    {Data: []byte("<!doctype html><title>app</title>")},
 		"assets/app.js": {Data: []byte("console.log(1)")},
@@ -39,6 +40,7 @@ func TestWebAppServesFilesAndFallsBackToIndexForRoutes(t *testing.T) {
 }
 
 func TestWebAppSaysWhenItIsNotBuiltIn(t *testing.T) {
+	t.Parallel()
 	code, ctype, body := get(t, webApp(nil, false), http.MethodGet, "/channels")
 	if code != http.StatusNotFound || !strings.HasPrefix(ctype, "text/html") || !strings.Contains(body, "make build") {
 		t.Fatalf("GET without the web app: %d %q %q", code, ctype, body)
@@ -46,6 +48,7 @@ func TestWebAppSaysWhenItIsNotBuiltIn(t *testing.T) {
 }
 
 func TestWebAppServesTheIconSet(t *testing.T) {
+	t.Parallel()
 	assets := fstest.MapFS{
 		"index.html":           {Data: []byte("<!doctype html>")},
 		"favicon.svg":          {Data: []byte("<svg xmlns=\"http://www.w3.org/2000/svg\"/>")},
@@ -88,6 +91,7 @@ func cachingApp() http.Handler {
 }
 
 func TestWebAppCachesHashedAssetsForever(t *testing.T) {
+	t.Parallel()
 	rec := header(t, cachingApp(), "/assets/app-abc123.js", nil)
 	if got := rec.Header().Get("Cache-Control"); rec.Code != http.StatusOK || got != "public, max-age=31536000, immutable" {
 		t.Fatalf("hashed asset: %d %q", rec.Code, got)
@@ -95,6 +99,7 @@ func TestWebAppCachesHashedAssetsForever(t *testing.T) {
 }
 
 func TestWebAppAMissingAssetIs404NotIndex(t *testing.T) {
+	t.Parallel()
 	rec := header(t, cachingApp(), "/assets/gone-def456.js", nil)
 	if rec.Code != http.StatusNotFound || strings.Contains(rec.Body.String(), "<title>app</title>") {
 		t.Fatalf("missing asset: %d %q", rec.Code, rec.Body.String())
@@ -105,6 +110,7 @@ func TestWebAppAMissingAssetIs404NotIndex(t *testing.T) {
 }
 
 func TestWebAppRoutesGetIndexThatRevalidates(t *testing.T) {
+	t.Parallel()
 	h := cachingApp()
 	rec := header(t, h, "/channels/dev", nil)
 	etag := rec.Header().Get("ETag")
@@ -117,12 +123,14 @@ func TestWebAppRoutesGetIndexThatRevalidates(t *testing.T) {
 }
 
 func TestWebAppServiceWorkerAlwaysRevalidates(t *testing.T) {
+	t.Parallel()
 	if got := header(t, cachingApp(), "/push-sw.js", nil).Header().Get("Cache-Control"); got != "no-cache" {
 		t.Fatalf("push-sw.js: %q", got)
 	}
 }
 
 func TestWebAppOtherStaticFilesGetAShortCache(t *testing.T) {
+	t.Parallel()
 	if got := header(t, cachingApp(), "/favicon.svg", nil).Header().Get("Cache-Control"); got != "public, max-age=86400" {
 		t.Fatalf("favicon: %q", got)
 	}

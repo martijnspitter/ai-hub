@@ -71,6 +71,7 @@ func pushProblem(p *client.Problem) string {
 }
 
 func TestPushIsOffWithoutKeys(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base, _ := startServerOn(t, true, testpg.Database(t))
 	token, _ := devUser(t, base, "anna@acme.test", "Anna")
@@ -86,6 +87,7 @@ func TestPushIsOffWithoutKeys(t *testing.T) {
 }
 
 func TestPushConfigNeverRevealsThePrivateKey(t *testing.T) {
+	t.Parallel()
 	w := newPushWorld(t)
 	r, err := w.bob.GetPushConfigWithResponse(context.Background())
 	if err != nil || r.JSON200 == nil || !r.JSON200.Enabled || r.JSON200.PublicKey != w.publicKey {
@@ -97,6 +99,7 @@ func TestPushConfigNeverRevealsThePrivateKey(t *testing.T) {
 }
 
 func TestPushSubscriptionsArePersonOnlyAndPrivate(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newPushWorld(t)
 	annas := w.push.Subscribe(t, "/anna")
@@ -168,6 +171,7 @@ func decrypt(t *testing.T, b *pushtest.Browser, r pushtest.Request) (pointer, st
 }
 
 func TestAMentionPushesAPointerAndNothingElse(t *testing.T) {
+	t.Parallel()
 	w := newPushWorld(t)
 	bobs := w.push.Subscribe(t, "/bob")
 	carols := w.push.Subscribe(t, "/carol")
@@ -199,6 +203,7 @@ func TestAMentionPushesAPointerAndNothingElse(t *testing.T) {
 }
 
 func TestMutedThreadsDoNotPushButMentionsAndFollowsDo(t *testing.T) {
+	t.Parallel()
 	w := newPushWorld(t)
 	bobs := w.push.Subscribe(t, "/bob")
 	if r := subscribe(t, w.bob, bobs); r.JSON201 == nil {
@@ -240,6 +245,7 @@ func TestMutedThreadsDoNotPushButMentionsAndFollowsDo(t *testing.T) {
 }
 
 func TestAGonePushServiceRemovesTheSubscriptionAndATransientFailureIsRetried(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newPushWorld(t)
 	gone := w.push.Subscribe(t, "/gone")

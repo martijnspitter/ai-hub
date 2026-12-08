@@ -29,6 +29,7 @@ func listMemory(t *testing.T, c *client.ClientWithResponses) []client.MemoryEntr
 }
 
 func TestAgentMemoryIsReadAndWrittenByTheUnitOnly(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL := testpg.Database(t)
 	base, _ := startServerOn(t, true, databaseURL)

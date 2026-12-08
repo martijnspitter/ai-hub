@@ -62,6 +62,7 @@ func wantEvents(t *testing.T, pool *pgxpool.Pool, tokenID string, types ...strin
 }
 
 func TestEveryTokenMintAndRevokeLeavesAnEvent(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newMintWorld(t)
 	pool := openPool(t, w.databaseURL)

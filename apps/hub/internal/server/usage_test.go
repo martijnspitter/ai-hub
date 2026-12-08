@@ -28,6 +28,7 @@ func getUsage(t *testing.T, c *client.ClientWithResponses, params client.GetUsag
 // The daemon reports what each turn used; the hub sums it per day, session, swarm and agent, and only ever holds
 // numbers (#297, ADR-0012).
 func TestUsageIsSummedPerSessionSwarmAndDayAndHoldsNoContent(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL := testpg.Database(t)
 	base, _ := startServerOn(t, true, databaseURL)

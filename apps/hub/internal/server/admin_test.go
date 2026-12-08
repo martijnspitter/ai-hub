@@ -66,6 +66,7 @@ func problemCode(r *client.RebuildProjectionsResponse) string {
 }
 
 func TestRebuildReproducesIdenticalReadModels(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL := testpg.Database(t)
 	base, _ := startServerOn(t, true, databaseURL)

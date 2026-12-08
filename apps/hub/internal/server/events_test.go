@@ -80,6 +80,7 @@ func createChannel(t *testing.T, c *client.ClientWithResponses, name string) cli
 }
 
 func TestBootstrapThenTwoClientsSeeEachOthersMessagesLive(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
@@ -196,6 +197,7 @@ func devToken(t *testing.T, base, email, name string) string {
 }
 
 func TestStreamResumesWithoutGapsOrDuplicates(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	token := devToken(t, base, "anna@acme.test", "Anna")
@@ -251,6 +253,7 @@ type privateNoted struct {
 func (privateNoted) EventType() string { return "test.private_noted" }
 
 func TestStreamOnlyDeliversOrgEventsWithoutAVisibilityHook(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL := testpg.Database(t)
 	base, _ := startServerOn(t, true, databaseURL)
@@ -280,6 +283,7 @@ func TestStreamOnlyDeliversOrgEventsWithoutAVisibilityHook(t *testing.T) {
 }
 
 func TestStreamRejectsBadRequests(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 
@@ -306,6 +310,7 @@ func TestStreamRejectsBadRequests(t *testing.T) {
 }
 
 func TestOpenStreamsDoNotHoldUpShutdown(t *testing.T) {
+	t.Parallel()
 	base, stop := startServerOn(t, true, testpg.Database(t))
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
 	opened, ended := make(chan struct{}), make(chan error, 1)
@@ -330,6 +335,7 @@ func TestOpenStreamsDoNotHoldUpShutdown(t *testing.T) {
 
 // Direct conversations stream only to their participants' units (ADR-0005, ADR-0007), through the visibility hook.
 func TestDirectConversationEventsStreamOnlyToParticipantUnits(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)

@@ -103,6 +103,7 @@ func cookieOf(t *testing.T, resp visited) *http.Cookie {
 }
 
 func TestGoogleWebLogin(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	fake := googletest.New(t)
 	base := startGoogleHub(t, false, fake)
@@ -185,6 +186,7 @@ func TestGoogleWebLogin(t *testing.T) {
 }
 
 func TestGoogleWebLoginCancelledAtGoogle(t *testing.T) {
+	t.Parallel()
 	fake := googletest.New(t)
 	base := startGoogleHub(t, false, fake)
 	start := visit(t, base+"/v1/auth/google/start")
@@ -195,6 +197,7 @@ func TestGoogleWebLoginCancelledAtGoogle(t *testing.T) {
 }
 
 func TestGoogleWebLoginInDevModeComesBackToTheHostItStartedOn(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	fake := googletest.New(t)
 	base := startGoogleHub(t, true, fake)
@@ -219,6 +222,7 @@ func TestGoogleWebLoginInDevModeComesBackToTheHostItStartedOn(t *testing.T) {
 }
 
 func TestGoogleDeviceLogin(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	fake := googletest.New(t)
 	base := startGoogleHub(t, false, fake)
@@ -260,6 +264,7 @@ func TestGoogleDeviceLogin(t *testing.T) {
 }
 
 func TestGoogleLoginIsOffWithoutAClient(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	anon := api(t, base, client.Credentials{})

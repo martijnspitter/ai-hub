@@ -14,6 +14,7 @@ import (
 
 // The auth middleware's operation lists are read from the spec, never kept by hand.
 func TestOperationRulesComeFromTheSpec(t *testing.T) {
+	t.Parallel()
 	doc, err := apispec.Document()
 	if err != nil {
 		t.Fatal(err)
@@ -47,6 +48,7 @@ func TestOperationRulesComeFromTheSpec(t *testing.T) {
 // person's, an unscoped agent token without a runner, or a session token (ADR-0034 decision 2). No operation carries the
 // marker yet (create_session_token comes with slice 2), so the middleware is tried with a synthetic one.
 func TestRunnerOnlyMarkerRefusesEveryOtherToken(t *testing.T) {
+	t.Parallel()
 	rules := operationRules{runnerOnly: map[string]bool{"Daemon": true}}
 	called := false
 	handler := requireAuth(rules, nil)(func(context.Context, http.ResponseWriter, *http.Request, any) (any, error) {

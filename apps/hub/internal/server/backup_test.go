@@ -30,6 +30,7 @@ func databaseName(t *testing.T, databaseURL string) string {
 // database, pg_restore into an empty one, a hub started on it, a projection rebuild. The read models must equal the
 // original's after each step (#293).
 func TestBackupRestoreAndRebuild(t *testing.T) {
+	t.Parallel()
 	source := testpg.Database(t)
 	base, stop := startServerOn(t, true, source)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna Adams", false)
@@ -85,6 +86,7 @@ func differing(a, b map[string]string) []string {
 
 // TestServeRefusesADatabaseNewerThanItself: a hub-server that is older than the database's schema must not start (#293).
 func TestServeRefusesADatabaseNewerThanItself(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL := testpg.Database(t)
 	pool := openPool(t, databaseURL)

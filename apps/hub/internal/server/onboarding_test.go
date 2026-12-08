@@ -63,6 +63,7 @@ func cliSignIn(t *testing.T, base, email string) {
 }
 
 func TestTheChecklistTicksItselfFromWhatHappens(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL := testpg.Database(t)
 	const hubURL = "https://hub.acme.test"
@@ -147,6 +148,7 @@ func TestTheChecklistTicksItselfFromWhatHappens(t *testing.T) {
 }
 
 func TestDismissingHidesTheChecklistForGood(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
@@ -180,6 +182,7 @@ func TestDismissingHidesTheChecklistForGood(t *testing.T) {
 }
 
 func TestOnlyYourOwnChecklistAndAgentsHaveNone(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
@@ -240,6 +243,7 @@ func TestOnlyYourOwnChecklistAndAgentsHaveNone(t *testing.T) {
 }
 
 func TestAnExistingHubGetsItsChecklistsFromTheLog(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL := testpg.Database(t)
 	base, stop := startServerOn(t, true, databaseURL)

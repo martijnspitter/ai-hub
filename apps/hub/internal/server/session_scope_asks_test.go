@@ -87,6 +87,7 @@ func searchHits(t *testing.T, c *client.ClientWithResponses, q string) int {
 }
 
 func TestARefusedReadBecomesAllowedAfterApprovalAndRefusedAgainAfterTheTurn(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newMintWorld(t)
 	s := w.carolSession(t)
@@ -173,6 +174,7 @@ func TestARefusedReadBecomesAllowedAfterApprovalAndRefusedAgainAfterTheTurn(t *t
 }
 
 func TestA24HourGrantCoversALaterSessionOnTheSameThread(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newMintWorld(t)
 	s := w.carolSession(t)
@@ -217,6 +219,7 @@ func TestA24HourGrantCoversALaterSessionOnTheSameThread(t *testing.T) {
 }
 
 func TestNeverAskableScopesAreRefusedUpFront(t *testing.T) {
+	t.Parallel()
 	w := newMintWorld(t)
 	s := w.carolSession(t)
 	for _, kind := range []string{"administer_tokens", "administer_runners", "answer_ask", "act_as_owner", "everything", ""} {
@@ -258,6 +261,7 @@ func (w *mintWorld) bobCarolDMRootID(t *testing.T) string {
 }
 
 func TestOnlyAPersonAnswersAScopeRequest(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newMintWorld(t)
 	s := w.carolSession(t)
@@ -294,6 +298,7 @@ func TestOnlyAPersonAnswersAScopeRequest(t *testing.T) {
 }
 
 func TestADeniedScopeRequestStaysRefused(t *testing.T) {
+	t.Parallel()
 	w := newMintWorld(t)
 	s := w.carolSession(t)
 	asked := requestScope(s.token, "read_thread", w.annaBobRoot.Id, "")
@@ -312,6 +317,7 @@ func TestADeniedScopeRequestStaysRefused(t *testing.T) {
 }
 
 func TestAnUnansweredScopeAskExpiresWithTheTurn(t *testing.T) {
+	t.Parallel()
 	w := newMintWorld(t)
 	s := w.carolSession(t)
 	asked := requestScope(s.token, "read_thread", w.annaBobRoot.Id, "")
@@ -350,6 +356,7 @@ func TestAnUnansweredScopeAskExpiresWithTheTurn(t *testing.T) {
 }
 
 func TestScopeGrantsDieOnReleaseAndRunnerRevoke(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newMintWorld(t)
 	s := w.carolSession(t)
@@ -412,6 +419,7 @@ func TestScopeGrantsDieOnReleaseAndRunnerRevoke(t *testing.T) {
 }
 
 func TestAPostInChannelGrantLetsOnePostAndReplyThereOnly(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newMintWorld(t)
 	s := w.carolSession(t)
@@ -450,6 +458,7 @@ func TestAPostInChannelGrantLetsOnePostAndReplyThereOnly(t *testing.T) {
 }
 
 func TestOnlyASessionTokenAsksForScope(t *testing.T) {
+	t.Parallel()
 	w := newMintWorld(t)
 	// A plain agent token isn't scoped: nothing to widen. A person has no scope either.
 	if r := requestScope(w.annasAgent, "read_thread", w.annaBobRoot.Id, ""); r.StatusCode() != http.StatusForbidden || r.ApplicationproblemJSONDefault.Code != "session_token_only" {
@@ -472,6 +481,7 @@ func TestOnlyASessionTokenAsksForScope(t *testing.T) {
 }
 
 func TestScopeRequestsAreListedForTheSessionAndItsOwner(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newMintWorld(t)
 	s := w.carolSession(t)

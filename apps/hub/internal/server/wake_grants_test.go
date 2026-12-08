@@ -14,6 +14,7 @@ import (
 // the same sender's follow-ups in that thread wake the agent without a new ask, until the owner revokes it; anyone
 // else, and other threads, are asked about as usual. Only the owner lists and revokes grants.
 func TestApproveForThisThreadGrantsTheSendersFollowUps(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)

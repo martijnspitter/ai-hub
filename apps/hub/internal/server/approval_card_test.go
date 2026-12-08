@@ -50,6 +50,7 @@ func getMessage(t *testing.T, c *client.ClientWithResponses, id string) client.M
 // clients can't send or change one; only the people asked may answer; deleting the question removes the card and
 // the consequence everywhere, also after a rebuild.
 func TestAnAskShowsAsAnApprovalCard(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL := testpg.Database(t)
 	base, _ := startServerOn(t, true, databaseURL)

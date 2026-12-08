@@ -9,6 +9,7 @@ import (
 )
 
 func TestAPersonRenamesThemselvesAndTheirAgentFollows(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	anna, annaMe := signIn(t, base, "anna@acme.test", "Anna", false)
@@ -59,6 +60,7 @@ func TestAPersonRenamesThemselvesAndTheirAgentFollows(t *testing.T) {
 }
 
 func TestAnAgentWithAnOwnNameKeepsOnBehalfOfEverywhere(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	anna, annaMe := signIn(t, base, "anna@acme.test", "Anna", false)

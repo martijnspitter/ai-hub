@@ -13,6 +13,7 @@ import (
 // could act on a wake ask, so the decision stays pending without one; a runner that asks later gets the asks of the
 // last 24 hours.
 func TestWakeAsksComeOnlyForAgentsWithARunner(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL := testpg.Database(t)
 	base, _ := startServerOn(t, true, databaseURL)

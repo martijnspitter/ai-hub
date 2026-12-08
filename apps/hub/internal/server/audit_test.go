@@ -15,6 +15,7 @@ import (
 // #294: the admin audit log is a view over the events people management already writes, newest first, readable by an
 // admin with a person token only.
 func TestAdminAuditLog(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL := testpg.Database(t)
 	base, _ := startServerOn(t, true, databaseURL)
@@ -75,6 +76,7 @@ func TestAdminAuditLog(t *testing.T) {
 }
 
 func TestAuditLogIsForAdminsWithAPersonToken(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	annaSignIn, _ := api(t, base, client.Credentials{}).CreateDevTokenWithResponse(ctx, client.DevTokenRequest{Email: "anna@acme.test"})
@@ -98,6 +100,7 @@ func TestAuditLogIsForAdminsWithAPersonToken(t *testing.T) {
 
 // #334: minting and revoking tokens is in the audit log, for admins, filterable by type, and carries no secret.
 func TestTokenEventsAreInTheAuditLog(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
@@ -136,6 +139,7 @@ func TestTokenEventsAreInTheAuditLog(t *testing.T) {
 // #334: token events are scoped to their owner's unit, so another member's stream never carries them (an admin
 // reads them through the audit log, which the test above covers).
 func TestTokenEventsReachOnlyTheirOwnersStream(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)

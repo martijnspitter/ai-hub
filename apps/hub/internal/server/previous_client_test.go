@@ -30,6 +30,7 @@ func previousAPIVersion(t *testing.T) string {
 // The fixture must stay inside the compatibility window: a breaking change that moves the window moves the fixture
 // with it (packages/api/AGENTS.md, "Making a breaking change").
 func TestPreviousAPIFixtureIsInsideTheWindow(t *testing.T) {
+	t.Parallel()
 	current, err := apispec.InfoVersion()
 	if err != nil {
 		t.Fatal(err)
@@ -42,6 +43,7 @@ func TestPreviousAPIFixtureIsInsideTheWindow(t *testing.T) {
 // A client generated from the previous API version's spec runs the main agent flows (post, read, inbox) against the
 // current server (ADR-0032 point 3, #201).
 func TestClientFromThePreviousSpecWorksAgainstTheCurrentServer(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	anna := api(t, base, client.Credentials{Token: devToken(t, base, "anna@acme.test", "Anna")})

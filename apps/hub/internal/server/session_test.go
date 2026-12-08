@@ -70,6 +70,7 @@ func (b *browser) devLogin(t *testing.T, email, name string) client.Session {
 }
 
 func TestWebSessionCookieAndCSRF(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	web := newBrowser(t, base)
@@ -147,6 +148,7 @@ func TestWebSessionCookieAndCSRF(t *testing.T) {
 }
 
 func TestDevSessionIsOffOutsideDevMode(t *testing.T) {
+	t.Parallel()
 	web := newBrowser(t, startServer(t, false))
 	resp, _ := web.api(t, true).CreateDevSessionWithResponse(context.Background(), client.DevSessionRequest{Email: "anna@acme.test"})
 	if resp.StatusCode() != 404 || resp.ApplicationproblemJSONDefault.Code != "dev_login_disabled" || web.sessionCookie(t) != nil {
@@ -156,6 +158,7 @@ func TestDevSessionIsOffOutsideDevMode(t *testing.T) {
 
 // Browsers' EventSource can't send Authorization: the stream must work with the session cookie alone.
 func TestEventStreamWithSessionCookie(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	base := startServer(t, true)

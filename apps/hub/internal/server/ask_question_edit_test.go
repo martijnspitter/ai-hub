@@ -13,6 +13,7 @@ import (
 // ask_question_locked), so everyone answers what the ask recorded; others still get 403 first; an edit that changes
 // nothing passes; once the ask is answered the message may change, and the ask keeps the question as it was asked.
 func TestAnOpenAsksQuestionCantBeEdited(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base, _ := startServerOn(t, true, testpg.Database(t))
 	annaToken := devToken(t, base, "anna@acme.test", "Anna") // the first person: admin
