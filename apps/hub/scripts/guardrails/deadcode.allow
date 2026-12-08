@@ -6,6 +6,5 @@ internal/runner/daemon/worktree.go Daemon.worktreePath # test seam: worktree_cle
 internal/server/server.go WithPushClient # test seam: push_test.go injects a fake push client (#506)
 internal/server/session_scope.go hasSessionTarget # test seam: session_scope_internal_test.go (#506)
 internal/server/modules/messaging/app/close.go WithClock # test seam: close_test.go (#506)
-internal/server/modules/push/domain/push.go Apply # dead: nothing calls it, not even a test; delete (#506)
 internal/server/platform/config/config.go IsValidationError # test seam: config_test.go (#506)
 internal/shared/cards/cards.go Schema # test seam: cards_test.go (#506)
