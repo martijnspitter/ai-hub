@@ -8,7 +8,17 @@ VALUES (sqlc.arg(id), sqlc.arg(kind), 'open', sqlc.arg(question), sqlc.arg(optio
         sqlc.arg(created_at), sqlc.arg(seq), sqlc.arg(consequence), sqlc.arg(irreversible));
 
 -- name: SetAskAnswered :exec
-UPDATE asks SET state = 'answered', answer = $2, answered_by = $3, answered_at = $4 WHERE id = $1;
+UPDATE asks SET state = 'answered', answer = $2, answered_by = $3, answered_at = $4,
+                answer_note = sqlc.narg(answer_note), answer_message_id = sqlc.narg(answer_message_id)
+WHERE id = $1;
+
+-- name: LockAskOfAnswer :one
+-- Locks the ask whose answer is this message, before the append lock, so deleting the answer and answering queue up.
+SELECT * FROM asks WHERE answer_message_id = $1 FOR UPDATE;
+
+-- name: BlankAskAnswerNote :exec
+-- The answer message was deleted (#406): the note it showed goes too.
+UPDATE asks SET answer_note = NULL WHERE answer_message_id = $1;
 
 -- name: SetAskExpired :exec
 UPDATE asks SET state = 'expired' WHERE id = $1;

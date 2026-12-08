@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.4.2
+  version: 0.4.3
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, MCP and integrations (ADR-0016).
@@ -2831,6 +2831,14 @@ paths:
         that thread wake your agent without a new ask for 24 hours, until you revoke it (revoke_wake_grant). The ask's `approval@1` card, if it
         has one, shows the answer from now on (a `message.card_updated` event: the hub's update, not an edit by
         the question's author).
+
+        A `choice` or `approve` ask also takes a `note` (#406): Markdown, up to 4,000 characters, that says more than the
+        option does ("Approve, but keep the old endpoint for a week"). It is stored with the answer and shown under it:
+        the `ask.answered` event, the answer message (`body`, and `answers.note`), the ask (`answer_note`) and so the
+        asker's inbox item carry it, and the agent gets the choice and the note together. A `text` ask (its answer already
+        is text), a `wake` ask (approvals stay an explicit yes or no: reply in the thread), a handoff's approval card and a
+        scope request refuse a note with 422 `note_not_allowed`; a note over 4,000 characters is 422 `note_too_long`, and
+        one that looks like a secret is refused too (ADR-0012). Deleting the answer message removes the note everywhere.
       parameters:
         - $ref: "#/components/parameters/AskId"
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -2843,8 +2851,16 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/AnswerAskRequest"
-            example:
-              answer: approve_talk
+            examples:
+              wake:
+                summary: Approve a wake-up
+                value:
+                  answer: approve_talk
+              choice_with_note:
+                summary: A choice with a note
+                value:
+                  answer: Postgres
+                  note: Rename the flag to `cache_backend`.
       responses:
         "200":
           description: The answered ask.
@@ -2855,6 +2871,8 @@ paths:
               examples:
                 wake:
                   $ref: "#/components/examples/AskWake"
+                choice_with_note:
+                  $ref: "#/components/examples/AskChoiceWithNote"
         default:
           $ref: "#/components/responses/Problem"
   /wake-requests:
@@ -5388,6 +5406,9 @@ components:
           description: |
             The answer as a reader sees it: the option's label for a `choice` ask, `Approved` or `Denied` for an `approve`
             ask, the text for a `text` ask.
+        note:
+          type: string
+          description: The note the answer came with (#406), Markdown. Omitted when there was none.
     Message:
       type: object
       additionalProperties: false
@@ -7569,6 +7590,12 @@ components:
           type: string
         answered_by:
           type: string
+        note:
+          type: string
+          description: The note the answer came with (#406); omitted when there was none. Deleting the answer message blanks it.
+        answer_message_id:
+          type: string
+          description: The message (`msg_…`) the hub posted as the answer (#406), for a `text`, `choice` or `approve` ask; omitted for the others.
     AskCancelledPayload:
       description: "The payload of `ask.cancelled` (asks module): records that an open ask was closed because its question (the message MessageID) was deleted, or its thread was closed anyway."
       type: object
@@ -7967,6 +7994,8 @@ components:
             answer:
               type: string
             answer_label:
+              type: string
+            note:
               type: string
         answers_question:
           type: string
@@ -9240,6 +9269,9 @@ components:
         answer:
           type: [string, "null"]
           description: The answer, once answered.
+        answer_note:
+          type: [string, "null"]
+          description: The note the answer came with (#406), Markdown; null when there was none, or once the answer message is deleted.
         answered_by:
           $ref: "#/components/schemas/Actor"
           description: Who answered, once answered.
@@ -9330,6 +9362,13 @@ components:
           minLength: 1
           maxLength: 4000
           description: Free text for `text` asks, otherwise one of the ask's `options`.
+        note:
+          type: string
+          maxLength: 4000
+          description: |
+            `choice` and `approve` asks only (#406): Markdown that goes with the answer ("keep the old endpoint for a week").
+            422 `note_not_allowed` on any other ask, 422 `note_too_long` over 4,000 characters, and the secret guard refuses
+            a secret in it (ADR-0012). Trimmed; blank means none.
     RequestWakeRequest:
       type: object
       additionalProperties: false
@@ -10413,6 +10452,37 @@ components:
         ask_id: ask_01jd7k6n9fexbr5q2w8y3zt4ht
         created_at: "2026-12-01T10:00:00Z"
         updated_at: "2026-12-01T10:05:00Z"
+    AskChoiceWithNote:
+      value:
+        id: ask_01jd7k6n9fexbr5q2w8y3zt4hc
+        kind: choice
+        state: answered
+        question: Which database for the cache?
+        options: [Redis, Postgres]
+        asked_by:
+          type: agent
+          id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+          handle: anna/agent
+          display_name: Anna's agent
+        asked_for:
+          - type: user
+            id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+            handle: anna
+            display_name: Anna
+        message_id: msg_01jd7k6n9fexbr5q2w8y3zt4he
+        thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4he
+        channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hf
+        expires_at: null
+        answer: Postgres
+        answer_note: Rename the flag to `cache_backend`.
+        answered_by:
+          type: user
+          id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+          handle: anna
+          display_name: Anna
+        answered_at: "2026-12-01T10:40:00Z"
+        created_at: "2026-12-01T10:30:00Z"
+        irreversible: false
     AskWake:
       value:
         id: ask_01jd7k6n9fexbr5q2w8y3zt4hd

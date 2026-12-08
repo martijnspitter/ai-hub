@@ -29,6 +29,8 @@ type resolution interface {
 	Answered(ctx context.Context, tx pgx.Tx, row store.Ask, answered domain.AskAnswered) ([]eventstore.NewEvent, error)
 	// Followed is what the answer says in the conversation, after the card shows it.
 	Followed(ctx context.Context, tx pgx.Tx, row store.Ask, answered domain.AskAnswered) ([]eventstore.NewEvent, error)
+	// answerMessageID is the message the answer posts in the conversation, or "" when it posts none (#406).
+	answerMessageID() string
 	// PrepareExpiry reads what expiring the ask needs.
 	PrepareExpiry(ctx context.Context) error
 	// Expired is the kind's part of an expiry inside the command, after the ask is locked and its card is updated.
@@ -39,6 +41,7 @@ type resolution interface {
 type noResolution struct{}
 
 func (noResolution) PrepareAnswer(context.Context) error { return nil }
+func (noResolution) answerMessageID() string             { return "" }
 func (noResolution) PrepareExpiry(context.Context) error { return nil }
 func (noResolution) Answered(context.Context, pgx.Tx, store.Ask, domain.AskAnswered) ([]eventstore.NewEvent, error) {
 	return nil, nil
@@ -102,6 +105,8 @@ type plainResolution struct {
 	replyID string
 }
 
+func (r *plainResolution) answerMessageID() string { return r.replyID }
+
 func (r *plainResolution) PrepareAnswer(ctx context.Context) (err error) {
 	r.unit, err = r.s.Directory.Unit(ctx, r.who.actor.ID)
 	return err
@@ -109,7 +114,7 @@ func (r *plainResolution) PrepareAnswer(ctx context.Context) (err error) {
 
 func (r *plainResolution) Followed(ctx context.Context, tx pgx.Tx, row store.Ask, answered domain.AskAnswered) ([]eventstore.NewEvent, error) {
 	placed, err := r.s.Threads.ReplyAs(ctx, tx, r.who.actor.ID, r.unit, row.MessageID, r.replyID,
-		domain.AnswerBody(row.ID, row.Kind, answered.Answer), nil, nil, answerRef(row, answered.Answer))
+		domain.AnswerBody(row.ID, row.Kind, answered.Answer, answered.Note), nil, nil, answerRef(row, answered.Answer, answered.Note))
 	if err != nil {
 		return nil, err
 	}

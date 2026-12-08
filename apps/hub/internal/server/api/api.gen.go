@@ -1762,6 +1762,11 @@ type AgentTokenResponse struct {
 type AnswerAskRequest struct {
 	// Answer Free text for `text` asks, otherwise one of the ask's `options`.
 	Answer string `json:"answer"`
+
+	// Note `choice` and `approve` asks only (#406): Markdown that goes with the answer ("keep the old endpoint for a week").
+	// 422 `note_not_allowed` on any other ask, 422 `note_too_long` over 4,000 characters, and the secret guard refuses
+	// a secret in it (ADR-0012). Trimmed; blank means none.
+	Note *string `json:"note,omitempty"`
 }
 
 // AnswerScopeRequest defines model for AnswerScopeRequest.
@@ -1858,7 +1863,10 @@ type ApprovalCardV1Option struct {
 // Ask A question that waits for a person's answer (ADR-0008). Its question is also a message in a thread.
 type Ask struct {
 	// Answer The answer, once answered.
-	Answer     *string    `json:"answer"`
+	Answer *string `json:"answer"`
+
+	// AnswerNote The note the answer came with (#406), Markdown; null when there was none, or once the answer message is deleted.
+	AnswerNote *string    `json:"answer_note"`
 	AnsweredAt *time.Time `json:"answered_at"`
 
 	// AnsweredBy Who answered, once answered.
@@ -1916,10 +1924,16 @@ type Ask struct {
 
 // AskAnsweredPayload The payload of `ask.answered` (asks module): records the answer of one of the people asked.
 type AskAnsweredPayload struct {
-	Answer     string `json:"answer"`
-	AnsweredBy string `json:"answered_by"`
-	AskId      string `json:"ask_id"`
-	MessageId  string `json:"message_id"`
+	Answer string `json:"answer"`
+
+	// AnswerMessageId The message (`msg_…`) the hub posted as the answer (#406), for a `text`, `choice` or `approve` ask; omitted for the others.
+	AnswerMessageId *string `json:"answer_message_id,omitempty"`
+	AnsweredBy      string  `json:"answered_by"`
+	AskId           string  `json:"ask_id"`
+	MessageId       string  `json:"message_id"`
+
+	// Note The note the answer came with (#406); omitted when there was none. Deleting the answer message blanks it.
+	Note *string `json:"note,omitempty"`
 }
 
 // AskCancelledPayload The payload of `ask.cancelled` (asks module): records that an open ask was closed because its question (the message MessageID) was deleted, or its thread was closed anyway.
@@ -3128,6 +3142,9 @@ type MessageAnswers struct {
 	// Kind The ask's kind. Wake asks post no answer message.
 	Kind MessageAnswersKind `json:"kind"`
 
+	// Note The note the answer came with (#406), Markdown. Omitted when there was none.
+	Note *string `json:"note,omitempty"`
+
 	// Question The question as it was asked. Empty once the question's message is deleted.
 	Question string `json:"question"`
 
@@ -3171,12 +3188,13 @@ type MessageEditedPayload struct {
 // MessagePostedPayload The payload of `message.posted` (messaging module): records a message.
 type MessagePostedPayload struct {
 	Answers *struct {
-		Answer            string `json:"answer"`
-		AnswerLabel       string `json:"answer_label"`
-		AskId             string `json:"ask_id"`
-		Kind              string `json:"kind"`
-		Question          string `json:"question"`
-		QuestionMessageId string `json:"question_message_id"`
+		Answer            string  `json:"answer"`
+		AnswerLabel       string  `json:"answer_label"`
+		AskId             string  `json:"ask_id"`
+		Kind              string  `json:"kind"`
+		Note              *string `json:"note,omitempty"`
+		Question          string  `json:"question"`
+		QuestionMessageId string  `json:"question_message_id"`
 	} `json:"answers,omitempty"`
 	AnswersQuestion *string      `json:"answers_question,omitempty"`
 	AuthorId        string       `json:"author_id"`

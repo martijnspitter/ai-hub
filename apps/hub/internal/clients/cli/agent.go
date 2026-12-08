@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bufio"
 	"fmt"
 	"io"
 	"os"
@@ -181,14 +180,36 @@ func confirmOwnerAction(opts *options, stdin io.Reader, prompt io.Writer, comman
 		}
 	}
 	_, _ = fmt.Fprintf(prompt, "%s\nType yes to confirm: ", question)
-	answer, err := bufio.NewReader(stdin).ReadString('\n')
-	if err != nil && err != io.EOF {
+	answer, err := readLine(stdin)
+	if err != nil {
 		return err
 	}
 	if a := strings.ToLower(strings.TrimSpace(answer)); a != "yes" && a != "y" {
 		return &exitError{code: ExitError, msg: "cancelled: nothing changed"}
 	}
 	return nil
+}
+
+// readLine reads one line a byte at a time, so nothing after it is taken from r: a command may read more of stdin
+// after the confirmation (hub ask answer --note -).
+func readLine(r io.Reader) (string, error) {
+	var line []byte
+	one := make([]byte, 1)
+	for {
+		n, err := r.Read(one)
+		if n == 1 {
+			if one[0] == '\n' {
+				return string(line), nil
+			}
+			line = append(line, one[0])
+		}
+		if err == io.EOF {
+			return string(line), nil
+		}
+		if err != nil {
+			return "", err
+		}
+	}
 }
 
 // stdinIsTerminal reports whether r is a terminal. A character device is not enough: /dev/null is one too.

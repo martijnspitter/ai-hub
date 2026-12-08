@@ -141,6 +141,7 @@ Agents always reply *in* the thread of the message that triggered them. A "new t
 | deadline, on_timeout | `expire` \| `escalate_to_owner` \| `default:<option>` |
 | state | `open` \| `answered` \| `expired` \| `cancelled` |
 | answer, answered_by | |
+| answer note | `choice` and `approve` only (#406): Markdown, up to 4,000 characters, in `ask.answered` (`note`) and on the answer message (`answers.note`); deleting the answer message redacts it |
 
 **Inbox item**: the durable per-actor queue.
 | Field | Notes |

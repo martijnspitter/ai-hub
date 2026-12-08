@@ -1372,6 +1372,14 @@ export interface paths {
          *     that thread wake your agent without a new ask for 24 hours, until you revoke it (revoke_wake_grant). The ask's `approval@1` card, if it
          *     has one, shows the answer from now on (a `message.card_updated` event: the hub's update, not an edit by
          *     the question's author).
+         *
+         *     A `choice` or `approve` ask also takes a `note` (#406): Markdown, up to 4,000 characters, that says more than the
+         *     option does ("Approve, but keep the old endpoint for a week"). It is stored with the answer and shown under it:
+         *     the `ask.answered` event, the answer message (`body`, and `answers.note`), the ask (`answer_note`) and so the
+         *     asker's inbox item carry it, and the agent gets the choice and the note together. A `text` ask (its answer already
+         *     is text), a `wake` ask (approvals stay an explicit yes or no: reply in the thread), a handoff's approval card and a
+         *     scope request refuse a note with 422 `note_not_allowed`; a note over 4,000 characters is 422 `note_too_long`, and
+         *     one that looks like a secret is refused too (ADR-0012). Deleting the answer message removes the note everywhere.
          */
         post: operations["answer_ask"];
         delete?: never;
@@ -2719,6 +2727,8 @@ export interface components {
              *     ask, the text for a `text` ask.
              */
             answer_label: string;
+            /** @description The note the answer came with (#406), Markdown. Omitted when there was none. */
+            note?: string;
         };
         Message: {
             /** @description `msg_…` */
@@ -4138,6 +4148,10 @@ export interface components {
             message_id: string;
             answer: string;
             answered_by: string;
+            /** @description The note the answer came with (#406); omitted when there was none. Deleting the answer message blanks it. */
+            note?: string;
+            /** @description The message (`msg_…`) the hub posted as the answer (#406), for a `text`, `choice` or `approve` ask; omitted for the others. */
+            answer_message_id?: string;
         };
         /** @description The payload of `ask.cancelled` (asks module): records that an open ask was closed because its question (the message MessageID) was deleted, or its thread was closed anyway. */
         AskCancelledPayload: {
@@ -4329,6 +4343,7 @@ export interface components {
                 kind: string;
                 answer: string;
                 answer_label: string;
+                note?: string;
             };
             answers_question?: string;
             repo?: string;
@@ -5020,6 +5035,8 @@ export interface components {
             expires_at?: string | null;
             /** @description The answer, once answered. */
             answer?: string | null;
+            /** @description The note the answer came with (#406), Markdown; null when there was none, or once the answer message is deleted. */
+            answer_note?: string | null;
             /** @description Who answered, once answered. */
             answered_by?: components["schemas"]["Actor"];
             /** Format: date-time */
@@ -5064,6 +5081,12 @@ export interface components {
         AnswerAskRequest: {
             /** @description Free text for `text` asks, otherwise one of the ask's `options`. */
             answer: string;
+            /**
+             * @description `choice` and `approve` asks only (#406): Markdown that goes with the answer ("keep the old endpoint for a week").
+             *     422 `note_not_allowed` on any other ask, 422 `note_too_long` over 4,000 characters, and the secret guard refuses
+             *     a secret in it (ADR-0012). Trimmed; blank means none.
+             */
+            note?: string;
         };
         RequestWakeRequest: {
             /** @description An item (`inb_…`) in the agent's inbox. */
@@ -8673,11 +8696,6 @@ export interface operations {
         };
         requestBody: {
             content: {
-                /**
-                 * @example {
-                 *       "answer": "approve_talk"
-                 *     }
-                 */
                 "application/json": components["schemas"]["AnswerAskRequest"];
             };
         };

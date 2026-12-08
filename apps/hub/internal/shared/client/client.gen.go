@@ -1760,6 +1760,11 @@ type AgentTokenResponse struct {
 type AnswerAskRequest struct {
 	// Answer Free text for `text` asks, otherwise one of the ask's `options`.
 	Answer string `json:"answer"`
+
+	// Note `choice` and `approve` asks only (#406): Markdown that goes with the answer ("keep the old endpoint for a week").
+	// 422 `note_not_allowed` on any other ask, 422 `note_too_long` over 4,000 characters, and the secret guard refuses
+	// a secret in it (ADR-0012). Trimmed; blank means none.
+	Note *string `json:"note,omitempty"`
 }
 
 // AnswerScopeRequest defines model for AnswerScopeRequest.
@@ -1856,7 +1861,10 @@ type ApprovalCardV1Option struct {
 // Ask A question that waits for a person's answer (ADR-0008). Its question is also a message in a thread.
 type Ask struct {
 	// Answer The answer, once answered.
-	Answer     *string    `json:"answer"`
+	Answer *string `json:"answer"`
+
+	// AnswerNote The note the answer came with (#406), Markdown; null when there was none, or once the answer message is deleted.
+	AnswerNote *string    `json:"answer_note"`
 	AnsweredAt *time.Time `json:"answered_at"`
 
 	// AnsweredBy Who answered, once answered.
@@ -1914,10 +1922,16 @@ type Ask struct {
 
 // AskAnsweredPayload The payload of `ask.answered` (asks module): records the answer of one of the people asked.
 type AskAnsweredPayload struct {
-	Answer     string `json:"answer"`
-	AnsweredBy string `json:"answered_by"`
-	AskId      string `json:"ask_id"`
-	MessageId  string `json:"message_id"`
+	Answer string `json:"answer"`
+
+	// AnswerMessageId The message (`msg_…`) the hub posted as the answer (#406), for a `text`, `choice` or `approve` ask; omitted for the others.
+	AnswerMessageId *string `json:"answer_message_id,omitempty"`
+	AnsweredBy      string  `json:"answered_by"`
+	AskId           string  `json:"ask_id"`
+	MessageId       string  `json:"message_id"`
+
+	// Note The note the answer came with (#406); omitted when there was none. Deleting the answer message blanks it.
+	Note *string `json:"note,omitempty"`
 }
 
 // AskCancelledPayload The payload of `ask.cancelled` (asks module): records that an open ask was closed because its question (the message MessageID) was deleted, or its thread was closed anyway.
@@ -3126,6 +3140,9 @@ type MessageAnswers struct {
 	// Kind The ask's kind. Wake asks post no answer message.
 	Kind MessageAnswersKind `json:"kind"`
 
+	// Note The note the answer came with (#406), Markdown. Omitted when there was none.
+	Note *string `json:"note,omitempty"`
+
 	// Question The question as it was asked. Empty once the question's message is deleted.
 	Question string `json:"question"`
 
@@ -3169,12 +3186,13 @@ type MessageEditedPayload struct {
 // MessagePostedPayload The payload of `message.posted` (messaging module): records a message.
 type MessagePostedPayload struct {
 	Answers *struct {
-		Answer            string `json:"answer"`
-		AnswerLabel       string `json:"answer_label"`
-		AskId             string `json:"ask_id"`
-		Kind              string `json:"kind"`
-		Question          string `json:"question"`
-		QuestionMessageId string `json:"question_message_id"`
+		Answer            string  `json:"answer"`
+		AnswerLabel       string  `json:"answer_label"`
+		AskId             string  `json:"ask_id"`
+		Kind              string  `json:"kind"`
+		Note              *string `json:"note,omitempty"`
+		Question          string  `json:"question"`
+		QuestionMessageId string  `json:"question_message_id"`
 	} `json:"answers,omitempty"`
 	AnswersQuestion *string      `json:"answers_question,omitempty"`
 	AuthorId        string       `json:"author_id"`
@@ -7346,6 +7364,14 @@ type ClientInterface interface {
 	// has one, shows the answer from now on (a `message.card_updated` event: the hub's update, not an edit by
 	// the question's author).
 	//
+	// A `choice` or `approve` ask also takes a `note` (#406): Markdown, up to 4,000 characters, that says more than the
+	// option does ("Approve, but keep the old endpoint for a week"). It is stored with the answer and shown under it:
+	// the `ask.answered` event, the answer message (`body`, and `answers.note`), the ask (`answer_note`) and so the
+	// asker's inbox item carry it, and the agent gets the choice and the note together. A `text` ask (its answer already
+	// is text), a `wake` ask (approvals stay an explicit yes or no: reply in the thread), a handoff's approval card and a
+	// scope request refuse a note with 422 `note_not_allowed`; a note over 4,000 characters is 422 `note_too_long`, and
+	// one that looks like a secret is refused too (ADR-0012). Deleting the answer message removes the note everywhere.
+	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /asks/{ask_id}/answer (the `AnswerAsk` operationId).
@@ -7362,6 +7388,14 @@ type ClientInterface interface {
 	// that thread wake your agent without a new ask for 24 hours, until you revoke it (revoke_wake_grant). The ask's `approval@1` card, if it
 	// has one, shows the answer from now on (a `message.card_updated` event: the hub's update, not an edit by
 	// the question's author).
+	//
+	// A `choice` or `approve` ask also takes a `note` (#406): Markdown, up to 4,000 characters, that says more than the
+	// option does ("Approve, but keep the old endpoint for a week"). It is stored with the answer and shown under it:
+	// the `ask.answered` event, the answer message (`body`, and `answers.note`), the ask (`answer_note`) and so the
+	// asker's inbox item carry it, and the agent gets the choice and the note together. A `text` ask (its answer already
+	// is text), a `wake` ask (approvals stay an explicit yes or no: reply in the thread), a handoff's approval card and a
+	// scope request refuse a note with 422 `note_not_allowed`; a note over 4,000 characters is 422 `note_too_long`, and
+	// one that looks like a secret is refused too (ADR-0012). Deleting the answer message removes the note everywhere.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -9743,6 +9777,14 @@ func (c *Client) GetAsk(ctx context.Context, askId AskId, params *GetAskParams, 
 // has one, shows the answer from now on (a `message.card_updated` event: the hub's update, not an edit by
 // the question's author).
 //
+// A `choice` or `approve` ask also takes a `note` (#406): Markdown, up to 4,000 characters, that says more than the
+// option does ("Approve, but keep the old endpoint for a week"). It is stored with the answer and shown under it:
+// the `ask.answered` event, the answer message (`body`, and `answers.note`), the ask (`answer_note`) and so the
+// asker's inbox item carry it, and the agent gets the choice and the note together. A `text` ask (its answer already
+// is text), a `wake` ask (approvals stay an explicit yes or no: reply in the thread), a handoff's approval card and a
+// scope request refuse a note with 422 `note_not_allowed`; a note over 4,000 characters is 422 `note_too_long`, and
+// one that looks like a secret is refused too (ADR-0012). Deleting the answer message removes the note everywhere.
+//
 // Takes any type of body and a specified content type.
 //
 // Corresponds with POST /asks/{ask_id}/answer (the `AnswerAsk` operationId).
@@ -9769,6 +9811,14 @@ func (c *Client) AnswerAskWithBody(ctx context.Context, askId AskId, params *Ans
 // that thread wake your agent without a new ask for 24 hours, until you revoke it (revoke_wake_grant). The ask's `approval@1` card, if it
 // has one, shows the answer from now on (a `message.card_updated` event: the hub's update, not an edit by
 // the question's author).
+//
+// A `choice` or `approve` ask also takes a `note` (#406): Markdown, up to 4,000 characters, that says more than the
+// option does ("Approve, but keep the old endpoint for a week"). It is stored with the answer and shown under it:
+// the `ask.answered` event, the answer message (`body`, and `answers.note`), the ask (`answer_note`) and so the
+// asker's inbox item carry it, and the agent gets the choice and the note together. A `text` ask (its answer already
+// is text), a `wake` ask (approvals stay an explicit yes or no: reply in the thread), a handoff's approval card and a
+// scope request refuse a note with 422 `note_not_allowed`; a note over 4,000 characters is 422 `note_too_long`, and
+// one that looks like a secret is refused too (ADR-0012). Deleting the answer message removes the note everywhere.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -21840,6 +21890,14 @@ type ClientWithResponsesInterface interface {
 	// has one, shows the answer from now on (a `message.card_updated` event: the hub's update, not an edit by
 	// the question's author).
 	//
+	// A `choice` or `approve` ask also takes a `note` (#406): Markdown, up to 4,000 characters, that says more than the
+	// option does ("Approve, but keep the old endpoint for a week"). It is stored with the answer and shown under it:
+	// the `ask.answered` event, the answer message (`body`, and `answers.note`), the ask (`answer_note`) and so the
+	// asker's inbox item carry it, and the agent gets the choice and the note together. A `text` ask (its answer already
+	// is text), a `wake` ask (approvals stay an explicit yes or no: reply in the thread), a handoff's approval card and a
+	// scope request refuse a note with 422 `note_not_allowed`; a note over 4,000 characters is 422 `note_too_long`, and
+	// one that looks like a secret is refused too (ADR-0012). Deleting the answer message removes the note everywhere.
+	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /asks/{ask_id}/answer (the `AnswerAsk` operationId).
@@ -21856,6 +21914,14 @@ type ClientWithResponsesInterface interface {
 	// that thread wake your agent without a new ask for 24 hours, until you revoke it (revoke_wake_grant). The ask's `approval@1` card, if it
 	// has one, shows the answer from now on (a `message.card_updated` event: the hub's update, not an edit by
 	// the question's author).
+	//
+	// A `choice` or `approve` ask also takes a `note` (#406): Markdown, up to 4,000 characters, that says more than the
+	// option does ("Approve, but keep the old endpoint for a week"). It is stored with the answer and shown under it:
+	// the `ask.answered` event, the answer message (`body`, and `answers.note`), the ask (`answer_note`) and so the
+	// asker's inbox item carry it, and the agent gets the choice and the note together. A `text` ask (its answer already
+	// is text), a `wake` ask (approvals stay an explicit yes or no: reply in the thread), a handoff's approval card and a
+	// scope request refuse a note with 422 `note_not_allowed`; a note over 4,000 characters is 422 `note_too_long`, and
+	// one that looks like a secret is refused too (ADR-0012). Deleting the answer message removes the note everywhere.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -30183,6 +30249,14 @@ func (c *ClientWithResponses) GetAskWithResponse(ctx context.Context, askId AskI
 // has one, shows the answer from now on (a `message.card_updated` event: the hub's update, not an edit by
 // the question's author).
 //
+// A `choice` or `approve` ask also takes a `note` (#406): Markdown, up to 4,000 characters, that says more than the
+// option does ("Approve, but keep the old endpoint for a week"). It is stored with the answer and shown under it:
+// the `ask.answered` event, the answer message (`body`, and `answers.note`), the ask (`answer_note`) and so the
+// asker's inbox item carry it, and the agent gets the choice and the note together. A `text` ask (its answer already
+// is text), a `wake` ask (approvals stay an explicit yes or no: reply in the thread), a handoff's approval card and a
+// scope request refuse a note with 422 `note_not_allowed`; a note over 4,000 characters is 422 `note_too_long`, and
+// one that looks like a secret is refused too (ADR-0012). Deleting the answer message removes the note everywhere.
+//
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
 // Corresponds with POST /asks/{ask_id}/answer (the `AnswerAsk` operationId).
@@ -30205,6 +30279,14 @@ func (c *ClientWithResponses) AnswerAskWithBodyWithResponse(ctx context.Context,
 // that thread wake your agent without a new ask for 24 hours, until you revoke it (revoke_wake_grant). The ask's `approval@1` card, if it
 // has one, shows the answer from now on (a `message.card_updated` event: the hub's update, not an edit by
 // the question's author).
+//
+// A `choice` or `approve` ask also takes a `note` (#406): Markdown, up to 4,000 characters, that says more than the
+// option does ("Approve, but keep the old endpoint for a week"). It is stored with the answer and shown under it:
+// the `ask.answered` event, the answer message (`body`, and `answers.note`), the ask (`answer_note`) and so the
+// asker's inbox item carry it, and the agent gets the choice and the note together. A `text` ask (its answer already
+// is text), a `wake` ask (approvals stay an explicit yes or no: reply in the thread), a handoff's approval card and a
+// scope request refuse a note with 422 `note_not_allowed`; a note over 4,000 characters is 422 `note_too_long`, and
+// one that looks like a secret is refused too (ADR-0012). Deleting the answer message removes the note everywhere.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
