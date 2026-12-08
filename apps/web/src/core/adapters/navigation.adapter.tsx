@@ -7,6 +7,7 @@ import { type ReactNode, useCallback, useMemo } from "react";
 import { CodeCopyContextProvider } from "@/shared/ui/code-block";
 import { NavigationContextProvider } from "@/shared/ui/command-link";
 import { LinkOpenContextProvider } from "@/shared/ui/reference-link";
+import { VisualizationHostProvider } from "@/shared/ui/visualization";
 import { useInjected } from "../di/use-injected";
 import { ActionServiceToken } from "../services/action.service";
 
@@ -43,4 +44,26 @@ export function LinkOpenProvider({ children }: { children: ReactNode }) {
 		[actions],
 	);
 	return <LinkOpenContextProvider open={open}>{children}</LinkOpenContextProvider>;
+}
+
+/**
+ * A diagram or chart's expand button runs `visualization.expand`; the block under the pointer or focus is the context
+ * `shift+f` applies to (`visualization`), published here because a block is shared UI that knows no actions.
+ */
+export function VisualizationProvider({ children }: { children: ReactNode }) {
+	const actions = useInjected(ActionServiceToken);
+	const host = useMemo(
+		() => ({
+			expand: (kind: string, source: string) =>
+				void actions.runById("visualization.expand", { contexts: [], data: { kind, source } }),
+			select: (selection: { kind: string; source: string } | null) =>
+				void actions.publish(
+					"visualization-block",
+					selection ? ["visualization"] : [],
+					selection ? { kind: selection.kind, source: selection.source } : {},
+				),
+		}),
+		[actions],
+	);
+	return <VisualizationHostProvider host={host}>{children}</VisualizationHostProvider>;
 }

@@ -1,5 +1,6 @@
 // English copy of the command-centre feature. Merged into the app bundle in app/i18n.ts.
 export const en = {
+	"keyboard.where.visualization": "On a diagram or chart",
 	"keyboard.where.settings": "In settings",
 	"keyboard.where.pendingAnswer": "While an answer can be undone",
 	"actions.commandCentre.open": "Open the command centre",

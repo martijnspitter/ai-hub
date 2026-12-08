@@ -10,18 +10,25 @@ import {
 	ChevronDown,
 	ChevronRight,
 	ChevronsUpDown,
+	Copy,
+	Download,
 	Ellipsis,
 	GitBranch,
 	Hexagon,
+	ImageDown,
 	Inbox,
 	LayoutGrid,
+	Maximize2,
 	Menu,
 	Minus,
+	Scan,
 	Search,
 	SmilePlus,
 	Star,
 	Users,
 	X,
+	ZoomIn,
+	ZoomOut,
 } from "lucide-react";
 import { cx } from "../lib/cx";
 
@@ -47,6 +54,13 @@ const icons = {
 	bellOff: BellOff,
 	bellRing: BellRing,
 	repo: GitBranch,
+	expand: Maximize2,
+	fit: Scan,
+	zoomIn: ZoomIn,
+	zoomOut: ZoomOut,
+	copy: Copy,
+	download: Download,
+	downloadImage: ImageDown,
 } as const;
 
 export type IconName = keyof typeof icons;

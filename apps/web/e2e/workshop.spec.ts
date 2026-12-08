@@ -121,6 +121,18 @@ for (const theme of themes) {
 			await page.keyboard.press("Escape");
 			await expect(menu).toBeHidden();
 
+			// The diagram viewer: full screen, the drawing fitted, in this theme.
+			await page.setViewportSize({ width: 1280, height: 800 });
+			await workshop.getByRole("button", { name: "Open diagram viewer" }).click();
+			const viewer = page.getByRole("dialog", { name: "Diagram" });
+			await expect(viewer).toBeVisible();
+			await expect(viewer.getByRole("application")).toHaveAttribute("data-ready", "true");
+			await expect(viewer.getByRole("status", { name: "Zoom" })).toHaveText(/%$/);
+			await shoot(viewer, `workshop-viewer-${theme}.png`, info, `551-viewer-${theme}.png`);
+			await page.keyboard.press("Escape");
+			await expect(viewer).toBeHidden();
+			await page.setViewportSize({ width: 1440, height: 4000 });
+
 			await workshop.getByRole("combobox", { name: "Select" }).first().click();
 			const listbox = page.getByRole("listbox");
 			await expect(listbox.getByRole("option")).toHaveCount(3);

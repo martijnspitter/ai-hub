@@ -5,6 +5,7 @@ import {
 	CodeCopyProvider,
 	LinkOpenProvider,
 	NavigationProvider,
+	VisualizationProvider,
 } from "@/core/adapters/navigation.adapter";
 import { AgentCockpitView } from "@/features/agent";
 import { ChatView } from "@/features/chat";
@@ -25,7 +26,9 @@ const rootRoute = createRootRoute({
 		<NavigationProvider>
 			<CodeCopyProvider>
 				<LinkOpenProvider>
-					<AppShellView />
+					<VisualizationProvider>
+						<AppShellView />
+					</VisualizationProvider>
 				</LinkOpenProvider>
 			</CodeCopyProvider>
 		</NavigationProvider>

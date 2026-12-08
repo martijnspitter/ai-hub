@@ -80,6 +80,8 @@ link, with the values its command needs; it appears in the command centre only w
 | `swarmSettings.save` | Save the swarm settings |  | `set_swarm_settings` |
 | `theme.set` | Choose a theme |  | `set_theme` |
 | `theme.cycle` | Switch theme (system, light, dark, high contrast) | `g t` | `cycle_theme` |
+| `visualization.close` | Close the diagram viewer |  | `close_visualization_viewer` |
+| `visualization.download` | Save a diagram or chart as a file |  |  |
 | `subAgent.choose` | Stop a sub-agent… |  | `open_command_view` |
 | `subAgent.confirmStop` | Stop this sub-agent |  | `change_stop_confirmation` |
 | `session.choose` | Stop a session… |  | `open_command_view` |
@@ -197,6 +199,12 @@ link, with the values its command needs; it appears in the command centre only w
 |---|---|---|---|
 | `swarms.live` | Show the swarms at work | `1` | `navigate` |
 | `swarms.archived` | Show the archived swarms | `2` | `navigate` |
+
+## On a diagram or chart
+
+| Action | What it does | Keys | Command |
+|---|---|---|---|
+| `visualization.expand` | Expand a diagram or chart | `shift+f` |  |
 
 ## On the selected sub-agent
 

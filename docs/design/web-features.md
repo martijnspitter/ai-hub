@@ -55,7 +55,8 @@ empties `question` on its answers. A thread in a timeline opens by clicking anyw
 Bodies render only through `shared/ui/markdown.tsx` (sanitized, no raw HTML). ` ```mermaid ` and ` ```vega-lite ` fences are
 `shared/ui/visualization.tsx` (ADR-0026; libraries load by dynamic import in `*-renderer.ts`; settings and the inline-only spec
 check in `shared/lib/visualizations.ts`). Other fences are `shared/ui/code-block.tsx` (Shiki, dynamic import in
-`code-highlighter.ts`, css-variables theme over `--color-code-*`).
+`code-highlighter.ts`, css-variables theme over `--color-code-*`). A drawn diagram or chart has an expand button
+(`visualization.expand`, `shift+f` on the block under the pointer or focus): see `visualization`.
 
 ## cards
 Draws the cards a message carries (ADR-0026, GLOSSARY "Card"): `services/card.mapper.ts` maps a card's `type@version` and data to a
@@ -163,6 +164,19 @@ The command centre's list shows the first hits; "Search messages for …" pushes
 ## shell
 The app's frame: sidebar, navigation, connection badge, placeholder pages, overlays. Narrow layout: see
 [04-design-language.md §10a](04-design-language.md).
+
+## visualization
+The full-screen viewer of a diagram or chart (#551, ADR-0026). `Visualization` (`shared/ui/visualization.tsx`) shows an expand
+button on a drawn block (top right on hover and focus, always on touch) that runs `visualization.expand` through
+`VisualizationProvider` (`core/adapters/navigation.adapter.tsx`, which also publishes the block under the pointer or focus
+as the `visualization` context, so `shift+f` and `⌘K` act on it). The viewer (`VisualizationViewerView`, mounted in the
+shell's overlays; state in the `visualization` slice) is `shared/ui/visualization-viewer.tsx`: a Base UI dialog over the whole
+viewport that draws the same source again with the same renderers and sanitising (`use-visualization-drawing.ts`), so the
+theme tokens are re-read and a theme change redraws it. Zoom and pan change the SVG's `viewBox` (the math is pure, in
+`shared/lib/pan-zoom.ts`): the wheel and a pinch zoom around the pointer, a drag pans, `+` `-` `0` (fit) `1` (actual size)
+and the arrows are the viewer's own keys (like a canvas's, handled before the page's keybindings), from fit (or 100% for a
+small drawing) to 800%, with the percentage shown. Copy source is `code.copy`; `visualization.download` saves the SVG as
+drawn or a PNG painted from it on a canvas (`adapters/download.adapter.ts`, twice the size, on the viewer's background).
 
 ## theme, settings, notices, audit, workshop
 `theme`: `theme.set|cycle`, per browser, `data-theme` on `<html>`. `settings`: Settings pages (Profile, My agent,

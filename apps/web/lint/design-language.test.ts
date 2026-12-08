@@ -44,7 +44,9 @@ describe("the design language", () => {
 						: [];
 				}),
 		);
-		// `#fff`-style fallbacks that read a token at runtime are the only exception, and they live in visualization.tsx.
-		expect(offenders.filter((line) => !line.startsWith("shared/ui/visualization.tsx"))).toEqual([]);
+		// `#fff`-style fallbacks that read a token at runtime are the only exception, and they live in use-visualization-drawing.ts.
+		expect(
+			offenders.filter((line) => !line.startsWith("shared/ui/use-visualization-drawing.ts")),
+		).toEqual([]);
 	});
 });

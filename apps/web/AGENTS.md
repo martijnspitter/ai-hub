@@ -171,3 +171,8 @@ server, proxies `/v1` to `HUB_SERVER`, default `http://127.0.0.1:8080`, so the c
 - **GritQL regexes:** a capturing group counts as a variable and breaks the plugin; use `(?:…)` and anchor with `^…$`.
 - **Dynamic imports only** for Mermaid, vega-lite and Shiki (`*-renderer.ts`, `code-highlighter.ts`): a static import
   bloats the main bundle. Message bodies render only through `shared/ui/markdown.tsx` (sanitized, no raw HTML).
+- **Diagrams and charts** are drawn by `use-visualization-drawing.ts` (Mermaid strict mode, no HTML labels, inline-only
+  Vega-Lite) for both the block in a message and the full-screen viewer (#551, `features/visualization`): the viewer never
+  takes an SVG from anywhere else, and its zoom and pan only change the `viewBox` (`shared/lib/pan-zoom.ts`, pure). A
+  block gets its expand button from `VisualizationProvider`; don't add another entry point that bypasses the
+  `visualization.expand` action.
