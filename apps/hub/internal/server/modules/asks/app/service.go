@@ -154,7 +154,7 @@ func (s *Service) CanSeeScope(_ context.Context, a auth.Actor, scope string) (bo
 
 // agentEvent gives an agent's events (its wake requests, its policy) the agent's unit as scope (ADR-0005).
 func agentEvent(agentID string, e kernel.Event) eventstore.NewEvent {
-	return eventstore.NewEvent{Subject: "agent:" + agentID, Scope: inboxapp.ActorScope(agentID), Data: e}
+	return eventstore.NewEvent{Subject: "agent:" + agentID, Scope: auth.ActorScope(agentID), Data: e}
 }
 
 // CreateAsk is what someone asks.

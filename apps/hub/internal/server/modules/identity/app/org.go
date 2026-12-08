@@ -145,7 +145,7 @@ func (s *Service) SetOrg(ctx context.Context, a auth.Actor, idemKey string, ifMa
 				// decisions 7 and 9): scoped to the acting admin's unit, so no member's stream carries it. Admins
 				// read it from the audit log, which reads by type.
 				if _, ok := events[i].(domain.OrgAllowListChanged); ok {
-					out[i].Scope = "actor:" + a.UserID
+					out[i].Scope = auth.ActorScope(a.UserID)
 				}
 			}
 			return eventstore.Decision[string]{Events: out}, nil

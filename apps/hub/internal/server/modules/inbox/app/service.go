@@ -120,9 +120,6 @@ var (
 	errInvalidKind = kernel.Invalid("invalid_inbox_kind", "unknown inbox item kind", "Use mention, dm, reply, ask, follow or confused.")
 )
 
-// ActorScope is the visibility scope of an actor's inbox events: their unit sees them (ADR-0005).
-func ActorScope(actorID string) string { return "actor:" + actorID }
-
 // CanSeeScope reports whether a may see events with an "actor:<id>" scope: those of a's own unit, so a person
 // sees their agent's inbox and the other way round (ADR-0005). It says no to every other scope; the event stream
 // combines it with the other modules' hooks.

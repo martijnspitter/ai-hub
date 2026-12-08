@@ -105,10 +105,6 @@ var (
 	errNoAgent = kernel.NotFound("agent_not_found", "you have no personal agent", "Every person gets one when they first sign in.")
 )
 
-// ActorScope is the visibility scope of an agent's session events: its unit sees them (ADR-0005, ADR-0006), as
-// for its inbox.
-func ActorScope(agentID string) string { return "actor:" + agentID }
-
 // agentOf is the agent whose sessions a sees: itself with an agent token, a person's own agent otherwise.
 func (s *Service) agentOf(ctx context.Context, a auth.Actor) (string, error) {
 	if a.Kind == auth.KindAgent {
@@ -493,7 +489,7 @@ func decision(agentID, sessionID string, events []kernel.Event, err error) (even
 		case domain.SessionUsageReported:
 			subject = ev.SessionID
 		}
-		out[i] = eventstore.NewEvent{Subject: "thread_session:" + subject, Scope: ActorScope(agentID), Data: e}
+		out[i] = eventstore.NewEvent{Subject: "thread_session:" + subject, Scope: auth.ActorScope(agentID), Data: e}
 	}
 	return eventstore.Decision[string]{Events: out, Result: sessionID}, nil
 }

@@ -163,7 +163,7 @@ func tokenEvent(e kernel.Event) eventstore.NewEvent {
 	case domain.TokenRevoked:
 		id, owner = ev.TokenID, ev.UserID
 	}
-	return eventstore.NewEvent{Subject: "token:" + id, Scope: "actor:" + owner, Data: e}
+	return eventstore.NewEvent{Subject: "token:" + id, Scope: auth.ActorScope(owner), Data: e}
 }
 
 // tokenKindOf is the ledger kind of a stored token.

@@ -57,9 +57,6 @@ var (
 	errNoAgent       = kernel.NotFound("agent_not_found", "you have no personal agent", "Every person gets one when they first sign in.")
 )
 
-// ActorScope is the visibility scope of a swarm's events: the agent's unit sees them, as for its sessions.
-func ActorScope(agentID string) string { return "actor:" + agentID }
-
 // agentOf is the agent whose swarms a sees: itself with an agent token, a person's own agent otherwise.
 func (s *Service) agentOf(ctx context.Context, a auth.Actor) (string, error) {
 	if a.Kind == auth.KindAgent {
@@ -322,7 +319,7 @@ func decision(agentID, swarmID string, events []kernel.Event, err error) (events
 	}
 	out := make([]eventstore.NewEvent, len(events))
 	for i, e := range events {
-		out[i] = eventstore.NewEvent{Subject: "swarm:" + swarmID, Scope: ActorScope(agentID), Data: e}
+		out[i] = eventstore.NewEvent{Subject: "swarm:" + swarmID, Scope: auth.ActorScope(agentID), Data: e}
 	}
 	return eventstore.Decision[string]{Events: out, Result: swarmID}, nil
 }
@@ -381,7 +378,7 @@ func (s *Service) ChangeSettings(ctx context.Context, a auth.Actor, idemKey stri
 			out := make([]eventstore.NewEvent, len(events))
 			for i, e := range events {
 				// Only the unit sees them, like its sessions and swarms.
-				out[i] = eventstore.NewEvent{Subject: "agent:" + agentID, Scope: ActorScope(agentID), Data: e}
+				out[i] = eventstore.NewEvent{Subject: "agent:" + agentID, Scope: auth.ActorScope(agentID), Data: e}
 			}
 			return eventstore.Decision[string]{Events: out, Result: agentID}, nil
 		})
