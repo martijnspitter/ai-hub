@@ -1,11 +1,11 @@
 # internal/runner/daemon
 
-`hub daemon`: your agent's runner on your machine ([ADR-0006](../../../../docs/adr/0006-runners-and-sessions.md), #14).
+`hub daemon`: your agent's runner on your machine ([ADR-0006](../../../../../docs/adr/0006-runners-and-sessions.md), #14).
 It turns the agent's inbox items into **headless harness turns**, one session per thread, and manages session
 lifecycle only: the hub stores and coordinates, the harness does the work.
 
 ## Set it up
-The daemon acts as **your agent**, never with your own sign-in ([ADR-0027](../../../../docs/adr/0027-agents-never-act-as-their-owner.md)).
+The daemon acts as **your agent**, never with your own sign-in ([ADR-0027](../../../../../docs/adr/0027-agents-never-act-as-their-owner.md)).
 Register the machine as a **runner** once (#11), then start it:
 
 ```sh
@@ -23,7 +23,7 @@ HUB_TOKEN_FILE=~/.config/ai-hub/daemon-token hub daemon --harness claude-code
 ```
 
 `hub` must be on the harness's `PATH` (`make install`): every harness reaches the hub through the `hub` CLI only
-([ADR-0029](../../../../docs/adr/0029-harness-agnostic-access-isolation-later.md)), so a harness is a recipe of
+([ADR-0029](../../../../../docs/adr/0029-harness-agnostic-access-isolation-later.md)), so a harness is a recipe of
 flags and `hub daemon --harness pi` needs no other flag. Woken sessions get the token through `HUB_TOKEN_FILE`
 (never in argv or the prompt; with `HUB_TOKEN` the daemon writes a private copy and removes it on exit; a runner gives
 each session a token of its own, below), plus `HUB_SERVER`, `HUB_HARNESS`, `HUB_SESSION_LABEL=thread msg_…` and `HUB_REPO` (the home folder's repo), so
@@ -39,7 +39,7 @@ and `HUB_TRIGGER` for the loop guard (below).
   (`create_runner_token`), renewed 20 minutes before it expires. The runner token stays in the daemon: it is never
   written to a file, and never reaches a session. The tokens act only as your agent, and every event they write
   records the runner (`via.runner_id`).
-- **Session tokens (#275, [ADR-0034](../../../../docs/adr/0034-session-tokens.md)):** for each turn a runner's daemon
+- **Session tokens (#275, [ADR-0034](../../../../../docs/adr/0034-session-tokens.md)):** for each turn a runner's daemon
   mints the session's token (`create_session_token`, with the runner token) and points the session's `HUB_TOKEN_FILE` at
   it: a file of its own (`<session id>` in a private directory, `0600`, replaced by rename), never argv, logs or the
   prompt. The request names the session and what its turn is for: the ids of the inbox items it runs for, or, for a
@@ -166,7 +166,7 @@ sent as zero. **Numbers only** (ADR-0012): the request has no field for text, an
 `hub usage` reads it back. A failed or stopped turn reports what the harness said before it ended.
 
 ## Swarms: sub-agents (#175)
-A **swarm** is your agent and the **sub-agents** it runs on your machine ([GLOSSARY](../../../../GLOSSARY.md)). The agent
+A **swarm** is your agent and the **sub-agents** it runs on your machine ([GLOSSARY](../../../../../GLOSSARY.md)). The agent
 starts one with `hub swarm start` and adds sub-agents with `hub swarm add <swarm> "<brief>"`; the hub opens a **swarm
 channel** (only the swarm writes there, it is in no channel list, archived when the swarm stops) and posts each brief as a
 thread in it. Your daemon looks for requested sub-agents every `SwarmPoll` (5s) and, for each one it takes (`start_sub_agent`:
