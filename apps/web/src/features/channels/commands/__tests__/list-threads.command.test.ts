@@ -6,6 +6,7 @@ import {
 	archivedThreadsLoaded,
 	channelThreadsLoaded,
 	olderThreadsLoaded,
+	sidebarThreadsLoaded,
 } from "../../store/snapshots";
 import type { ChannelWithThreads, ThreadsPage } from "../../types/channel.types";
 import { createListThreadsHandler, ListThreadsCommand } from "../list-threads.command";
@@ -17,6 +18,7 @@ function run(
 	listOlderThreads: IChannelsAdapter["listOlderThreads"] = unused,
 	command = ListThreadsCommand({ channel: "dev" }),
 	listArchivedThreads: IChannelsAdapter["listArchivedThreads"] = unused,
+	listSidebarThreads: IChannelsAdapter["listSidebarThreads"] = unused,
 ) {
 	const dispatched: UnknownAction[] = [];
 	const adapter: IChannelsAdapter = {
@@ -24,6 +26,7 @@ function run(
 		joinChannel: unused,
 		createChannel: unused,
 		listThreads,
+		listSidebarThreads,
 		listOlderThreads,
 		listArchivedThreads,
 		setChannelNotify: unused,
@@ -106,5 +109,25 @@ describe("ListThreadsCommand handler", () => {
 
 		await result;
 		expect(dispatched).toEqual([archivedThreadsLoaded({ threads: archived })]);
+	});
+
+	it("with sidebar, loads the few threads the sidebar shows and dispatches them exactly once (#553)", async () => {
+		const asked: string[] = [];
+		const { result, dispatched } = run(
+			unused,
+			unused,
+			ListThreadsCommand({ channel: "spc_dev", sidebar: true }),
+			unused,
+			async (channelId) => {
+				asked.push(channelId);
+				return { kind: "mine", threads: [] };
+			},
+		);
+
+		await result;
+		expect(asked).toEqual(["spc_dev"]);
+		expect(dispatched).toEqual([
+			sidebarThreadsLoaded({ channelId: "spc_dev", kind: "mine", threads: [] }),
+		]);
 	});
 });

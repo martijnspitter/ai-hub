@@ -4,7 +4,7 @@ import type { UiPrefs } from "../types/ui-prefs.types";
 /** The sidebar's preferences of this browser were read or changed. */
 export const uiPrefsChanged = createAction<UiPrefs>("uiPrefs/changed");
 
-const initialState: UiPrefs = { starred: [], folded: [] };
+const initialState: UiPrefs = { starred: [], folded: [], unfolded: [] };
 
 // A preference of this browser, not data of the account: signing out keeps it.
 const uiPrefsSlice = createSlice({

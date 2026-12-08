@@ -5,7 +5,6 @@ export { chatFeature } from "./chat.feature";
 export { useChatMeRepository } from "./repositories/use-chat-me.repository";
 export { useConversationsRepository } from "./repositories/use-conversations.repository";
 export { conversationLabel } from "./services/conversation-label.mapper";
-export { toThreadTitle } from "./services/thread-list.mapper";
 
 export type { ChatMe, DirectConversation } from "./types/chat.types";
 export type { AnswerLineViewModel } from "./types/message.types";

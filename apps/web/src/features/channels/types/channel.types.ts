@@ -138,3 +138,12 @@ export interface ChannelWithThreads {
 	readonly threads: readonly ThreadSummary[];
 	readonly nextCursor: string | null;
 }
+
+/**
+ * What the sidebar shows under a channel (#553): the threads of your unit (`mine`, newest activity of you or your agent
+ * first), or when you have none there the channel's most recently active ones (`active`).
+ */
+export interface SidebarThreads {
+	readonly kind: "mine" | "active";
+	readonly threads: readonly ThreadSummary[];
+}

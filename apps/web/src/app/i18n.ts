@@ -7,6 +7,7 @@ import { en as activity } from "@/features/activity/i18n/en";
 import { en as agent } from "@/features/agent/i18n/en";
 import { en as audit } from "@/features/audit/i18n/en";
 import { en as cards } from "@/features/cards/i18n/en";
+import { en as channelThreads } from "@/features/channel-threads/i18n/en";
 import { en as channels } from "@/features/channels/i18n/en";
 import { en as chat } from "@/features/chat/i18n/en";
 import { en as commandCentre } from "@/features/command-centre/i18n/en";
@@ -38,6 +39,7 @@ export const translations = mergeTranslations(
 	audit,
 	cards,
 	channels,
+	channelThreads,
 	chat,
 	commandCentre,
 	handoffs,

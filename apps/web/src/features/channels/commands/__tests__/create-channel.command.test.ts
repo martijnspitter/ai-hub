@@ -20,6 +20,7 @@ describe("CreateChannelCommand handler", () => {
 		const adapter: IChannelsAdapter = {
 			listChannels: unused,
 			listThreads: unused,
+			listSidebarThreads: unused,
 			listOlderThreads: unused,
 			listArchivedThreads: unused,
 			setChannelNotify: unused,

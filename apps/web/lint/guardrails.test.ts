@@ -143,13 +143,7 @@ function cycles(): string[][] {
  * made only of files of these features is tolerated, any other is new). Each has a reason and an issue. It only shrinks:
  * break the cycle (usually: the shared piece moves to `shared` or `core`) and delete the entry.
  */
-const CYCLE_EXCEPTIONS: { features: string[]; reason: string }[] = [
-	{
-		features: ["agent", "chat", "thread-overview"],
-		reason:
-			"agent → chat (toThreadTitle) → thread-overview (side panel) → agent (session tail), all through their index.ts; move toThreadTitle and the session-tail lookup type out (#496)",
-	},
-];
+const CYCLE_EXCEPTIONS: { features: string[]; reason: string }[] = [];
 
 const featureOf = (file: string) => /^features\/([^/]+)\//.exec(file)?.[1];
 const excepted = (cycle: string[]) =>

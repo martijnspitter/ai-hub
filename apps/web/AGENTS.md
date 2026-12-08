@@ -86,6 +86,11 @@ a failing test names the rule.
   `OpenCommandViewCommand` or `commandCentre.open|push` with `view`; a deep-link route renders `CommandViewLinkView`. Not for
   a command that runs at once (an action in the root list) or a form with several fields (a dialog). `j`/`k` don't move the
   highlight while the search box has focus: the arrows do.
+- **The sidebar's rows have their own selection (#553).** The channels and direct conversations (and the threads unfolded under a channel,
+  `features/channel-threads`) are one list for `j`/`k`/`↵`: `useSidebarRows` → `core/actions/use-sidebar-selection.ts` publishes the
+  `sidebar-row` context (and the focused channel's own `channel` context) **only while focus is in the sidebar**; the nav's `onBlur`
+  ends it. `sidebar-row` is declared exclusive with `list` and `thread` in `action-contexts.ts` because the shell registers its actions
+  first. A channel unfolds with `→`/`←` (`channel.showThreads|hideThreads`, `UiPrefs.unfolded`); never a second place for the fold state.
 - **State for one view lives in a slice, by view scope.** A use case takes a scope with `useId()` and ends it on unmount
   (`IViewScopeService.end` → `viewScopeEnded`); scoped slices drop its entries then. Read/write status:
   `IViewScopeService.track(scope, name, request)` with `useRequestStatusRepository` / `useLoadStatusRepository`. **Drafts,

@@ -20,6 +20,7 @@ import {
 	mockPost,
 	mockServerInfo,
 	mockSession,
+	mockSidebarThreads,
 	mockThread,
 	mockThreadOverview,
 	mockThreadSessions,
@@ -418,6 +419,61 @@ test("the drawer opens from ☰ and closes with the scrim, ✕, Esc or a choice"
 	await page.keyboard.press("m");
 	await expect(drawer).toBeVisible();
 });
+
+/** What the hub lists for #dev under the sidebar's unfolded channel (#553): the review thread is the one opened. */
+const sidebarThreads = () => {
+	const at = (hour: number) => `2026-12-01T${hour}:00:00Z`;
+	const other = (id: string, body: string, hour: number) =>
+		thread(message(id, id, bob, body, at(hour)), 1, at(hour));
+	return {
+		mine: [
+			thread(mention, 1, at(14)),
+			other("msg_build", "Fix the build", 13),
+			other("msg_docs", "Write the docs", 12),
+		],
+		active: [],
+	};
+};
+
+test("a channel unfolds into its threads in the drawer; a thread opens and closes the drawer (#553)", async ({
+	page,
+}) => {
+	await mockInbox(page, []);
+	await mockSidebarThreads(page, dev, sidebarThreads);
+	await page.goto("/inbox");
+
+	await page.getByRole("button", { name: "Open navigation" }).tap();
+	const drawer = page.getByRole("dialog", { name: "Navigation" });
+	await drawer.getByRole("button", { name: "Show threads in #dev" }).tap();
+
+	const threads = drawer.getByRole("list", { name: "Threads in #dev" });
+	await expect(threads.getByRole("listitem")).toHaveText([
+		/^@anna can you review the migration/,
+		/^Fix the build/,
+		/^Write the docs/,
+	]);
+	await expectTouchTargets(page, drawer);
+	expect(await noSidewaysScroll(page)).toBe(true);
+
+	await threads.getByRole("link", { name: /review the migration/ }).tap();
+	await expect(page).toHaveURL(/\/channels\/dev\/threads\/msg_review$/);
+	await expect(drawer).toHaveCount(0);
+});
+
+for (const theme of themes) {
+	test(`the drawer with an unfolded channel in ${theme} (#553)`, async ({ page }) => {
+		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
+		await mockInbox(page, [mentionItem]);
+		await mockSidebarThreads(page, dev, sidebarThreads);
+		await page.goto("/inbox");
+		await page.getByRole("button", { name: "Open navigation" }).tap();
+		const drawer = page.getByRole("dialog", { name: "Navigation" });
+		await drawer.getByRole("button", { name: "Show threads in #dev" }).tap();
+		await expect(drawer.getByRole("list", { name: "Threads in #dev" })).toBeVisible();
+		await settled(drawer);
+		await shoot(page, theme, "drawer-threads");
+	});
+}
 
 test("the sheet's sections are segments, and nothing in them is too small to tap (#390)", async ({
 	page,

@@ -16,6 +16,7 @@ import { ActionServiceToken } from "@/core/services/action.service";
 import { SelectionServiceToken } from "@/core/services/selection.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import type { CardContext } from "@/features/cards";
+import { toStateLabel, toThreadTitle } from "@/features/channels";
 import {
 	InboxServiceToken,
 	useAskConfirmationRepository,
@@ -51,12 +52,7 @@ import { messageFocusScope, messageReactScope } from "../services/message-scope.
 import { toNotifyViewModel } from "../services/notify.mapper";
 import { toSendContext } from "../services/send-context.mapper";
 import { spacePath } from "../services/space-link.mapper";
-import {
-	toStateHint,
-	toStateLabel,
-	toThreadListItemViewModels,
-	toThreadTitle,
-} from "../services/thread-list.mapper";
+import { toStateHint, toThreadListItemViewModels } from "../services/thread-list.mapper";
 import { toThreadMoves } from "../services/thread-moves.mapper";
 import { toTimelineItemViewModel } from "../services/timeline.mapper";
 import type { Actor, ChatSpace, SpaceLink } from "../types/chat.types";

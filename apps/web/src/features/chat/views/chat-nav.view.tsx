@@ -1,8 +1,10 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { translate } from "@/core/i18n/translate";
+import { ChannelFoldToggleView, ChannelThreadsView } from "@/features/channel-threads";
 import { Badge } from "@/shared/ui/badge";
 import { Icon } from "@/shared/ui/icon";
 import { NavSection } from "@/shared/ui/nav-section";
+import { Selectable } from "@/shared/ui/selectable";
 import { type NavEntryViewModel, useChatNav } from "../use-cases/use-chat-nav.use-case";
 import { NotifyMenuView } from "./notify-menu.view";
 import { SpaceLinkView } from "./space-link.view";
@@ -19,18 +21,29 @@ const labelClass = (entry: NavEntryViewModel) =>
 function Row({
 	entry,
 	children,
+	selection,
+	lead,
 	onToggleStar,
 	onToggleMute,
 	onToggleFollow,
 }: {
 	entry: NavEntryViewModel;
 	children: ReactNode;
+	/** The sidebar's keyboard selection (`j`/`k`, #553). */
+	selection: { selectedId: string | null; onSelect: (id: string) => void };
+	/** What comes before the link: a channel's fold chevron. */
+	lead?: ReactNode;
 	onToggleStar: (spaceId: string) => void;
 	onToggleMute?: (spaceId: string, notify: string) => void;
 	onToggleFollow?: (spaceId: string, notify: string) => void;
 }) {
 	return (
-		<li className="group flex items-center">
+		<Selectable
+			selected={selection.selectedId === entry.spaceId}
+			onSelect={() => selection.onSelect(entry.spaceId)}
+			className="group flex items-center"
+		>
+			{lead}
 			{children}
 			{entry.notify && onToggleMute && onToggleFollow && (
 				<NotifyMenuView
@@ -53,7 +66,7 @@ function Row({
 			>
 				<Icon name="star" className={entry.starred ? "size-3 fill-current" : "size-3"} />
 			</button>
-		</li>
+		</Selectable>
 	);
 }
 
@@ -79,7 +92,16 @@ function Unread({ count, dot }: { count: number; dot: boolean }) {
 export function ChatNavView() {
 	const { viewModel, handlers } = useChatNav();
 	return (
-		<nav aria-label={translate("chat.nav")} className="flex flex-col gap-4">
+		<nav
+			aria-label={translate("chat.nav")}
+			className="flex flex-col gap-4"
+			onBlur={(event) => {
+				// Focus left the sidebar's conversations: the keyboard selection ends with it.
+				if (!event.currentTarget.contains(event.relatedTarget)) {
+					handlers.onLeave();
+				}
+			}}
+		>
 			<NavSection
 				title={translate("nav.direct")}
 				foldLabel={translate("nav.fold", { section: translate("nav.direct") })}
@@ -101,6 +123,7 @@ export function ChatNavView() {
 						<Row
 							key={conversation.spaceId}
 							entry={conversation}
+							selection={{ selectedId: viewModel.selectedId, onSelect: handlers.onSelect }}
 							onToggleStar={handlers.onToggleStar}
 						>
 							<SpaceLinkView
@@ -133,22 +156,30 @@ export function ChatNavView() {
 			>
 				<ul className="flex flex-col gap-0.5">
 					{viewModel.channels.entries.map((channel) => (
-						<Row
-							key={channel.spaceId}
-							entry={channel}
-							onToggleStar={handlers.onToggleStar}
-							onToggleMute={handlers.onToggleMute}
-							onToggleFollow={handlers.onToggleFollow}
-						>
-							<SpaceLinkView
-								link={{ kind: "channel", channel: channel.name }}
-								className={entryClass}
-								activeClassName={active}
+						<Fragment key={channel.spaceId}>
+							<Row
+								entry={channel}
+								selection={{ selectedId: viewModel.selectedId, onSelect: handlers.onSelect }}
+								lead={<ChannelFoldToggleView channel={channel} />}
+								onToggleStar={handlers.onToggleStar}
+								onToggleMute={handlers.onToggleMute}
+								onToggleFollow={handlers.onToggleFollow}
 							>
-								<span className={labelClass(channel)}>{channel.label}</span>
-								<Unread count={channel.unread} dot={channel.dot} />
-							</SpaceLinkView>
-						</Row>
+								<SpaceLinkView
+									link={{ kind: "channel", channel: channel.name }}
+									className={entryClass}
+									activeClassName={active}
+								>
+									<span className={labelClass(channel)}>{channel.label}</span>
+									<Unread count={channel.unread} dot={channel.dot} />
+								</SpaceLinkView>
+							</Row>
+							<ChannelThreadsView
+								channel={channel}
+								selectedId={viewModel.selectedId}
+								onSelect={handlers.onSelect}
+							/>
+						</Fragment>
 					))}
 				</ul>
 			</NavSection>

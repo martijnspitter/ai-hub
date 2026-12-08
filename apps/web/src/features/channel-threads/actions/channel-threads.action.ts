@@ -1,0 +1,30 @@
+import { defineAction } from "@/core/actions/action";
+import { ShowChannelThreadsCommand } from "@/core/commands/ui-prefs.command";
+
+/**
+ * A channel in the sidebar unfolds into its threads (#553). The open channel (`channel` context) and a sidebar row
+ * with focus (it publishes the same context for its channel) say which channel: `→` shows its threads under it, `←`
+ * hides them again. The state is kept per channel in this browser's UI preferences.
+ */
+export const channelThreadsActions = [
+	defineAction({
+		id: "channel.showThreads",
+		label: "actions.channel.showThreads",
+		where: "channel",
+		keybinding: "arrowright",
+		command: ({ data }) =>
+			data.channelId
+				? ShowChannelThreadsCommand({ channelId: data.channelId, unfolded: true })
+				: null,
+	}),
+	defineAction({
+		id: "channel.hideThreads",
+		label: "actions.channel.hideThreads",
+		where: "channel",
+		keybinding: "arrowleft",
+		command: ({ data }) =>
+			data.channelId
+				? ShowChannelThreadsCommand({ channelId: data.channelId, unfolded: false })
+				: null,
+	}),
+];
