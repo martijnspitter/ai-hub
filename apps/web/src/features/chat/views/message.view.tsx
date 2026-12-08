@@ -1,15 +1,15 @@
 import { markdownLabels } from "@/core/i18n/markdown-labels";
 import { translate } from "@/core/i18n/translate";
+import type { ApprovalHandlers } from "@/features/cards";
+import { CardView } from "@/features/cards";
 import { CommandLink } from "@/shared/ui/command-link";
 import { Markdown } from "@/shared/ui/markdown";
-import type { ApprovalHandlers } from "../types/card.types";
 import type {
 	AnswerLineViewModel,
 	MessageViewModel,
 	ReactionHandlers,
 } from "../types/message.types";
 import { AuthorView } from "./author.view";
-import { CardView } from "./card.view";
 import { MessageReactionsView } from "./message-reactions.view";
 
 /**

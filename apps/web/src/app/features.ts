@@ -11,6 +11,7 @@ import type { Feature } from "@/core/di/feature";
 import { activityFeature } from "@/features/activity";
 import { agentFeature } from "@/features/agent";
 import { auditFeature } from "@/features/audit";
+import { cardsFeature } from "@/features/cards";
 import { channelsFeature } from "@/features/channels";
 import { chatFeature } from "@/features/chat";
 import { commandCentreFeature } from "@/features/command-centre";
@@ -39,6 +40,7 @@ export const features = [
 	sessionFeature,
 	channelsFeature,
 	inboxFeature,
+	cardsFeature,
 	chatFeature,
 	agentFeature,
 	profilesFeature,

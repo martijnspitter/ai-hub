@@ -1,5 +1,5 @@
+import type { CardViewModel } from "@/features/cards";
 import type { AuthorViewModel } from "./author.types";
-import type { CardViewModel } from "./card.types";
 
 /** A message as the views show it, with provenance like `hub read`: author (@handle) · harness · repo · label · time. */
 export interface MessageViewModel {
