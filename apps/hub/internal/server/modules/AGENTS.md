@@ -26,7 +26,11 @@ or the spec disagree (property names, required = no `omitempty`, types, a JSON r
   then `make gen`.
 - Name the handler type after the module (`httpapi.Messaging`): the server embeds all of them in one struct, and two
   embedded types both called `Handlers` would collide.
-- Wire it in `internal/server/server.go`: append its `store.Projectors()`, construct its `app` service, embed its handlers.
+- Wire it in `internal/server` (one line per phase, each marked "A new module adds ..."): `wire_stores.go`
+  (`projectors()`, `policies()`), `wire_services.go` (construct the `app` service in `wireServices`; add its field to
+  `deps` in `server.go`), `wire_http.go` (`handlers()`, and `reactors()` if it has one).
+- A service another one needs **before** it exists is a late dependency (`bind.go`): `newLate` in `newDeps`, `Bind`
+  right after construction. `New` fails, naming it, if one stays unbound. Never use a bare `var x *Service` closure.
 
 ## Rules of thumb
 - **Cross-module data goes through ports, never another module's tables.** Example: messaging needs author names, so it
@@ -48,6 +52,10 @@ or the spec disagree (property names, required = no `omitempty`, types, a JSON r
 - Domain: `kerneltest.Given(…).When(…).Then(…)` — fast, no DB.
 - App: real Postgres via `testpg.Database(t)`.
 - API: drive the real server with the generated client (`internal/server/*_test.go`).
+- **Direct conversations are invisible to outsiders in every operation**: `TestDirectConversationsAreInvisibleToOutsidersInEveryOperation`
+  (`internal/server/visibility_walk_test.go`) walks the spec: every operation with a thread, message, conversation, channel or ask id
+  (path, query or body) must answer Carol and Carol's agent exactly as for an unknown id. A new operation passes it or goes into
+  `visibilityExceptions` with a reason; a new kind of id goes into `visibilityIDNames`.
 
 ## Search (#288)
 `messaging` search has **one visibility predicate in SQL** (`SearchThreads` in `store/queries.sql`) next to the Go one

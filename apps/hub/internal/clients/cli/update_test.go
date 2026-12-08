@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/selfupdate/selfupdatetest"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/clients/selfupdate/selfupdatetest"
 )
 
 type updateEnv struct {
@@ -23,12 +23,12 @@ type updateEnv struct {
 
 func newUpdateEnv(t *testing.T, f *selfupdatetest.Releases, current string) *updateEnv {
 	t.Helper()
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
 	env := &updateEnv{f: f, exe: filepath.Join(t.TempDir(), "hub"), tty: true}
 	if err := os.WriteFile(env.exe, []byte("OLD BINARY"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	env.sys = testSystem(false)
+	env.sys = testSystem(t, false)
 	env.sys.updates = &updateSystem{
 		source:       f.Source("hub/" + current),
 		executable:   func() (string, error) { return env.exe, nil },
@@ -59,6 +59,7 @@ func (e *updateEnv) binary(t *testing.T) string {
 }
 
 func TestHubUpdateInstallsTheLatestReleaseInPlace(t *testing.T) {
+	t.Parallel()
 	env := newUpdateEnv(t, selfupdatetest.New(t, "v0.2.0", nil, nil), "v0.1.0")
 	code, out, errOut := env.run("update")
 	if code != ExitOK || !strings.Contains(out, "Updated hub v0.1.0 -> v0.2.0") || !strings.Contains(out, "sha256 verified") {
@@ -70,6 +71,7 @@ func TestHubUpdateInstallsTheLatestReleaseInPlace(t *testing.T) {
 }
 
 func TestHubUpdateJSON(t *testing.T) {
+	t.Parallel()
 	env := newUpdateEnv(t, selfupdatetest.New(t, "v0.2.0", nil, nil), "v0.1.0")
 	code, out, errOut := env.run("update", "--version", "v0.2.0", "--json")
 	var got updateResult
@@ -80,6 +82,7 @@ func TestHubUpdateJSON(t *testing.T) {
 }
 
 func TestHubUpdateRefusesABadOrMissingChecksum(t *testing.T) {
+	t.Parallel()
 	for name, sums := range map[string]string{
 		"mismatch": strings.Repeat("0", 64) + "  hub_linux_arm64.tar.gz\n",
 		"missing":  "",
@@ -97,6 +100,7 @@ func TestHubUpdateRefusesABadOrMissingChecksum(t *testing.T) {
 }
 
 func TestHubUpdateWhenAlreadyCurrentOrAskedForANonVersion(t *testing.T) {
+	t.Parallel()
 	env := newUpdateEnv(t, selfupdatetest.New(t, "v0.2.0", nil, nil), "v0.2.0")
 	if code, out, _ := env.run("update"); code != ExitOK || !strings.Contains(out, "up to date") || env.binary(t) != "OLD BINARY" {
 		t.Fatalf("update when current: %d %q", code, out)
@@ -107,6 +111,7 @@ func TestHubUpdateWhenAlreadyCurrentOrAskedForANonVersion(t *testing.T) {
 }
 
 func TestTheNoticeNamesTheNewVersionAndHubUpdate(t *testing.T) {
+	t.Parallel()
 	env := newUpdateEnv(t, selfupdatetest.New(t, "v0.2.0", nil, nil), "v0.1.0")
 	code, out, errOut := env.run("version")
 	if code != ExitOK || !strings.HasPrefix(out, "hub ") || errOut != "hub v0.2.0 is available (you have v0.1.0): run `hub update`\n" {
@@ -131,24 +136,25 @@ func TestTheNoticeIsSilentWhereItWouldGetInTheWay(t *testing.T) {
 		"newer than the latest":    {[]string{"version"}, true, nil, "v0.3.0"},
 		"a build of a later patch": {[]string{"version"}, true, nil, "v0.2.1"},
 	} {
-		env := newUpdateEnv(t, selfupdatetest.New(t, "v0.2.0", nil, nil), tc.cur)
-		env.tty = tc.tty
-		for k, v := range tc.env {
-			t.Setenv(k, v)
-		}
-		if _, _, errOut := env.run(tc.args...); strings.Contains(errOut, "is available") {
-			t.Errorf("%s: printed the notice: %q", name, errOut)
-		}
-		if tc.env != nil && env.f.Hits.Load() != 0 {
-			t.Errorf("%s: asked GitHub anyway", name)
-		}
-		for k := range tc.env {
-			_ = os.Unsetenv(k)
-		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			env := newUpdateEnv(t, selfupdatetest.New(t, "v0.2.0", nil, nil), tc.cur)
+			env.tty = tc.tty
+			for k, v := range tc.env {
+				setenv(t, k, v)
+			}
+			if _, _, errOut := env.run(tc.args...); strings.Contains(errOut, "is available") {
+				t.Errorf("%s: printed the notice: %q", name, errOut)
+			}
+			if tc.env != nil && env.f.Hits.Load() != 0 {
+				t.Errorf("%s: asked GitHub anyway", name)
+			}
+		})
 	}
 }
 
 func TestTheCheckHappensAtMostOnceADay(t *testing.T) {
+	t.Parallel()
 	env := newUpdateEnv(t, selfupdatetest.New(t, "v0.2.0", nil, nil), "v0.1.0")
 	for range 3 {
 		if _, _, errOut := env.run("version"); !strings.Contains(errOut, "v0.2.0 is available") {
@@ -167,6 +173,7 @@ func TestTheCheckHappensAtMostOnceADay(t *testing.T) {
 
 // The strict budget: a GitHub that never answers costs a command at most exitWait, whatever the check's own timeout.
 func TestASlowGitHubNeverSlowsACommand(t *testing.T) {
+	t.Parallel()
 	block := make(chan struct{})
 	t.Cleanup(func() { close(block) })
 	env := newUpdateEnv(t, selfupdatetest.New(t, "v0.2.0", nil, block), "v0.1.0")

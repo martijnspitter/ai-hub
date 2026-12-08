@@ -8,6 +8,7 @@ import (
 )
 
 func TestScopeAskNeedsOneThingAndAReason(t *testing.T) {
+	t.Parallel()
 	for name, args := range map[string][]string{
 		"nothing named": {"scope", "ask", "--reason", "why"},
 		"two things":    {"scope", "ask", "--read-thread", "msg_1", "--post-channel", "ops", "--reason", "why"},
@@ -22,15 +23,16 @@ func TestScopeAskNeedsOneThingAndAReason(t *testing.T) {
 
 // Without a session token there is nothing to widen: the hub says so, and a person has no requests to list.
 func TestScopeCommandsAgainstAHub(t *testing.T) {
-	t.Setenv("HUB_SERVER", startHub(t))
-	t.Setenv("HUB_TOKEN", "")
-	t.Setenv("HUB_TOKEN_FILE", "")
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
+	t.Parallel()
+	setenv(t, "HUB_SERVER", startHub(t))
+	setenv(t, "HUB_TOKEN", "")
+	setenv(t, "HUB_TOKEN_FILE", "")
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
 	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
 		t.Fatalf("login: %s", errOut)
 	}
 	agent := mintAgentToken(t)
-	t.Setenv("HUB_TOKEN", agent)
+	setenv(t, "HUB_TOKEN", agent)
 	if code, _, errOut := run(t, "scope", "ask", "--read-thread", "msg_1", "--reason", "why"); code != ExitForbidden || !strings.Contains(errOut, "session_token_only") && !strings.Contains(errOut, "session token") {
 		t.Errorf("an agent token asking: exit %d %s", code, errOut)
 	}
@@ -43,6 +45,7 @@ func TestScopeCommandsAgainstAHub(t *testing.T) {
 }
 
 func TestDescribeScope(t *testing.T) {
+	t.Parallel()
 	label := "ops"
 	for _, tc := range []struct {
 		r    client.ScopeRequest

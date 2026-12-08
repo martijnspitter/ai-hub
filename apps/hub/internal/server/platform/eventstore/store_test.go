@@ -1,6 +1,7 @@
 package eventstore_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -486,4 +487,85 @@ func TestReactorsResumeFromTheirCheckpointAndRetry(t *testing.T) {
 	if err := pool.QueryRow(ctx, "SELECT seq FROM reactor_checkpoints WHERE name = 'recorder'").Scan(&seq); err != nil || seq != last.LastSeq {
 		t.Fatalf("checkpoint = %d (%v), want %d", seq, err, last.LastSeq)
 	}
+}
+
+// poisonReactor fails every attempt at one note.
+type poisonReactor struct {
+	recordingReactor
+	poison   string
+	attempts int
+}
+
+func (*poisonReactor) Name() string { return "poisoned" }
+func (r *poisonReactor) Handle(ctx context.Context, e eventstore.Recorded) error {
+	var n noted
+	_ = e.Decode(&n)
+	if n.Text == r.poison {
+		r.mu.Lock()
+		r.attempts++
+		r.mu.Unlock()
+		return errors.New("always fails")
+	}
+	return r.recordingReactor.Handle(ctx, e)
+}
+
+func TestAReactorDeadLettersAnEventThatKeepsFailingAndMovesOn(t *testing.T) {
+	ctx := context.Background()
+	pool := newPool(t)
+	s := eventstore.New(pool, eventstore.Options{})
+	l := eventstore.NewListener(pool, slog.New(slog.DiscardHandler))
+	lctx, stop := context.WithCancel(ctx)
+	defer stop()
+	go func() { _ = l.Run(lctx) }()
+
+	var logs syncBuffer
+	r := &poisonReactor{recordingReactor: recordingReactor{handled: map[string]int{}}, poison: "b"}
+	if _, err := write(ctx, s, eventstore.Command{ActorID: actor}, note("a", "b", "c")); err != nil {
+		t.Fatal(err)
+	}
+	runner := eventstore.NewRunner(s, []eventstore.Reactor{r}, eventstore.RunnerOptions{
+		PollInterval: 20 * time.Millisecond, Wake: l, MaxAttempts: 3, MaxBackoff: time.Millisecond,
+		Logger: slog.New(slog.NewTextHandler(&logs, nil)),
+	})
+	rctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- runner.Run(rctx) }()
+	for r.total() < 2 && rctx.Err() == nil {
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	if err := <-done; err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal(err)
+	}
+
+	if r.handled["a"] != 1 || r.handled["c"] != 1 || r.attempts != 3 {
+		t.Fatalf("handled %v, %d attempts at the poisoned event; want a and c once, b 3 times", r.handled, r.attempts)
+	}
+	if out := logs.String(); !strings.Contains(out, "level=ERROR") || !strings.Contains(out, "dead-lettered") ||
+		!strings.Contains(out, "reactor=poisoned") || !strings.Contains(out, "seq=") || !strings.Contains(out, "type=") {
+		t.Fatalf("the dead letter is logged at Error with reactor, seq and type: %s", out)
+	}
+	var n, attempts int
+	if err := pool.QueryRow(ctx, `SELECT count(*), coalesce(max(attempts), 0) FROM reactor_dead_letters WHERE reactor = 'poisoned'`).Scan(&n, &attempts); err != nil || n != 1 || attempts != 3 {
+		t.Fatalf("dead letters = %d (attempts %d), %v; want 1 (3)", n, attempts, err)
+	}
+}
+
+// syncBuffer is a log sink the test reads while the runner may still write.
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
 }

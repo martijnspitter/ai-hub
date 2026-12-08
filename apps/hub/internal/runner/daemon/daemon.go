@@ -57,7 +57,7 @@ type Config struct {
 	// BeforeHarness, for tests only, runs in a turn's goroutine just before the harness starts.
 	BeforeHarness   func(threadID string)
 	SwarmKeySkew    time.Duration // clock skew allowed between the hub and this machine when a sub-agent is matched to its lead's turn (default 5s)
-	SwarmKeyFile    string        // where it remembers the swarm keys it issued (their SHA-256, mode 0600), so a restart keeps them; "" keeps them in memory only
+	SwarmKeyFile    string        // where it remembers the swarm keys it issued (their SHA-256, and the raw key of a swarm at work; mode 0600), so a restart keeps them; "" keeps them in memory only
 	MaxParallel     int           // turns that run at once, in different threads (default 2)
 	FreshFor        time.Duration // resume a thread's session idle up to this long, else start a new one (default 12h)
 	IdleSweep       time.Duration // how often the daemon ends the sessions it started that sat idle past FreshFor (default 10m; also at start)
@@ -67,6 +67,9 @@ type Config struct {
 	LeadWakeBackoff time.Duration // the pause before a failed lead wake is tried again, doubled each time (default 5s)
 	MaxAttempts     int           // failed turns for an item before the daemon gives up on it (default 3)
 	Logger          *slog.Logger
+	// LogHarnessOutput logs the last 2 KiB of a failed turn's harness output (hub daemon --debug). Off by default: the
+	// output can hold anything, secrets included, and the runner doesn't redact (ADR-0012, #484).
+	LogHarnessOutput bool
 
 	// Usage limits (#340). LimitWindow is how long a usage window lasts (default 5h): a wait without a reset time is
 	// capped at the end of the window of the first limited turn, and a reset further away asks the owner. LimitBackoff
@@ -170,7 +173,8 @@ type Daemon struct {
 	slots    chan struct{} // one per turn that may run at once
 	subSlots chan struct{} // one per sub-agent that may run at once (#175)
 
-	cleanMu          sync.Mutex // serializes cleanWorktrees
+	keys             *swarmKeys // the swarm keys issued to owner work-mode turns (#175), with their own lock
+	wt               worktrees  // the work sessions' git worktrees, with their own lock
 	mu               sync.Mutex
 	agent            string                        // the id of the agent the daemon acts as, once asked (guarded by mu)
 	tracked          map[string]bool               // items taken and not yet settled: a redelivery of one starts nothing new
@@ -184,19 +188,14 @@ type Daemon struct {
 	wakeTold         map[string]pendingWake        // what the lead wake turn running in a thread is about to be told
 	leadWakes        map[string]bool               // swarms (key hash) with a lead wake waiting in a thread queue (#195)
 	turns            int                           // turns running now: the runner is working while there are any
-	swarmKeys        map[string]swarmKeyEntry      // SHA-256 (hex) of the swarm keys issued to owner work-mode turns, when their turns ran, and the raw key while the swarm works (#175, #195)
-	liveSwarms       map[string]bool               // key hashes of the swarms at work, as last seen
 	subAgents        map[string]context.CancelFunc // sub-agents running here (#175), by swarm id and number, with what stops them
 	wg               sync.WaitGroup
 
-	authMu   sync.Mutex
-	authRefs int // live isolated pi turns sharing the copy of the owner's login (#480)
+	shared sharedFiles // files that live isolated turns share, like the copy of the owner's pi login (#480)
 
-	gateMu      sync.Mutex
-	gates       map[string]*gate  // usage-limit gates by harness and model, while one is closed or lets its waiting turns through (#340)
-	gateChanged chan struct{}     // closed (and replaced) whenever a gate changes, to wake the turns waiting at one
-	paused      map[string]string // session id → why it waits (guarded by mu): its hold is renewed as waiting with this note
-	root        context.Context   // Run's context, for what outlives a turn (guarded by mu)
+	limits limitGates        // the usage-limit gates (#340), with their own lock
+	paused map[string]string // session id → why it waits (guarded by mu): its hold is renewed as waiting with this note
+	root   context.Context   // Run's context, for what outlives a turn (guarded by mu)
 
 	tokenDirOnce sync.Once // the directory of the sessions' token files, made at the first one
 	tokenDir     string
@@ -219,10 +218,12 @@ func New(cfg Config) *Daemon {
 	cfg = cfg.withDefaults()
 	d := &Daemon{
 		cfg: cfg, subSlots: make(chan struct{}, cfg.MaxSubAgents), log: cfg.Logger.With("harness", cfg.Recipe.Harness), slots: make(chan struct{}, cfg.MaxParallel),
-		subAgents: map[string]context.CancelFunc{}, swarmKeys: map[string]swarmKeyEntry{}, liveSwarms: map[string]bool{}, tracked: map[string]bool{}, modes: map[string]client.WakeMode{}, handoffs: map[string]bool{}, threads: map[string]*threadQueue{}, queuedDuringTurn: map[string]bool{}, attempts: map[string]int{}, leadWakes: map[string]bool{}, leadEnded: map[string]pendingWake{}, leadFails: map[string]int{}, wakeTold: map[string]pendingWake{}, turnsChanged: make(chan struct{}, 1),
-		gates: map[string]*gate{}, gateChanged: make(chan struct{}), paused: map[string]string{},
+		subAgents: map[string]context.CancelFunc{}, tracked: map[string]bool{}, modes: map[string]client.WakeMode{}, handoffs: map[string]bool{}, threads: map[string]*threadQueue{}, queuedDuringTurn: map[string]bool{}, attempts: map[string]int{}, leadWakes: map[string]bool{}, leadEnded: map[string]pendingWake{}, leadFails: map[string]int{}, wakeTold: map[string]pendingWake{}, turnsChanged: make(chan struct{}, 1),
+		limits: newLimitGates(), paused: map[string]string{},
 	}
-	d.loadSwarmKeys()
+	d.keys = newSwarmKeys(cfg.SwarmKeyFile, cfg.SwarmKeySkew, d.now, d.log)
+	d.wt = worktrees{root: cfg.WorktreeRoot, log: d.log}
+	d.keys.loadSwarmKeys()
 	return d
 }
 
@@ -642,10 +643,10 @@ func (d *Daemon) turn(ctx context.Context, threadID string, items []client.Inbox
 			n := d.attempts[it.Id]
 			d.mu.Unlock()
 			if n >= d.cfg.MaxAttempts {
-				log.ErrorContext(ctx, "giving up on the item after failed turns; it stays in the inbox as acked", "item", it.Id, "attempts", n, "error", err)
+				log.ErrorContext(ctx, "giving up on the item after failed turns; it stays in the inbox as acked", append([]any{"item", it.Id, "attempts", n}, d.turnFailureAttrs(err)...)...)
 				d.transition(ctx, it.Id, "ack")
 			} else {
-				log.WarnContext(ctx, "turn failed; the item comes back when its lease expires", "item", it.Id, "attempt", n, "error", err)
+				log.WarnContext(ctx, "turn failed; the item comes back when its lease expires", append([]any{"item", it.Id, "attempt", n}, d.turnFailureAttrs(err)...)...)
 			}
 			d.settle(it.Id)
 		}

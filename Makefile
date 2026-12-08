@@ -17,7 +17,7 @@ HUB_ENV_FILE ?= $(HOME)/.config/ai-hub/hub.env
 
 .DEFAULT_GOAL := help
 
-.PHONY: seed preview gen-actions gen-tokens gen-icons assets docker db-reset install help setup web-add check lint lint-go lint-boundaries lint-web lint-api lint-api-compat lint-migrations lint-release gen-check fmt test test-go test-web e2e e2e-flaky gen build build-web build-go dist release-notes release test-release dev dev-web db up down protect-main review-baseline review-baseline-timings
+.PHONY: seed preview gen-actions gen-tokens gen-icons assets docker db-reset install help setup web-add check lint lint-go lint-boundaries lint-web lint-api lint-api-compat lint-migrations lint-release gen-check fmt test test-go bench test-web e2e e2e-flaky gen build build-web build-go dist release-notes release test-release dev dev-web db up down protect-main review-baseline review-baseline-timings
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -35,12 +35,12 @@ web-add: ## Add web dependencies: make web-add PKG="name …" (DEV=1 for devDepe
 	$(PNPM) add $(if $(DEV),--save-dev) $(PKG)
 
 # A Go module can't embed files outside it, so the hub embeds copies (#142): the spec (internal/shared/apispec) and the hub
-# skill (internal/shared/skills). They are gitignored build output: every target that builds, tests, lints or generates Go
+# skill (internal/clients/skills). They are gitignored build output: every target that builds, tests, lints or generates Go
 # depends on assets.
 assets: ## Copy the files the hub embeds (spec, hub skill) into apps/hub (cheap: copies only)
 	cp $(API_SPEC) $(HUB_DIR)/internal/shared/apispec/openapi.yaml
-	mkdir -p $(HUB_DIR)/internal/shared/skills/hub
-	cp skills/hub/SKILL.md $(HUB_DIR)/internal/shared/skills/hub/SKILL.md
+	mkdir -p $(HUB_DIR)/internal/clients/skills/hub
+	cp skills/hub/SKILL.md $(HUB_DIR)/internal/clients/skills/hub/SKILL.md
 
 # What CI's required jobs run, minus what needs a PR or a browser: the roadmap check (needs PR_BODY), e2e (make e2e)
 # and the docker image (make docker). gen-check runs last: it rewrites the generated files, then fails on drift.
@@ -98,7 +98,8 @@ lint-migrations: ## Fail if a migration on main was changed, or a new one isn't 
 # Pinned like the tools in apps/hub/tools/go.mod; `go run …@version` because actionlint's YAML library conflicts with theirs.
 ACTIONLINT := go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
 SHELLCHECK_IMAGE := koalaman/shellcheck:v0.11.0
-SHELL_SCRIPTS := deploy/install.sh deploy/changelog.sh deploy/changelog_test.sh deploy/check-ci.sh deploy/check-ci_test.sh deploy/release.sh apps/hub/scripts/dev.sh apps/hub/scripts/preview.sh apps/hub/scripts/api-compat.sh apps/hub/scripts/api-compat_test.sh apps/hub/scripts/preview_test.sh .github/scripts/roadmap-check.sh .github/scripts/roadmap-check_test.sh
+# Every tracked shell script, found by .github/scripts/shell-scripts.sh (a *.sh file or a sh/bash shebang).
+SHELL_SCRIPTS := $(shell .github/scripts/shell-scripts.sh)
 lint-release: ## Lint the GitHub workflows (actionlint) and the install script (shellcheck)
 	@$(ACTIONLINT)
 	@if command -v shellcheck >/dev/null 2>&1; then shellcheck $(SHELL_SCRIPTS); \
@@ -117,6 +118,9 @@ test: test-go test-web test-release ## Unit and integration tests (Go integratio
 
 test-go: assets
 	$(GO) test -race $(if $(COUNT),-count=$(COUNT)) $(if $(TIMEOUT),-timeout=$(TIMEOUT)) $(or $(PKG),./...)
+
+bench: assets ## Benchmarks (SSE fan-out, Rebuild; Docker, minutes, not part of check): BENCH=regexp, BENCHTIME=1x
+	$(GO) test -run='^$$' -bench=$(or $(BENCH),.) -benchtime=$(or $(BENCHTIME),1x) -timeout=60m $(or $(PKG),./internal/server/)
 
 test-release: ## Tests of the release scripts (deploy/changelog.sh, api-compat.sh) and preview.sh
 	sh deploy/changelog_test.sh

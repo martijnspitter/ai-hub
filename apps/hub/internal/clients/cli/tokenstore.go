@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"runtime"
 	"strings"
@@ -147,12 +146,12 @@ func (s secretServiceStore) remove(ctx context.Context, server string) error {
 
 // fileStore keeps tokens in credentials.json (0600): the fallback without a keychain, and the only store when
 // HUB_CONFIG_DIR is set, so scratch configs (tests, manual runs) never touch the real keychain.
-type fileStore struct{}
+type fileStore struct{ getenv func(string) string }
 
 func (fileStore) kind() string { return storeFile }
 
-func (fileStore) get(_ context.Context, server string) (string, error) {
-	creds, err := loadCredentials()
+func (f fileStore) get(_ context.Context, server string) (string, error) {
+	creds, err := loadCredentials(f.getenv)
 	if err != nil {
 		return "", err
 	}
@@ -165,8 +164,8 @@ func (fileStore) remove(context.Context, string) error      { return nil }
 
 // keychainFor returns the OS keychain on this machine, or nil if there is none: the macOS Keychain, or the Secret
 // Service on Linux when `secret-tool` is installed. With HUB_CONFIG_DIR set it is always nil.
-func keychainFor(goos string, lookPath func(string) (string, error), run commandRunner) tokenStore {
-	if os.Getenv("HUB_CONFIG_DIR") != "" {
+func keychainFor(goos string, lookPath func(string) (string, error), run commandRunner, getenv func(string) string) tokenStore {
+	if getenv("HUB_CONFIG_DIR") != "" {
 		return nil
 	}
 	switch goos {
@@ -183,16 +182,18 @@ func keychainFor(goos string, lookPath func(string) (string, error), run command
 }
 
 // systemKeychain is the OS keychain of this machine, if any.
-func systemKeychain() tokenStore { return keychainFor(runtime.GOOS, exec.LookPath, runCommand) }
+func systemKeychain(getenv func(string) string) tokenStore {
+	return keychainFor(runtime.GOOS, exec.LookPath, runCommand, getenv)
+}
 
 // storeOfKind returns the store a credentials.json entry says its token is in.
-func storeOfKind(kind string, run commandRunner) tokenStore {
+func storeOfKind(kind string, sys system) tokenStore {
 	switch kind {
 	case storeKeychain:
-		return keychainStore{run: run}
+		return keychainStore{run: sys.run}
 	case storeSecretService:
-		return secretServiceStore{run: run}
+		return secretServiceStore{run: sys.run}
 	default:
-		return fileStore{}
+		return fileStore{getenv: sys.env}
 	}
 }

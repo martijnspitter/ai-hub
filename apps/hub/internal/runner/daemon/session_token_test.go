@@ -111,7 +111,7 @@ func TestARunningTurnsTokenFileIsRewrittenByRenewal(t *testing.T) {
 	allowAnyoneToWake(t, r.anna)
 	cfg, _ := runnerDaemon(t, r, "laptop")
 	cfg.TokenRenew = 200 * time.Millisecond
-	cfg.Env = append(cfg.Env, "FAKE_HARNESS_SLEEP=1500ms")
+	cfg.Env = append(cfg.Env, "FAKE_HARNESS_AWAIT_RENEWAL=1")
 	run(t, cfg)
 	question := channelOrDM(t, r)
 	// The reply after the sleep reads the file again: it works only with the renewed token.

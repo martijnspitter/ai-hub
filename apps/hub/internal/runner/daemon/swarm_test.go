@@ -47,7 +47,7 @@ func leadASwarm(t *testing.T, r rig, cfg daemon.Config) (client.Swarm, Turn) {
 		list := swarms(t, r.anna)
 		return len(list) == 1 && len(list[0].SubAgents) == 1
 	})
-	eventually(t, "the lead's turn was recorded", func() bool { return len(r.turnsIn(t, own.ThreadId)) == 1 })
+	eventually(t, "the lead's turn was recorded", func() bool { return len(r.turnsIn(t, own.ThreadId)) >= 1 }) // >=: a failing wake may already have retried
 	return waitFirst(t, "swarms", func() []client.Swarm { return swarms(t, r.anna) }), waitFirst(t, "turnsIn", func() []Turn { return r.turnsIn(t, own.ThreadId) })
 }
 

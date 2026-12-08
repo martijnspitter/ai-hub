@@ -6,9 +6,10 @@ import (
 )
 
 func TestAgentsDeleteTheirOwnMessages(t *testing.T) {
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
-	t.Setenv("HUB_SERVER", startHub(t))
-	t.Setenv("HUB_TOKEN", "")
+	t.Parallel()
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_SERVER", startHub(t))
+	setenv(t, "HUB_TOKEN", "")
 	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
 		t.Fatalf("login: %s", errOut)
 	}
@@ -19,7 +20,7 @@ func TestAgentsDeleteTheirOwnMessages(t *testing.T) {
 	mine := threadID.FindString(func() string { _, out, _ := run(t, "post", "dev", "Anna's own"); return out }())
 
 	// Anna's agent posts by mistake and deletes it.
-	t.Setenv("HUB_TOKEN", agent)
+	setenv(t, "HUB_TOKEN", agent)
 	code, out, errOut := run(t, "post", "dev", "posted in the wrong channel")
 	if code != ExitOK {
 		t.Fatalf("post: %d %q", code, errOut)

@@ -9,7 +9,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: actions/setup-go@v7
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
       with:
         go-version-file: apps/hub/go.mod
         cache: false
@@ -21,7 +21,7 @@ runs:
           echo "modcache=$(go env GOMODCACHE)"
           echo "version=$(go env GOVERSION)"
         } >> "$GITHUB_OUTPUT"
-    - uses: actions/cache@v6
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: |
           ${{ steps.go.outputs.cache }}

@@ -66,7 +66,8 @@ func Keys() []string {
 	return keys
 }
 
-// Schema is the name of the schema of a catalog entry in packages/api/openapi.yaml (components/schemas).
+// Schema is the name of the schema of a catalog entry in packages/api/openapi.yaml (components/schemas). Only
+// TestCatalogMatchesTheSpec calls it: the test seam that keeps the catalog in step with the spec.
 func Schema(key string) (string, bool) {
 	e, ok := catalog[key]
 	return e.schema, ok

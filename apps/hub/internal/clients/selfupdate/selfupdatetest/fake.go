@@ -13,7 +13,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/selfupdate"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/clients/selfupdate"
 )
 
 // Releases serves one release of acme/hub whose hub binary (linux/arm64) is "NEW BINARY".

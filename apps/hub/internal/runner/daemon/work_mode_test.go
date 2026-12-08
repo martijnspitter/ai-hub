@@ -142,7 +142,8 @@ func TestWorktreesOfFinishedSessionsAreCleanedUp(t *testing.T) {
 	r := newRig(t)
 	home, root := gitRepo(t), realTempDir(t)
 	cfg := r.config(daemon.ClaudeCode)
-	cfg.Home, cfg.WorktreeRoot, cfg.FreshFor = home, root, 2*time.Second
+	clk := newClock()
+	cfg.Home, cfg.WorktreeRoot, cfg.FreshFor, cfg.Now = home, root, time.Hour, clk.Now
 	stop := run(t, cfg)
 	clean, dirty := dm(t, r.anna, "anna/agent", "First"), dm(t, r.anna, "anna/agent", "Second")
 	eventually(t, "both turns ran", func() bool { return len(r.turns(t)) == 2 })
@@ -154,7 +155,7 @@ func TestWorktreesOfFinishedSessionsAreCleanedUp(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(byThread[dirty.ThreadId], "notes.txt"), []byte("wip"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(2500 * time.Millisecond) // the sessions sat idle past FreshFor: nobody resumes them
+	clk.advance(2 * time.Hour) // the sessions sat idle past FreshFor: nobody resumes them
 	run(t, cfg)
 	eventually(t, "the finished session's worktree is gone", func() bool {
 		_, err := os.Stat(byThread[clean.ThreadId])

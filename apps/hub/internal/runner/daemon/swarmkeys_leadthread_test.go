@@ -12,7 +12,7 @@ import (
 func leadThreadDaemon(t *testing.T, keys map[string]swarmKeyEntry) *Daemon {
 	t.Helper()
 	d := New(Config{Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
-	d.swarmKeys = keys
+	d.keys.entries = keys
 	return d
 }
 
@@ -30,11 +30,11 @@ func TestAnOwnerWorkTurnInALeadThreadGetsItsSwarmsKey(t *testing.T) {
 	if got != "raw-a" {
 		t.Fatalf("the key: %q, want the swarm's own", got)
 	}
-	if e := d.swarmKeys[hashSwarmKey("raw-a")]; len(e.Windows) != 2 || !e.openWindow() {
+	if e := d.keys.entries[hashSwarmKey("raw-a")]; len(e.Windows) != 2 || !e.openWindow() {
 		t.Fatalf("windows: %+v, want a new open one", e.Windows)
 	}
-	if len(d.swarmKeys) != 1 {
-		t.Fatalf("a second key was issued: %d entries", len(d.swarmKeys))
+	if len(d.keys.entries) != 1 {
+		t.Fatalf("a second key was issued: %d entries", len(d.keys.entries))
 	}
 }
 
@@ -47,7 +47,7 @@ func TestNoKeyForTalkOrHandoffWorkInALeadThread(t *testing.T) {
 	if k := d.swarmKeyFor(client.WakeModeWork, true, "thr_a", "spc_1"); k != "" {
 		t.Fatalf("handoff work got a key: %q", k)
 	}
-	if e := d.swarmKeys[hashSwarmKey("raw-a")]; len(e.Windows) != 1 {
+	if e := d.keys.entries[hashSwarmKey("raw-a")]; len(e.Windows) != 1 {
 		t.Fatalf("a refused turn opened a window: %+v", e.Windows)
 	}
 }
@@ -74,7 +74,7 @@ func TestAStoppedOrRunningLeadThreadGivesNoOldKey(t *testing.T) {
 	if k := d.swarmKeyFor(client.WakeModeWork, false, "thr_b", "spc_1"); k == "raw-b" || k == "" {
 		t.Fatalf("the running lead's key: %q", k)
 	}
-	if len(d.swarmKeys[hashSwarmKey("raw-b")].Windows) != 1 {
+	if len(d.keys.entries[hashSwarmKey("raw-b")].Windows) != 1 {
 		t.Fatal("a window was opened beside a running turn")
 	}
 }

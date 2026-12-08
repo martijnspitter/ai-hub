@@ -52,10 +52,11 @@ func startGoogleHub(t *testing.T, fake *googletest.Fake) string {
 }
 
 func TestLoginWithGoogleDeviceFlow(t *testing.T) {
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
-	t.Setenv("HUB_TOKEN", "")
+	t.Parallel()
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_TOKEN", "")
 	fake := googletest.New(t)
-	t.Setenv("HUB_SERVER", startGoogleHub(t, fake))
+	setenv(t, "HUB_SERVER", startGoogleHub(t, fake))
 	fake.ApproveDevicesAs(googletest.Account{Subject: "g-anna", Email: "anna@acme.test", EmailVerified: true, Name: "Anna Smith"})
 
 	code, out, errOut := run(t, "login", "--no-browser")
@@ -85,9 +86,10 @@ func TestLoginWithGoogleDeviceFlow(t *testing.T) {
 }
 
 func TestLoginWithGoogleOnADevHubWithoutGoogle(t *testing.T) {
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
-	t.Setenv("HUB_SERVER", startHub(t))
-	t.Setenv("HUB_TOKEN", "")
+	t.Parallel()
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_SERVER", startHub(t))
+	setenv(t, "HUB_TOKEN", "")
 	code, _, errOut := run(t, "login", "--google", "--no-browser")
 	if code != ExitNotFound || !strings.Contains(errOut, "device_login_disabled") || !strings.Contains(errOut, "HUB_GOOGLE_DEVICE_CLIENT_ID") {
 		t.Fatalf("login --google: %d %q", code, errOut)
