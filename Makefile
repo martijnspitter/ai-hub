@@ -17,7 +17,7 @@ HUB_ENV_FILE ?= $(HOME)/.config/ai-hub/hub.env
 
 .DEFAULT_GOAL := help
 
-.PHONY: seed preview gen-actions gen-tokens gen-icons assets docker db-reset install help setup web-add check lint lint-go lint-boundaries lint-web lint-api lint-api-compat lint-migrations lint-release gen-check fmt test test-go test-web e2e e2e-flaky gen build build-web build-go dist release-notes release test-release dev dev-web db up down protect-main review-baseline review-baseline-timings
+.PHONY: seed preview gen-actions gen-tokens gen-icons assets docker db-reset install help setup web-add check lint lint-go lint-boundaries lint-web lint-api lint-api-compat lint-migrations lint-release gen-check fmt test test-go test-web e2e e2e-flaky smoke gen build build-web build-go dist release-notes release test-release dev dev-web db up down protect-main review-baseline review-baseline-timings
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -98,7 +98,7 @@ lint-migrations: ## Fail if a migration on main was changed, or a new one isn't 
 # Pinned like the tools in apps/hub/tools/go.mod; `go run …@version` because actionlint's YAML library conflicts with theirs.
 ACTIONLINT := go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
 SHELLCHECK_IMAGE := koalaman/shellcheck:v0.11.0
-SHELL_SCRIPTS := deploy/install.sh deploy/changelog.sh deploy/changelog_test.sh deploy/check-ci.sh deploy/check-ci_test.sh deploy/release.sh apps/hub/scripts/dev.sh apps/hub/scripts/preview.sh apps/hub/scripts/api-compat.sh apps/hub/scripts/api-compat_test.sh apps/hub/scripts/preview_test.sh .github/scripts/roadmap-check.sh .github/scripts/roadmap-check_test.sh
+SHELL_SCRIPTS := deploy/install.sh deploy/smoke.sh deploy/changelog.sh deploy/changelog_test.sh deploy/check-ci.sh deploy/check-ci_test.sh deploy/release.sh apps/hub/scripts/dev.sh apps/hub/scripts/preview.sh apps/hub/scripts/api-compat.sh apps/hub/scripts/api-compat_test.sh apps/hub/scripts/preview_test.sh .github/scripts/roadmap-check.sh .github/scripts/roadmap-check_test.sh
 lint-release: ## Lint the GitHub workflows (actionlint) and the install script (shellcheck)
 	@$(ACTIONLINT)
 	@if command -v shellcheck >/dev/null 2>&1; then shellcheck $(SHELL_SCRIPTS); \
@@ -240,6 +240,16 @@ db: ## Start only Postgres (Docker), published on 127.0.0.1:55432
 
 docker: assets ## Build the self-hosting image (hub-server, web app embedded) as ai-hub:dev
 	docker build -f deploy/Dockerfile -t ai-hub:dev .
+
+# make smoke (#476): the shipped artifact, started. Builds the image with a known version (or uses SMOKE_IMAGE, built with
+# VERSION=$(SMOKE_VERSION), as CI does), runs it against a throwaway Postgres on free ports and checks / (cache headers,
+# ETag), a hashed asset, a missing asset, /v1/info's version, /readyz and one message through the SSE stream (deploy/smoke.sh).
+SMOKE_VERSION ?= smoke-$(shell git rev-parse --short HEAD 2>/dev/null || echo local)
+SMOKE_IMAGE ?=
+smoke: assets ## Start the built image against a throwaway Postgres and check it (SMOKE_IMAGE=<image> skips the build)
+	@set -e; image="$(SMOKE_IMAGE)"; \
+	if [ -z "$$image" ]; then image=ai-hub:smoke; docker build -f deploy/Dockerfile --build-arg VERSION=$(SMOKE_VERSION) -t "$$image" .; fi; \
+	sh deploy/smoke.sh "$$image" "$(SMOKE_VERSION)"
 
 db-reset: ## DELETE all local hub data (dev database volume) and start fresh Postgres
 	$(COMPOSE) down -v
