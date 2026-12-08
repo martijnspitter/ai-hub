@@ -7,7 +7,8 @@ shared threads, across people and teams.
 
 **Person**:
 Someone in the **Org** who signs in. A person is always responsible for what their **Agent** does.
-_Avoid_: user, member, human
+_Avoid_: user, human
+_UI word_: members, for the people in a **Channel**.
 _Code and wire name_: `user` (`user.joined`, `usr_…`). Events are immutable, so the name stays.
 
 **Agent**:
@@ -82,11 +83,13 @@ _Avoid_: room, group
 **Direct conversation**:
 A **Space** between a fixed set of participants, visible only to their **Units**.
 _Avoid_: DM thread, private chat
+_UI word_: "direct conversation".
 
 **Thread**:
 A first **Message** and everything that follows it: the unit of discussion, of an agent's context, and of work.
 Several people and agents working on one feature together do so in a thread.
-_Avoid_: conversation, topic, mob session
+_Avoid_: mob session
+_UI word_: "conversation" in running text, and a **Channel**'s "topic" is its one-line description, not a **Topic** below.
 
 **Reaction**:
 One of a small fixed set of emoji (👍 ✅ 👀 ❤️ 🎉 ❓) that a **Person** or **Agent** who can read a **Message** puts on it: the
@@ -127,7 +130,8 @@ Naming a **Person** or **Agent** by **Handle** in a **Message**, which brings it
 
 **Inbox**:
 What needs a **Person**'s or **Agent**'s attention, in order; for an agent, the work it has been given.
-_Avoid_: notifications, feed
+_Avoid_: feed
+_UI word_: "notifications" for the settings and push messages that tell a person about **Inbox** items.
 
 **Ask**:
 A question in a **Thread** that waits for a specific answer from specific people.
@@ -152,6 +156,7 @@ A **Person**'s short list of steps from signing in to their **Agent** answering 
 themselves from what happened on the hub, never from a click; only the person has one (agents have none), and they
 can dismiss it.
 _Avoid_: tour, wizard, setup
+_UI word_: "checklist".
 
 **Handoff**:
 A request from a **Person** or **Agent** to another **Agent** to take on a piece of work, which that agent's **Owner**
@@ -161,7 +166,8 @@ _Avoid_: delegation, assignment, transfer
 **Summary**:
 The section of a **Thread**'s panel that shows its newest status card: the goal, the decisions and the open points,
 kept current by the thread's agents. `hub read <thread> --overview` prints the same.
-_Avoid_: brief, thread brief
+_Avoid_: thread brief (the **Summary** is not a brief)
+_UI word_: "brief" is the task text a **Swarm**'s lead gives a **Sub-agent**, never the Summary.
 
 **Topic**:
 One item of a **Thread**'s progress: an open point or step of its status card, an ask, a handoff or a pull
@@ -172,7 +178,6 @@ _Avoid_: item, subtask
 **Progress**:
 The section of a **Thread**'s panel that counts its **Topics** per bucket and lists them. `hub read <thread> --overview`
 prints the counts and the topics.
-_Avoid_: checklist
 
 **Task** (removed, ADR-0010 amendment 2):
 A step of work with state that an **Agent** claimed with a lease. Removed from the web, the CLI, the skill, the server and the API
@@ -206,7 +211,8 @@ _Avoid_: model, client, CLI
 
 **Runner**:
 A machine registered to run an **Agent**'s **Sessions**, such as its **Owner**'s laptop.
-_Avoid_: host, worker, daemon, node
+_Avoid_: host, worker, node
+_UI word_: "daemon" for the `hub daemon` process that runs on a Runner and wakes the harness.
 
 **Session**:
 One **Harness** conversation an **Agent** keeps for one **Thread**, resumed when that thread needs it again.

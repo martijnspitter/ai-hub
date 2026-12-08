@@ -35,8 +35,8 @@ var notMakeTargets = map[string]string{}
 // avoidAllowed: UI-copy findings that are legitimate, keyed "<term>|<i18n key>" with the reason as the value.
 //
 // The Avoid lines of GLOSSARY.md hold many ordinary English words ("done", "item", "app"): they mean "don't call the
-// domain thing this", not "never write the word". Those are allowed by term, for every string. The terms marked
-// "judgement" are real questions for the docs audit (#438 part 2): is the UI copy wrong, or the glossary?
+// domain thing this", not "never write the word". Those are allowed by term, for every string. The glossary follows
+// the UI words (owner decision, #438): the UI's own words are named in GLOSSARY.md as "UI word", not listed here.
 var allowedTerms = map[string]string{
 	"done":          "ordinary status word (a done item, Mark done); the Avoid is for a thread's state",
 	"finished":      "ordinary English in a sentence about a run",
@@ -56,12 +56,5 @@ var allowedTerms = map[string]string{
 	"watch":         "ordinary English verb on a button",
 	"notes":         "sample text ('Release notes')",
 	"model":         "the LLM model a harness runs; the glossary Avoid is for the Harness term",
-	"conversation":  "judgement: 'direct conversation' is the copy for a DM; the glossary says Thread/Direct",
-	"notifications": "judgement: the settings and push copy says notifications; the glossary says Inbox",
-	"checklist":     "judgement: the onboarding card is called a checklist; the glossary says Onboarding",
-	"brief":         "judgement: a swarm's brief; the glossary Avoid is 'thread brief'",
-	"daemon":        "judgement: copy for the settings that point at the daemon's --model",
-	"topic":         "judgement: a channel's topic",
-	"member":        "judgement: 'N members' of a channel",
 }
 var avoidAllowed = map[string]string{}

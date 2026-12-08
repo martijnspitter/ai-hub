@@ -35,7 +35,7 @@ Its permissions are `contents: read`, except the `publish` job (`contents: write
 2. **Look at the notes**: `make release-notes VERSION=vX.Y.Z TO=origin/main`. The changelog is generated from the Conventional
    Commit titles of the squash merges on `main` since the previous tag (`deploy/changelog.sh`); a title that doesn't follow the
    convention lands under *Uncategorised*, a `!` title under *Breaking changes*. Fix a bad title in the summary, not in history.
-3. **Tag**: `make release VERSION=vX.Y.Z`. It fetches, refuses unless the required checks (the ruleset's, except `roadmap`, which only runs on pull requests) are green on `origin/main` (`deploy/check-ci.sh`; wait for CI or re-run the failed check), shows the notes, asks for confirmation, tags `origin/main` and pushes the tag.
+3. **Tag**: `make release VERSION=vX.Y.Z`. It fetches, refuses unless the required checks (the ruleset's, `docs-lint` included, except `roadmap`, which only runs on pull requests) are green on `origin/main` (`deploy/check-ci.sh`; wait for CI or re-run the failed check), shows the notes, asks for confirmation, tags `origin/main` and pushes the tag.
 4. **Watch the workflow** (Actions → release). When it is green the release page, the files and the image are there.
 5. Check it: `curl -fsSL https://github.com/martijnspitter/ai-hub/releases/latest/download/install.sh | sh` then `hub version`.
 

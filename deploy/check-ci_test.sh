@@ -21,7 +21,8 @@ run() { # name expected(pass|fail) want-in-output  (RUNS file already written)
 	[ -z "${3:-}" ] || printf '%s' "$out" | grep -q -F "$3" || fail "$1: output lacks '$3': $out"
 }
 tab=$(printf '\t')
-green="go-lint${tab}success
+green="docs-lint${tab}skipped
+go-lint${tab}success
 go-test${tab}success
 api${tab}success
 web${tab}skipped
@@ -36,6 +37,9 @@ run "one failed" fail "go-test: failure"
 
 printf '%s\n' "$green" | grep -v '^docker' >"$tmp/runs"
 run "one missing" fail "docker: missing"
+
+printf '%s\n' "$green" | grep -v '^docs-lint' >"$tmp/runs"
+run "docs-lint missing" fail "docs-lint: missing"
 
 printf '%s\n' "$green" | sed "s/^api${tab}success/api${tab}pending/" >"$tmp/runs"
 run "one pending" fail "api: pending"
