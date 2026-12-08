@@ -27,6 +27,17 @@ Change it first; never hand-write routes or clients.
 4. `make lint-api`, then `make gen`. The build fails until the owning module's `httpapi` handler implements the new method.
 5. Test through the generated client in `apps/hub/internal/server/*_test.go`.
 
+## Event payloads (`EventPayloads`)
+`Event.payload` is open (`stream_events`), but each event type's payload is a schema in `components.schemas`
+(`<EventType>Payload`, e.g. `MessagePostedPayload`), listed by type in `EventPayloads` (`"message.posted": $ref`). The web
+generates its payload types from it (`make gen`), and a Go test per module (`<module>/events/events_test.go`) checks the
+module's `events` structs against it, so an event that changes without the spec fails. A map keyed by event type, not an
+`x-` extension, because both generators (oapi-codegen, openapi-typescript) turn it into a type, and not a `oneOf` of
+envelopes because 80 union members would bloat the Go client; Redocly's snake_case rule allows dots in this map's keys
+only (`.redocly.lint-ignore.yaml` notes that nothing references it). A new or changed event: change its schema, bump the
+version (additive: patch at 0.x). Name enums with `x-enum-varnames` or reference an existing enum schema: a second inline
+enum with the same values renames the Go constants of the first (`client.Inactive`).
+
 ## API version (`info.version`)
 `info.version` is the API version (semver). Clients send the one they were built against as `Hub-Client-Version`,
 and the hub refuses an incompatible one with 409 `client_incompatible` before the operation runs

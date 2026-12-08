@@ -12,10 +12,3 @@ export const chatEventTypes = [
 	USER_JOINED,
 	MESSAGE_POSTED,
 ] as const;
-
-/** Payload of `user.joined` (the fields the chat uses). */
-export interface UserJoinedPayload {
-	readonly user_id: string;
-	readonly handle: string;
-	readonly display_name: string;
-}

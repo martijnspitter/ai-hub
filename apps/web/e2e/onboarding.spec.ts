@@ -3,6 +3,7 @@
 import { expect, test } from "./fixtures";
 import {
 	hubEvent,
+	messagePostedPayload,
 	mockChannels,
 	mockLiveEventStream,
 	mockOnboarding,
@@ -101,6 +102,7 @@ test("items tick live from the event stream, and the checklist goes when the req
 			agent_id: "agt_anna",
 			user_id: "usr_anna",
 			name: "laptop",
+			public_key: "pk-laptop",
 		}),
 	);
 	await expect(step("runner")).toHaveAttribute("data-done", "true");
@@ -110,14 +112,18 @@ test("items tick live from the event stream, and the checklist goes when the req
 	);
 
 	current = onboardingOf(["signed_in", "hub_login", "runner", "first_message"], { admin: true });
-	stream.publish(hubEvent(2, "message.posted", "thread:msg_1", { message_id: "msg_1" }));
+	stream.publish(
+		hubEvent(2, "message.posted", "thread:msg_1", messagePostedPayload("msg_1", "msg_1")),
+	);
 	await expect(step("first_message")).toHaveAttribute("data-done", "true");
 	await expect(step("first_answer")).toHaveAttribute("data-done", "false");
 
 	current = onboardingOf(["signed_in", "hub_login", "runner", "first_message", "first_answer"], {
 		admin: true,
 	});
-	stream.publish(hubEvent(3, "message.posted", "thread:msg_1", { message_id: "msg_2" }));
+	stream.publish(
+		hubEvent(3, "message.posted", "thread:msg_1", messagePostedPayload("msg_2", "msg_1")),
+	);
 	await expect(page.getByRole("status").filter({ hasText: "all set" })).toBeVisible();
 
 	// Done: the home page no longer offers it.

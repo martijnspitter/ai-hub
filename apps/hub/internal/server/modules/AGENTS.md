@@ -9,6 +9,18 @@ One folder per bounded context, each shaped the same ([ADR-0015](../../../../doc
 | `store/` | `queries.sql` → sqlc `*.gen.go`, plus a `Projector` | Projectors are deterministic and run in the command's transaction. `Reset` empties their tables so `hub admin rebuild` can replay the log into them. |
 | `httpapi/` | this module's part of the generated `StrictServerInterface` | decode → app → encode, nothing else. |
 
+## Events: `<module>/events` (#487)
+A module that emits events exports a read-only `events` package: the event type constants (`TypeMessagePosted`), the
+payload structs (aliases of the `domain` ones, so `domain` stays the single definition) and `All`, one zero value of
+each. **Read another module's events from its `events` package** (`messagingevents.MessagePosted`, never a private
+struct or a copy of the type string); the depguard rules deny another module's `domain`, `store` and `httpapi` but not
+its `events`, and `events-are-read-only` keeps the package to re-exports. Adding an event type:
+1. In `domain`: the struct, `EventType()`, the `Type…` constant. 2. In `events`: the constant, the alias, an entry in `All`.
+3. In `packages/api/openapi.yaml`: its schema (`<TypeName>Payload`) and its line in `EventPayloads`, then `make gen`
+   (the web's payload types come from it; bump `info.version`, additive: the patch at 0.x).
+`events_test.go` of each module (`eventspec.Check`, `internal/server/platform/eventspec`) fails when the struct, `All`
+or the spec disagree (property names, required = no `omitempty`, types, a JSON round trip).
+
 ## Adding a module
 - Add an entry to `apps/hub/sqlc.yaml` (copy an existing block, change the paths), a migration in `apps/hub/migrations`,
   then `make gen`.

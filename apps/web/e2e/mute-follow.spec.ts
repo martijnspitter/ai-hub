@@ -51,16 +51,6 @@ const unreadReply: InboxItem = {
 	updated_at: earlier.created_at,
 };
 
-const notifySet = (
-	seq: number,
-	type: string,
-	subject: string,
-	payload: Record<string, unknown>,
-) => ({
-	...hubEvent(seq, type, subject, { actor_id: anna.id, ...payload }),
-	actor: anna,
-});
-
 const sidebar = (page: Page) => page.getByRole("navigation", { name: "Conversations" });
 
 test.beforeEach(async ({ page }) => {
@@ -95,7 +85,11 @@ test("muting a channel hides its count; a mention still arrives as a dot", async
 	await expect(sidebar(page).getByLabel("1 unread")).toBeVisible();
 
 	stream.publish(
-		notifySet(1, "space.notify_set", "space:spc_dev", { space_id: "spc_dev", mode: "muted" }),
+		hubEvent(1, "space.notify_set", "space:spc_dev", {
+			actor_id: anna.id,
+			space_id: "spc_dev",
+			mode: "muted",
+		}),
 	);
 	await expect(sidebar(page).getByLabel("1 unread")).toHaveCount(0);
 	await expect(sidebar(page).getByLabel("You were mentioned")).toHaveCount(0);
@@ -155,7 +149,8 @@ test("following a thread: m and f are keys, its replies arrive in the inbox", as
 	await expect.poll(() => posted).toEqual([{ mode: "following" }]);
 
 	stream.publish(
-		notifySet(1, "thread.notify_set", "thread:msg_root", {
+		hubEvent(1, "thread.notify_set", "thread:msg_root", {
+			actor_id: anna.id,
 			thread_id: "msg_root",
 			mode: "following",
 		}),

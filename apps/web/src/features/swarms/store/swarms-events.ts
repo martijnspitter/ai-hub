@@ -18,10 +18,3 @@ export const swarmChannelEventTypes = [
 
 /** The event types this feature projects; the event stream adapter subscribes to them. */
 export const swarmsEventTypes = [...swarmChannelEventTypes, SWARM_SETTINGS_UPDATED] as const;
-
-export interface SwarmSettingsUpdatedPayload {
-	readonly agent_id: string;
-	readonly model: string;
-	readonly sub_agent_model: string;
-	readonly max_sub_agents: number;
-}

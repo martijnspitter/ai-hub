@@ -1910,13 +1910,17 @@ type AskCreatedPayload struct {
 	Consequence  *string    `json:"consequence,omitempty"`
 	ExpiresAt    *time.Time `json:"expires_at,omitempty"`
 	Irreversible *bool      `json:"irreversible,omitempty"`
-	Kind         string     `json:"kind"`
-	MessageId    string     `json:"message_id"`
-	Options      *[]string  `json:"options,omitempty"`
-	Question     string     `json:"question"`
-	SpaceId      string     `json:"space_id"`
-	ThreadId     string     `json:"thread_id"`
-	Wake         *struct {
+
+	// Kind `text`: answered with free text. `choice`: one of `options`. `approve`: approve or deny. `wake`: may an agent
+	// wake up (created by the hub for request_wake; approve, approve_thread for talk, approve_talk for work, or
+	// deny).
+	Kind      AskKind   `json:"kind"`
+	MessageId string    `json:"message_id"`
+	Options   *[]string `json:"options,omitempty"`
+	Question  string    `json:"question"`
+	SpaceId   string    `json:"space_id"`
+	ThreadId  string    `json:"thread_id"`
+	Wake      *struct {
 		AgentId         string `json:"agent_id"`
 		ItemId          string `json:"item_id"`
 		Mode            string `json:"mode"`
@@ -2793,12 +2797,18 @@ type InboxItemAckedPayload struct {
 
 // InboxItemCreatedPayload The payload of `inbox.item_created` (inbox module): records a new item in the recipient's inbox.
 type InboxItemCreatedPayload struct {
-	ItemId      string `json:"item_id"`
-	Kind        string `json:"kind"`
-	MessageId   string `json:"message_id"`
-	RecipientId string `json:"recipient_id"`
-	SpaceId     string `json:"space_id"`
-	ThreadId    string `json:"thread_id"`
+	ItemId string `json:"item_id"`
+
+	// Kind Why the item is in your inbox: the message is a question that waits for your answer (`ask`, see the item's
+	// `ask`), you were mentioned (`mention`), it's a message in a direct conversation you're in (`dm`), it's a
+	// reply in a thread you have posted in (`reply`), or someone reacted ❓ to your agent's message (`confused`, #300:
+	// the message is your agent's, and its `reactions` say who). One item per message; ask wins over mention, mention over dm,
+	// dm over reply.
+	Kind        InboxItemKind `json:"kind"`
+	MessageId   string        `json:"message_id"`
+	RecipientId string        `json:"recipient_id"`
+	SpaceId     string        `json:"space_id"`
+	ThreadId    string        `json:"thread_id"`
 }
 
 // InboxItemDeliveredPayload The payload of `inbox.item_delivered` (inbox module): records that an item was handed to one of the recipient's clients, theirs until LeaseExpiresAt.
@@ -3531,7 +3541,7 @@ type RunnerInventoryReportedPayload struct {
 	AgentId   string    `json:"agent_id"`
 	Harnesses *[]string `json:"harnesses"`
 
-	// Isolation `none`, `nono` or `srt`; absent before #152.
+	// Isolation `none`, `nono` or `srt`; absent before #152. Clients tolerate other values.
 	Isolation        *string   `json:"isolation,omitempty"`
 	IsolationVersion *string   `json:"isolation_version,omitempty"`
 	Repos            *[]string `json:"repos"`

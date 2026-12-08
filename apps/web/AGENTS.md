@@ -40,7 +40,11 @@ a failing test names the rule.
 - **Server changes enter the store only as `eventsReceived(batch)`** from the SSE adapter; slice `extraReducers` are the
   client-side projections. A remote command calls its adapter and dispatches at most one optimistic action; it never applies
   its own write. Snapshots only seed projections (`bootstrapReceived`, a feature's history reads) and can be older than an event
-  that overtook them, so reducers merge (by id, newest wins) instead of replacing. Non-event data (server info) stores the response.
+  that overtook them, so reducers merge (by id, newest wins) instead of replacing.
+  **Event payloads are generated** (`EventPayloads` in the spec, #487): `isEventOfType(event, "message.posted")` narrows
+  `event.payload` to the generated type, `HubEventOf<"message.posted">` types a parameter, `defineFeature`'s `eventTypes`
+  and Playwright's `hubEvent()`/`eventOf()` only take types the spec knows. Never write a payload interface by hand;
+  a field the server may omit or send as `null` is optional or `| null` there, so handle it. Non-event data (server info) stores the response.
 - **Session:** `SessionGateView` renders the app only after `get_bootstrap` succeeds. Every projection slice resets on
   `signedOut`. Auth is the `hub_session` cookie; the API client sends `Hub-CSRF: 1` on every request (`packages/api/AGENTS.md`).
 - **i18n:** no hardcoded user-facing text. Copy is each feature's `i18n/en.ts` (`core/i18n/en.ts` for the few keys no feature owns), merged in `app/i18n.ts`; Biome `noJsxLiterals` and `lint/no-hardcoded-ui-text.grit`

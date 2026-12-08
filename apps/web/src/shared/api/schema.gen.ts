@@ -4092,7 +4092,7 @@ export interface components {
         /** @description The payload of `ask.created` (asks module): records a new ask. */
         AskCreatedPayload: {
             ask_id: string;
-            kind: string;
+            kind: components["schemas"]["AskKind"];
             question: string;
             options?: string[];
             asked_by: string;
@@ -4188,7 +4188,7 @@ export interface components {
         InboxItemCreatedPayload: {
             item_id: string;
             recipient_id: string;
-            kind: string;
+            kind: components["schemas"]["InboxItemKind"];
             message_id: string;
             thread_id: string;
             space_id: string;
@@ -4334,7 +4334,7 @@ export interface components {
             agent_id: string;
             harnesses: string[] | null;
             repos: string[] | null;
-            /** @description `none`, `nono` or `srt`; absent before #152. */
+            /** @description `none`, `nono` or `srt`; absent before #152. Clients tolerate other values. */
             isolation?: string;
             isolation_version?: string;
         };

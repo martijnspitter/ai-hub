@@ -72,20 +72,6 @@ export interface SendInput {
 	readonly repo?: string;
 }
 
-/** Payload of `direct_conversation.created` (apps/hub/internal/server/modules/messaging/domain.DirectConversationCreated). */
-export interface DirectConversationCreatedPayload {
-	readonly space_id: string;
-	readonly participants: readonly string[];
-	readonly created_by: string;
-}
-
-/** Payload of `direct_conversation.participant_added` (domain.ParticipantAdded). */
-export interface ParticipantAddedPayload {
-	readonly space_id: string;
-	readonly actor_id: string;
-	readonly added_by: string;
-}
-
 /** Where a link in the chat goes: a space's chat, optionally with one of its threads open. */
 export type SpaceLink =
 	| { readonly kind: "channel"; readonly channel: string }

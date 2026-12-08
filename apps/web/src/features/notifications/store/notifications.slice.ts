@@ -5,8 +5,7 @@ import {
 	INBOX_ITEM_CREATED,
 	INBOX_ITEM_DISMISSED,
 	INBOX_ITEM_DONE,
-	type InboxItemChangedPayload,
-	type InboxItemCreatedPayload,
+	isInboxItemEvent,
 } from "@/features/inbox";
 import type { InboxArrival, NotificationSettings } from "../types/notifications.types";
 
@@ -55,11 +54,10 @@ const notificationsSlice = createSlice({
 			})
 			.addCase(eventsReceived, (state, action) => {
 				for (const event of action.payload) {
-					const payload = event.payload as Partial<InboxItemChangedPayload>;
-					if (!event.type.startsWith("inbox.") || payload.recipient_id !== state.recipientId) {
+					if (!isInboxItemEvent(event) || event.payload.recipient_id !== state.recipientId) {
 						continue;
 					}
-					if (isEventOfType<InboxItemCreatedPayload>(event, INBOX_ITEM_CREATED) && state.enabled) {
+					if (isEventOfType(event, INBOX_ITEM_CREATED) && state.enabled) {
 						const { item_id, kind, message_id, thread_id, space_id } = event.payload;
 						if (!state.arrivals.some((arrival) => arrival.itemId === item_id)) {
 							state.arrivals.push({
@@ -71,7 +69,9 @@ const notificationsSlice = createSlice({
 							});
 						}
 					} else if (event.type === INBOX_ITEM_DONE || event.type === INBOX_ITEM_DISMISSED) {
-						state.arrivals = state.arrivals.filter((arrival) => arrival.itemId !== payload.item_id);
+						state.arrivals = state.arrivals.filter(
+							(arrival) => arrival.itemId !== event.payload.item_id,
+						);
 					}
 				}
 			})

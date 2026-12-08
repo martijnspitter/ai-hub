@@ -7,6 +7,7 @@ import {
 	channelCreated,
 	hubEvent,
 	memberJoined,
+	messagePostedPayload,
 	mockChannelThreads,
 	mockEventStream,
 	mockServerInfo,
@@ -26,7 +27,12 @@ test("channels you create or join on the event stream appear in the sidebar, sor
 	await mockEventStream(page, [
 		channelCreated(1, "web-app", "The acme/web-app repository"),
 		memberJoined(2, "web-app", anna),
-		hubEvent(3, "message.posted", "thread:msg_1", { message_id: "msg_1", body: "Hello" }),
+		hubEvent(
+			3,
+			"message.posted",
+			"thread:msg_1",
+			messagePostedPayload("msg_1", "msg_1", "spc_web-app"),
+		),
 		channelCreated(4, "dev"),
 		memberJoined(5, "dev", anna),
 		channelCreated(6, "random", "Anything goes"),

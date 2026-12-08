@@ -1,15 +1,6 @@
-import type { HubEvent } from "@/core/store/events";
+import type { HubEventOf } from "@/core/store/events";
 import { type NameChange, renamedActor } from "@/shared/lib/actor-names";
-import type {
-	Message,
-	MessageAnswers,
-	MessageCardUpdatedPayload,
-	MessageDeletedPayload,
-	MessageDeletion,
-	MessageEditedPayload,
-	MessagePostedPayload,
-	Reaction,
-} from "../types/channel.types";
+import type { Message, MessageAnswers, MessageDeletion, Reaction } from "../types/channel.types";
 
 export const CHANNEL_CREATED = "channel.created";
 export const CHANNEL_REPO_SET = "channel.repo_set";
@@ -49,9 +40,7 @@ export const channelEventTypes = [
 ] as const;
 
 /** The message a `message.posted` event describes: its actor is the author, its `via` the provenance. */
-export function messageFromEvent(
-	event: HubEvent & { readonly payload: MessagePostedPayload },
-): Message {
+export function messageFromEvent(event: HubEventOf<typeof MESSAGE_POSTED>): Message {
 	const { message_id, thread_id, space_id, body, cards, answers, answers_question } = event.payload;
 	const via =
 		event.via &&
@@ -101,10 +90,7 @@ export function questionDeleted(messages: readonly Message[], questionId: string
  * The message after a `message.edited` event: its body and cards as they are now (#87). An edit older than what is
  * known (a snapshot can be newer) or of a tombstone changes nothing.
  */
-export function edited(
-	message: Message,
-	event: HubEvent & { readonly payload: MessageEditedPayload },
-): Message {
+export function edited(message: Message, event: HubEventOf<typeof MESSAGE_EDITED>): Message {
 	const { body, cards, version } = event.payload;
 	if (message.deleted || version <= message.version) {
 		return message;
@@ -125,7 +111,7 @@ export function edited(
  */
 export function cardUpdated(
 	message: Message,
-	event: HubEvent & { readonly payload: MessageCardUpdatedPayload },
+	event: HubEventOf<typeof MESSAGE_CARD_UPDATED>,
 ): Message {
 	const { cards, version } = event.payload;
 	if (message.deleted || version <= message.version) {
@@ -136,10 +122,7 @@ export function cardUpdated(
 }
 
 /** The tombstone a `message.deleted` event leaves: what the message said is gone, who deleted it and when stay. */
-export function tombstone(
-	message: Message,
-	event: HubEvent & { readonly payload: MessageDeletedPayload },
-): Message {
+export function tombstone(message: Message, event: HubEventOf<typeof MESSAGE_DELETED>): Message {
 	const deleted: MessageDeletion = { at: event.occurred_at, by: event.actor };
 	const { cards: _cards, reactions: _reactions, answers: _answers, ...rest } = message;
 	return { ...rest, body: "", deleted };

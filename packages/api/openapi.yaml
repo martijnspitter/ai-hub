@@ -7501,7 +7501,7 @@ components:
         ask_id:
           type: string
         kind:
-          type: string
+          "$ref": "#/components/schemas/AskKind"
         question:
           type: string
         options:
@@ -7699,7 +7699,7 @@ components:
         recipient_id:
           type: string
         kind:
-          type: string
+          "$ref": "#/components/schemas/InboxItemKind"
         message_id:
           type: string
         thread_id:
@@ -8014,7 +8014,7 @@ components:
             type: string
         isolation:
           type: string
-          description: "`none`, `nono` or `srt`; absent before #152."
+          description: "`none`, `nono` or `srt`; absent before #152. Clients tolerate other values."
         isolation_version:
           type: string
     RunnerPresenceChangedPayload:

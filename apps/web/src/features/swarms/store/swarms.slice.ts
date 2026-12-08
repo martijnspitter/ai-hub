@@ -8,11 +8,7 @@ import type {
 	SwarmSettings,
 	SwarmSettingsDraft,
 } from "../types/swarms.types";
-import {
-	SWARM_SETTINGS_UPDATED,
-	type SwarmSettingsUpdatedPayload,
-	swarmChannelEventTypes,
-} from "./swarms-events";
+import { SWARM_SETTINGS_UPDATED, swarmChannelEventTypes } from "./swarms-events";
 
 export interface SwarmSettingsDraftChange {
 	readonly scope: string;
@@ -73,10 +69,7 @@ const swarmsSlice = createSlice({
 					if (channelEvents.has(event.type)) {
 						state.changes += 1;
 					}
-					if (
-						state.settings &&
-						isEventOfType<SwarmSettingsUpdatedPayload>(event, SWARM_SETTINGS_UPDATED)
-					) {
+					if (state.settings && isEventOfType(event, SWARM_SETTINGS_UPDATED)) {
 						const { model, sub_agent_model, max_sub_agents } = event.payload;
 						state.settings = {
 							...state.settings,

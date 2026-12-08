@@ -1,8 +1,7 @@
 import { createAction, createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import { eventsReceived } from "@/core/store/events";
 import { signedOut } from "@/core/store/session";
-import type { AskClosedPayload } from "../types/inbox.types";
-import { ASK_ANSWERED, ASK_CANCELLED, ASK_EXPIRED } from "./inbox-events";
+import { isAskClosedEvent } from "./inbox-events";
 
 /** An answer the person gave that has not reached the hub yet: it waits for its undo window, then it is sent. */
 export interface PendingAnswer {
@@ -28,8 +27,6 @@ export const askAnswering = createAction<{
 
 type PendingAnswersState = Readonly<Record<string, PendingAnswer>>;
 
-const closedEvents: readonly string[] = [ASK_ANSWERED, ASK_EXPIRED, ASK_CANCELLED];
-
 const pendingAnswersSlice = createSlice({
 	name: "pendingAnswers",
 	initialState: {} as PendingAnswersState,
@@ -52,8 +49,8 @@ const pendingAnswersSlice = createSlice({
 			})
 			.addCase(eventsReceived, (state, action) => {
 				for (const event of action.payload) {
-					if (closedEvents.includes(event.type)) {
-						delete state[(event.payload as unknown as AskClosedPayload).ask_id];
+					if (isAskClosedEvent(event)) {
+						delete state[event.payload.ask_id];
 					}
 				}
 			})

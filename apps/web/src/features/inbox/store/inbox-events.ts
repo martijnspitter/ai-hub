@@ -1,3 +1,5 @@
+import { type HubEvent, type HubEventOf, isEventOfType } from "@/core/store/events";
+
 export const INBOX_ITEM_CREATED = "inbox.item_created";
 export const INBOX_ITEM_DELIVERED = "inbox.item_delivered";
 export const INBOX_ITEM_ACKED = "inbox.item_acked";
@@ -20,3 +22,35 @@ export const inboxEventTypes = [
 	ASK_EXPIRED,
 	ASK_CANCELLED,
 ] as const;
+
+/** An event about one inbox item: it names the item and the actor whose inbox it is in. */
+export type InboxItemEvent =
+	| HubEventOf<typeof INBOX_ITEM_CREATED>
+	| HubEventOf<typeof INBOX_ITEM_DELIVERED>
+	| HubEventOf<typeof INBOX_ITEM_ACKED>
+	| HubEventOf<typeof INBOX_ITEM_DONE>
+	| HubEventOf<typeof INBOX_ITEM_DISMISSED>;
+
+export function isInboxItemEvent(event: HubEvent): event is InboxItemEvent {
+	return (
+		isEventOfType(event, INBOX_ITEM_CREATED) ||
+		isEventOfType(event, INBOX_ITEM_DELIVERED) ||
+		isEventOfType(event, INBOX_ITEM_ACKED) ||
+		isEventOfType(event, INBOX_ITEM_DONE) ||
+		isEventOfType(event, INBOX_ITEM_DISMISSED)
+	);
+}
+
+/** An event that closes an ask: it was answered, expired or cancelled. */
+export type AskClosedEvent =
+	| HubEventOf<typeof ASK_ANSWERED>
+	| HubEventOf<typeof ASK_EXPIRED>
+	| HubEventOf<typeof ASK_CANCELLED>;
+
+export function isAskClosedEvent(event: HubEvent): event is AskClosedEvent {
+	return (
+		isEventOfType(event, ASK_ANSWERED) ||
+		isEventOfType(event, ASK_EXPIRED) ||
+		isEventOfType(event, ASK_CANCELLED)
+	);
+}
