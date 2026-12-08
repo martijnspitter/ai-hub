@@ -48,7 +48,7 @@ func TestBackupRestoreAndRebuild(t *testing.T) {
 
 	dump := "/tmp/hub-backup.dump"
 	testpg.Exec(t, "pg_dump", "--username=hub", "--format=custom", "--file="+dump, databaseName(t, source))
-	restored := testpg.Database(t) // an empty database
+	restored := testpg.EmptyDatabase(t)
 	testpg.Exec(t, "pg_restore", "--username=hub", "--no-owner", "--exit-on-error", "--dbname="+databaseName(t, restored), dump)
 
 	if got := readModels(t, openPool(t, restored)); !reflect.DeepEqual(got, want) {

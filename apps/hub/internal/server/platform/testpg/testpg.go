@@ -4,8 +4,11 @@ package testpg
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"io"
+	"io/fs"
+	"log/slog"
 	"net/url"
 	"sync"
 	"testing"
@@ -14,6 +17,9 @@ import (
 	"github.com/testcontainers/testcontainers-go"
 	tcexec "github.com/testcontainers/testcontainers-go/exec"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
+
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/db"
+	"github.com/martijnspitter/ai-hub/apps/hub/migrations"
 )
 
 // Image is the Postgres image used in tests; keep in sync with deploy/docker-compose.yml.
@@ -24,12 +30,14 @@ var shared struct {
 	ctr  *postgres.PostgresContainer
 	url  string
 	err  error
+
+	tplOnce sync.Once
+	tplName string
+	tplErr  error
 }
 
-// Database returns the URL of a fresh, empty database. All tests in one test binary share a single
-// container (started on first use, removed when the process exits); each call gets its own database,
-// dropped when the test ends.
-func Database(t *testing.T) string {
+// start starts the shared container on first use.
+func start(t *testing.T) {
 	t.Helper()
 	shared.once.Do(func() {
 		ctr, err := postgres.Run(context.Background(), Image,
@@ -48,8 +56,120 @@ func Database(t *testing.T) string {
 	if shared.err != nil {
 		t.Fatalf("start postgres (is Docker running?): %v", shared.err)
 	}
+}
 
+// migrationsHash names the template after the content of the migrations, so a new or edited migration gets a new template.
+func migrationsHash() (string, error) {
+	h := sha256.New()
+	err := fs.WalkDir(migrations.FS, ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		data, err := fs.ReadFile(migrations.FS, path)
+		if err != nil {
+			return err
+		}
+		h.Write([]byte(path))
+		h.Write([]byte{0})
+		h.Write(data)
+		h.Write([]byte{0})
+		return nil
+	})
+	return hex.EncodeToString(h.Sum(nil))[:12], err
+}
+
+func withURLDatabase(raw, name string) (string, error) {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "", err
+	}
+	u.Path = "/" + name
+	return u.String(), nil
+}
+
+// template returns the name of the migrated template database, creating it once per test binary. Nobody may be
+// connected to it when it is cloned, so the migrating pool is closed before it is returned and it is never handed out.
+func template(ctx context.Context) (string, error) {
+	shared.tplOnce.Do(func() { shared.tplName, shared.tplErr = createTemplate(ctx) })
+	return shared.tplName, shared.tplErr
+}
+
+func createTemplate(ctx context.Context) (string, error) {
+	sum, err := migrationsHash()
+	if err != nil {
+		return "", err
+	}
+	name := "tpl_" + sum
+	admin, err := pgx.Connect(ctx, shared.url)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = admin.Close(ctx) }()
+	// The lock makes this safe if several processes share one Postgres.
+	if _, err := admin.Exec(ctx, "SELECT pg_advisory_lock(hashtext($1))", name); err != nil {
+		return "", err
+	}
+	defer func() { _, _ = admin.Exec(ctx, "SELECT pg_advisory_unlock(hashtext($1))", name) }()
+	var exists bool
+	if err := admin.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = $1 AND datistemplate)", name).Scan(&exists); err != nil {
+		return "", err
+	}
+	if exists {
+		return name, nil
+	}
+	if _, err := admin.Exec(ctx, "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)"); err != nil { // a half-made one
+		return "", err
+	}
+	if _, err := admin.Exec(ctx, "CREATE DATABASE "+name); err != nil {
+		return "", err
+	}
+	tplURL, err := withURLDatabase(shared.url, name)
+	if err != nil {
+		return "", err
+	}
+	pool, err := db.Open(ctx, tplURL)
+	if err != nil {
+		return "", err
+	}
+	err = db.Migrate(ctx, pool, slog.New(slog.DiscardHandler))
+	pool.Close()
+	if err != nil {
+		return "", err
+	}
+	if _, err := admin.Exec(ctx, "ALTER DATABASE "+name+" WITH IS_TEMPLATE true"); err != nil {
+		return "", err
+	}
+	return name, nil
+}
+
+// Database returns the URL of a fresh database with the full, current schema (all migrations applied, no rows). All
+// tests in one test binary share a single container (started on first use, removed when the process exits); the
+// migrations run once into a template database and each call clones it, so it costs milliseconds. The database is
+// dropped when the test ends. Use EmptyDatabase for a test that needs no schema or an old one.
+func Database(t *testing.T) string {
+	t.Helper()
+	return create(t, true)
+}
+
+// EmptyDatabase returns the URL of a fresh database with no schema at all, for tests that migrate it themselves
+// (to an old version) or restore a dump into it.
+func EmptyDatabase(t *testing.T) string {
+	t.Helper()
+	return create(t, false)
+}
+
+func create(t *testing.T, migrated bool) string {
+	t.Helper()
+	start(t)
 	ctx := context.Background()
+	stmt := ""
+	if migrated {
+		tpl, err := template(ctx)
+		if err != nil {
+			t.Fatalf("create the template database: %v", err)
+		}
+		stmt = " TEMPLATE " + tpl
+	}
 	admin, err := pgx.Connect(ctx, shared.url)
 	if err != nil {
 		t.Fatalf("connect to test postgres: %v", err)
@@ -59,7 +179,7 @@ func Database(t *testing.T) string {
 	b := make([]byte, 6)
 	_, _ = rand.Read(b)
 	name := "t_" + hex.EncodeToString(b)
-	if _, err := admin.Exec(ctx, "CREATE DATABASE "+name); err != nil {
+	if _, err := admin.Exec(ctx, "CREATE DATABASE "+name+stmt); err != nil {
 		t.Fatalf("create test database: %v", err)
 	}
 	t.Cleanup(func() {
@@ -70,13 +190,11 @@ func Database(t *testing.T) string {
 		defer func() { _ = c.Close(context.Background()) }()
 		_, _ = c.Exec(context.Background(), "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)")
 	})
-
-	u, err := url.Parse(shared.url)
+	u, err := withURLDatabase(shared.url, name)
 	if err != nil {
 		t.Fatal(err)
 	}
-	u.Path = "/" + name
-	return u.String()
+	return u
 }
 
 // Exec runs a command inside the shared Postgres container (pg_dump, pg_restore, in the container's trusted local
