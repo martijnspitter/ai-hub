@@ -57,7 +57,7 @@ type Config struct {
 	// BeforeHarness, for tests only, runs in a turn's goroutine just before the harness starts.
 	BeforeHarness   func(threadID string)
 	SwarmKeySkew    time.Duration // clock skew allowed between the hub and this machine when a sub-agent is matched to its lead's turn (default 5s)
-	SwarmKeyFile    string        // where it remembers the swarm keys it issued (their SHA-256, mode 0600), so a restart keeps them; "" keeps them in memory only
+	SwarmKeyFile    string        // where it remembers the swarm keys it issued (their SHA-256, and the raw key of a swarm at work; mode 0600), so a restart keeps them; "" keeps them in memory only
 	MaxParallel     int           // turns that run at once, in different threads (default 2)
 	FreshFor        time.Duration // resume a thread's session idle up to this long, else start a new one (default 12h)
 	IdleSweep       time.Duration // how often the daemon ends the sessions it started that sat idle past FreshFor (default 10m; also at start)
@@ -67,6 +67,9 @@ type Config struct {
 	LeadWakeBackoff time.Duration // the pause before a failed lead wake is tried again, doubled each time (default 5s)
 	MaxAttempts     int           // failed turns for an item before the daemon gives up on it (default 3)
 	Logger          *slog.Logger
+	// LogHarnessOutput logs the last 2 KiB of a failed turn's harness output (hub daemon --debug). Off by default: the
+	// output can hold anything, secrets included, and the runner doesn't redact (ADR-0012, #484).
+	LogHarnessOutput bool
 
 	// Usage limits (#340). LimitWindow is how long a usage window lasts (default 5h): a wait without a reset time is
 	// capped at the end of the window of the first limited turn, and a reset further away asks the owner. LimitBackoff
@@ -167,6 +170,7 @@ func (c Config) withDefaults() Config {
 type Daemon struct {
 	cfg      Config
 	log      *slog.Logger
+	saveMu   sync.Mutex    // serialises writes of the swarm key file
 	slots    chan struct{} // one per turn that may run at once
 	subSlots chan struct{} // one per sub-agent that may run at once (#175)
 
@@ -642,10 +646,10 @@ func (d *Daemon) turn(ctx context.Context, threadID string, items []client.Inbox
 			n := d.attempts[it.Id]
 			d.mu.Unlock()
 			if n >= d.cfg.MaxAttempts {
-				log.ErrorContext(ctx, "giving up on the item after failed turns; it stays in the inbox as acked", "item", it.Id, "attempts", n, "error", err)
+				log.ErrorContext(ctx, "giving up on the item after failed turns; it stays in the inbox as acked", append([]any{"item", it.Id, "attempts", n}, d.turnFailureAttrs(err)...)...)
 				d.transition(ctx, it.Id, "ack")
 			} else {
-				log.WarnContext(ctx, "turn failed; the item comes back when its lease expires", "item", it.Id, "attempt", n, "error", err)
+				log.WarnContext(ctx, "turn failed; the item comes back when its lease expires", append([]any{"item", it.Id, "attempt", n}, d.turnFailureAttrs(err)...)...)
 			}
 			d.settle(it.Id)
 		}

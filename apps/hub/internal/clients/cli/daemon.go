@@ -22,6 +22,7 @@ import (
 )
 
 func newDaemonCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
+	var debug bool
 	var (
 		harness, workdir, bin, permissionMode, isolation, claudeTokenFile, reposDir string
 		homeArgs                                                                    []string
@@ -156,7 +157,7 @@ shows waiting and you get one ask per pause.`,
 			d := daemon.New(daemon.Config{
 				API: s.api, Server: s.server, TokenFile: creds.tokenFile, SessionTokenDir: creds.tokenDir, Recipe: recipe, Homes: homes, ClaudePermissionMode: permissionMode,
 				Isolation: sandbox.name, IsolationVersion: sandbox.version, ClaudeCredential: sandbox.claudeCredential, AllowDomains: allowDomains, Env: opts.sys.envList(),
-				MaxParallel: maxParallel, FreshFor: freshFor, LimitWindow: limitWindow, Logger: slog.New(handler), Runner: inventory,
+				MaxParallel: maxParallel, FreshFor: freshFor, LimitWindow: limitWindow, Logger: slog.New(handler), LogHarnessOutput: debug, Runner: inventory,
 				RunnerID: creds.runnerID, Model: model, SubAgentModel: subAgentModel, MaxSubAgents: maxSubAgents, SwarmKeyFile: swarmKeyFile(),
 			})
 			return d.Run(ctx)
@@ -187,6 +188,7 @@ shows waiting and you get one ask per pause.`,
 	cmd.Flags().DurationVar(&limitWindow, "limit-window", envDuration(opts.sys.env, "HUB_DAEMON_LIMIT_WINDOW", daemon.DefaultLimitWindow),
 		"how long the model's usage window lasts: a wait for a usage limit with no reset time is capped at its end, a reset further away asks you (env HUB_DAEMON_LIMIT_WINDOW)")
 	cmd.Flags().DurationVar(&freshFor, "fresh-for", 12*time.Hour, "resume a thread's session idle up to this long, else start a new one")
+	cmd.Flags().BoolVar(&debug, "debug", false, "also log the last 2 KiB of a failed turn's harness output (it can hold secrets: off by default)")
 	cmd.AddCommand(newDaemonLoginCmd(opts, stdin, stdout, stderr))
 	return cmd
 }

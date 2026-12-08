@@ -279,6 +279,9 @@ by itself.
 - A failed turn (exit code ≠ 0) leaves its items to come back after their lease; after 3 failed turns for an item the
   daemon gives up on it and acks it (it stays in the agent's open inbox). A new session whose first turn failed is
   ended, since the harness may never have created it.
+- The log of a failed turn says the exit status and how many bytes the harness wrote, not what it wrote: that output can
+  hold anything, secrets included, and the runner doesn't redact (ADR-0012). `hub daemon --debug` adds the last 2 KiB
+  as `output_tail` (control sequences removed); use it only while looking into a failure, and don't share that log.
 - A thread busy elsewhere: its items come back after their lease and are tried again.
 
 ## Isolation (#152, ADR-0029)
