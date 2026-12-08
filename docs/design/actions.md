@@ -152,6 +152,7 @@ link, with the values its command needs; it appears in the command centre only w
 | Action | What it does | Keys | Command |
 |---|---|---|---|
 | `ask.answer` | Answer an ask |  | `queue_answer_ask` |
+| `ask.note` | Add a note to the answer of the selected ask | `n` |  |
 | `ask.approve` | Approve the selected ask | `a` |  |
 | `ask.deny` | Deny the selected ask | `d` |  |
 

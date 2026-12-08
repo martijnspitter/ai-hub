@@ -35,6 +35,8 @@ export const en = {
 	"problem.user_deactivated":
 		"Your account on this hub is deactivated. Ask an admin of this hub to reactivate you.",
 	"problem.ask_closed": "This ask was already answered, it expired, or its question was deleted.",
+	"problem.note_too_long": "A note is at most 4,000 characters.",
+	"problem.note_not_allowed": "Only a choice or approve ask takes a note.",
 	"problem.not_asked": "Only the people this ask is for can answer it.",
 	"problem.card_type_reserved":
 		"Only the hub attaches approval and handoff cards: create an ask or a handoff instead.",

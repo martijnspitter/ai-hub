@@ -6,6 +6,7 @@ import { useLoadStatusRepository } from "@/core/repositories/use-request-status.
 import { ActionServiceToken } from "@/core/services/action.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import { useAskConfirmationRepository } from "../repositories/use-ask-confirmation.repository";
+import { useAskNotesRepository } from "../repositories/use-ask-notes.repository";
 import { useInboxRepository } from "../repositories/use-inbox.repository";
 import { usePendingAnswersByAskRepository } from "../repositories/use-pending-answers.repository";
 import { toInboxItemViewModel, toInboxRows } from "../services/inbox.mapper";
@@ -24,13 +25,16 @@ export function useInbox() {
 	const load = useLoadStatusRepository(scope, "inbox");
 	const confirming = useAskConfirmationRepository(scope);
 	const pending = usePendingAnswersByAskRepository();
+	const notes = useAskNotesRepository();
 
 	useEffect(() => {
 		void scopes.track(scope, "inbox", () => service.load());
 		return () => void scopes.end(scope);
 	}, [service, scopes, scope]);
 
-	const itemViewModels = items.map((record) => toInboxItemViewModel(record, confirming, pending));
+	const itemViewModels = items.map((record) =>
+		toInboxItemViewModel(record, confirming, pending, notes),
+	);
 	// The list and its selected item: `j`/`k`/`enter`, and the item's own actions (open, done, approve, deny).
 	const list = useListSelection(scope, toInboxRows(itemViewModels, scope));
 
@@ -47,13 +51,13 @@ export function useInbox() {
 			...list.handlers,
 			onRetry: () => void scopes.track(scope, "inbox", () => service.load()),
 			onDone: (itemId: string) => void actions.runById("inbox.done", contextOf({ itemId })),
-			onAnswer: (itemId: string, askId: string, answer: string, confirm: boolean) => {
+			onAnswer: (itemId: string, askId: string, answer: string, confirm: boolean, note = "") => {
 				if (!confirm) {
 					void service.changeConfirmation(scope, null);
 				}
 				void actions.runById(
 					"ask.answer",
-					contextOf({ itemId, askId, answer, confirm: String(confirm), scope }),
+					contextOf({ itemId, askId, answer, confirm: String(confirm), scope, note }),
 				);
 			},
 			onConfirmAnswer: () => {
@@ -67,10 +71,15 @@ export function useInbox() {
 							answer: confirming.answer,
 							confirm: "false",
 							now: "true",
+							note: confirming.note ?? "",
 						}),
 					);
 				}
 			},
+			// "Add a note" (#406): the button is the `n` key's action; typing is a draft change.
+			onOpenNote: (askId: string) =>
+				void actions.runById("ask.note", contextOf({ askId, canNote: "true" })),
+			onChangeNote: (askId: string, text: string) => void service.changeNote(askId, { text }),
 			onCancelAnswer: () => void service.changeConfirmation(scope, null),
 		},
 	};

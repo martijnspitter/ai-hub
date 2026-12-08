@@ -22,6 +22,7 @@ export function toAnswerLine(message: Message, threadPath: string): AnswerLineVi
 		mode: byReply ? "reply" : "line",
 		question,
 		label: answers.answerLabel,
+		note: byReply ? null : (answers.note ?? null),
 		path:
 			question !== "" && threadPath !== ""
 				? paths.atMessage(threadPath, answers.questionMessageId)

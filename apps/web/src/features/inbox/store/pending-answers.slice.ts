@@ -9,6 +9,8 @@ export interface PendingAnswer {
 	readonly itemId: string | null;
 	readonly askId: string;
 	readonly answer: string;
+	/** The note given with it (#406); absent without. */
+	readonly note?: string;
 	/** `waiting`: Undo still cancels it. `sending`: the request is on its way; the card changes with the event. */
 	readonly status: "waiting" | "sending";
 }

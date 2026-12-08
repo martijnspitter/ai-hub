@@ -22,6 +22,7 @@ function toAnswers(answers: ApiAnswers): MessageAnswers {
 		kind: answers.kind === "choice" || answers.kind === "approve" ? answers.kind : "text",
 		answer: answers.answer,
 		answerLabel: answers.answer_label,
+		...(answers.note ? { note: answers.note } : {}),
 	};
 }
 

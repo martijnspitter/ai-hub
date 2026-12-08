@@ -215,6 +215,7 @@ describe("toCardViewModels", () => {
 				meId: "usr_anna",
 				confirming: null,
 				pending: {},
+				notes: {},
 			});
 			expect(card).toMatchObject({
 				kind: "approval@1",
@@ -236,12 +237,14 @@ describe("toCardViewModels", () => {
 				meId: "usr_bob",
 				confirming: null,
 				pending: {},
+				notes: {},
 			});
 			expect(other).toMatchObject({ options: [], confirming: null });
 			const [confirming] = toCardViewModels(approval({}), {
 				meId: "usr_anna",
 				confirming: { askId: "ask_1", answer: "approve" },
 				pending: {},
+				notes: {},
 			});
 			expect(confirming).toMatchObject({ confirming: "“Approve” can't be undone. Answer it?" });
 		});
@@ -254,7 +257,7 @@ describe("toCardViewModels", () => {
 					answered_by: anna,
 					answered_at: "2026-12-01T10:40:00Z",
 				}),
-				{ meId: "usr_anna", confirming: null, pending: {} },
+				{ meId: "usr_anna", confirming: null, pending: {}, notes: {} },
 			);
 			expect(answered).toMatchObject({
 				state: { label: "Denied", tone: "danger" },
@@ -265,6 +268,7 @@ describe("toCardViewModels", () => {
 				meId: "usr_anna",
 				confirming: null,
 				pending: {},
+				notes: {},
 			});
 			expect(expired).toMatchObject({
 				state: { label: "Expired" },
@@ -281,13 +285,62 @@ describe("toCardViewModels", () => {
 					consequence: undefined,
 					options: [{ answer: "deny" }, { answer: "b" }],
 				}),
-				{ meId: "usr_anna", confirming: null, pending: {} },
+				{ meId: "usr_anna", confirming: null, pending: {}, notes: {} },
 			);
 			expect(choice).toMatchObject({
 				consequence: null,
 				options: [{ label: "deny" }, { label: "b" }],
 			});
 			expect(toCardViewModels(approval({ state: "cancelled" }))).toEqual([]);
+		});
+	});
+	describe("approval@1 note (#406)", () => {
+		const anna = { id: "usr_anna", handle: "anna", display_name: "Anna" };
+		const agent = { id: "agt_anna", handle: "anna/agent", display_name: "Anna's agent" };
+		const askCard = (kind: string, state = "open") => [
+			{
+				type: "approval",
+				version: 1,
+				data: {
+					ask_id: "ask_1",
+					kind,
+					state,
+					asked_by: agent,
+					asked_for: [anna],
+					options: [{ answer: "approve" }, { answer: "deny" }],
+				},
+			},
+		];
+		const context = (pending: Record<string, string> = {}, text = "") => ({
+			meId: "usr_anna",
+			confirming: null,
+			pending,
+			notes: text ? { ask_1: { open: true, text } } : {},
+		});
+
+		it("is offered to you on an open approve or choice ask, closed until you add one", () => {
+			for (const kind of ["approve", "choice"]) {
+				const [card] = toCardViewModels(askCard(kind), context());
+				expect(card).toMatchObject({ note: { open: false, text: "", maxLength: 4000 } });
+			}
+		});
+
+		it("shows what you typed", () => {
+			const [card] = toCardViewModels(askCard("approve"), context({}, "Keep it a week."));
+			expect(card).toMatchObject({ note: { open: true, text: "Keep it a week." } });
+		});
+
+		it("is not offered on a wake ask, to others, once answered or while an answer is on its way", () => {
+			expect(toCardViewModels(askCard("wake"), context())[0]).toMatchObject({ note: null });
+			expect(
+				toCardViewModels(askCard("approve"), { ...context(), meId: "usr_bob" })[0],
+			).toMatchObject({ note: null });
+			expect(toCardViewModels(askCard("approve", "expired"), context())[0]).toMatchObject({
+				note: null,
+			});
+			expect(toCardViewModels(askCard("approve"), context({ ask_1: "approve" }))[0]).toMatchObject({
+				note: null,
+			});
 		});
 	});
 	describe("handoff@1 (#187)", () => {
