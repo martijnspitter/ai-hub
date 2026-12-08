@@ -16,7 +16,6 @@ export const en = {
 	"visualization.actualSize": "Actual size",
 	"visualization.zoom": "Zoom",
 	"visualization.zoomLevel": "{percent}%",
-	"visualization.actualSizeMark": "1:1",
 	"visualization.copySource": "Copy source",
 	"visualization.sourceCopied": "Source copied",
 	"visualization.downloadSvg": "Download SVG",

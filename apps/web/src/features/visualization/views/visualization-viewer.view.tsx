@@ -23,7 +23,6 @@ export function visualizationViewerLabels(): VisualizationViewerLabels {
 		actualSize: translate("visualization.actualSize"),
 		zoom: translate("visualization.zoom"),
 		zoomLevel: (percent) => translate("visualization.zoomLevel", { percent }),
-		actualSizeMark: translate("visualization.actualSizeMark"),
 		copySource: translate("visualization.copySource"),
 		sourceCopied: translate("visualization.sourceCopied"),
 		downloadSvg: translate("visualization.downloadSvg"),

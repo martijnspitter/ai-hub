@@ -2,15 +2,7 @@
 // ADR-0026, so Mermaid's strict mode and the inline-only Vega-Lite rules apply), fitted to the screen, zoomed and panned
 // by changing its `viewBox`. Wheel, pinch, drag, `+` `-` `0` `1` and the arrows; no page zoom, no re-render.
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
-import {
-	type PointerEvent,
-	type ReactElement,
-	type ReactNode,
-	useEffect,
-	useRef,
-	useState,
-} from "react";
-import { cx } from "../lib/cx";
+import { type PointerEvent, type ReactElement, useEffect, useRef, useState } from "react";
 import {
 	actualBox,
 	type Box,
@@ -28,8 +20,7 @@ import {
 	zoomToCenter,
 } from "../lib/pan-zoom";
 import type { VisualizationKind } from "../lib/visualizations";
-import { Icon, type IconName } from "./icon";
-import { Tooltip } from "./tooltip";
+import { IconButton } from "./icon-button";
 import { useVisualizationDrawing } from "./use-visualization-drawing";
 
 /** Translated copy of the viewer; shared never translates itself. */
@@ -47,8 +38,6 @@ export interface VisualizationViewerLabels {
 	readonly zoom: string;
 	/** The zoom as shown: "125%". */
 	readonly zoomLevel: (percent: number) => string;
-	/** What the actual-size button shows: "1:1". */
-	readonly actualSizeMark: string;
 	readonly copySource: string;
 	readonly sourceCopied: string;
 	readonly downloadSvg: string;
@@ -127,29 +116,6 @@ function distance(a: Point, b: Point): number {
 
 function middle(a: Point, b: Point): Point {
 	return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-}
-
-const toolButton =
-	"flex size-9 shrink-0 items-center justify-center rounded-control text-ink-muted hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-focus max-md:size-11";
-
-function ToolButton({
-	label,
-	icon,
-	onClick,
-	children,
-}: {
-	readonly label: string;
-	readonly icon?: IconName;
-	readonly onClick: () => void;
-	readonly children?: ReactNode;
-}) {
-	return (
-		<Tooltip label={label}>
-			<button type="button" aria-label={label} onClick={onClick} className={toolButton}>
-				{icon ? <Icon name={icon} /> : children}
-			</button>
-		</Tooltip>
-	);
 }
 
 function Viewport({
@@ -381,7 +347,12 @@ function Viewport({
 				<BaseDialog.Title className="mr-auto font-semibold text-base">
 					{labels.title(kind)}
 				</BaseDialog.Title>
-				<ToolButton label={labels.zoomOut} icon="zoomOut" onClick={() => zoomBy(1 / zoomStep)} />
+				<IconButton
+					label={labels.zoomOut}
+					hint={`${labels.zoomOut} · -`}
+					icon="zoomOut"
+					onClick={() => zoomBy(1 / zoomStep)}
+				/>
 				<output
 					aria-label={labels.zoom}
 					data-zoom={percent ?? undefined}
@@ -389,28 +360,34 @@ function Viewport({
 				>
 					{percent === null ? null : labels.zoomLevel(percent)}
 				</output>
-				<ToolButton label={labels.zoomIn} icon="zoomIn" onClick={() => zoomBy(zoomStep)} />
-				<ToolButton label={labels.fit} icon="fit" onClick={fit} />
-				<ToolButton label={labels.actualSize} onClick={actual}>
-					<span aria-hidden="true" className="font-medium text-xs">
-						{labels.actualSizeMark}
-					</span>
-				</ToolButton>
+				<IconButton
+					label={labels.zoomIn}
+					hint={`${labels.zoomIn} · +`}
+					icon="zoomIn"
+					onClick={() => zoomBy(zoomStep)}
+				/>
+				<IconButton label={labels.fit} hint={`${labels.fit} · 0`} icon="fit" onClick={fit} />
+				<IconButton
+					label={labels.actualSize}
+					hint={`${labels.actualSize} · 1`}
+					icon="actualSize"
+					onClick={actual}
+				/>
 				<span aria-hidden="true" className="mx-1 h-5 w-px bg-line" />
-				<ToolButton
+				<IconButton
 					label={copied ? labels.sourceCopied : labels.copySource}
 					icon={copied ? "check" : "copy"}
 					onClick={copy}
 				/>
-				<ToolButton label={labels.downloadSvg} icon="download" onClick={() => download("svg")} />
-				<ToolButton
+				<IconButton label={labels.downloadSvg} icon="download" onClick={() => download("svg")} />
+				<IconButton
 					label={labels.downloadPng}
 					icon="downloadImage"
 					onClick={() => download("png")}
 				/>
-				<BaseDialog.Close aria-label={labels.close} className={cx(toolButton, "ml-1")}>
-					<Icon name="close" />
-				</BaseDialog.Close>
+				<BaseDialog.Close
+					render={<IconButton icon="close" label={labels.close} className="ml-1" />}
+				/>
 			</div>
 			<div
 				ref={stage}

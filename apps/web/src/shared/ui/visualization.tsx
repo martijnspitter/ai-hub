@@ -3,8 +3,7 @@
 // A drawn block has an expand button (top right on hover and focus, always on touch) that opens it in the viewer.
 import { createContext, type ReactNode, use, useId, useRef } from "react";
 import type { VisualizationKind } from "../lib/visualizations";
-import { Icon } from "./icon";
-import { Tooltip } from "./tooltip";
+import { IconButton } from "./icon-button";
 import { useVisualizationDrawing } from "./use-visualization-drawing";
 
 /** Translated notes for blocks that aren't drawn; shared never translates itself. */
@@ -82,16 +81,12 @@ export function Visualization({ kind, source, labels, children }: VisualizationP
 			/>
 			{host && state === "drawn" && (
 				<div className="absolute top-1 right-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
-					<Tooltip label={labels.expand(kind)}>
-						<button
-							type="button"
-							aria-label={labels.expand(kind)}
-							onClick={() => host.expand(kind, source)}
-							className="flex size-8 items-center justify-center rounded-control border border-line bg-surface text-ink-muted hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-focus [@media(pointer:coarse)]:size-11"
-						>
-							<Icon name="expand" />
-						</button>
-					</Tooltip>
+					<IconButton
+						icon="expand"
+						label={labels.expand(kind)}
+						onClick={() => host.expand(kind, source)}
+						className="border border-line bg-surface"
+					/>
 				</div>
 			)}
 			{note && <p className="text-danger text-sm">{note}</p>}
