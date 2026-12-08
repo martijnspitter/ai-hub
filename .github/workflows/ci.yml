@@ -17,13 +17,19 @@ concurrency:
 
 # Job names are required status checks (.github/rulesets/protect-main.json). Rename both together.
 jobs:
-  # Whether anything but documentation changed. Markdown and docs/ are documentation, except the hub skill, which the
-  # binary embeds and tests read.
+  # What changed, per area, so a PR only runs the jobs it can affect. A job that is skipped still reports as passed for
+  # a required check. `code`: anything but documentation (Markdown and docs/ are documentation, except the hub skill,
+  # which the binary embeds and tests read). `go`: Go code, migrations, the spec, the Makefile and what the Go jobs run
+  # (skills, deploy, workflows). `web`: the web app, the spec, the Makefile and the two docs its tests read
+  # (docs/design/05-information-architecture.md: ia-routes.test.ts; docs/design/actions.md: actions-inventory and
+  # architecture tests), which the docs-only filter must not skip (#477).
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       code: ${{ steps.diff.outputs.code }}
+      go: ${{ steps.diff.outputs.go }}
+      web: ${{ steps.diff.outputs.web }}
       release: ${{ steps.diff.outputs.release }}
     steps:
       - uses: actions/checkout@v7
@@ -33,16 +39,22 @@ jobs:
         env:
           BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: |
-          if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then echo "code=true" >> "$GITHUB_OUTPUT"; echo "release=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          out() { echo "$1=$2" >> "$GITHUB_OUTPUT"; }
+          if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then for k in code go web release; do out "$k" true; done; exit 0; fi
           files="$(git diff --name-only "$BASE" HEAD)"
+          # any NAME REGEX: NAME=true when a changed file matches REGEX.
+          any() { if printf '%s\n' "$files" | grep -qE "$2"; then out "$1" true; else out "$1" false; fi; }
           # The release scripts' tests (make test-release) only run when something they cover changed.
-          if printf '%s\n' "$files" | grep -qE '^(deploy/|apps/hub/scripts/|Makefile$|\.github/workflows/)'; then echo "release=true" >> "$GITHUB_OUTPUT"; else echo "release=false" >> "$GITHUB_OUTPUT"; fi
+          any release '^(deploy/|apps/hub/scripts/|Makefile$|\.github/workflows/)'
+          # Documentation (Markdown, docs/) changes nothing the jobs build, except the hub skill the binary embeds.
           code="$(printf '%s\n' "$files" | grep -vE '(\.md$|^docs/)' | grep -v '^$' || true)$(printf '%s\n' "$files" | grep -E '^skills/' || true)"
-          if [ -n "$code" ]; then echo "code=true" >> "$GITHUB_OUTPUT"; else echo "code=false" >> "$GITHUB_OUTPUT"; fi
+          if [ -n "$code" ]; then out code true; else out code false; fi
+          any go '^(apps/hub/|packages/api/|skills/|deploy/|\.github/|\.githooks/|Makefile$|package\.json$|pnpm-)'
+          any web '^(apps/web/|packages/api/|\.github/|Makefile$|package\.json$|pnpm-|docs/design/05-information-architecture\.md$|docs/design/actions\.md$)'
 
   go-lint:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -67,7 +79,7 @@ jobs:
 
   go-test:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -101,7 +113,7 @@ jobs:
 
   web:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
