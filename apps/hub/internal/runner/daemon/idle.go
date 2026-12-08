@@ -32,7 +32,7 @@ func (d *Daemon) endIdleSessions(ctx context.Context) {
 				continue
 			}
 			d.log.InfoContext(ctx, "ending a session that sat idle past the point it would be resumed", "session", s.Id, "thread", s.ThreadId,
-				"idle_for", time.Since(s.UpdatedAt).Round(time.Minute).String(), "fresh_for", d.cfg.FreshFor.String())
+				"idle_for", d.now().Sub(s.UpdatedAt).Round(time.Minute).String(), "fresh_for", d.cfg.FreshFor.String())
 			d.releaseWithReason(s.Id, client.ReleaseThreadSessionStateEnded, &reason)
 			ended++
 		}
@@ -49,7 +49,7 @@ func (d *Daemon) endIdleSessions(ctx context.Context) {
 // endsIdle reports whether this daemon ends s: idle past FreshFor, nobody holds it, and its own runner started it (a
 // daemon on a plain agent token only the sessions that no runner started).
 func (d *Daemon) endsIdle(s client.ThreadSession) bool {
-	if s.State != client.ThreadSessionStateIdle || s.Holder != nil || time.Since(s.UpdatedAt) < d.cfg.FreshFor {
+	if s.State != client.ThreadSessionStateIdle || s.Holder != nil || d.now().Sub(s.UpdatedAt) < d.cfg.FreshFor {
 		return false
 	}
 	if s.RunnerId == nil {
