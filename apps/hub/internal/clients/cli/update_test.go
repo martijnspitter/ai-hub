@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/selfupdate/selfupdatetest"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/clients/selfupdate/selfupdatetest"
 )
 
 type updateEnv struct {

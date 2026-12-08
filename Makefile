@@ -35,12 +35,12 @@ web-add: ## Add web dependencies: make web-add PKG="name …" (DEV=1 for devDepe
 	$(PNPM) add $(if $(DEV),--save-dev) $(PKG)
 
 # A Go module can't embed files outside it, so the hub embeds copies (#142): the spec (internal/shared/apispec) and the hub
-# skill (internal/shared/skills). They are gitignored build output: every target that builds, tests, lints or generates Go
+# skill (internal/clients/skills). They are gitignored build output: every target that builds, tests, lints or generates Go
 # depends on assets.
 assets: ## Copy the files the hub embeds (spec, hub skill) into apps/hub (cheap: copies only)
 	cp $(API_SPEC) $(HUB_DIR)/internal/shared/apispec/openapi.yaml
-	mkdir -p $(HUB_DIR)/internal/shared/skills/hub
-	cp skills/hub/SKILL.md $(HUB_DIR)/internal/shared/skills/hub/SKILL.md
+	mkdir -p $(HUB_DIR)/internal/clients/skills/hub
+	cp skills/hub/SKILL.md $(HUB_DIR)/internal/clients/skills/hub/SKILL.md
 
 # What CI's required jobs run, minus what needs a PR or a browser: the roadmap check (needs PR_BODY), e2e (make e2e)
 # and the docker image (make docker). gen-check runs last: it rewrites the generated files, then fails on drift.

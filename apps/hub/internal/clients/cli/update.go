@@ -15,7 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/buildinfo"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/selfupdate"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/clients/selfupdate"
 )
 
 // updateSystem is how `hub update` and the new-version notice reach the world: where releases come from, which binary
