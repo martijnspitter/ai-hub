@@ -49,11 +49,12 @@ func (f *fakeSecurity) run(_ context.Context, stdin, name string, args ...string
 }
 
 func TestKeychainStoreKeepsTheTokenOutOfArgvAndTheFile(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
-	t.Setenv("HUB_CONFIG_DIR", dir)
+	setenv(t, "HUB_CONFIG_DIR", dir)
 	security := &fakeSecurity{items: map[string]string{}}
-	sys := system{keychain: keychainStore{run: security.run}, run: security.run}
+	sys := system{getenv: getenvFor(t), keychain: keychainStore{run: security.run}, run: security.run}
 	const server, token = "http://127.0.0.1:8091", "hubt_fake-token-for-tests"
 
 	var warn bytes.Buffer
@@ -87,14 +88,15 @@ func TestKeychainStoreKeepsTheTokenOutOfArgvAndTheFile(t *testing.T) {
 }
 
 func TestWithoutAKeychainTheTokenGoesToTheFileWithAWarning(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
-	t.Setenv("HUB_CONFIG_DIR", dir)
+	setenv(t, "HUB_CONFIG_DIR", dir)
 	failing := keychainStore{run: func(context.Context, string, string, ...string) ([]byte, error) {
 		return nil, &toolError{tool: "security", code: 51, stderr: "User interaction is not allowed."}
 	}}
 	var warn bytes.Buffer
-	sys := system{keychain: failing, run: failing.run}
+	sys := system{getenv: getenvFor(t), keychain: failing, run: failing.run}
 	if err := saveLogin(ctx, sys, "http://hub.test", "hubt_fake-token-for-tests", credential{}, &warn); err != nil {
 		t.Fatal(err)
 	}
@@ -111,6 +113,7 @@ func TestWithoutAKeychainTheTokenGoesToTheFileWithAWarning(t *testing.T) {
 }
 
 func TestSecretServiceStorePassesTheTokenOnStdin(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	var calls [][]string
 	var stdins []string
@@ -135,23 +138,24 @@ func TestSecretServiceStorePassesTheTokenOnStdin(t *testing.T) {
 }
 
 func TestKeychainIsChosenByOSAndNeverWithHubConfigDir(t *testing.T) {
+	t.Parallel()
 	found := func(string) (string, error) { return "/usr/bin/tool", nil }
 	missing := func(string) (string, error) { return "", errors.New("not found") }
-	t.Setenv("HUB_CONFIG_DIR", "")
-	if s := keychainFor("darwin", found, nil); s == nil || s.kind() != storeKeychain {
+	setenv(t, "HUB_CONFIG_DIR", "")
+	if s := keychainFor("darwin", found, nil, getenvFor(t)); s == nil || s.kind() != storeKeychain {
 		t.Fatalf("darwin: %v", s)
 	}
-	if s := keychainFor("linux", found, nil); s == nil || s.kind() != storeSecretService {
+	if s := keychainFor("linux", found, nil, getenvFor(t)); s == nil || s.kind() != storeSecretService {
 		t.Fatalf("linux: %v", s)
 	}
-	if s := keychainFor("linux", missing, nil); s != nil {
+	if s := keychainFor("linux", missing, nil, getenvFor(t)); s != nil {
 		t.Fatalf("linux without secret-tool: %v", s)
 	}
-	if s := keychainFor("windows", found, nil); s != nil {
+	if s := keychainFor("windows", found, nil, getenvFor(t)); s != nil {
 		t.Fatalf("windows: %v", s)
 	}
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
-	if s := keychainFor("darwin", found, nil); s != nil {
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	if s := keychainFor("darwin", found, nil, getenvFor(t)); s != nil {
 		t.Fatalf("HUB_CONFIG_DIR must keep tokens in its file: %v", s)
 	}
 }

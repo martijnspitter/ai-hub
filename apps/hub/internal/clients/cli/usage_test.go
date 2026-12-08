@@ -14,6 +14,7 @@ import (
 // The output of `hub usage` (golden): the total, then per day, swarm and session; a turn without a reported cost is
 // said, never counted as zero.
 func TestRenderUsageGolden(t *testing.T) {
+	t.Parallel()
 	var u client.Usage
 	u.Agent.DisplayName = "Anna's agent"
 	u.Since = time.Date(2026, 11, 28, 0, 0, 0, 0, time.UTC)
@@ -50,6 +51,7 @@ Per session (newest first)
 }
 
 func TestParseSince(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
 	for in, want := range map[string]time.Time{
 		"7d": now.AddDate(0, 0, -7), "12h": now.Add(-12 * time.Hour), "2026-12-01": time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC),

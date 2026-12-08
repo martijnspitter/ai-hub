@@ -16,11 +16,17 @@ type Reactor interface {
 	Handle(ctx context.Context, e Recorded) error
 }
 
+// DefaultMaxAttempts is how often a reactor tries one event before dead-lettering it. With the default backoff
+// (50ms doubling to 30s) that is about six minutes: long enough to ride out a database or network blip, short enough
+// that one poisoned event doesn't stop its reactor for good (#495).
+const DefaultMaxAttempts = 20
+
 // RunnerOptions tune a Runner.
 type RunnerOptions struct {
 	PollInterval time.Duration // fallback when no notification arrives (default 2s)
 	BatchSize    int           // events read per round (default 100)
 	MaxBackoff   time.Duration // cap for retrying a failing event (default 30s)
+	MaxAttempts  int           // attempts at one event before it is dead-lettered and skipped (default DefaultMaxAttempts)
 	Wake         *Listener     // optional; wakes reactors right after commits
 	Logger       *slog.Logger
 }
@@ -42,6 +48,9 @@ func NewRunner(store *Store, reactors []Reactor, opts RunnerOptions) *Runner {
 	}
 	if opts.MaxBackoff <= 0 {
 		opts.MaxBackoff = 30 * time.Second
+	}
+	if opts.MaxAttempts <= 0 {
+		opts.MaxAttempts = DefaultMaxAttempts
 	}
 	if opts.Logger == nil {
 		opts.Logger = slog.New(slog.DiscardHandler)
@@ -105,7 +114,7 @@ func (r *Runner) runOne(ctx context.Context, re Reactor) error {
 		}
 		for _, e := range events {
 			if err := r.handle(ctx, re, e); err != nil {
-				return err // only ctx cancellation ends retries
+				return err // ctx cancellation, or the dead letter couldn't be recorded
 			}
 			if _, err := pool.Exec(ctx, `UPDATE reactor_checkpoints SET seq = $2, updated_at = now() WHERE name = $1`, re.Name(), e.Seq); err != nil {
 				return err
@@ -124,7 +133,8 @@ func (r *Runner) runOne(ctx context.Context, re Reactor) error {
 	}
 }
 
-// handle retries e with exponential backoff until it succeeds or ctx ends.
+// handle retries e with exponential backoff until it succeeds, ctx ends, or MaxAttempts is reached: then the event is
+// dead-lettered (logged at Error and recorded in reactor_dead_letters) and handle returns nil so the reactor moves on.
 func (r *Runner) handle(ctx context.Context, re Reactor, e Recorded) error {
 	backoff := 50 * time.Millisecond
 	for attempt := 1; ; attempt++ {
@@ -134,6 +144,13 @@ func (r *Runner) handle(ctx context.Context, re Reactor, e Recorded) error {
 		}
 		if ctx.Err() != nil {
 			return ctx.Err()
+		}
+		if attempt >= r.opts.MaxAttempts {
+			r.opts.Logger.ErrorContext(ctx, "reactor dead-lettered event; skipping it",
+				"reactor", re.Name(), "seq", e.Seq, "type", e.Type, "attempts", attempt, "error", err)
+			_, derr := r.store.pool.Exec(ctx, `INSERT INTO reactor_dead_letters (reactor, seq, type, attempts, error)
+				VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`, re.Name(), e.Seq, e.Type, attempt, err.Error())
+			return derr
 		}
 		r.opts.Logger.WarnContext(ctx, "reactor failed; retrying",
 			"reactor", re.Name(), "seq", e.Seq, "type", e.Type, "attempt", attempt, "error", err, "in", backoff)

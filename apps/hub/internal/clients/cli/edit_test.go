@@ -13,9 +13,10 @@ import (
 // An agent posts a status card when it starts and moves it to done with hub edit; hub read shows one message that
 // changed (#87).
 func TestEditMovesAStatusCardAlong(t *testing.T) {
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
-	t.Setenv("HUB_SERVER", startHub(t))
-	t.Setenv("HUB_TOKEN", "")
+	t.Parallel()
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_SERVER", startHub(t))
+	setenv(t, "HUB_TOKEN", "")
 	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
 		t.Fatalf("login: %s", errOut)
 	}
@@ -31,7 +32,7 @@ func TestEditMovesAStatusCardAlong(t *testing.T) {
 	working := write("working.json", `{"title": "#87 edit messages", "state": "working", "steps": [{"title": "Spec", "state": "done"}, {"title": "CLI", "state": "working"}]}`)
 	done := write("done.json", `{"title": "#87 edit messages", "state": "done", "link": {"label": "PR #92", "url": "https://github.com/acme/web-app/pull/92"}}`)
 
-	t.Setenv("HUB_TOKEN", mintAgentToken(t))
+	setenv(t, "HUB_TOKEN", mintAgentToken(t))
 	code, out, errOut := run(t, "post", "dev", "Working on #87", "--card", "status=@"+working, "--json")
 	var posted client.Message
 	if code != ExitOK || json.Unmarshal([]byte(out), &posted) != nil || posted.Version != 1 {
@@ -64,7 +65,7 @@ func TestEditMovesAStatusCardAlong(t *testing.T) {
 	}
 
 	// Only the author edits: not Anna, whose agent wrote it.
-	t.Setenv("HUB_TOKEN", "")
+	setenv(t, "HUB_TOKEN", "")
 	if code, _, errOut := run(t, "edit", posted.Id, "Anna's words"); code != ExitForbidden || !strings.Contains(errOut, "message_edit_forbidden") {
 		t.Fatalf("the owner editing her agent's message: %d %s", code, errOut)
 	}

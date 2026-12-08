@@ -11,9 +11,10 @@ import (
 // #341: `hub read` shows an answer as one line that names its question (golden), for answers by `hub ask answer`
 // and by reply, and whatever the question holds is printed through termsafe.
 func TestReadShowsWhichQuestionAnAnswerAnswers(t *testing.T) {
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
-	t.Setenv("HUB_SERVER", startHub(t))
-	t.Setenv("HUB_TOKEN", "")
+	t.Parallel()
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_SERVER", startHub(t))
+	setenv(t, "HUB_TOKEN", "")
 	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
 		t.Fatalf("login: %s", errOut)
 	}
@@ -52,6 +53,7 @@ func TestReadShowsWhichQuestionAnAnswerAnswers(t *testing.T) {
 
 // A deleted question leaves the answer, shown without the question (#341).
 func TestAnswerLineOfADeletedQuestion(t *testing.T) {
+	t.Parallel()
 	got := answerLine(client.MessageAnswers{AskId: "ask_1", AnswerLabel: "B · Postgres"})
 	if want := "↳ answer to (deleted) (ask_1): B · Postgres"; got != want {
 		t.Fatalf("%q, want %q", got, want)

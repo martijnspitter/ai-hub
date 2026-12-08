@@ -34,15 +34,15 @@ func requestHash(ref, body string, attached []cards.Card, extra ...string) strin
 }
 
 // newMessage is what every message write knows before its transaction: the id the message will have, who it mentions
-// and the writer's unit.
+// (resolved in the transaction) and the writer's unit.
 type newMessage struct {
 	id       string
 	mentions []string
 	unit     []string
 }
 
-// post is the shape the three message writes share: resolve the mentions and the unit, run decide in the command's
-// transaction, and read the message back. When the write is refused for the loop guard, the actor is told about it
+// post is the shape the three message writes share: resolve the unit, then the mentions in the command's transaction,
+// run decide, and read the message back. When the write is refused for the loop guard, the actor is told about it
 // (notifyLimit) with limitRef, the thread or message the guard counted for. Each write passes the rules that are its
 // own as decide.
 func (s *Service) post(ctx context.Context, a auth.Actor, cmd eventstore.Command, body, limitRef, trigger string,
@@ -50,13 +50,14 @@ func (s *Service) post(ctx context.Context, a auth.Actor, cmd eventstore.Command
 ) (MessageView, error) {
 	m := newMessage{id: kernel.NewID("msg")}
 	var err error
-	if m.mentions, err = s.Mentions(ctx, body); err != nil {
-		return MessageView{}, err
-	}
 	if m.unit, err = s.unit(ctx, a); err != nil {
 		return MessageView{}, err
 	}
 	out, err := eventstore.Execute(ctx, s.events, cmd, func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
+		var err error
+		if m.mentions, err = s.MentionsTx(ctx, tx, body); err != nil {
+			return eventstore.Decision[string]{}, err
+		}
 		return decide(ctx, tx, m)
 	})
 	if err != nil {

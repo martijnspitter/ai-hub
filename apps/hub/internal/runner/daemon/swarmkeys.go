@@ -65,7 +65,7 @@ func (d *Daemon) swarmKeyFor(mode client.WakeMode, forOthers bool, threadID, spa
 	}
 	key := hex.EncodeToString(raw)
 	d.mu.Lock()
-	d.swarmKeys[hashSwarmKey(key)] = swarmKeyEntry{Windows: []keyWindow{{IssuedAt: time.Now()}}, Key: key, LeadThread: threadID, LeadSpace: spaceID}
+	d.swarmKeys[hashSwarmKey(key)] = swarmKeyEntry{Windows: []keyWindow{{IssuedAt: d.now()}}, Key: key, LeadThread: threadID, LeadSpace: spaceID}
 	d.mu.Unlock()
 	d.saveSwarmKeys()
 	return key
@@ -80,7 +80,7 @@ func (d *Daemon) reopenSwarmKey(hash string) string {
 		d.mu.Unlock()
 		return ""
 	}
-	e.Windows = append(slices.Clone(e.Windows), keyWindow{IssuedAt: time.Now()})
+	e.Windows = append(slices.Clone(e.Windows), keyWindow{IssuedAt: d.now()})
 	d.swarmKeys[hash] = e
 	d.mu.Unlock()
 	d.saveSwarmKeys()
@@ -126,7 +126,7 @@ func (d *Daemon) endSwarmKey(key string) {
 	d.mu.Lock()
 	if e, ok := d.swarmKeys[hash]; ok && e.openWindow() {
 		e.Windows = slices.Clone(e.Windows)
-		e.Windows[len(e.Windows)-1].EndedAt = time.Now()
+		e.Windows[len(e.Windows)-1].EndedAt = d.now()
 		d.swarmKeys[hash] = e
 	}
 	d.mu.Unlock()
@@ -246,8 +246,12 @@ func (d *Daemon) saveSwarmKeys() {
 	if d.cfg.SwarmKeyFile == "" {
 		return
 	}
+	// saveMu is held from the snapshot to the end of the write: a save that snapshotted earlier can't land after a
+	// later one and leave an older state on disk (#483).
+	d.saveMu.Lock()
+	defer d.saveMu.Unlock()
 	d.mu.Lock()
-	d.swarmKeys = pruneSwarmKeys(d.swarmKeys, d.liveSwarms, time.Now())
+	d.swarmKeys = pruneSwarmKeys(d.swarmKeys, d.liveSwarms, d.now())
 	raw, _ := json.Marshal(d.swarmKeys)
 	d.mu.Unlock()
 	if err := os.MkdirAll(filepath.Dir(d.cfg.SwarmKeyFile), 0o700); err == nil {

@@ -15,7 +15,11 @@
   data and passes unchanged.
 - **No server code** (ADR-0031): `hub` must not link `internal/server` (depguard + `make lint-boundaries`). `serve`,
   `healthcheck` and `init` live in `internal/server/command` (`hub-server`); exit codes are in `internal/shared/exitcode`.
-- Tests run commands through `Run(args, stdin, stdout, stderr)` against a real server (`startHub(t)`).
+- Tests run commands through `run(t, args…)` (`runWith` with `testSystem(t, …)`) against a real server (`startHub(t)`).
+- **The environment is read through `system.getenv`** (`sys.env(name)`; `osSystem` wires `os.Getenv`, `os.Environ`): never
+  call `os.Getenv` in non-test code. Tests set it per test with `setenv(t, "HUB_SERVER", …)` (`testenv_test.go`), never
+  `t.Setenv`, which forbids `t.Parallel()`; each test also gets its own `HUB_CONFIG_DIR`. Add `t.Parallel()` to a test
+  unless it touches process-global state (`t.Setenv("PATH"|"HOME", …)`, the working directory, a fixed port).
 - **Versions** (`version.go`): `newSession` sends the API version this CLI was built from as `Hub-Client-Version`; an
   incompatible hub refuses with `client_incompatible` (exit code 12), and a CLI older than the hub warns once on
   stderr. `hub info` and `hub login` check `get_server_info` themselves; `hub logout` sends no version, so signing out

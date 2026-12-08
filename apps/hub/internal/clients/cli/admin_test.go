@@ -7,9 +7,10 @@ import (
 )
 
 func TestAdminRebuild(t *testing.T) {
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
-	t.Setenv("HUB_SERVER", startHub(t))
-	t.Setenv("HUB_TOKEN", "")
+	t.Parallel()
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_SERVER", startHub(t))
+	setenv(t, "HUB_TOKEN", "")
 	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
 		t.Fatalf("login: %s", errOut)
 	}
@@ -35,7 +36,7 @@ func TestAdminRebuild(t *testing.T) {
 		t.Fatalf("unknown projection: %d %q", code, errOut)
 	}
 	// An agent never administers the hub, not even the admin's own agent (ADR-0027).
-	t.Setenv("HUB_TOKEN", mintAgentToken(t))
+	setenv(t, "HUB_TOKEN", mintAgentToken(t))
 	if code, _, errOut = run(t, "admin", "rebuild", "all"); code != ExitForbidden || !strings.Contains(errOut, "person_only") {
 		t.Fatalf("rebuild with an agent token: %d %q", code, errOut)
 	}
@@ -43,9 +44,10 @@ func TestAdminRebuild(t *testing.T) {
 
 // #294: `hub admin audit` lists what changed who can do what, newest first; admins with a person token only.
 func TestAdminAudit(t *testing.T) {
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
-	t.Setenv("HUB_SERVER", startHub(t))
-	t.Setenv("HUB_TOKEN", "")
+	t.Parallel()
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_SERVER", startHub(t))
+	setenv(t, "HUB_TOKEN", "")
 	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
 		t.Fatalf("login: %s", errOut)
 	}
@@ -83,7 +85,7 @@ func TestAdminAudit(t *testing.T) {
 		t.Fatalf("an unaudited type: %d %q", code, errOut)
 	}
 	// An agent never reads the audit log, not even the admin's own agent (ADR-0027).
-	t.Setenv("HUB_TOKEN", mintAgentToken(t))
+	setenv(t, "HUB_TOKEN", mintAgentToken(t))
 	if code, _, errOut = run(t, "admin", "audit"); code != ExitForbidden || !strings.Contains(errOut, "person_only") {
 		t.Fatalf("audit with an agent token: %d %q", code, errOut)
 	}
