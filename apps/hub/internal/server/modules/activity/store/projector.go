@@ -28,142 +28,145 @@ const (
 
 // Projector keeps thread_agent_activity in step with the log (in the command's transaction). Only a wake in talk
 // mode shows: work mode is a handoff, which has its own card.
-type Projector struct{}
+type Projector struct{ router *eventstore.Router[*Queries] }
 
 var _ eventstore.Projector = Projector{}
 
 // Name implements eventstore.Projector.
 func (Projector) Name() string { return "activity" }
 
+// NewProjector registers one handler per event type it projects.
+func NewProjector() Projector {
+	r := eventstore.NewRouter(func(tx pgx.Tx) *Queries { return New(tx) })
+	eventstore.On(r, asksevents.TypeWakeRequested, onWakeRequested)
+	eventstore.On(r, asksevents.TypeWakeAsked, onWakeAsked)
+	// Answered, expired and cancelled all carry ask_id; only an answer can approve.
+	eventstore.On(r, asksevents.TypeAskAnswered, onAskEnded)
+	eventstore.On(r, asksevents.TypeAskExpired, onAskEnded)
+	eventstore.On(r, asksevents.TypeAskCancelled, onAskEnded)
+	eventstore.On(r, sessionsevents.TypeSessionStarted, onSessionStarted)
+	eventstore.On(r, sessionsevents.TypeSessionHeld, onSessionHeld)
+	eventstore.On(r, sessionsevents.TypeSessionReleased, onSessionReleased)
+	eventstore.On(r, messagingevents.TypeMessagePosted, onMessagePosted)
+	return Projector{router: r}
+}
+
 // Project implements eventstore.Projector.
-func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) error {
-	q := New(tx)
-	set := func(threadID, agentID, state string, offline bool, askID, requestID *string) error {
-		return q.SetActivity(ctx, SetActivityParams{
-			ThreadID: threadID, AgentID: agentID, State: state, RunnerOffline: offline, AskID: askID, RequestID: requestID,
-			Since: e.OccurredAt, ChangedBy: e.ID,
-		})
+func (p Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) error {
+	return p.router.Project(ctx, tx, e)
+}
+
+// set records what the agent is doing in the thread, as of this event.
+func set(ctx context.Context, q *Queries, e eventstore.Recorded, threadID, agentID, state string, offline bool, askID, requestID *string) error {
+	return q.SetActivity(ctx, SetActivityParams{
+		ThreadID: threadID, AgentID: agentID, State: state, RunnerOffline: offline, AskID: askID, RequestID: requestID,
+		Since: e.OccurredAt, ChangedBy: e.ID,
+	})
+}
+
+func onWakeRequested(ctx context.Context, q *Queries, e eventstore.Recorded, ev asksevents.WakeRequested) error {
+	if ev.Mode != modeTalk || ev.ThreadID == "" {
+		return nil
 	}
-	switch e.Type {
-	case asksevents.TypeWakeRequested:
-		var ev asksevents.WakeRequested
-		if err := e.Decode(&ev); err != nil {
+	if ev.Decision == decisionAuto && ev.MessageID != "" {
+		// The agent's turn in this thread runs: the message waits for the next one, and the state stays (#367).
+		row, err := q.ActivityOf(ctx, ActivityOfParams{ThreadID: ev.ThreadID, AgentID: ev.AgentID})
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
-		if ev.Mode != modeTalk || ev.ThreadID == "" {
-			return nil
-		}
-		if ev.Decision == decisionAuto && ev.MessageID != "" {
-			// The agent's turn in this thread runs: the message waits for the next one, and the state stays (#367).
-			row, err := q.ActivityOf(ctx, ActivityOfParams{ThreadID: ev.ThreadID, AgentID: ev.AgentID})
-			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-				return err
-			}
-			if err == nil && domain.HoldsAWake(row.State) {
-				_, err := q.QueueMessage(ctx, QueueMessageParams{ThreadID: ev.ThreadID, AgentID: ev.AgentID, MessageID: ev.MessageID, ChangedBy: e.ID})
-				return err
-			}
-		}
-		switch {
-		case ev.Decision == decisionAuto:
-			return set(ev.ThreadID, ev.AgentID, domain.StateQueued, ev.RunnerOffline, nil, &ev.RequestID)
-		case ev.Decision == decisionAskOwner && ev.Reason == reasonNoRunner:
-			// No runner to act on an ask yet (#167): it waits for one, and the owner isn't asked.
-			return set(ev.ThreadID, ev.AgentID, domain.StateQueued, true, nil, &ev.RequestID)
-		case ev.Decision == decisionAskOwner:
-			return set(ev.ThreadID, ev.AgentID, domain.StateNeedsApproval, false, optional(ev.AskID), &ev.RequestID)
-		}
-		// Denied: the thread says so itself, with a notice.
-		return nil
-	case asksevents.TypeWakeAsked:
-		var ev asksevents.WakeAsked
-		if err := e.Decode(&ev); err != nil {
+		if err == nil && domain.HoldsAWake(row.State) {
+			_, err := q.QueueMessage(ctx, QueueMessageParams{ThreadID: ev.ThreadID, AgentID: ev.AgentID, MessageID: ev.MessageID, ChangedBy: e.ID})
 			return err
 		}
-		rows, err := q.ActivityOfRequest(ctx, &ev.RequestID)
-		if err != nil {
+	}
+	switch {
+	case ev.Decision == decisionAuto:
+		return set(ctx, q, e, ev.ThreadID, ev.AgentID, domain.StateQueued, ev.RunnerOffline, nil, &ev.RequestID)
+	case ev.Decision == decisionAskOwner && ev.Reason == reasonNoRunner:
+		// No runner to act on an ask yet (#167): it waits for one, and the owner isn't asked.
+		return set(ctx, q, e, ev.ThreadID, ev.AgentID, domain.StateQueued, true, nil, &ev.RequestID)
+	case ev.Decision == decisionAskOwner:
+		return set(ctx, q, e, ev.ThreadID, ev.AgentID, domain.StateNeedsApproval, false, optional(ev.AskID), &ev.RequestID)
+	}
+	// Denied: the thread says so itself, with a notice.
+	return nil
+}
+
+func onWakeAsked(ctx context.Context, q *Queries, e eventstore.Recorded, ev asksevents.WakeAsked) error {
+	rows, err := q.ActivityOfRequest(ctx, &ev.RequestID)
+	if err != nil {
+		return err
+	}
+	for _, r := range rows {
+		if err := set(ctx, q, e, r.ThreadID, r.AgentID, domain.StateNeedsApproval, false, &ev.AskID, r.RequestID); err != nil {
 			return err
 		}
-		for _, r := range rows {
-			if err := set(r.ThreadID, r.AgentID, domain.StateNeedsApproval, false, &ev.AskID, r.RequestID); err != nil {
-				return err
-			}
+	}
+	return nil
+}
+
+// onAskEnded handles an ask answered, expired or cancelled; all three payloads carry ask_id.
+func onAskEnded(ctx context.Context, q *Queries, e eventstore.Recorded, ev asksevents.AskAnswered) error {
+	rows, err := q.ActivityOfAsk(ctx, &ev.AskID)
+	if err != nil {
+		return err
+	}
+	for _, r := range rows {
+		if r.State != domain.StateNeedsApproval {
+			continue
 		}
-		return nil
-	case asksevents.TypeAskAnswered, asksevents.TypeAskExpired, asksevents.TypeAskCancelled:
-		var ev asksevents.AskAnswered // answered, expired and cancelled all carry ask_id
-		if err := e.Decode(&ev); err != nil {
-			return err
-		}
-		rows, err := q.ActivityOfAsk(ctx, &ev.AskID)
-		if err != nil {
-			return err
-		}
-		for _, r := range rows {
-			if r.State != domain.StateNeedsApproval {
-				continue
-			}
-			if e.Type == asksevents.TypeAskAnswered && domain.ApprovesWake(ev.Answer) {
-				err = set(r.ThreadID, r.AgentID, domain.StateQueued, false, nil, r.RequestID)
-			} else {
-				err = set(r.ThreadID, r.AgentID, domain.StateIdle, false, nil, nil)
-			}
-			if err != nil {
-				return err
-			}
-		}
-		return nil
-	case sessionsevents.TypeSessionStarted:
-		var ev sessionsevents.SessionStarted
-		if err := e.Decode(&ev); err != nil {
-			return err
-		}
-		if err := q.BindSession(ctx, BindSessionParams{SessionID: ev.SessionID, ThreadID: ev.ThreadID, AgentID: ev.AgentID}); err != nil {
-			return err
-		}
-		return set(ev.ThreadID, ev.AgentID, domain.StateStarting, false, nil, nil)
-	case sessionsevents.TypeSessionHeld:
-		var ev sessionsevents.SessionHeld
-		if err := e.Decode(&ev); err != nil {
-			return err
-		}
-		return onSession(ctx, q, ev.SessionID, func(b ThreadActivitySession) error {
-			return set(b.ThreadID, b.AgentID, domain.OfSession(ev.State), false, nil, nil)
-		})
-	case sessionsevents.TypeSessionReleased:
-		var ev sessionsevents.SessionReleased
-		if err := e.Decode(&ev); err != nil {
-			return err
-		}
-		return onSession(ctx, q, ev.SessionID, func(b ThreadActivitySession) error {
-			state := domain.StateIdle
-			if ev.Reason == domain.ReasonTurnFailed {
-				state = domain.StateFailed
-			}
-			return set(b.ThreadID, b.AgentID, state, false, nil, nil)
-		})
-	case messagingevents.TypeMessagePosted:
-		var ev messagingevents.MessagePosted
-		if err := e.Decode(&ev); err != nil {
-			return err
-		}
-		if !strings.HasPrefix(ev.AuthorID, agentIDPrefix) {
-			return nil
-		}
-		row, err := q.ActivityOf(ctx, ActivityOfParams{ThreadID: ev.ThreadID, AgentID: ev.AuthorID})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil
+		if e.Type == asksevents.TypeAskAnswered && domain.ApprovesWake(ev.Answer) {
+			err = set(ctx, q, e, r.ThreadID, r.AgentID, domain.StateQueued, false, nil, r.RequestID)
+		} else {
+			err = set(ctx, q, e, r.ThreadID, r.AgentID, domain.StateIdle, false, nil, nil)
 		}
 		if err != nil {
 			return err
 		}
-		if domain.ClearedByReply(row.State) {
-			return set(row.ThreadID, row.AgentID, domain.StateIdle, false, nil, nil)
+	}
+	return nil
+}
+
+func onSessionStarted(ctx context.Context, q *Queries, e eventstore.Recorded, ev sessionsevents.SessionStarted) error {
+	if err := q.BindSession(ctx, BindSessionParams{SessionID: ev.SessionID, ThreadID: ev.ThreadID, AgentID: ev.AgentID}); err != nil {
+		return err
+	}
+	return set(ctx, q, e, ev.ThreadID, ev.AgentID, domain.StateStarting, false, nil, nil)
+}
+
+func onSessionHeld(ctx context.Context, q *Queries, e eventstore.Recorded, ev sessionsevents.SessionHeld) error {
+	return onSession(ctx, q, ev.SessionID, func(b ThreadActivitySession) error {
+		return set(ctx, q, e, b.ThreadID, b.AgentID, domain.OfSession(ev.State), false, nil, nil)
+	})
+}
+
+func onSessionReleased(ctx context.Context, q *Queries, e eventstore.Recorded, ev sessionsevents.SessionReleased) error {
+	return onSession(ctx, q, ev.SessionID, func(b ThreadActivitySession) error {
+		state := domain.StateIdle
+		if ev.Reason == domain.ReasonTurnFailed {
+			state = domain.StateFailed
 		}
-		// A reply in a turn that goes on answers what waited for it (#367).
-		if len(row.QueuedMessageIds) > 0 {
-			return q.ClearQueued(ctx, ClearQueuedParams{ThreadID: row.ThreadID, AgentID: row.AgentID, ChangedBy: e.ID})
-		}
+		return set(ctx, q, e, b.ThreadID, b.AgentID, state, false, nil, nil)
+	})
+}
+
+func onMessagePosted(ctx context.Context, q *Queries, e eventstore.Recorded, ev messagingevents.MessagePosted) error {
+	if !strings.HasPrefix(ev.AuthorID, agentIDPrefix) {
+		return nil
+	}
+	row, err := q.ActivityOf(ctx, ActivityOfParams{ThreadID: ev.ThreadID, AgentID: ev.AuthorID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if domain.ClearedByReply(row.State) {
+		return set(ctx, q, e, row.ThreadID, row.AgentID, domain.StateIdle, false, nil, nil)
+	}
+	// A reply in a turn that goes on answers what waited for it (#367).
+	if len(row.QueuedMessageIds) > 0 {
+		return q.ClearQueued(ctx, ClearQueuedParams{ThreadID: row.ThreadID, AgentID: row.AgentID, ChangedBy: e.ID})
 	}
 	return nil
 }
@@ -190,7 +193,7 @@ func (Projector) Reset(ctx context.Context, tx pgx.Tx) error {
 }
 
 // Projectors is everything this module projects.
-func Projectors() []eventstore.Projector { return []eventstore.Projector{Projector{}} }
+func Projectors() []eventstore.Projector { return []eventstore.Projector{NewProjector()} }
 
 // optional is nil for "": a column that is null when the event didn't say.
 func optional(s string) *string {

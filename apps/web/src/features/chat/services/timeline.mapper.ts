@@ -9,6 +9,7 @@ import { toStateLabel } from "./thread-list.mapper";
 /** A top-level message of a chat: it starts a thread, with how many replies it has and when the last came. */
 export interface TimelineItemViewModel {
 	readonly id: string;
+	readonly path: string;
 	readonly message: MessageViewModel;
 	readonly replies: string;
 	readonly lastReply: string;
@@ -19,9 +20,11 @@ export interface TimelineItemViewModel {
 export function toTimelineItemViewModel(
 	summary: ThreadSummary,
 	context: CardContext,
+	path: string,
 ): TimelineItemViewModel {
 	return {
 		id: summary.id,
+		path,
 		stateLabel: toStateLabel(summary),
 		message: toMessageViewModel(summary.root, context),
 		replies:

@@ -146,7 +146,7 @@ Each pattern says what it is for, how it behaves, and what it is built from; the
 
 - **List** (the inbox, work in progress, the thread list, channels): dense rows on hairlines; leading mark (avatar or
   icon), a title that truncates, one muted second line, trailing meta (time, a `Badge`). The selected row is `selected`
-  with the keyboard focus outline; the focused row is the target of `j`/`k` and its actions (`enter` opens). Group
+  with the keyboard focus outline; the focused row is the target of `j`/`k` and its actions (`enter` opens). A row that opens something is clickable anywhere (`Selectable` `onOpen` + `openHref`, #552): children that do their own thing (links, buttons, inputs) and a text selection don't open it, `⌘`/`ctrl`-click and middle click open `openHref` in a new tab, and the row keeps a real link for keyboards. Group
   headings are `text-xs font-medium text-ink-muted`, not capitals.
 - **Thread** ([03](03-thread-ui.md)): header (title, task state, hand-off, close), blocks not bubbles with a unit-colour rule,
   composer at the bottom; the thread list is a compact column beside it (`[` hides it, `Esc` closes). Quiet adds a

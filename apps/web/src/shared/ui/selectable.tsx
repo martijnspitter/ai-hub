@@ -1,5 +1,6 @@
-import { type ComponentProps, useEffect, useRef } from "react";
+import { type ComponentProps, type MouseEvent, useEffect, useRef } from "react";
 import { cx } from "../lib/cx";
+import { Icon } from "./icon";
 
 export interface SelectableProps extends ComponentProps<"li"> {
 	/** Whether this item is the one the list's selection model has selected. */
@@ -8,6 +9,36 @@ export interface SelectableProps extends ComponentProps<"li"> {
 	readonly onSelect: () => void;
 	/** Move DOM focus to the item and scroll it into view when it becomes selected (default). Off for static specimens. */
 	readonly follow?: boolean;
+	/** Makes the whole row a pointer target (#552): a plain click on it, outside its interactive children, calls this. */
+	readonly onOpen?: () => void;
+	/** Where the row leads: `⌘`/`ctrl`-click and a middle click open it in a new tab. Pair it with a real link in the row. */
+	readonly openHref?: string;
+	/** A subtle "Open thread" hint, shown on hover and selection (the caller passes the words). */
+	readonly openLabel?: string;
+}
+
+/** What does its own thing when clicked, so a click on it (or inside it) never opens the row. */
+const INTERACTIVE =
+	"a,button,input,select,textarea,summary,label,[contenteditable=true],[role=button],[role=link],[role=checkbox],[role=switch],[role=menuitem],[role=tab],[data-no-row-open]";
+
+/** Two clicks of a double click arrive within this; the row opens only once it's clear the click is a single one. */
+const SINGLE_CLICK_MS = 220;
+
+function selectedTextIn(element: HTMLElement): boolean {
+	const selection = window.getSelection();
+	if (!selection || selection.isCollapsed || selection.toString() === "") {
+		return false;
+	}
+	return element.contains(selection.anchorNode) || element.contains(selection.focusNode);
+}
+
+function onInteractive(event: MouseEvent<HTMLElement>): boolean {
+	const target = event.target;
+	if (!(target instanceof Element)) {
+		return false;
+	}
+	const hit = target.closest(INTERACTIVE);
+	return hit !== null && event.currentTarget.contains(hit);
 }
 
 /**
@@ -23,6 +54,9 @@ export function Selectable({
 	follow = true,
 	className,
 	onFocus,
+	onOpen,
+	openHref,
+	openLabel,
 	children,
 	...props
 }: SelectableProps) {
@@ -37,6 +71,57 @@ export function Selectable({
 		}
 		element.scrollIntoView?.({ block: "nearest" });
 	}, [selected, follow]);
+	const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+	const cancelOpen = () => {
+		if (timer.current !== null) {
+			clearTimeout(timer.current);
+			timer.current = null;
+		}
+	};
+	useEffect(
+		() => () => {
+			if (timer.current !== null) {
+				clearTimeout(timer.current);
+			}
+		},
+		[],
+	);
+	const openInNewTab = () => {
+		if (openHref) {
+			window.open(openHref, "_blank", "noopener");
+		}
+	};
+	const whole = onOpen
+		? {
+				onClick: (event: MouseEvent<HTMLLIElement>) => {
+					if (event.defaultPrevented || onInteractive(event) || event.shiftKey || event.altKey) {
+						return;
+					}
+					if (event.metaKey || event.ctrlKey) {
+						openInNewTab();
+						return;
+					}
+					cancelOpen();
+					const element = event.currentTarget;
+					// A second or third click (a word or line selection) is not an open.
+					if (event.detail > 1 || selectedTextIn(element)) {
+						return;
+					}
+					timer.current = setTimeout(() => {
+						timer.current = null;
+						if (!selectedTextIn(element)) {
+							onOpen();
+						}
+					}, SINGLE_CLICK_MS);
+				},
+				onAuxClick: (event: MouseEvent<HTMLLIElement>) => {
+					if (event.button === 1 && !onInteractive(event)) {
+						event.preventDefault();
+						openInNewTab();
+					}
+				},
+			}
+		: {};
 	return (
 		<li
 			ref={ref}
@@ -48,12 +133,23 @@ export function Selectable({
 				onSelect();
 			}}
 			className={cx(
+				onOpen && "group/row relative cursor-pointer",
 				"outline-none focus-visible:outline-2 focus-visible:outline-focus focus-visible:-outline-offset-2",
 				className,
 			)}
+			{...whole}
 			{...props}
 		>
 			{children}
+			{onOpen && openLabel && (
+				<span
+					aria-hidden="true"
+					className="pointer-events-none absolute right-2 bottom-3 flex items-center gap-0.5 text-ink-muted text-xs opacity-0 group-hover/row:opacity-100 group-data-[selected=true]/row:opacity-100"
+				>
+					{openLabel}
+					<Icon name="chevronRight" />
+				</span>
+			)}
 		</li>
 	);
 }

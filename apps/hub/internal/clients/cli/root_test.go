@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 )
 
 func run(t *testing.T, args ...string) (int, string, string) {
@@ -13,6 +14,24 @@ func run(t *testing.T, args ...string) (int, string, string) {
 	var out, errOut bytes.Buffer
 	code := runWith(context.Background(), testSystem(t, false), args, strings.NewReader(""), &out, &errOut)
 	return code, out.String(), errOut.String()
+}
+
+// runDaemonUntilRunning runs `hub daemon <args>` and stops it once it says it runs. The daemon never ends by
+// itself, and a fixed deadline would cut its first request short when parallel tests load the machine; the
+// minute is only a ceiling for a hang. Returns the exit code and stderr.
+func runDaemonUntilRunning(t *testing.T, args ...string) (int, string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	var out, errOut syncBuffer
+	go func() {
+		for ctx.Err() == nil && !strings.Contains(errOut.String(), "hub daemon running") {
+			time.Sleep(10 * time.Millisecond)
+		}
+		cancel()
+	}()
+	code := runWith(ctx, testSystem(t, false), append([]string{"daemon"}, args...), strings.NewReader(""), &out, &errOut)
+	return code, errOut.String()
 }
 
 func TestVersionHuman(t *testing.T) {

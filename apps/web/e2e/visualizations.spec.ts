@@ -10,6 +10,7 @@ import {
 	mockEventStream,
 	mockServerInfo,
 	mockSession,
+	mockThread,
 	thread,
 } from "./hub-mocks";
 
@@ -68,11 +69,12 @@ async function showMessages(page: Page, ...bodies: string[]) {
 	const messages = bodies.map((body, i) =>
 		message(`msg_${i}`, `msg_${i}`, annasAgent, body, `2026-12-01T10:0${i}:00Z`),
 	);
-	await mockChannelThreads(
-		page,
-		dev,
-		messages.map((root) => thread(root, 0, root.created_at)),
-	);
+	const threads = messages.map((root) => thread(root, 0, root.created_at));
+	await mockChannelThreads(page, dev, threads);
+	// A click on a diagram is a click on its row: it opens the thread (#552).
+	for (const [i, found] of threads.entries()) {
+		await mockThread(page, found, [messages[i] as (typeof messages)[number]]);
+	}
 	await page.goto("/channels/dev");
 }
 

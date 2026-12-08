@@ -125,6 +125,7 @@ export const en = {
 	"chat.loadingOlder": "Loading older threads…",
 	"chat.messages": "Messages",
 	"chat.reply": "Reply",
+	"chat.openThread": "Open thread",
 	"chat.composer.label": "Message {name}",
 	"chat.send": "Send",
 	"chat.repo.label": "Repo: {repo}",

@@ -12,184 +12,171 @@ import (
 
 // messagingevents.TypeMessageDeleted is the messaging module's event: its payload's message_id is the contract the projector reads.
 
+// deletedMessage is the part of messaging's message_deleted payload this projector reads.
+type deletedMessage struct {
+	MessageID string `json:"message_id"`
+}
+
 // Projector keeps asks, wake_requests, handoffs and agent_policies in step with the log (in the command's transaction).
-type Projector struct{}
+type Projector struct{ router *eventstore.Router[*Queries] }
 
 var _ eventstore.Projector = Projector{}
 
 // Name implements eventstore.Projector.
 func (Projector) Name() string { return "asks" }
 
+// NewProjector registers one handler per event type it projects.
+func NewProjector() Projector {
+	r := eventstore.NewRouter(func(tx pgx.Tx) *Queries { return New(tx) })
+	eventstore.On(r, domain.TypeAskCreated, onAskCreated)
+	eventstore.On(r, domain.TypeAskAnswered, onAskAnswered)
+	eventstore.On(r, domain.TypeAskExpired, onAskExpired)
+	eventstore.On(r, domain.TypeAskCancelled, onAskCancelled)
+	eventstore.On(r, messagingevents.TypeMessageDeleted, onMessageDeleted)
+	eventstore.On(r, domain.TypeWakeRequested, onWakeRequested)
+	eventstore.On(r, domain.TypeWakeAsked, onWakeAsked)
+	eventstore.On(r, domain.TypeGrantCreated, onGrantCreated)
+	eventstore.On(r, domain.TypeGrantRevoked, onGrantRevoked)
+	eventstore.On(r, domain.TypeHandoffRequested, onHandoffRequested)
+	eventstore.On(r, domain.TypeHandoffAccepted, onHandoffAccepted)
+	eventstore.On(r, domain.TypeHandoffDeclined, onHandoffDeclined)
+	eventstore.On(r, domain.TypeHandoffWorking, onHandoffWorking)
+	eventstore.On(r, domain.TypeHandoffFinished, onHandoffFinished)
+	eventstore.On(r, domain.TypeScopeRequested, onScopeRequested)
+	eventstore.On(r, domain.TypeScopeGranted, onScopeGranted)
+	eventstore.On(r, domain.TypeScopeDenied, onScopeDenied)
+	eventstore.On(r, domain.TypeScopeExpired, onScopeExpired)
+	eventstore.On(r, domain.TypePolicyChanged, onPolicyChanged)
+	return Projector{router: r}
+}
+
 // Project implements eventstore.Projector.
-func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) error {
-	q := New(tx)
-	switch e.Type {
-	case domain.TypeAskCreated:
-		var ev domain.AskCreated
-		if err := e.Decode(&ev); err != nil {
-			return err
-		}
-		params := InsertAskParams{
-			ID: ev.AskID, Kind: ev.Kind, Question: ev.Question, Options: nonNil(ev.Options), AskedBy: ev.AskedBy,
-			AskedFor: nonNil(ev.AskedFor), MessageID: ev.MessageID, ThreadID: ev.ThreadID, SpaceID: ev.SpaceID,
-			// The ask is as visible as its question, which was posted in the same command with the same scope.
-			Scope: e.Scope, ExpiresAt: ev.ExpiresAt, CreatedAt: e.OccurredAt, Seq: e.Seq,
-			Consequence: ev.Consequence, Irreversible: ev.Irreversible,
-		}
-		if w := ev.Wake; w != nil {
-			params.WakeAgentID, params.WakeMode, params.WakeItemID = &w.AgentID, &w.Mode, &w.ItemID
-			params.WakeThreadID, params.WakeTriggerAuthorID = &w.ThreadID, &w.TriggerAuthorID
-		}
-		return q.InsertAsk(ctx, params)
-	case domain.TypeAskAnswered:
-		var ev domain.AskAnswered
-		if err := e.Decode(&ev); err != nil {
-			return err
-		}
-		return q.SetAskAnswered(ctx, SetAskAnsweredParams{ID: ev.AskID, Answer: &ev.Answer, AnsweredBy: &ev.AnsweredBy, AnsweredAt: &e.OccurredAt})
-	case domain.TypeAskExpired:
-		var ev domain.AskExpired
-		if err := e.Decode(&ev); err != nil {
-			return err
-		}
-		return q.SetAskExpired(ctx, ev.AskID)
-	case domain.TypeAskCancelled:
-		var ev domain.AskCancelled
-		if err := e.Decode(&ev); err != nil {
-			return err
-		}
-		return q.SetAskCancelled(ctx, ev.AskID)
-	case messagingevents.TypeMessageDeleted:
-		// An ask's question was deleted (#117): its copy of what the question said goes too, whatever its state.
-		var ev struct {
-			MessageID string `json:"message_id"`
-		}
-		if err := e.Decode(&ev); err != nil {
-			return err
-		}
-		return q.BlankAskQuestion(ctx, ev.MessageID)
-	case domain.TypeWakeRequested:
-		var ev domain.WakeRequested
-		if err := e.Decode(&ev); err != nil {
-			return err
-		}
-		var askID *string
-		if ev.AskID != "" {
-			askID = &ev.AskID
-		}
-		return q.InsertWakeRequest(ctx, InsertWakeRequestParams{
-			ID: ev.RequestID, AgentID: ev.AgentID, ItemID: ev.ItemID, Mode: ev.Mode, Decision: ev.Decision, Reason: ev.Reason,
-			AskID: askID, MessageID: ev.MessageID, ThreadID: ev.ThreadID, SpaceID: ev.SpaceID, TriggerAuthorID: ev.TriggerAuthorID,
-			CreatedAt: e.OccurredAt,
-		})
-	case domain.TypeWakeAsked:
-		// The decision that waited for a runner (#167) got its wake ask.
-		var ev domain.WakeAsked
-		if err := e.Decode(&ev); err != nil {
-			return err
-		}
-		return q.SetWakeAsked(ctx, SetWakeAskedParams{ID: ev.RequestID, AskID: &ev.AskID})
-	case domain.TypeGrantCreated:
-		var ev domain.GrantCreated
-		if err := e.Decode(&ev); err != nil {
-			return err
-		}
-		return q.InsertGrant(ctx, InsertGrantParams{
-			ID: ev.GrantID, AgentID: ev.AgentID, OwnerID: ev.OwnerID, ThreadID: ev.ThreadID, SenderID: ev.SenderID, AskID: ev.AskID,
-			CreatedAt: e.OccurredAt, ExpiresAt: ev.ExpiresAt, Seq: e.Seq,
-		})
-	case domain.TypeGrantRevoked:
-		var ev domain.GrantRevoked
-		if err := e.Decode(&ev); err != nil {
-			return err
-		}
-		return q.SetGrantRevoked(ctx, SetGrantRevokedParams{ID: ev.GrantID, RevokedAt: &e.OccurredAt})
-	case domain.TypeHandoffRequested:
-		var ev domain.HandoffRequestedEvent
-		if err := e.Decode(&ev); err != nil {
-			return err
-		}
-		return q.InsertHandoff(ctx, InsertHandoffParams{
-			ID: ev.HandoffID, RequesterID: ev.RequesterID, AgentID: ev.AgentID, OwnerID: ev.OwnerID, ThreadID: ev.ThreadID,
-			SpaceID: ev.SpaceID, Repo: ev.Repo, What: ev.What, AskID: ev.AskID, CardMessageID: ev.CardMessageID, At: e.OccurredAt, Seq: e.Seq,
-		})
-	case domain.TypeHandoffAccepted:
-		var ev domain.HandoffAcceptedEvent
-		if err := e.Decode(&ev); err != nil {
-			return err
-		}
-		return q.SetHandoffAccepted(ctx, SetHandoffAcceptedParams{ID: ev.HandoffID, Mode: ev.Mode, Column3: ev.BriefMessageID, UpdatedAt: e.OccurredAt})
-	case domain.TypeHandoffDeclined:
-		var ev domain.HandoffDeclinedEvent
-		if err := e.Decode(&ev); err != nil {
-			return err
-		}
-		return q.SetHandoffState(ctx, SetHandoffStateParams{ID: ev.HandoffID, State: domain.HandoffDeclined, UpdatedAt: e.OccurredAt})
-	case domain.TypeHandoffWorking:
-		var ev domain.HandoffWorkingEvent
-		if err := e.Decode(&ev); err != nil {
-			return err
-		}
-		return q.SetHandoffState(ctx, SetHandoffStateParams{ID: ev.HandoffID, State: domain.HandoffWorking, UpdatedAt: e.OccurredAt})
-	case domain.TypeHandoffFinished:
-		var ev domain.HandoffFinishedEvent
-		if err := e.Decode(&ev); err != nil {
-			return err
-		}
-		return q.SetHandoffFinished(ctx, SetHandoffFinishedParams{
-			ID: ev.HandoffID, State: ev.Outcome, PrUrl: ev.PRURL, Summary: ev.Summary, UpdatedAt: e.OccurredAt,
-		})
-	case domain.TypeScopeRequested:
-		var ev domain.ScopeRequested
-		if err := e.Decode(&ev); err != nil {
-			return err
-		}
-		return q.InsertScopeRequest(ctx, InsertScopeRequestParams{
-			ID: ev.RequestID, AgentID: ev.AgentID, OwnerID: ev.OwnerID, SessionID: ev.SessionID, RunnerID: ev.RunnerID,
-			ThreadID: ev.ThreadID, HoldSeq: ev.HoldSeq, Kind: ev.Kind, Target: ev.Target, Duration: ev.Duration,
-			TriggerActorIds: nonNil(ev.TriggerActorIDs), AskID: ev.AskID, At: e.OccurredAt, Seq: e.Seq,
-		})
-	case domain.TypeScopeGranted:
-		var ev domain.ScopeGrantedEvent
-		if err := e.Decode(&ev); err != nil {
-			return err
-		}
-		if err := q.InsertScopeGrant(ctx, InsertScopeGrantParams{
-			ID: ev.GrantID, RequestID: ev.RequestID, AgentID: ev.AgentID, OwnerID: ev.OwnerID, SessionID: ev.SessionID,
-			RunnerID: ev.RunnerID, ThreadID: ev.ThreadID, HoldSeq: ev.HoldSeq, Kind: ev.Kind, Target: ev.Target, Duration: ev.Duration,
-			CreatedAt: e.OccurredAt, ExpiresAt: ev.ExpiresAt, Seq: e.Seq,
-		}); err != nil {
-			return err
-		}
-		return q.SetScopeRequestState(ctx, SetScopeRequestStateParams{ID: ev.RequestID, State: domain.ScopeGranted, GrantedDuration: ev.Duration, UpdatedAt: e.OccurredAt})
-	case domain.TypeScopeDenied:
-		var ev domain.ScopeDeniedEvent
-		if err := e.Decode(&ev); err != nil {
-			return err
-		}
-		return q.SetScopeRequestState(ctx, SetScopeRequestStateParams{ID: ev.RequestID, State: domain.ScopeDenied, UpdatedAt: e.OccurredAt})
-	case domain.TypeScopeExpired:
-		var ev domain.ScopeExpiredEvent
-		if err := e.Decode(&ev); err != nil {
-			return err
-		}
-		if err := q.RevokeScopeGrantOfRequest(ctx, RevokeScopeGrantOfRequestParams{RequestID: ev.RequestID, RevokedAt: &e.OccurredAt}); err != nil {
-			return err
-		}
-		return q.SetScopeRequestStateKeepingGrant(ctx, SetScopeRequestStateKeepingGrantParams{ID: ev.RequestID, State: domain.ScopeExpired, UpdatedAt: e.OccurredAt})
-	case domain.TypePolicyChanged:
-		var ev domain.PolicyChanged
-		if err := e.Decode(&ev); err != nil {
-			return err
-		}
-		return q.UpsertPolicy(ctx, UpsertPolicyParams{
-			AgentID: ev.AgentID, AnyoneMayWake: ev.AnyoneMayWake, AllowedSenders: nonNil(ev.AllowedSenders),
-			WakeTalk: ev.WakeTalk, WakeWork: ev.WakeWork, AwayCover: ev.AwayCover, UpdatedAt: e.OccurredAt,
-			MaxAgentHops:      int32(orDefault(ev.MaxAgentHops, domain.DefaultMaxAgentHops)),
-			AgentThreadBudget: int32(orDefault(ev.AgentThreadBudget, domain.DefaultAgentThreadBudget)),
-		})
+func (p Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) error {
+	return p.router.Project(ctx, tx, e)
+}
+
+func onAskCreated(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.AskCreated) error {
+	params := InsertAskParams{
+		ID: ev.AskID, Kind: ev.Kind, Question: ev.Question, Options: nonNil(ev.Options), AskedBy: ev.AskedBy,
+		AskedFor: nonNil(ev.AskedFor), MessageID: ev.MessageID, ThreadID: ev.ThreadID, SpaceID: ev.SpaceID,
+		// The ask is as visible as its question, which was posted in the same command with the same scope.
+		Scope: e.Scope, ExpiresAt: ev.ExpiresAt, CreatedAt: e.OccurredAt, Seq: e.Seq,
+		Consequence: ev.Consequence, Irreversible: ev.Irreversible,
 	}
-	return nil
+	if w := ev.Wake; w != nil {
+		params.WakeAgentID, params.WakeMode, params.WakeItemID = &w.AgentID, &w.Mode, &w.ItemID
+		params.WakeThreadID, params.WakeTriggerAuthorID = &w.ThreadID, &w.TriggerAuthorID
+	}
+	return q.InsertAsk(ctx, params)
+}
+
+func onAskAnswered(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.AskAnswered) error {
+	return q.SetAskAnswered(ctx, SetAskAnsweredParams{ID: ev.AskID, Answer: &ev.Answer, AnsweredBy: &ev.AnsweredBy, AnsweredAt: &e.OccurredAt})
+}
+
+func onAskExpired(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.AskExpired) error {
+	return q.SetAskExpired(ctx, ev.AskID)
+}
+
+func onAskCancelled(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.AskCancelled) error {
+	return q.SetAskCancelled(ctx, ev.AskID)
+}
+
+func onMessageDeleted(ctx context.Context, q *Queries, e eventstore.Recorded, ev deletedMessage) error {
+	// An ask's question was deleted (#117): its copy of what the question said goes too, whatever its state.
+	return q.BlankAskQuestion(ctx, ev.MessageID)
+}
+
+func onWakeRequested(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.WakeRequested) error {
+	var askID *string
+	if ev.AskID != "" {
+		askID = &ev.AskID
+	}
+	return q.InsertWakeRequest(ctx, InsertWakeRequestParams{
+		ID: ev.RequestID, AgentID: ev.AgentID, ItemID: ev.ItemID, Mode: ev.Mode, Decision: ev.Decision, Reason: ev.Reason,
+		AskID: askID, MessageID: ev.MessageID, ThreadID: ev.ThreadID, SpaceID: ev.SpaceID, TriggerAuthorID: ev.TriggerAuthorID,
+		CreatedAt: e.OccurredAt,
+	})
+}
+
+func onWakeAsked(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.WakeAsked) error {
+	// The decision that waited for a runner (#167) got its wake ask.
+	return q.SetWakeAsked(ctx, SetWakeAskedParams{ID: ev.RequestID, AskID: &ev.AskID})
+}
+
+func onGrantCreated(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.GrantCreated) error {
+	return q.InsertGrant(ctx, InsertGrantParams{
+		ID: ev.GrantID, AgentID: ev.AgentID, OwnerID: ev.OwnerID, ThreadID: ev.ThreadID, SenderID: ev.SenderID, AskID: ev.AskID,
+		CreatedAt: e.OccurredAt, ExpiresAt: ev.ExpiresAt, Seq: e.Seq,
+	})
+}
+
+func onGrantRevoked(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.GrantRevoked) error {
+	return q.SetGrantRevoked(ctx, SetGrantRevokedParams{ID: ev.GrantID, RevokedAt: &e.OccurredAt})
+}
+
+func onHandoffRequested(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.HandoffRequestedEvent) error {
+	return q.InsertHandoff(ctx, InsertHandoffParams{
+		ID: ev.HandoffID, RequesterID: ev.RequesterID, AgentID: ev.AgentID, OwnerID: ev.OwnerID, ThreadID: ev.ThreadID,
+		SpaceID: ev.SpaceID, Repo: ev.Repo, What: ev.What, AskID: ev.AskID, CardMessageID: ev.CardMessageID, At: e.OccurredAt, Seq: e.Seq,
+	})
+}
+
+func onHandoffAccepted(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.HandoffAcceptedEvent) error {
+	return q.SetHandoffAccepted(ctx, SetHandoffAcceptedParams{ID: ev.HandoffID, Mode: ev.Mode, Column3: ev.BriefMessageID, UpdatedAt: e.OccurredAt})
+}
+
+func onHandoffDeclined(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.HandoffDeclinedEvent) error {
+	return q.SetHandoffState(ctx, SetHandoffStateParams{ID: ev.HandoffID, State: domain.HandoffDeclined, UpdatedAt: e.OccurredAt})
+}
+
+func onHandoffWorking(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.HandoffWorkingEvent) error {
+	return q.SetHandoffState(ctx, SetHandoffStateParams{ID: ev.HandoffID, State: domain.HandoffWorking, UpdatedAt: e.OccurredAt})
+}
+
+func onHandoffFinished(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.HandoffFinishedEvent) error {
+	return q.SetHandoffFinished(ctx, SetHandoffFinishedParams{
+		ID: ev.HandoffID, State: ev.Outcome, PrUrl: ev.PRURL, Summary: ev.Summary, UpdatedAt: e.OccurredAt,
+	})
+}
+
+func onScopeRequested(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.ScopeRequested) error {
+	return q.InsertScopeRequest(ctx, InsertScopeRequestParams{
+		ID: ev.RequestID, AgentID: ev.AgentID, OwnerID: ev.OwnerID, SessionID: ev.SessionID, RunnerID: ev.RunnerID,
+		ThreadID: ev.ThreadID, HoldSeq: ev.HoldSeq, Kind: ev.Kind, Target: ev.Target, Duration: ev.Duration,
+		TriggerActorIds: nonNil(ev.TriggerActorIDs), AskID: ev.AskID, At: e.OccurredAt, Seq: e.Seq,
+	})
+}
+
+func onScopeGranted(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.ScopeGrantedEvent) error {
+	if err := q.InsertScopeGrant(ctx, InsertScopeGrantParams{
+		ID: ev.GrantID, RequestID: ev.RequestID, AgentID: ev.AgentID, OwnerID: ev.OwnerID, SessionID: ev.SessionID,
+		RunnerID: ev.RunnerID, ThreadID: ev.ThreadID, HoldSeq: ev.HoldSeq, Kind: ev.Kind, Target: ev.Target, Duration: ev.Duration,
+		CreatedAt: e.OccurredAt, ExpiresAt: ev.ExpiresAt, Seq: e.Seq,
+	}); err != nil {
+		return err
+	}
+	return q.SetScopeRequestState(ctx, SetScopeRequestStateParams{ID: ev.RequestID, State: domain.ScopeGranted, GrantedDuration: ev.Duration, UpdatedAt: e.OccurredAt})
+}
+
+func onScopeDenied(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.ScopeDeniedEvent) error {
+	return q.SetScopeRequestState(ctx, SetScopeRequestStateParams{ID: ev.RequestID, State: domain.ScopeDenied, UpdatedAt: e.OccurredAt})
+}
+
+func onScopeExpired(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.ScopeExpiredEvent) error {
+	if err := q.RevokeScopeGrantOfRequest(ctx, RevokeScopeGrantOfRequestParams{RequestID: ev.RequestID, RevokedAt: &e.OccurredAt}); err != nil {
+		return err
+	}
+	return q.SetScopeRequestStateKeepingGrant(ctx, SetScopeRequestStateKeepingGrantParams{ID: ev.RequestID, State: domain.ScopeExpired, UpdatedAt: e.OccurredAt})
+}
+
+func onPolicyChanged(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.PolicyChanged) error {
+	return q.UpsertPolicy(ctx, UpsertPolicyParams{
+		AgentID: ev.AgentID, AnyoneMayWake: ev.AnyoneMayWake, AllowedSenders: nonNil(ev.AllowedSenders),
+		WakeTalk: ev.WakeTalk, WakeWork: ev.WakeWork, AwayCover: ev.AwayCover, UpdatedAt: e.OccurredAt,
+		MaxAgentHops:      int32(orDefault(ev.MaxAgentHops, domain.DefaultMaxAgentHops)),
+		AgentThreadBudget: int32(orDefault(ev.AgentThreadBudget, domain.DefaultAgentThreadBudget)),
+	})
 }
 
 func nonNil(s []string) []string {
@@ -213,7 +200,7 @@ func (Projector) Reset(ctx context.Context, tx pgx.Tx) error {
 }
 
 // Projectors is everything this module projects.
-func Projectors() []eventstore.Projector { return []eventstore.Projector{Projector{}} }
+func Projectors() []eventstore.Projector { return []eventstore.Projector{NewProjector()} }
 
 // orDefault is n, or def for a field an older event doesn't have.
 func orDefault(n, def int) int {
