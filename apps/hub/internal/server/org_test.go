@@ -48,6 +48,7 @@ func orgChange(c *client.ClientWithResponses, ifMatch string, req client.SetOrgR
 }
 
 func TestAdminsEditTheOrgAndSignInFollows(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	fake := googletest.New(t)
 	base := startGoogleHubAllowing(t, false, fake, nil) // no environment list: the database's decides
@@ -174,6 +175,7 @@ func publicOrgBody(t *testing.T, base string) string {
 }
 
 func TestOrgIsPersonOnlyAndAdminOnly(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	annaSignIn, _ := api(t, base, client.Credentials{}).CreateDevTokenWithResponse(ctx, client.DevTokenRequest{Email: "anna@acme.test"})
@@ -196,6 +198,7 @@ func TestOrgIsPersonOnlyAndAdminOnly(t *testing.T) {
 }
 
 func TestTheEnvironmentsAllowListWins(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base, _ := startServerWith(t, true, testpg.Database(t), func(c *config.Config) {
 		c.Auth.AllowedDomains = []string{"acme.test"}
@@ -217,6 +220,7 @@ func TestTheEnvironmentsAllowListWins(t *testing.T) {
 
 // ADR-0035 decisions 7 and 9: the allow-list (emails included) never reaches a member; the name is public.
 func TestMembersNeverReceiveTheAllowListOnTheStream(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	base := startServer(t, true)

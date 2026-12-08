@@ -16,6 +16,7 @@ import (
 
 // People management (#97): an admin deactivates Bob, and Bob's CLI, web session and agent stop working at once.
 func TestDeactivatingAPersonEndsTheirAccessAtOnce(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL := testpg.Database(t)
 	base, _ := startServerOn(t, true, databaseURL)
@@ -165,6 +166,7 @@ func TestDeactivatingAPersonEndsTheirAccessAtOnce(t *testing.T) {
 }
 
 func TestAdminsRevokeAPersonsTokens(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
@@ -214,6 +216,7 @@ func TestAdminsRevokeAPersonsTokens(t *testing.T) {
 }
 
 func TestTheHubKeepsAnActiveAdmin(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	anna, annaMe := signIn(t, base, "anna@acme.test", "Anna", false)

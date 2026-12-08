@@ -65,6 +65,7 @@ func nextItem(t *testing.T, c *client.ClientWithResponses, params client.NextInb
 }
 
 func TestInboxCollectsMentionsDirectMessagesAndReplies(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
@@ -148,6 +149,7 @@ func TestInboxCollectsMentionsDirectMessagesAndReplies(t *testing.T) {
 }
 
 func TestNextInboxItemDeliversEachPendingItemOnce(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
@@ -242,6 +244,7 @@ func TestNextInboxItemDeliversEachPendingItemOnce(t *testing.T) {
 }
 
 func TestTwoPollersNeverGetTheSameItem(t *testing.T) {
+	t.Parallel()
 	base := startServer(t, true)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
 	createChannel(t, anna, "dev")

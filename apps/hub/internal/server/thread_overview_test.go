@@ -19,6 +19,7 @@ func threadOverview(t *testing.T, c *client.ClientWithResponses, thread string) 
 // TestThreadOverviewShowsWhereAThreadStands covers #364: what waits (an ask until it is answered), the references with their state or "unknown", who took part and what happened, for anyone who can read the
 // thread; nobody else can read it.
 func TestThreadOverviewShowsWhereAThreadStands(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
@@ -89,6 +90,7 @@ func TestThreadOverviewShowsWhereAThreadStands(t *testing.T) {
 // TestThreadOverviewIsAsInvisibleAsTheThread covers #364 and ADR-0007: a direct conversation's overview is a 404 for
 // someone outside it, and what an agent is doing shows as state only (the response has no session, transcript or note).
 func TestThreadOverviewIsAsInvisibleAsTheThread(t *testing.T) {
+	t.Parallel()
 	base := startServer(t, true)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
 	annasAgent, _ := signIn(t, base, "anna@acme.test", "Anna", true)
@@ -109,6 +111,7 @@ func TestThreadOverviewIsAsInvisibleAsTheThread(t *testing.T) {
 // TestThreadOverviewCarriesTheNewestStatusCard covers #302: the status card's goal, decisions and open points come with
 // the overview, the edited card wins, a thread without one has none (a stranger's 404 is the test above).
 func TestThreadOverviewCarriesTheNewestStatusCard(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	bob, _ := signIn(t, base, "bob@acme.test", "Bob", false)
@@ -139,6 +142,7 @@ func TestThreadOverviewCarriesTheNewestStatusCard(t *testing.T) {
 // TestThreadOverviewTopicsFollowTheirSources covers #278: an ask is waiting, then done once answered; a status card point
 // edited to done moves bucket; a PR with a card counts and a bare mention does not.
 func TestThreadOverviewTopicsFollowTheirSources(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)

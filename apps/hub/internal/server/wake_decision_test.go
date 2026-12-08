@@ -13,6 +13,7 @@ import (
 // TestTheHubDecidesWakeUpsAsItemsArrive covers #155: the hub decides the talk-mode wake-up as an item lands in an
 // agent's inbox, so the owner's wake ask is there while no runner runs, and request_wake reads that decision.
 func TestTheHubDecidesWakeUpsAsItemsArrive(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL := testpg.Database(t)
 	base, _ := startServerOn(t, true, databaseURL)

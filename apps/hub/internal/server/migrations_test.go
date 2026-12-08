@@ -47,6 +47,7 @@ func rowCounts(t *testing.T, pool *pgxpool.Pool) map[string]int {
 // hub (which applies every later migration), and check that no row was lost, the people who were there can carry
 // on, and the log still replays into the same read models.
 func TestMigrationsKeepTheDataOfEarlierReleases(t *testing.T) {
+	t.Parallel()
 	fixtures, err := filepath.Glob("testdata/migrations/*.sql")
 	if err != nil || len(fixtures) == 0 {
 		t.Fatalf("no data fixtures in testdata/migrations (%v)", err)

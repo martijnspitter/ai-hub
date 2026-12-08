@@ -29,6 +29,7 @@ const prFactsText = "Pull request\n" +
 // Cards (#86, ADR-0026): posted with a message, read back with their text version through threads, the inbox and
 // the event stream; invalid, unknown and secret-bearing cards are refused.
 func TestMessagesCarryCards(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
@@ -138,6 +139,7 @@ func TestMessagesCarryCards(t *testing.T) {
 // link@1, table@1 and chart@1 (#89): an agent reports a PR, test timings and a trend; each comes back with its data
 // and text version, and a chart that loads remote data is refused.
 func TestLinkTableAndChartCards(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)

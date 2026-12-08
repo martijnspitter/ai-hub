@@ -25,6 +25,7 @@ func queuedIDs(t *testing.T, c *client.ClientWithResponses, thread string) []str
 // runs is named in the activity, for everyone who can read the thread and nobody else, until the agent replies or the turn
 // ends; a message to an idle agent is not queued.
 func TestAMessageDuringATurnIsQueuedInTheActivity(t *testing.T) {
+	t.Parallel()
 	databaseURL := testpg.Database(t)
 	base, _ := startServerOn(t, true, databaseURL)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)

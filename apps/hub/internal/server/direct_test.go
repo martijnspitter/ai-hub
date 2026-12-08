@@ -16,6 +16,7 @@ func handles(actors []client.Actor) []string {
 }
 
 func TestDirectConversationsAreVisibleToTheParticipantsUnits(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
@@ -126,6 +127,7 @@ func TestDirectConversationsAreVisibleToTheParticipantsUnits(t *testing.T) {
 }
 
 func TestDirectConversationRulesAndChannelMentions(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)

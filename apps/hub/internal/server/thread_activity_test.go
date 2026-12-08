@@ -59,6 +59,7 @@ func activityEvents(t *testing.T, ch <-chan client.Event, n int) []map[string]an
 // TestThreadReadersSeeWhatAnAgentIsDoing covers #279: everyone who can read a thread learns that an agent will answer,
 // and what it is doing until the reply arrives, from the event stream; nobody else hears anything about it.
 func TestThreadReadersSeeWhatAnAgentIsDoing(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL := testpg.Database(t)
 	base, _ := startServerOn(t, true, databaseURL)
@@ -172,6 +173,7 @@ func TestThreadReadersSeeWhatAnAgentIsDoing(t *testing.T) {
 
 // A message to an agent that has no runner waits for one, and the thread says its runner is offline.
 func TestThreadActivityShowsAnOfflineRunner(t *testing.T) {
+	t.Parallel()
 	databaseURL := testpg.Database(t)
 	base, _ := startServerOn(t, true, databaseURL)
 	annasAgent, _ := signIn(t, base, "anna@acme.test", "Anna", true)

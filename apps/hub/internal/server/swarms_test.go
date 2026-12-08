@@ -30,6 +30,7 @@ func stopSwarm(c *client.ClientWithResponses, swarmID string, subAgent *int) *cl
 // A personal agent runs a swarm: sub-agents are sessions of its own, the swarm channel is read by its unit only, and
 // only the swarm writes there (#175).
 func TestASwarmIsTheAgentsAndItsChannelIsPrivateToItsUnit(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)

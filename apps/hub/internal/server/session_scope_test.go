@@ -131,6 +131,7 @@ func wantScopeProblem(t *testing.T, what string, status int, p *client.Problem) 
 }
 
 func TestThreadTokenReadsWhatTriggerCanSee(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newScopeWorld(t)
 	session := w.woken(t)
@@ -180,6 +181,7 @@ func TestThreadTokenReadsWhatTriggerCanSee(t *testing.T) {
 }
 
 func TestThreadTokenNeverReadsOwnersOtherDirects(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newScopeWorld(t)
 	session := w.woken(t)
@@ -207,6 +209,7 @@ func TestThreadTokenNeverReadsOwnersOtherDirects(t *testing.T) {
 }
 
 func TestThreadTokenCannotPostOutsideItsThread(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newScopeWorld(t)
 	session := w.woken(t)
@@ -268,6 +271,7 @@ func TestThreadTokenCannotPostOutsideItsThread(t *testing.T) {
 }
 
 func TestAgentTokenCannotAdministerTokensOrRunners(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newScopeWorld(t)
 	owner := w.sessionToken(t, "agent", w.woke.ThreadId, "")
@@ -311,6 +315,7 @@ func TestAgentTokenCannotAdministerTokensOrRunners(t *testing.T) {
 }
 
 func TestBriefTokenOnlyBriefThread(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newScopeWorld(t)
 	// The lead (an ordinary token, as the daemon starts it today) starts a swarm with one sub-agent.
@@ -348,6 +353,7 @@ func TestBriefTokenOnlyBriefThread(t *testing.T) {
 }
 
 func TestSessionTokenInboxIsThreadFiltered(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newScopeWorld(t)
 	// Two more items for Anna's agent: in the thread of the session, and in another thread.
@@ -410,6 +416,7 @@ func TestSessionTokenInboxIsThreadFiltered(t *testing.T) {
 }
 
 func TestSwarmBriefThreadsAreInScope(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newScopeWorld(t)
 	// A lead session of the owner's own turn, in the woken thread, starts a swarm: the token's thread is recorded.
@@ -450,6 +457,7 @@ func TestSwarmBriefThreadsAreInScope(t *testing.T) {
 // call such an operation (ADR-0034 decision 2). create_session_token (slice 2) is the first operation marked; the
 // middleware is also tested with a synthetic marker in api_internal_test.go.
 func TestEverySpecRunnerOnlyOperationRefusesOtherTokens(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newScopeWorld(t)
 	doc, err := apispec.Document()

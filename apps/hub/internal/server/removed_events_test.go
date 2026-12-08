@@ -11,6 +11,7 @@ import (
 // Tasks were removed in 0.4.0 (ADR-0010 amendment), but ADR-0015 keeps their events in the log. A log that still holds
 // task.* events must start, rebuild and keep serving: no projector reads them any more, so they are skipped.
 func TestLogWithRemovedTaskEventsStartsAndRebuilds(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL := testpg.Database(t)
 	base, stop := startServerOn(t, true, databaseURL)

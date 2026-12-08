@@ -33,6 +33,7 @@ func workItem(t *testing.T, s client.WorkStatus, id string) client.WorkItem {
 // Work in progress at a glance (#176): a unit's sessions, what it waits on, who waits on it, and recent results, the
 // same for the person and their agent, nothing of other units.
 func TestWorkInProgressShowsSessionsAsksAndHandoffsOfTheUnit(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
@@ -101,6 +102,7 @@ func TestWorkInProgressShowsSessionsAsksAndHandoffsOfTheUnit(t *testing.T) {
 // Work in progress lists every open session, however many newer ones there are (#492): an old session still working
 // must not drop off a page of the newest; ended ones stay bounded; another unit's sessions never show.
 func TestWorkInProgressListsAnOldOpenSessionBehindManyNewerOnes(t *testing.T) {
+	t.Parallel()
 	base, _ := startServerWith(t, true, testpg.Database(t), func(c *config.Config) { c.Limits.AgentWritesPerMinute = 0 })
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
 	annasAgent, _ := signIn(t, base, "anna@acme.test", "Anna", true)

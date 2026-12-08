@@ -14,6 +14,7 @@ func stopThreadSession(c *client.ClientWithResponses, id string) *client.StopThr
 
 // The owner stops a running turn by asking its holder; a session nobody holds ends at once (#191).
 func TestTheOwnerStopsARunningTurnByAskingItsHolder(t *testing.T) {
+	t.Parallel()
 	base := startServer(t, true)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
 	annasAgent, _ := signIn(t, base, "anna@acme.test", "Anna", true)
@@ -57,6 +58,7 @@ func TestTheOwnerStopsARunningTurnByAskingItsHolder(t *testing.T) {
 // The owner chooses the models and the sub-agent limit of their agent's swarms; the agent reads them and can't
 // change them, and a new swarm's limit defaults to them (#191).
 func TestTheOwnerSetsSwarmSettingsTheAgentReads(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
@@ -118,6 +120,7 @@ func TestTheOwnerSetsSwarmSettingsTheAgentReads(t *testing.T) {
 
 // The owner stops a single sub-agent from the web; the whole swarm stays the agent's to stop (#191).
 func TestTheOwnerStopsASubAgentButNotTheSwarm(t *testing.T) {
+	t.Parallel()
 	base := startServer(t, true)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
 	annasAgent, _ := signIn(t, base, "anna@acme.test", "Anna", true)

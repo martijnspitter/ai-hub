@@ -17,6 +17,7 @@ import (
 )
 
 func TestServeAgainstRealPostgres(t *testing.T) {
+	t.Parallel()
 	cfg := config.Defaults()
 	cfg.Dev = true
 	cfg.Database.URL = testpg.Database(t)
