@@ -1,6 +1,6 @@
 # ADR-0018: Web: layered clean architecture, command bus, client-side event projection, TanStack Router
 
-- **Status:** Accepted; the component foundation amended by [ADR-0033](0033-design-system-foundations.md) (Base UI, not Radix); amended 2026-12-08 (a plain read command is defined by `defineReadCommand` and tested once; needs the owner's approval, #505)
+- **Status:** Accepted; the component foundation amended by [ADR-0033](0033-design-system-foundations.md) (Base UI, not Radix); amended 2026-12-08 (a plain read command is defined by `defineReadCommand` and tested once; approved by the owner, #505)
 - **Date:** 2026-12-01
 - **Design ids:** D34, D35, D36
 
@@ -54,7 +54,7 @@ The web UI is realtime and driven by a server-side event log. It will be written
 The component foundation is **Base UI**, not Radix ([ADR-0033](0033-design-system-foundations.md)). The command palette promised above is the **command centre** of ADR-0033: every action is registered once and runs from the command centre, its keybinding, or a button.
 
 ## Amended (2026-12-08, #505): plain read commands come from one factory, tested once
-*Proposed in the PR of #505 (architecture review, L8); it applies once the owner approves it.*
+*Proposed in the PR of #505 (architecture review, L8); approved by the owner on 2026-12-08.*
 
 - **What changes.** "Every command has its handler test in `commands/__tests__/`" (Amended 2026-12, #130) now has one
   exception. A **plain read command**, one that calls an adapter and dispatches the result once, is defined with

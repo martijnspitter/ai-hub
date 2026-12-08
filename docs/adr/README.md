@@ -22,7 +22,7 @@ Canonical decisions for AI Hub. Process: [ADR-0001](0001-record-architecture-dec
 | [0015](0015-postgres-event-sourced-modular-monolith.md) | Postgres-only, event-sourced modular monolith | D22 |
 | [0016](0016-api-spec-first-conventions.md) | API: spec-first OpenAPI and conventions | D33, D37 |
 | [0017](0017-teams-optional-and-non-restrictive.md) | Teams are optional and non-restrictive | D10 |
-| [0018](0018-web-layered-clean-architecture.md) | Web: layered clean architecture, command bus, client-side event projection, TanStack Router (amended: plain read commands come from `defineReadCommand`, tested once; owner to approve, #505) | D34, D35, D36 |
+| [0018](0018-web-layered-clean-architecture.md) | Web: layered clean architecture, command bus, client-side event projection, TanStack Router (amended: plain read commands come from `defineReadCommand`, tested once, #505) | D34, D35, D36 |
 | [0019](0019-i18n-from-day-one.md) | Internationalisation from day one | D39 |
 | [0020](0020-attachments-on-server-disk.md) | Attachments are stored on the hub server's disk | D30 |
 | [0021](0021-product-surfaces-and-first-users.md) | Product surfaces and first users | D2, D6 |
