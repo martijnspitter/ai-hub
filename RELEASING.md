@@ -41,6 +41,15 @@ Its permissions are `contents: read`, except the `publish` job (`contents: write
 
 A broken release is not fixed by moving the tag: cut the next patch.
 
+**Re-running** the workflow after a failure is safe: `publish` creates the release as a **draft**, uploads the files and only then
+publishes it, so a failed run leaves a draft (invisible to users), not a half-filled release. A re-run replaces the draft's files and
+notes and publishes it; if the release is already published it does nothing. The `image` job overwrites its tags the same way.
+
+**Actions are pinned by commit SHA** (`uses: owner/action@<sha> # vN`), so a moved tag can't change what runs in the release.
+Bump them by hand: resolve the new tag to its commit (`gh api repos/<owner>/<action>/git/ref/tags/<tag>`; dereference an annotated
+tag) and update the SHA and the comment. A Dependabot `github-actions` ecosystem would do this automatically; we haven't added one
+(ask first).
+
 ## Upgrade order
 Whoever runs a hub upgrades the **server first, then the clients** (`hub`, the web app comes with the server). The hub
 serves its own API version and the previous one (minor before 1.0, major from 1.0; ADR-0032 point 3), so clients one
