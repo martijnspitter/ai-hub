@@ -8,17 +8,13 @@ import (
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/domain"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/store"
+	identityevents "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/events"
 	inboxapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/inbox/app"
+	inboxevents "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/inbox/events"
 	messagingapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/app"
+	messagingevents "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/events"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
-)
-
-// Other modules' events; their payloads are the contract read here.
-const (
-	typeMessageDeleted = "message.deleted"
-	typeItemCreated    = "inbox.item_created"
-	typeRunnerRevoked  = "runner.revoked"
 )
 
 // Policy reacts to other modules' events in the same transaction:
@@ -53,11 +49,11 @@ func (Policy) Name() string { return "asks" }
 // React implements eventstore.Policy.
 func (p Policy) React(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]eventstore.NewEvent, error) {
 	switch e.Type {
-	case typeMessageDeleted:
+	case messagingevents.TypeMessageDeleted:
 		return cancelDeleted(ctx, tx, e)
-	case typeItemCreated:
+	case inboxevents.TypeItemCreated:
 		return p.decideWake(ctx, tx, e)
-	case typeRunnerRevoked:
+	case identityevents.TypeRunnerRevoked:
 		return endGrantsOfRevokedRunner(ctx, tx, e)
 	}
 	return nil, nil
@@ -66,10 +62,7 @@ func (p Policy) React(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]
 // decideWake decides the talk-mode wake-up for a new item in an agent's inbox (#155). The command that made the
 // item doesn't wait for anyone: an ask_owner decision posts the wake ask, which the owner answers later.
 func (p Policy) decideWake(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]eventstore.NewEvent, error) {
-	var it struct {
-		ItemID      string `json:"item_id"`
-		RecipientID string `json:"recipient_id"`
-	}
+	var it inboxevents.ItemCreated
 	if err := e.Decode(&it); err != nil {
 		return nil, err
 	}
@@ -82,9 +75,7 @@ func (p Policy) decideWake(ctx context.Context, tx pgx.Tx, e eventstore.Recorded
 
 // cancelDeleted cancels the open ask whose question was deleted.
 func cancelDeleted(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]eventstore.NewEvent, error) {
-	var m struct {
-		MessageID string `json:"message_id"`
-	}
+	var m messagingevents.MessageDeleted
 	if err := e.Decode(&m); err != nil {
 		return nil, err
 	}
@@ -176,9 +167,7 @@ func (TxAsks) CompleteByReply(ctx context.Context, tx pgx.Tx, actorID, threadID 
 
 // endGrantsOfRevokedRunner writes scope.expired for every live grant of the agent whose runner was revoked.
 func endGrantsOfRevokedRunner(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]eventstore.NewEvent, error) {
-	var r struct {
-		AgentID string `json:"agent_id"`
-	}
+	var r identityevents.RunnerRevoked
 	if err := e.Decode(&r); err != nil {
 		return nil, err
 	}

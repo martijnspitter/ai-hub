@@ -4,8 +4,11 @@ import { expect, type Page, test } from "./fixtures";
 import {
 	activityChanged,
 	annasAgent,
+	askAnsweredPayload,
+	askCreatedPayload,
 	bob,
 	channel,
+	handoffRequestedPayload,
 	hubEvent,
 	message,
 	messagePosted,
@@ -102,7 +105,7 @@ test("the panel updates live when a session starts, an ask is answered and a PR 
 	// An ask is asked, then answered.
 	overview.current = overviewOf("msg_root", { waiting_on: [asking] });
 	stream.publish(
-		hubEvent(2, "ask.created", "thread:msg_root", { ask_id: "ask_1", thread_id: "msg_root" }),
+		hubEvent(2, "ask.created", "thread:msg_root", askCreatedPayload("ask_1", "msg_root")),
 	);
 	await expect(panel(page).getByText("May I merge #12 now that CI is green?")).toBeVisible();
 	await expect(panel(page).getByText(/Waiting on Anna · since/)).toBeVisible();
@@ -121,7 +124,7 @@ test("the panel updates live when a session starts, an ask is answered and a PR 
 			more: false,
 		},
 	});
-	stream.publish(hubEvent(3, "ask.answered", "ask:ask_1", { ask_id: "ask_1" }));
+	stream.publish(hubEvent(3, "ask.answered", "ask:ask_1", askAnsweredPayload("ask_1")));
 	await expect(panel(page).getByText("Nothing is waiting on anyone.")).toBeVisible();
 	await expect(
 		panel(page).getByText("Anna answered: May I merge #12 now that CI is green?"),
@@ -178,15 +181,21 @@ test("a burst of events is one read", async ({ page }) => {
 	await expect(panel(page).getByText("Nothing is waiting on anyone.")).toBeVisible();
 	expect(requests).toHaveLength(1);
 
-	stream.publish(hubEvent(1, "ask.created", "thread:msg_root", { thread_id: "msg_root" }));
-	stream.publish(hubEvent(2, "ask.answered", "thread:msg_root", { thread_id: "msg_root" }));
-	stream.publish(hubEvent(3, "handoff.requested", "thread:msg_root", { thread_id: "msg_root" }));
+	stream.publish(
+		hubEvent(1, "ask.created", "thread:msg_root", askCreatedPayload("ask_1", "msg_root")),
+	);
+	stream.publish(hubEvent(2, "ask.answered", "thread:msg_root", askAnsweredPayload("ask_1")));
+	stream.publish(
+		hubEvent(3, "handoff.requested", "thread:msg_root", handoffRequestedPayload("msg_root")),
+	);
 	await expect.poll(() => requests.length).toBe(2);
 	await quietPeriod(page);
 	expect(requests).toHaveLength(2);
 
 	// Another thread's event is not this panel's business.
-	stream.publish(hubEvent(4, "ask.created", "thread:msg_other", { thread_id: "msg_other" }));
+	stream.publish(
+		hubEvent(4, "ask.created", "thread:msg_other", askCreatedPayload("ask_2", "msg_other")),
+	);
 	await quietPeriod(page);
 	expect(requests).toHaveLength(2);
 });

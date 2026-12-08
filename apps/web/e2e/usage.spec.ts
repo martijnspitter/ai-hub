@@ -14,6 +14,7 @@ import {
 	mockUsage,
 	mockWorkStatus,
 	noUsage,
+	usageReportedPayload,
 	usageTotals,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
@@ -151,7 +152,12 @@ test("Work in progress reads the usage again when a turn is reported", async ({ 
 
 	current = usage;
 	stream.publish(
-		hubEvent(1, "thread_session.usage_reported", "thread_session:ses_1", { session_id: "ses_1" }),
+		hubEvent(
+			1,
+			"thread_session.usage_reported",
+			"thread_session:ses_1",
+			usageReportedPayload("ses_1"),
+		),
 	);
 
 	await expect(page.getByTestId("usage-session")).toContainText("$0.42");

@@ -6,11 +6,11 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/domain"
+	messagingevents "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/events"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
 )
 
-// typeMessageDeleted is the messaging module's event: its payload's message_id is the contract the projector reads.
-const typeMessageDeleted = "message.deleted"
+// messagingevents.TypeMessageDeleted is the messaging module's event: its payload's message_id is the contract the projector reads.
 
 // Projector keeps asks, wake_requests, handoffs and agent_policies in step with the log (in the command's transaction).
 type Projector struct{}
@@ -59,7 +59,7 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 			return err
 		}
 		return q.SetAskCancelled(ctx, ev.AskID)
-	case typeMessageDeleted:
+	case messagingevents.TypeMessageDeleted:
 		// An ask's question was deleted (#117): its copy of what the question said goes too, whatever its state.
 		var ev struct {
 			MessageID string `json:"message_id"`

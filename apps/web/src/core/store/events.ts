@@ -1,7 +1,7 @@
 import { createAction } from "@reduxjs/toolkit";
-import type { HubEvent } from "../types/hub-event.types";
+import type { EventType, HubEvent, HubEventOf } from "../types/hub-event.types";
 
-export type { HubEvent };
+export type { EventType, HubEvent, HubEventOf };
 
 /**
  * How server changes enter the store: one action per batch from the event stream adapter. Slices handle the event
@@ -10,10 +10,10 @@ export type { HubEvent };
  */
 export const eventsReceived = createAction<readonly HubEvent[]>("sync/eventsReceived");
 
-/** Narrows an event to a type and its payload shape. Payload shapes live with the feature that projects them. */
-export function isEventOfType<TPayload>(
+/** Narrows an event to a type and, from the spec, that type's payload. */
+export function isEventOfType<T extends EventType>(
 	event: HubEvent,
-	type: string,
-): event is HubEvent & { readonly payload: TPayload } {
+	type: T,
+): event is HubEventOf<T> {
 	return event.type === type;
 }

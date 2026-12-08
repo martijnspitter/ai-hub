@@ -7,6 +7,7 @@ import {
 	annasAgent,
 	bob,
 	channel,
+	eventOf,
 	message,
 	messagePosted,
 	mockAgentPresence,
@@ -137,21 +138,25 @@ test("the cockpit shows why a work session waits, and clears it when the session
 	await page.screenshot({ path: screenshotPath("184-cockpit-note.png") });
 
 	// Held again for the next turn, without a note: gone.
-	stream.publish({
-		seq: 1,
-		id: "evt_1",
-		type: "thread_session.held",
-		occurred_at: "2026-12-01T10:40:00Z",
-		actor: annasAgent,
-		subject: "thread_session:ses_1",
-		payload: {
-			session_id: "ses_1",
-			agent_id: annasAgent.id,
-			holder: "hub-daemon@anna-mbp/4711",
-			held_until: new Date(Date.now() + 120_000).toISOString(),
-			state: "working",
-		},
-	});
+	stream.publish(
+		eventOf(
+			{
+				seq: 1,
+				id: "evt_1",
+				occurred_at: "2026-12-01T10:40:00Z",
+				actor: annasAgent,
+				subject: "thread_session:ses_1",
+			},
+			"thread_session.held",
+			{
+				session_id: "ses_1",
+				agent_id: annasAgent.id,
+				holder: "hub-daemon@anna-mbp/4711",
+				held_until: new Date(Date.now() + 120_000).toISOString(),
+				state: "working",
+			},
+		),
+	);
 	await expect(sessions).toContainText("working");
 	await expect(sessions.getByTestId("session-note")).toHaveCount(0);
 });

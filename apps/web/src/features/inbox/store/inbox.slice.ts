@@ -4,16 +4,7 @@ import { nameChangeOf } from "@/core/store/name-changes";
 import { bootstrapReceived, signedOut } from "@/core/store/session";
 import { renamedMessage } from "@/features/channels";
 import { compareTimestamps } from "@/shared/lib/timestamps";
-import type {
-	AskClosedPayload,
-	AskCreatedPayload,
-	AskState,
-	InboxAsk,
-	InboxItem,
-	InboxItemChangedPayload,
-	InboxItemCreatedPayload,
-	ThreadTextAsk,
-} from "../types/inbox.types";
+import type { AskState, InboxAsk, InboxItem, ThreadTextAsk } from "../types/inbox.types";
 import {
 	ASK_ANSWERED,
 	ASK_CANCELLED,
@@ -24,6 +15,8 @@ import {
 	INBOX_ITEM_DELIVERED,
 	INBOX_ITEM_DISMISSED,
 	INBOX_ITEM_DONE,
+	isAskClosedEvent,
+	isInboxItemEvent,
 } from "./inbox-events";
 import { askAnswering } from "./pending-answers.slice";
 
@@ -121,7 +114,7 @@ const inboxSlice = createSlice({
 						}
 						continue;
 					}
-					if (isEventOfType<AskCreatedPayload>(event, ASK_CREATED)) {
+					if (isEventOfType(event, ASK_CREATED)) {
 						const { ask_id, kind, options, message_id, irreversible } = event.payload;
 						state.asks[message_id] = {
 							id: ask_id,
@@ -133,20 +126,20 @@ const inboxSlice = createSlice({
 						};
 						continue;
 					}
-					const closedState = askClosedStates[event.type];
-					if (closedState) {
-						const { message_id } = event.payload as unknown as AskClosedPayload;
+					if (isAskClosedEvent(event)) {
+						const { message_id } = event.payload;
 						const ask = state.asks[message_id];
-						if (ask) {
+						const closedState = askClosedStates[event.type];
+						if (ask && closedState) {
 							state.asks[message_id] = { ...ask, state: closedState };
 						}
 						continue;
 					}
-					const payload = event.payload as Partial<InboxItemChangedPayload>;
-					if (!event.type.startsWith("inbox.") || payload.recipient_id !== state.recipientId) {
+					if (!isInboxItemEvent(event) || event.payload.recipient_id !== state.recipientId) {
 						continue;
 					}
-					if (isEventOfType<InboxItemCreatedPayload>(event, INBOX_ITEM_CREATED)) {
+					const payload = event.payload;
+					if (isEventOfType(event, INBOX_ITEM_CREATED)) {
 						const { item_id, kind, message_id, thread_id, space_id } = event.payload;
 						items.addOne(state.items, {
 							id: item_id,
@@ -164,18 +157,18 @@ const inboxSlice = createSlice({
 						}
 					} else if (event.type === INBOX_ITEM_DELIVERED || event.type === INBOX_ITEM_ACKED) {
 						items.updateOne(state.items, {
-							id: payload.item_id ?? "",
+							id: payload.item_id,
 							changes: { state: event.type === INBOX_ITEM_ACKED ? "acked" : "delivered" },
 						});
 					} else if (event.type === INBOX_ITEM_DONE || event.type === INBOX_ITEM_DISMISSED) {
 						if (
 							!state.loaded &&
 							state.bootstrapPending > 0 &&
-							!state.items.entities[payload.item_id ?? ""]
+							!state.items.entities[payload.item_id]
 						) {
 							state.bootstrapPending -= 1;
 						}
-						items.removeOne(state.items, payload.item_id ?? "");
+						items.removeOne(state.items, payload.item_id);
 					}
 				}
 			})

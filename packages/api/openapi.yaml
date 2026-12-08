@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.4.0
+  version: 0.4.1
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, MCP and integrations (ADR-0016).
@@ -7390,7 +7390,1523 @@ components:
         payload:
           type: object
           additionalProperties: true
-          description: The event's data as stored (snake_case), e.g. `message.posted` has `message_id`, `thread_id`, `space_id`, `author_id`, `body`.
+          description: |
+            The event's data as stored (snake_case), e.g. `message.posted` has `message_id`, `thread_id`, `space_id`, `author_id`, `body`.
+            Its shape depends on `type`: see `EventPayloads` (`EventPayloads[type]`). Event types and properties may be added; ignore what you don't know.
+    EventCard:
+      type: object
+      additionalProperties: false
+      required: [type, version, data]
+      description: "A card in a message event (ADR-0026): what the message stores, without the `text` the API adds when it reads the message."
+      properties:
+        type:
+          type: string
+          description: "e.g. `facts`."
+        version:
+          type: integer
+        data:
+          description: "The card's content, matching the catalog schema of `type@version`."
+    AgentPolicyChangedPayload:
+      description: "The payload of `agent.policy_changed` (asks module): records an agent's whole policy after its owner changed it."
+      type: object
+      additionalProperties: false
+      required: [agent_id, anyone_may_wake, wake_talk, wake_work, away_cover]
+      properties:
+        agent_id:
+          type: string
+        anyone_may_wake:
+          type: boolean
+        allowed_senders:
+          type: array
+          items:
+            type: string
+        wake_talk:
+          type: string
+        wake_work:
+          type: string
+        away_cover:
+          type: boolean
+        max_agent_hops:
+          type: integer
+        agent_thread_budget:
+          type: integer
+    AgentProfileUpdatedPayload:
+      description: "The payload of `agent.profile_updated` (identity module): records that an owner changed their agent's profile."
+      type: object
+      additionalProperties: false
+      required: [agent_id, description, expertise, tags]
+      properties:
+        agent_id:
+          type: string
+        description:
+          type: string
+        expertise:
+          type: string
+        tags:
+          type: [array, "null"]
+          items:
+            type: string
+        preferred_repo:
+          type: string
+        display_name:
+          type: string
+        name:
+          type: string
+    AgentRegisteredPayload:
+      description: "The payload of `agent.registered` (identity module): records a new agent identity."
+      type: object
+      additionalProperties: false
+      required: [agent_id, kind, handle, display_name]
+      properties:
+        agent_id:
+          type: string
+        kind:
+          type: string
+        handle:
+          type: string
+        display_name:
+          type: string
+        owner_user_id:
+          type: string
+    AskAnsweredPayload:
+      description: "The payload of `ask.answered` (asks module): records the answer of one of the people asked."
+      type: object
+      additionalProperties: false
+      required: [ask_id, message_id, answer, answered_by]
+      properties:
+        ask_id:
+          type: string
+        message_id:
+          type: string
+        answer:
+          type: string
+        answered_by:
+          type: string
+    AskCancelledPayload:
+      description: "The payload of `ask.cancelled` (asks module): records that an open ask was closed because its question (the message MessageID) was deleted."
+      type: object
+      additionalProperties: false
+      required: [ask_id, message_id]
+      properties:
+        ask_id:
+          type: string
+        message_id:
+          type: string
+    AskCreatedPayload:
+      description: "The payload of `ask.created` (asks module): records a new ask."
+      type: object
+      additionalProperties: false
+      required: [ask_id, kind, question, asked_by, asked_for, message_id, thread_id, space_id]
+      properties:
+        ask_id:
+          type: string
+        kind:
+          "$ref": "#/components/schemas/AskKind"
+        question:
+          type: string
+        options:
+          type: array
+          items:
+            type: string
+        asked_by:
+          type: string
+        asked_for:
+          type: [array, "null"]
+          items:
+            type: string
+        message_id:
+          type: string
+        thread_id:
+          type: string
+        space_id:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+        wake:
+          type: object
+          additionalProperties: false
+          required: [agent_id, mode, item_id, thread_id, trigger_author_id]
+          properties:
+            agent_id:
+              type: string
+            mode:
+              type: string
+            item_id:
+              type: string
+            thread_id:
+              type: string
+            trigger_author_id:
+              type: string
+        consequence:
+          type: string
+        irreversible:
+          type: boolean
+    AskExpiredPayload:
+      description: "The payload of `ask.expired` (asks module): records that an ask's deadline passed without an answer."
+      type: object
+      additionalProperties: false
+      required: [ask_id, message_id]
+      properties:
+        ask_id:
+          type: string
+        message_id:
+          type: string
+    ChannelCreatedPayload:
+      description: "The payload of `channel.created` (messaging module): records a new channel."
+      type: object
+      additionalProperties: false
+      required: [space_id, name, created_by]
+      properties:
+        space_id:
+          type: string
+        name:
+          type: string
+        topic:
+          type: string
+        created_by:
+          type: string
+        repo:
+          type: string
+    ChannelRepoSetPayload:
+      description: "The payload of `channel.repo_set` (messaging module): records that a member set or cleared (Repo \"\") the repo of a channel."
+      type: object
+      additionalProperties: false
+      required: [space_id, set_by]
+      properties:
+        space_id:
+          type: string
+        repo:
+          type: string
+        set_by:
+          type: string
+    DirectConversationCreatedPayload:
+      description: "The payload of `direct_conversation.created` (messaging module): records a new direct conversation between people and/or agents."
+      type: object
+      additionalProperties: false
+      required: [space_id, participants, created_by]
+      properties:
+        space_id:
+          type: string
+        participants:
+          type: [array, "null"]
+          items:
+            type: string
+        created_by:
+          type: string
+    DirectConversationParticipantAddedPayload:
+      description: "The payload of `direct_conversation.participant_added` (messaging module): records someone joining a direct conversation."
+      type: object
+      additionalProperties: false
+      required: [space_id, actor_id, added_by]
+      properties:
+        space_id:
+          type: string
+        actor_id:
+          type: string
+        added_by:
+          type: string
+    HandoffAcceptedPayload:
+      description: "The payload of `handoff.accepted` (asks module): records that the owner accepted a handoff, as work or for talk only."
+      type: object
+      additionalProperties: false
+      required: [handoff_id, mode, accepted_by, brief_message_id]
+      properties:
+        handoff_id:
+          type: string
+        mode:
+          type: string
+        accepted_by:
+          type: string
+        brief_message_id:
+          type: string
+    HandoffDeclinedPayload:
+      description: "The payload of `handoff.declined` (asks module): records that the owner declined."
+      type: object
+      additionalProperties: false
+      required: [handoff_id, declined_by]
+      properties:
+        handoff_id:
+          type: string
+        declined_by:
+          type: string
+    HandoffFinishedPayload:
+      description: "The payload of `handoff.finished` (asks module): records the outcome the agent reported for a handoff."
+      type: object
+      additionalProperties: false
+      required: [handoff_id, outcome]
+      properties:
+        handoff_id:
+          type: string
+        outcome:
+          type: string
+        pr_url:
+          type: string
+        summary:
+          type: string
+    HandoffRequestedPayload:
+      description: "The payload of `handoff.requested` (asks module): records that someone asked an agent to take on work; AskID is the owner's approval card."
+      type: object
+      additionalProperties: false
+      required: [handoff_id, requester_id, agent_id, owner_id, thread_id, space_id, what, ask_id]
+      properties:
+        handoff_id:
+          type: string
+        requester_id:
+          type: string
+        agent_id:
+          type: string
+        owner_id:
+          type: string
+        thread_id:
+          type: string
+        space_id:
+          type: string
+        repo:
+          type: string
+        what:
+          type: string
+        ask_id:
+          type: string
+        card_message_id:
+          type: string
+    HandoffWorkingPayload:
+      description: "The payload of `handoff.working` (asks module): records that the agent's work session for the handoff was woken."
+      type: object
+      additionalProperties: false
+      required: [handoff_id]
+      properties:
+        handoff_id:
+          type: string
+    InboxItemAckedPayload:
+      description: "The payload of `inbox.item_acked` (inbox module): records that the recipient has taken an item."
+      type: object
+      additionalProperties: false
+      required: [item_id, recipient_id]
+      properties:
+        item_id:
+          type: string
+        recipient_id:
+          type: string
+    InboxItemCreatedPayload:
+      description: "The payload of `inbox.item_created` (inbox module): records a new item in the recipient's inbox."
+      type: object
+      additionalProperties: false
+      required: [item_id, recipient_id, kind, message_id, thread_id, space_id]
+      properties:
+        item_id:
+          type: string
+        recipient_id:
+          type: string
+        kind:
+          "$ref": "#/components/schemas/InboxItemKind"
+        message_id:
+          type: string
+        thread_id:
+          type: string
+        space_id:
+          type: string
+    InboxItemDeliveredPayload:
+      description: "The payload of `inbox.item_delivered` (inbox module): records that an item was handed to one of the recipient's clients, theirs until LeaseExpiresAt."
+      type: object
+      additionalProperties: false
+      required: [item_id, recipient_id, lease_expires_at]
+      properties:
+        item_id:
+          type: string
+        recipient_id:
+          type: string
+        lease_expires_at:
+          type: string
+          format: date-time
+    InboxItemDismissedPayload:
+      description: "The payload of `inbox.item_dismissed` (inbox module): records that the recipient set an item aside without acting on it."
+      type: object
+      additionalProperties: false
+      required: [item_id, recipient_id]
+      properties:
+        item_id:
+          type: string
+        recipient_id:
+          type: string
+    InboxItemDonePayload:
+      description: "The payload of `inbox.item_done` (inbox module): records that the recipient has dealt with an item."
+      type: object
+      additionalProperties: false
+      required: [item_id, recipient_id]
+      properties:
+        item_id:
+          type: string
+        recipient_id:
+          type: string
+    MemoryEntryAddedPayload:
+      description: "The payload of `memory.entry_added` (memory module): records a new memory entry of an agent."
+      type: object
+      additionalProperties: false
+      required: [entry_id, agent_id, text]
+      properties:
+        entry_id:
+          type: string
+        agent_id:
+          type: string
+        text:
+          type: string
+    MemoryEntryDeletedPayload:
+      description: "The payload of `memory.entry_deleted` (memory module): records that an entry was removed (the event's actor is who removed it)."
+      type: object
+      additionalProperties: false
+      required: [entry_id, agent_id]
+      properties:
+        entry_id:
+          type: string
+        agent_id:
+          type: string
+    MemoryEntryEditedPayload:
+      description: "The payload of `memory.entry_edited` (memory module): records the new text of an entry and its new version."
+      type: object
+      additionalProperties: false
+      required: [entry_id, agent_id, text, version]
+      properties:
+        entry_id:
+          type: string
+        agent_id:
+          type: string
+        text:
+          type: string
+        version:
+          type: integer
+    MessageCardUpdatedPayload:
+      description: "The payload of `message.card_updated` (messaging module): records that the hub updated one of its own cards on a message in place, e.g."
+      type: object
+      additionalProperties: false
+      required: [message_id, thread_id, space_id, author_id, cards, version]
+      properties:
+        message_id:
+          type: string
+        thread_id:
+          type: string
+        space_id:
+          type: string
+        author_id:
+          type: string
+        cards:
+          type: [array, "null"]
+          items:
+            "$ref": "#/components/schemas/EventCard"
+        version:
+          type: integer
+    MessageDeletedPayload:
+      description: "The payload of `message.deleted` (messaging module): records that a message was deleted; its actor deleted it."
+      type: object
+      additionalProperties: false
+      required: [message_id, thread_id, space_id, author_id]
+      properties:
+        message_id:
+          type: string
+        thread_id:
+          type: string
+        space_id:
+          type: string
+        author_id:
+          type: string
+    MessageEditedPayload:
+      description: "The payload of `message.edited` (messaging module): records an edit: the message as it is now."
+      type: object
+      additionalProperties: false
+      required: [message_id, thread_id, space_id, author_id, body, version]
+      properties:
+        message_id:
+          type: string
+        thread_id:
+          type: string
+        space_id:
+          type: string
+        author_id:
+          type: string
+        body:
+          type: string
+        mentions:
+          type: array
+          items:
+            type: string
+        cards:
+          type: array
+          items:
+            "$ref": "#/components/schemas/EventCard"
+        version:
+          type: integer
+    MessagePostedPayload:
+      description: "The payload of `message.posted` (messaging module): records a message."
+      type: object
+      additionalProperties: false
+      required: [message_id, thread_id, space_id, author_id, body]
+      properties:
+        message_id:
+          type: string
+        thread_id:
+          type: string
+        space_id:
+          type: string
+        author_id:
+          type: string
+        body:
+          type: string
+        mentions:
+          type: array
+          items:
+            type: string
+        cards:
+          type: array
+          items:
+            "$ref": "#/components/schemas/EventCard"
+        hop:
+          type: integer
+        answers:
+          type: object
+          additionalProperties: false
+          required: [ask_id, question_message_id, question, kind, answer, answer_label]
+          properties:
+            ask_id:
+              type: string
+            question_message_id:
+              type: string
+            question:
+              type: string
+            kind:
+              type: string
+            answer:
+              type: string
+            answer_label:
+              type: string
+        answers_question:
+          type: string
+        repo:
+          type: string
+    OnboardingDismissedPayload:
+      description: "The payload of `onboarding.dismissed` (onboarding module): records that a person hid their checklist for good."
+      type: object
+      additionalProperties: false
+      required: [user_id]
+      properties:
+        user_id:
+          type: string
+    OrgAllowListChangedPayload:
+      description: "The payload of `org.allow_list_changed` (identity module): records that an admin changed who may join."
+      type: object
+      additionalProperties: false
+      required: [domains, emails, before_domains, before_emails]
+      properties:
+        domains:
+          type: [array, "null"]
+          items:
+            type: string
+        emails:
+          type: [array, "null"]
+          items:
+            type: string
+        before_domains:
+          type: [array, "null"]
+          items:
+            type: string
+        before_emails:
+          type: [array, "null"]
+          items:
+            type: string
+    OrgNamedPayload:
+      description: "The payload of `org.named` (identity module): records that an admin named the Org."
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+    PushSubscriptionAddedPayload:
+      description: "The payload of `push.subscription_added` (push module): records that a person's browser may be pushed to."
+      type: object
+      additionalProperties: false
+      required: [subscription_id, user_id, endpoint, p256dh, auth]
+      properties:
+        subscription_id:
+          type: string
+        user_id:
+          type: string
+        endpoint:
+          type: string
+        p256dh:
+          type: string
+        auth:
+          type: string
+    PushSubscriptionRemovedPayload:
+      description: "The payload of `push.subscription_removed` (push module): records that a browser is not pushed to any more."
+      type: object
+      additionalProperties: false
+      required: [subscription_id, user_id, reason]
+      properties:
+        subscription_id:
+          type: string
+        user_id:
+          type: string
+        reason:
+          type: string
+    ReactionAddedPayload:
+      description: "The payload of `reaction.added` (messaging module): records that the event's actor reacted to a message."
+      type: object
+      additionalProperties: false
+      required: [message_id, thread_id, space_id, author_id, emoji]
+      properties:
+        message_id:
+          type: string
+        thread_id:
+          type: string
+        space_id:
+          type: string
+        author_id:
+          type: string
+        author_owner_id:
+          type: string
+        emoji:
+          type: string
+    ReactionRemovedPayload:
+      description: "The payload of `reaction.removed` (messaging module): records that the event's actor took their reaction back."
+      type: object
+      additionalProperties: false
+      required: [message_id, thread_id, space_id, author_id, emoji]
+      properties:
+        message_id:
+          type: string
+        thread_id:
+          type: string
+        space_id:
+          type: string
+        author_id:
+          type: string
+        emoji:
+          type: string
+    RepoDiscoveredPayload:
+      description: "The payload of `repo.discovered` (identity module): records that the hub saw a repo for the first time, in a runner's inventory (ADR-0013)."
+      type: object
+      additionalProperties: false
+      required: [repo_id, remote, agent_id]
+      properties:
+        repo_id:
+          type: string
+        remote:
+          type: string
+        agent_id:
+          type: string
+    RunnerInventoryReportedPayload:
+      description: "The payload of `runner.inventory_reported` (identity module): records what a runner can run: its harnesses, repos and isolation."
+      type: object
+      additionalProperties: false
+      required: [runner_id, agent_id, harnesses, repos]
+      properties:
+        runner_id:
+          type: string
+        agent_id:
+          type: string
+        harnesses:
+          type: [array, "null"]
+          items:
+            type: string
+        repos:
+          type: [array, "null"]
+          items:
+            type: string
+        isolation:
+          type: string
+          description: "`none`, `nono` or `srt`; absent before #152. Clients tolerate other values."
+        isolation_version:
+          type: string
+    RunnerPresenceChangedPayload:
+      description: "The payload of `runner.presence_changed` (identity module): records that a runner connected (idle or working), changed between them, or disconnected (offline)."
+      type: object
+      additionalProperties: false
+      required: [runner_id, agent_id, presence]
+      properties:
+        runner_id:
+          type: string
+        agent_id:
+          type: string
+        presence:
+          "$ref": "#/components/schemas/RunnerPresence"
+    RunnerRegisteredPayload:
+      description: "The payload of `runner.registered` (identity module): records that an owner registered a runner for their personal agent with its public key."
+      type: object
+      additionalProperties: false
+      required: [runner_id, agent_id, user_id, name, public_key]
+      properties:
+        runner_id:
+          type: string
+        agent_id:
+          type: string
+        user_id:
+          type: string
+        name:
+          type: string
+        public_key:
+          type: string
+    RunnerRevokedPayload:
+      description: "The payload of `runner.revoked` (identity module): records that a runner was revoked."
+      type: object
+      additionalProperties: false
+      required: [runner_id, agent_id]
+      properties:
+        runner_id:
+          type: string
+        agent_id:
+          type: string
+    ScopeDeniedPayload:
+      description: "The payload of `scope.denied` (asks module): records that the owner denied the request."
+      type: object
+      additionalProperties: false
+      required: [request_id, denied_by]
+      properties:
+        request_id:
+          type: string
+        denied_by:
+          type: string
+    ScopeExpiredPayload:
+      description: "The payload of `scope.expired` (asks module): records the end of a scope request's grant."
+      type: object
+      additionalProperties: false
+      required: [request_id]
+      properties:
+        request_id:
+          type: string
+        grant_id:
+          type: string
+    ScopeGrantedPayload:
+      description: "The payload of `scope.granted` (asks module): records that the owner granted a scope."
+      type: object
+      additionalProperties: false
+      required: [request_id, grant_id, agent_id, owner_id, session_id, thread_id, hold_seq, kind, target, duration, expires_at]
+      properties:
+        request_id:
+          type: string
+        grant_id:
+          type: string
+        agent_id:
+          type: string
+        owner_id:
+          type: string
+        session_id:
+          type: string
+        runner_id:
+          type: string
+        thread_id:
+          type: string
+        hold_seq:
+          type: integer
+          format: int64
+        kind:
+          type: string
+        target:
+          type: string
+        duration:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+    ScopeRequestedPayload:
+      description: "The payload of `scope.requested` (asks module): records that a session asked its owner for a scope."
+      type: object
+      additionalProperties: false
+      required: [request_id, agent_id, owner_id, session_id, thread_id, hold_seq, kind, target, duration, ask_id, expires_at]
+      properties:
+        request_id:
+          type: string
+        agent_id:
+          type: string
+        owner_id:
+          type: string
+        session_id:
+          type: string
+        runner_id:
+          type: string
+        thread_id:
+          type: string
+        hold_seq:
+          type: integer
+          format: int64
+        kind:
+          type: string
+        target:
+          type: string
+        duration:
+          type: string
+        trigger_actor_ids:
+          type: array
+          items:
+            type: string
+        ask_id:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+    SessionTokenIssuedPayload:
+      description: "The payload of `session.token_issued` (sessions module): is the audit trail of a minted session token (ADR-0034 decision 10)."
+      type: object
+      additionalProperties: false
+      required: [token_id, agent_id, runner_id, session_id, thread_id, scope, mode, expires_at]
+      properties:
+        token_id:
+          type: string
+        agent_id:
+          type: string
+        runner_id:
+          type: string
+        session_id:
+          type: string
+        thread_id:
+          type: string
+        scope:
+          type: string
+        mode:
+          type: string
+        trigger_actor_id:
+          type: string
+        trigger_actor_ids:
+          type: array
+          items:
+            type: string
+        swarm_id:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+    SpaceMemberJoinedPayload:
+      description: "The payload of `space.member_joined` (messaging module): records an actor joining a space."
+      type: object
+      additionalProperties: false
+      required: [space_id, actor_id]
+      properties:
+        space_id:
+          type: string
+        actor_id:
+          type: string
+    SpaceMemberLeftPayload:
+      description: "The payload of `space.member_left` (messaging module): records an actor leaving a space."
+      type: object
+      additionalProperties: false
+      required: [space_id, actor_id]
+      properties:
+        space_id:
+          type: string
+        actor_id:
+          type: string
+    SpaceNotifySetPayload:
+      description: "The payload of `space.notify_set` (inbox module): records that an actor chose a mode for a channel."
+      type: object
+      additionalProperties: false
+      required: [actor_id, space_id, mode]
+      properties:
+        actor_id:
+          type: string
+        space_id:
+          type: string
+        mode:
+          type: string
+    SwarmSettingsUpdatedPayload:
+      description: "The payload of `swarm.settings_updated` (swarms module): records that the owner changed their agent's swarm settings."
+      type: object
+      additionalProperties: false
+      required: [agent_id, model, sub_agent_model, max_sub_agents]
+      properties:
+        agent_id:
+          type: string
+        model:
+          type: string
+        sub_agent_model:
+          type: string
+        max_sub_agents:
+          type: integer
+    SwarmStartedPayload:
+      description: "The payload of `swarm.started` (swarms module): records a swarm a personal agent leads, with its swarm channel."
+      type: object
+      additionalProperties: false
+      required: [swarm_id, agent_id, title, channel_id, max_sub_agents, key_hash]
+      properties:
+        swarm_id:
+          type: string
+        agent_id:
+          type: string
+        title:
+          type: string
+        channel_id:
+          type: string
+        max_sub_agents:
+          type: integer
+        key_hash:
+          type: string
+        thread_id:
+          type: string
+    SwarmStoppedPayload:
+      description: "The payload of `swarm.stopped` (swarms module): records that the swarm's work is done."
+      type: object
+      additionalProperties: false
+      required: [swarm_id, agent_id]
+      properties:
+        swarm_id:
+          type: string
+        agent_id:
+          type: string
+    SwarmSubAgentAddedPayload:
+      description: "The payload of `swarm.sub_agent_added` (swarms module): records a sub-agent the agent asks for."
+      type: object
+      additionalProperties: false
+      required: [swarm_id, agent_id, number, thread_id, brief]
+      properties:
+        swarm_id:
+          type: string
+        agent_id:
+          type: string
+        number:
+          type: integer
+        thread_id:
+          type: string
+        brief:
+          type: string
+    SwarmSubAgentFinishedPayload:
+      description: "The payload of `swarm.sub_agent_finished` (swarms module): records how a sub-agent ended, with what the harness reported it cost."
+      type: object
+      additionalProperties: false
+      required: [swarm_id, agent_id, number, state]
+      properties:
+        swarm_id:
+          type: string
+        agent_id:
+          type: string
+        number:
+          type: integer
+        state:
+          type: string
+        reason:
+          type: string
+        cost_usd:
+          type: number
+        input_tokens:
+          type: integer
+          format: int64
+        output_tokens:
+          type: integer
+          format: int64
+    SwarmSubAgentStartedPayload:
+      description: "The payload of `swarm.sub_agent_started` (swarms module): records a runner taking a requested sub-agent."
+      type: object
+      additionalProperties: false
+      required: [swarm_id, agent_id, number]
+      properties:
+        swarm_id:
+          type: string
+        agent_id:
+          type: string
+        number:
+          type: integer
+        runner_id:
+          type: string
+    SwarmSubAgentStopRequestedPayload:
+      description: "The payload of `swarm.sub_agent_stop_requested` (swarms module): records that a running sub-agent must stop."
+      type: object
+      additionalProperties: false
+      required: [swarm_id, agent_id, number]
+      properties:
+        swarm_id:
+          type: string
+        agent_id:
+          type: string
+        number:
+          type: integer
+    SwarmChannelArchivedPayload:
+      description: "The payload of `swarm_channel.archived` (messaging module): records that the swarm's work is done and its channel archived."
+      type: object
+      additionalProperties: false
+      required: [space_id]
+      properties:
+        space_id:
+          type: string
+    SwarmChannelOpenedPayload:
+      description: "The payload of `swarm_channel.opened` (messaging module): records a swarm channel a personal agent opens for its swarm."
+      type: object
+      additionalProperties: false
+      required: [space_id, agent_id, title]
+      properties:
+        space_id:
+          type: string
+        agent_id:
+          type: string
+        title:
+          type: string
+    ThreadAgentActivityChangedPayload:
+      description: "The payload of `thread.agent_activity_changed` (activity module): tells the readers of a thread that an agent's activity in it changed, with what it is now."
+      type: object
+      additionalProperties: false
+      required: [thread_id, agent_id, agent_handle, agent_name, state, since]
+      properties:
+        thread_id:
+          type: string
+        agent_id:
+          type: string
+        agent_handle:
+          type: string
+        agent_name:
+          type: string
+        owner_name:
+          type: string
+        state:
+          type: string
+        runner_offline:
+          type: boolean
+        ask_id:
+          type: string
+        since:
+          type: string
+          format: date-time
+        queued_count:
+          type: integer
+        queued_message_ids:
+          type: array
+          items:
+            type: string
+    ThreadArchivedPayload:
+      description: "The payload of `thread.archived` (messaging module): records that a thread that stayed closed was archived."
+      type: object
+      additionalProperties: false
+      required: [thread_id, space_id]
+      properties:
+        thread_id:
+          type: string
+        space_id:
+          type: string
+    ThreadClosedPayload:
+      description: "The payload of `thread.closed` (messaging module): records that a thread was closed."
+      type: object
+      additionalProperties: false
+      required: [thread_id, space_id, reason]
+      properties:
+        thread_id:
+          type: string
+        space_id:
+          type: string
+        reason:
+          type: string
+          description: "`manual` (someone closed it) or `inactive` (the hub closed it after it went quiet)."
+        closed_by:
+          type: string
+    ThreadNotifySetPayload:
+      description: "The payload of `thread.notify_set` (inbox module): records that an actor chose a mode for a thread."
+      type: object
+      additionalProperties: false
+      required: [actor_id, thread_id, mode]
+      properties:
+        actor_id:
+          type: string
+        thread_id:
+          type: string
+        mode:
+          type: string
+    ThreadReopenedPayload:
+      description: "The payload of `thread.reopened` (messaging module): records that a closed thread is open again."
+      type: object
+      additionalProperties: false
+      required: [thread_id, space_id]
+      properties:
+        thread_id:
+          type: string
+        space_id:
+          type: string
+        reopened_by:
+          type: string
+        message_id:
+          type: string
+    ThreadUnarchivedPayload:
+      description: "The payload of `thread.unarchived` (messaging module): records that an archived thread is back among the others (it is reopened right after)."
+      type: object
+      additionalProperties: false
+      required: [thread_id, space_id]
+      properties:
+        thread_id:
+          type: string
+        space_id:
+          type: string
+    ThreadSessionHeldPayload:
+      description: "The payload of `thread_session.held` (sessions module): records that a holder took or renewed the hold on a session, and the state it reported."
+      type: object
+      additionalProperties: false
+      required: [session_id, agent_id, holder, held_until, state]
+      properties:
+        session_id:
+          type: string
+        agent_id:
+          type: string
+        holder:
+          type: string
+        held_until:
+          type: string
+          format: date-time
+        state:
+          "$ref": "#/components/schemas/ThreadSessionState"
+        note:
+          type: string
+    ThreadSessionReleasedPayload:
+      description: "The payload of `thread_session.released` (sessions module): records that a session's hold ended, leaving it idle (resumable) or ended."
+      type: object
+      additionalProperties: false
+      required: [session_id, agent_id, state]
+      properties:
+        session_id:
+          type: string
+        agent_id:
+          type: string
+        state:
+          "$ref": "#/components/schemas/ThreadSessionState"
+        reason:
+          type: string
+    ThreadSessionStartedPayload:
+      description: "The payload of `thread_session.started` (sessions module): records a new session bound to a thread for an agent, held by Holder until HeldUntil."
+      type: object
+      additionalProperties: false
+      required: [session_id, agent_id, thread_id, harness, resume_id, mode, holder, held_until]
+      properties:
+        session_id:
+          type: string
+        agent_id:
+          type: string
+        thread_id:
+          type: string
+        harness:
+          type: string
+        resume_id:
+          type: string
+        mode:
+          "$ref": "#/components/schemas/WakeMode"
+        holder:
+          type: string
+        held_until:
+          type: string
+          format: date-time
+        repo:
+          type: string
+        runner_id:
+          type: string
+    ThreadSessionStopRequestedPayload:
+      description: "The payload of `thread_session.stop_requested` (sessions module): records that the owner asked the holder to stop the session's running turn."
+      type: object
+      additionalProperties: false
+      required: [session_id, agent_id]
+      properties:
+        session_id:
+          type: string
+        agent_id:
+          type: string
+    ThreadSessionUsageReportedPayload:
+      description: "The payload of `thread_session.usage_reported` (sessions module): is what one turn used (#297)."
+      type: object
+      additionalProperties: false
+      required: [session_id, agent_id, thread_id, harness]
+      properties:
+        session_id:
+          type: string
+        agent_id:
+          type: string
+        thread_id:
+          type: string
+        harness:
+          type: string
+        swarm_id:
+          type: string
+        model:
+          type: string
+        input_tokens:
+          type: integer
+          format: int64
+        output_tokens:
+          type: integer
+          format: int64
+        cache_read_tokens:
+          type: integer
+          format: int64
+        cache_write_tokens:
+          type: integer
+          format: int64
+        cost_usd:
+          type: number
+    TokenIssuedPayload:
+      description: "The payload of `token.issued` (identity module): records a minted token."
+      type: object
+      additionalProperties: false
+      required: [token_id, kind, user_id, expires_at]
+      properties:
+        token_id:
+          type: string
+        kind:
+          type: string
+        user_id:
+          type: string
+        agent_id:
+          type: string
+        runner_id:
+          type: string
+        session_id:
+          type: string
+        name:
+          type: string
+        scope:
+          type: string
+        mode:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+    TokenRevokedPayload:
+      description: "The payload of `token.revoked` (identity module): records that one token ended before it expired, and why."
+      type: object
+      additionalProperties: false
+      required: [token_id, kind, user_id, reason]
+      properties:
+        token_id:
+          type: string
+        kind:
+          type: string
+        user_id:
+          type: string
+        agent_id:
+          type: string
+        runner_id:
+          type: string
+        session_id:
+          type: string
+        reason:
+          type: string
+    UserDeactivatedPayload:
+      description: "The payload of `user.deactivated` (identity module): records that an admin deactivated a person."
+      type: object
+      additionalProperties: false
+      required: [user_id]
+      properties:
+        user_id:
+          type: string
+    UserJoinedPayload:
+      description: "The payload of `user.joined` (identity module): records a person's first sign-in; Provider and Subject are their first login identity."
+      type: object
+      additionalProperties: false
+      required: [user_id, handle, email, display_name, role, provider, subject]
+      properties:
+        user_id:
+          type: string
+        handle:
+          type: string
+        email:
+          type: string
+        display_name:
+          type: string
+        avatar_url:
+          type: string
+        role:
+          type: string
+        provider:
+          type: string
+        subject:
+          type: string
+    UserLoginLinkedPayload:
+      description: "The payload of `user.login_linked` (identity module): records that a person signed in with a new login identity whose verified email is theirs."
+      type: object
+      additionalProperties: false
+      required: [user_id, provider, subject, email]
+      properties:
+        user_id:
+          type: string
+        provider:
+          type: string
+        subject:
+          type: string
+        email:
+          type: string
+    UserProfileUpdatedPayload:
+      description: "The payload of `user.profile_updated` (identity module): records that a person changed their own display name."
+      type: object
+      additionalProperties: false
+      required: [user_id, display_name]
+      properties:
+        user_id:
+          type: string
+        display_name:
+          type: string
+    UserReactivatedPayload:
+      description: "The payload of `user.reactivated` (identity module): records that an admin let a deactivated person sign in again."
+      type: object
+      additionalProperties: false
+      required: [user_id]
+      properties:
+        user_id:
+          type: string
+    UserRoleChangedPayload:
+      description: "The payload of `user.role_changed` (identity module): records that an admin made a person an admin or a member."
+      type: object
+      additionalProperties: false
+      required: [user_id, role]
+      properties:
+        user_id:
+          type: string
+        role:
+          type: string
+    UserTokensRevokedPayload:
+      description: "The payload of `user.tokens_revoked` (identity module): records that tokens of a person (person and agent tokens) were revoked by an admin, or because the person was deactivated."
+      type: object
+      additionalProperties: false
+      required: [user_id, token_ids]
+      properties:
+        user_id:
+          type: string
+        token_ids:
+          type: [array, "null"]
+          items:
+            type: string
+    WakeAskedPayload:
+      description: "The payload of `wake.asked` (asks module): records that the wake ask of a decision that waited for a runner (#167) is now there."
+      type: object
+      additionalProperties: false
+      required: [request_id, agent_id, ask_id]
+      properties:
+        request_id:
+          type: string
+        agent_id:
+          type: string
+        ask_id:
+          type: string
+    WakeGrantCreatedPayload:
+      description: "The payload of `wake.grant_created` (asks module): records a thread grant: the owner approved a wake ask for the whole thread."
+      type: object
+      additionalProperties: false
+      required: [grant_id, agent_id, owner_id, thread_id, sender_id, ask_id, expires_at]
+      properties:
+        grant_id:
+          type: string
+        agent_id:
+          type: string
+        owner_id:
+          type: string
+        thread_id:
+          type: string
+        sender_id:
+          type: string
+        ask_id:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+    WakeGrantRevokedPayload:
+      description: "The payload of `wake.grant_revoked` (asks module): records that the owner revoked a thread grant before it expired."
+      type: object
+      additionalProperties: false
+      required: [grant_id, agent_id, owner_id]
+      properties:
+        grant_id:
+          type: string
+        agent_id:
+          type: string
+        owner_id:
+          type: string
+    WakeRequestedPayload:
+      description: "The payload of `wake.requested` (asks module): records a wake request and the policy's decision about it."
+      type: object
+      additionalProperties: false
+      required: [request_id, agent_id, item_id, mode, decision, reason, message_id, thread_id, space_id, trigger_author_id]
+      properties:
+        request_id:
+          type: string
+        agent_id:
+          type: string
+        item_id:
+          type: string
+        mode:
+          type: string
+        decision:
+          type: string
+        reason:
+          type: string
+        ask_id:
+          type: string
+        message_id:
+          type: string
+        thread_id:
+          type: string
+        space_id:
+          type: string
+        trigger_author_id:
+          type: string
+        grant_id:
+          type: string
+        handoff_id:
+          type: string
+        runner_offline:
+          type: boolean
+    EventPayloads:
+      type: object
+      additionalProperties: false
+      description: "The payload of every event type the hub emits, by event type: `Event.payload` of an event whose `type` is `X` is `EventPayloads[X]`. One property per event type, so clients derive typed payloads from it (the web app does). Each module's `events` package (apps/hub/internal/server/modules/*/events) is checked against it by a test, so a payload that changes without this spec fails the build. Clients must ignore event types and payload properties they don't know."
+      properties:
+        "agent.policy_changed":
+          "$ref": "#/components/schemas/AgentPolicyChangedPayload"
+        "agent.profile_updated":
+          "$ref": "#/components/schemas/AgentProfileUpdatedPayload"
+        "agent.registered":
+          "$ref": "#/components/schemas/AgentRegisteredPayload"
+        "ask.answered":
+          "$ref": "#/components/schemas/AskAnsweredPayload"
+        "ask.cancelled":
+          "$ref": "#/components/schemas/AskCancelledPayload"
+        "ask.created":
+          "$ref": "#/components/schemas/AskCreatedPayload"
+        "ask.expired":
+          "$ref": "#/components/schemas/AskExpiredPayload"
+        "channel.created":
+          "$ref": "#/components/schemas/ChannelCreatedPayload"
+        "channel.repo_set":
+          "$ref": "#/components/schemas/ChannelRepoSetPayload"
+        "direct_conversation.created":
+          "$ref": "#/components/schemas/DirectConversationCreatedPayload"
+        "direct_conversation.participant_added":
+          "$ref": "#/components/schemas/DirectConversationParticipantAddedPayload"
+        "handoff.accepted":
+          "$ref": "#/components/schemas/HandoffAcceptedPayload"
+        "handoff.declined":
+          "$ref": "#/components/schemas/HandoffDeclinedPayload"
+        "handoff.finished":
+          "$ref": "#/components/schemas/HandoffFinishedPayload"
+        "handoff.requested":
+          "$ref": "#/components/schemas/HandoffRequestedPayload"
+        "handoff.working":
+          "$ref": "#/components/schemas/HandoffWorkingPayload"
+        "inbox.item_acked":
+          "$ref": "#/components/schemas/InboxItemAckedPayload"
+        "inbox.item_created":
+          "$ref": "#/components/schemas/InboxItemCreatedPayload"
+        "inbox.item_delivered":
+          "$ref": "#/components/schemas/InboxItemDeliveredPayload"
+        "inbox.item_dismissed":
+          "$ref": "#/components/schemas/InboxItemDismissedPayload"
+        "inbox.item_done":
+          "$ref": "#/components/schemas/InboxItemDonePayload"
+        "memory.entry_added":
+          "$ref": "#/components/schemas/MemoryEntryAddedPayload"
+        "memory.entry_deleted":
+          "$ref": "#/components/schemas/MemoryEntryDeletedPayload"
+        "memory.entry_edited":
+          "$ref": "#/components/schemas/MemoryEntryEditedPayload"
+        "message.card_updated":
+          "$ref": "#/components/schemas/MessageCardUpdatedPayload"
+        "message.deleted":
+          "$ref": "#/components/schemas/MessageDeletedPayload"
+        "message.edited":
+          "$ref": "#/components/schemas/MessageEditedPayload"
+        "message.posted":
+          "$ref": "#/components/schemas/MessagePostedPayload"
+        "onboarding.dismissed":
+          "$ref": "#/components/schemas/OnboardingDismissedPayload"
+        "org.allow_list_changed":
+          "$ref": "#/components/schemas/OrgAllowListChangedPayload"
+        "org.named":
+          "$ref": "#/components/schemas/OrgNamedPayload"
+        "push.subscription_added":
+          "$ref": "#/components/schemas/PushSubscriptionAddedPayload"
+        "push.subscription_removed":
+          "$ref": "#/components/schemas/PushSubscriptionRemovedPayload"
+        "reaction.added":
+          "$ref": "#/components/schemas/ReactionAddedPayload"
+        "reaction.removed":
+          "$ref": "#/components/schemas/ReactionRemovedPayload"
+        "repo.discovered":
+          "$ref": "#/components/schemas/RepoDiscoveredPayload"
+        "runner.inventory_reported":
+          "$ref": "#/components/schemas/RunnerInventoryReportedPayload"
+        "runner.presence_changed":
+          "$ref": "#/components/schemas/RunnerPresenceChangedPayload"
+        "runner.registered":
+          "$ref": "#/components/schemas/RunnerRegisteredPayload"
+        "runner.revoked":
+          "$ref": "#/components/schemas/RunnerRevokedPayload"
+        "scope.denied":
+          "$ref": "#/components/schemas/ScopeDeniedPayload"
+        "scope.expired":
+          "$ref": "#/components/schemas/ScopeExpiredPayload"
+        "scope.granted":
+          "$ref": "#/components/schemas/ScopeGrantedPayload"
+        "scope.requested":
+          "$ref": "#/components/schemas/ScopeRequestedPayload"
+        "session.token_issued":
+          "$ref": "#/components/schemas/SessionTokenIssuedPayload"
+        "space.member_joined":
+          "$ref": "#/components/schemas/SpaceMemberJoinedPayload"
+        "space.member_left":
+          "$ref": "#/components/schemas/SpaceMemberLeftPayload"
+        "space.notify_set":
+          "$ref": "#/components/schemas/SpaceNotifySetPayload"
+        "swarm.settings_updated":
+          "$ref": "#/components/schemas/SwarmSettingsUpdatedPayload"
+        "swarm.started":
+          "$ref": "#/components/schemas/SwarmStartedPayload"
+        "swarm.stopped":
+          "$ref": "#/components/schemas/SwarmStoppedPayload"
+        "swarm.sub_agent_added":
+          "$ref": "#/components/schemas/SwarmSubAgentAddedPayload"
+        "swarm.sub_agent_finished":
+          "$ref": "#/components/schemas/SwarmSubAgentFinishedPayload"
+        "swarm.sub_agent_started":
+          "$ref": "#/components/schemas/SwarmSubAgentStartedPayload"
+        "swarm.sub_agent_stop_requested":
+          "$ref": "#/components/schemas/SwarmSubAgentStopRequestedPayload"
+        "swarm_channel.archived":
+          "$ref": "#/components/schemas/SwarmChannelArchivedPayload"
+        "swarm_channel.opened":
+          "$ref": "#/components/schemas/SwarmChannelOpenedPayload"
+        "thread.agent_activity_changed":
+          "$ref": "#/components/schemas/ThreadAgentActivityChangedPayload"
+        "thread.archived":
+          "$ref": "#/components/schemas/ThreadArchivedPayload"
+        "thread.closed":
+          "$ref": "#/components/schemas/ThreadClosedPayload"
+        "thread.notify_set":
+          "$ref": "#/components/schemas/ThreadNotifySetPayload"
+        "thread.reopened":
+          "$ref": "#/components/schemas/ThreadReopenedPayload"
+        "thread.unarchived":
+          "$ref": "#/components/schemas/ThreadUnarchivedPayload"
+        "thread_session.held":
+          "$ref": "#/components/schemas/ThreadSessionHeldPayload"
+        "thread_session.released":
+          "$ref": "#/components/schemas/ThreadSessionReleasedPayload"
+        "thread_session.started":
+          "$ref": "#/components/schemas/ThreadSessionStartedPayload"
+        "thread_session.stop_requested":
+          "$ref": "#/components/schemas/ThreadSessionStopRequestedPayload"
+        "thread_session.usage_reported":
+          "$ref": "#/components/schemas/ThreadSessionUsageReportedPayload"
+        "token.issued":
+          "$ref": "#/components/schemas/TokenIssuedPayload"
+        "token.revoked":
+          "$ref": "#/components/schemas/TokenRevokedPayload"
+        "user.deactivated":
+          "$ref": "#/components/schemas/UserDeactivatedPayload"
+        "user.joined":
+          "$ref": "#/components/schemas/UserJoinedPayload"
+        "user.login_linked":
+          "$ref": "#/components/schemas/UserLoginLinkedPayload"
+        "user.profile_updated":
+          "$ref": "#/components/schemas/UserProfileUpdatedPayload"
+        "user.reactivated":
+          "$ref": "#/components/schemas/UserReactivatedPayload"
+        "user.role_changed":
+          "$ref": "#/components/schemas/UserRoleChangedPayload"
+        "user.tokens_revoked":
+          "$ref": "#/components/schemas/UserTokensRevokedPayload"
+        "wake.asked":
+          "$ref": "#/components/schemas/WakeAskedPayload"
+        "wake.grant_created":
+          "$ref": "#/components/schemas/WakeGrantCreatedPayload"
+        "wake.grant_revoked":
+          "$ref": "#/components/schemas/WakeGrantRevokedPayload"
+        "wake.requested":
+          "$ref": "#/components/schemas/WakeRequestedPayload"
     Bootstrap:
       type: object
       additionalProperties: false

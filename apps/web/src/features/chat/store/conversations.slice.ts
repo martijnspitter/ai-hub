@@ -2,16 +2,10 @@ import { createEntityAdapter, createSelector, createSlice } from "@reduxjs/toolk
 import { eventsReceived, isEventOfType } from "@/core/store/events";
 import { nameChangeOf } from "@/core/store/name-changes";
 import { bootstrapReceived, signedOut } from "@/core/store/session";
-import { MESSAGE_POSTED, type MessagePostedPayload } from "@/features/channels";
+import { MESSAGE_POSTED } from "@/features/channels";
 import { renamedActor } from "@/shared/lib/actor-names";
 import { compareTimestamps } from "@/shared/lib/timestamps";
-import type {
-	Actor,
-	ChatMe,
-	DirectConversation,
-	DirectConversationCreatedPayload,
-	ParticipantAddedPayload,
-} from "../types/chat.types";
+import type { Actor, ChatMe, DirectConversation } from "../types/chat.types";
 import { DIRECT_CONVERSATION_CREATED, PARTICIPANT_ADDED } from "./chat-events";
 import { conversationsLoaded } from "./snapshots";
 
@@ -101,22 +95,22 @@ const conversationsSlice = createSlice({
 						continue;
 					}
 					state.actors[event.actor.id] = event.actor;
-					if (isEventOfType<DirectConversationCreatedPayload>(event, DIRECT_CONVERSATION_CREATED)) {
+					if (isEventOfType(event, DIRECT_CONVERSATION_CREATED)) {
 						const { space_id, participants } = event.payload;
 						if (!state.conversations.entities[space_id]) {
 							conversations.addOne(state.conversations, {
 								id: space_id,
-								participantIds: [...participants],
+								participantIds: [...(participants ?? [])],
 								createdAt: event.occurred_at,
 								lastActivityAt: null,
 							});
 						}
-					} else if (isEventOfType<ParticipantAddedPayload>(event, PARTICIPANT_ADDED)) {
+					} else if (isEventOfType(event, PARTICIPANT_ADDED)) {
 						const known = state.conversations.entities[event.payload.space_id];
 						if (known && !known.participantIds.includes(event.payload.actor_id)) {
 							known.participantIds = [...known.participantIds, event.payload.actor_id];
 						}
-					} else if (isEventOfType<MessagePostedPayload>(event, MESSAGE_POSTED)) {
+					} else if (isEventOfType(event, MESSAGE_POSTED)) {
 						const known = state.conversations.entities[event.payload.space_id];
 						if (known) {
 							conversations.updateOne(state.conversations, {

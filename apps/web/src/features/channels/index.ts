@@ -39,7 +39,6 @@ export type {
 	Channel,
 	Message,
 	MessageAnswers,
-	MessagePostedPayload,
 	NotifyMode,
 	Reaction,
 	ThreadSummary,

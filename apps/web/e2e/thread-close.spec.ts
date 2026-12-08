@@ -30,12 +30,15 @@ const root = message(
 const quiet = thread(root, 0, root.created_at);
 const reply = message("msg_reply", "msg_root", bob, "One more thing.", "2026-12-04T10:00:00Z");
 
-const lifecycle = (seq: number, type: string, payload: Record<string, unknown> = {}) =>
-	hubEvent(seq, type, "thread:msg_root", {
-		thread_id: "msg_root",
-		space_id: "spc_dev",
-		...payload,
-	});
+const thread_ = { thread_id: "msg_root", space_id: "spc_dev" };
+const lifecycle = {
+	closed: (seq: number) =>
+		hubEvent(seq, "thread.closed", "thread:msg_root", { ...thread_, reason: "manual" }),
+	archived: (seq: number) => hubEvent(seq, "thread.archived", "thread:msg_root", thread_),
+	unarchived: (seq: number) => hubEvent(seq, "thread.unarchived", "thread:msg_root", thread_),
+	reopened: (seq: number, messageId: string) =>
+		hubEvent(seq, "thread.reopened", "thread:msg_root", { ...thread_, message_id: messageId }),
+};
 
 const panel = (page: Page) => page.getByRole("region", { name: "Thread" });
 const timeline = (page: Page) => page.getByRole("list", { name: "Messages" }).first();
@@ -97,7 +100,7 @@ test("closing a thread marks it closed, archiving puts it away, a reply brings i
 	await page.keyboard.press("x");
 	await expect.poll(() => closed).toEqual(["POST"]);
 	await expect(panel(page).getByRole("button", { name: "Reopen thread" })).toHaveCount(0);
-	stream.publish(lifecycle(1, "thread.closed", { reason: "manual" }));
+	stream.publish(lifecycle.closed(1));
 	await expect(panel(page).getByText("Closed", { exact: true })).toBeVisible();
 	await expect(panel(page).getByRole("button", { name: "Reopen thread" })).toBeVisible();
 
@@ -111,7 +114,7 @@ test("closing a thread marks it closed, archiving puts it away, a reply brings i
 
 	// Archived: it leaves the channel's threads.
 	archived = true;
-	stream.publish(lifecycle(2, "thread.archived"));
+	stream.publish(lifecycle.archived(2));
 	await panel(page).getByRole("link", { name: "Leave" }).click();
 	await expect(page).toHaveURL(/\/channels\/dev$/);
 	await expect(timeline(page).getByRole("article")).toHaveCount(0);
@@ -134,8 +137,8 @@ test("closing a thread marks it closed, archiving puts it away, a reply brings i
 	archived = false;
 	stream.publish(
 		messagePosted(3, reply),
-		lifecycle(4, "thread.unarchived"),
-		lifecycle(5, "thread.reopened", { message_id: "msg_reply" }),
+		lifecycle.unarchived(4),
+		lifecycle.reopened(5, "msg_reply"),
 	);
 	await expect(timeline(page).getByRole("article")).toHaveCount(0);
 	await page.getByRole("link", { name: "Back to threads" }).click();
@@ -175,7 +178,7 @@ test("an archived thread leaves Work in progress: the overview reads the work ag
 	await expect.poll(() => reads.count).toBeGreaterThan(0);
 	const before = reads.count;
 
-	stream.publish(lifecycle(1, "thread.archived"));
+	stream.publish(lifecycle.archived(1));
 
 	await expect.poll(() => reads.count).toBeGreaterThan(before);
 });

@@ -2,7 +2,7 @@ import { createAction, createEntityAdapter, createSlice } from "@reduxjs/toolkit
 import type { CommandFailure } from "@/core/commands/command";
 import { eventsReceived, isEventOfType } from "@/core/store/events";
 import { signedOut } from "@/core/store/session";
-import { MESSAGE_POSTED, type MessagePostedPayload } from "@/features/channels";
+import { MESSAGE_POSTED } from "@/features/channels";
 import type { PendingMessage } from "../types/chat.types";
 
 /** Optimistic: a post command is on its way to the hub. */
@@ -57,9 +57,9 @@ const pendingMessagesSlice = createSlice({
 			})
 			.addCase(eventsReceived, (state, action) => {
 				const posted = new Set(
-					action.payload
-						.filter((event) => isEventOfType<MessagePostedPayload>(event, MESSAGE_POSTED))
-						.map((event) => (event.payload as MessagePostedPayload).message_id),
+					action.payload.flatMap((event) =>
+						isEventOfType(event, MESSAGE_POSTED) ? [event.payload.message_id] : [],
+					),
 				);
 				const confirmed = Object.values(state.entities).filter(
 					(message) => message?.messageId && posted.has(message.messageId),

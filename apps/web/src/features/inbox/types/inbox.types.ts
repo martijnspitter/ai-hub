@@ -48,36 +48,6 @@ export interface InboxRecord {
 	readonly channelName: string | null;
 }
 
-export interface InboxItemCreatedPayload {
-	readonly item_id: string;
-	readonly recipient_id: string;
-	readonly kind: InboxItemKind;
-	readonly message_id: string;
-	readonly thread_id: string;
-	readonly space_id: string;
-}
-
-/** Payload of `inbox.item_delivered`, `inbox.item_acked`, `inbox.item_done` and `inbox.item_dismissed`. */
-export interface InboxItemChangedPayload {
-	readonly item_id: string;
-	readonly recipient_id: string;
-}
-
-/** Payload of `ask.created` (apps/hub/internal/server/modules/asks/domain.AskCreated), the part the inbox shows. */
-export interface AskCreatedPayload {
-	readonly ask_id: string;
-	readonly kind: AskKind;
-	readonly options?: readonly string[];
-	readonly message_id: string;
-	readonly irreversible?: boolean;
-}
-
-/** Payload of `ask.answered`, `ask.expired` and `ask.cancelled`. */
-export interface AskClosedPayload {
-	readonly ask_id: string;
-	readonly message_id: string;
-}
-
 /** An answer that can't be undone, waiting for confirmation (#90): from an inbox item (its id) or a chat's card (null). */
 export interface AskConfirmation {
 	readonly itemId: string | null;

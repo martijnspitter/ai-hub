@@ -14,11 +14,10 @@ export {
 	INBOX_ITEM_CREATED,
 	INBOX_ITEM_DISMISSED,
 	INBOX_ITEM_DONE,
+	isInboxItemEvent,
 } from "./store/inbox-events";
 
 export type {
-	InboxItemChangedPayload,
-	InboxItemCreatedPayload,
 	InboxItemKind,
 	ThreadTextAsk,
 } from "./types/inbox.types";

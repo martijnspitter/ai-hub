@@ -1,14 +1,7 @@
 import { createEntityAdapter, createSlice } from "@reduxjs/toolkit";
 import { eventsReceived, isEventOfType } from "@/core/store/events";
 import { bootstrapReceived, signedOut } from "@/core/store/session";
-import {
-	type Channel,
-	type ChannelCreatedPayload,
-	type ChannelRepoSetPayload,
-	type MemberChangedPayload,
-	type SpaceNotifySetPayload,
-	toNotifyMode,
-} from "../types/channel.types";
+import { type Channel, toNotifyMode } from "../types/channel.types";
 import {
 	CHANNEL_CREATED,
 	CHANNEL_REPO_SET,
@@ -53,7 +46,7 @@ const channelsSlice = createSlice({
 			})
 			.addCase(eventsReceived, (state, action) => {
 				for (const event of action.payload) {
-					if (isEventOfType<ChannelCreatedPayload>(event, CHANNEL_CREATED)) {
+					if (isEventOfType(event, CHANNEL_CREATED)) {
 						const { space_id, name, topic = "", repo } = event.payload;
 						const known = state.entities[space_id];
 						channels.setOne(state, {
@@ -65,7 +58,7 @@ const channelsSlice = createSlice({
 							memberCount: known?.memberCount ?? 0,
 							...(repo ? { repo } : {}),
 						});
-					} else if (isEventOfType<ChannelRepoSetPayload>(event, CHANNEL_REPO_SET)) {
+					} else if (isEventOfType(event, CHANNEL_REPO_SET)) {
 						const known = state.entities[event.payload.space_id];
 						if (known) {
 							const { repo: _old, ...rest } = known;
@@ -74,7 +67,7 @@ const channelsSlice = createSlice({
 								...(event.payload.repo ? { repo: event.payload.repo } : {}),
 							});
 						}
-					} else if (isEventOfType<SpaceNotifySetPayload>(event, SPACE_NOTIFY_SET)) {
+					} else if (isEventOfType(event, SPACE_NOTIFY_SET)) {
 						// Your own setting only: the stream may carry your agent's, which is separate (ADR-0027).
 						const { space_id, actor_id, mode } = event.payload;
 						if (actor_id === state.meId && state.entities[space_id]) {
@@ -83,10 +76,7 @@ const channelsSlice = createSlice({
 								changes: { notify: toNotifyMode(mode) },
 							});
 						}
-					} else if (
-						isEventOfType<MemberChangedPayload>(event, MEMBER_JOINED) ||
-						isEventOfType<MemberChangedPayload>(event, MEMBER_LEFT)
-					) {
+					} else if (isEventOfType(event, MEMBER_JOINED) || isEventOfType(event, MEMBER_LEFT)) {
 						const known = state.entities[event.payload.space_id];
 						if (known) {
 							const joined = event.type === MEMBER_JOINED;

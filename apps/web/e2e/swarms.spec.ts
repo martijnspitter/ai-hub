@@ -6,6 +6,7 @@ import {
 	annasAgent,
 	hubEvent,
 	message,
+	messagePostedPayload,
 	mockChannels,
 	mockLiveEventStream,
 	mockServerInfo,
@@ -102,7 +103,9 @@ test("a swarm channel is read-only: its sub-agents, their state and what they wr
 	await expect(page.getByRole("button", { name: /send|post/i })).toHaveCount(0);
 
 	replies = [swarmMessage("msg_r1", "msg_sub1", "Ported **12** tests", "2026-12-01T10:35:00Z")];
-	stream.publish(hubEvent(20, "message.posted", "thread:msg_sub1", { thread_id: "msg_sub1" }));
+	stream.publish(
+		hubEvent(20, "message.posted", "thread:msg_sub1", messagePostedPayload("msg_r1", "msg_sub1")),
+	);
 	await expect(first).toContainText("Ported 12 tests");
 	await page.screenshot({ path: "test-results/swarm-channel.png", fullPage: true });
 });

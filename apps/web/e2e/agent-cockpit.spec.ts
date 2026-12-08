@@ -127,7 +127,9 @@ test("an agent without a runner says it is offline · no runner, and updates whe
 		hubEvent(1, "runner.registered", "runner:run_bob", {
 			runner_id: "run_bob",
 			agent_id: "agt_bob",
+			user_id: "usr_bob",
 			name: "bob-laptop",
+			public_key: "pk-bob-laptop",
 		}),
 	);
 	await expect(badge).toHaveText("offline · queued");

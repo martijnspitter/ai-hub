@@ -3,7 +3,7 @@ import { eventsReceived, isEventOfType } from "@/core/store/events";
 import { nameChangeOf } from "@/core/store/name-changes";
 import { signedOut } from "@/core/store/session";
 import type { Person } from "../types/chat.types";
-import { USER_JOINED, type UserJoinedPayload } from "./chat-events";
+import { USER_JOINED } from "./chat-events";
 import { peopleLoaded } from "./snapshots";
 
 interface PeopleState {
@@ -37,7 +37,7 @@ const peopleSlice = createSlice({
 						);
 						continue;
 					}
-					if (!isEventOfType<UserJoinedPayload>(event, USER_JOINED)) {
+					if (!isEventOfType(event, USER_JOINED)) {
 						continue;
 					}
 					const { user_id, handle, display_name } = event.payload;

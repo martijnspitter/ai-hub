@@ -2,10 +2,7 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import { eventsReceived, isEventOfType } from "@/core/store/events";
 import { signedOut } from "@/core/store/session";
 import type { ActivityState, AgentActivity, ThreadActivitySnapshot } from "../types/activity.types";
-import {
-	THREAD_AGENT_ACTIVITY_CHANGED,
-	type ThreadAgentActivityChangedPayload,
-} from "./activity-events";
+import { THREAD_AGENT_ACTIVITY_CHANGED } from "./activity-events";
 
 interface ActivityStateSlice {
 	/** What agents are doing in a thread, by thread id; oldest first. Only threads someone looked at or heard of. */
@@ -43,9 +40,7 @@ const activitySlice = createSlice({
 			.addCase(signedOut, () => initialState)
 			.addCase(eventsReceived, (state, action) => {
 				for (const event of action.payload) {
-					if (
-						!isEventOfType<ThreadAgentActivityChangedPayload>(event, THREAD_AGENT_ACTIVITY_CHANGED)
-					) {
+					if (!isEventOfType(event, THREAD_AGENT_ACTIVITY_CHANGED)) {
 						continue;
 					}
 					const p = event.payload;

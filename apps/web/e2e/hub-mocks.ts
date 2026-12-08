@@ -1,7 +1,12 @@
 // Hub API mocks for Playwright, typed from the generated spec types so they can't drift from packages/api/openapi.yaml.
 // The app runs against `vite preview`; every /v1 request in a test is answered here.
 import type { Page, Request } from "@playwright/test";
-import type { HubBootstrap, HubEvent } from "../src/core/types/hub-event.types";
+import type {
+	EventPayload,
+	EventType,
+	HubBootstrap,
+	HubEvent,
+} from "../src/core/types/hub-event.types";
 import type { components } from "../src/shared/api/schema.gen";
 
 type ServerInfo = components["schemas"]["ServerInfo"];
@@ -430,22 +435,39 @@ export function thread(root: Message, replyCount: number, lastActivityAt: string
 	};
 }
 
-export function hubEvent(
-	seq: number,
-	type: string,
-	subject: string,
-	payload: HubEvent["payload"],
+/** An event's envelope: everything but its type and payload. */
+export type EventEnvelope = Omit<HubEvent, "type" | "payload">;
+
+/**
+ * An event of `type` with `payload` typed from the spec (`EventPayloads` in packages/api/openapi.yaml): a payload with
+ * a missing, extra or renamed property, or a type the hub doesn't emit, fails to compile.
+ */
+export function eventOf<T extends EventType>(
+	envelope: EventEnvelope,
+	type: T,
+	payload: EventPayload<T>,
 ): HubEvent {
-	return {
-		seq,
-		id: `evt_${seq}`,
+	return { ...envelope, type, payload };
+}
+
+export function hubEvent<T extends EventType>(
+	seq: number,
+	type: T,
+	subject: string,
+	payload: EventPayload<T>,
+): HubEvent {
+	return eventOf(
+		{
+			seq,
+			id: `evt_${seq}`,
+			occurred_at: "2026-12-01T10:00:00Z",
+			actor: anna,
+			via: { harness: "claude-code", label: "#15 web skeleton" },
+			subject,
+		},
 		type,
-		occurred_at: "2026-12-01T10:00:00Z",
-		actor: anna,
-		via: { harness: "claude-code", label: "#15 web skeleton" },
-		subject,
 		payload,
-	};
+	);
 }
 
 export function channelCreated(seq: number, name: string, topic?: string): HubEvent {
@@ -480,15 +502,17 @@ export function reactionChanged(
 }
 
 export function messagePosted(seq: number, posted: Message): HubEvent {
-	return {
-		seq,
-		id: `evt_${seq}`,
-		type: "message.posted",
-		occurred_at: posted.created_at,
-		actor: posted.author,
-		...(posted.via ? { via: posted.via } : {}),
-		subject: `thread:${posted.thread_id}`,
-		payload: {
+	return eventOf(
+		{
+			seq,
+			id: `evt_${seq}`,
+			occurred_at: posted.created_at,
+			actor: posted.author,
+			...(posted.via ? { via: posted.via } : {}),
+			subject: `thread:${posted.thread_id}`,
+		},
+		"message.posted",
+		{
 			message_id: posted.id,
 			thread_id: posted.thread_id,
 			space_id: posted.channel_id,
@@ -499,19 +523,21 @@ export function messagePosted(seq: number, posted: Message): HubEvent {
 				? { cards: posted.cards.map(({ type, version, data }) => ({ type, version, data })) }
 				: {}),
 		},
-	};
+	);
 }
 
 /** The `message.edited` event: the message's author changed it to `edit` (its new body, cards and version, #87). */
 export function messageEdited(seq: number, edit: Message, at: string): HubEvent {
-	return {
-		seq,
-		id: `evt_${seq}`,
-		type: "message.edited",
-		occurred_at: at,
-		actor: edit.author,
-		subject: `thread:${edit.thread_id}`,
-		payload: {
+	return eventOf(
+		{
+			seq,
+			id: `evt_${seq}`,
+			occurred_at: at,
+			actor: edit.author,
+			subject: `thread:${edit.thread_id}`,
+		},
+		"message.edited",
+		{
 			message_id: edit.id,
 			thread_id: edit.thread_id,
 			space_id: edit.channel_id,
@@ -523,19 +549,21 @@ export function messageEdited(seq: number, edit: Message, at: string): HubEvent 
 				: {}),
 			version: edit.version,
 		},
-	};
+	);
 }
 
 /** The `message.card_updated` event: the hub updated its card on `updated` (an ask's approval card, #90); `by` caused it. */
 export function messageCardUpdated(seq: number, updated: Message, by: Actor, at: string): HubEvent {
-	return {
-		seq,
-		id: `evt_${seq}`,
-		type: "message.card_updated",
-		occurred_at: at,
-		actor: by,
-		subject: `thread:${updated.thread_id}`,
-		payload: {
+	return eventOf(
+		{
+			seq,
+			id: `evt_${seq}`,
+			occurred_at: at,
+			actor: by,
+			subject: `thread:${updated.thread_id}`,
+		},
+		"message.card_updated",
+		{
 			message_id: updated.id,
 			thread_id: updated.thread_id,
 			space_id: updated.channel_id,
@@ -543,25 +571,27 @@ export function messageCardUpdated(seq: number, updated: Message, by: Actor, at:
 			cards: (updated.cards ?? []).map(({ type, version, data }) => ({ type, version, data })),
 			version: updated.version,
 		},
-	};
+	);
 }
 
 /** The `message.deleted` event: `by` deleted the message, which becomes a tombstone (#99). */
 export function messageDeleted(seq: number, deleted: Message, by: Actor, at: string): HubEvent {
-	return {
-		seq,
-		id: `evt_${seq}`,
-		type: "message.deleted",
-		occurred_at: at,
-		actor: by,
-		subject: `thread:${deleted.thread_id}`,
-		payload: {
+	return eventOf(
+		{
+			seq,
+			id: `evt_${seq}`,
+			occurred_at: at,
+			actor: by,
+			subject: `thread:${deleted.thread_id}`,
+		},
+		"message.deleted",
+		{
 			message_id: deleted.id,
 			thread_id: deleted.thread_id,
 			space_id: deleted.channel_id,
 			author_id: deleted.author.id,
 		},
-	};
+	);
 }
 
 /** Answers `GET /v1/conversations` (list_direct_conversations). Later mocks win. */
@@ -702,9 +732,80 @@ export async function mockAnswerAsk(page: Page) {
 }
 
 /** An `inbox.*` event for one of Anna's items. */
-export function inboxEvent(seq: number, type: string, payload: HubEvent["payload"]): HubEvent {
-	return { ...hubEvent(seq, type, `inbox:${String(payload.item_id)}`, payload), actor: anna };
+export function inboxEvent<
+	T extends
+		| "inbox.item_created"
+		| "inbox.item_delivered"
+		| "inbox.item_acked"
+		| "inbox.item_done"
+		| "inbox.item_dismissed",
+>(seq: number, type: T, payload: EventPayload<T>): HubEvent {
+	return { ...hubEvent(seq, type, `inbox:${payload.item_id}`, payload), actor: anna };
 }
+
+// Complete payloads for events a test only needs to happen: the views read them as a change, so the values are
+// plausible rather than meaningful. Typed from the spec, like hubEvent.
+
+export const messagePostedPayload = (
+	messageId: string,
+	threadId: string,
+	spaceId = "spc_dev",
+): EventPayload<"message.posted"> => ({
+	message_id: messageId,
+	thread_id: threadId,
+	space_id: spaceId,
+	author_id: anna.id,
+	body: "Hello",
+});
+
+export const askCreatedPayload = (
+	askId: string,
+	threadId: string,
+): EventPayload<"ask.created"> => ({
+	ask_id: askId,
+	kind: "approve",
+	question: "May I merge #12 now that CI is green?",
+	asked_by: annasAgent.id,
+	asked_for: [anna.id],
+	message_id: "msg_ask",
+	thread_id: threadId,
+	space_id: "spc_dev",
+});
+
+export const askAnsweredPayload = (askId: string): EventPayload<"ask.answered"> => ({
+	ask_id: askId,
+	message_id: "msg_ask",
+	answer: "approve",
+	answered_by: anna.id,
+});
+
+export const handoffRequestedPayload = (threadId: string): EventPayload<"handoff.requested"> => ({
+	handoff_id: "hof_1",
+	requester_id: bob.id,
+	agent_id: annasAgent.id,
+	owner_id: anna.id,
+	thread_id: threadId,
+	space_id: "spc_dev",
+	what: "Review the billing migration",
+	ask_id: "ask_1",
+});
+
+export const sessionReleasedPayload = (
+	sessionId: string,
+): EventPayload<"thread_session.released"> => ({
+	session_id: sessionId,
+	agent_id: annasAgent.id,
+	state: "idle",
+});
+
+export const usageReportedPayload = (
+	sessionId: string,
+): EventPayload<"thread_session.usage_reported"> => ({
+	session_id: sessionId,
+	agent_id: annasAgent.id,
+	thread_id: "msg_root",
+	harness: "claude-code",
+});
 
 /** Answers `POST /v1/conversations` (create_direct_conversation) with this conversation; records the requests. */
 export async function mockCreateConversation(page: Page, conversation: DirectConversation) {
@@ -1000,7 +1101,7 @@ export function activityChanged(
 		agent_id: agent.id,
 		agent_handle: agent.handle,
 		agent_name: agent.display_name,
-		owner_name: agent.on_behalf_of?.display_name,
+		...(agent.on_behalf_of ? { owner_name: agent.on_behalf_of.display_name } : {}),
 		state,
 		since,
 		...extra,

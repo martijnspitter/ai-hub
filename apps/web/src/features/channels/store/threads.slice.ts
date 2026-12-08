@@ -3,16 +3,7 @@ import { eventsReceived, type HubEvent, isEventOfType } from "@/core/store/event
 import { nameChangeOf } from "@/core/store/name-changes";
 import { bootstrapReceived, signedOut } from "@/core/store/session";
 import { compareTimestamps } from "@/shared/lib/timestamps";
-import type {
-	MessageCardUpdatedPayload,
-	MessageDeletedPayload,
-	MessageEditedPayload,
-	MessagePostedPayload,
-	ThreadClosedPayload,
-	ThreadNotifySetPayload,
-	ThreadStateChangedPayload,
-	ThreadSummary,
-} from "../types/channel.types";
+import type { ThreadSummary } from "../types/channel.types";
 import { toNotifyMode } from "../types/channel.types";
 import {
 	cardUpdated,
@@ -135,7 +126,7 @@ const threadsSlice = createSlice({
 						}
 						continue;
 					}
-					if (isEventOfType<ThreadNotifySetPayload>(event, THREAD_NOTIFY_SET)) {
+					if (isEventOfType(event, THREAD_NOTIFY_SET)) {
 						// Your own setting only (your agent's is separate, ADR-0027).
 						const { thread_id, actor_id, mode } = event.payload;
 						if (actor_id === state.meId && state.entities[thread_id]) {
@@ -146,7 +137,7 @@ const threadsSlice = createSlice({
 						}
 						continue;
 					}
-					if (isEventOfType<MessageEditedPayload>(event, MESSAGE_EDITED)) {
+					if (isEventOfType(event, MESSAGE_EDITED)) {
 						// An edited root changes in place; the thread keeps its place and activity.
 						const thread = state.entities[event.payload.message_id];
 						if (thread) {
@@ -157,7 +148,7 @@ const threadsSlice = createSlice({
 						}
 						continue;
 					}
-					if (isEventOfType<MessageCardUpdatedPayload>(event, MESSAGE_CARD_UPDATED)) {
+					if (isEventOfType(event, MESSAGE_CARD_UPDATED)) {
 						// The hub updated a card on a root (#90): in place, like an edit.
 						const thread = state.entities[event.payload.message_id];
 						if (thread) {
@@ -168,7 +159,7 @@ const threadsSlice = createSlice({
 						}
 						continue;
 					}
-					if (isEventOfType<MessageDeletedPayload>(event, MESSAGE_DELETED)) {
+					if (isEventOfType(event, MESSAGE_DELETED)) {
 						// A deleted root keeps its thread, as a tombstone; deleting a reply changes no summary.
 						const thread = state.entities[event.payload.message_id];
 						if (thread) {
@@ -179,7 +170,7 @@ const threadsSlice = createSlice({
 						}
 						continue;
 					}
-					if (!isEventOfType<MessagePostedPayload>(event, MESSAGE_POSTED)) {
+					if (!isEventOfType(event, MESSAGE_POSTED)) {
 						continue;
 					}
 					const { message_id, thread_id, repo } = event.payload;
@@ -226,28 +217,28 @@ const threadsSlice = createSlice({
 function stateChange(
 	event: HubEvent,
 ): { readonly id: string; readonly changes: Partial<ThreadSummary> } | null {
-	if (isEventOfType<ThreadClosedPayload>(event, THREAD_CLOSED)) {
+	if (isEventOfType(event, THREAD_CLOSED)) {
 		const { thread_id, reason } = event.payload;
 		return {
 			id: thread_id,
 			changes: {
 				state: "closed",
-				closeReason: reason,
+				closeReason: reason === "inactive" ? "inactive" : "manual",
 				closedAt: event.occurred_at,
 				nothingOpen: false,
 			},
 		};
 	}
-	if (isEventOfType<ThreadStateChangedPayload>(event, THREAD_ARCHIVED)) {
+	if (isEventOfType(event, THREAD_ARCHIVED)) {
 		return {
 			id: event.payload.thread_id,
 			changes: { state: "archived", archivedAt: event.occurred_at, nothingOpen: false },
 		};
 	}
-	if (isEventOfType<ThreadStateChangedPayload>(event, THREAD_UNARCHIVED)) {
+	if (isEventOfType(event, THREAD_UNARCHIVED)) {
 		return { id: event.payload.thread_id, changes: { state: "closed", nothingOpen: false } };
 	}
-	if (isEventOfType<ThreadStateChangedPayload>(event, THREAD_REOPENED)) {
+	if (isEventOfType(event, THREAD_REOPENED)) {
 		return { id: event.payload.thread_id, changes: { state: "open" } };
 	}
 	return null;

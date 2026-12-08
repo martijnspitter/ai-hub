@@ -14,23 +14,19 @@ import {
 	RUNNER_PRESENCE_CHANGED,
 	RUNNER_REGISTERED,
 	RUNNER_REVOKED,
-	type RunnerInventoryReportedPayload,
-	type RunnerPresenceChangedPayload,
-	type RunnerRegisteredPayload,
-	type RunnerRevokedPayload,
 	THREAD_SESSION_HELD,
 	THREAD_SESSION_RELEASED,
 	THREAD_SESSION_STARTED,
-	type ThreadSessionHeldPayload,
-	type ThreadSessionReleasedPayload,
-	type ThreadSessionStartedPayload,
 	WAKE_GRANT_CREATED,
 	WAKE_GRANT_REVOKED,
-	type WakeGrantCreatedPayload,
-	type WakeGrantRevokedPayload,
 } from "./agent-events";
 
 /** An agent's presence as last read, and whether a runner's change since means it must be read again. */
+/** The isolation a runner reported: an unknown or absent one reads as none. */
+function isolationName(reported: string | undefined): "none" | "nono" | "srt" {
+	return reported === "nono" || reported === "srt" ? reported : "none";
+}
+
 export interface PresenceEntry {
 	readonly presence: Presence;
 	readonly since: string | null;
@@ -103,7 +99,7 @@ const agentSlice = createSlice({
 			.addCase(eventsReceived, (state, action) => {
 				for (const event of action.payload) {
 					const at = event.occurred_at;
-					if (isEventOfType<RunnerPresenceChangedPayload>(event, RUNNER_PRESENCE_CHANGED)) {
+					if (isEventOfType(event, RUNNER_PRESENCE_CHANGED)) {
 						const { runner_id, agent_id, presence } = event.payload;
 						const known = state.presence[agent_id];
 						if (known) {
@@ -113,7 +109,7 @@ const agentSlice = createSlice({
 						if (state.runners && runner) {
 							state.runners[runner_id] = { ...runner, presence, presenceChangedAt: at };
 						}
-					} else if (isEventOfType<RunnerRegisteredPayload>(event, RUNNER_REGISTERED)) {
+					} else if (isEventOfType(event, RUNNER_REGISTERED)) {
 						const { runner_id, agent_id, name } = event.payload;
 						// A first runner ends "no runner": its agent's presence is read again.
 						const known = state.presence[agent_id];
@@ -131,20 +127,18 @@ const agentSlice = createSlice({
 								isolation: { name: "none", version: "" },
 							};
 						}
-					} else if (
-						isEventOfType<RunnerInventoryReportedPayload>(event, RUNNER_INVENTORY_REPORTED)
-					) {
+					} else if (isEventOfType(event, RUNNER_INVENTORY_REPORTED)) {
 						const { runner_id, harnesses, repos, isolation, isolation_version } = event.payload;
 						const runner = state.runners?.[runner_id];
 						if (state.runners && runner) {
 							state.runners[runner_id] = {
 								...runner,
-								harnesses: [...harnesses],
-								repos: [...repos],
-								isolation: { name: isolation ?? "none", version: isolation_version ?? "" },
+								harnesses: [...(harnesses ?? [])],
+								repos: [...(repos ?? [])],
+								isolation: { name: isolationName(isolation), version: isolation_version ?? "" },
 							};
 						}
-					} else if (isEventOfType<RunnerRevokedPayload>(event, RUNNER_REVOKED)) {
+					} else if (isEventOfType(event, RUNNER_REVOKED)) {
 						if (state.runners) {
 							delete state.runners[event.payload.runner_id];
 						}
@@ -152,7 +146,7 @@ const agentSlice = createSlice({
 						for (const [agentId, known] of Object.entries(state.presence)) {
 							state.presence[agentId] = { ...known, stale: true };
 						}
-					} else if (isEventOfType<ThreadSessionStartedPayload>(event, THREAD_SESSION_STARTED)) {
+					} else if (isEventOfType(event, THREAD_SESSION_STARTED)) {
 						const p = event.payload;
 						if (state.sessions && p.agent_id === state.myAgentId) {
 							state.sessions[p.session_id] = {
@@ -171,7 +165,7 @@ const agentSlice = createSlice({
 								updatedAt: at,
 							};
 						}
-					} else if (isEventOfType<ThreadSessionHeldPayload>(event, THREAD_SESSION_HELD)) {
+					} else if (isEventOfType(event, THREAD_SESSION_HELD)) {
 						const p = event.payload;
 						const session = state.sessions?.[p.session_id];
 						if (state.sessions && session) {
@@ -184,15 +178,15 @@ const agentSlice = createSlice({
 								updatedAt: at,
 							};
 						}
-					} else if (isEventOfType<WakeGrantCreatedPayload>(event, WAKE_GRANT_CREATED)) {
+					} else if (isEventOfType(event, WAKE_GRANT_CREATED)) {
 						if (state.grants && event.payload.agent_id === state.myAgentId) {
 							state.grantsStale = true;
 						}
-					} else if (isEventOfType<WakeGrantRevokedPayload>(event, WAKE_GRANT_REVOKED)) {
+					} else if (isEventOfType(event, WAKE_GRANT_REVOKED)) {
 						if (state.grants) {
 							delete state.grants[event.payload.grant_id];
 						}
-					} else if (isEventOfType<ThreadSessionReleasedPayload>(event, THREAD_SESSION_RELEASED)) {
+					} else if (isEventOfType(event, THREAD_SESSION_RELEASED)) {
 						const p = event.payload;
 						const session = state.sessions?.[p.session_id];
 						if (state.sessions && session) {

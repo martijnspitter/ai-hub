@@ -9,20 +9,14 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/activity/domain"
+	asksevents "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/events"
+	messagingevents "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/events"
+	sessionsevents "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/sessions/events"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
 )
 
-// Other modules' events; their payloads are the contract read here.
+// Constants of the wake decision and the session states the projector matches on.
 const (
-	typeWakeRequested    = "wake.requested"
-	typeWakeAsked        = "wake.asked"
-	typeAskAnswered      = "ask.answered"
-	typeAskExpired       = "ask.expired"
-	typeAskCancelled     = "ask.cancelled"
-	typeSessionStarted   = "thread_session.started"
-	typeSessionHeld      = "thread_session.held"
-	typeSessionReleased  = "thread_session.released"
-	typeMessagePosted    = "message.posted"
 	modeTalk             = "talk"
 	decisionAuto         = "auto"
 	decisionAskOwner     = "ask_owner"
@@ -51,18 +45,8 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 		})
 	}
 	switch e.Type {
-	case typeWakeRequested:
-		var ev struct {
-			RequestID     string `json:"request_id"`
-			AgentID       string `json:"agent_id"`
-			Mode          string `json:"mode"`
-			Decision      string `json:"decision"`
-			Reason        string `json:"reason"`
-			AskID         string `json:"ask_id"`
-			ThreadID      string `json:"thread_id"`
-			RunnerOffline bool   `json:"runner_offline"`
-			MessageID     string `json:"message_id"`
-		}
+	case asksevents.TypeWakeRequested:
+		var ev asksevents.WakeRequested
 		if err := e.Decode(&ev); err != nil {
 			return err
 		}
@@ -91,11 +75,8 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 		}
 		// Denied: the thread says so itself, with a notice.
 		return nil
-	case typeWakeAsked:
-		var ev struct {
-			RequestID string `json:"request_id"`
-			AskID     string `json:"ask_id"`
-		}
+	case asksevents.TypeWakeAsked:
+		var ev asksevents.WakeAsked
 		if err := e.Decode(&ev); err != nil {
 			return err
 		}
@@ -109,11 +90,8 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 			}
 		}
 		return nil
-	case typeAskAnswered, typeAskExpired, typeAskCancelled:
-		var ev struct {
-			AskID  string `json:"ask_id"`
-			Answer string `json:"answer"`
-		}
+	case asksevents.TypeAskAnswered, asksevents.TypeAskExpired, asksevents.TypeAskCancelled:
+		var ev asksevents.AskAnswered // answered, expired and cancelled all carry ask_id
 		if err := e.Decode(&ev); err != nil {
 			return err
 		}
@@ -125,7 +103,7 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 			if r.State != domain.StateNeedsApproval {
 				continue
 			}
-			if e.Type == typeAskAnswered && domain.ApprovesWake(ev.Answer) {
+			if e.Type == asksevents.TypeAskAnswered && domain.ApprovesWake(ev.Answer) {
 				err = set(r.ThreadID, r.AgentID, domain.StateQueued, false, nil, r.RequestID)
 			} else {
 				err = set(r.ThreadID, r.AgentID, domain.StateIdle, false, nil, nil)
@@ -135,12 +113,8 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 			}
 		}
 		return nil
-	case typeSessionStarted:
-		var ev struct {
-			SessionID string `json:"session_id"`
-			AgentID   string `json:"agent_id"`
-			ThreadID  string `json:"thread_id"`
-		}
+	case sessionsevents.TypeSessionStarted:
+		var ev sessionsevents.SessionStarted
 		if err := e.Decode(&ev); err != nil {
 			return err
 		}
@@ -148,22 +122,16 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 			return err
 		}
 		return set(ev.ThreadID, ev.AgentID, domain.StateStarting, false, nil, nil)
-	case typeSessionHeld:
-		var ev struct {
-			SessionID string `json:"session_id"`
-			State     string `json:"state"`
-		}
+	case sessionsevents.TypeSessionHeld:
+		var ev sessionsevents.SessionHeld
 		if err := e.Decode(&ev); err != nil {
 			return err
 		}
 		return onSession(ctx, q, ev.SessionID, func(b ThreadActivitySession) error {
 			return set(b.ThreadID, b.AgentID, domain.OfSession(ev.State), false, nil, nil)
 		})
-	case typeSessionReleased:
-		var ev struct {
-			SessionID string `json:"session_id"`
-			Reason    string `json:"reason"`
-		}
+	case sessionsevents.TypeSessionReleased:
+		var ev sessionsevents.SessionReleased
 		if err := e.Decode(&ev); err != nil {
 			return err
 		}
@@ -174,11 +142,8 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 			}
 			return set(b.ThreadID, b.AgentID, state, false, nil, nil)
 		})
-	case typeMessagePosted:
-		var ev struct {
-			ThreadID string `json:"thread_id"`
-			AuthorID string `json:"author_id"`
-		}
+	case messagingevents.TypeMessagePosted:
+		var ev messagingevents.MessagePosted
 		if err := e.Decode(&ev); err != nil {
 			return err
 		}

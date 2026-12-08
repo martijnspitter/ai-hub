@@ -6,6 +6,7 @@ import { expect, test } from "./fixtures";
 import {
 	anna,
 	annasAgent,
+	askCreatedPayload,
 	bob,
 	channel,
 	hubEvent,
@@ -17,6 +18,7 @@ import {
 	mockSession,
 	mockThread,
 	mockWorkStatus,
+	sessionReleasedPayload,
 	thread,
 } from "./hub-mocks";
 
@@ -187,13 +189,18 @@ test("the work follows sessions and asks live", async ({ page }) => {
 	const before = reads.count;
 
 	items = [base, waitingForMe];
-	stream.publish(hubEvent(10, "ask.created", "ask:ask_2", { ask_id: "ask_2" }));
+	stream.publish(hubEvent(10, "ask.created", "ask:ask_2", askCreatedPayload("ask_2", "msg_root")));
 	await expect(forMe).toContainText("May I merge the retry column?");
 	expect(reads.count).toBeGreaterThan(before);
 
 	items = [{ ...base, state: "idle", stoppable: true }];
 	stream.publish(
-		hubEvent(11, "thread_session.released", "thread_session:ses_1", { session_id: "ses_1" }),
+		hubEvent(
+			11,
+			"thread_session.released",
+			"thread_session:ses_1",
+			sessionReleasedPayload("ses_1"),
+		),
 	);
 	await expect(page.getByRole("region", { name: "Anna's agent's sessions" })).toContainText(
 		"Idle (1)",
@@ -217,7 +224,12 @@ test("stopping a session asks the hub, and answering opens the thread", async ({
 	await page.getByRole("button", { name: "Stop session" }).click();
 	await expect.poll(() => stopped).toEqual(["POST"]);
 	stream.publish(
-		hubEvent(12, "thread_session.released", "thread_session:ses_2", { session_id: "ses_2" }),
+		hubEvent(
+			12,
+			"thread_session.released",
+			"thread_session:ses_2",
+			sessionReleasedPayload("ses_2"),
+		),
 	);
 	await expect(page.getByText("Review the billing migration")).toHaveCount(0);
 

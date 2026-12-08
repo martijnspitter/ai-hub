@@ -5,21 +5,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	identityevents "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/events"
+	messagingevents "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/events"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/onboarding/domain"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
-)
-
-// Event types of other modules this projector reads. It decodes only the few fields it needs, so it depends on
-// their wire shape (events never change meaning, eventstore/AGENTS.md), not on their Go types.
-const (
-	typeUserJoined          = "user.joined"
-	typeUserRoleChanged     = "user.role_changed"
-	typeAgentRegistered     = "agent.registered"
-	typeAgentProfileUpdated = "agent.profile_updated"
-	typeRunnerRegistered    = "runner.registered"
-	typeDirectCreated       = "direct_conversation.created"
-	typeMessagePosted       = "message.posted"
-	typeMemberJoined        = "space.member_joined"
 )
 
 // Projector keeps onboarding_progress in step with the log (in the command's transaction): a person's checklist
@@ -35,30 +24,20 @@ func (Projector) Name() string { return "onboarding" }
 func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) error {
 	q := New(tx)
 	switch e.Type {
-	case typeUserJoined:
-		var ev struct {
-			UserID string `json:"user_id"`
-			Role   string `json:"role"`
-		}
+	case identityevents.TypeUserJoined:
+		var ev identityevents.UserJoined
 		if err := e.Decode(&ev); err != nil {
 			return err
 		}
 		return save(ctx, q, domain.Progress{UserID: ev.UserID, Admin: ev.Role == "admin", JoinedAt: e.OccurredAt})
-	case typeUserRoleChanged:
-		var ev struct {
-			UserID string `json:"user_id"`
-			Role   string `json:"role"`
-		}
+	case identityevents.TypeUserRoleChanged:
+		var ev identityevents.UserRoleChanged
 		if err := e.Decode(&ev); err != nil {
 			return err
 		}
 		return applyToUsers(ctx, q, []string{ev.UserID}, domain.RoleChanged{Admin: ev.Role == "admin"})
-	case typeAgentRegistered:
-		var ev struct {
-			AgentID     string `json:"agent_id"`
-			Kind        string `json:"kind"`
-			OwnerUserID string `json:"owner_user_id"`
-		}
+	case identityevents.TypeAgentRegistered:
+		var ev identityevents.AgentRegistered
 		if err := e.Decode(&ev); err != nil {
 			return err
 		}
@@ -66,20 +45,14 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 			return nil
 		}
 		return applyToUsers(ctx, q, []string{ev.OwnerUserID}, domain.AgentRegistered{AgentID: ev.AgentID})
-	case typeDirectCreated:
-		var ev struct {
-			SpaceID      string   `json:"space_id"`
-			Participants []string `json:"participants"`
-		}
+	case messagingevents.TypeDirectConversationCreated:
+		var ev messagingevents.DirectConversationCreated
 		if err := e.Decode(&ev); err != nil {
 			return err
 		}
 		return applyToUsers(ctx, q, ev.Participants, domain.DirectCreated{SpaceID: ev.SpaceID, Participants: ev.Participants})
-	case typeMessagePosted:
-		var ev struct {
-			SpaceID  string `json:"space_id"`
-			AuthorID string `json:"author_id"`
-		}
+	case messagingevents.TypeMessagePosted:
+		var ev messagingevents.MessagePosted
 		if err := e.Decode(&ev); err != nil {
 			return err
 		}
@@ -88,18 +61,14 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 			return err
 		}
 		return applyToRows(ctx, q, rows, domain.MessagePosted{SpaceID: ev.SpaceID, AuthorID: ev.AuthorID, At: e.OccurredAt})
-	case typeRunnerRegistered:
-		var ev struct {
-			UserID string `json:"user_id"`
-		}
+	case identityevents.TypeRunnerRegistered:
+		var ev identityevents.RunnerRegistered
 		if err := e.Decode(&ev); err != nil {
 			return err
 		}
 		return applyToUsers(ctx, q, []string{ev.UserID}, domain.RunnerRegistered{At: e.OccurredAt})
-	case typeAgentProfileUpdated:
-		var ev struct {
-			AgentID string `json:"agent_id"`
-		}
+	case identityevents.TypeAgentProfileUpdated:
+		var ev identityevents.AgentProfileUpdated
 		if err := e.Decode(&ev); err != nil {
 			return err
 		}
@@ -108,10 +77,8 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 			return err
 		}
 		return applyToRows(ctx, q, rows, domain.ProfileUpdated{At: e.OccurredAt})
-	case typeMemberJoined:
-		var ev struct {
-			ActorID string `json:"actor_id"`
-		}
+	case messagingevents.TypeMemberJoined:
+		var ev messagingevents.MemberJoined
 		if err := e.Decode(&ev); err != nil {
 			return err
 		}

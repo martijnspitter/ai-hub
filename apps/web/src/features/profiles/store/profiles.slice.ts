@@ -5,7 +5,7 @@ import { bootstrapReceived, signedOut } from "@/core/store/session";
 import { viewScopeEnded } from "@/core/store/view-scope";
 import { type NameChange, renamedActor } from "@/shared/lib/actor-names";
 import type { AgentFilter, AgentProfile, ProfileDraft } from "../types/profiles.types";
-import { AGENT_PROFILE_UPDATED, type AgentProfileUpdatedPayload } from "./profiles-events";
+import { AGENT_PROFILE_UPDATED } from "./profiles-events";
 
 export interface ProfileDraftChange {
 	readonly scope: string;
@@ -67,7 +67,7 @@ const profilesSlice = createSlice({
 							state.profiles[id] = renamedProfile(profile, rename);
 						}
 					}
-					if (isEventOfType<AgentProfileUpdatedPayload>(event, AGENT_PROFILE_UPDATED)) {
+					if (isEventOfType(event, AGENT_PROFILE_UPDATED)) {
 						const { agent_id, description, expertise, tags, preferred_repo } = event.payload;
 						const known = state.profiles[agent_id];
 						if (known) {
@@ -75,7 +75,7 @@ const profilesSlice = createSlice({
 								...known,
 								description,
 								expertise,
-								tags,
+								tags: tags ?? [],
 								preferredRepo: preferred_repo ?? "",
 							};
 						}

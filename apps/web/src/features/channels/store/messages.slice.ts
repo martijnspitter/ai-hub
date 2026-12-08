@@ -3,14 +3,7 @@ import { eventsReceived, isEventOfType } from "@/core/store/events";
 import { nameChangeOf } from "@/core/store/name-changes";
 import { signedOut } from "@/core/store/session";
 import { compareTimestamps } from "@/shared/lib/timestamps";
-import type {
-	Message,
-	MessageCardUpdatedPayload,
-	MessageDeletedPayload,
-	MessageEditedPayload,
-	MessagePostedPayload,
-	ReactionChangedPayload,
-} from "../types/channel.types";
+import type { Message } from "../types/channel.types";
 import {
 	cardUpdated,
 	edited,
@@ -61,19 +54,19 @@ const messagesSlice = createSlice({
 						}
 						continue;
 					}
-					if (isEventOfType<MessagePostedPayload>(event, MESSAGE_POSTED)) {
+					if (isEventOfType(event, MESSAGE_POSTED)) {
 						messages.addOne(state, messageFromEvent(event));
-					} else if (isEventOfType<MessageEditedPayload>(event, MESSAGE_EDITED)) {
+					} else if (isEventOfType(event, MESSAGE_EDITED)) {
 						const known = state.entities[event.payload.message_id];
 						if (known) {
 							messages.setOne(state, edited(known, event));
 						}
-					} else if (isEventOfType<MessageCardUpdatedPayload>(event, MESSAGE_CARD_UPDATED)) {
+					} else if (isEventOfType(event, MESSAGE_CARD_UPDATED)) {
 						const known = state.entities[event.payload.message_id];
 						if (known) {
 							messages.setOne(state, cardUpdated(known, event));
 						}
-					} else if (isEventOfType<MessageDeletedPayload>(event, MESSAGE_DELETED)) {
+					} else if (isEventOfType(event, MESSAGE_DELETED)) {
 						const known = state.entities[event.payload.message_id];
 						if (known) {
 							messages.setOne(state, tombstone(known, event));
@@ -84,8 +77,8 @@ const messagesSlice = createSlice({
 							questionDeleted(Object.values(state.entities), event.payload.message_id),
 						);
 					} else if (
-						isEventOfType<ReactionChangedPayload>(event, REACTION_ADDED) ||
-						isEventOfType<ReactionChangedPayload>(event, REACTION_REMOVED)
+						isEventOfType(event, REACTION_ADDED) ||
+						isEventOfType(event, REACTION_REMOVED)
 					) {
 						const known = state.entities[event.payload.message_id];
 						if (known) {

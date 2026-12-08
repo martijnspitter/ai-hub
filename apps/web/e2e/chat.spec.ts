@@ -262,6 +262,8 @@ test("someone who joins while the app is open can be mentioned without a reload"
 			email: "carol@acme.test",
 			display_name: "Carol",
 			role: "member",
+			provider: "dev",
+			subject: "carol@acme.test",
 		}),
 	);
 	await composer.pressSequentially("ping @car");
