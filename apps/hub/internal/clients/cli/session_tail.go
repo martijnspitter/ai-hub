@@ -9,8 +9,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/clients/transcript"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
 // hub session tail (#400): the transcript of a headless turn, read from the harness's own files on the machine that
