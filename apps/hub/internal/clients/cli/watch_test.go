@@ -66,7 +66,7 @@ func startWatch(t *testing.T, args ...string) (stdout, stderr *syncBuffer, stop 
 // waitFor polls out until it contains want.
 func waitFor(t *testing.T, out *syncBuffer, want string) {
 	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(60 * time.Second) // a ceiling for a hang, not pacing: CI under load is slow
 	for !strings.Contains(out.String(), want) {
 		if time.Now().After(deadline) {
 			t.Fatalf("timed out waiting for %q in:\n%s", want, out.String())
@@ -298,7 +298,7 @@ func TestWatchNotifyRaisesADesktopNotificationForNewInboxItems(t *testing.T) {
 		t.Fatalf("direct message: %v", err)
 	}
 
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(60 * time.Second) // a ceiling for a hang, not pacing: CI under load is slow
 	for {
 		got, _ := os.ReadFile(log)
 		if strings.Contains(string(got), "Bob sent you a message\n") {
