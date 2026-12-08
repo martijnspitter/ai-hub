@@ -35,6 +35,7 @@ func viaMode(m client.Message) string {
 // A message an agent writes from a running session says which mode that session is in. The hub knows it from the
 // session it bound to the thread; nothing the client sends changes it (#184).
 func TestMessagesSayTheModeOfTheSessionTheyAreWrittenFrom(t *testing.T) {
+	t.Parallel()
 	base := startServer(t, true)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
 	annasAgent, _ := signIn(t, base, "anna@acme.test", "Anna", true)
@@ -85,6 +86,7 @@ func TestMessagesSayTheModeOfTheSessionTheyAreWrittenFrom(t *testing.T) {
 // Why a work turn waits: the holder reports the commands it was denied as the session's note. The hub redacts
 // secret-looking values and truncates it; the owner sees it; the next hold clears it (#184).
 func TestASessionNoteIsRedactedTruncatedAndClearedByTheNextHold(t *testing.T) {
+	t.Parallel()
 	base := startServer(t, true)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
 	annasAgent, _ := signIn(t, base, "anna@acme.test", "Anna", true)

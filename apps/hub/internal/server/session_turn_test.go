@@ -23,6 +23,7 @@ func wantProblem(t *testing.T, what string, status int, code string, r interface
 }
 
 func TestAMintForSeveralItemsIsTheNarrowestAndReadsWhatEveryTriggerCanSee(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newMintWorld(t)
 	// Carol wakes the agent in #dev; Bob and Anna reply to it, mentioning the agent: three authors, three items.
@@ -112,6 +113,7 @@ func itemOfAuthorIn(t *testing.T, w *mintWorld, threadID, actorID string) string
 }
 
 func TestAMintNeedsItsTurnAndEachItemsApprovedWake(t *testing.T) {
+	t.Parallel()
 	w := newMintWorld(t)
 	msg := post(t, w.carol, "dev", "@anna/agent what does the importer do?")
 	s := w.mustStart(t, msg.ThreadId, nil)
@@ -138,6 +140,7 @@ func TestAMintNeedsItsTurnAndEachItemsApprovedWake(t *testing.T) {
 }
 
 func TestAWorkSessionNeedsEveryItemApprovedForWork(t *testing.T) {
+	t.Parallel()
 	w := newMintWorld(t)
 	// Carol's message is approved for talk only (work would need the owner); the owner's reply, for work.
 	msg := post(t, w.carol, "dev", "@anna/agent can you look at the importer?")
@@ -156,6 +159,7 @@ func TestAWorkSessionNeedsEveryItemApprovedForWork(t *testing.T) {
 }
 
 func TestAnAgentSessionNeverGetsAWiderTokenOnlyANewSessionDoes(t *testing.T) {
+	t.Parallel()
 	w := newMintWorld(t)
 	msg := post(t, w.anna, "dev", "@anna/agent what changed?")
 	s := w.mustStart(t, msg.ThreadId, nil)
@@ -184,6 +188,7 @@ func TestAnAgentSessionNeverGetsAWiderTokenOnlyANewSessionDoes(t *testing.T) {
 
 // A lead wake has no inbox item: the hub checks its own swarm record, and a sub-agent that ended since the previous one.
 func TestALeadWakeMintFollowsTheSwarmRecord(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newMintWorld(t)
 	msg := post(t, w.anna, "dev", "@anna/agent port the importer")
@@ -258,6 +263,7 @@ func TestALeadWakeMintFollowsTheSwarmRecord(t *testing.T) {
 }
 
 func TestTheRunnerRevokesItsOwnSessionTokensWhenATurnEnds(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newMintWorld(t)
 	msg := post(t, w.carol, "dev", "@anna/agent a question")

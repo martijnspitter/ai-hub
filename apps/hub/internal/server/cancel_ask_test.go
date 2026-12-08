@@ -54,6 +54,7 @@ func waited(t *testing.T, ch <-chan *client.GetAskResponse) client.Ask {
 // what the question said is gone from the API, the stream replay, the database and a rebuild, whatever the ask's
 // state.
 func TestDeletingAnAsksQuestionCancelsIt(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL := testpg.Database(t)
 	base, _ := startServerOn(t, true, databaseURL)

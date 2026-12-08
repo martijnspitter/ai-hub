@@ -19,6 +19,7 @@ var deniedToSessions = []string{
 // The classification is the spec's: an operation that is neither public, owner-only, classified nor on the denied list
 // fails here, so that a new operation is a conscious choice (like `x-person-only`).
 func TestEveryOperationDeclaresSessionScopeOrIsDenied(t *testing.T) {
+	t.Parallel()
 	doc, err := apispec.Document()
 	if err != nil {
 		t.Fatal(err)

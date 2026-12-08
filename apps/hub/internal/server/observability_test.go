@@ -88,6 +88,7 @@ func get(t *testing.T, url string) (int, string) {
 
 // #294: metrics are served on the internal listener only, in Prometheus text, with the series an operator needs.
 func TestMetricsOnTheInternalListener(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base, metricsBase, _ := startObservedServer(t, true)
 
@@ -142,6 +143,7 @@ func TestMetricsOnTheInternalListener(t *testing.T) {
 
 // #294: one structured line per request, naming the operation and the kind of caller, and never a body or a token.
 func TestRequestLogNamesTheOperationAndNeverLogsBodiesOrTokens(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base, _, logs := startObservedServer(t, false)
 

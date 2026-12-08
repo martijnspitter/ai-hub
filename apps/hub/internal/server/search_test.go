@@ -88,6 +88,7 @@ func newSearchWorld(t *testing.T) *searchWorld {
 
 // Row 1: a person finds every channel and their own direct conversations, and nobody else's.
 func TestSearchAPersonFindsChannelsAndTheirOwnDirectsOnly(t *testing.T) {
+	t.Parallel()
 	w := newSearchWorld(t)
 	chans := []string{w.chanT.ThreadId}
 	wantThreads(t, "Bob", search(t, w.bob, "kestrel"), append(chans, w.ownerT.ThreadId, w.bobCarolT.ThreadId)...)
@@ -98,6 +99,7 @@ func TestSearchAPersonFindsChannelsAndTheirOwnDirectsOnly(t *testing.T) {
 
 // Row 2: an agent in a turn its owner started finds what its owner's unit can.
 func TestSearchAnOwnerTurnFindsTheOwnersUnitsThreads(t *testing.T) {
+	t.Parallel()
 	w := newSearchWorld(t)
 	want := []string{w.chanT.ThreadId, w.ownerT.ThreadId, w.triggerT.ThreadId, w.briefThread}
 	wantThreads(t, "an ordinary agent token", search(t, w.annasAgent, "kestrel"), want...)
@@ -107,6 +109,7 @@ func TestSearchAnOwnerTurnFindsTheOwnersUnitsThreads(t *testing.T) {
 
 // Row 3: in a turn someone else triggered, the agent finds what the agent and the trigger can both see.
 func TestSearchATalkModeAgentNeverFindsItsOwnersDMs(t *testing.T) {
+	t.Parallel()
 	w := newSearchWorld(t)
 	session := w.woken(t) // woken by Carol in #dev
 	hits := search(t, session, "kestrel")
@@ -138,6 +141,7 @@ func TestSearchATalkModeAgentNeverFindsItsOwnersDMs(t *testing.T) {
 
 // Row 4: a sub-agent finds its brief thread, and nothing else.
 func TestSearchASubAgentFindsItsBriefThreadOnly(t *testing.T) {
+	t.Parallel()
 	w := newSearchWorld(t)
 	session := w.sessionToken(t, "brief", w.briefThread, "")
 	wantThreads(t, "a brief token", search(t, session, "kestrel"), w.briefThread)
@@ -149,6 +153,7 @@ func TestSearchASubAgentFindsItsBriefThreadOnly(t *testing.T) {
 // TestSearchUsesTheSameIntersection (ADR-0034 Amendment 1): for every kind of caller, a thread is found exactly when
 // get_thread would show it: one predicate, two actors. A message in every thread says "zeta".
 func TestSearchUsesTheSameIntersection(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newSearchWorld(t)
 	threads := map[string]string{}
@@ -204,6 +209,7 @@ func TestSearchUsesTheSameIntersection(t *testing.T) {
 // Counts never include a thread the caller can't read: limit 1 pages through exactly the readable threads, and
 // match_count is of the thread's readable messages (a thread is one space: all or nothing).
 func TestSearchCountsAndPagesNeverIncludeInvisibleThreads(t *testing.T) {
+	t.Parallel()
 	w := newSearchWorld(t)
 	session := w.woken(t)
 	var seen []client.SearchHit
@@ -227,6 +233,7 @@ func TestSearchCountsAndPagesNeverIncludeInvisibleThreads(t *testing.T) {
 }
 
 func TestSearchNeverFindsADeletedOrEditedAwayMessage(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newSearchWorld(t)
 	m := post(t, w.bob, "ops", "the quokka launch code is zebra-mango-42")
@@ -253,6 +260,7 @@ func TestSearchNeverFindsADeletedOrEditedAwayMessage(t *testing.T) {
 }
 
 func TestSearchRefusesWhatItCannotMean(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newSearchWorld(t)
 	for _, c := range []struct {
@@ -280,6 +288,7 @@ func TestSearchRefusesWhatItCannotMean(t *testing.T) {
 }
 
 func TestSearchRanksThenOrdersByRecencyAndPages(t *testing.T) {
+	t.Parallel()
 	base := startServer(t, true)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
 	createChannel(t, anna, "dev")
@@ -326,6 +335,7 @@ func TestSearchRanksThenOrdersByRecencyAndPages(t *testing.T) {
 }
 
 func TestSearchFindsWordsPhrasesAccentsCodesAndCards(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
@@ -380,6 +390,7 @@ func TestSearchFindsWordsPhrasesAccentsCodesAndCards(t *testing.T) {
 }
 
 func TestReadAroundAMessageShowsTheRootAndAWindow(t *testing.T) {
+	t.Parallel()
 	base := startServer(t, true)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
 	bob, _ := signIn(t, base, "bob@acme.test", "Bob", false)

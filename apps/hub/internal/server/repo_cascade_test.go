@@ -37,6 +37,7 @@ func takes(t *testing.T, runner *client.ClientWithResponses, thread string) bool
 }
 
 func TestANewThreadGoesToTheRunnerThatHasItsRepo(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	anna, annaMe := signIn(t, base, "anna@acme.test", "Anna", false)
@@ -121,6 +122,7 @@ func TestANewThreadGoesToTheRunnerThatHasItsRepo(t *testing.T) {
 }
 
 func TestAThreadWithAnOpenSessionStaysWithItsRunner(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
@@ -152,6 +154,7 @@ func TestAThreadWithAnOpenSessionStaysWithItsRunner(t *testing.T) {
 }
 
 func TestRepoRulesOfChannelsThreadsAndProfiles(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)

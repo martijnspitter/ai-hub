@@ -61,6 +61,7 @@ func wantReactions(t *testing.T, what string, m *client.Message, want ...string)
 // TestReactionsAreAddedShownAndTakenBack covers #300's basics: a small fixed set, idempotent add and remove, counts
 // and who on every message view, and the events on the stream.
 func TestReactionsAreAddedShownAndTakenBack(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newScopeWorld(t)
 	live := follow(t, w.bob, bootstrapSeq(t, w.bob))
@@ -113,6 +114,7 @@ func TestReactionsAreAddedShownAndTakenBack(t *testing.T) {
 }
 
 func TestOnlyTheFixedSetCanBeReactedWith(t *testing.T) {
+	t.Parallel()
 	w := newScopeWorld(t)
 	for _, emoji := range []string{"😀", "thumbsup", ""} {
 		r := react(w.bob, w.woke.Id, client.ReactionEmoji(emoji))
@@ -131,6 +133,7 @@ func TestOnlyTheFixedSetCanBeReactedWith(t *testing.T) {
 // TestReactionsNeverWakeAnyoneOrReachAnInbox: a reaction is no message: nobody's inbox gets an item for it (so no
 // wake), whoever reacted and whoever wrote the message, and it isn't a reply for the loop guard.
 func TestReactionsNeverWakeAnyoneOrReachAnInbox(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newScopeWorld(t)
 	annasOwn := post(t, w.anna, "dev", "Status: I'm on the migration.")
@@ -171,6 +174,7 @@ func TestReactionsNeverWakeAnyoneOrReachAnInbox(t *testing.T) {
 
 // TestAQuestionMarkOnAnAgentsMessageTellsItsOwner: the one reaction that reaches an inbox, and only the agent's owner's.
 func TestAQuestionMarkOnAnAgentsMessageTellsItsOwner(t *testing.T) {
+	t.Parallel()
 	w := newScopeWorld(t)
 	agentsMsg := reply(t, w.annasAgent, w.woke.ThreadId, "I merged it.")
 	annaBefore, agentBefore := len(inbox(t, w.anna)), len(inbox(t, w.annasAgent))
@@ -247,6 +251,7 @@ func inboxKinds(items []client.InboxItem) map[client.InboxItemKind]int {
 // TestReactionsFollowTheMessage: a message in a direct conversation can't be reacted to by people who can't see it,
 // and deleting a message drops its reactions and takes the ability away.
 func TestReactionsFollowTheMessage(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newScopeWorld(t)
 
@@ -285,6 +290,7 @@ func TestReactionsFollowTheMessage(t *testing.T) {
 
 // TestSessionTokensReactOnlyInTheirOwnThreads (ADR-0034): a reaction is a write.
 func TestSessionTokensReactOnlyInTheirOwnThreads(t *testing.T) {
+	t.Parallel()
 	w := newScopeWorld(t)
 	session := w.woken(t)
 

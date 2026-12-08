@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -38,11 +39,12 @@ func agentToken(t *testing.T, base, personToken string) string {
 	return resp.JSON201.Token
 }
 
-var keys int
+var keys atomic.Int64
 
-func key() string { keys++; return fmt.Sprintf("key-%d", keys) }
+func key() string { return fmt.Sprintf("key-%d", keys.Add(1)) }
 
 func TestTwoPeopleCoordinateInAChannel(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	anna, annaMe := signIn(t, base, "anna@acme.test", "Anna", false)
@@ -96,6 +98,7 @@ func TestTwoPeopleCoordinateInAChannel(t *testing.T) {
 }
 
 func TestMessagingRulesAndRetries(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
@@ -168,6 +171,7 @@ func TestMessagingRulesAndRetries(t *testing.T) {
 }
 
 func TestThreadsArePagedByLatestActivity(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)

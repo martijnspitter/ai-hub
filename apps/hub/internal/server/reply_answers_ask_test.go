@@ -18,6 +18,7 @@ func replyNaming(c *client.ClientWithResponses, thread, body string, ask *string
 // (one message), a plain reply to a choice ask only completes the item, and an agent token, a session token
 // included, can do neither.
 func TestReplyingToAnAskInItsThreadAnswersIt(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newScopeWorld(t)
 	// Bob asks Anna in the thread Carol started; Anna's agent is woken in it, with a thread-scoped session token.

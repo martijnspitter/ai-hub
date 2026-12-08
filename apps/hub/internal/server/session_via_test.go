@@ -13,6 +13,7 @@ import (
 // are ignored for a session token; a plain agent token keeps them.
 
 func TestSessionTokenViaComesFromTheTokenNotTheHeaders(t *testing.T) {
+	t.Parallel()
 	w := newMintWorld(t)
 	repo := "github.com/acme/web-app"
 	msg := post(t, w.carol, "dev", "@anna/agent look at the importer")

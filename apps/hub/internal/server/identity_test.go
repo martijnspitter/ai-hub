@@ -21,6 +21,7 @@ func api(t *testing.T, base string, c client.Credentials) *client.ClientWithResp
 }
 
 func TestIdentityAPI(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	anon := api(t, base, client.Credentials{})
@@ -78,6 +79,7 @@ func TestIdentityAPI(t *testing.T) {
 }
 
 func TestDevLoginIsOffOutsideDevMode(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	anon := api(t, startServer(t, false), client.Credentials{})
 	providers, _ := anon.ListLoginProvidersWithResponse(ctx)

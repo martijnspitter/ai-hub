@@ -20,6 +20,7 @@ func editMessage(c *client.ClientWithResponses, id, ifMatch string, req client.E
 // edit_message; the edit is one message that changes (message.edited on the stream, a new version), notifies
 // nobody and doesn't move the thread; stale or foreign edits fail; deleting the message redacts its edits too.
 func TestAStatusCardIsUpdatedInPlace(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL := testpg.Database(t)
 	base, _ := startServerOn(t, true, databaseURL)
@@ -150,6 +151,7 @@ func TestAStatusCardIsUpdatedInPlace(t *testing.T) {
 }
 
 func TestGetMessageHidesDirectConversationsYouCantSee(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)

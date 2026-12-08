@@ -100,6 +100,7 @@ func openHandoffAsk(t *testing.T, owner *client.ClientWithResponses, askID strin
 // The core scenario (#173): Anna's agent asks Bob's agent to implement the API part. Bob accepts through the
 // approval card; work needs a connected isolated runner (#182), so first only talk, then the go-ahead.
 func TestAHandoffIsAcceptedPlanFirstAndThenWorkedOnIsolated(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newHandoffFixture(t)
 
@@ -210,6 +211,7 @@ func TestAHandoffIsAcceptedPlanFirstAndThenWorkedOnIsolated(t *testing.T) {
 
 // With isolation reported, Bob can accept as work at once; a decline is told to the requester.
 func TestAHandoffAcceptedAsWorkWakesTheAgentInWorkModeAndDeclineIsReported(t *testing.T) {
+	t.Parallel()
 	f := newHandoffFixture(t)
 	f.isolate(t, client.IsolationSrt)
 
@@ -290,6 +292,7 @@ func ptrSlice[T any](p *[]T) []T {
 // The handoff's card is the requester's view of it (#187): hub-only, posted in the thread when the handoff is
 // requested, and updated in place (one card, never a second message) as the handoff moves on.
 func TestAHandoffCardInTheThreadFollowsTheHandoff(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newHandoffFixture(t)
 	f.isolate(t, client.IsolationNono)

@@ -28,6 +28,7 @@ var ownerOnlyOperations = []string{
 }
 
 func TestOwnerOnlyOperationsRefuseAgentTokens(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	annaToken := devToken(t, base, "anna@acme.test", "Anna")
@@ -124,6 +125,7 @@ func TestOwnerOnlyOperationsRefuseAgentTokens(t *testing.T) {
 // TestEverySpecPersonOnlyOperationRefusesAgentTokens walks the spec, so an operation marked owner-only later is
 // covered without changing this test: the server reads the marks from the same document.
 func TestEverySpecPersonOnlyOperationRefusesAgentTokens(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	annaToken := devToken(t, base, "anna@acme.test", "Anna")
@@ -181,6 +183,7 @@ func TestEverySpecPersonOnlyOperationRefusesAgentTokens(t *testing.T) {
 }
 
 func TestAgentTokensActOnlyAsTheAgent(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL := testpg.Database(t)
 	base, _ := startServerOn(t, true, databaseURL)
@@ -309,6 +312,7 @@ func TestAgentTokensActOnlyAsTheAgent(t *testing.T) {
 }
 
 func TestHubActAsIsRejected(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	token := devToken(t, base, "anna@acme.test", "Anna")
@@ -334,6 +338,7 @@ func TestHubActAsIsRejected(t *testing.T) {
 }
 
 func TestWebSessionIsAlwaysThePerson(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	token := devToken(t, base, "anna@acme.test", "Anna")

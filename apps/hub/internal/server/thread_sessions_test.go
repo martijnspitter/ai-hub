@@ -43,6 +43,7 @@ func listSessions(t *testing.T, c *client.ClientWithResponses, params client.Lis
 
 // The hub records which session answers a thread for an agent, and which process holds it (#14, ADR-0006).
 func TestAThreadIsBoundToOneSessionHeldByOneProcess(t *testing.T) {
+	t.Parallel()
 	base := startServer(t, true)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
 	annasAgent, me := signIn(t, base, "anna@acme.test", "Anna", true)

@@ -36,6 +36,7 @@ func fakeRenameAdapter() previousVersion {
 }
 
 func TestPreviousVersionClientsAreAdaptedAtTheEdge(t *testing.T) {
+	t.Parallel()
 	// The "handler" only speaks the current shape.
 	var got string
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

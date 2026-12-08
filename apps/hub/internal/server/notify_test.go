@@ -42,6 +42,7 @@ func kindsFor(t *testing.T, c *client.ClientWithResponses, bodies ...string) map
 // Muting and following decide which inbox items are created (#295), per person, per channel and thread; an ask and a
 // mention always get through.
 func TestMuteAndFollowDecideWhatReachesTheInbox(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newScopeWorld(t)
 
@@ -120,6 +121,7 @@ func TestMuteAndFollowDecideWhatReachesTheInbox(t *testing.T) {
 
 // Settings are private to what you can see: following a thread you can't read is refused like reading it.
 func TestFollowingNeedsVisibility(t *testing.T) {
+	t.Parallel()
 	w := newScopeWorld(t)
 	if r := setThreadNotify(t, w.carol, w.annaBobRoot.ThreadId, client.SetNotifyRequestModeFollowing); r.StatusCode() != 404 {
 		t.Fatalf("carol can't see Anna and Bob's conversation: %d %s", r.StatusCode(), r.Body)
@@ -135,6 +137,7 @@ func TestFollowingNeedsVisibility(t *testing.T) {
 
 // A reply that reopens a closed thread notifies its followers (#287 interplay).
 func TestAFollowedClosedThreadReopensForItsFollowers(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newScopeWorld(t)
 	thread := w.elsewhere.ThreadId
@@ -159,6 +162,7 @@ func TestAFollowedClosedThreadReopensForItsFollowers(t *testing.T) {
 
 // An agent has its own settings, changed only in a turn its owner started (ADR-0027, ADR-0034).
 func TestAgentsHaveTheirOwnNotificationSettings(t *testing.T) {
+	t.Parallel()
 	w := newScopeWorld(t)
 	thread := w.woke.ThreadId
 

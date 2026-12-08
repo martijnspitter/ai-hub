@@ -19,6 +19,7 @@ const mistake = "wrong channel, sorry @carol: zebra-mango-42 is the lunch order"
 // API, the stream replay and the database (read models, event log, idempotency records); only the tombstone and
 // the audit fact remain, also after a rebuild.
 func TestADeletedMessageLeavesOnlyItsTombstone(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	databaseURL := testpg.Database(t)
 	base, _ := startServerOn(t, true, databaseURL)
@@ -155,6 +156,7 @@ func TestADeletedMessageLeavesOnlyItsTombstone(t *testing.T) {
 }
 
 func TestWhoMayDeleteMessages(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false) // admin

@@ -44,6 +44,7 @@ func problem(status int, p *client.Problem) string {
 }
 
 func TestAsksWaitForTheirPeopleAndTheAnswerReachesTheAsker(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	anna, annaMe := signIn(t, base, "anna@acme.test", "Anna", false)
@@ -153,6 +154,7 @@ func TestAsksWaitForTheirPeopleAndTheAnswerReachesTheAsker(t *testing.T) {
 }
 
 func TestAsksAreForPeople(t *testing.T) {
+	t.Parallel()
 	base := startServer(t, true)
 	bob, _ := signIn(t, base, "bob@acme.test", "Bob", false)
 	signIn(t, base, "anna@acme.test", "Anna", false)
@@ -210,6 +212,7 @@ func dmItem(t *testing.T, from *client.ClientWithResponses, handle string, to *c
 }
 
 func TestWakeRequestsFollowTheOwnersPolicy(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	anna, annaMe := signIn(t, base, "anna@acme.test", "Anna", false)

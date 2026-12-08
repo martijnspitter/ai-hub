@@ -16,6 +16,7 @@ func (s allowScope) Visible(_ context.Context, _ auth.Actor, scope string) (bool
 }
 
 func TestVisibleDeliversOrgEventsAndWhatTheVisibilityHookAllows(t *testing.T) {
+	t.Parallel()
 	batch := []eventstore.Recorded{
 		{Seq: 1, Scope: "org"}, {Seq: 2, Scope: "space:spc_a"}, {Seq: 3, Scope: "space:spc_b"}, {Seq: 4, Scope: "space:spc_a"},
 	}

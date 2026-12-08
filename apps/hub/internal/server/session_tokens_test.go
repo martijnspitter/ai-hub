@@ -135,6 +135,7 @@ func wantDead(t *testing.T, what string, c *client.ClientWithResponses) {
 }
 
 func TestSessionTokensAreMintedOnlyWithARunnerToken(t *testing.T) {
+	t.Parallel()
 	w := newMintWorld(t)
 	msg := post(t, w.carol, "dev", "@anna/agent look at the importer")
 	s := w.mustStart(t, msg.ThreadId, nil)
@@ -168,6 +169,7 @@ func TestSessionTokensAreMintedOnlyWithARunnerToken(t *testing.T) {
 
 // The scope follows the trigger the hub recorded, never the request.
 func TestSessionTokenScopeFollowsTheTrigger(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newMintWorld(t)
 	say := func(c *client.ClientWithResponses, thread string) (int, *client.Problem) {
@@ -319,6 +321,7 @@ func (w *mintWorld) runnerToken(t *testing.T) string {
 // A re-mint ends the previous token. A session's token is bound to the items of its turn: Anna's own reply in the
 // thread is another item, and a turn that runs for it too is still `thread` (the narrowest), with both as triggers.
 func TestReMintRevokesTheOldTokenAndBindsToTheTurnsItems(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newMintWorld(t)
 	msg := post(t, w.carol, "dev", "@anna/agent what changed in the importer?")
@@ -362,6 +365,7 @@ func TestReMintRevokesTheOldTokenAndBindsToTheTurnsItems(t *testing.T) {
 }
 
 func TestStartThreadSessionModeComesFromTheHub(t *testing.T) {
+	t.Parallel()
 	w := newMintWorld(t)
 	// Carol's message wakes the agent for talk (auto); work would need the owner (ask_owner).
 	msg := post(t, w.carol, "dev", "@anna/agent can you change the importer?")
@@ -416,6 +420,7 @@ func TestStartThreadSessionModeComesFromTheHub(t *testing.T) {
 }
 
 func TestMintChecksTheRunnersRepoInventoryAndATrigger(t *testing.T) {
+	t.Parallel()
 	w := newMintWorld(t)
 	msg := post(t, w.carol, "dev", "@anna/agent what does the importer do?")
 	repo := "github.com/acme/web-app"
@@ -451,6 +456,7 @@ func TestMintChecksTheRunnersRepoInventoryAndATrigger(t *testing.T) {
 
 // Every way a session or its token can end ends the token, and a dead token is the same 401 as any revoked one.
 func TestEveryRevocationPathEndsTheToken(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newMintWorld(t)
 	pool := openPool(t, w.databaseURL)
@@ -522,6 +528,7 @@ func TestEveryRevocationPathEndsTheToken(t *testing.T) {
 }
 
 func TestARevokedRunnerOrDeactivatedOwnerEndsSessionTokens(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	t.Run("the runner is revoked", func(t *testing.T) {
 		w := newMintWorld(t)
@@ -577,6 +584,7 @@ func mintFor(t *testing.T, w *mintWorld, threadID string) (client.ThreadSession,
 
 // The audit trail has ids only: never the token or its hash.
 func TestMintingIsAuditedWithoutTheToken(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newMintWorld(t)
 	msg := post(t, w.carol, "dev", "@anna/agent a question")
@@ -599,6 +607,7 @@ func TestMintingIsAuditedWithoutTheToken(t *testing.T) {
 
 // A handoff's work is triggered by who handed it off: the token is `thread`, with the requester as the trigger.
 func TestAHandoffsSessionTokenIsThreadScopedWithTheRequesterAsTrigger(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newHandoffFixture(t)
 	h := f.request(t, f.annasAgent, "bob/agent")

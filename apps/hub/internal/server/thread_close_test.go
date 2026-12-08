@@ -10,6 +10,7 @@ import (
 // Closing and reopening a thread are for turns the owner started (#287, ADR-0034): a session woken by someone else
 // (a `thread` token) or a sub-agent (`brief`) is refused, the owner's own turn (`agent`) and a plain agent token may.
 func TestOnlyAnOwnerTurnClosesAndReopensThreads(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newScopeWorld(t)
 	thread := w.woke.ThreadId
@@ -48,6 +49,7 @@ func TestOnlyAnOwnerTurnClosesAndReopensThreads(t *testing.T) {
 
 // The state is in the thread's read, the lists, the stream and search; archived threads are filtered, never lost (#287).
 func TestClosedThreadsAreVisibleEverywhereTheyShouldBe(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newScopeWorld(t)
 	thread := w.elsewhere.ThreadId // Bob's thread in #ops
@@ -89,6 +91,7 @@ func TestClosedThreadsAreVisibleEverywhereTheyShouldBe(t *testing.T) {
 // "Nothing open here" is derived from what the other modules hold, and the quiet rule asks the same port: a live
 // session, an open ask and an unfinished handoff each take the suggestion away until they are done (#287).
 func TestWhatIsOpenInAThreadTakesTheSuggestionToCloseAway(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newHandoffFixture(t)
 	nothingOpen := func(what string, want bool) {

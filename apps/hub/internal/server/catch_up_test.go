@@ -35,6 +35,7 @@ func bodies(ms []client.Message) []string {
 }
 
 func TestAThreadIsReadFromTheTailOrSinceTheActorsLastReplyOrAck(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
@@ -125,6 +126,7 @@ func TestAThreadIsReadFromTheTailOrSinceTheActorsLastReplyOrAck(t *testing.T) {
 }
 
 func TestCatchUpReadsKeepTheVisibilityOfAPlainRead(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)

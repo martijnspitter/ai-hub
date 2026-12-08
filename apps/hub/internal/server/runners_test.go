@@ -80,6 +80,7 @@ func presenceOf(t *testing.T, c *client.ClientWithResponses, agentID string) cli
 }
 
 func TestARunnerGetsShortLivedTokensThatActOnlyAsItsAgent(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	anna, annaMe := signIn(t, base, "anna@acme.test", "Anna", false)
@@ -144,6 +145,7 @@ func TestARunnerGetsShortLivedTokensThatActOnlyAsItsAgent(t *testing.T) {
 }
 
 func TestRunnerPresenceAndInventory(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	anna, annaMe := signIn(t, base, "anna@acme.test", "Anna", false)
@@ -203,6 +205,7 @@ func TestRunnerPresenceAndInventory(t *testing.T) {
 }
 
 func TestARevokedRunnerIsRefusedAtOnce(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	anna, annaMe := signIn(t, base, "anna@acme.test", "Anna", false)
@@ -239,6 +242,7 @@ func TestARevokedRunnerIsRefusedAtOnce(t *testing.T) {
 }
 
 func TestDeactivatingAPersonRevokesTheirRunners(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false) // admin
@@ -264,6 +268,7 @@ func TestDeactivatingAPersonRevokesTheirRunners(t *testing.T) {
 // A thread session records the repo it works in and the runner that started it; a runner's sessions and the
 // Hub-Repo its sessions send must name one of its reported repos, other agent tokens any well-formed one (#139).
 func TestSessionsAndPostsSayWhichRepoTheyWorkedIn(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
