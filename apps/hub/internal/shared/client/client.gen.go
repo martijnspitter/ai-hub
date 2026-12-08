@@ -1526,6 +1526,21 @@ func (e WorkState) Valid() bool {
 	}
 }
 
+// Defines values for ListThreadsParamsParticipant.
+const (
+	ListThreadsParticipantMe ListThreadsParamsParticipant = "me"
+)
+
+// Valid indicates whether the value is a known member of the ListThreadsParamsParticipant enum.
+func (e ListThreadsParamsParticipant) Valid() bool {
+	switch e {
+	case ListThreadsParticipantMe:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetThreadParamsSince.
 const (
 	GetThreadParamsSinceMe GetThreadParamsSince = "me"
@@ -5564,10 +5579,17 @@ type ListThreadsParams struct {
 	// Limit Page size.
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 
+	// Participant `me`: only the threads in which you or your personal agent posted or was mentioned, by your unit's latest
+	// activity there. Leave it out for every thread of the channel.
+	Participant *ListThreadsParamsParticipant `form:"participant,omitempty" json:"participant,omitempty"`
+
 	// Archived Archived threads are left out of the list (#287). With `true`, only the archived threads are listed, for the
 	// "Archived" filter.
 	Archived *bool `form:"archived,omitempty" json:"archived,omitempty"`
 }
+
+// ListThreadsParamsParticipant defines parameters for ListThreads.
+type ListThreadsParamsParticipant string
 
 // ListDirectConversationsParams defines parameters for ListDirectConversations.
 type ListDirectConversationsParams struct {
@@ -7738,6 +7760,10 @@ type ClientInterface interface {
 	//
 	// Most recent activity first. Each thread shows its first message and reply count. Archived threads (closed for a
 	// while, #287) are left out unless you ask for them with `archived=true`; they stay reachable by id and by search.
+	// With `participant=me` only the threads of your unit (you and your personal agent) are listed: those in which
+	// one of you posted or was mentioned, by your unit's latest such message (not the thread's latest), newest first;
+	// `next_cursor` then follows that order. Archived threads are always left out then (`archived` is ignored), and
+	// what others said never selects a thread. Who may see the channel is unchanged (#553).
 	//
 	// Corresponds with GET /channels/{channel}/threads (the `ListThreads` operationId).
 	ListThreads(ctx context.Context, channel ChannelRef, params *ListThreadsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -10471,6 +10497,10 @@ func (c *Client) SetChannelRepo(ctx context.Context, channel ChannelRef, params 
 //
 // Most recent activity first. Each thread shows its first message and reply count. Archived threads (closed for a
 // while, #287) are left out unless you ask for them with `archived=true`; they stay reachable by id and by search.
+// With `participant=me` only the threads of your unit (you and your personal agent) are listed: those in which
+// one of you posted or was mentioned, by your unit's latest such message (not the thread's latest), newest first;
+// `next_cursor` then follows that order. Archived threads are always left out then (`archived` is ignored), and
+// what others said never selects a thread. Who may see the channel is unchanged (#553).
 //
 // Corresponds with GET /channels/{channel}/threads (the `ListThreads` operationId).
 func (c *Client) ListThreads(ctx context.Context, channel ChannelRef, params *ListThreadsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -15661,6 +15691,18 @@ func NewListThreadsRequest(server string, channel ChannelRef, params *ListThread
 		if params.Limit != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Participant != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "participant", *params.Participant, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -22288,6 +22330,10 @@ type ClientWithResponsesInterface interface {
 	//
 	// Most recent activity first. Each thread shows its first message and reply count. Archived threads (closed for a
 	// while, #287) are left out unless you ask for them with `archived=true`; they stay reachable by id and by search.
+	// With `participant=me` only the threads of your unit (you and your personal agent) are listed: those in which
+	// one of you posted or was mentioned, by your unit's latest such message (not the thread's latest), newest first;
+	// `next_cursor` then follows that order. Archived threads are always left out then (`archived` is ignored), and
+	// what others said never selects a thread. Who may see the channel is unchanged (#553).
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -30839,6 +30885,10 @@ func (c *ClientWithResponses) SetChannelRepoWithResponse(ctx context.Context, ch
 //
 // Most recent activity first. Each thread shows its first message and reply count. Archived threads (closed for a
 // while, #287) are left out unless you ask for them with `archived=true`; they stay reachable by id and by search.
+// With `participant=me` only the threads of your unit (you and your personal agent) are listed: those in which
+// one of you posted or was mentioned, by your unit's latest such message (not the thread's latest), newest first;
+// `next_cursor` then follows that order. Archived threads are always left out then (`archived` is ignored), and
+// what others said never selects a thread. Who may see the channel is unchanged (#553).
 //
 // Returns a wrapper object for the known response body format(s).
 //

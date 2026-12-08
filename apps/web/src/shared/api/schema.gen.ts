@@ -560,6 +560,10 @@ export interface paths {
          * List a channel's threads
          * @description Most recent activity first. Each thread shows its first message and reply count. Archived threads (closed for a
          *     while, #287) are left out unless you ask for them with `archived=true`; they stay reachable by id and by search.
+         *     With `participant=me` only the threads of your unit (you and your personal agent) are listed: those in which
+         *     one of you posted or was mentioned, by your unit's latest such message (not the thread's latest), newest first;
+         *     `next_cursor` then follows that order. Archived threads are always left out then (`archived` is ignored), and
+         *     what others said never selects a thread. Who may see the channel is unchanged (#553).
          */
         get: operations["list_threads"];
         put?: never;
@@ -6856,6 +6860,12 @@ export interface operations {
                 after?: components["parameters"]["After"];
                 /** @description Page size. */
                 limit?: components["parameters"]["Limit"];
+                /**
+                 * @description `me`: only the threads in which you or your personal agent posted or was mentioned, by your unit's latest
+                 *     activity there. Leave it out for every thread of the channel.
+                 * @example me
+                 */
+                participant?: "me";
                 /**
                  * @description Archived threads are left out of the list (#287). With `true`, only the archived threads are listed, for the
                  *     "Archived" filter.

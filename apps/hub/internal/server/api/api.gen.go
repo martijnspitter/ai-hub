@@ -1528,6 +1528,21 @@ func (e WorkState) Valid() bool {
 	}
 }
 
+// Defines values for ListThreadsParamsParticipant.
+const (
+	ListThreadsParticipantMe ListThreadsParamsParticipant = "me"
+)
+
+// Valid indicates whether the value is a known member of the ListThreadsParamsParticipant enum.
+func (e ListThreadsParamsParticipant) Valid() bool {
+	switch e {
+	case ListThreadsParticipantMe:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetThreadParamsSince.
 const (
 	GetThreadParamsSinceMe GetThreadParamsSince = "me"
@@ -5566,10 +5581,17 @@ type ListThreadsParams struct {
 	// Limit Page size.
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 
+	// Participant `me`: only the threads in which you or your personal agent posted or was mentioned, by your unit's latest
+	// activity there. Leave it out for every thread of the channel.
+	Participant *ListThreadsParamsParticipant `form:"participant,omitempty" json:"participant,omitempty"`
+
 	// Archived Archived threads are left out of the list (#287). With `true`, only the archived threads are listed, for the
 	// "Archived" filter.
 	Archived *bool `form:"archived,omitempty" json:"archived,omitempty"`
 }
+
+// ListThreadsParamsParticipant defines parameters for ListThreads.
+type ListThreadsParamsParticipant string
 
 // ListDirectConversationsParams defines parameters for ListDirectConversations.
 type ListDirectConversationsParams struct {
@@ -9808,6 +9830,19 @@ func (siw *ServerInterfaceWrapper) ListThreads(w http.ResponseWriter, r *http.Re
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "participant" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "participant", r.URL.Query(), &params.Participant, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "participant"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "participant", Err: err})
 		}
 		return
 	}

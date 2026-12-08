@@ -716,6 +716,92 @@ func (q *Queries) ListThreads(ctx context.Context, arg ListThreadsParams) ([]Lis
 	return items, nil
 }
 
+const listThreadsOfUnit = `-- name: ListThreadsOfUnit :many
+SELECT t.id, t.space_id, t.reply_count, t.last_activity_at, t.last_seq, t.repo, t.state, t.close_reason, t.closed_at, t.archived_at, t.reopened_at, m.id, m.thread_id, m.space_id, m.author_id, m.body, m.via, m.created_at, m.seq, m.mentions, m.cards, m.deleted_at, m.deleted_by, m.version, m.edited_at, m.hop, m.search, m.answers, s.name AS channel_name, u.unit_seq
+FROM (
+  SELECT thread_id, max(seq)::bigint AS unit_seq FROM messages
+  WHERE space_id = $1::text AND deleted_at IS NULL
+    AND (author_id = ANY($2::text[]) OR mentions && $2::text[])
+  GROUP BY thread_id
+) u
+JOIN threads t ON t.id = u.thread_id JOIN messages m ON m.id = t.id JOIN spaces s ON s.id = t.space_id
+WHERE u.unit_seq < $3::bigint AND t.state <> 'archived'
+ORDER BY u.unit_seq DESC
+LIMIT $4
+`
+
+type ListThreadsOfUnitParams struct {
+	SpaceID   string
+	Unit      []string
+	BeforeSeq int64
+	MaxRows   int32
+}
+
+type ListThreadsOfUnitRow struct {
+	Thread      Thread
+	Message     Message
+	ChannelName *string
+	UnitSeq     int64
+}
+
+// A channel's threads in which one of the unit's actors posted or was mentioned (#553), by the unit's latest such
+// message (unit_seq, the cursor), newest first. Archived threads are left out; a deleted message counts for nothing.
+func (q *Queries) ListThreadsOfUnit(ctx context.Context, arg ListThreadsOfUnitParams) ([]ListThreadsOfUnitRow, error) {
+	rows, err := q.db.Query(ctx, listThreadsOfUnit,
+		arg.SpaceID,
+		arg.Unit,
+		arg.BeforeSeq,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListThreadsOfUnitRow
+	for rows.Next() {
+		var i ListThreadsOfUnitRow
+		if err := rows.Scan(
+			&i.Thread.ID,
+			&i.Thread.SpaceID,
+			&i.Thread.ReplyCount,
+			&i.Thread.LastActivityAt,
+			&i.Thread.LastSeq,
+			&i.Thread.Repo,
+			&i.Thread.State,
+			&i.Thread.CloseReason,
+			&i.Thread.ClosedAt,
+			&i.Thread.ArchivedAt,
+			&i.Thread.ReopenedAt,
+			&i.Message.ID,
+			&i.Message.ThreadID,
+			&i.Message.SpaceID,
+			&i.Message.AuthorID,
+			&i.Message.Body,
+			&i.Message.Via,
+			&i.Message.CreatedAt,
+			&i.Message.Seq,
+			&i.Message.Mentions,
+			&i.Message.Cards,
+			&i.Message.DeletedAt,
+			&i.Message.DeletedBy,
+			&i.Message.Version,
+			&i.Message.EditedAt,
+			&i.Message.Hop,
+			&i.Message.Search,
+			&i.Message.Answers,
+			&i.ChannelName,
+			&i.UnitSeq,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockMessage = `-- name: LockMessage :one
 SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions, cards, deleted_at, deleted_by, version, edited_at, hop, search, answers FROM messages WHERE id = $1 FOR UPDATE
 `
