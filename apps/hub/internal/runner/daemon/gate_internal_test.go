@@ -29,9 +29,9 @@ func (r *gateRig) advance(by time.Duration) {
 }
 
 func (r *gateRig) until(key string) time.Time {
-	r.d.gateMu.Lock()
-	defer r.d.gateMu.Unlock()
-	if g := r.d.gates[key]; g != nil {
+	r.d.limits.mu.Lock()
+	defer r.d.limits.mu.Unlock()
+	if g := r.d.limits.gates[key]; g != nil {
 		return g.until
 	}
 	return time.Time{}
@@ -150,10 +150,10 @@ func TestTheGateReopensWithOneProbeLeadsFirst(t *testing.T) {
 	if len(order) != 3 || order[1] != "sub" || order[2] != "other" || !probes["sub"] || probes["other"] {
 		t.Fatalf("order %v, probes %v", order, probes)
 	}
-	r.d.gateMu.Lock()
-	defer r.d.gateMu.Unlock()
-	if len(r.d.gates) != 0 {
-		t.Fatalf("the gate stayed after every turn went: %v", r.d.gates)
+	r.d.limits.mu.Lock()
+	defer r.d.limits.mu.Unlock()
+	if len(r.d.limits.gates) != 0 {
+		t.Fatalf("the gate stayed after every turn went: %v", r.d.limits.gates)
 	}
 }
 
@@ -205,9 +205,9 @@ func TestTheLimitNoteRoundTrips(t *testing.T) {
 }
 
 func waiting(d *Daemon, key string, class int) int {
-	d.gateMu.Lock()
-	defer d.gateMu.Unlock()
-	if g := d.gates[key]; g != nil {
+	d.limits.mu.Lock()
+	defer d.limits.mu.Unlock()
+	if g := d.limits.gates[key]; g != nil {
 		return g.waiting[class]
 	}
 	return 0

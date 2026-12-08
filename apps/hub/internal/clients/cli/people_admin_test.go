@@ -7,11 +7,12 @@ import (
 )
 
 func TestAdminManagesPeople(t *testing.T) {
-	t.Setenv("HUB_SERVER", startHub(t))
-	t.Setenv("HUB_TOKEN", "")
-	t.Setenv("HUB_TOKEN_FILE", "")
+	t.Parallel()
+	setenv(t, "HUB_SERVER", startHub(t))
+	setenv(t, "HUB_TOKEN", "")
+	setenv(t, "HUB_TOKEN_FILE", "")
 	annasConfig, bobsConfig := t.TempDir(), t.TempDir()
-	as := func(dir string) { t.Helper(); t.Setenv("HUB_CONFIG_DIR", dir) }
+	as := func(dir string) { t.Helper(); setenv(t, "HUB_CONFIG_DIR", dir) }
 
 	as(annasConfig) // the first person: admin
 	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
@@ -45,11 +46,11 @@ func TestAdminManagesPeople(t *testing.T) {
 	if code, _, errOut := run(t, "whoami"); code != ExitUnauthenticated {
 		t.Fatalf("bob's CLI after deactivation: %d %q", code, errOut)
 	}
-	t.Setenv("HUB_TOKEN", bobsAgent)
+	setenv(t, "HUB_TOKEN", bobsAgent)
 	if code, _, errOut := run(t, "whoami"); code != ExitUnauthenticated {
 		t.Fatalf("bob's agent after deactivation: %d %q", code, errOut)
 	}
-	t.Setenv("HUB_TOKEN", "")
+	setenv(t, "HUB_TOKEN", "")
 	if code, _, errOut := run(t, "login", "--email", "bob@acme.test"); code != ExitForbidden || !strings.Contains(errOut, "reactivate") {
 		t.Fatalf("bob signing in while deactivated: %d %q", code, errOut)
 	}
@@ -85,7 +86,7 @@ func TestAdminManagesPeople(t *testing.T) {
 
 	// An agent never manages people, not even the admin's own agent (ADR-0027).
 	as(annasConfig)
-	t.Setenv("HUB_TOKEN", mintAgentToken(t))
+	setenv(t, "HUB_TOKEN", mintAgentToken(t))
 	if code, _, errOut := runAtTerminal(t, "yes\n", "admin", "deactivate", "bob"); code != ExitForbidden || !strings.Contains(errOut, "person_only") {
 		t.Fatalf("deactivate with an agent token: %d %q", code, errOut)
 	}

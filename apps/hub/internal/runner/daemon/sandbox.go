@@ -13,7 +13,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"sync"
 )
 
 // Isolation (#152, ADR-0029): the daemon runs the harness of a turn inside an OS sandbox, a process wrapper that
@@ -28,12 +27,6 @@ const (
 
 // IsolationNames are the --isolation values.
 var IsolationNames = []string{IsolationNone, IsolationNono, IsolationSrt}
-
-// modelDomains are the model providers' hosts each harness may reach, besides the hub and Config.AllowDomains.
-var modelDomains = map[string][]string{
-	"claude-code": {"api.anthropic.com"},
-	"pi":          {"api.anthropic.com", "api.openai.com", "generativelanguage.googleapis.com", "openrouter.ai"},
-}
 
 // systemReadDirs are what any program needs to run; those that don't exist on this OS are left out.
 var systemReadDirs = []string{
@@ -87,7 +80,7 @@ func (d *Daemon) planSandbox(t execTurn, turnHome string) (sandboxPlan, error) {
 		p.writeDirs = append(p.writeDirs, t.dir) // the session's own worktree
 		p.readDirs = slices.DeleteFunc(p.readDirs, func(dir string) bool { return dir == t.dir })
 	}
-	p.domains = slices.Concat(modelDomains[r.Harness], d.cfg.AllowDomains)
+	p.domains = slices.Concat(r.Isolation.Domains, d.cfg.AllowDomains)
 	u, err := url.Parse(d.cfg.Server)
 	if err != nil || u.Hostname() == "" {
 		return sandboxPlan{}, fmt.Errorf("the hub's address %q isn't a URL", d.cfg.Server)
@@ -236,54 +229,87 @@ func (d *Daemon) isolated(mode string, forOthers bool) bool {
 	return d.isolating() && (mode != "work" || forOthers)
 }
 
+// cleanups are what a turn set up and must take down again: run undoes them last first, and is safe to call more than
+// once. isolate pushes one per thing it creates, so an exit at any step runs exactly what was made so far.
+type cleanups []func()
+
+func (c *cleanups) add(f func()) { *c = append(*c, f) }
+
+func (c *cleanups) run() {
+	for len(*c) > 0 {
+		f := (*c)[len(*c)-1]
+		*c = (*c)[:len(*c)-1]
+		f()
+	}
+}
+
 // isolate wraps the harness command (args after its name) for a sandboxed turn: the program to run, its
 // arguments and its environment, and a cleanup to run after the turn. The environment is built from scratch, not
 // inherited: the harness gets a HOME of its own (persistent per harness, so its sessions resume), the hub's
-// variables and its model credential, and nothing else of the daemon's.
+// variables and its model credential, and nothing else of the daemon's. What differs per harness (its config
+// directory, its login) is the recipe's Isolation (ADR-0029).
 func (d *Daemon) isolate(t execTurn, args []string, hubVars []string) (name string, argv, env []string, cleanup func(), err error) {
-	cleanup = func() {}
+	var undo cleanups
+	defer func() {
+		if err != nil {
+			undo.run()
+			name, argv, env, cleanup = "", nil, nil, func() {}
+			return
+		}
+		cleanup = undo.run
+	}()
 	r := d.cfg.Recipe
 	turnHome := filepath.Join(d.sandboxRoot(), r.Harness)
 	if err = os.MkdirAll(turnHome, 0o700); err != nil {
-		return "", nil, nil, cleanup, err
+		return
 	}
 	plan, err := d.planSandbox(t, turnHome)
 	if err != nil {
-		return "", nil, nil, cleanup, err
+		return
 	}
 	env = []string{
 		"HOME=" + turnHome, "TMPDIR=" + filepath.Join(turnHome, "tmp"), "PATH=" + envValue(d.cfg.Env, "PATH"),
 		"LANG=" + envValue(d.cfg.Env, "LANG"), "TERM=dumb",
 	}
 	if err = os.MkdirAll(filepath.Join(turnHome, "tmp"), 0o700); err != nil {
-		return "", nil, nil, cleanup, err
+		return
 	}
 	env = append(env, hubVars...)
 	var secrets []string // KEY=value pairs that must never appear in a process's arguments
-	switch r.Harness {
-	case "claude-code":
-		if d.cfg.ClaudeCredential == "" {
-			return "", nil, nil, cleanup, errNoCredential
+	if r.Isolation.Prepare != nil {
+		h, perr := r.Isolation.Prepare(IsolationContext{Home: turnHome, DaemonEnv: d.cfg.Env, Credential: d.cfg.ClaudeCredential, Share: d.shared.acquire})
+		if perr != nil {
+			return "", nil, nil, nil, perr
 		}
-		// Claude Code's own login lives in the owner's keychain, which the sandbox can't (and mustn't) read. The
-		// credential goes to the harness through a secret file (secretEnv below), never through an argument.
-		env = append(env, "CLAUDE_CONFIG_DIR="+filepath.Join(turnHome, "claude"))
-		secrets = append(secrets, d.cfg.ClaudeCredential)
-	case "pi":
-		dir := filepath.Join(turnHome, "pi")
-		if err = os.MkdirAll(dir, 0o700); err != nil {
-			return "", nil, nil, cleanup, err
+		if h.Release != nil {
+			undo.add(h.Release)
 		}
-		release, aerr := d.acquirePiAuth(filepath.Join(dir, "auth.json"))
-		if aerr != nil {
-			return "", nil, nil, cleanup, aerr
-		}
-		cleanup = release // the copy lives only as long as some isolated pi turn does
-		env = append(env, "PI_CODING_AGENT_DIR="+dir)
+		env, secrets = append(env, h.Env...), h.Secrets
 	}
-	// The sandbox program runs with the daemon's own environment (it keeps its state under the real HOME and adds its
-	// proxy settings for the harness); the harness inside it gets exactly env: env sets that and removes every other
-	// variable of the daemon's, except proxy and certificate settings, which are the sandbox's.
+	inner, err := d.innerCommand(env, secrets, filepath.Join(turnHome, "tmp"), &undo)
+	if err != nil {
+		return "", nil, nil, nil, err
+	}
+	inner = slices.Concat(inner, []string{plan.harnessBin}, args)
+	env = slices.DeleteFunc(slices.Clone(d.cfg.Env), func(kv string) bool {
+		k, _, _ := strings.Cut(kv, "=")
+		return slices.Contains(hubEnv, k) || slices.Contains(r.Isolation.DropEnv, k)
+	})
+	switch d.cfg.Isolation {
+	case IsolationNono:
+		name, argv, err = plan.wrapNono(inner, &undo)
+	case IsolationSrt:
+		name, argv, err = plan.wrapSrt(inner, &undo)
+	default:
+		err = fmt.Errorf("unknown isolation %q", d.cfg.Isolation)
+	}
+	return name, argv, env, nil, err
+}
+
+// innerCommand is what runs inside the sandbox before the harness: env sets the harness's variables and removes every
+// other variable of the daemon's, except proxy and certificate settings, which are the sandbox's. The sandbox program
+// itself runs with the daemon's own environment (it keeps its state under the real HOME and adds its proxy settings).
+func (d *Daemon) innerCommand(env, secrets []string, tmp string, undo *cleanups) ([]string, error) {
 	inner := []string{"/usr/bin/env"}
 	for _, kv := range d.cfg.Env {
 		k, _, _ := strings.Cut(kv, "=")
@@ -295,76 +321,60 @@ func (d *Daemon) isolate(t execTurn, args []string, hubVars []string) (name stri
 	if len(secrets) > 0 {
 		// Arguments are visible to every process on the machine (ps), so secrets travel in a file only the owner can
 		// read, inside the sandbox's own home: a shell loads it, deletes it, and becomes the harness.
-		file, serr := writeSecretEnv(filepath.Join(turnHome, "tmp"), secrets)
-		if serr != nil {
-			cleanup()
-			return "", nil, nil, func() {}, serr
+		file, err := writeSecretEnv(tmp, secrets)
+		if err != nil {
+			return nil, err
 		}
-		prev := cleanup
-		cleanup = func() { prev(); _ = os.Remove(file) }
+		undo.add(func() { _ = os.Remove(file) })
 		inner = append(inner, "/bin/sh", "-c", `set -a; . "$0"; set +a; rm -f "$0"; exec "$@"`, file)
 	}
-	inner = slices.Concat(inner, []string{plan.harnessBin}, args)
-	env = slices.DeleteFunc(slices.Clone(d.cfg.Env), func(kv string) bool {
-		k, _, _ := strings.Cut(kv, "=")
-		return slices.Contains(hubEnv, k) || k == "CLAUDE_CODE_OAUTH_TOKEN" || k == "ANTHROPIC_API_KEY"
-	})
-	switch d.cfg.Isolation {
-	case IsolationNono:
-		bin, lerr := exec.LookPath("nono")
-		if lerr != nil {
-			cleanup()
-			return "", nil, nil, func() {}, fmt.Errorf("can't find nono: %w", lerr)
-		}
-		dir, merr := os.MkdirTemp("", "hub-nono-")
-		if merr != nil {
-			cleanup()
-			return "", nil, nil, func() {}, merr
-		}
-		profile := filepath.Join(dir, "profile.json")
-		if merr = os.WriteFile(profile, nonoProfile(), 0o600); merr != nil {
-			cleanup()
-			_ = os.RemoveAll(dir)
-			return "", nil, nil, func() {}, merr
-		}
-		prev := cleanup
-		cleanup = func() { prev(); _ = os.RemoveAll(dir) }
-		name, argv = plan.nonoCommand(bin, profile, inner)
-	case IsolationSrt:
-		bin, lerr := exec.LookPath("srt")
-		if lerr != nil {
-			cleanup()
-			return "", nil, nil, func() {}, fmt.Errorf("can't find srt: %w", lerr)
-		}
-		home, _ := os.UserHomeDir()
-		settings, merr := plan.srtSettings(home)
-		if merr != nil {
-			cleanup()
-			return "", nil, nil, func() {}, merr
-		}
-		dir, merr := os.MkdirTemp("", "hub-srt-")
-		if merr != nil {
-			cleanup()
-			return "", nil, nil, func() {}, merr
-		}
-		file := filepath.Join(dir, "settings.json")
-		if merr = os.WriteFile(file, settings, 0o600); merr != nil {
-			cleanup()
-			_ = os.RemoveAll(dir)
-			return "", nil, nil, func() {}, merr
-		}
-		piAuthCleanup := cleanup
-		cleanup = func() { piAuthCleanup(); _ = os.RemoveAll(dir) }
-		quoted := make([]string, 0, len(inner))
-		for _, a := range inner {
-			quoted = append(quoted, shellQuote(a))
-		}
-		name, argv = bin, []string{"--settings", file, "-c", strings.Join(quoted, " ")}
-	default:
-		cleanup()
-		return "", nil, nil, func() {}, fmt.Errorf("unknown isolation %q", d.cfg.Isolation)
+	return inner, nil
+}
+
+// wrapNono is the command that runs inner under nono with this plan.
+func (p sandboxPlan) wrapNono(inner []string, undo *cleanups) (string, []string, error) {
+	bin, err := exec.LookPath("nono")
+	if err != nil {
+		return "", nil, fmt.Errorf("can't find nono: %w", err)
 	}
-	return name, argv, env, cleanup, nil
+	dir, err := os.MkdirTemp("", "hub-nono-")
+	if err != nil {
+		return "", nil, err
+	}
+	undo.add(func() { _ = os.RemoveAll(dir) })
+	profile := filepath.Join(dir, "profile.json")
+	if err = os.WriteFile(profile, nonoProfile(), 0o600); err != nil {
+		return "", nil, err
+	}
+	name, argv := p.nonoCommand(bin, profile, inner)
+	return name, argv, nil
+}
+
+// wrapSrt is the command that runs inner under Anthropic's sandbox-runtime with this plan.
+func (p sandboxPlan) wrapSrt(inner []string, undo *cleanups) (string, []string, error) {
+	bin, err := exec.LookPath("srt")
+	if err != nil {
+		return "", nil, fmt.Errorf("can't find srt: %w", err)
+	}
+	home, _ := os.UserHomeDir()
+	settings, err := p.srtSettings(home)
+	if err != nil {
+		return "", nil, err
+	}
+	dir, err := os.MkdirTemp("", "hub-srt-")
+	if err != nil {
+		return "", nil, err
+	}
+	undo.add(func() { _ = os.RemoveAll(dir) })
+	file := filepath.Join(dir, "settings.json")
+	if err = os.WriteFile(file, settings, 0o600); err != nil {
+		return "", nil, err
+	}
+	quoted := make([]string, 0, len(inner))
+	for _, a := range inner {
+		quoted = append(quoted, shellQuote(a))
+	}
+	return bin, []string{"--settings", file, "-c", strings.Join(quoted, " ")}, nil
 }
 
 // sandboxOwnVar are the variables a sandbox sets for the harness itself.
@@ -377,52 +387,6 @@ func envValue(env []string, name string) string {
 		}
 	}
 	return ""
-}
-
-// acquirePiAuth gives an isolated pi turn the copy of the owner's login at auth, and returns the release to run when
-// the turn ends (safe to call more than once). Isolated pi turns of one daemon share the harness's persistent home
-// (so pi's sessions resume), hence one auth.json: the copy is reference-counted, made by the first live turn and
-// removed by the last, so a turn that ends never deletes the login of one still running (#480). A directory per turn
-// would lose pi's sessions between turns, so it isn't an option. Turns that join a live copy keep it as it is, so a
-// token pi refreshed meanwhile isn't overwritten. The refreshed token is not written back to the owner's login: that
-// would widen what the sandbox may write outside itself, which is the owner's decision.
-func (d *Daemon) acquirePiAuth(auth string) (release func(), err error) {
-	d.authMu.Lock()
-	defer d.authMu.Unlock()
-	if d.authRefs == 0 {
-		if err := copyPiAuth(d.cfg.Env, auth); err != nil {
-			return nil, err
-		}
-	}
-	d.authRefs++
-	var once sync.Once
-	return func() {
-		once.Do(func() {
-			d.authMu.Lock()
-			defer d.authMu.Unlock()
-			if d.authRefs--; d.authRefs == 0 {
-				_ = os.Remove(auth)
-			}
-		})
-	}, nil
-}
-
-// copyPiAuth copies the owner's pi login into the harness's own config dir, mode 0600; the sandbox never sees the
-// owner's pi directory.
-func copyPiAuth(env []string, dst string) error {
-	src := envValue(env, "PI_CODING_AGENT_DIR")
-	if src == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return err
-		}
-		src = filepath.Join(home, ".pi", "agent")
-	}
-	raw, err := os.ReadFile(filepath.Join(src, "auth.json"))
-	if err != nil {
-		return fmt.Errorf("pi's login: %w", err)
-	}
-	return os.WriteFile(dst, raw, 0o600)
 }
 
 // writeSecretEnv writes KEY=value pairs as a shell file (mode 0600) in dir, for a sandboxed harness to load: secrets

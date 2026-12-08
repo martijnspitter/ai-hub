@@ -25,11 +25,8 @@ hub info always answers, so you can see which version to install.`,
 				return err
 			}
 			resp, err := s.api.GetServerInfoWithResponse(cmd.Context())
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON200 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			info := resp.JSON200
 			if opts.json {

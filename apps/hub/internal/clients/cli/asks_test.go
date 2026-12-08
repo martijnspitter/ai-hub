@@ -5,7 +5,6 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
-	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -18,8 +17,8 @@ var askID = regexp.MustCompile(`ask_[0-9a-z]{26}`)
 // agentClient is a client acting as the agent whose token is HUB_TOKEN: the future daemon's side.
 func agentClient(t *testing.T) *client.ClientWithResponses {
 	t.Helper()
-	c, err := client.NewClientWithResponses(os.Getenv("HUB_SERVER")+"/v1",
-		client.WithCredentials(client.Credentials{Token: os.Getenv("HUB_TOKEN"), Harness: "pi"}))
+	c, err := client.NewClientWithResponses(getenvFor(t)("HUB_SERVER")+"/v1",
+		client.WithCredentials(client.Credentials{Token: getenvFor(t)("HUB_TOKEN"), Harness: "pi"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,11 +27,12 @@ func agentClient(t *testing.T) *client.ClientWithResponses {
 
 // A wake request asks the owner; the owner approves it from the CLI while the runner waits; the runner sees it.
 func TestOwnerApprovesAWakeRequestFromTheCLI(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
-	t.Setenv("HUB_SERVER", startHub(t))
-	t.Setenv("HUB_TOKEN", "")
-	t.Setenv("HUB_TOKEN_FILE", "")
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_SERVER", startHub(t))
+	setenv(t, "HUB_TOKEN", "")
+	setenv(t, "HUB_TOKEN_FILE", "")
 	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
 		t.Fatalf("login: %s", errOut)
 	}
@@ -49,7 +49,7 @@ func TestOwnerApprovesAWakeRequestFromTheCLI(t *testing.T) {
 		client.PostMessageRequest{Body: "Can you fix the flaky test?"}); r.JSON201 == nil {
 		t.Fatalf("post_direct_message: %s", r.Body)
 	}
-	t.Setenv("HUB_TOKEN", agentToken)
+	setenv(t, "HUB_TOKEN", agentToken)
 	runner := agentClient(t)
 	item, _ := runner.NextInboxItemWithResponse(ctx, &client.NextInboxItemParams{})
 	if item.JSON200 == nil {
@@ -66,7 +66,7 @@ func TestOwnerApprovesAWakeRequestFromTheCLI(t *testing.T) {
 	if code, _, errOut := runAtTerminal(t, "yes\n", "ask", "answer", id, "approve"); code != ExitForbidden || !strings.Contains(errOut, "person_only") {
 		t.Fatalf("the agent answering: %d %s", code, errOut)
 	}
-	t.Setenv("HUB_TOKEN", "")
+	setenv(t, "HUB_TOKEN", "")
 
 	// Anna sees it in her inbox and in her asks.
 	code, out, errOut := run(t, "inbox")
@@ -112,36 +112,38 @@ func TestOwnerApprovesAWakeRequestFromTheCLI(t *testing.T) {
 
 // An agent asks its owner from the CLI and reads the answer.
 func TestAgentAsksFromTheCLI(t *testing.T) {
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
-	t.Setenv("HUB_SERVER", startHub(t))
-	t.Setenv("HUB_TOKEN", "")
-	t.Setenv("HUB_TOKEN_FILE", "")
+	t.Parallel()
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_SERVER", startHub(t))
+	setenv(t, "HUB_TOKEN", "")
+	setenv(t, "HUB_TOKEN_FILE", "")
 	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
 		t.Fatalf("login: %s", errOut)
 	}
 	agentToken := mintAgentToken(t)
-	t.Setenv("HUB_TOKEN", agentToken)
+	setenv(t, "HUB_TOKEN", agentToken)
 	code, out, errOut := run(t, "ask", "create", "--to", "anna", "--kind", "choice", "--option", "Postgres", "--option", "SQLite", "--json", "Which database?")
 	var asked client.Ask
 	if code != ExitOK || json.Unmarshal([]byte(out), &asked) != nil || asked.Kind != client.AskKindChoice || asked.AskedFor[0].Handle != "anna" {
 		t.Fatalf("hub ask create: %d %s %s", code, out, errOut)
 	}
-	t.Setenv("HUB_TOKEN", "")
+	setenv(t, "HUB_TOKEN", "")
 	if code, out, errOut := runAtTerminal(t, "yes\n", "ask", "answer", asked.Id, "sqlite"); code != ExitOK || !strings.Contains(out, "SQLite") {
 		t.Fatalf("hub ask answer: %d %s %s", code, out, errOut)
 	}
 	// The answer reached the agent as Anna's reply in the thread.
-	t.Setenv("HUB_TOKEN", agentToken)
+	setenv(t, "HUB_TOKEN", agentToken)
 	if code, out, errOut := run(t, "wait", "--thread", asked.ThreadId, "--timeout", "5s"); code != ExitOK || !strings.Contains(out, "SQLite") {
 		t.Fatalf("hub wait for the answer: %d %s %s", code, out, errOut)
 	}
 }
 
 func TestAgentPolicyIsOwnerOnly(t *testing.T) {
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
-	t.Setenv("HUB_SERVER", startHub(t))
-	t.Setenv("HUB_TOKEN", "")
-	t.Setenv("HUB_TOKEN_FILE", "")
+	t.Parallel()
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_SERVER", startHub(t))
+	setenv(t, "HUB_TOKEN", "")
+	setenv(t, "HUB_TOKEN_FILE", "")
 	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
 		t.Fatalf("login: %s", errOut)
 	}
@@ -158,7 +160,7 @@ func TestAgentPolicyIsOwnerOnly(t *testing.T) {
 		t.Fatalf("hub agent policy set: %d %s %s", code, out, errOut)
 	}
 	// The agent can neither read nor change it.
-	t.Setenv("HUB_TOKEN", agentToken)
+	setenv(t, "HUB_TOKEN", agentToken)
 	if code, _, errOut := run(t, "agent", "policy"); code != ExitForbidden || !strings.Contains(errOut, "person_only") {
 		t.Fatalf("the agent reading its policy: %d %s", code, errOut)
 	}
@@ -170,15 +172,16 @@ func TestAgentPolicyIsOwnerOnly(t *testing.T) {
 // An approve ask shows as an approval card (#90): `hub read` prints its text version, which names the command that
 // answers it, and after the answer what was decided.
 func TestAnApprovalCardNamesTheAnswerCommand(t *testing.T) {
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
-	t.Setenv("HUB_SERVER", startHub(t))
-	t.Setenv("HUB_TOKEN", "")
-	t.Setenv("HUB_TOKEN_FILE", "")
+	t.Parallel()
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_SERVER", startHub(t))
+	setenv(t, "HUB_TOKEN", "")
+	setenv(t, "HUB_TOKEN_FILE", "")
 	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
 		t.Fatalf("login: %s", errOut)
 	}
 	agentToken := mintAgentToken(t)
-	t.Setenv("HUB_TOKEN", agentToken)
+	setenv(t, "HUB_TOKEN", agentToken)
 	code, out, errOut := run(t, "ask", "create", "--to", "anna", "--kind", "approve", "--consequence", "Deploys v2 to production.",
 		"--irreversible", "--json", "May I deploy?")
 	var asked client.Ask
@@ -193,7 +196,7 @@ func TestAnApprovalCardNamesTheAnswerCommand(t *testing.T) {
 	if code, out, _ := run(t, "ask", "show", asked.Id); code != ExitOK || !strings.Contains(out, "what happens: Deploys v2") || !strings.Contains(out, "can't be undone") {
 		t.Fatalf("hub ask show: %s", out)
 	}
-	t.Setenv("HUB_TOKEN", "")
+	setenv(t, "HUB_TOKEN", "")
 	if code, out, errOut := runAtTerminal(t, "yes\n", "ask", "answer", asked.Id, "approve"); code != ExitOK {
 		t.Fatalf("hub ask answer: %d %s %s", code, out, errOut)
 	}
@@ -206,11 +209,12 @@ func TestAnApprovalCardNamesTheAnswerCommand(t *testing.T) {
 // The owner approves a wake ask for the whole thread from the CLI, lists the grant and revokes it (#156); their
 // agent can do neither.
 func TestOwnerManagesThreadGrantsFromTheCLI(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
-	t.Setenv("HUB_SERVER", startHub(t))
-	t.Setenv("HUB_TOKEN", "")
-	t.Setenv("HUB_TOKEN_FILE", "")
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_SERVER", startHub(t))
+	setenv(t, "HUB_TOKEN", "")
+	setenv(t, "HUB_TOKEN_FILE", "")
 	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
 		t.Fatalf("login: %s", errOut)
 	}
@@ -252,14 +256,14 @@ func TestOwnerManagesThreadGrantsFromTheCLI(t *testing.T) {
 	}
 
 	// Her agent can't list or revoke grants, not even at a terminal.
-	t.Setenv("HUB_TOKEN", agentToken)
+	setenv(t, "HUB_TOKEN", agentToken)
 	if code, _, errOut := run(t, "agent", "grants"); code != ExitForbidden || !strings.Contains(errOut, "person_only") {
 		t.Fatalf("the agent listing grants: %d %s", code, errOut)
 	}
 	if code, _, errOut := runAtTerminal(t, "yes\n", "agent", "grants", "revoke", grantID); code != ExitForbidden || !strings.Contains(errOut, "person_only") {
 		t.Fatalf("the agent revoking a grant: %d %s", code, errOut)
 	}
-	t.Setenv("HUB_TOKEN", "")
+	setenv(t, "HUB_TOKEN", "")
 
 	// Anna revokes it at her terminal.
 	if code, _, errOut := run(t, "agent", "grants", "revoke", grantID); code != ExitForbidden || !strings.Contains(errOut, "owner-only") {

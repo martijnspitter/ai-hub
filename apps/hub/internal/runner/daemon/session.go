@@ -3,7 +3,6 @@ package daemon
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -18,6 +17,7 @@ import (
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/termsafe"
 )
 
 // claimed is the thread's session this process holds for a turn.
@@ -52,7 +52,7 @@ func (d *Daemon) claim(ctx context.Context, threadID, channelID string, mode cli
 			return claimed{}, errBusy
 		}
 		otherRunner := s.RunnerId != nil && *s.RunnerId != d.cfg.RunnerID
-		if s.Harness == d.cfg.Recipe.Harness && s.Mode == mode && time.Since(s.UpdatedAt) < d.cfg.FreshFor && !otherRunner {
+		if s.Harness == d.cfg.Recipe.Harness && s.Mode == mode && d.now().Sub(s.UpdatedAt) < d.cfg.FreshFor && !otherRunner {
 			home, repo, ok, err := d.sessionHome(ctx, s, threadID, channelID)
 			if err != nil {
 				return claimed{}, err
@@ -293,7 +293,7 @@ func (d *Daemon) runTurnHeld(ctx context.Context, threadID string, items []clien
 	// A lead woken for its sub-agents (#195) gets its swarm's own key again, in a new window.
 	var swarmKey, prompt string
 	if hash, ok := leadWakeHash(latest.Id); ok {
-		if swarmKey = d.reopenSwarmKey(hash); swarmKey == "" {
+		if swarmKey = d.keys.reopenSwarmKey(hash); swarmKey == "" {
 			log.InfoContext(ctx, "the swarm is no longer at work; not waking its lead")
 			d.release(s.Id, client.ReleaseThreadSessionStateIdle)
 			return turnDone, nil
@@ -305,7 +305,7 @@ func (d *Daemon) runTurnHeld(ctx context.Context, threadID string, items []clien
 	} else {
 		swarmKey = d.swarmKeyFor(mode, forOthers, threadID, latest.ChannelId)
 	}
-	d.setLeadRepo(swarmKey, c.repo)
+	d.keys.setLeadRepo(swarmKey, c.repo)
 	var usage Usage
 	if d.cfg.BeforeHarness != nil {
 		d.cfg.BeforeHarness(threadID)
@@ -317,8 +317,8 @@ func (d *Daemon) runTurnHeld(ctx context.Context, threadID string, items []clien
 		usage: &usage,
 	}, log)
 	d.reportUsage(s.Id, "", usage, log)
-	d.endSwarmKey(swarmKey) // a key is only good while its turn runs, however it ended
-	tok.close()             // so is the session's token (a nil one, with no runner, does nothing)
+	d.keys.endSwarmKey(swarmKey) // a key is only good while its turn runs, however it ended
+	tok.close()                  // so is the session's token (a nil one, with no runner, does nothing)
 	stopRenewing()
 	switch {
 	case stopped.Load() && ctx.Err() == nil:
@@ -431,49 +431,6 @@ type Usage struct {
 	CacheWriteTokens *int
 }
 
-// harnessUsage reads the cost, tokens and model from Claude Code's `--output-format json` result (or the result in an
-// array of messages). Anything else reports none: pi's stream is read as it goes (usageScanner).
-func harnessUsage(out []byte) Usage {
-	type result struct {
-		Type  string   `json:"type"`
-		Cost  *float64 `json:"total_cost_usd"`
-		Usage *struct {
-			In         *int `json:"input_tokens"`
-			Out        *int `json:"output_tokens"`
-			CacheRead  *int `json:"cache_read_input_tokens"`
-			CacheWrite *int `json:"cache_creation_input_tokens"`
-		} `json:"usage"`
-		ModelUsage map[string]struct {
-			Cost float64 `json:"costUSD"`
-		} `json:"modelUsage"`
-	}
-	var results []result
-	var one result
-	if json.Unmarshal(out, &one) == nil {
-		results = []result{one}
-	} else if json.Unmarshal(out, &results) != nil {
-		return Usage{}
-	}
-	for _, r := range slices.Backward(results) {
-		if r.Cost == nil && r.Usage == nil {
-			continue
-		}
-		u := Usage{CostUSD: r.Cost}
-		if r.Usage != nil {
-			u.InputTokens, u.OutputTokens, u.CacheReadTokens, u.CacheWriteTokens = r.Usage.In, r.Usage.Out, r.Usage.CacheRead, r.Usage.CacheWrite
-		}
-		// Several models ran (a sub-agent of the harness's own): the one that cost most is the model of the turn.
-		best := -1.0
-		for name, m := range r.ModelUsage {
-			if m.Cost > best || (m.Cost == best && name < u.Model) {
-				best, u.Model = m.Cost, name
-			}
-		}
-		return u
-	}
-	return Usage{}
-}
-
 // hubEnv are the variables a woken session gets from the daemon instead of the daemon's environment.
 var hubEnv = []string{"HUB_TOKEN", "HUB_TOKEN_FILE", "HUB_AS", "HUB_SERVER", "HUB_HARNESS", "HUB_SESSION_LABEL", "HUB_TRIGGER", "HUB_REPO", "HUB_SWARM_KEY"}
 
@@ -582,13 +539,13 @@ func (d *Daemon) exec(ctx context.Context, t execTurn) (denied []string, err err
 	defer stopGroup()
 	var out tail
 	recentOut, recentErr := limitTail{size: 1 << 20}, limitTail{size: 16 << 10}
-	var stdout capped
-	var scan usageScanner
-	cmd.Stdout, cmd.Stderr = io.MultiWriter(&out, &recentOut, &stdout, &scan), io.MultiWriter(&out, &recentErr)
+	result := r.readResult()
+	cmd.Stdout, cmd.Stderr = io.MultiWriter(&out, &recentOut, result), io.MultiWriter(&out, &recentErr)
 	runErr := cmd.Run()
+	size := out.total
 	if t.usage != nil {
 		// A turn that failed or was stopped used tokens too: report what the harness said before it ended.
-		*t.usage = scan.usage(harnessUsage(stdout.buf.Bytes()))
+		*t.usage = result.Usage()
 	}
 	if ctx.Err() == nil && r.Limit.ErrorText != nil {
 		// The harness's own error text decides, never the tool output around it, and whatever the exit code: pi in
@@ -596,64 +553,21 @@ func (d *Daemon) exec(ctx context.Context, t execTurn) (denied []string, err err
 		// limited turn, whatever its last words were.
 		if text := r.Limit.ErrorText(recentOut.Bytes(), recentErr.Bytes(), runErr != nil); text != "" {
 			if lim, ok := r.Limit.Classify(text, d.now()); ok {
-				err := fmt.Errorf("%s: %s; output ends with: %s", r.Bin, text, out.String())
+				err := &harnessError{bin: r.Bin, err: errors.New("usage limit hit"), size: size, tail: out.String()}
 				if runErr != nil {
-					err = fmt.Errorf("%s: %w; output ends with: %s", r.Bin, runErr, out.String())
+					err.err = runErr
 				}
 				return nil, &limitError{Limit: lim, err: err}
 			}
 		}
 	}
 	if runErr != nil {
-		return nil, fmt.Errorf("%s: %w; output ends with: %s", r.Bin, runErr, out.String())
+		return nil, &harnessError{bin: r.Bin, err: runErr, size: size, tail: out.String()}
 	}
 	if t.mode == client.WakeModeWork {
-		denied = permissionDenials(stdout.buf.Bytes())
+		denied = result.Denials()
 	}
 	return denied, nil
-}
-
-// capped keeps the first bytes written to it.
-type capped struct{ buf bytes.Buffer }
-
-const cappedSize = 4 << 20
-
-func (c *capped) Write(p []byte) (int, error) {
-	if room := cappedSize - c.buf.Len(); room > 0 {
-		c.buf.Write(p[:min(len(p), room)])
-	}
-	return len(p), nil
-}
-
-// permissionDenials reads the commands Claude Code's `--output-format json` says it was denied: the result object
-// (or the result in an array of messages) has permission_denials. Anything else, like pi's output, has none.
-func permissionDenials(out []byte) []string {
-	type result struct {
-		Denials []struct {
-			Tool  string `json:"tool_name"`
-			Input struct {
-				Command string `json:"command"`
-			} `json:"tool_input"`
-		} `json:"permission_denials"`
-	}
-	var results []result
-	var one result
-	if json.Unmarshal(out, &one) == nil {
-		results = []result{one}
-	} else if json.Unmarshal(out, &results) != nil {
-		return nil
-	}
-	var denied []string
-	for _, r := range results {
-		for _, d := range r.Denials {
-			what := d.Tool
-			if d.Input.Command != "" {
-				what += ": " + d.Input.Command
-			}
-			denied = append(denied, what)
-		}
-	}
-	return denied
 }
 
 // deniedTools are the distinct tool names of the denied commands ("Bash", "Write"), for the log: never the commands,
@@ -686,11 +600,43 @@ func deniedNote(denied []string) string {
 }
 
 // tail keeps the last bytes written to it: a failed turn's output, for the log.
-type tail struct{ buf bytes.Buffer }
+type tail struct {
+	buf   bytes.Buffer
+	total int // every byte written, not only the kept tail
+}
+
+// harnessError is a failed turn: its status and how much the harness wrote. The output's tail is kept apart from
+// the message, because it can hold anything (secrets too) and must not reach a log unless the owner asks (#484).
+type harnessError struct {
+	bin  string
+	err  error
+	size int
+	tail string
+}
+
+func (e *harnessError) Error() string {
+	return fmt.Sprintf("%s: %v (%d bytes of output)", e.bin, e.err, e.size)
+}
+func (e *harnessError) Unwrap() error { return e.err }
+
+// turnFailureAttrs are the log attributes of a failed turn: its error and the output size, and the tail of the output
+// only with Config.LogHarnessOutput, cleaned of terminal control sequences.
+func (d *Daemon) turnFailureAttrs(err error) []any {
+	attrs := []any{"error", err}
+	var he *harnessError
+	if errors.As(err, &he) {
+		attrs = append(attrs, "output_bytes", he.size)
+		if d.cfg.LogHarnessOutput {
+			attrs = append(attrs, "output_tail", termsafe.Sanitize(he.tail))
+		}
+	}
+	return attrs
+}
 
 const tailSize = 2048
 
 func (t *tail) Write(p []byte) (int, error) {
+	t.total += len(p)
 	t.buf.Write(p)
 	if extra := t.buf.Len() - tailSize; extra > 0 {
 		t.buf.Next(extra)

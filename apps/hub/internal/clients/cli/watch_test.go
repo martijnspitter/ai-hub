@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -46,7 +47,7 @@ func startWatch(t *testing.T, args ...string) (stdout, stderr *syncBuffer, stop 
 	out, errOut := &syncBuffer{}, &syncBuffer{}
 	code := make(chan int, 1)
 	go func() {
-		code <- RunContext(ctx, append([]string{"watch"}, args...), strings.NewReader(""), out, errOut)
+		code <- runWith(ctx, testSystem(t, false), append([]string{"watch"}, args...), strings.NewReader(""), out, errOut)
 	}()
 	stopped := false
 	var exit int
@@ -75,9 +76,10 @@ func waitFor(t *testing.T, out *syncBuffer, want string) {
 }
 
 func TestWatchPrintsNewMessagesLive(t *testing.T) {
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
-	t.Setenv("HUB_SERVER", startHub(t))
-	t.Setenv("HUB_TOKEN", "")
+	t.Parallel()
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_SERVER", startHub(t))
+	setenv(t, "HUB_TOKEN", "")
 	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
 		t.Fatalf("login: %s", errOut)
 	}
@@ -90,9 +92,9 @@ func TestWatchPrintsNewMessagesLive(t *testing.T) {
 	channel, _, stopChannel := startWatch(t, "#dev")
 	waitFor(t, channel, "Watching #dev (Ctrl-C to stop)")
 
-	t.Setenv("HUB_TOKEN", mintAgentToken(t))
-	t.Setenv("HUB_HARNESS", "claude-code")
-	t.Setenv("HUB_SESSION_LABEL", "#9 watch")
+	setenv(t, "HUB_TOKEN", mintAgentToken(t))
+	setenv(t, "HUB_HARNESS", "claude-code")
+	setenv(t, "HUB_SESSION_LABEL", "#9 watch")
 	_, out, _ := run(t, "post", "dev", "Starting on #9.")
 	thread := threadID.FindString(out)
 	waitFor(t, channel, "Anna's agent (@anna/agent) · claude-code · #9 watch · ")
@@ -103,9 +105,9 @@ func TestWatchPrintsNewMessagesLive(t *testing.T) {
 	waitFor(t, thread1, "Watching thread "+thread+" in #dev")
 	waitFor(t, jsonBanner, "Watching thread "+thread) // with --json the banner goes to stderr
 
-	t.Setenv("HUB_TOKEN", "")
-	t.Setenv("HUB_HARNESS", "")
-	t.Setenv("HUB_SESSION_LABEL", "")
+	setenv(t, "HUB_TOKEN", "")
+	setenv(t, "HUB_HARNESS", "")
+	setenv(t, "HUB_SESSION_LABEL", "")
 	run(t, "post", "random", "Elsewhere.")
 	run(t, "reply", thread, "Line one\nline two")
 	waitFor(t, channel, "reply in "+thread+"\n  Line one\n  line two\n")
@@ -137,9 +139,10 @@ func TestWatchPrintsNewMessagesLive(t *testing.T) {
 }
 
 func TestWatchUnknownTargetFails(t *testing.T) {
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
-	t.Setenv("HUB_SERVER", startHub(t))
-	t.Setenv("HUB_TOKEN", "")
+	t.Parallel()
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_SERVER", startHub(t))
+	setenv(t, "HUB_TOKEN", "")
 	if code, _, errOut := run(t, "login", "--email", "anna@acme.test"); code != ExitOK {
 		t.Fatalf("login: %s", errOut)
 	}
@@ -150,6 +153,38 @@ func TestWatchUnknownTargetFails(t *testing.T) {
 
 // serveHubAt runs a hub on addr ("127.0.0.1:0" for any port) against databaseURL until stop is called.
 func serveHubAt(t *testing.T, databaseURL, addr string) (base string, stop func()) {
+	t.Helper()
+	return serveHubWrapped(t, databaseURL, addr, nil)
+}
+
+// sniffListener flags when a client has sent a request whose bytes contain needle, so a test can wait on the hub
+// having received it instead of sleeping.
+type sniffListener struct {
+	net.Listener
+	needle []byte
+	seen   atomic.Bool
+}
+
+type sniffConn struct {
+	net.Conn
+	l *sniffListener
+}
+
+func (l *sniffListener) Accept() (net.Conn, error) {
+	c, err := l.Listener.Accept()
+	return sniffConn{c, l}, err
+}
+
+func (c sniffConn) Read(b []byte) (int, error) {
+	n, err := c.Conn.Read(b)
+	if bytes.Contains(b[:n], c.l.needle) {
+		c.l.seen.Store(true)
+	}
+	return n, err
+}
+
+// serveHubWrapped is serveHubAt with the listener passed through wrap (when not nil).
+func serveHubWrapped(t *testing.T, databaseURL, addr string, wrap func(net.Listener) net.Listener) (base string, stop func()) {
 	t.Helper()
 	cfg := config.Defaults()
 	cfg.Dev = true
@@ -165,6 +200,9 @@ func serveHubAt(t *testing.T, databaseURL, addr string) (base string, stop func(
 	if err != nil {
 		cancel()
 		t.Fatal(err)
+	}
+	if wrap != nil {
+		ln = wrap(ln)
 	}
 	done := make(chan error, 1)
 	go func() { done <- s.Serve(ctx, ln) }()
@@ -183,11 +221,12 @@ func serveHubAt(t *testing.T, databaseURL, addr string) (base string, stop func(
 }
 
 func TestWatchReconnectsAndResumesAfterTheHubRestarts(t *testing.T) {
+	// Not parallel: the restarted hub takes back the port it had, which a parallel test's hub could have taken meanwhile.
 	databaseURL := testpg.Database(t)
 	base, stop := serveHubAt(t, databaseURL, "127.0.0.1:0")
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
-	t.Setenv("HUB_SERVER", base)
-	t.Setenv("HUB_TOKEN", "")
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_SERVER", base)
+	setenv(t, "HUB_TOKEN", "")
 	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
 		t.Fatalf("login: %s", errOut)
 	}
@@ -235,9 +274,9 @@ func fakeNotifyTools(t *testing.T) (log string) {
 
 func TestWatchNotifyRaisesADesktopNotificationForNewInboxItems(t *testing.T) {
 	log := fakeNotifyTools(t)
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
-	t.Setenv("HUB_SERVER", startHub(t))
-	t.Setenv("HUB_TOKEN", "")
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_SERVER", startHub(t))
+	setenv(t, "HUB_TOKEN", "")
 	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
 		t.Fatalf("login: %s", errOut)
 	}
@@ -294,15 +333,16 @@ func TestNotifyWithoutAToolIsAUsageError(t *testing.T) {
 // hub watch prints an edit and a deletion as one line each (#129), with the termsafe rules; a thread watch sees only
 // its own.
 func TestWatchShowsEditsAndDeletions(t *testing.T) {
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
-	t.Setenv("HUB_SERVER", startHub(t))
-	t.Setenv("HUB_TOKEN", "")
+	t.Parallel()
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_SERVER", startHub(t))
+	setenv(t, "HUB_TOKEN", "")
 	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
 		t.Fatalf("login: %s", errOut)
 	}
 	run(t, "channels", "create", "dev")
 	agentToken := mintAgentToken(t)
-	t.Setenv("HUB_TOKEN", agentToken)
+	setenv(t, "HUB_TOKEN", agentToken)
 	_, out, _ := run(t, "post", "dev", "Working on #9.")
 	thread := threadID.FindString(out)
 	_, out, _ = run(t, "reply", thread, "A typo", "--json")
@@ -318,13 +358,13 @@ func TestWatchShowsEditsAndDeletions(t *testing.T) {
 	_, out, _ = run(t, "post", "dev", "Another thread")
 	other := threadID.FindString(out)
 
-	t.Setenv("HUB_TOKEN", "")
+	setenv(t, "HUB_TOKEN", "")
 	channel, _, stopChannel := startWatch(t, "#dev")
 	waitFor(t, channel, "Watching #dev")
 	inThread, _, stopThread := startWatch(t, thread)
 	waitFor(t, inThread, "Watching thread "+thread)
 
-	t.Setenv("HUB_TOKEN", agentToken)
+	setenv(t, "HUB_TOKEN", agentToken)
 	if code, _, errOut := run(t, "edit", thread, "Done with #9: \x1b[31mgreen\x1b[0m\nsecond line"); code != ExitOK {
 		t.Fatalf("hub edit: %s", errOut)
 	}
@@ -351,6 +391,7 @@ func TestWatchShowsEditsAndDeletions(t *testing.T) {
 
 // The terminal UI was removed (#516): `hub tui` is an unknown command.
 func TestTUICommandIsGone(t *testing.T) {
+	t.Parallel()
 	code, _, errOut := run(t, "tui")
 	if code == ExitOK || !strings.Contains(errOut, "unknown command") {
 		t.Fatalf("hub tui: exit %d\n%s", code, errOut)

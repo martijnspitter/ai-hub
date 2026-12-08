@@ -192,6 +192,19 @@ func run() error {
 		}
 		time.Sleep(d)
 	}
+	if os.Getenv("FAKE_HARNESS_AWAIT_RENEWAL") != "" {
+		// Wait until a renewal rewrote the token file (no fixed sleep: it holds however loaded the machine is).
+		deadline := time.Now().Add(30 * time.Second)
+		for time.Now().Before(deadline) {
+			if raw, err := os.ReadFile(turn.TokenFile); err == nil {
+				sum := sha256.Sum256([]byte(strings.TrimSpace(string(raw))))
+				if hex.EncodeToString(sum[:]) != turn.TokenHash {
+					break
+				}
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
 	if raw, err := os.ReadFile(turn.TokenFile); err == nil {
 		sum := sha256.Sum256([]byte(strings.TrimSpace(string(raw))))
 		turn.TokenHashEnd = hex.EncodeToString(sum[:])
