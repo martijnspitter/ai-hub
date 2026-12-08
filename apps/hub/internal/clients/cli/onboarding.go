@@ -41,11 +41,8 @@ the web app.`,
 				return err
 			}
 			resp, err := s.api.GetOnboardingWithResponse(cmd.Context())
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON200 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			if opts.json {
 				return encode(stdout, resp.JSON200)

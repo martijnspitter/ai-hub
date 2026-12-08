@@ -65,20 +65,15 @@ func newChannelsCmd(opts *options, stdout io.Writer) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			var all []client.Channel
-			var after *string
-			for {
+			all, err := listAll(func(after *string) ([]client.Channel, *string, error) {
 				resp, err := s.api.ListChannelsWithResponse(cmd.Context(), &client.ListChannelsParams{After: after, Limit: intp(200)})
-				if err != nil {
-					return unreachable(s.server, err)
+				if err = checkBody(s.server, resp, err); err != nil {
+					return nil, nil, err
 				}
-				if resp.JSON200 == nil {
-					return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
-				}
-				all = append(all, resp.JSON200.Data...)
-				if after = resp.JSON200.NextCursor; after == nil {
-					break
-				}
+				return resp.JSON200.Data, resp.JSON200.NextCursor, nil
+			})
+			if err != nil {
+				return err
 			}
 			if opts.json {
 				return encode(stdout, all)
@@ -105,11 +100,8 @@ func newChannelsCmd(opts *options, stdout io.Writer) *cobra.Command {
 				body.Repo = &repo
 			}
 			resp, err := s.api.CreateChannelWithResponse(cmd.Context(), &client.CreateChannelParams{IdempotencyKey: newKey(key)}, body)
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON201 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			return printChannel(stdout, opts, *resp.JSON201, "Created")
 		},
@@ -140,11 +132,8 @@ The repo is a normalised remote a runner reported (github.com/acme/web-app), nev
 				return err
 			}
 			resp, err := s.api.SetChannelRepoWithResponse(cmd.Context(), args[0], &client.SetChannelRepoParams{IdempotencyKey: newKey(key)}, client.SetChannelRepoRequest{Repo: repo})
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON200 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			return printChannel(stdout, opts, *resp.JSON200, "Updated")
 		},
@@ -160,11 +149,8 @@ The repo is a normalised remote a runner reported (github.com/acme/web-app), nev
 				return err
 			}
 			resp, err := s.api.JoinChannelWithResponse(cmd.Context(), args[0], &client.JoinChannelParams{IdempotencyKey: newKey(key)})
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON200 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			return printChannel(stdout, opts, *resp.JSON200, "Joined")
 		},
@@ -179,11 +165,8 @@ The repo is a normalised remote a runner reported (github.com/acme/web-app), nev
 				return err
 			}
 			resp, err := s.api.LeaveChannelWithResponse(cmd.Context(), args[0], &client.LeaveChannelParams{IdempotencyKey: newKey(key)})
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON200 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			return printChannel(stdout, opts, *resp.JSON200, "Left")
 		},
@@ -249,11 +232,8 @@ func newPostCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command
 				return err
 			}
 			resp, err := s.api.PostMessageWithResponse(cmd.Context(), args[0], &client.PostMessageParams{IdempotencyKey: newKey(key), HubTrigger: trigger(opts.sys)}, postRequest(text, attached, repo))
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON201 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			if opts.json {
 				return encode(stdout, resp.JSON201)
@@ -323,11 +303,8 @@ approve ask your reply only clears it from your inbox; the ask stays open until 
 				req.AnswersAskId = &answers.Id
 			}
 			resp, err := s.api.ReplyToThreadWithResponse(cmd.Context(), args[0], &client.ReplyToThreadParams{IdempotencyKey: newKey(key), HubTrigger: trigger(opts.sys)}, req)
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON201 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			waiting := agentsBehindTurn(cmd.Context(), s, resp.JSON201.ThreadId, resp.JSON201.Id)
 			if opts.json {
@@ -396,11 +373,8 @@ its own, with its agent token), your agent's messages (signed in as yourself), o
 				return err
 			}
 			resp, err := s.api.DeleteMessageWithResponse(cmd.Context(), args[0], &client.DeleteMessageParams{IdempotencyKey: newKey(key)})
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON200 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			if opts.json {
 				return encode(stdout, resp.JSON200)
@@ -424,23 +398,18 @@ func newThreadStateCmd(opts *options, stdout io.Writer, use, short, long, exampl
 				return err
 			}
 			var thread *client.Thread
-			var problem *client.Problem
-			var status int
 			if reopen {
 				resp, err := s.api.ReopenThreadWithResponse(cmd.Context(), args[0], &client.ReopenThreadParams{IdempotencyKey: newKey(key)})
-				if err != nil {
-					return unreachable(s.server, err)
+				if err = checkBody(s.server, resp, err); err != nil {
+					return err
 				}
-				thread, problem, status = resp.JSON200, resp.ApplicationproblemJSONDefault, resp.StatusCode()
+				thread = resp.JSON200
 			} else {
 				resp, err := s.api.CloseThreadWithResponse(cmd.Context(), args[0], &client.CloseThreadParams{IdempotencyKey: newKey(key)})
-				if err != nil {
-					return unreachable(s.server, err)
+				if err = checkBody(s.server, resp, err); err != nil {
+					return err
 				}
-				thread, problem, status = resp.JSON200, resp.ApplicationproblemJSONDefault, resp.StatusCode()
-			}
-			if thread == nil {
-				return problemError(problem, status)
+				thread = resp.JSON200
 			}
 			if opts.json {
 				return encode(stdout, thread)
@@ -581,11 +550,8 @@ func readThread(cmd *cobra.Command, s *session, opts *options, stdout io.Writer,
 	var seen int64
 	if f.markRead { // the head of the log before reading: what arrives while we read keeps its items
 		boot, err := s.api.GetBootstrapWithResponse(cmd.Context(), &client.GetBootstrapParams{})
-		if err != nil {
-			return unreachable(s.server, err)
-		}
-		if boot.JSON200 == nil {
-			return problemError(boot.ApplicationproblemJSONDefault, boot.StatusCode())
+		if err = checkBody(s.server, boot, err); err != nil {
+			return err
 		}
 		seen = boot.JSON200.Seq
 	}
@@ -602,11 +568,8 @@ func readThread(cmd *cobra.Command, s *session, opts *options, stdout io.Writer,
 		params.Since = &since
 	}
 	resp, err := s.api.GetThreadWithResponse(cmd.Context(), f.ref, params)
-	if err != nil {
-		return unreachable(s.server, err)
-	}
-	if resp.JSON200 == nil {
-		return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+	if err = checkBody(s.server, resp, err); err != nil {
+		return err
 	}
 	if opts.json {
 		if err := encode(stdout, resp.JSON200); err != nil {
@@ -620,11 +583,8 @@ func readThread(cmd *cobra.Command, s *session, opts *options, stdout io.Writer,
 	}
 	marked, err := s.api.MarkThreadReadWithResponse(cmd.Context(), f.ref, &client.MarkThreadReadParams{IdempotencyKey: newKey("")},
 		client.MarkThreadReadRequest{UpToSeq: seen})
-	if err != nil {
-		return unreachable(s.server, err)
-	}
-	if marked.JSON200 == nil {
-		return problemError(marked.ApplicationproblemJSONDefault, marked.StatusCode())
+	if err = checkBody(s.server, marked, err); err != nil {
+		return err
 	}
 	if !opts.json {
 		_, err = fmt.Fprintf(stdout, "Marked %d inbox item(s) read.\n", marked.JSON200.Completed)
@@ -642,15 +602,12 @@ func readSpace(cmd *cobra.Command, s *session, opts *options, stdout io.Writer, 
 		return readDirect(cmd, s, opts, stdout, f.ref, f.afterParam(), f.limit, f.archived) // not a channel: a direct conversation?
 	}
 	if ch.JSON200 == nil {
-		return problemError(ch.ApplicationproblemJSONDefault, ch.StatusCode())
+		return problemOfResponse(ch)
 	}
 	limit := f.limit
 	resp, err := s.api.ListThreadsWithResponse(cmd.Context(), f.ref, &client.ListThreadsParams{After: f.afterParam(), Limit: &limit, Archived: archivedParam(f.archived)})
-	if err != nil {
-		return unreachable(s.server, err)
-	}
-	if resp.JSON200 == nil {
-		return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+	if err = checkBody(s.server, resp, err); err != nil {
+		return err
 	}
 	if opts.json {
 		return encode(stdout, resp.JSON200)
@@ -661,11 +618,8 @@ func readSpace(cmd *cobra.Command, s *session, opts *options, stdout io.Writer, 
 func readOverview(cmd *cobra.Command, s *session, opts *options, stdout io.Writer, f readFlags) error {
 	limit := f.limit
 	resp, err := s.api.GetThreadOverviewWithResponse(cmd.Context(), f.ref, &client.GetThreadOverviewParams{ActivityLimit: &limit})
-	if err != nil {
-		return unreachable(s.server, err)
-	}
-	if resp.JSON200 == nil {
-		return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+	if err = checkBody(s.server, resp, err); err != nil {
+		return err
 	}
 	if opts.json {
 		return encode(stdout, resp.JSON200)

@@ -42,11 +42,8 @@ Admins only, signed in as themselves: an agent token is refused (ADR-0027), so i
 					params.Type = &typ
 				}
 				resp, err := s.api.ListAuditLogWithResponse(cmd.Context(), params)
-				if err != nil {
-					return unreachable(s.server, err)
-				}
-				if resp.JSON200 == nil {
-					return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+				if err = checkBody(s.server, resp, err); err != nil {
+					return err
 				}
 				all = append(all, resp.JSON200.Data...)
 				if after = resp.JSON200.NextCursor; after == nil {

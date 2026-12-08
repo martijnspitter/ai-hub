@@ -38,19 +38,16 @@ Both flags together find agents matching both. Everyone can read profiles.`,
 			if repo != "" {
 				params.Repo = &repo
 			}
-			var all []client.AgentProfile
-			for {
+			all, err := listAll(func(after *string) ([]client.AgentProfile, *string, error) {
+				params.After = after
 				resp, err := s.api.ListAgentsWithResponse(cmd.Context(), params)
-				if err != nil {
-					return unreachable(s.server, err)
+				if err = checkBody(s.server, resp, err); err != nil {
+					return nil, nil, err
 				}
-				if resp.JSON200 == nil {
-					return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
-				}
-				all = append(all, resp.JSON200.Data...)
-				if params.After = resp.JSON200.NextCursor; params.After == nil {
-					break
-				}
+				return resp.JSON200.Data, resp.JSON200.NextCursor, nil
+			})
+			if err != nil {
+				return err
 			}
 			if opts.json {
 				return encode(stdout, all)
@@ -93,20 +90,14 @@ Change yours with hub agent profile set.`,
 				id = args[0]
 			} else {
 				me, err := s.api.GetMeWithResponse(cmd.Context(), &client.GetMeParams{})
-				if err != nil {
-					return unreachable(s.server, err)
-				}
-				if me.JSON200 == nil {
-					return problemError(me.ApplicationproblemJSONDefault, me.StatusCode())
+				if err = checkBody(s.server, me, err); err != nil {
+					return err
 				}
 				id = me.JSON200.Agent.Id
 			}
 			resp, err := s.api.GetAgentProfileWithResponse(cmd.Context(), id)
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON200 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			if opts.json {
 				return encode(stdout, resp.JSON200)
@@ -165,11 +156,8 @@ Changing it is owner-only: you confirm it on your terminal, which agents can't (
 				return err
 			}
 			resp, err := s.api.SetAgentProfileWithResponse(cmd.Context(), &client.SetAgentProfileParams{IdempotencyKey: newKey(key)}, req)
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON200 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			if opts.json {
 				return encode(stdout, resp.JSON200)

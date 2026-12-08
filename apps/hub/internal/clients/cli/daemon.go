@@ -331,11 +331,8 @@ func daemonTokenFile(sys system) (path string, cleanup func(), err error) {
 // requireAgent fails unless the token acts as an agent.
 func requireAgent(ctx context.Context, s *session) error {
 	resp, err := s.api.GetMeWithResponse(ctx, &client.GetMeParams{})
-	if err != nil {
-		return unreachable(s.server, err)
-	}
-	if resp.JSON200 == nil {
-		return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+	if err = checkBody(s.server, resp, err); err != nil {
+		return err
 	}
 	if resp.JSON200.ActingAs.Type != client.ActorTypeAgent {
 		return &exitError{
@@ -380,11 +377,8 @@ session, resumed for every follow-up. Without --all, ended sessions are left out
 				params.State = &states
 			}
 			resp, err := s.api.ListThreadSessionsWithResponse(cmd.Context(), params)
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON200 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			if opts.json {
 				return encode(stdout, resp.JSON200)
@@ -409,11 +403,8 @@ session, resumed for every follow-up. Without --all, ended sessions are left out
 				return err
 			}
 			list, err := s.api.ListThreadSessionsWithResponse(cmd.Context(), &client.ListThreadSessionsParams{ThreadId: &root})
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if list.JSON200 == nil {
-				return problemError(list.ApplicationproblemJSONDefault, list.StatusCode())
+			if err = checkBody(s.server, list, err); err != nil {
+				return err
 			}
 			if len(list.JSON200.Data) == 0 {
 				return &exitError{code: ExitNotFound, msg: "thread " + root + " has no open session", hint: "its next wake-up starts one; see hub sessions --all"}
@@ -421,11 +412,8 @@ session, resumed for every follow-up. Without --all, ended sessions are left out
 			resp, err := s.api.ReleaseThreadSessionWithResponse(cmd.Context(), list.JSON200.Data[0].Id,
 				&client.ReleaseThreadSessionParams{IdempotencyKey: newKey(key)},
 				client.ReleaseThreadSessionRequest{State: client.ReleaseThreadSessionStateEnded})
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON200 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			if opts.json {
 				return encode(stdout, resp.JSON200)

@@ -28,11 +28,8 @@ the same data as GET /v1/work. Answer an ask with hub ask answer; read a thread 
 				return err
 			}
 			resp, err := s.api.GetWorkStatusWithResponse(cmd.Context(), &client.GetWorkStatusParams{})
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON200 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			if opts.json {
 				return encode(stdout, resp.JSON200)

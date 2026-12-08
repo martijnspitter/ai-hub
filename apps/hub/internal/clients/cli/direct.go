@@ -64,15 +64,12 @@ func newDMCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command {
 				c = conv.JSON200
 			}
 			if c == nil {
-				return problemError(conv.ApplicationproblemJSONDefault, conv.StatusCode())
+				return problemOfResponse(conv)
 			}
 			resp, err := s.api.PostDirectMessageWithResponse(cmd.Context(), c.Id,
 				&client.PostDirectMessageParams{IdempotencyKey: base + ":message", HubTrigger: trigger(opts.sys)}, postRequest(text, attached, repo))
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON201 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			if opts.json {
 				return encode(stdout, resp.JSON201)
@@ -105,11 +102,8 @@ func newConversationsCmd(opts *options, stdout io.Writer) *cobra.Command {
 				params.After = &after
 			}
 			resp, err := s.api.ListDirectConversationsWithResponse(cmd.Context(), params)
-			if err != nil {
-				return unreachable(s.server, err)
-			}
-			if resp.JSON200 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
 			}
 			if opts.json {
 				return encode(stdout, resp.JSON200)
@@ -125,18 +119,12 @@ func newConversationsCmd(opts *options, stdout io.Writer) *cobra.Command {
 // readDirect prints a direct conversation's threads.
 func readDirect(cmd *cobra.Command, s *session, opts *options, stdout io.Writer, ref string, after *string, limit int, archived bool) error {
 	conv, err := s.api.GetDirectConversationWithResponse(cmd.Context(), ref)
-	if err != nil {
-		return unreachable(s.server, err)
-	}
-	if conv.JSON200 == nil {
-		return problemError(conv.ApplicationproblemJSONDefault, conv.StatusCode())
+	if err = checkBody(s.server, conv, err); err != nil {
+		return err
 	}
 	resp, err := s.api.ListDirectConversationThreadsWithResponse(cmd.Context(), ref, &client.ListDirectConversationThreadsParams{After: after, Limit: &limit, Archived: archivedParam(archived)})
-	if err != nil {
-		return unreachable(s.server, err)
-	}
-	if resp.JSON200 == nil {
-		return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+	if err = checkBody(s.server, resp, err); err != nil {
+		return err
 	}
 	if opts.json {
 		return encode(stdout, resp.JSON200)
