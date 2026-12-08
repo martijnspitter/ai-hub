@@ -83,9 +83,10 @@ describe("web architecture", () => {
 		expect(offenders).toEqual([]);
 	});
 
-	it("every command has a test in commands/__tests__ (it asserts the dispatch count)", () => {
+	it("every command has a test in commands/__tests__ (it asserts the dispatch count), except a plain read command (ADR-0018, amended 2026-12-08): defineReadCommand is tested once", () => {
 		const missing = all
 			.filter((file) => file.endsWith(".command.ts"))
+			.filter((file) => !/\bdefineReadCommand\(/.test(read(file)))
 			.filter(
 				(file) =>
 					!all.includes(

@@ -22,11 +22,8 @@ import {
 	DeleteSessionCommand,
 } from "./commands/delete-session.command";
 import { createGetBootstrapHandler, GetBootstrapCommand } from "./commands/get-bootstrap.command";
-import { createGetMeHandler, GetMeCommand } from "./commands/get-me.command";
-import {
-	createListLoginProvidersHandler,
-	ListLoginProvidersCommand,
-} from "./commands/list-login-providers.command";
+import { GetMeCommand } from "./commands/get-me.command";
+import { ListLoginProvidersCommand } from "./commands/list-login-providers.command";
 import { createSetMeHandler, SetMeCommand } from "./commands/set-me.command";
 import {
 	createTakeLoginErrorHandler,
@@ -54,11 +51,11 @@ function registerSessionFeature(container: Container, bus: CommandBus): void {
 			DeleteSessionCommand,
 			createDeleteSessionHandler(adapter, eventStream, container.resolve(SignOutHooksToken)),
 		)
-		.register(ListLoginProvidersCommand, createListLoginProvidersHandler(login))
+		.register(ListLoginProvidersCommand, ListLoginProvidersCommand.handler(login))
 		.register(TakeLoginErrorCommand, createTakeLoginErrorHandler(login))
 		.register(ChangeDevLoginCommand, changeDevLoginHandler)
 		.register(ChangeProfileFormCommand, changeProfileFormHandler)
-		.register(GetMeCommand, createGetMeHandler(adapter))
+		.register(GetMeCommand, GetMeCommand.handler(adapter))
 		.register(SetMeCommand, createSetMeHandler(adapter));
 }
 

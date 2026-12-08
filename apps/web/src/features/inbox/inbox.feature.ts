@@ -17,7 +17,7 @@ import {
 	CompleteInboxItemCommand,
 	createCompleteInboxItemHandler,
 } from "./commands/complete-inbox-item.command";
-import { createListInboxHandler, ListInboxCommand } from "./commands/list-inbox.command";
+import { ListInboxCommand } from "./commands/list-inbox.command";
 import {
 	createMarkThreadReadHandler,
 	MarkThreadReadCommand,
@@ -61,7 +61,7 @@ function registerInboxFeature(container: Container, bus: CommandBus): void {
 		}
 	};
 	bus
-		.register(ListInboxCommand, createListInboxHandler(adapter))
+		.register(ListInboxCommand, ListInboxCommand.handler(adapter))
 		.register(CompleteInboxItemCommand, createCompleteInboxItemHandler(adapter))
 		.register(MarkThreadReadCommand, createMarkThreadReadHandler(adapter))
 		.register(AnswerAskCommand, createAnswerAskHandler(adapter))

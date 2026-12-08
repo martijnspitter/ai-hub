@@ -4,10 +4,7 @@ import { type CommandBus, CommandBusToken } from "@/core/commands/command-bus";
 import type { Container } from "@/core/di/container";
 import { defineFeature } from "@/core/di/feature";
 import { createReposAdapter, ReposAdapterToken } from "./adapters/repos.adapter";
-import {
-	createListKnownReposHandler,
-	ListKnownReposCommand,
-} from "./commands/list-known-repos.command";
+import { ListKnownReposCommand } from "./commands/list-known-repos.command";
 import { ReposService, ReposServiceToken } from "./services/repos.service";
 import { reposReducer } from "./store/repos.slice";
 import { useChannelRepoCommandView } from "./use-cases/use-channel-repo-command-view.use-case";
@@ -52,7 +49,7 @@ function registerReposFeature(container: Container, bus: CommandBus): void {
 		.register(ReposServiceToken, (c) => new ReposService(c.resolve(CommandBusToken)));
 	bus.register(
 		ListKnownReposCommand,
-		createListKnownReposHandler(container.resolve(ReposAdapterToken)),
+		ListKnownReposCommand.handler(container.resolve(ReposAdapterToken)),
 	);
 }
 

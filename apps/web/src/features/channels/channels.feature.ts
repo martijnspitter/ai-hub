@@ -15,9 +15,9 @@ import {
 	CreateChannelCommand,
 	createCreateChannelHandler,
 } from "./commands/create-channel.command";
-import { createGetThreadHandler, GetThreadCommand } from "./commands/get-thread.command";
+import { GetThreadCommand } from "./commands/get-thread.command";
 import { createJoinChannelHandler, JoinChannelCommand } from "./commands/join-channel.command";
-import { createListChannelsHandler, ListChannelsCommand } from "./commands/list-channels.command";
+import { ListChannelsCommand } from "./commands/list-channels.command";
 import { createListThreadsHandler, ListThreadsCommand } from "./commands/list-threads.command";
 import {
 	createRemoveReactionHandler,
@@ -53,9 +53,9 @@ function registerChannelsFeature(container: Container, bus: CommandBus): void {
 		.register(CreateChannelCommand, (_, name) => paths.channel(name));
 	const adapter = container.resolve(ChannelsAdapterToken);
 	bus
-		.register(ListChannelsCommand, createListChannelsHandler(adapter))
+		.register(ListChannelsCommand, ListChannelsCommand.handler(adapter))
 		.register(ListThreadsCommand, createListThreadsHandler(adapter))
-		.register(GetThreadCommand, createGetThreadHandler(adapter))
+		.register(GetThreadCommand, GetThreadCommand.handler(adapter))
 		.register(JoinChannelCommand, createJoinChannelHandler(adapter))
 		.register(CreateChannelCommand, createCreateChannelHandler(adapter))
 		.register(ReopenThreadCommand, createReopenThreadHandler(adapter))

@@ -24,15 +24,9 @@ import {
 	DiscardPendingMessageCommand,
 	discardPendingMessageHandler,
 } from "./commands/discard-pending-message.command";
-import {
-	createListDirectConversationThreadsHandler,
-	ListDirectConversationThreadsCommand,
-} from "./commands/list-direct-conversation-threads.command";
-import {
-	createListDirectConversationsHandler,
-	ListDirectConversationsCommand,
-} from "./commands/list-direct-conversations.command";
-import { createListUsersHandler, ListUsersCommand } from "./commands/list-users.command";
+import { ListDirectConversationThreadsCommand } from "./commands/list-direct-conversation-threads.command";
+import { ListDirectConversationsCommand } from "./commands/list-direct-conversations.command";
+import { ListUsersCommand } from "./commands/list-users.command";
 import {
 	createPostDirectMessageHandler,
 	PostDirectMessageCommand,
@@ -116,16 +110,16 @@ function registerChatFeature(container: Container, bus: CommandBus): void {
 	const adapter = container.resolve(ChatAdapterToken);
 	const drafts = container.resolve(DraftStorageAdapterToken);
 	bus
-		.register(ListDirectConversationsCommand, createListDirectConversationsHandler(adapter))
+		.register(ListDirectConversationsCommand, ListDirectConversationsCommand.handler(adapter))
 		.register(CreateDirectConversationCommand, createCreateDirectConversationHandler(adapter))
 		.register(
 			ListDirectConversationThreadsCommand,
-			createListDirectConversationThreadsHandler(adapter),
+			ListDirectConversationThreadsCommand.handler(adapter),
 		)
 		.register(PostMessageCommand, createPostMessageHandler(adapter))
 		.register(PostDirectMessageCommand, createPostDirectMessageHandler(adapter))
 		.register(ReplyToThreadCommand, createReplyToThreadHandler(adapter))
-		.register(ListUsersCommand, createListUsersHandler(adapter))
+		.register(ListUsersCommand, ListUsersCommand.handler(adapter))
 		.register(DiscardPendingMessageCommand, discardPendingMessageHandler)
 		.register(ChangeDraftCommand, createChangeDraftHandler(drafts))
 		.register(StartMentionCommand, startMentionHandler)

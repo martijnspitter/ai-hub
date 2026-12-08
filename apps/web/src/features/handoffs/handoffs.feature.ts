@@ -13,7 +13,7 @@ import {
 	CreateHandoffCommand,
 	createCreateHandoffHandler,
 } from "./commands/create-handoff.command";
-import { createListAgentsHandler, ListAgentsCommand } from "./commands/list-agents.command";
+import { ListAgentsCommand } from "./commands/list-agents.command";
 import { HandoffsService, HandoffsServiceToken } from "./services/handoffs.service";
 import { handoffsReducer } from "./store/handoffs.slice";
 import { useHandoffAgentCommandView } from "./use-cases/use-handoff-agent-command-view.use-case";
@@ -44,7 +44,7 @@ function registerHandoffsFeature(container: Container, bus: CommandBus): void {
 		.register(HandoffsAdapterToken, (c) => createHandoffsAdapter(c.resolve(HubApiClientToken)))
 		.register(HandoffsServiceToken, (c) => new HandoffsService(c.resolve(CommandBusToken)));
 	const adapter = container.resolve(HandoffsAdapterToken);
-	bus.register(ListAgentsCommand, createListAgentsHandler(adapter));
+	bus.register(ListAgentsCommand, ListAgentsCommand.handler(adapter));
 	bus.register(CreateHandoffCommand, createCreateHandoffHandler(adapter));
 	bus.register(ChangeHandoffDraftCommand, changeHandoffDraftHandler);
 }

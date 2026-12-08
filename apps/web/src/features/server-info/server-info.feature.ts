@@ -4,10 +4,7 @@ import { CommandBusToken } from "@/core/commands/command-bus";
 import type { Container } from "@/core/di/container";
 import { defineFeature } from "@/core/di/feature";
 import { createServerInfoAdapter, ServerInfoAdapterToken } from "./adapters/server-info.adapter";
-import {
-	createGetServerInfoHandler,
-	GetServerInfoCommand,
-} from "./commands/get-server-info.command";
+import { GetServerInfoCommand } from "./commands/get-server-info.command";
 import { ServerInfoService, ServerInfoServiceToken } from "./services/server-info.service";
 import { serverInfoReducer } from "./store/server-info.slice";
 
@@ -18,7 +15,7 @@ function registerServerInfoFeature(container: Container, bus: CommandBus): void 
 		.register(ServerInfoServiceToken, (c) => new ServerInfoService(c.resolve(CommandBusToken)));
 	bus.register(
 		GetServerInfoCommand,
-		createGetServerInfoHandler(container.resolve(ServerInfoAdapterToken)),
+		GetServerInfoCommand.handler(container.resolve(ServerInfoAdapterToken)),
 	);
 }
 

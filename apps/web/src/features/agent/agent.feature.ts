@@ -12,19 +12,10 @@ import {
 	CopySessionTailCommand,
 	createCopySessionTailHandler,
 } from "./commands/copy-session-tail.command";
-import {
-	createGetAgentPresenceHandler,
-	GetAgentPresenceCommand,
-} from "./commands/get-agent-presence.command";
-import { createListRunnersHandler, ListRunnersCommand } from "./commands/list-runners.command";
-import {
-	createListThreadSessionsHandler,
-	ListThreadSessionsCommand,
-} from "./commands/list-thread-sessions.command";
-import {
-	createListWakeGrantsHandler,
-	ListWakeGrantsCommand,
-} from "./commands/list-wake-grants.command";
+import { GetAgentPresenceCommand } from "./commands/get-agent-presence.command";
+import { ListRunnersCommand } from "./commands/list-runners.command";
+import { ListThreadSessionsCommand } from "./commands/list-thread-sessions.command";
+import { ListWakeGrantsCommand } from "./commands/list-wake-grants.command";
 import {
 	createRevokeWakeGrantHandler,
 	RevokeWakeGrantCommand,
@@ -59,10 +50,10 @@ function registerAgentFeature(container: Container, bus: CommandBus): void {
 		.register(AgentAdapterToken, (c) => createAgentAdapter(c.resolve(HubApiClientToken)))
 		.register(AgentServiceToken, (c) => new AgentService(c.resolve(CommandBusToken)));
 	const adapter = container.resolve(AgentAdapterToken);
-	bus.register(GetAgentPresenceCommand, createGetAgentPresenceHandler(adapter));
-	bus.register(ListRunnersCommand, createListRunnersHandler(adapter));
-	bus.register(ListThreadSessionsCommand, createListThreadSessionsHandler(adapter));
-	bus.register(ListWakeGrantsCommand, createListWakeGrantsHandler(adapter));
+	bus.register(GetAgentPresenceCommand, GetAgentPresenceCommand.handler(adapter));
+	bus.register(ListRunnersCommand, ListRunnersCommand.handler(adapter));
+	bus.register(ListThreadSessionsCommand, ListThreadSessionsCommand.handler(adapter));
+	bus.register(ListWakeGrantsCommand, ListWakeGrantsCommand.handler(adapter));
 	bus.register(CopySessionTailCommand, createCopySessionTailHandler(createClipboardAdapter()));
 	bus.register(RevokeWakeGrantCommand, createRevokeWakeGrantHandler(adapter));
 }

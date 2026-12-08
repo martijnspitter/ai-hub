@@ -15,7 +15,7 @@ The order follows the owner's priorities: agents at work, then connected, then t
 | **M0 · Foundation** ✅ | The hub works for coordination and is used to build itself | |
 | **M1 · MVP** (only the first release left) | The hub works end to end for us, in versioned releases with `hub` and `hub-server` apart | #19 |
 | **M2 · Agents at work** (in progress) | Agents build: your own agent with full rights, others' work isolated, swarms, work in progress visible | #20 |
-| **C1 · Consolidation** (in progress) | A firm grip on the codebase again: review, simplify, refactor, guard, document | #433 |
+| **C1 · Consolidation** (done) | A firm grip on the codebase again: review, simplify, refactor, guard, document | #433 |
 | **M3 · Connected** | GitHub and Linear in the hub, your agent as your assistant, remote agents, extensions | #21 |
 | **M4 · Workspace** | The thread grows into a workspace: artifacts, editing together | #170 |
 | **M5 · Open** | Other teams onboard themselves; ready for anyone to install | #22 |
@@ -120,7 +120,7 @@ behind keeps working.
 **Done when:** a feature goes from a thread to a merged pull request with several agents working tasks in parallel,
 and the team can follow it live. **Not in M2:** remote agents, extensions, integrations.
 
-## C1 · Consolidation (in progress)
+## C1 · Consolidation (done)
 **Why (owner, Dec 2026):** "I'm worried that we're losing our grip on the codebase." 211 PRs in about nine days, written
 mostly by agents and reviewed one at a time. Nobody has reviewed the whole. Before the connectors are built on top:
 1. an **architecture review**, measured, with findings the owner approves (#434);
@@ -133,15 +133,15 @@ mostly by agents and reviewed one at a time. Nobody has reviewed the whole. Befo
 **Done when:** the approved findings are done or filed, the guardrails and the drift check run in CI, and the owner
 says the grip is back.
 
-**Progress** (C1 is not closed; the owner closes milestones):
+**Done** (Dec 2026; the owner closed it after round 6):
 - **Review (#434):** done (`docs/reviews/2026-12-architecture-review.md`); the refactors are filed as epics A to G (#463 to #511).
 - **Removals (#435):** done. Hub tasks (#514 web, CLI, skill and daemon prompt; #515 server and API 0.4.0), the TUI (#516), dead code, exports and i18n keys (#517, with knip in `make lint-web`).
 - **A, test speed:** done: Postgres cloned from a template database (#543), integration tests in parallel (#547), the CLI reads its environment through `system` (#550), one injectable clock in the daemon (#554).
 - **B, one definition of green:** `make check` runs `gen-check` and `build-web`, CI runs `test-release` (#534), flaky e2e tests are reported (#533), an unmocked `/v1` call fails an e2e test (#523), a release needs green checks (#536), `make smoke` runs the real artifact (#565).
 - **C, runner:** done (#479 to #484, e.g. stop kills the harness's process group, one pi login per harness).
-- **D and E, events and read models:** modules export their events and the web's event payloads are generated from the spec (#571); every handled event type is subscribed (#540); the listener catches up (#530). Open: golden schema per event type (#488).
-- **F and G, big functions, cleanup:** messaging, `New`, asks, CLI and daemon refactors done (#558 to #564, #567, #574); the web: one command-and-open way, i18n per feature (#538, #539, #537). Open: chat cards as a feature (#505, when touched).
-- **Guardrails (#436):** in progress (module boundaries are linted, #544). **Tests (#437):** in progress.
+- **D and E, events and read models:** modules export their events and the web's event payloads are generated from the spec (#571); every handled event type is subscribed (#540); the listener catches up (#530). A golden schema per event type (#488, #573).
+- **F and G, big functions, cleanup:** messaging, `New`, asks, CLI and daemon refactors done (#558 to #564, #567, #574); the web: one command-and-open way, i18n per feature (#538, #539, #537). F9 (#505): typed `On[T]` projector registration (#582), chat cards as their own feature (#583), and `defineReadCommand` for plain reads (ADR-0018 amended, #586).
+- **Guardrails (#436):** done: module boundaries (#544), complexity, duplication, dead code, file and feature size, import cycles (#575; the last web cycle exception went in #594). **Tests (#437):** done: risky-path tests and no-flake rules (#576), flakes fixed at their cause (#579, #580), a time budget; no flake on main since Dec 8.
 - **Docs (#438):** `make lint-docs` checks links, operations, `make` targets, the ADR index and avoided glossary terms in UI copy (#569); the audit after C1 followed.
 
 ## M3 · Connected

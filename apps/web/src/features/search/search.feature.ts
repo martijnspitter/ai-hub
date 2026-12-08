@@ -7,11 +7,8 @@ import { defineFeature } from "@/core/di/feature";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import { searchActions } from "./actions/search.action";
 import { createSearchAdapter, SearchAdapterToken } from "./adapters/search.adapter";
-import {
-	createReadSearchContextHandler,
-	ReadSearchContextCommand,
-} from "./commands/read-search-context.command";
-import { createSearchHandler, SearchCommand } from "./commands/search.command";
+import { ReadSearchContextCommand } from "./commands/read-search-context.command";
+import { SearchCommand } from "./commands/search.command";
 import { SearchService, SearchServiceToken } from "./services/search.service";
 import { searchReducer } from "./store/search.slice";
 import { useSearchCommandView } from "./use-cases/use-search-command-view.use-case";
@@ -56,10 +53,10 @@ function registerSearchFeature(container: Container, bus: CommandBus): void {
 			(c) => new SearchService(c.resolve(CommandBusToken), c.resolve(ViewScopeServiceToken)),
 		);
 	bus
-		.register(SearchCommand, createSearchHandler(container.resolve(SearchAdapterToken)))
+		.register(SearchCommand, SearchCommand.handler(container.resolve(SearchAdapterToken)))
 		.register(
 			ReadSearchContextCommand,
-			createReadSearchContextHandler(container.resolve(SearchAdapterToken)),
+			ReadSearchContextCommand.handler(container.resolve(SearchAdapterToken)),
 		);
 }
 

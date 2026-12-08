@@ -9,10 +9,7 @@ import {
 	createDismissOnboardingHandler,
 	DismissOnboardingCommand,
 } from "./commands/dismiss-onboarding.command";
-import {
-	createGetOnboardingHandler,
-	GetOnboardingCommand,
-} from "./commands/get-onboarding.command";
+import { GetOnboardingCommand } from "./commands/get-onboarding.command";
 import { OnboardingService, OnboardingServiceToken } from "./services/onboarding.service";
 import { onboardingReducer } from "./store/onboarding.slice";
 import { onboardingEventTypes } from "./store/onboarding-events";
@@ -23,7 +20,7 @@ function registerOnboardingFeature(container: Container, bus: CommandBus): void 
 		.register(OnboardingAdapterToken, (c) => createOnboardingAdapter(c.resolve(HubApiClientToken)))
 		.register(OnboardingServiceToken, (c) => new OnboardingService(c.resolve(CommandBusToken)));
 	const adapter = container.resolve(OnboardingAdapterToken);
-	bus.register(GetOnboardingCommand, createGetOnboardingHandler(adapter));
+	bus.register(GetOnboardingCommand, GetOnboardingCommand.handler(adapter));
 	bus.register(DismissOnboardingCommand, createDismissOnboardingHandler(adapter));
 }
 

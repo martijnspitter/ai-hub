@@ -4,10 +4,7 @@ import { CommandBusToken } from "@/core/commands/command-bus";
 import type { Container } from "@/core/di/container";
 import { defineFeature } from "@/core/di/feature";
 import { ActivityAdapterToken, createActivityAdapter } from "./adapters/activity.adapter";
-import {
-	createGetThreadActivityHandler,
-	GetThreadActivityCommand,
-} from "./commands/get-thread-activity.command";
+import { GetThreadActivityCommand } from "./commands/get-thread-activity.command";
 import { ActivityService, ActivityServiceToken } from "./services/activity.service";
 import { activityReducer } from "./store/activity.slice";
 import { activityEventTypes } from "./store/activity-events";
@@ -19,7 +16,7 @@ function registerActivityFeature(container: Container, bus: CommandBus): void {
 		.register(ActivityServiceToken, (c) => new ActivityService(c.resolve(CommandBusToken)));
 	bus.register(
 		GetThreadActivityCommand,
-		createGetThreadActivityHandler(container.resolve(ActivityAdapterToken)),
+		GetThreadActivityCommand.handler(container.resolve(ActivityAdapterToken)),
 	);
 }
 

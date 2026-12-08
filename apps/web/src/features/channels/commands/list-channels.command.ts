@@ -1,14 +1,10 @@
-import { type CommandHandler, defineCommand } from "@/core/commands/command";
+import { defineReadCommand } from "@/core/commands/read-command";
 import type { IChannelsAdapter } from "../adapters/channels.adapter";
 import { channelsLoaded } from "../store/snapshots";
 
 /** operationId `list_channels`: seeds the channel list; `channel.created` events keep it live. */
-export const ListChannelsCommand = defineCommand<void, void>("list_channels", "remote");
-
-export function createListChannelsHandler(
-	adapter: IChannelsAdapter,
-): CommandHandler<ReturnType<typeof ListChannelsCommand>> {
-	return async (_command, { dispatch }) => {
-		dispatch(channelsLoaded(await adapter.listChannels()));
-	};
-}
+export const ListChannelsCommand = defineReadCommand({
+	type: "list_channels",
+	read: (a: IChannelsAdapter) => a.listChannels(),
+	store: channelsLoaded,
+});

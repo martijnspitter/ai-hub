@@ -4,7 +4,7 @@ import { CommandBusToken } from "@/core/commands/command-bus";
 import type { Container } from "@/core/di/container";
 import { defineFeature } from "@/core/di/feature";
 import { createUsageAdapter, UsageAdapterToken } from "./adapters/usage.adapter";
-import { createGetUsageHandler, GetUsageCommand } from "./commands/get-usage.command";
+import { GetUsageCommand } from "./commands/get-usage.command";
 import { UsageService, UsageServiceToken } from "./services/usage.service";
 import { usageReducer } from "./store/usage.slice";
 import { usageEventTypes } from "./store/usage-events";
@@ -14,7 +14,7 @@ function registerUsageFeature(container: Container, bus: CommandBus): void {
 	container
 		.register(UsageAdapterToken, (c) => createUsageAdapter(c.resolve(HubApiClientToken)))
 		.register(UsageServiceToken, (c) => new UsageService(c.resolve(CommandBusToken)));
-	bus.register(GetUsageCommand, createGetUsageHandler(container.resolve(UsageAdapterToken)));
+	bus.register(GetUsageCommand, GetUsageCommand.handler(container.resolve(UsageAdapterToken)));
 }
 
 /** The feature, as `app/features.ts` lists it. */
