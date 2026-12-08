@@ -61,7 +61,7 @@ func (d *deps) pushReactors() []eventstore.Reactor {
 		return nil
 	}
 	return []eventstore.Reactor{pushapp.NewNotifier(d.push, d.pool, d.cfg.Push.VAPIDPrivateKey,
-		pushapp.Options{PublicURL: d.cfg.HTTP.PublicURL, Logger: d.logger, HTTPClient: d.o.pushClient, Retries: d.o.pushRetries})}
+		pushapp.Options{PublicURL: d.cfg.HTTP.PublicURL, EgressProxy: d.cfg.Push.EgressProxy, Logger: d.logger, HTTPClient: d.o.pushClient, Retries: d.o.pushRetries})}
 }
 
 // handlers embeds every module's handlers. A new module adds its httpapi handlers here.
