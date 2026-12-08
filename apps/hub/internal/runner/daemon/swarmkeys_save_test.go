@@ -20,10 +20,10 @@ func TestConcurrentSwarmKeySavesLeaveTheLastState(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			key := "key-" + string(rune('a'+i%26)) + string(rune('A'+i/26))
-			d.mu.Lock()
-			d.swarmKeys[hashSwarmKey(key)] = swarmKeyEntry{Windows: []keyWindow{{IssuedAt: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)}}, Key: key}
-			d.mu.Unlock()
-			d.saveSwarmKeys()
+			d.keys.mu.Lock()
+			d.keys.entries[hashSwarmKey(key)] = swarmKeyEntry{Windows: []keyWindow{{IssuedAt: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)}}, Key: key}
+			d.keys.mu.Unlock()
+			d.keys.saveSwarmKeys()
 		}()
 	}
 	wg.Wait()
@@ -35,9 +35,9 @@ func TestConcurrentSwarmKeySavesLeaveTheLastState(t *testing.T) {
 	if err := json.Unmarshal(raw, &onDisk); err != nil {
 		t.Fatal(err)
 	}
-	d.mu.Lock()
-	want := d.swarmKeys
-	d.mu.Unlock()
+	d.keys.mu.Lock()
+	want := d.keys.entries
+	d.keys.mu.Unlock()
 	if !reflect.DeepEqual(want, onDisk) {
 		t.Fatalf("the file holds %d keys, memory %d: it is not the last state", len(onDisk), len(want))
 	}

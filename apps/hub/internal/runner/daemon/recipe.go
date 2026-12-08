@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 )
@@ -27,6 +28,46 @@ type Recipe struct {
 
 	// Limit says how to tell that a failed turn hit the model's usage limit (#340): data, not code (ADR-0029).
 	Limit LimitRecipe
+
+	// Isolation says what an isolated turn of this harness needs (ADR-0029): its model hosts, its own config
+	// directory, its login. The sandbox code reads this and never switches on the harness's name.
+	Isolation IsolationRecipe
+
+	// ReadResult starts reading one turn's output: what the harness reports about its run (usage) and, in work mode,
+	// the commands it was denied. nil for a harness that reports neither.
+	ReadResult func() ResultReader
+}
+
+// IsolationRecipe is how a harness runs inside the sandbox.
+type IsolationRecipe struct {
+	Domains []string // the model providers' hosts it may reach, besides the hub and Config.AllowDomains
+	DropEnv []string // variables of the daemon's environment the sandbox program doesn't get (the harness's credentials)
+	// Prepare readies the harness's own home for one turn and says what it adds: variables, secrets, a cleanup. nil
+	// when it needs nothing.
+	Prepare func(IsolationContext) (IsolatedHarness, error)
+}
+
+// IsolationContext is what a recipe's Prepare may use.
+type IsolationContext struct {
+	Home       string   // the harness's persistent home inside the sandbox root
+	DaemonEnv  []string // the daemon's own environment
+	Credential string   // the model credential the owner gave the daemon, "KEY=value" ("" if none)
+	// Share makes a file that overlapping turns share: fill runs for the first live turn, release for each turn's end.
+	Share func(path string, fill func() error) (release func(), err error)
+}
+
+// IsolatedHarness is what Prepare adds to an isolated turn.
+type IsolatedHarness struct {
+	Env     []string // variables the harness gets
+	Secrets []string // KEY=value pairs that travel in a file, never in an argument
+	Release func()   // runs when the turn ends; nil for none
+}
+
+// ResultReader reads one turn's output as it is written (Write never fails: the harness is never held up by it).
+type ResultReader interface {
+	io.Writer
+	Usage() Usage      // what the harness said it used, at any time, a failed turn included
+	Denials() []string // the commands a work-mode turn was denied, after it succeeded
 }
 
 // Claude Code's permission modes for work mode. Headless `-p` can't prompt, so under acceptEdits a bash command is
@@ -47,8 +88,13 @@ var (
 	// and --no-extensions keeps their pi extensions and packages out.
 	Pi = Recipe{
 		Harness: "pi", Bin: "pi", ModelFlag: "--model", Limit: piLimit,
-		Start:  piArgs,
-		Resume: piArgs,
+		Isolation: IsolationRecipe{
+			Domains: []string{"api.anthropic.com", "api.openai.com", "generativelanguage.googleapis.com", "openrouter.ai"},
+			Prepare: preparePiIsolation,
+		},
+		ReadResult: func() ResultReader { return &piResult{} },
+		Start:      piArgs,
+		Resume:     piArgs,
 		// Work mode: pi's default tools, and the owner's own pi extensions and MCP tools, as when they use pi directly.
 		WorkStart:  piWorkArgs,
 		WorkResume: piWorkArgs,
@@ -58,6 +104,12 @@ var (
 	// goes right after -p: --tools and --allowedTools take several values.
 	ClaudeCode = Recipe{
 		Harness: "claude-code", Bin: "claude", ModelFlag: "--model", Limit: claudeCodeLimit,
+		Isolation: IsolationRecipe{
+			Domains: []string{"api.anthropic.com"},
+			DropEnv: []string{"CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"},
+			Prepare: prepareClaudeIsolation,
+		},
+		ReadResult: func() ResultReader { return &claudeResult{} },
 		Start: []string{
 			"-p", "{prompt}", "--session-id", "{session}", "--permission-mode", "dontAsk",
 			"--tools", "Read,Grep,Glob,Bash", "--allowedTools", "Read,Grep,Glob,Bash(hub *)",

@@ -42,14 +42,8 @@ func (d *Daemon) pollSwarms(ctx context.Context) {
 	for _, sw := range resp.JSON200.Data {
 		live[sw.KeyHash] = true
 	}
-	d.mu.Lock()
-	stopped := false
-	for hash := range d.liveSwarms {
-		stopped = stopped || !live[hash]
-	}
-	d.liveSwarms = live
-	d.mu.Unlock()
-	d.forgetStoppedSwarms(live, listedAt)
+	stopped := d.keys.setLive(live)
+	d.keys.forgetStoppedSwarms(live, listedAt)
 	if stopped {
 		// A swarm stopped: its sub-agents' worktrees may be done with, on whatever branch they switched to (#195).
 		d.cleanWorktrees(ctx)
@@ -59,7 +53,7 @@ func (d *Daemon) pollSwarms(ctx context.Context) {
 			if sub.State != client.SubAgentStateRequested {
 				continue
 			}
-			if !d.swarmKeyValidFor(sw.KeyHash, sub.CreatedAt) {
+			if !d.keys.swarmKeyValidFor(sw.KeyHash, sub.CreatedAt) {
 				d.refuseSwarm(ctx, sw, sub)
 				continue
 			}
@@ -163,9 +157,8 @@ func (d *Daemon) runSubAgent(ctx, runCtx context.Context, sw client.Swarm, sub c
 		d.cfg.BeforeSubAgentSession()
 	}
 	// A sub-agent works in the repo its lead does (#518): a worktree of that repo's home.
-	d.mu.Lock()
-	repo := d.swarmKeys[sw.KeyHash].Repo
-	d.mu.Unlock()
+	e, _ := d.keys.entry(sw.KeyHash)
+	repo := e.Repo
 	home, ok := d.homeFor(repo)
 	if !ok {
 		log.ErrorContext(ctx, "this runner has no checkout of the swarm's repo", "repo", repo)
