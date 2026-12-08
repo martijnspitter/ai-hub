@@ -27,6 +27,7 @@ import { en as theme } from "@/features/theme/i18n/en";
 import { en as threadLifecycle } from "@/features/thread-lifecycle/i18n/en";
 import { en as threadOverview } from "@/features/thread-overview/i18n/en";
 import { en as usage } from "@/features/usage/i18n/en";
+import { en as visualization } from "@/features/visualization/i18n/en";
 import { en as work } from "@/features/work/i18n/en";
 import { en as workshop } from "@/features/workshop/i18n/en";
 
@@ -56,6 +57,7 @@ export const translations = mergeTranslations(
 	theme,
 	threadOverview,
 	usage,
+	visualization,
 	work,
 	workshop,
 );

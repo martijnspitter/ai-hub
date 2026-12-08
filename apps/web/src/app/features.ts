@@ -32,6 +32,7 @@ import { themeFeature } from "@/features/theme";
 import { threadLifecycleFeature } from "@/features/thread-lifecycle";
 import { threadOverviewFeature } from "@/features/thread-overview";
 import { usageFeature } from "@/features/usage";
+import { visualizationFeature } from "@/features/visualization";
 import { workFeature } from "@/features/work";
 
 export const features = [
@@ -53,6 +54,7 @@ export const features = [
 	activityFeature,
 	threadOverviewFeature,
 	usageFeature,
+	visualizationFeature,
 	auditFeature,
 	workFeature,
 	onboardingFeature,

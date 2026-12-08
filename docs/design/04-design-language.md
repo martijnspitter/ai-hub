@@ -163,6 +163,10 @@ Each pattern says what it is for, how it behaves, and what it is built from; the
   it. Never only colour: the danger tone is text plus words.
 - **Dialog** (Base UI `Dialog`): centred, `rounded-overlay`, `shadow-overlay` over `scrim`; focus moves in and returns
   on close; `Esc` closes; the primary action is the right-most button; destructive confirmations name what is lost.
+- **Diagram viewer** (#551, `shared/ui/visualization-viewer.tsx`): a dialog over the whole viewport (`shadow-overlay`, no
+  margin), a bar with the title, zoom out and in, the percentage, fit, actual size, copy source, download SVG and PNG and
+  close, then the drawing on `surface-sunken`. Controls are 36px, 44px on a narrow screen. The expand button on a block is a
+  32px (44px on touch) icon button, top right, shown on hover and focus.
 - **Toast** (notices): top-right below the page headers (never over a composer), `shadow-overlay`, max 3, dismissable, auto-dismiss only for success; errors stay
   until dismissed. Each is a `notice` with `notice.dismiss`.
 - **Command centre** (`⌘K`): a dialog with a search field and grouped results (suggested for this view, recent, actions,
