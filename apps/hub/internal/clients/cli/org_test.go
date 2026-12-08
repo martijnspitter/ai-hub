@@ -7,11 +7,12 @@ import (
 )
 
 func TestAdminOrgShowsAndSets(t *testing.T) {
-	t.Setenv("HUB_SERVER", startHub(t))
-	t.Setenv("HUB_TOKEN", "")
-	t.Setenv("HUB_TOKEN_FILE", "")
+	t.Parallel()
+	setenv(t, "HUB_SERVER", startHub(t))
+	setenv(t, "HUB_TOKEN", "")
+	setenv(t, "HUB_TOKEN_FILE", "")
 	annasConfig, bobsConfig := t.TempDir(), t.TempDir()
-	as := func(dir string) { t.Helper(); t.Setenv("HUB_CONFIG_DIR", dir) }
+	as := func(dir string) { t.Helper(); setenv(t, "HUB_CONFIG_DIR", dir) }
 
 	as(annasConfig) // the first person: admin
 	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {

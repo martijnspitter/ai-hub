@@ -40,17 +40,17 @@ type runnerFile struct {
 	Servers map[string]runnerEntry `json:"servers"`
 }
 
-func runnersPath() (string, error) {
-	dir, err := configDir()
+func runnersPath(getenv func(string) string) (string, error) {
+	dir, err := configDir(getenv)
 	if err != nil {
 		return "", err
 	}
 	return filepath.Join(dir, "runners.json"), nil
 }
 
-func loadRunners() (runnerFile, error) {
+func loadRunners(getenv func(string) string) (runnerFile, error) {
 	f := runnerFile{Servers: map[string]runnerEntry{}}
-	path, err := runnersPath()
+	path, err := runnersPath(getenv)
 	if err != nil {
 		return f, err
 	}
@@ -70,8 +70,8 @@ func loadRunners() (runnerFile, error) {
 	return f, nil
 }
 
-func saveRunners(f runnerFile) error {
-	path, err := runnersPath()
+func saveRunners(getenv func(string) string, f runnerFile) error {
+	path, err := runnersPath(getenv)
 	if err != nil {
 		return err
 	}
@@ -83,8 +83,8 @@ func saveRunners(f runnerFile) error {
 }
 
 // runnerKeyFor returns the runner registered from this machine for server, if any.
-func runnerKeyFor(server string) (daemon.RunnerKey, bool, error) {
-	f, err := loadRunners()
+func runnerKeyFor(getenv func(string) string, server string) (daemon.RunnerKey, bool, error) {
+	f, err := loadRunners(getenv)
 	if err != nil {
 		return daemon.RunnerKey{}, false, err
 	}
@@ -94,7 +94,7 @@ func runnerKeyFor(server string) (daemon.RunnerKey, bool, error) {
 	}
 	seed, err := base64.RawURLEncoding.DecodeString(e.PrivateKey)
 	if err != nil || len(seed) != ed25519.SeedSize {
-		path, _ := runnersPath()
+		path, _ := runnersPath(getenv)
 		return daemon.RunnerKey{}, false, &exitError{code: ExitConfig, msg: "the runner key in " + path + " is damaged", hint: "register this machine again: hub daemon login"}
 	}
 	return daemon.RunnerKey{RunnerID: e.RunnerID, InstanceID: e.InstanceID, PrivateKey: ed25519.NewKeyFromSeed(seed)}, true, nil
@@ -146,7 +146,7 @@ again replaces this machine's runner (the old one is revoked). Revoke a runner w
 				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
 			}
 			runner := resp.JSON201
-			runners, err := loadRunners()
+			runners, err := loadRunners(opts.sys.env)
 			if err != nil {
 				return err
 			}
@@ -155,7 +155,7 @@ again replaces this machine's runner (the old one is revoked). Revoke a runner w
 				RunnerID: runner.Id, InstanceID: info.JSON200.InstanceId.String(), Name: runner.Name,
 				PrivateKey: base64.RawURLEncoding.EncodeToString(priv.Seed()), RegisteredAt: runner.RegisteredAt,
 			}
-			if err := saveRunners(runners); err != nil {
+			if err := saveRunners(opts.sys.env, runners); err != nil {
 				return err
 			}
 			if replaced {
@@ -207,7 +207,7 @@ idle or offline), harnesses and repos. Revoked runners are left out.`,
 				return encode(stdout, all)
 			}
 			this := ""
-			if key, ok, _ := runnerKeyFor(s.server); ok {
+			if key, ok, _ := runnerKeyFor(opts.sys.env, s.server); ok {
 				this = key.RunnerID
 			}
 			return renderRunners(stdout, all, this)
@@ -232,9 +232,9 @@ idle or offline), harnesses and repos. Revoked runners are left out.`,
 			if resp.StatusCode() != client.StatusNoContent {
 				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
 			}
-			if runners, err := loadRunners(); err == nil && runners.Servers[s.server].RunnerID == args[0] {
+			if runners, err := loadRunners(opts.sys.env); err == nil && runners.Servers[s.server].RunnerID == args[0] {
 				delete(runners.Servers, s.server)
-				if err := saveRunners(runners); err != nil {
+				if err := saveRunners(opts.sys.env, runners); err != nil {
 					return err
 				}
 			}

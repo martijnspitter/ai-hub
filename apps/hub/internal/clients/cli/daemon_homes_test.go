@@ -32,6 +32,7 @@ func reposDirWith(t *testing.T, repos ...string) string {
 }
 
 func TestHomeFlagIsRepeatable(t *testing.T) {
+	t.Parallel()
 	cmd := newDaemonCmd(&options{}, nil, nil, nil)
 	if err := cmd.ParseFlags([]string{"--home", "/a", "--home", "/b"}); err != nil {
 		t.Fatal(err)
@@ -43,19 +44,21 @@ func TestHomeFlagIsRepeatable(t *testing.T) {
 }
 
 func TestHomesComeFromTheFlagsFirst(t *testing.T) {
+	t.Parallel()
 	a, b := realDir(t), realDir(t)
-	t.Setenv("HUB_DAEMON_HOMES", "/elsewhere")
-	got, err := daemonHomeDirs([]string{a, b, a}, true, "")
+	setenv(t, "HUB_DAEMON_HOMES", "/elsewhere")
+	got, err := daemonHomeDirs(getenvFor(t), []string{a, b, a}, true, "")
 	if err != nil || !slices.Equal(got, []string{a, b}) {
 		t.Fatalf("flags: %v, %v", got, err)
 	}
 }
 
 func TestHomesComeFromHubDaemonHomes(t *testing.T) {
+	t.Parallel()
 	a, b := realDir(t), realDir(t)
-	t.Setenv("HUB_DAEMON_HOMES", a+", "+b)
-	t.Setenv("HUB_DAEMON_HOME", "")
-	got, err := daemonHomeDirs(nil, false, "")
+	setenv(t, "HUB_DAEMON_HOMES", a+", "+b)
+	setenv(t, "HUB_DAEMON_HOME", "")
+	got, err := daemonHomeDirs(getenvFor(t), nil, false, "")
 	if err != nil || !slices.Equal(got, []string{a, b}) {
 		t.Fatalf("HUB_DAEMON_HOMES: %v, %v", got, err)
 	}
@@ -63,35 +66,37 @@ func TestHomesComeFromHubDaemonHomes(t *testing.T) {
 
 // One home through HUB_DAEMON_HOME works as it always did, and so does none at all (the working directory).
 func TestASingleHomeStillWorks(t *testing.T) {
+	t.Parallel()
 	a := realDir(t)
-	t.Setenv("HUB_DAEMON_HOMES", "")
-	t.Setenv("HUB_DAEMON_HOME", a)
-	if got, err := daemonHomeDirs(nil, false, ""); err != nil || !slices.Equal(got, []string{a}) {
+	setenv(t, "HUB_DAEMON_HOMES", "")
+	setenv(t, "HUB_DAEMON_HOME", a)
+	if got, err := daemonHomeDirs(getenvFor(t), nil, false, ""); err != nil || !slices.Equal(got, []string{a}) {
 		t.Fatalf("HUB_DAEMON_HOME: %v, %v", got, err)
 	}
-	t.Setenv("HUB_DAEMON_HOME", "")
+	setenv(t, "HUB_DAEMON_HOME", "")
 	wd, _ := os.Getwd()
 	wd, _ = filepath.EvalSymlinks(wd)
-	if got, err := daemonHomeDirs(nil, false, ""); err != nil || !slices.Equal(got, []string{wd}) {
+	if got, err := daemonHomeDirs(getenvFor(t), nil, false, ""); err != nil || !slices.Equal(got, []string{wd}) {
 		t.Fatalf("no home: %v, %v", got, err)
 	}
 }
 
 // --repos-dir adds the git repos among a folder's direct children, after the explicit homes, and no other folder.
 func TestReposDirScansDirectChildrenForGitRepos(t *testing.T) {
-	t.Setenv("HUB_DAEMON_HOMES", "")
-	t.Setenv("HUB_DAEMON_HOME", "")
+	t.Parallel()
+	setenv(t, "HUB_DAEMON_HOMES", "")
+	setenv(t, "HUB_DAEMON_HOME", "")
 	parent := reposDirWith(t, "web", "api")
-	got, err := daemonHomeDirs(nil, false, parent)
+	got, err := daemonHomeDirs(getenvFor(t), nil, false, parent)
 	if want := []string{filepath.Join(parent, "api"), filepath.Join(parent, "web")}; err != nil || !slices.Equal(got, want) {
 		t.Fatalf("--repos-dir alone: %v, %v", got, err)
 	}
 	extra := realDir(t)
-	got, err = daemonHomeDirs([]string{extra}, true, parent)
+	got, err = daemonHomeDirs(getenvFor(t), []string{extra}, true, parent)
 	if want := []string{extra, filepath.Join(parent, "api"), filepath.Join(parent, "web")}; err != nil || !slices.Equal(got, want) {
 		t.Fatalf("--home and --repos-dir: %v, %v", got, err)
 	}
-	if _, err := daemonHomeDirs(nil, false, reposDirWith(t)); err == nil {
+	if _, err := daemonHomeDirs(getenvFor(t), nil, false, reposDirWith(t)); err == nil {
 		t.Fatal("a --repos-dir without git repos was accepted")
 	}
 }

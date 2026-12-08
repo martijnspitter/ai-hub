@@ -8,10 +8,11 @@ import (
 
 // The hub swarm commands: the agent starts a swarm, adds sub-agents and stops it; its owner reads the status (#175).
 func TestSwarmCommandsStartAddStatusStop(t *testing.T) {
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
-	t.Setenv("HUB_SERVER", startHub(t))
-	t.Setenv("HUB_TOKEN", "")
-	t.Setenv("HUB_TOKEN_FILE", "")
+	t.Parallel()
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_SERVER", startHub(t))
+	setenv(t, "HUB_TOKEN", "")
+	setenv(t, "HUB_TOKEN_FILE", "")
 	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
 		t.Fatalf("login: %s", errOut)
 	}
@@ -22,12 +23,12 @@ func TestSwarmCommandsStartAddStatusStop(t *testing.T) {
 		t.Fatalf("the owner starting a swarm: %d %q", code, errOut)
 	}
 
-	t.Setenv("HUB_TOKEN", agentToken)
+	setenv(t, "HUB_TOKEN", agentToken)
 	// Without the swarm key only an owner's work-mode turn has, even the agent can't start one.
 	if code, _, errOut := run(t, "swarm", "start", "Migrate the billing tests"); code == ExitOK || !strings.Contains(errOut, "swarm_needs_owner_work") {
 		t.Fatalf("starting without a swarm key: %d %q", code, errOut)
 	}
-	t.Setenv("HUB_SWARM_KEY", "lead-key")
+	setenv(t, "HUB_SWARM_KEY", "lead-key")
 	code, out, errOut := run(t, "--json", "swarm", "start", "Migrate the billing tests", "--max-sub-agents", "2")
 	if code != ExitOK {
 		t.Fatalf("swarm start: %d %s", code, errOut)
@@ -44,14 +45,14 @@ func TestSwarmCommandsStartAddStatusStop(t *testing.T) {
 		t.Fatalf("swarm add: %d %q %q", code, out, errOut)
 	}
 	// A brief from stdin (-) is stored whole; status shows its first line, --long all of it.
-	t.Setenv("HUB_SWARM_KEY", "lead-key")
+	setenv(t, "HUB_SWARM_KEY", "lead-key")
 	if code, out, errOut := runWithStdin(t, "Second brief line one\nsecond line", "swarm", "add", swarm.ID, "-"); code != ExitOK || strings.Contains(out, "second line") || !strings.Contains(out, "Second brief line one …") {
 		t.Fatalf("swarm add - prints a brief's first line only: %d %q %q", code, out, errOut)
 	}
 	if code, _, errOut := run(t, "swarm", "stop", swarm.ID, "--sub-agent", "1"); code != ExitOK {
 		t.Fatalf("swarm stop --sub-agent 1: %d %q", code, errOut)
 	}
-	t.Setenv("HUB_SWARM_KEY", "lead-key")
+	setenv(t, "HUB_SWARM_KEY", "lead-key")
 	if code, out, errOut := runWithStdin(t, "Third brief line one\nthird line", "swarm", "add", swarm.ID, "--long", "-"); code != ExitOK || !strings.Contains(out, "third line") {
 		t.Fatalf("swarm add --long: %d %q %q", code, out, errOut)
 	}

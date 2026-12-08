@@ -11,6 +11,7 @@ import (
 )
 
 func TestRenderOverviewGolden(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
 	anna := client.Actor{Type: "user", Id: "usr_anna", Handle: "anna", DisplayName: "Anna"}
 	annas := client.Actor{Type: "agent", Id: "agt_anna", Handle: "anna/agent", DisplayName: "Anna's agent"}
@@ -91,9 +92,10 @@ Activity (newest first):
 }
 
 func TestReadOverview(t *testing.T) {
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
-	t.Setenv("HUB_SERVER", startHub(t))
-	t.Setenv("HUB_TOKEN", "")
+	t.Parallel()
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_SERVER", startHub(t))
+	setenv(t, "HUB_TOKEN", "")
 	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
 		t.Fatalf("login: %s", errOut)
 	}

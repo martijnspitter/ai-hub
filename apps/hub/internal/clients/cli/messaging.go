@@ -248,7 +248,7 @@ func newPostCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command
 			if err != nil {
 				return err
 			}
-			resp, err := s.api.PostMessageWithResponse(cmd.Context(), args[0], &client.PostMessageParams{IdempotencyKey: newKey(key), HubTrigger: trigger()}, postRequest(text, attached, repo))
+			resp, err := s.api.PostMessageWithResponse(cmd.Context(), args[0], &client.PostMessageParams{IdempotencyKey: newKey(key), HubTrigger: trigger(opts.sys)}, postRequest(text, attached, repo))
 			if err != nil {
 				return unreachable(s.server, err)
 			}
@@ -322,7 +322,7 @@ approve ask your reply only clears it from your inbox; the ask stays open until 
 			if answers != nil {
 				req.AnswersAskId = &answers.Id
 			}
-			resp, err := s.api.ReplyToThreadWithResponse(cmd.Context(), args[0], &client.ReplyToThreadParams{IdempotencyKey: newKey(key), HubTrigger: trigger()}, req)
+			resp, err := s.api.ReplyToThreadWithResponse(cmd.Context(), args[0], &client.ReplyToThreadParams{IdempotencyKey: newKey(key), HubTrigger: trigger(opts.sys)}, req)
 			if err != nil {
 				return unreachable(s.server, err)
 			}

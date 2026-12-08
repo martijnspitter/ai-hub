@@ -17,16 +17,17 @@ import (
 func runIn(t *testing.T, stdin string, args ...string) (int, string, string) {
 	t.Helper()
 	var out, errOut bytes.Buffer
-	code := Run(args, strings.NewReader(stdin), &out, &errOut)
+	code := runWith(context.Background(), testSystem(t, false), args, strings.NewReader(stdin), &out, &errOut)
 	return code, out.String(), errOut.String()
 }
 
 var threadID = regexp.MustCompile(`msg_[0-9a-z]{26}`)
 
 func TestAgentsCoordinateThroughTheCLI(t *testing.T) {
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
-	t.Setenv("HUB_SERVER", startHub(t))
-	t.Setenv("HUB_TOKEN", "")
+	t.Parallel()
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_SERVER", startHub(t))
+	setenv(t, "HUB_TOKEN", "")
 
 	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
 		t.Fatalf("login: %s", errOut)
@@ -36,10 +37,10 @@ func TestAgentsCoordinateThroughTheCLI(t *testing.T) {
 	}
 
 	// Anna's agent posts a multi-line update from stdin, as agents do with heredocs, with the token she gave it.
-	t.Setenv("HUB_TOKEN", mintAgentToken(t))
-	t.Setenv("HUB_HARNESS", "claude-code")
-	t.Setenv("HUB_SESSION_LABEL", "#13 agent CLI")
-	t.Setenv("HUB_REPO", "github.com/acme/web-app") // the repo the session works in (#139)
+	setenv(t, "HUB_TOKEN", mintAgentToken(t))
+	setenv(t, "HUB_HARNESS", "claude-code")
+	setenv(t, "HUB_SESSION_LABEL", "#13 agent CLI")
+	setenv(t, "HUB_REPO", "github.com/acme/web-app") // the repo the session works in (#139)
 	code, out, errOut := runIn(t, "Starting on #13.\nPlan: CLI commands + skill.", "post", "dev", "-")
 	if code != ExitOK || !strings.Contains(out, "as Anna's agent") {
 		t.Fatalf("post: %d %q %q", code, out, errOut)
@@ -47,10 +48,10 @@ func TestAgentsCoordinateThroughTheCLI(t *testing.T) {
 	thread := threadID.FindString(out)
 
 	// Anna (as herself) replies from args.
-	t.Setenv("HUB_TOKEN", "")
-	t.Setenv("HUB_HARNESS", "")
-	t.Setenv("HUB_SESSION_LABEL", "")
-	t.Setenv("HUB_REPO", "")
+	setenv(t, "HUB_TOKEN", "")
+	setenv(t, "HUB_HARNESS", "")
+	setenv(t, "HUB_SESSION_LABEL", "")
+	setenv(t, "HUB_REPO", "")
 	if code, out, _ := run(t, "reply", thread, "Sounds", "good"); code != ExitOK || !strings.Contains(out, "as Anna") {
 		t.Fatalf("reply: %d %q", code, out)
 	}
@@ -80,9 +81,10 @@ func TestAgentsCoordinateThroughTheCLI(t *testing.T) {
 }
 
 func TestCLIErrorsMapToExitCodes(t *testing.T) {
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
-	t.Setenv("HUB_SERVER", startHub(t))
-	t.Setenv("HUB_TOKEN", "")
+	t.Parallel()
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_SERVER", startHub(t))
+	setenv(t, "HUB_TOKEN", "")
 	if code, _, errOut := run(t, "login", "--email", "anna@acme.test"); code != ExitOK {
 		t.Fatalf("login: %s", errOut)
 	}
@@ -104,7 +106,7 @@ func TestCLIErrorsMapToExitCodes(t *testing.T) {
 	}
 	for _, tc := range cases {
 		var out, stderr bytes.Buffer
-		code := Run(tc.args, terminal{}, &out, &stderr)
+		code := runWith(context.Background(), testSystem(t, false), tc.args, terminal{}, &out, &stderr)
 		errOut := stderr.String()
 		if code != tc.code || !strings.Contains(errOut, tc.hint) {
 			t.Errorf("%v: code %d (want %d), stderr %q (want hint %q)", tc.args, code, tc.code, errOut, tc.hint)
@@ -131,6 +133,7 @@ func (ttyInfo) IsDir() bool        { return false }
 func (ttyInfo) Sys() any           { return nil }
 
 func TestSkillIsPrinted(t *testing.T) {
+	t.Parallel()
 	code, out, _ := run(t, "skill")
 	if code != ExitOK || !strings.HasPrefix(out, "---\nname: hub") || !strings.Contains(out, "HUB_TOKEN") || strings.Contains(out, "HUB_AS") {
 		t.Fatalf("skill: %d %q", code, out[:min(len(out), 80)])
@@ -140,9 +143,10 @@ func TestSkillIsPrinted(t *testing.T) {
 // Markdown goes in on stdin through a quoted heredoc (hub reply <id> - <<'EOF'), so fences, backticks and $(…) arrive
 // as written: in double quotes the shell ran backticks as commands and the fence never reached the hub (#161).
 func TestMarkdownFromStdinArrivesAsWritten(t *testing.T) {
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
-	t.Setenv("HUB_SERVER", startHub(t))
-	t.Setenv("HUB_TOKEN", "")
+	t.Parallel()
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_SERVER", startHub(t))
+	setenv(t, "HUB_TOKEN", "")
 	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
 		t.Fatalf("login: %s", errOut)
 	}
@@ -155,7 +159,7 @@ func TestMarkdownFromStdinArrivesAsWritten(t *testing.T) {
 	}
 	thread := threadID.FindString(out)
 
-	t.Setenv("HUB_TOKEN", mintAgentToken(t))
+	setenv(t, "HUB_TOKEN", mintAgentToken(t))
 	// What a quoted heredoc hands the CLI: every byte as typed, the final newline included.
 	body := "The retry lives here:\n\n```go\nfor attempt := range 3 {\n\tif err := sync(ctx); err == nil {\n\t\treturn nil\n\t}\n}\n```\n\nRun `make test` or $(make check) with $HOME set.\n"
 	code, out, errOut = runIn(t, body, "reply", thread, "-", "--json")
@@ -171,9 +175,10 @@ func TestMarkdownFromStdinArrivesAsWritten(t *testing.T) {
 
 // `hub read <thread> --mark-read` clears the caller's own mention, dm and reply items in that thread.
 func TestReadMarkRead(t *testing.T) {
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
-	t.Setenv("HUB_SERVER", startHub(t))
-	t.Setenv("HUB_TOKEN", "")
+	t.Parallel()
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_SERVER", startHub(t))
+	setenv(t, "HUB_TOKEN", "")
 	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
 		t.Fatalf("login: %s", errOut)
 	}
@@ -204,9 +209,10 @@ func TestReadMarkRead(t *testing.T) {
 }
 
 func TestReadCatchUpFlags(t *testing.T) {
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
-	t.Setenv("HUB_SERVER", startHub(t))
-	t.Setenv("HUB_TOKEN", "")
+	t.Parallel()
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_SERVER", startHub(t))
+	setenv(t, "HUB_TOKEN", "")
 	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
 		t.Fatalf("login: %s", errOut)
 	}

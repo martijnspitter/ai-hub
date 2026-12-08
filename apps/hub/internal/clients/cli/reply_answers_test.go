@@ -11,9 +11,10 @@ import (
 
 // #271: `hub reply` in the thread of an open text ask for you answers it, unless --no-answer; an agent token never does.
 func TestReplyAnswersATextAskForYou(t *testing.T) {
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
-	t.Setenv("HUB_SERVER", startHub(t))
-	t.Setenv("HUB_TOKEN", "")
+	t.Parallel()
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_SERVER", startHub(t))
+	setenv(t, "HUB_TOKEN", "")
 	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
 		t.Fatalf("login: %s", errOut)
 	}
@@ -42,11 +43,11 @@ func TestReplyAnswersATextAskForYou(t *testing.T) {
 
 	first := ask("a1", "Lunch at noon?")
 	// An agent token never answers: the same reply leaves the ask open.
-	t.Setenv("HUB_TOKEN", mintAgentToken(t))
+	setenv(t, "HUB_TOKEN", mintAgentToken(t))
 	if code, _, errOut := run(t, "reply", first.ThreadId, "On it."); code != ExitOK {
 		t.Fatalf("agent reply: %s", errOut)
 	}
-	t.Setenv("HUB_TOKEN", "")
+	setenv(t, "HUB_TOKEN", "")
 	if got := state(first.Id); got.State != client.AskStateOpen {
 		t.Fatalf("an agent's reply answered the ask: %+v", got)
 	}
