@@ -22,6 +22,7 @@ import (
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/db"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/secretguard"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/sweeper"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
 
@@ -534,18 +535,11 @@ func (s *Service) EndIdle(ctx context.Context, limit time.Duration) (int, error)
 
 // RunIdleSweep ends idle sessions past limit now and every interval until ctx is cancelled.
 func (s *Service) RunIdleSweep(ctx context.Context, limit, interval time.Duration, logger *slog.Logger) {
-	tick := time.NewTicker(interval)
-	defer tick.Stop()
-	for {
+	sweeper.Every(ctx, interval, func(ctx context.Context) {
 		if n, err := s.EndIdle(ctx, limit); err != nil && ctx.Err() == nil {
 			logger.ErrorContext(ctx, "ending idle thread sessions failed", "error", err)
 		} else if n > 0 {
 			logger.InfoContext(ctx, "ended idle thread sessions", "count", n, "idle_for", limit.String())
 		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-tick.C:
-		}
-	}
+	})
 }

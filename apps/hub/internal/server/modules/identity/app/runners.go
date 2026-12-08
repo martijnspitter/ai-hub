@@ -15,6 +15,7 @@ import (
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/store"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/sweeper"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/runnerauth"
 )
@@ -401,16 +402,9 @@ func (s *Service) DeleteExpiredRunnerTokens(ctx context.Context) (int64, error) 
 
 // RunRunnerSweep marks stale runners offline every interval until ctx is cancelled.
 func (s *Service) RunRunnerSweep(ctx context.Context, interval time.Duration, logger *slog.Logger) {
-	tick := time.NewTicker(interval)
-	defer tick.Stop()
-	for {
+	sweeper.Every(ctx, interval, func(ctx context.Context) {
 		if _, err := s.MarkStaleRunnersOffline(ctx); err != nil && ctx.Err() == nil {
 			logger.ErrorContext(ctx, "marking stale runners offline failed", "error", err)
 		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-tick.C:
-		}
-	}
+	})
 }
