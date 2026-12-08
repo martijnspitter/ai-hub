@@ -30,6 +30,8 @@ renames their agent while it carries the derived name. A named agent is never sh
 Reference event projection of spaces (channels and direct conversations), threads and messages.
 - A `Channel` has `isMember`, `memberCount` (`space.member_joined|left`) and `notify`. `join_channel` and `create_channel` predict
   nothing and take `open` ("run a command, then open the result").
+- `toThreadTitle` and `toStateLabel` (a thread's title and its "Closed"/"Archived" mark) live here; the sidebar's thread rows (`channel-threads`) and
+  the lists share them.
 - The sidebar lists direct conversations (10 most recent, plus unread, starred, open: `directNavEntries`) and your channels.
   "New" opens the command centre in `chat.direct` (`conversation.new`, `g d`), "+" in `chat.channels` (`channel.browse`, `g c`:
   All / Joined / Not joined, `↵` opens or joins, `⌘↵` joins and stays, no match offers "Create #name"). There are no "All" pages:
@@ -46,6 +48,17 @@ Reference event projection of spaces (channels and direct conversations), thread
   never brings back an older one. Reactions (`reaction.added|removed`, idempotent per actor and emoji; a snapshot never drops
   what events brought) are the actions `reaction.pick` (`r`, on the message under pointer or focus; `message-scope.mapper.ts`),
   `reaction.add|remove|close`, nothing predicted.
+
+## channel-threads
+A channel in the sidebar unfolds into its last threads (#553). Operation `list_threads` with `participant=me` and `limit=5` (your unit's
+threads, by your unit's latest message), else without `participant` (the channel's most active), read by `ListThreadsCommand` with
+`sidebar` (`sidebarThreadsLoaded`; the cursor of the channel view is untouched) only while the channel is unfolded; `get_thread_activity`
+for the shown threads (the working mark). Event `message.posted` (the slice moves a thread of yours to the front: your or your agent's
+message, or one that mentions either; a thread it doesn't know triggers a re-read), `thread.archived` and friends through the threads
+projection. The fold is `UiPrefs.unfolded` (per channel, per browser; the local command `show_channel_threads`), the actions `channel.showThreads` (`→`) and
+`channel.hideThreads` (`←`) in the `channel` context, which the open channel and a focused sidebar row both publish. `ChatNavView` nests
+`ChannelFoldToggleView` and `ChannelThreadsView`; `useSidebarRows` gives the sidebar a keyboard selection (`core/actions/use-sidebar-selection.ts`:
+the `sidebar-row` context exists only while focus is in the sidebar, then `j`/`k`/`↵`, `sidebar.*`, win over the list's).
 
 ## chat
 Draws threads and messages (optimistic `messageSending`, confirmed by `message.posted`). An open thread fills the page beside a

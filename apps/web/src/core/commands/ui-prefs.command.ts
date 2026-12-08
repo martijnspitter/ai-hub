@@ -20,6 +20,12 @@ export const ToggleSectionCommand = defineCommand<{ readonly section: string }, 
 	"local",
 );
 
+/** Local command: shows a channel's threads under it in the sidebar, or hides them (#553). */
+export const ShowChannelThreadsCommand = defineCommand<
+	{ readonly channelId: string; readonly unfolded: boolean },
+	void
+>("show_channel_threads", "local");
+
 export function createLoadUiPrefsHandler(
 	prefs: IUiPrefsAdapter,
 ): CommandHandler<ReturnType<typeof LoadUiPrefsCommand>> {
@@ -41,5 +47,15 @@ export function createToggleSectionHandler(
 ): CommandHandler<ReturnType<typeof ToggleSectionCommand>> {
 	return (command, { dispatch }) => {
 		dispatch(uiPrefsChanged(prefs.toggleSection(command.payload.section)));
+	};
+}
+
+export function createShowChannelThreadsHandler(
+	prefs: IUiPrefsAdapter,
+): CommandHandler<ReturnType<typeof ShowChannelThreadsCommand>> {
+	return (command, { dispatch }) => {
+		dispatch(
+			uiPrefsChanged(prefs.setUnfolded(command.payload.channelId, command.payload.unfolded)),
+		);
 	};
 }

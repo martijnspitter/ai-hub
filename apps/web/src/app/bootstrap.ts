@@ -44,9 +44,11 @@ import {
 } from "@/core/commands/then-open";
 import {
 	createLoadUiPrefsHandler,
+	createShowChannelThreadsHandler,
 	createToggleSectionHandler,
 	createToggleStarHandler,
 	LoadUiPrefsCommand,
+	ShowChannelThreadsCommand,
 	ToggleSectionCommand,
 	ToggleStarCommand,
 } from "@/core/commands/ui-prefs.command";
@@ -137,6 +139,10 @@ export function bootstrapApp() {
 		.register(
 			ToggleSectionCommand,
 			createToggleSectionHandler(container.resolve(UiPrefsAdapterToken)),
+		)
+		.register(
+			ShowChannelThreadsCommand,
+			createShowChannelThreadsHandler(container.resolve(UiPrefsAdapterToken)),
 		)
 		.register(CopyTextCommand, createCopyTextHandler(createClipboardAdapter()))
 		.register(OpenLinkCommand, createOpenLinkHandler(createWindowAdapter()))

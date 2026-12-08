@@ -393,6 +393,39 @@ export async function mockChannelThreads(page: Page, found: Channel, threads: re
 	);
 }
 
+/**
+ * Answers what the sidebar reads under an unfolded channel (#553): `GET /v1/channels/{id}/threads` with `limit` and
+ * `participant=me` (your unit's threads, in the order the hub gives them), or without it (the channel's most active).
+ * `lists()` is read per request, so a test can change what the hub says. Records the queries asked.
+ */
+export async function mockSidebarThreads(
+	page: Page,
+	found: Channel,
+	lists: () => { readonly mine: readonly Thread[]; readonly active: readonly Thread[] },
+) {
+	const queries: URLSearchParams[] = [];
+	await page.route(
+		(url) =>
+			url.pathname === `/v1/channels/${found.id}/threads` ||
+			url.pathname === `/v1/channels/${found.name}/threads`,
+		(route) => {
+			const query = new URL(route.request().url()).searchParams;
+			queries.push(query);
+			const { mine, active } = lists();
+			const data = (query.get("participant") === "me" ? mine : active).slice(
+				0,
+				Number(query.get("limit") ?? 100),
+			);
+			return route.fulfill({ json: { data, next_cursor: null } });
+		},
+	);
+	await page.route(
+		(url) => url.pathname === `/v1/channels/${found.name}`,
+		(route) => route.fulfill({ json: found }),
+	);
+	return queries;
+}
+
 /** Answers `GET /v1/threads/{id}` with the thread and its messages. */
 export async function mockThread(page: Page, thread: Thread, messages: readonly Message[]) {
 	await page.route(

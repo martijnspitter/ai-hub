@@ -12,6 +12,7 @@ function run(listChannels: IChannelsAdapter["listChannels"]) {
 	const adapter: IChannelsAdapter = {
 		listChannels,
 		listThreads: unused,
+		listSidebarThreads: unused,
 		joinChannel: unused,
 		createChannel: unused,
 		listOlderThreads: unused,

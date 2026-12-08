@@ -107,6 +107,8 @@ link, with the values its command needs; it appears in the command centre only w
 
 | Action | What it does | Keys | Command |
 |---|---|---|---|
+| `channel.showThreads` | Show the channel's threads in the sidebar | `arrowright` | `show_channel_threads` |
+| `channel.hideThreads` | Hide the channel's threads in the sidebar | `arrowleft` | `show_channel_threads` |
 | `channel.chooseRepo` | Set the channel's repo… |  | `open_command_view` |
 | `channel.toggleArchived` | Show or hide a channel's archived threads |  | `navigate` |
 
@@ -197,6 +199,14 @@ link, with the values its command needs; it appears in the command centre only w
 | `list.last` | Select the last item in the list | `shift+g` | `change_selection` |
 | `list.open` | Open the selected item | `enter` | `navigate` |
 | `list.preview` | Show the selected item in the side panel | `space` | `navigate` |
+
+## With a row of the sidebar selected
+
+| Action | What it does | Keys | Command |
+|---|---|---|---|
+| `sidebar.next` | Select the next row in the sidebar | `j` | `change_selection` |
+| `sidebar.previous` | Select the previous row in the sidebar | `k` | `change_selection` |
+| `sidebar.open` | Open the selected row in the sidebar | `enter` | `navigate` |
 
 ## In the swarms list
 

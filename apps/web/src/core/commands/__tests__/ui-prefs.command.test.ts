@@ -5,9 +5,11 @@ import { createUiPrefsAdapter } from "@/core/adapters/ui-prefs.adapter";
 import { uiPrefsChanged } from "@/core/store/ui-prefs.slice";
 import {
 	createLoadUiPrefsHandler,
+	createShowChannelThreadsHandler,
 	createToggleSectionHandler,
 	createToggleStarHandler,
 	LoadUiPrefsCommand,
+	ShowChannelThreadsCommand,
 	ToggleSectionCommand,
 	ToggleStarCommand,
 } from "../ui-prefs.command";
@@ -32,8 +34,8 @@ describe("the ui-prefs commands", () => {
 		await run(ToggleStarCommand({ spaceId: "spc_1" }), context);
 
 		expect(dispatched).toEqual([
-			uiPrefsChanged({ starred: ["spc_1"], folded: [] }),
-			uiPrefsChanged({ starred: [], folded: [] }),
+			uiPrefsChanged({ starred: ["spc_1"], folded: [], unfolded: [] }),
+			uiPrefsChanged({ starred: [], folded: [], unfolded: [] }),
 		]);
 	});
 
@@ -46,7 +48,28 @@ describe("the ui-prefs commands", () => {
 			dispatch: (action) => void dispatched.push(action),
 		});
 
-		expect(dispatched).toEqual([uiPrefsChanged({ starred: ["spc_1"], folded: ["channels"] })]);
+		expect(dispatched).toEqual([
+			uiPrefsChanged({ starred: ["spc_1"], folded: ["channels"], unfolded: [] }),
+		]);
+	});
+
+	it("ShowChannelThreadsCommand shows a channel's threads, once, and hides them again (#553)", async () => {
+		const prefs = createUiPrefsAdapter(memory());
+		const dispatched: UnknownAction[] = [];
+		const run = createShowChannelThreadsHandler(prefs);
+		const context = { dispatch: (action: UnknownAction) => void dispatched.push(action) };
+
+		await run(ShowChannelThreadsCommand({ channelId: "spc_dev", unfolded: true }), context);
+		await run(ShowChannelThreadsCommand({ channelId: "spc_dev", unfolded: true }), context);
+		await run(ShowChannelThreadsCommand({ channelId: "spc_ops", unfolded: true }), context);
+		await run(ShowChannelThreadsCommand({ channelId: "spc_dev", unfolded: false }), context);
+
+		expect(dispatched).toEqual([
+			uiPrefsChanged({ starred: [], folded: [], unfolded: ["spc_dev"] }),
+			uiPrefsChanged({ starred: [], folded: [], unfolded: ["spc_dev"] }),
+			uiPrefsChanged({ starred: [], folded: [], unfolded: ["spc_dev", "spc_ops"] }),
+			uiPrefsChanged({ starred: [], folded: [], unfolded: ["spc_ops"] }),
+		]);
 	});
 
 	it("LoadUiPrefsCommand reads what is stored, once, and survives garbage", async () => {
@@ -58,19 +81,22 @@ describe("the ui-prefs commands", () => {
 			dispatch: (action) => void dispatched.push(action),
 		});
 
-		expect(dispatched).toEqual([uiPrefsChanged({ starred: [], folded: [] })]);
+		expect(dispatched).toEqual([uiPrefsChanged({ starred: [], folded: [], unfolded: [] })]);
 	});
 
 	it("moves what the sidebar stored under its old key, once", () => {
 		const storage = memory();
-		storage.set("sidebar", JSON.stringify({ starred: ["spc_1"], folded: ["channels"] }));
+		storage.set(
+			"sidebar",
+			JSON.stringify({ starred: ["spc_1"], folded: ["channels"], unfolded: [] }),
+		);
 		const prefs = createUiPrefsAdapter(storage);
 
-		expect(prefs.read()).toEqual({ starred: ["spc_1"], folded: ["channels"] });
+		expect(prefs.read()).toEqual({ starred: ["spc_1"], folded: ["channels"], unfolded: [] });
 		expect(storage.get("sidebar")).toBeNull();
 		expect(storage.get("ui-prefs")).toBe(
-			JSON.stringify({ starred: ["spc_1"], folded: ["channels"] }),
+			JSON.stringify({ starred: ["spc_1"], folded: ["channels"], unfolded: [] }),
 		);
-		expect(prefs.read()).toEqual({ starred: ["spc_1"], folded: ["channels"] });
+		expect(prefs.read()).toEqual({ starred: ["spc_1"], folded: ["channels"], unfolded: [] });
 	});
 });
