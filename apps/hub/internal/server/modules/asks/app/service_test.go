@@ -232,8 +232,16 @@ func TestAnExpiredWakeAskDeclinesTheWakeUp(t *testing.T) {
 	}
 
 	h.clock.advance(app.WakeAskExpiry)
+	// Past its deadline nobody approves the wake-up any more, before the hub records the expiry and after.
+	owner := h.person(t, "anna@acme.test", "Anna")
+	if _, err := h.asks.Answer(ctx, owner, "late1", *wakes[itemID].AskID, "approve"); code(err) != "ask_closed" {
+		t.Fatalf("approving an expired wake ask: %v", err)
+	}
 	if n, err := h.asks.ExpireDue(ctx); err != nil || n != 1 {
 		t.Fatalf("ExpireDue: %d %v", n, err)
+	}
+	if _, err := h.asks.Answer(ctx, owner, "late2", *wakes[itemID].AskID, "approve"); code(err) != "ask_closed" {
+		t.Fatalf("approving an expired wake ask after the expiry: %v", err)
 	}
 	if wakes, err := h.asks.WakesOfItems(ctx, []string{itemID}); err != nil || wakes[itemID].State != domain.WakeDeclined {
 		t.Fatalf("after the wake ask expired: %+v %v", wakes, err)
