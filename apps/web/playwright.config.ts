@@ -6,6 +6,8 @@ const port = Number(process.env.E2E_PORT ?? 4173);
 export default defineConfig({
 	testDir: "e2e",
 	forbidOnly: !!process.env.CI,
+	// A missing baseline fails under CI instead of being written and passing (#477).
+	updateSnapshots: process.env.CI ? "none" : "missing",
 	retries: process.env.CI ? 1 : 0,
 	// CI also writes the JSON report that scripts/flaky-report.mjs (`make e2e-flaky`) reads: a test that passed on retry
 	// is otherwise a green run (#473).

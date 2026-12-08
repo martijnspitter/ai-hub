@@ -40,7 +40,7 @@ async function open(page: Page, theme: (typeof themes)[number]) {
 	await page.evaluate(() => document.fonts.ready);
 }
 
-/** Compares with the committed baseline when this platform has one; always attaches the image. */
+/** Compares with the committed baseline (required under CI, optional on a platform without one); always attaches the image. */
 async function shoot(target: Locator, name: string, info: TestInfo, docName?: string) {
 	const body = await target.screenshot({ animations: "disabled" });
 	await info.attach(name, { body, contentType: "image/png" });
@@ -54,7 +54,8 @@ async function shoot(target: Locator, name: string, info: TestInfo, docName?: st
 		mkdirSync(dirname(info.snapshotPath(name)), { recursive: true });
 		writeFileSync(info.snapshotPath(name), body);
 	}
-	if (existsSync(info.snapshotPath(name))) {
+	// Under CI a missing baseline fails (#477): the comparison is the point, and skipping it would pass unchecked.
+	if (process.env.CI || existsSync(info.snapshotPath(name))) {
 		await expect(target).toHaveScreenshot(name, {
 			animations: "disabled",
 			maxDiffPixelRatio: 0.01,
