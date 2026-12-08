@@ -1,8 +1,9 @@
 import { translate } from "@/core/i18n/translate";
-import { ThreadOverviewView } from "@/features/thread-overview";
+import { cx } from "@/shared/lib/cx";
 import { CommandLink } from "@/shared/ui/command-link";
 import { Dialog } from "@/shared/ui/dialog";
 import { SidePanel } from "@/shared/ui/side-panel";
+import { ThreadOverviewView } from "./thread-overview.view";
 
 /**
  * Quiet's details panel beside an open thread: where the thread stands (#390), the sections of
@@ -16,6 +17,7 @@ export function ThreadSidePanelView({
 	threadPath,
 	myMessageIds,
 	open,
+	hiddenWide,
 	closeHref,
 	narrow,
 	onDismiss,
@@ -27,6 +29,8 @@ export function ThreadSidePanelView({
 	myMessageIds: ReadonlySet<string>;
 	/** `?panel=thread`: below `xl` the panel is then shown as a sheet. */
 	open: boolean;
+	/** The person hid the panel beside the thread (from `xl`). */
+	hiddenWide: boolean;
 	/** Where the sheet's close link goes (the thread without `?panel=`). */
 	closeHref: string;
 	/** Below 768px the panel is a bottom sheet (scrim, ✕, drag down), not a side panel. */
@@ -62,7 +66,7 @@ export function ThreadSidePanelView({
 		<SidePanel
 			aria-label={translate("panel.title")}
 			sheet
-			className={open ? undefined : "max-xl:hidden"}
+			className={cx(!open && "max-xl:hidden", hiddenWide && "xl:hidden")}
 		>
 			{open && (
 				<CommandLink

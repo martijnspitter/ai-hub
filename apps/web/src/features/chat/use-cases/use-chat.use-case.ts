@@ -2,6 +2,7 @@ import { useEffect, useId } from "react";
 import { contextOf } from "@/core/actions/action";
 import { useListSelection } from "@/core/actions/use-list-selection";
 import type { CommandResult } from "@/core/commands/command";
+import { threadPanelPref } from "@/core/commands/ui-prefs.command";
 import { useInjected } from "@/core/di/use-injected";
 import { translate } from "@/core/i18n/translate";
 import { useLayoutRepository } from "@/core/repositories/use-layout.repository";
@@ -10,6 +11,7 @@ import {
 	useRequestStatusRepository,
 } from "@/core/repositories/use-request-status.repository";
 import { useSelectionRepository } from "@/core/repositories/use-selection.repository";
+import { useUiPrefsRepository } from "@/core/repositories/use-ui-prefs.repository";
 import { ActionServiceToken } from "@/core/services/action.service";
 import { SelectionServiceToken } from "@/core/services/selection.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
@@ -81,7 +83,8 @@ export function useChat(
 	const service = useInjected(ChatServiceToken);
 	const inbox = useInjected(InboxServiceToken);
 	const actions = useInjected(ActionServiceToken);
-	const { narrow } = useLayoutRepository();
+	const { narrow, wide } = useLayoutRepository();
+	const panelHidden = useUiPrefsRepository().folded.includes(threadPanelPref);
 	const scopes = useInjected(ViewScopeServiceToken);
 	const selection = useInjected(SelectionServiceToken);
 	const scope = useId();
@@ -235,6 +238,10 @@ export function useChat(
 				threadPath,
 				narrow,
 				panelPath: withPanel(threadPath, panelOpen ? null : panelValue.thread),
+				panelWide: wide,
+				panelHidden,
+				// Beside the thread from `xl` unless the person hid it; below that a sheet, while `?panel=` asks for it.
+				panelShown: wide ? !panelHidden : panelOpen,
 				reactingMessageId: reacting ?? "",
 				listScope: scope,
 				moves: toThreadMoves(
@@ -392,6 +399,12 @@ export function useChat(
 			contextOf({ channelId: channel.id, channelNotify }),
 		);
 
+	const toggleThreadPanel = () =>
+		void actions.runById(
+			"thread.panel",
+			contextOf({ panelPath: openThread?.panelPath ?? "", ...(wide ? { panelWide: "true" } : {}) }),
+		);
+
 	const toggleThreadList = () =>
 		void actions.runById("thread.toggleList", contextOf({ listScope: scope }));
 
@@ -453,6 +466,7 @@ export function useChat(
 			onConfirmAnswer: confirmAnswer,
 			onCancelAnswer: () => void inbox.changeConfirmation(scope, null),
 			onToggleThreadList: toggleThreadList,
+			onToggleThreadPanel: toggleThreadPanel,
 			onDismissPanel: (path: string) => void actions.runById("nav.open", contextOf({ path })),
 			onCloseThread: closeThread,
 			onReopenThread: reopenThread,

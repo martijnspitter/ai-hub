@@ -11,7 +11,7 @@ import { messageFocusScope, messageReactScope } from "../services/message-scope.
 import type { ThreadMoves } from "../types/thread.types";
 
 /**
- * An open thread tells the action system it is on screen (`Esc` leaves it, `[` hides the list, `]` shows the details panel,
+ * An open thread tells the action system it is on screen (`Esc` leaves it, `[` hides the list, `]` shows (below `xl`) or hides and shows (from `xl`) the details panel,
  * `j`/`k`/`g g`/`G` move through it), with the thread and its state (so `x` closes it and `shift+R` reopens it, #287) and your mute and follow setting
  * (`m` and `f`, #295), the message the pointer or focus is on (`messageId`, so `r` reacts to it, #359) and where the
  * picker is kept (`reactScope`), where leaving it goes, the scope the list is hidden by and where the moves go. It ends with the
@@ -26,6 +26,7 @@ export function useThreadActions(
 	threadId: string,
 	closePath: string,
 	panelPath: string,
+	panelWide: boolean,
 	listScope: string,
 	moves: ThreadMoves,
 	state: string,
@@ -53,6 +54,7 @@ export function useThreadActions(
 			...(inChannel ? { threadInChannel: "true" } : {}),
 			closePath,
 			panelPath,
+			...(panelWide ? { panelWide: "true" } : {}),
 			listScope,
 			previousPath,
 			nextPath,
@@ -70,6 +72,7 @@ export function useThreadActions(
 		inChannel,
 		closePath,
 		panelPath,
+		panelWide,
 		listScope,
 		previousPath,
 		nextPath,

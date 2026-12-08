@@ -4,8 +4,8 @@ import { HandoffRequestView } from "@/features/handoffs";
 import { cx } from "@/shared/lib/cx";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
-import { CommandLink } from "@/shared/ui/command-link";
 import { FollowScroll } from "@/shared/ui/follow-scroll";
+import { IconButton } from "@/shared/ui/icon-button";
 import type { ApprovalHandlers } from "../types/card.types";
 import type { SpaceLink } from "../types/chat.types";
 import type { ReactionHandlers } from "../types/message.types";
@@ -32,6 +32,7 @@ export function ThreadView({
 	onRetrySend,
 	onDiscard,
 	onToggleList,
+	onTogglePanel,
 	onClose,
 	onReopen,
 	reactions,
@@ -48,6 +49,7 @@ export function ThreadView({
 	onRetrySend: (clientId: string) => void;
 	onDiscard: (clientId: string) => void;
 	onToggleList: () => void;
+	onTogglePanel: () => void;
 	onClose: () => void;
 	onReopen: () => void;
 	reactions: ReactionHandlers;
@@ -66,15 +68,16 @@ export function ThreadView({
 				>
 					{thread.backLabel}
 				</SpaceLinkView>
-				<Button
-					variant="ghost"
-					className="shrink-0 max-lg:hidden"
-					aria-pressed={thread.listHidden}
-					title={translate("thread.list.hint")}
-					onClick={onToggleList}
-				>
-					{thread.listHidden ? translate("thread.list.show") : translate("thread.list.hide")}
-				</Button>
+				{thread.listHidden && (
+					<IconButton
+						icon="panelLeftOpen"
+						label={translate("thread.list.show")}
+						hint={translate("thread.list.show.hint")}
+						expanded={false}
+						className="max-lg:hidden"
+						onClick={onToggleList}
+					/>
+				)}
 				<h2 className="min-w-32 flex-1 truncate font-semibold">{thread.title}</h2>
 				{thread.state !== "open" && (
 					<Badge tone="neutral" title={thread.stateHint}>
@@ -90,13 +93,6 @@ export function ThreadView({
 						{thread.repoLabel}
 					</span>
 				)}
-				<CommandLink
-					href={thread.panelPath}
-					title={translate("panel.toggle.hint")}
-					className="shrink-0 rounded-control px-3 py-1.5 text-ink-muted text-sm hover:bg-hover hover:text-ink xl:hidden"
-				>
-					{translate("panel.toggle")}
-				</CommandLink>
 				<NotifyMenuView
 					notify={thread.notify}
 					onToggleMute={onToggleMute}
@@ -129,6 +125,13 @@ export function ThreadView({
 				>
 					<span title={translate("thread.leave.hint")}>{translate("thread.leave")}</span>
 				</SpaceLinkView>
+				<IconButton
+					icon={thread.panelShown ? "panelRightClose" : "panelRightOpen"}
+					label={thread.panelShown ? translate("panel.hide") : translate("panel.show")}
+					hint={thread.panelShown ? translate("panel.hide.hint") : translate("panel.show.hint")}
+					expanded={thread.panelShown}
+					onClick={onTogglePanel}
+				/>
 			</header>
 			{thread.suggestClose && (
 				<div className="flex items-center gap-2 border-line border-b bg-surface-sunken px-4 py-1.5 text-ink-muted text-sm lg:px-6">

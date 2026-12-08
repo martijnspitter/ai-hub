@@ -6,7 +6,7 @@ const start = layoutReducer(undefined, { type: "init" });
 
 describe("layout slice", () => {
 	it("starts wide with the drawer closed", () => {
-		expect(start).toEqual({ narrow: false, drawerOpen: false });
+		expect(start).toEqual({ narrow: false, wide: false, drawerOpen: false });
 	});
 	it("opens the drawer only on a narrow viewport", () => {
 		expect(layoutReducer(start, drawerChanged(true)).drawerOpen).toBe(false);
@@ -20,6 +20,7 @@ describe("layout slice", () => {
 		);
 		expect(layoutReducer(open, viewportChanged({ narrow: false }))).toEqual({
 			narrow: false,
+			wide: false,
 			drawerOpen: false,
 		});
 		expect(layoutReducer(open, signedOut()).drawerOpen).toBe(false);
