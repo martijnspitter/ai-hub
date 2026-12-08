@@ -18,6 +18,7 @@ import (
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/termsafe"
 )
 
 // claimed is the thread's session this process holds for a turn.
@@ -586,6 +587,7 @@ func (d *Daemon) exec(ctx context.Context, t execTurn) (denied []string, err err
 	var scan usageScanner
 	cmd.Stdout, cmd.Stderr = io.MultiWriter(&out, &recentOut, &stdout, &scan), io.MultiWriter(&out, &recentErr)
 	runErr := cmd.Run()
+	size := out.total
 	if t.usage != nil {
 		// A turn that failed or was stopped used tokens too: report what the harness said before it ended.
 		*t.usage = scan.usage(harnessUsage(stdout.buf.Bytes()))
@@ -596,16 +598,16 @@ func (d *Daemon) exec(ctx context.Context, t execTurn) (denied []string, err err
 		// limited turn, whatever its last words were.
 		if text := r.Limit.ErrorText(recentOut.Bytes(), recentErr.Bytes(), runErr != nil); text != "" {
 			if lim, ok := r.Limit.Classify(text, d.now()); ok {
-				err := fmt.Errorf("%s: %s; output ends with: %s", r.Bin, text, out.String())
+				err := &harnessError{bin: r.Bin, err: errors.New("usage limit hit"), size: size, tail: out.String()}
 				if runErr != nil {
-					err = fmt.Errorf("%s: %w; output ends with: %s", r.Bin, runErr, out.String())
+					err.err = runErr
 				}
 				return nil, &limitError{Limit: lim, err: err}
 			}
 		}
 	}
 	if runErr != nil {
-		return nil, fmt.Errorf("%s: %w; output ends with: %s", r.Bin, runErr, out.String())
+		return nil, &harnessError{bin: r.Bin, err: runErr, size: size, tail: out.String()}
 	}
 	if t.mode == client.WakeModeWork {
 		denied = permissionDenials(stdout.buf.Bytes())
@@ -686,11 +688,43 @@ func deniedNote(denied []string) string {
 }
 
 // tail keeps the last bytes written to it: a failed turn's output, for the log.
-type tail struct{ buf bytes.Buffer }
+type tail struct {
+	buf   bytes.Buffer
+	total int // every byte written, not only the kept tail
+}
+
+// harnessError is a failed turn: its status and how much the harness wrote. The output's tail is kept apart from
+// the message, because it can hold anything (secrets too) and must not reach a log unless the owner asks (#484).
+type harnessError struct {
+	bin  string
+	err  error
+	size int
+	tail string
+}
+
+func (e *harnessError) Error() string {
+	return fmt.Sprintf("%s: %v (%d bytes of output)", e.bin, e.err, e.size)
+}
+func (e *harnessError) Unwrap() error { return e.err }
+
+// turnFailureAttrs are the log attributes of a failed turn: its error and the output size, and the tail of the output
+// only with Config.LogHarnessOutput, cleaned of terminal control sequences.
+func (d *Daemon) turnFailureAttrs(err error) []any {
+	attrs := []any{"error", err}
+	var he *harnessError
+	if errors.As(err, &he) {
+		attrs = append(attrs, "output_bytes", he.size)
+		if d.cfg.LogHarnessOutput {
+			attrs = append(attrs, "output_tail", termsafe.Sanitize(he.tail))
+		}
+	}
+	return attrs
+}
 
 const tailSize = 2048
 
 func (t *tail) Write(p []byte) (int, error) {
+	t.total += len(p)
 	t.buf.Write(p)
 	if extra := t.buf.Len() - tailSize; extra > 0 {
 		t.buf.Next(extra)

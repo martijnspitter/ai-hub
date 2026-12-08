@@ -246,6 +246,10 @@ func (d *Daemon) saveSwarmKeys() {
 	if d.cfg.SwarmKeyFile == "" {
 		return
 	}
+	// saveMu is held from the snapshot to the end of the write: a save that snapshotted earlier can't land after a
+	// later one and leave an older state on disk (#483).
+	d.saveMu.Lock()
+	defer d.saveMu.Unlock()
 	d.mu.Lock()
 	d.swarmKeys = pruneSwarmKeys(d.swarmKeys, d.liveSwarms, d.now())
 	raw, _ := json.Marshal(d.swarmKeys)
