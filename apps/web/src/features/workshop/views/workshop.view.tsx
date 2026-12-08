@@ -11,6 +11,7 @@ import { Combobox } from "@/shared/ui/combobox";
 import { Dialog, DialogClose } from "@/shared/ui/dialog";
 import { fieldClass } from "@/shared/ui/field-styles";
 import { Icon } from "@/shared/ui/icon";
+import { IconButton } from "@/shared/ui/icon-button";
 import { Input } from "@/shared/ui/input";
 import { KeyCaps } from "@/shared/ui/key-caps";
 import { List, ListHeading, ListRow, ListRowContent } from "@/shared/ui/list";
@@ -111,6 +112,37 @@ export function WorkshopView() {
 							<Icon name="search" />
 							{translate("workshop.sample.search")}
 						</Button>
+					</Specimen>
+				</Section>
+
+				<Section id="ws-icon-button" title={translate("workshop.iconButton")}>
+					<Specimen label={translate("workshop.state.default")}>
+						<IconButton
+							icon="panelRightClose"
+							label={translate("workshop.sample.iconButton")}
+							hint={translate("workshop.sample.iconButtonHint")}
+						/>
+					</Specimen>
+					<Specimen label={translate("workshop.state.pressed")}>
+						<IconButton
+							icon="panelLeftClose"
+							label={translate("workshop.sample.iconButtonPressed")}
+							pressed
+						/>
+					</Specimen>
+					<Specimen label={translate("workshop.state.expanded")}>
+						<IconButton
+							icon="panelRightOpen"
+							label={translate("workshop.sample.iconButtonExpanded")}
+							expanded
+						/>
+					</Specimen>
+					<Specimen label={translate("workshop.state.focus")}>
+						<IconButton
+							icon="panelRightClose"
+							label={translate("workshop.sample.iconButtonFocus")}
+							className="outline-2 outline-focus outline-offset-2"
+						/>
 					</Specimen>
 				</Section>
 

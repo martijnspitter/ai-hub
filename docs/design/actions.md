@@ -119,7 +119,7 @@ link, with the values its command needs; it appears in the command centre only w
 | `thread.previous` | Open the previous thread in the list | `k` | `navigate` |
 | `thread.first` | Open the first thread in the list | `g g` | `navigate` |
 | `thread.last` | Open the last thread in the list | `shift+g` | `navigate` |
-| `thread.panel` | Show or hide the thread details | `]` | `navigate` |
+| `thread.panel` | Show or hide the thread details | `]` | `toggle_section` |
 | `thread.toggleList` | Hide or show the thread list | `[` | `toggle_thread_list` |
 | `handoff.choose` | Hand off a thread… |  |  |
 

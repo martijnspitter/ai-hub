@@ -112,6 +112,8 @@ func TestALimitedTurnWaitsAndResumesTheSameSession(t *testing.T) {
 
 	clk.advance(3 * time.Hour)
 	eventually(t, "the session was resumed and answered", func() bool { return len(agentReplies(t, r.anna, msg.ThreadId)) == 1 })
+	// The fake harness records a turn when its process ends, after the reply it posted: wait for the record too.
+	eventually(t, "the resumed turn was recorded", func() bool { return len(r.turnsIn(t, msg.ThreadId)) == 2 })
 	turns := r.turnsIn(t, msg.ThreadId)
 	if len(turns) != 2 || !turns[1].Resumed || turns[1].Session != first.Session || !strings.Contains(turns[1].Prompt, "cut off by a usage limit") {
 		t.Fatalf("turns: %+v", turns)

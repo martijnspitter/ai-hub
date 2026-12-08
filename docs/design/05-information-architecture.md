@@ -132,8 +132,8 @@ The list of places, machine-readable: one route per line, then **how a person ge
 
 Conventions: the **panel** is a search parameter, never a route, so a panel opens on any page and survives a reload: `?panel=thread`,
 `?panel=task:$taskId`, `?panel=agent:$agentId`, `?panel=handoff:$handoffId`. Unknown `?panel=` values are ignored. `Escape` closes it
-(in a thread the panel closes first, then the thread). Built (#232): `?panel=thread` (below `xl` a sheet; the Details link, `]`, the
-command centre) and `?panel=agent:$agentId` on `/agents` (`space` on the selected row, its Summary link, `Esc` closes). Lists keep `j/k/enter`; `enter` navigates, `space` previews in the panel (**new**, #222's
+(in a thread the panel closes first, then the thread). Built (#232): `?panel=thread` (below `xl` a sheet; the panel icon in the thread header, `]`, the
+command centre; from `xl` the panel is beside the thread and the same toggle hides it, remembered per browser; an explicit `?panel=thread` wins at every width, so a shared link shows the panel even where the person hid it, and toggling updates both the URL and the remembered choice, #546) and `?panel=agent:$agentId` on `/agents` (`space` on the selected row, its Summary link, `Esc` closes). Lists keep `j/k/enter`; `enter` navigates, `space` previews in the panel (**new**, #222's
 selection model already tracks the selected row).
 
 ## 4. The side panel: where it shows what

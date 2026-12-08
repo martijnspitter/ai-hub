@@ -56,6 +56,12 @@ export interface OpenThreadViewModel {
 	readonly panelOpen: boolean;
 	/** The thread's own path (without a panel or message), where a jump to one of its messages starts. */
 	readonly threadPath: string;
+	/** The viewport has room for the panel beside the thread (`xl`): its toggle hides it there instead of opening a sheet. */
+	readonly panelWide: boolean;
+	/** The person hid the panel beside the thread (from `xl`, #546). */
+	readonly panelHidden: boolean;
+	/** The panel is on screen: beside the thread unless the person hid it (wide), or the sheet `?panel=` opened. */
+	readonly panelShown: boolean;
 	/** The thread with its details panel shown, or without it while it is shown. */
 	readonly panelPath: string;
 	/** The message the thread opens at (`?message=`, a search result), empty when it opens at its newest. */

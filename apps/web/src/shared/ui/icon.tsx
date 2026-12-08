@@ -17,6 +17,10 @@ import {
 	LayoutGrid,
 	Menu,
 	Minus,
+	PanelLeftClose,
+	PanelLeftOpen,
+	PanelRightClose,
+	PanelRightOpen,
 	Search,
 	SmilePlus,
 	Star,
@@ -47,6 +51,10 @@ const icons = {
 	bellOff: BellOff,
 	bellRing: BellRing,
 	repo: GitBranch,
+	panelLeftClose: PanelLeftClose,
+	panelLeftOpen: PanelLeftOpen,
+	panelRightClose: PanelRightClose,
+	panelRightOpen: PanelRightOpen,
 } as const;
 
 export type IconName = keyof typeof icons;
