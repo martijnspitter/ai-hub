@@ -1,5 +1,6 @@
 import { formatDateTime } from "@/core/i18n/format";
 import { translate } from "@/core/i18n/translate";
+import { toAskContextViewModel } from "@/features/asks";
 import type { Card } from "@/features/channels";
 import { isKeyOf, isRecord, isStringArray, isWebLink } from "@/shared/lib/guards";
 import type {
@@ -19,6 +20,9 @@ const noContext: CardContext = {
 	confirming: null,
 	pending: {},
 	notes: {},
+	details: {},
+	expanded: {},
+	narrow: false,
 };
 
 export function toCardViewModels(
@@ -278,6 +282,15 @@ function toApprovalV1(data: unknown, key: string, context: CardContext): CardVie
 			mayAnswer && pendingAnswer === null && (kind === "choice" || kind === "approve")
 				? { open: noted?.open ?? false, text: noted?.text ?? "", maxLength: noteMaxLength }
 				: null,
+		askContext: toAskContextViewModel(
+			askId,
+			context.details[askId],
+			{
+				expanded: context.expanded[askId] === true && pendingAnswer === null,
+				narrow: context.narrow,
+			},
+			words,
+		),
 	};
 }
 
@@ -362,4 +375,19 @@ function toHandoffV1(data: unknown, key: string): CardViewModel | null {
 		summary: typeof data.summary === "string" && data.summary !== "" ? data.summary : null,
 		pullRequest: typeof data.pr_url === "string" && isWebLink(data.pr_url) ? data.pr_url : null,
 	};
+}
+
+/** The ids of the asks the `approval@1` cards among these carry (#621), once each, in order. */
+export function approvalAskIds(cards: readonly Card[] | undefined): string[] {
+	const ids: string[] = [];
+	for (const card of cards ?? []) {
+		const askId =
+			card.type === "approval" && card.version === 1
+				? (card.data as { readonly ask_id?: unknown }).ask_id
+				: undefined;
+		if (typeof askId === "string") {
+			ids.push(askId);
+		}
+	}
+	return ids;
 }

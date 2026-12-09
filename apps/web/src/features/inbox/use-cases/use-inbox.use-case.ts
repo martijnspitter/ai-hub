@@ -2,9 +2,11 @@ import { useEffect, useId } from "react";
 import { contextOf } from "@/core/actions/action";
 import { useListSelection } from "@/core/actions/use-list-selection";
 import { useInjected } from "@/core/di/use-injected";
+import { useLayoutRepository } from "@/core/repositories/use-layout.repository";
 import { useLoadStatusRepository } from "@/core/repositories/use-request-status.repository";
 import { ActionServiceToken } from "@/core/services/action.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
+import { useAskContextsRepository } from "@/features/asks";
 import { useAskConfirmationRepository } from "../repositories/use-ask-confirmation.repository";
 import { useAskNotesRepository } from "../repositories/use-ask-notes.repository";
 import { useInboxRepository } from "../repositories/use-inbox.repository";
@@ -26,6 +28,8 @@ export function useInbox() {
 	const confirming = useAskConfirmationRepository(scope);
 	const pending = usePendingAnswersByAskRepository();
 	const notes = useAskNotesRepository();
+	const expanded = useAskContextsRepository();
+	const { narrow } = useLayoutRepository();
 
 	useEffect(() => {
 		void scopes.track(scope, "inbox", () => service.load());
@@ -33,7 +37,7 @@ export function useInbox() {
 	}, [service, scopes, scope]);
 
 	const itemViewModels = items.map((record) =>
-		toInboxItemViewModel(record, confirming, pending, notes),
+		toInboxItemViewModel(record, confirming, pending, notes, { expanded, narrow }),
 	);
 	// The list and its selected item: `j`/`k`/`enter`, and the item's own actions (open, done, approve, deny).
 	const list = useListSelection(scope, toInboxRows(itemViewModels, scope));
@@ -80,6 +84,12 @@ export function useInbox() {
 			onOpenNote: (askId: string) =>
 				void actions.runById("ask.note", contextOf({ askId, canNote: "true" })),
 			onChangeNote: (askId: string, text: string) => void service.changeNote(askId, { text }),
+			// "Show context" (#621): the button is `space`'s action; `expanded` is how the ask's context is now.
+			onToggleContext: (askId: string, expanded: boolean) =>
+				void actions.runById(
+					"ask.context",
+					contextOf({ askId, hasContext: "true", expanded: String(expanded) }),
+				),
 			onCancelAnswer: () => void service.changeConfirmation(scope, null),
 		},
 	};

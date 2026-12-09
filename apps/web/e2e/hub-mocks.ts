@@ -1483,7 +1483,7 @@ export async function mockGetMe(page: Page, me: () => HubBootstrap["me"]) {
 
 /**
  * The quiet reads the app makes in the background on most pages, answered empty: the event stream (empty), runners, search (no hits), thread sessions, wake
- * grants, usage, push status, swarm settings, and any thread's activity and overview. `e2e/fixtures.ts` registers it before every
+ * grants, usage, push status, an ask read by id (not found), swarm settings, and any thread's activity and overview. `e2e/fixtures.ts` registers it before every
  * test, so a spec that doesn't care about them needn't mock them, and one that does mocks them itself (later mocks win).
  * Anything else under `/v1` that no mock handles fails the test.
  */
@@ -1512,6 +1512,24 @@ export async function mockQuietReads(page: Page) {
 	await page.route(
 		(url) => /^\/v1\/threads\/[^/]+\/read$/.test(url.pathname),
 		(route) => route.fulfill({ json: { completed: 0, seq: 1 } }),
+	);
+	// An approval card reads its ask by id when the inbox doesn't have it (#621); quietly "not readable" unless a spec
+	// mocks it (`mockGetAsk`).
+	await page.route(
+		(url) => /^\/v1\/asks\/[^/]+$/.test(url.pathname),
+		(route) =>
+			route.fulfill({
+				status: 404,
+				contentType: "application/problem+json",
+				json: {
+					type: "about:blank",
+					title: "Not found",
+					status: 404,
+					code: "not_found",
+					detail: "No such ask.",
+					hint: "Check the id.",
+				},
+			}),
 	);
 	await page.route(
 		(url) => /^\/v1\/threads\/[^/]+\/activity$/.test(url.pathname),

@@ -21,7 +21,12 @@ export interface ListContextInput {
 export function toListContext(input: ListContextInput): ActionContext {
 	const selected = input.selectedId !== null && input.ids.includes(input.selectedId);
 	return {
-		contexts: ["list", ...(selected ? (input.itemContexts ?? []) : [])],
+		contexts: [
+			"list",
+			// `space` previews only where the row has a side panel; elsewhere it is free for the row's own actions (#621).
+			...(selected && input.previewPath ? ["list-preview"] : []),
+			...(selected ? (input.itemContexts ?? []) : []),
+		],
 		data: {
 			listScope: input.scope,
 			listIds: input.ids.join(","),

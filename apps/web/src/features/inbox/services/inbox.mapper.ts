@@ -1,6 +1,7 @@
 import type { ListRow } from "@/core/actions/use-list-selection";
 import { formatDateTime } from "@/core/i18n/format";
 import { type TranslationKey, translate } from "@/core/i18n/translate";
+import { toAskContextViewModel } from "@/features/asks";
 import { paths } from "@/shared/lib/paths";
 import {
 	type AskConfirmation,
@@ -35,6 +36,11 @@ export function toInboxItemViewModel(
 	confirming: AskConfirmation | null,
 	pending: Readonly<Record<string, string>> = {},
 	notes: Readonly<Record<string, AskNoteDraft>> = {},
+	/** The asks whose context is open (#621), and whether a narrow screen shows it as a sheet. */
+	contexts: { readonly expanded: Readonly<Record<string, true>>; readonly narrow: boolean } = {
+		expanded: {},
+		narrow: false,
+	},
 ): InboxItemViewModel {
 	return {
 		id: item.id,
@@ -64,6 +70,7 @@ export function toInboxItemViewModel(
 						confirming?.itemId === item.id ? confirming.answer : null,
 						pending[item.ask.id] ?? null,
 						notes[item.ask.id] ?? null,
+						contexts,
 					)
 				: null,
 	};
@@ -83,6 +90,7 @@ function toAskViewModel(
 	confirming: string | null,
 	pending: string | null,
 	note: AskNoteDraft | null,
+	contexts: { readonly expanded: Readonly<Record<string, true>>; readonly narrow: boolean },
 ): InboxAskViewModel {
 	const fixed = ask.kind === "approve" || ask.kind === "wake";
 	const label = (answer: string) => {
@@ -112,6 +120,12 @@ function toAskViewModel(
 			(ask.kind === "choice" || ask.kind === "approve") && pending === null
 				? { open: note?.open ?? false, text: note?.text ?? "", maxLength: askNoteMaxLength }
 				: null,
+		context: toAskContextViewModel(
+			ask.id,
+			ask.detail,
+			{ expanded: contexts.expanded[ask.id] === true && pending === null, narrow: contexts.narrow },
+			label,
+		),
 	};
 }
 
@@ -138,6 +152,7 @@ export function toAskSelection(item: InboxItemViewModel, scope: string): Record<
 		askId: ask.id,
 		scope,
 		...(ask.note && ask.confirming === null ? { canNote: "true" } : {}),
+		...(ask.context ? { hasContext: "true", expanded: String(ask.context.expanded) } : {}),
 		...(approve ? { approve: approve.confirm ? "confirm" : "answer" } : {}),
 		...(deny ? { deny: "answer" } : {}),
 	};

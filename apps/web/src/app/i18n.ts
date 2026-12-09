@@ -5,6 +5,7 @@ import { en as core } from "@/core/i18n/en";
 import { mergeTranslations, registerTranslations } from "@/core/i18n/translate";
 import { en as activity } from "@/features/activity/i18n/en";
 import { en as agent } from "@/features/agent/i18n/en";
+import { en as asks } from "@/features/asks/i18n/en";
 import { en as audit } from "@/features/audit/i18n/en";
 import { en as cards } from "@/features/cards/i18n/en";
 import { en as channelThreads } from "@/features/channel-threads/i18n/en";
@@ -37,6 +38,7 @@ export const translations = mergeTranslations(
 	activity,
 	agent,
 	audit,
+	asks,
 	cards,
 	channels,
 	channelThreads,
