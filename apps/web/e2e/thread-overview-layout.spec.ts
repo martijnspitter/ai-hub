@@ -157,7 +157,9 @@ for (const size of sizes) {
 		}) => {
 			const panel = await open(page, size);
 			const summary = panel.locator('[data-section="summary"]');
-			await expect(summary.getByRole("button")).toHaveCount(0);
+			// Nothing folds it; the only control is the panel's own hide button (#605).
+			await expect(summary.getByRole("button")).toHaveCount(1);
+			await expect(summary.getByRole("button", { name: "Hide the Overview" })).toBeVisible();
 			await expect(summary.locator('[data-item="title"]')).toHaveText(/Plan for #549/);
 			await expect(summary.locator('[data-item="status"]')).toHaveText("Running");
 			await expect(summary.locator('[data-item="status"] svg')).toBeVisible();

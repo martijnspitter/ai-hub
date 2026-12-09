@@ -132,8 +132,8 @@ The list of places, machine-readable: one route per line, then **how a person ge
 
 Conventions: the **panel** is a search parameter, never a route, so a panel opens on any page and survives a reload: `?panel=overview`,
 `?panel=task:$taskId`, `?panel=agent:$agentId`, `?panel=handoff:$handoffId`. Unknown `?panel=` values are ignored. `Escape` closes it
-(in a thread the panel closes first, then the thread). Built (#232, renamed in #600): `?panel=overview` (the Overview; the old `?panel=thread` is read as it, and the URL is rewritten) (below `xl` a sheet; the panel icon in the thread header, `]`, the
-command centre; from `xl` the panel is beside the thread and the same toggle hides it, remembered per browser; an explicit `?panel=overview` wins at every width, so a shared link shows the panel even where the person hid it, and toggling updates both the URL and the remembered choice, #546) and `?panel=agent:$agentId` on `/agents` (`space` on the selected row, its Summary link, `Esc` closes). Lists keep `j/k/enter`; `enter` navigates, `space` previews in the panel (**new**, #222's
+(in a thread the panel closes first, then the thread). Built (#232, renamed in #600): `?panel=overview` (the Overview; the old `?panel=thread` is read as it, and the URL is rewritten) (below `xl` a sheet; the panel icon at the right end of the thread header, shown only while the Overview is hidden, `]`, the
+command centre; from `xl` the panel is beside the thread and its own hide icon, at the top right of the Summary (#605), hides it, remembered per browser; an explicit `?panel=overview` wins at every width, so a shared link shows the panel even where the person hid it, and toggling updates both the URL and the remembered choice, #546) and `?panel=agent:$agentId` on `/agents` (`space` on the selected row, its Summary link, `Esc` closes). Lists keep `j/k/enter`; `enter` navigates, `space` previews in the panel (**new**, #222's
 selection model already tracks the selected row).
 
 ## 4. The panel: where it shows what
