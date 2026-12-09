@@ -62,6 +62,10 @@ func runnerEvent(e kernel.Event) eventstore.NewEvent {
 		runnerID, agentID = ev.RunnerID, ev.AgentID
 	case domain.RunnerPresenceChanged:
 		runnerID, scope = ev.RunnerID, "org"
+	case domain.RunnerKeepAwakeSet:
+		runnerID, agentID = ev.RunnerID, ev.AgentID
+	case domain.RunnerKeepingAwakeChanged:
+		runnerID, agentID = ev.RunnerID, ev.AgentID
 	case domain.RepoDiscovered:
 		// Org-wide metadata (a remote, no content); it names an agent, never a runner or a machine.
 		return eventstore.NewEvent{Subject: "repo:" + ev.RepoID, Scope: "org", Data: e}
@@ -84,6 +88,7 @@ func toRunner(r store.Runner) domain.Runner {
 	return domain.Runner{
 		Exists: true, ID: r.ID, AgentID: r.AgentID, Presence: r.Presence, Revoked: r.RevokedAt != nil,
 		Harnesses: r.Harnesses, Repos: r.Repos, Isolation: r.Isolation, IsolationVersion: r.IsolationVersion,
+		KeepAwake: r.KeepAwake, KeepingAwake: r.KeepingAwake,
 	}
 }
 
@@ -202,6 +207,44 @@ func (s *Service) RevokeRunner(ctx context.Context, a auth.Actor, runnerID strin
 		return eventstore.Decision[string]{Events: runnerEvents(events), Result: runnerID}, nil
 	})
 	return err
+}
+
+// SetRunnerSettings changes the settings of one of the runners of a's agent: the keep-awake setting, when keepAwake
+// isn't nil (#572). Owner-only (x-person-only in the spec, ADR-0027). A runner that doesn't exist, is revoked or
+// isn't the actor's agent's is runner_not_found. Setting what is already there records nothing.
+func (s *Service) SetRunnerSettings(ctx context.Context, a auth.Actor, idemKey, runnerID string, keepAwake *bool) (RunnerView, error) {
+	req := "-"
+	if keepAwake != nil {
+		req = fmt.Sprint(*keepAwake)
+	}
+	cmd := a.Command("set_runner_settings", idemKey, eventstore.HashRequest(runnerID, req))
+	_, err := eventstore.Execute(ctx, s.events, cmd, func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
+		q := store.New(tx)
+		agentID, err := s.runnerAgentOf(ctx, q, a)
+		if err != nil {
+			return eventstore.Decision[string]{}, err
+		}
+		var r domain.Runner
+		switch row, err := q.RunnerOfAgent(ctx, store.RunnerOfAgentParams{ID: runnerID, AgentID: agentID}); {
+		case err == nil:
+			r = toRunner(row)
+		case !errors.Is(err, pgx.ErrNoRows):
+			return eventstore.Decision[string]{}, err
+		}
+		var events []kernel.Event
+		if keepAwake != nil {
+			if events, err = domain.SetKeepAwake(r, *keepAwake); err != nil {
+				return eventstore.Decision[string]{}, err
+			}
+		} else if !r.Exists || r.Revoked {
+			return eventstore.Decision[string]{}, domain.ErrRunnerNotFound
+		}
+		return eventstore.Decision[string]{Events: runnerEvents(events), Result: runnerID}, nil
+	})
+	if err != nil {
+		return RunnerView{}, err
+	}
+	return s.runnerView(ctx, runnerID)
 }
 
 // RunnerToken is an agent token a runner got for its assertion, and the agent's owner.

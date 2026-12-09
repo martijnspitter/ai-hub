@@ -332,3 +332,86 @@ func TestSessionsAndPostsSayWhichRepoTheyWorkedIn(t *testing.T) {
 		t.Errorf("Hub-Repo with an agent token: %d %s", r.StatusCode(), r.Body)
 	}
 }
+
+// The owner chooses per runner whether its computer stays awake while a turn runs (#572): off by default, only a
+// person changes it (not the agent), the runner reads it with its status report and says whether it holds the assertion.
+func TestAnOwnerSetsARunnersKeepAwakeAndTheRunnerReportsKeepingAwake(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	base := startServer(t, true)
+	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
+	bob, _ := signIn(t, base, "bob@acme.test", "Bob", false)
+	runner, priv := registerRunner(t, anna, "laptop")
+	other, _ := registerRunner(t, anna, "desktop")
+	runnerAPI := runnerClient(t, base, runner.Id, priv)
+	set := func(c *client.ClientWithResponses, id string, on bool) *client.SetRunnerSettingsResponse {
+		r, err := c.SetRunnerSettingsWithResponse(ctx, id, &client.SetRunnerSettingsParams{IdempotencyKey: key()}, client.SetRunnerSettingsRequest{KeepAwake: &on})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+
+	if runner.KeepAwake || runner.KeepingAwake {
+		t.Fatalf("a new runner keeps awake by default: %+v", runner)
+	}
+	if r := reportStatus(runnerAPI, client.RunnerPresenceIdle, nil, nil); r.JSON200 == nil || r.JSON200.KeepAwake || r.JSON200.KeepingAwake {
+		t.Fatalf("the runner's first report: %s", r.Body)
+	}
+
+	// Another person's runner is not found, and so is a runner that doesn't exist.
+	for _, id := range []string{runner.Id, "run_01jd7k6n9fexbr5q2w8y3zt4hr"} {
+		if r := set(bob, id, true); r.StatusCode() != 404 {
+			t.Errorf("bob setting %s: %d %s", id, r.StatusCode(), r.Body)
+		}
+	}
+	// The agent can't decide how its owner's computer is used (ADR-0027), nor can the runner itself.
+	if r := set(runnerAPI, runner.Id, true); r.StatusCode() != 403 || r.ApplicationproblemJSONDefault == nil || r.ApplicationproblemJSONDefault.Code != "person_only" {
+		t.Fatalf("the runner's own token setting it: %d %s", r.StatusCode(), r.Body)
+	}
+
+	stream := follow(t, anna, bootstrapSeq(t, anna))
+	if r := set(anna, runner.Id, true); r.JSON200 == nil || !r.JSON200.KeepAwake || r.JSON200.KeepingAwake || r.JSON200.Id != runner.Id {
+		t.Fatalf("set_runner_settings: %d %s", r.StatusCode(), r.Body)
+	}
+	if e := next(t, stream); e.Type != "runner.keep_awake_set" || e.Payload["runner_id"] != runner.Id || e.Payload["keep_awake"] != true {
+		t.Fatalf("the event: %+v", e)
+	}
+	if r := set(anna, runner.Id, true); r.JSON200 == nil {
+		t.Fatalf("setting it again: %d %s", r.StatusCode(), r.Body)
+	}
+	// Only the one runner changed, and the runner reads its setting from its status report.
+	list, _ := anna.ListRunnersWithResponse(ctx, &client.ListRunnersParams{})
+	if list.JSON200 == nil || len(list.JSON200.Data) != 2 || !list.JSON200.Data[0].KeepAwake || list.JSON200.Data[1].KeepAwake || list.JSON200.Data[1].Id != other.Id {
+		t.Fatalf("list_runners: %s", list.Body)
+	}
+	if r := reportStatus(runnerAPI, client.RunnerPresenceIdle, nil, nil); r.JSON200 == nil || !r.JSON200.KeepAwake {
+		t.Fatalf("the report answers with the setting: %s", r.Body)
+	}
+
+	// The daemon says it holds the assertion while a turn runs, and releases it; going offline releases it too.
+	yes, no := true, false
+	status := func(presence client.RunnerPresence, keeping *bool) *client.Runner {
+		r, err := runnerAPI.ReportRunnerStatusWithResponse(ctx, &client.ReportRunnerStatusParams{IdempotencyKey: key()}, client.RunnerStatusRequest{Presence: presence, KeepingAwake: keeping})
+		if err != nil || r.JSON200 == nil {
+			t.Fatalf("report_runner_status: %v %s", err, r.Body)
+		}
+		return r.JSON200
+	}
+	if r := status(client.RunnerPresenceWorking, &yes); !r.KeepingAwake {
+		t.Fatalf("keeping awake while it works: %+v", r)
+	}
+	if r := status(client.RunnerPresenceWorking, nil); !r.KeepingAwake {
+		t.Fatalf("a report that doesn't say keeps what it said: %+v", r)
+	}
+	if r := status(client.RunnerPresenceIdle, &no); r.KeepingAwake || !r.KeepAwake {
+		t.Fatalf("released when the turn ended: %+v", r)
+	}
+	status(client.RunnerPresenceWorking, &yes)
+	if r := status(client.RunnerPresenceOffline, nil); r.KeepingAwake {
+		t.Fatalf("an offline runner holds nothing: %+v", r)
+	}
+	if r := set(anna, runner.Id, false); r.JSON200 == nil || r.JSON200.KeepAwake {
+		t.Fatalf("turning it off: %d %s", r.StatusCode(), r.Body)
+	}
+}

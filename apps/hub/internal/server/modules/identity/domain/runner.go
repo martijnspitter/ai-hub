@@ -20,6 +20,8 @@ const (
 	TypeRunnerPresenceChanged   = "runner.presence_changed"
 	TypeRunnerInventoryReported = "runner.inventory_reported"
 	TypeRunnerRevoked           = "runner.revoked"
+	TypeRunnerKeepAwakeSet      = "runner.keep_awake_set"
+	TypeRunnerKeepingAwake      = "runner.keeping_awake_changed"
 	TypeRepoDiscovered          = "repo.discovered"
 )
 
@@ -84,6 +86,28 @@ type RunnerRevoked struct {
 // EventType implements kernel.Event.
 func (RunnerRevoked) EventType() string { return TypeRunnerRevoked }
 
+// RunnerKeepAwakeSet records that the owner turned a runner's keep-awake setting on or off (#572): its daemon keeps
+// the computer awake while a turn runs.
+type RunnerKeepAwakeSet struct {
+	RunnerID  string `json:"runner_id"`
+	AgentID   string `json:"agent_id"`
+	KeepAwake bool   `json:"keep_awake"`
+}
+
+// EventType implements kernel.Event.
+func (RunnerKeepAwakeSet) EventType() string { return TypeRunnerKeepAwakeSet }
+
+// RunnerKeepingAwakeChanged records that a runner's daemon took or released its idle-sleep assertion (#572). A runner
+// going offline releases it.
+type RunnerKeepingAwakeChanged struct {
+	RunnerID     string `json:"runner_id"`
+	AgentID      string `json:"agent_id"`
+	KeepingAwake bool   `json:"keeping_awake"`
+}
+
+// EventType implements kernel.Event.
+func (RunnerKeepingAwakeChanged) EventType() string { return TypeRunnerKeepingAwake }
+
 // RepoDiscovered records that the hub saw a repo for the first time, in a runner's inventory (ADR-0013). A repo is its
 // normalised remote: org-wide metadata with no content. It names the agent whose runner reported it (agents and the
 // repos they report are already org-visible through find_agents), never the runner or a machine.
@@ -114,6 +138,8 @@ type Runner struct {
 	Repos            []string
 	Isolation        string
 	IsolationVersion string
+	KeepAwake        bool // the owner's setting
+	KeepingAwake     bool // the daemon holds its idle-sleep assertion
 }
 
 // Errors of runners.
@@ -175,6 +201,8 @@ type Inventory struct {
 	// Isolation (none, nono or srt) and its version; "" leaves what it reported before.
 	Isolation        string
 	IsolationVersion string
+	// KeepingAwake is whether the daemon holds an idle-sleep assertion now; nil leaves what it reported before.
+	KeepingAwake *bool
 }
 
 // Isolations a runner may report (#152).
@@ -231,7 +259,29 @@ func ReportStatus(r Runner, presence string, inv Inventory, d Discovery) ([]kern
 	if presence != r.Presence {
 		out = append(out, RunnerPresenceChanged{RunnerID: r.ID, AgentID: r.AgentID, Presence: presence})
 	}
+	// A runner that goes offline holds no assertion (the projection clears it with the presence).
+	keeping := r.KeepingAwake
+	if inv.KeepingAwake != nil {
+		keeping = *inv.KeepingAwake
+	}
+	if presence == PresenceOffline {
+		keeping = false
+	}
+	if keeping != r.KeepingAwake {
+		out = append(out, RunnerKeepingAwakeChanged{RunnerID: r.ID, AgentID: r.AgentID, KeepingAwake: keeping})
+	}
 	return out, nil
+}
+
+// SetKeepAwake turns a runner's keep-awake setting on or off (#572). Setting what is already there records nothing.
+func SetKeepAwake(r Runner, on bool) ([]kernel.Event, error) {
+	if !r.Exists || r.Revoked {
+		return nil, ErrRunnerNotFound
+	}
+	if r.KeepAwake == on {
+		return nil, nil
+	}
+	return []kernel.Event{RunnerKeepAwakeSet{RunnerID: r.ID, AgentID: r.AgentID, KeepAwake: on}}, nil
 }
 
 // MarkOffline records that a connected runner stopped reporting. An offline or revoked one changes nothing.
@@ -239,7 +289,11 @@ func MarkOffline(r Runner) []kernel.Event {
 	if !r.Exists || r.Revoked || r.Presence == PresenceOffline {
 		return nil
 	}
-	return []kernel.Event{RunnerPresenceChanged{RunnerID: r.ID, AgentID: r.AgentID, Presence: PresenceOffline}}
+	out := []kernel.Event{RunnerPresenceChanged{RunnerID: r.ID, AgentID: r.AgentID, Presence: PresenceOffline}}
+	if r.KeepingAwake {
+		out = append(out, RunnerKeepingAwakeChanged{RunnerID: r.ID, AgentID: r.AgentID, KeepingAwake: false})
+	}
+	return out
 }
 
 // RevokeRunner revokes a runner. Revoking a revoked runner changes nothing.

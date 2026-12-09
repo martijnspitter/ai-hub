@@ -269,13 +269,54 @@ by itself.
   sub-agent whose daemon stops ends as before (its note goes with it); a restart keeps waiting for the rest.
 - **Not built (the owner decides):** pacing before the limit (`HUB_DAEMON_LIMIT_BUDGET`) and a fallback model.
 
+## A lost connection (#572)
+A turn the network cut off isn't a failed turn either, and reuses the usage-limit machinery (the paused note, the hold
+renewal, one `execGated` loop): `connection.go`, `gate.go`.
+- **Recognised** (`cutOffByConnection`), only for a turn that wasn't stopped by the owner or the daemon: the harness's own
+  error text matches the recipe's `Network.Patterns` (`fetch failed`, `ECONNRESET`, `ENOTFOUND`, … read like the limit:
+  from the harness's error event, never from tool output); **or** the turn failed and the daemon's wall clock jumped
+  against its monotonic clock meanwhile (the machine slept: `Config.ClockCheck` 5s, `ClockJump` 30s; the clocks sit
+  behind the `Clock` interface so tests move them); **or** the turn failed and the hub doesn't answer a probe (`get_server_info`, the public `GET /v1/info`, through the generated client: the daemon links no `net/http`). A
+  failure with none of these stays a failure. A turn that fails before its harness runs because the hub is unreachable
+  (claim, token) is treated the same way (`lostConnection`).
+- **Not a failure:** `MaxAttempts` isn't touched, a cut-off sub-agent stays `running` (its lead isn't woken), and a
+  lead wake is kept (it waits, it isn't retried and counted).
+- **One connection for everyone:** the first cut-off turn starts one prober; it probes the hub after 5 s, 10 s, 30 s,
+  then every minute (`Config.ConnBackoff`, `ConnProbe`) until the hub answers. Every turn waits first, whatever its
+  model, so nothing starts into a dead network; when the hub is back the waiting turns go **leads first**, then
+  sub-agents, then the rest. The model provider isn't probed: the harness's own retry on resume covers it, and a turn
+  cut off again just waits again.
+- **Resumed** in the same session with "your last turn … was cut off by a lost connection; continue where you left off:
+  check `git status` and your thread". A turn cut off before its harness wrote anything may never have created its
+  session: it starts again under the same session id instead of resuming.
+- **Visible:** the session is held `waiting` with the note `paused: connection lost`. No inbox item or ask: the pause
+  usually lasts minutes, and an ask for one that lasts over 30 minutes needs a place to be raised while the hub is
+  unreachable (it can't be; it would have to be raised on the way back), so it is not built.
+- **Not built:** a harness that hangs on a dead connection after a sleep (never exits) isn't killed; it ends on its own
+  timeout, which is then recognised as above.
+
+## Keeping the computer awake (#572)
+Off by default. The owner's setting is per runner on the hub (`hub runners keep-awake <runner-id> on|off`, owner-only,
+`set_runner_settings`, event `runner.keep_awake_set`; Settings → My agent in the web). The daemon reads it with every
+status report (`report_runner_status` answers with the runner), at start and every `StatusEvery` (30 s), so a change
+applies live. `hub daemon --keep-awake[=false]` / `HUB_DAEMON_KEEP_AWAKE` overrides it for that run (both ways).
+- **While a harness runs** (the idle-sleep assertion is held between a harness's start and exit, so not while a turn
+  waits for a usage limit or the connection): macOS `caffeinate -i -w <daemon pid>`, Linux `systemd-inhibit
+  --what=idle:sleep` around `tail --pid=<daemon pid> -f /dev/null` (ends with the daemon). Anything else, or a missing
+  tool, logs one warning and keeps going. It sits behind the `Inhibitor` interface (`awake.go`; tests use a fake).
+- **Visible:** the daemon reports `keeping_awake`; `hub runners` shows `keeping awake` in the AWAKE column (and `on` when
+  the setting is on but nothing runs); the runner's API view has `keep_awake` and `keeping_awake`
+  (`runner.keeping_awake_changed` on the event stream).
+- **Promises no more than the OS gives:** closing a laptop's lid still sleeps a Mac (except on power with an external
+  display).
+
 ## Delivery, restarts and failures
 - Items are delivered under a 5-minute lease (#61). The daemon settles an item only after its turn: if it stops or
   crashes first, the item comes back once its lease expires, and the restarted daemon resumes the thread's session
   from the hub. A redelivery of an item it already works on (a long wait for an approval or a long turn) starts
   nothing new: runs are keyed by item id. A turn that finished but whose item wasn't marked done (a crash in between)
   runs once more after a restart; the prompt says to act only on what's new since the agent last replied.
-- A turn that hit a usage limit isn't a failed turn: see Usage limits.
+- A turn that hit a usage limit isn't a failed turn: see Usage limits. Nor is one a lost connection cut off: see A lost connection.
 - A failed turn (exit code ≠ 0) leaves its items to come back after their lease; after 3 failed turns for an item the
   daemon gives up on it and acks it (it stays in the agent's open inbox). A new session whose first turn failed is
   ended, since the harness may never have created it.

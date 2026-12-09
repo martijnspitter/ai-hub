@@ -11,6 +11,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -30,6 +31,7 @@ func newDaemonCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cob
 		allowDomains                                                                []string
 		maxParallel, maxSubAgents                                                   int
 		limitWindow, freshFor                                                       time.Duration
+		keepAwake                                                                   bool
 	)
 	cmd := &cobra.Command{
 		Use:   "daemon [--harness pi|claude-code]",
@@ -88,7 +90,16 @@ One turn per thread at a time (a message that arrives during a turn joins the th
 rereads the thread; hub sessions restart <thread> does the same on demand. Stop it with Ctrl-C.
 A model's usage limit isn't a failure: the daemon pauses new turns on that harness and model until the reset (or a
 backoff, capped at --limit-window), lets one turn probe first, and resumes the cut-off sessions by itself; the session
-shows waiting and you get one ask per pause.`,
+shows waiting and you get one ask per pause.
+A lost connection isn't a failure either (#572): a turn the network cut off (the harness reports a network error, the
+hub doesn't answer, or the machine slept meanwhile) is paused, not counted as a failed attempt, and never ends a
+sub-agent. The session shows "paused: connection lost"; the daemon probes the hub (get_server_info; 5s, 10s, 30s, then every
+minute) and, once it answers, resumes the cut-off sessions, leads first.
+Keep this computer awake while turns run (#572): off by default, set per runner with hub runners keep-awake <id> on
+(the daemon follows it within about 30 seconds), or for one run with --keep-awake (env HUB_DAEMON_KEEP_AWAKE).
+Only while at least one turn runs does the daemon hold an idle-sleep assertion (macOS caffeinate, Linux
+systemd-inhibit; elsewhere it warns): idle, the computer sleeps as usual. Closing a laptop's lid can still sleep it.
+hub runners shows "keeping awake" while the assertion is held.`,
 		Args: func(cmd *cobra.Command, args []string) error {
 			// `--harness --workdir x` takes the next flag as the harness and x as an argument.
 			if strings.HasPrefix(harness, "-") {
@@ -116,6 +127,17 @@ shows waiting and you get one ask per pause.`,
 					return err
 				}
 				limitWindow = w
+			}
+			var keepAwakeOverride *bool
+			switch {
+			case cmd.Flags().Changed("keep-awake"):
+				keepAwakeOverride = &keepAwake
+			case opts.sys.env("HUB_DAEMON_KEEP_AWAKE") != "":
+				v, err := strconv.ParseBool(opts.sys.env("HUB_DAEMON_KEEP_AWAKE"))
+				if err != nil {
+					return &exitError{code: ExitConfig, msg: "HUB_DAEMON_KEEP_AWAKE=" + opts.sys.env("HUB_DAEMON_KEEP_AWAKE") + " isn't true or false", hint: "use true or false, or unset it to follow your runner's setting"}
+				}
+				keepAwakeOverride = &v
 			}
 			if workdir != "" {
 				homeArgs = []string{workdir}
@@ -165,7 +187,7 @@ shows waiting and you get one ask per pause.`,
 				API: s.api, Server: s.server, TokenFile: creds.tokenFile, SessionTokenDir: creds.tokenDir, Recipe: recipe, Homes: homes, ClaudePermissionMode: permissionMode,
 				Isolation: sandbox.name, IsolationVersion: sandbox.version, ClaudeCredential: sandbox.claudeCredential, AllowDomains: allowDomains, Env: opts.sys.envList(),
 				MaxParallel: maxParallel, FreshFor: freshFor, LimitWindow: limitWindow, Logger: slog.New(handler), LogHarnessOutput: debug, Runner: inventory,
-				RunnerID: creds.runnerID, Model: model, SubAgentModel: subAgentModel, MaxSubAgents: maxSubAgents, SwarmKeyFile: swarmKeyFile(),
+				RunnerID: creds.runnerID, KeepAwake: keepAwakeOverride, Model: model, SubAgentModel: subAgentModel, MaxSubAgents: maxSubAgents, SwarmKeyFile: swarmKeyFile(),
 			})
 			return d.Run(ctx)
 		},
@@ -194,6 +216,8 @@ shows waiting and you get one ask per pause.`,
 	cmd.Flags().IntVar(&maxParallel, "max-parallel", 2, "threads that may run a turn at once")
 	cmd.Flags().DurationVar(&limitWindow, "limit-window", daemon.DefaultLimitWindow,
 		"how long the model's usage window lasts: a wait for a usage limit with no reset time is capped at its end, a reset further away asks you (env HUB_DAEMON_LIMIT_WINDOW)")
+	cmd.Flags().BoolVar(&keepAwake, "keep-awake", false,
+		"keep this computer awake while a turn runs, whatever your runner's setting says; --keep-awake=false never does (env HUB_DAEMON_KEEP_AWAKE; default: follow the setting, off until you turn it on)")
 	cmd.Flags().DurationVar(&freshFor, "fresh-for", 12*time.Hour, "resume a thread's session idle up to this long, else start a new one")
 	cmd.Flags().BoolVar(&debug, "debug", false, "also log the last 2 KiB of a failed turn's harness output (it can hold secrets: off by default)")
 	cmd.AddCommand(newDaemonLoginCmd(opts, stdin, stdout, stderr))

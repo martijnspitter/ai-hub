@@ -2479,6 +2479,12 @@ type EventPayloads struct {
 	// RunnerInventoryReported The payload of `runner.inventory_reported` (identity module): records what a runner can run: its harnesses, repos and isolation.
 	RunnerInventoryReported *RunnerInventoryReportedPayload `json:"runner.inventory_reported,omitempty"`
 
+	// RunnerKeepAwakeSet The payload of `runner.keep_awake_set` (identity module): records that the owner turned a runner's keep-awake setting on or off.
+	RunnerKeepAwakeSet *RunnerKeepAwakeSetPayload `json:"runner.keep_awake_set,omitempty"`
+
+	// RunnerKeepingAwakeChanged The payload of `runner.keeping_awake_changed` (identity module): records that a runner's daemon took or released its idle-sleep assertion (or went offline, which releases it).
+	RunnerKeepingAwakeChanged *RunnerKeepingAwakeChangedPayload `json:"runner.keeping_awake_changed,omitempty"`
+
 	// RunnerPresenceChanged The payload of `runner.presence_changed` (identity module): records that a runner connected (idle or working), changed between them, or disconnected (offline).
 	RunnerPresenceChanged *RunnerPresenceChangedPayload `json:"runner.presence_changed,omitempty"`
 
@@ -3596,6 +3602,15 @@ type Runner struct {
 	// Sessions that aren't the owner's own work mode run inside it. Omit in a status report to keep what it reported before.
 	Isolation RunnerIsolation `json:"isolation"`
 
+	// KeepAwake The owner's setting (set_runner_settings): keep this computer awake while its daemon runs a turn. Off by
+	// default. The daemon reads it when it reports its status and follows changes; `hub daemon --keep-awake`
+	// overrides it for one run.
+	KeepAwake bool `json:"keep_awake"`
+
+	// KeepingAwake Whether the daemon holds an idle-sleep assertion now: only while a turn runs and `keep_awake` (or its
+	// override) is on. False while the runner is offline.
+	KeepingAwake bool `json:"keeping_awake"`
+
 	// LastSeenAt When it last used one of its tokens; null if never.
 	LastSeenAt *time.Time `json:"last_seen_at"`
 
@@ -3635,6 +3650,20 @@ type RunnerIsolation struct {
 // RunnerIsolationName defines model for RunnerIsolation.Name.
 type RunnerIsolationName string
 
+// RunnerKeepAwakeSetPayload The payload of `runner.keep_awake_set` (identity module): records that the owner turned a runner's keep-awake setting on or off.
+type RunnerKeepAwakeSetPayload struct {
+	AgentId   string `json:"agent_id"`
+	KeepAwake bool   `json:"keep_awake"`
+	RunnerId  string `json:"runner_id"`
+}
+
+// RunnerKeepingAwakeChangedPayload The payload of `runner.keeping_awake_changed` (identity module): records that a runner's daemon took or released its idle-sleep assertion (or went offline, which releases it).
+type RunnerKeepingAwakeChangedPayload struct {
+	AgentId      string `json:"agent_id"`
+	KeepingAwake bool   `json:"keeping_awake"`
+	RunnerId     string `json:"runner_id"`
+}
+
 // RunnerPresence `working`: connected, running a turn. `idle`: connected. `offline`: not connected.
 type RunnerPresence string
 
@@ -3670,6 +3699,9 @@ type RunnerStatusRequest struct {
 	// Isolation The sandbox a runner wraps its sessions in (ADR-0029, #152): `none`, or `nono` or `srt` (process sandboxes).
 	// Sessions that aren't the owner's own work mode run inside it. Omit in a status report to keep what it reported before.
 	Isolation *RunnerIsolation `json:"isolation,omitempty"`
+
+	// KeepingAwake Whether the daemon holds an idle-sleep assertion now. Omit to keep what it reported before.
+	KeepingAwake *bool `json:"keeping_awake,omitempty"`
 
 	// Presence `working`: connected, running a turn. `idle`: connected. `offline`: not connected.
 	Presence RunnerPresence `json:"presence"`
@@ -3967,6 +3999,13 @@ type SetOrgRequest struct {
 
 	// Name The Org's name, 1 to 60 characters.
 	Name *string `json:"name,omitempty"`
+}
+
+// SetRunnerSettingsRequest defines model for SetRunnerSettingsRequest.
+type SetRunnerSettingsRequest struct {
+	// KeepAwake Keep this computer awake while the runner's daemon runs a turn. The machine sleeps as usual when idle.
+	// Closing a laptop's lid can still sleep it: the daemon asks the operating system, which decides.
+	KeepAwake *bool `json:"keep_awake,omitempty"`
 }
 
 // SetSwarmSettingsRequest defines model for SetSwarmSettingsRequest.
@@ -6126,6 +6165,23 @@ type ReportRunnerStatusParams struct {
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
+// SetRunnerSettingsParams defines parameters for SetRunnerSettings.
+type SetRunnerSettingsParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // ListScopeRequestsParams defines parameters for ListScopeRequests.
 type ListScopeRequestsParams struct {
 	// After Cursor from a previous page's `next_cursor`.
@@ -6673,6 +6729,9 @@ type ReportRunnerStatusJSONRequestBody = RunnerStatusRequest
 
 // CreateRunnerTokenJSONRequestBody defines body for CreateRunnerToken for application/json ContentType.
 type CreateRunnerTokenJSONRequestBody = RunnerTokenRequest
+
+// SetRunnerSettingsJSONRequestBody defines body for SetRunnerSettings for application/json ContentType.
+type SetRunnerSettingsJSONRequestBody = SetRunnerSettingsRequest
 
 // RequestScopeJSONRequestBody defines body for RequestScope for application/json ContentType.
 type RequestScopeJSONRequestBody = RequestScopeRequest
@@ -7320,6 +7379,9 @@ type ServerInterface interface {
 	// RevokeRunner Revoke a runner
 	// (DELETE /runners/{runner_id})
 	RevokeRunner(w http.ResponseWriter, r *http.Request, runnerId string)
+	// SetRunnerSettings Change a runner's settings
+	// (POST /runners/{runner_id}/settings)
+	SetRunnerSettings(w http.ResponseWriter, r *http.Request, runnerId string, params SetRunnerSettingsParams)
 	// ListScopeRequests List scope requests
 	// (GET /scope-requests)
 	ListScopeRequests(w http.ResponseWriter, r *http.Request, params ListScopeRequestsParams)
@@ -13373,6 +13435,117 @@ func (siw *ServerInterfaceWrapper) RevokeRunner(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// SetRunnerSettings operation middleware
+func (siw *ServerInterfaceWrapper) SetRunnerSettings(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "runner_id" -------------
+	var runnerId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "runner_id", r.PathValue("runner_id"), &runnerId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "runner_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetRunnerSettingsParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetRunnerSettings(w, r, runnerId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListScopeRequests operation middleware
 func (siw *ServerInterfaceWrapper) ListScopeRequests(w http.ResponseWriter, r *http.Request) {
 
@@ -16465,6 +16638,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/runners", wrapper.ListRunners)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/runners", wrapper.RegisterRunner)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/runners/{runner_id}", wrapper.RevokeRunner)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/runners/{runner_id}/settings", wrapper.SetRunnerSettings)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/runners/token", wrapper.CreateRunnerToken)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/runners/me/status", wrapper.ReportRunnerStatus)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/work", wrapper.GetWorkStatus)
@@ -20098,6 +20272,47 @@ func (response RevokeRunnerdefaultApplicationProblemPlusJSONResponse) VisitRevok
 	return err
 }
 
+type SetRunnerSettingsRequestObject struct {
+	RunnerId string `json:"runner_id"`
+	Params   SetRunnerSettingsParams
+	Body     *SetRunnerSettingsJSONRequestBody
+}
+
+type SetRunnerSettingsResponseObject interface {
+	VisitSetRunnerSettingsResponse(w http.ResponseWriter) error
+}
+
+type SetRunnerSettings200JSONResponse Runner
+
+func (response SetRunnerSettings200JSONResponse) VisitSetRunnerSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRunnerSettingsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SetRunnerSettingsdefaultApplicationProblemPlusJSONResponse) VisitSetRunnerSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListScopeRequestsRequestObject struct {
 	Params ListScopeRequestsParams
 }
@@ -21643,6 +21858,9 @@ type StrictServerInterface interface {
 	// RevokeRunner Revoke a runner
 	// (DELETE /runners/{runner_id})
 	RevokeRunner(ctx context.Context, request RevokeRunnerRequestObject) (RevokeRunnerResponseObject, error)
+	// SetRunnerSettings Change a runner's settings
+	// (POST /runners/{runner_id}/settings)
+	SetRunnerSettings(ctx context.Context, request SetRunnerSettingsRequestObject) (SetRunnerSettingsResponseObject, error)
 	// ListScopeRequests List scope requests
 	// (GET /scope-requests)
 	ListScopeRequests(ctx context.Context, request ListScopeRequestsRequestObject) (ListScopeRequestsResponseObject, error)
@@ -24273,6 +24491,40 @@ func (sh *strictHandler) RevokeRunner(w http.ResponseWriter, r *http.Request, ru
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RevokeRunnerResponseObject); ok {
 		if err := validResponse.VisitRevokeRunnerResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetRunnerSettings operation middleware
+func (sh *strictHandler) SetRunnerSettings(w http.ResponseWriter, r *http.Request, runnerId string, params SetRunnerSettingsParams) {
+	var request SetRunnerSettingsRequestObject
+
+	request.RunnerId = runnerId
+	request.Params = params
+
+	var body SetRunnerSettingsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetRunnerSettings(ctx, request.(SetRunnerSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetRunnerSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetRunnerSettingsResponseObject); ok {
+		if err := validResponse.VisitSetRunnerSettingsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

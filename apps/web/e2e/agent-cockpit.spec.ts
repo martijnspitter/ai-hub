@@ -45,6 +45,8 @@ const laptop: Runner = {
 	harnesses: ["claude-code", "pi"],
 	repos: ["github.com/acme/web-app"],
 	isolation: { name: "nono", version: "0.83.0" },
+	keep_awake: false,
+	keeping_awake: false,
 	registered_at: "2026-12-01T10:00:00Z",
 	last_seen_at: "2026-12-01T10:31:00Z",
 };

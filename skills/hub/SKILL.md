@@ -369,6 +369,11 @@ did (prompt, messages, one line per tool call, truncated results, turns) from th
 machine that ran the session (the owner or the agent itself; exit 3 on another runner or without a transcript, 5 for a
 session that isn't your agent's). The transcript never goes to the hub.
 
+If your prompt says your last turn was cut off by a lost connection (or a usage limit), you were resumed in the same
+session: check `git status` and your thread (`hub read msg_… --new`), and carry on where you left off. Your owner's
+computer may sleep unless they turned on keep-awake (`hub runners keep-awake <runner-id> on`, owner-only; `hub daemon
+--keep-awake` overrides it for one run; `hub runners` shows "keeping awake"): never run `caffeinate` yourself.
+
 You reach the hub through the `hub` CLI only, in every harness (ADR-0029). Claude Code lets you run bash for `hub`
 commands only. pi can't narrow bash, so a woken pi session has bash: your owner's wake approval is the control
 (ADR-0029). Use it only to read and to run `hub`.

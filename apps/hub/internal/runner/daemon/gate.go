@@ -277,16 +277,14 @@ var noteModel, noteResume = regexp.MustCompile(`model=([^,)\s]+)`), regexp.MustC
 func (d *Daemon) execGated(ctx context.Context, sessionID, swarmID string, class int, t execTurn, log *slog.Logger) ([]string, error) {
 	key := d.gateKey(t.model)
 	for {
-		probe, err := d.gateWait(ctx, key, class, func(until time.Time, probing bool) {
-			note := d.limitNote(t.model, until, probing)
-			d.mu.Lock()
-			d.paused[sessionID] = note
-			d.mu.Unlock()
-			log.InfoContext(ctx, "waiting for the usage limit", "note", note)
-			if _, err := d.holdWithNote(ctx, sessionID, client.HoldThreadSessionStateWaiting, note); err != nil && ctx.Err() == nil {
-				log.WarnContext(ctx, "couldn't mark the session as waiting", "error", err)
-			}
-		})
+		// A lost connection (#572) holds every turn first, whatever the model: nothing starts into a dead network.
+		err := d.connWait(ctx, class, func() { d.pauseForConnection(ctx, sessionID, log) })
+		probe := false
+		if err == nil {
+			probe, err = d.gateWait(ctx, key, class, func(until time.Time, probing bool) {
+				d.pauseForLimit(ctx, sessionID, d.limitNote(t.model, until, probing), log)
+			})
+		}
 		d.mu.Lock()
 		_, wasPaused := d.paused[sessionID]
 		delete(d.paused, sessionID)
@@ -302,18 +300,7 @@ func (d *Daemon) execGated(ctx context.Context, sessionID, swarmID string, class
 				log.WarnContext(ctx, "couldn't mark the session as working again", "error", err)
 			}
 		}
-		graceCtx, endGrace := context.WithCancel(ctx)
-		if probe {
-			d.wg.Add(1)
-			go func() { // a probe that runs a while without hitting the limit again has got through
-				defer d.wg.Done()
-				select {
-				case <-graceCtx.Done():
-				case <-time.After(d.cfg.LimitProbeGrace):
-					d.gateClear(key, true)
-				}
-			}()
-		}
+		endGrace := d.watchProbe(ctx, key, probe)
 		denied, err := d.exec(ctx, t)
 		endGrace()
 		lim, limited := asLimit(err)
@@ -328,7 +315,13 @@ func (d *Daemon) execGated(ctx context.Context, sessionID, swarmID string, class
 			if notice {
 				d.noticeLimit(key, t.model, until)
 			}
-			t.resume, t.continuing = true, true
+			t.resume, t.continuing = true, cutOffLimit
+			continue
+		case isConnLost(err):
+			// Not a failure, and not the limit: the gate stays as it was (the turn says nothing about it) and the turn
+			// waits for the connection, then resumes its session.
+			d.gateDone(key, t.model, probe, gateAborted, Limit{})
+			d.cutOffByConnectionLoop(ctx, sessionID, swarmID, &t, err, log)
 			continue
 		case ctx.Err() != nil:
 			d.gateDone(key, t.model, probe, gateAborted, Limit{})
@@ -499,4 +492,64 @@ func parseLimitNote(note string) (until time.Time, model string, ok bool) {
 		model = m[1]
 	}
 	return until, model, true
+}
+
+func isConnLost(err error) bool { _, ok := asConnLost(err); return ok }
+
+// pauseForConnection shows that the session waits for the connection: its note, kept by the hold renewals.
+func (d *Daemon) pauseForConnection(ctx context.Context, sessionID string, log *slog.Logger) {
+	d.mu.Lock()
+	d.paused[sessionID] = connNote
+	d.mu.Unlock()
+	log.InfoContext(ctx, "waiting for the connection", "note", connNote)
+	if _, err := d.holdWithNote(ctx, sessionID, client.HoldThreadSessionStateWaiting, connNote); err != nil && ctx.Err() == nil {
+		log.InfoContext(ctx, "couldn't mark the session as waiting (the hub may be unreachable)", "error", err)
+	}
+}
+
+// cutOffByConnectionLoop is what execGated does with a turn a lost connection cut off (#572): report what it used, start
+// waiting for the hub, and set the turn up to resume its session (or to start again when its harness wrote nothing: the
+// session may not exist).
+func (d *Daemon) cutOffByConnectionLoop(ctx context.Context, sessionID, swarmID string, t *execTurn, err error, log *slog.Logger) {
+	if t.usage != nil {
+		d.reportUsage(sessionID, swarmID, *t.usage, log)
+		*t.usage = Usage{}
+	}
+	cl, _ := asConnLost(err)
+	log.WarnContext(ctx, "the turn was cut off by a lost connection; waiting for the hub", "error", err)
+	d.connectionLost(cl.Error())
+	if cl.nothing && !t.resume {
+		t.continuing = notCutOff
+		return
+	}
+	t.resume, t.continuing = true, cutOffConnection
+}
+
+// pauseForLimit shows that the session waits for a usage limit: its note, kept by the hold renewals.
+func (d *Daemon) pauseForLimit(ctx context.Context, sessionID, note string, log *slog.Logger) {
+	d.mu.Lock()
+	d.paused[sessionID] = note
+	d.mu.Unlock()
+	log.InfoContext(ctx, "waiting for the usage limit", "note", note)
+	if _, err := d.holdWithNote(ctx, sessionID, client.HoldThreadSessionStateWaiting, note); err != nil && ctx.Err() == nil {
+		log.WarnContext(ctx, "couldn't mark the session as waiting", "error", err)
+	}
+}
+
+// watchProbe, for the probe turn that goes first after a limit, opens the gate when it runs a while without hitting
+// the limit again. The returned func ends the watch (the turn ended).
+func (d *Daemon) watchProbe(ctx context.Context, key string, probe bool) (endGrace context.CancelFunc) {
+	graceCtx, endGrace := context.WithCancel(ctx)
+	if probe {
+		d.wg.Add(1)
+		go func() {
+			defer d.wg.Done()
+			select {
+			case <-graceCtx.Done():
+			case <-time.After(d.cfg.LimitProbeGrace):
+				d.gateClear(key, true)
+			}
+		}()
+	}
+	return endGrace
 }
