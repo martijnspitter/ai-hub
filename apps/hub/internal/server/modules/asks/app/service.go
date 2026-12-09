@@ -168,6 +168,12 @@ type CreateAsk struct {
 	// Consequence and Irreversible (approve and choice asks) are shown on the approval card (#90).
 	Consequence  string
 	Irreversible bool
+	// Context, Analyses, Recommendation and NoCodeReason (#609): what an agent hands over to a person (required), optional
+	// from people.
+	Context        string
+	Analyses       []domain.OptionAnalysis
+	Recommendation string
+	NoCodeReason   string
 }
 
 // Create asks people a question: it is posted as a message (a reply in the thread, or a new thread in the direct
@@ -181,6 +187,7 @@ func (s *Service) Create(ctx context.Context, a auth.Actor, idemKey string, in C
 	n := domain.NewAsk{
 		ID: kernel.NewID("ask"), Kind: in.Kind, Question: in.Question, Options: in.Options, AskedBy: a.ID, AskedFor: askedFor,
 		Consequence: in.Consequence, Irreversible: in.Irreversible,
+		Context: in.Context, Analyses: in.Analyses, Recommendation: in.Recommendation, NoCodeReason: in.NoCodeReason,
 	}
 	if in.ExpiresIn > 0 {
 		deadline := now.Add(in.ExpiresIn)
@@ -212,7 +219,8 @@ func (s *Service) Create(ctx context.Context, a auth.Actor, idemKey string, in C
 		return AskView{}, err
 	}
 	messageID, spaceID := kernel.NewID("msg"), kernel.NewID("spc")
-	hash := eventstore.HashRequest(in.Kind, in.Question, in.For, in.ThreadRef, in.Options, in.ExpiresIn.Seconds(), in.Consequence, in.Irreversible)
+	hash := eventstore.HashRequest(in.Kind, in.Question, in.For, in.ThreadRef, in.Options, in.ExpiresIn.Seconds(), in.Consequence, in.Irreversible,
+		in.Context, in.Analyses, in.Recommendation, in.NoCodeReason)
 	out, err := eventstore.Execute(ctx, s.events, a.Command("create_ask", idemKey, hash),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
 			var placed messagingapp.Placed

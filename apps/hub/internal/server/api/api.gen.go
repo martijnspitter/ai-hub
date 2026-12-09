@@ -1958,6 +1958,9 @@ type ApprovalCardV1Option struct {
 
 // Ask A question that waits for a person's answer (ADR-0008). Its question is also a message in a thread.
 type Ask struct {
+	// Analyses Per option what choosing it means (#609); empty without any, and once its question message is deleted.
+	Analyses *[]AskOptionAnalysis `json:"analyses,omitempty"`
+
 	// Answer The answer, once answered.
 	Answer *string `json:"answer"`
 
@@ -1981,8 +1984,11 @@ type Ask struct {
 	ChannelId string `json:"channel_id"`
 
 	// Consequence What happens when it is approved or chosen, as the asker put it; for wake asks, as the hub says it. Null without one, and once its question message is deleted.
-	Consequence *string   `json:"consequence"`
-	CreatedAt   time.Time `json:"created_at"`
+	Consequence *string `json:"consequence"`
+
+	// Context What the asker handed over to decide it (#609), Markdown (mermaid, vega-lite and code fences included). Null without one, and once its question message is deleted.
+	Context   *string   `json:"context"`
+	CreatedAt time.Time `json:"created_at"`
 
 	// ExpiresAt When it expires unanswered; null for never.
 	ExpiresAt *time.Time `json:"expires_at"`
@@ -2001,11 +2007,17 @@ type Ask struct {
 	// MessageId The question, posted as a message.
 	MessageId string `json:"message_id"`
 
+	// NoCodeReason Why no diagram or code comes with the context, when no code is involved at all (#609). Null without one.
+	NoCodeReason *string `json:"no_code_reason"`
+
 	// Options The answers it takes; empty for `text`, and once its question message is deleted.
 	Options []string `json:"options"`
 
 	// Question Empty once its question message is deleted (its text is removed with it).
 	Question string `json:"question"`
+
+	// Recommendation Which option the asker would pick, and why (#609), Markdown. Null without one, and once its question message is deleted.
+	Recommendation *string `json:"recommendation"`
 
 	// State `open` until one of the people asked answers it (`answered`), its deadline passes (`expired`) or its
 	// question message is deleted or its thread is closed anyway (`cancelled`, see `cancel_reason`).
@@ -2043,23 +2055,27 @@ type AskCancelledPayload struct {
 
 // AskCreatedPayload The payload of `ask.created` (asks module): records a new ask.
 type AskCreatedPayload struct {
-	AskId        string     `json:"ask_id"`
-	AskedBy      string     `json:"asked_by"`
-	AskedFor     *[]string  `json:"asked_for"`
-	Consequence  *string    `json:"consequence,omitempty"`
-	ExpiresAt    *time.Time `json:"expires_at,omitempty"`
-	Irreversible *bool      `json:"irreversible,omitempty"`
+	Analyses     *[]AskOptionAnalysis `json:"analyses,omitempty"`
+	AskId        string               `json:"ask_id"`
+	AskedBy      string               `json:"asked_by"`
+	AskedFor     *[]string            `json:"asked_for"`
+	Consequence  *string              `json:"consequence,omitempty"`
+	Context      *string              `json:"context,omitempty"`
+	ExpiresAt    *time.Time           `json:"expires_at,omitempty"`
+	Irreversible *bool                `json:"irreversible,omitempty"`
 
 	// Kind `text`: answered with free text. `choice`: one of `options`. `approve`: approve or deny. `wake`: may an agent
 	// wake up (created by the hub for request_wake; approve, approve_thread for talk, approve_talk for work, or
 	// deny).
-	Kind      AskKind   `json:"kind"`
-	MessageId string    `json:"message_id"`
-	Options   *[]string `json:"options,omitempty"`
-	Question  string    `json:"question"`
-	SpaceId   string    `json:"space_id"`
-	ThreadId  string    `json:"thread_id"`
-	Wake      *struct {
+	Kind           AskKind   `json:"kind"`
+	MessageId      string    `json:"message_id"`
+	NoCodeReason   *string   `json:"no_code_reason,omitempty"`
+	Options        *[]string `json:"options,omitempty"`
+	Question       string    `json:"question"`
+	Recommendation *string   `json:"recommendation,omitempty"`
+	SpaceId        string    `json:"space_id"`
+	ThreadId       string    `json:"thread_id"`
+	Wake           *struct {
 		AgentId         string `json:"agent_id"`
 		ItemId          string `json:"item_id"`
 		Mode            string `json:"mode"`
@@ -2078,6 +2094,15 @@ type AskExpiredPayload struct {
 // wake up (created by the hub for request_wake; approve, approve_thread for talk, approve_talk for work, or
 // deny).
 type AskKind string
+
+// AskOptionAnalysis What choosing one option of an ask means (#609).
+type AskOptionAnalysis struct {
+	// Analysis Markdown: what it means, its pros, cons and consequences (for the code, users, other teams), effort, risk and reversibility.
+	Analysis string `json:"analysis"`
+
+	// Option One of the ask's `options` (for an approve ask `approve` or `deny`).
+	Option string `json:"option"`
+}
 
 // AskState `open` until one of the people asked answers it (`answered`), its deadline passes (`expired`) or its
 // question message is deleted or its thread is closed anyway (`cancelled`, see `cancel_reason`).
@@ -2241,8 +2266,16 @@ type CreateAgentTokenRequest struct {
 
 // CreateAskRequest defines model for CreateAskRequest.
 type CreateAskRequest struct {
+	// Analyses Per option what choosing it means (#609). Required of an agent asking a person, for every option of a `choice` ask,
+	// and for `approve` of an `approve` ask (what approving means; `deny` is optional).
+	Analyses *[]AskOptionAnalysis `json:"analyses,omitempty"`
+
 	// Consequence `approve` and `choice` only: what happens when it is approved or chosen, in one line, shown on its approval card as your words.
 	Consequence *string `json:"consequence,omitempty"`
+
+	// Context Markdown (#609): the situation, what is at stake, what you found, constraints, and links to the code, PRs and issues.
+	// Rendered with the hub's Markdown (mermaid and vega-lite fences, code, tables). Required of an agent asking a person.
+	Context *string `json:"context,omitempty"`
 
 	// ExpiresIn Seconds until it expires unanswered. Without it, it never expires.
 	ExpiresIn *int `json:"expires_in,omitempty"`
@@ -2254,9 +2287,17 @@ type CreateAskRequest struct {
 	Irreversible *bool                `json:"irreversible,omitempty"`
 	Kind         CreateAskRequestKind `json:"kind"`
 
+	// NoCodeReason Why no diagram and code example come with the context, because no code is involved at all (#609), e.g. "a naming
+	// decision for the UI copy". Without it an agent's context needs a diagram (a `mermaid` or `vega-lite` fence) and a
+	// fenced code block. The card shows the reason.
+	NoCodeReason *string `json:"no_code_reason,omitempty"`
+
 	// Options `choice` only: 2–8 options to choose from.
 	Options  *[]string `json:"options,omitempty"`
 	Question string    `json:"question"`
+
+	// Recommendation Markdown (#609): which option you would pick, and why. Required of an agent asking a person.
+	Recommendation *string `json:"recommendation,omitempty"`
 
 	// ThreadId Any message in the thread to ask in. Without it, the question starts a thread in your direct conversation with the people asked.
 	ThreadId *string `json:"thread_id,omitempty"`

@@ -1351,6 +1351,15 @@ export interface paths {
          *     (#90): the hub attaches it, with buttons that answer the ask, and updates it in place when the ask is answered
          *     or expires. `consequence` says on the card what happens when it is approved (shown as your words);
          *     `irreversible` makes the card ask for a confirmation before an answer that can't be undone.
+         *
+         *     **An agent asking a person must hand over the context to decide** (#609), or the hub refuses with 422
+         *     `ask_context_incomplete` and a hint that names exactly what is missing: a non-empty `context`; an entry in
+         *     `analyses` for every option of a `choice` ask (for an `approve` ask: for `approve`, what approving means; the
+         *     analysis of `deny` is optional); a `recommendation`; and, in `context` or the analyses, a diagram (a `mermaid` or
+         *     `vega-lite` fenced block) and a fenced code block, unless `no_code_reason` says why no code is involved at all.
+         *     People asking may leave all of it out (a person's ask is as before: `kind`, `question`, `for`). 422 `unknown_analysis_option` and `duplicate_analysis` for an analysis that
+         *     names no option or names one twice, and `*_too_long` over the limits. It is all Markdown and goes through the
+         *     secret guard (ADR-0012); deleting the question message blanks it everywhere it was copied.
          */
         post: operations["create_ask"];
         delete?: never;
@@ -4299,6 +4308,10 @@ export interface components {
             };
             consequence?: string;
             irreversible?: boolean;
+            context?: string;
+            analyses?: components["schemas"]["AskOptionAnalysis"][];
+            recommendation?: string;
+            no_code_reason?: string;
         };
         /** @description The payload of `ask.expired` (asks module): records that an ask's deadline passed without an answer. */
         AskExpiredPayload: {
@@ -5191,8 +5204,23 @@ export interface components {
             consequence?: string | null;
             /** @description Answering it (other than deny) can't be undone; clients ask for a confirmation first. */
             irreversible?: boolean;
+            /** @description What the asker handed over to decide it (#609), Markdown (mermaid, vega-lite and code fences included). Null without one, and once its question message is deleted. */
+            context?: string | null;
+            /** @description Per option what choosing it means (#609); empty without any, and once its question message is deleted. */
+            analyses?: components["schemas"]["AskOptionAnalysis"][];
+            /** @description Which option the asker would pick, and why (#609), Markdown. Null without one, and once its question message is deleted. */
+            recommendation?: string | null;
+            /** @description Why no diagram or code comes with the context, when no code is involved at all (#609). Null without one. */
+            no_code_reason?: string | null;
             /** Format: date-time */
             created_at: string;
+        };
+        /** @description What choosing one option of an ask means (#609). */
+        AskOptionAnalysis: {
+            /** @description One of the ask's `options` (for an approve ask `approve` or `deny`). */
+            option: string;
+            /** @description Markdown: what it means, its pros, cons and consequences (for the code, users, other teams), effort, risk and reversibility. */
+            analysis: string;
         };
         /** @description Wake asks only. What waking the agent is about. */
         AskWakeContext: {
@@ -5220,6 +5248,24 @@ export interface components {
             consequence?: string;
             /** @description `approve` and `choice` only: the answer (approve, or any choice) can't be undone, so the approval card asks for a confirmation first. */
             irreversible?: boolean;
+            /**
+             * @description Markdown (#609): the situation, what is at stake, what you found, constraints, and links to the code, PRs and issues.
+             *     Rendered with the hub's Markdown (mermaid and vega-lite fences, code, tables). Required of an agent asking a person.
+             */
+            context?: string;
+            /**
+             * @description Per option what choosing it means (#609). Required of an agent asking a person, for every option of a `choice` ask,
+             *     and for `approve` of an `approve` ask (what approving means; `deny` is optional).
+             */
+            analyses?: components["schemas"]["AskOptionAnalysis"][];
+            /** @description Markdown (#609): which option you would pick, and why. Required of an agent asking a person. */
+            recommendation?: string;
+            /**
+             * @description Why no diagram and code example come with the context, because no code is involved at all (#609), e.g. "a naming
+             *     decision for the UI copy". Without it an agent's context needs a diagram (a `mermaid` or `vega-lite` fence) and a
+             *     fenced code block. The card shows the reason.
+             */
+            no_code_reason?: string;
         };
         AnswerAskRequest: {
             /** @description Free text for `text` asks, otherwise one of the ask's `options`. */
@@ -8877,12 +8923,27 @@ export interface operations {
             content: {
                 /**
                  * @example {
-                 *       "kind": "approve",
-                 *       "question": "May I merge",
+                 *       "kind": "choice",
+                 *       "question": "Which store do the asks use?",
                  *       "for": [
                  *         "anna"
                  *       ],
-                 *       "expires_in": 14400
+                 *       "options": [
+                 *         "Postgres",
+                 *         "SQLite"
+                 *       ],
+                 *       "context": "The asks need a read model. **Found:** the hub already runs Postgres (ADR-0015).\n\n```mermaid\ngraph LR; Event-->Projector-->Table\n```\n\n```sql\nCREATE TABLE asks (id text PRIMARY KEY);\n```\n",
+                 *       "analyses": [
+                 *         {
+                 *           "option": "Postgres",
+                 *           "analysis": "**Pros:** nothing new to run. **Cons:** none. **Reversible:** yes, a migration."
+                 *         },
+                 *         {
+                 *           "option": "SQLite",
+                 *           "analysis": "**Pros:** none here. **Cons:** a second datastore to back up and operate."
+                 *         }
+                 *       ],
+                 *       "recommendation": "Postgres: it is already the only datastore."
                  *     }
                  */
                 "application/json": components["schemas"]["CreateAskRequest"];

@@ -139,7 +139,7 @@ _Avoid_: feed
 _UI word_: "notifications" for the settings and push messages that tell a person about **Inbox** items.
 
 **Ask**:
-A question in a **Thread** that waits for a specific answer from specific people.
+A question in a **Thread** that waits for a specific answer from specific people. When an **Agent** asks a person it carries its context: the situation, an analysis of every option, a recommendation.
 _Avoid_: prompt, request, poll
 
 **Wake**:
