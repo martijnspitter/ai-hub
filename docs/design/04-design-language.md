@@ -228,6 +228,9 @@ The owner answers asks and approvals from a phone, so below 768px the shell chan
   between neighbours. List rows are at least 64px and the whole row is the target. Text is 15px, inputs 16px.
 - **No hover.** Anything that appears on hover on desktop has an always-visible equivalent on touch (a trailing button or the
   open page). Keys remain a shortcut, never the only way (as on desktop).
+- **Ask context sheet (#621).** An agent's ask carries its context. The card folded is the question, the options and the
+  recommendation; "Show context" opens the context and each option's analysis. Inline on desktop (options side by side), and on a
+  phone a **sheet with the answers pinned at the bottom** (a footer under the scrolling body), so the person answers after reading.
 - **Cards.** Asks and approvals are full-page cards: the question, the context needed to answer (who, what would happen,
   for how long), then full-width buttons with the primary first. A reversible answer applies at once and shows Undo.
 - **Motion.** Drawer and sheet slide in 220–240ms; none under `prefers-reduced-motion`.

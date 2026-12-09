@@ -59,7 +59,7 @@ export const listActions = [
 	defineAction({
 		id: "list.preview",
 		label: "actions.list.preview",
-		where: "list",
+		where: "list-preview",
 		keybinding: "space",
 		command: ({ data }) => (data.previewPath ? NavigateCommand({ path: data.previewPath }) : null),
 	}),

@@ -1,5 +1,6 @@
 import { type HubApiClient, unwrap } from "@/core/adapters/hub-api.adapter";
 import { createToken } from "@/core/di/container";
+import { toAskDetail } from "@/features/asks";
 import { toMessage } from "@/features/channels";
 import type { components } from "@/shared/api/schema.gen";
 import type { InboxAsk, InboxItem } from "../types/inbox.types";
@@ -79,5 +80,6 @@ function toAsk(ask: components["schemas"]["Ask"]): InboxAsk {
 		options: ask.options,
 		messageId: ask.message_id,
 		irreversible: ask.irreversible === true,
+		detail: toAskDetail(ask),
 	};
 }

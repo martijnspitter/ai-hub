@@ -15,11 +15,13 @@ import { useUiPrefsRepository } from "@/core/repositories/use-ui-prefs.repositor
 import { ActionServiceToken } from "@/core/services/action.service";
 import { SelectionServiceToken } from "@/core/services/selection.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
+import { useAskContextsRepository } from "@/features/asks";
 import type { CardContext } from "@/features/cards";
 import { toStateLabel, toThreadTitle } from "@/features/channels";
 import {
 	InboxServiceToken,
 	useAskConfirmationRepository,
+	useAskDetailsRepository,
 	useAskNotesRepository,
 	usePendingAnswersByAskRepository,
 	useUnreadThreadsRepository,
@@ -92,6 +94,9 @@ export function useChat(
 		confirming: confirming && { askId: confirming.askId, answer: confirming.answer },
 		pending: pendingAnswers,
 		notes: useAskNotesRepository(),
+		details: useAskDetailsRepository(),
+		expanded: useAskContextsRepository(),
+		narrow,
 	};
 	const { self, actors, loaded: conversationsLoaded } = useConversationsRepository();
 	const channelName = space.kind === "channel" ? space.channel : null;
@@ -486,6 +491,11 @@ export function useChat(
 			onAnswer: answerAsk,
 			onConfirmAnswer: confirmAnswer,
 			onCancelAnswer: () => void inbox.changeConfirmation(scope, null),
+			onToggleContext: (askId: string, expanded: boolean) =>
+				void actions.runById(
+					"ask.context",
+					contextOf({ askId, hasContext: "true", expanded: String(expanded) }),
+				),
 			onOpenNote: (askId: string) =>
 				void actions.runById("ask.note", contextOf({ askId, canNote: "true" })),
 			onChangeNote: (askId: string, text: string) => void inbox.changeNote(askId, { text }),

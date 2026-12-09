@@ -10,6 +10,7 @@ import type { ReducersMapObject } from "@reduxjs/toolkit";
 import type { Feature } from "@/core/di/feature";
 import { activityFeature } from "@/features/activity";
 import { agentFeature } from "@/features/agent";
+import { asksFeature } from "@/features/asks";
 import { auditFeature } from "@/features/audit";
 import { cardsFeature } from "@/features/cards";
 import { channelThreadsFeature } from "@/features/channel-threads";
@@ -44,6 +45,7 @@ export const features = [
 	channelsFeature,
 	channelThreadsFeature,
 	inboxFeature,
+	asksFeature,
 	cardsFeature,
 	chatFeature,
 	threadLifecycleFeature,

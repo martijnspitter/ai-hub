@@ -1,12 +1,11 @@
 import { markdownLabels } from "@/core/i18n/markdown-labels";
 import { translate } from "@/core/i18n/translate";
-import { AskNoteFieldView } from "@/features/cards";
+import { AskView } from "@/features/asks";
 import { InboxEmptyView } from "@/features/onboarding";
 import { Button } from "@/shared/ui/button";
 import { CommandLink } from "@/shared/ui/command-link";
 import { List, ListRow } from "@/shared/ui/list";
 import { Markdown } from "@/shared/ui/markdown";
-import type { InboxAskViewModel } from "../types/inbox-item.types";
 import { useInbox } from "../use-cases/use-inbox.use-case";
 
 /** What needs you: asks, mentions, direct messages and replies, newest first. */
@@ -43,14 +42,22 @@ export function InboxView() {
 								</header>
 								<Markdown body={item.body} labels={markdownLabels()} />
 								{item.ask && (
-									<AskAnswers
-										itemId={item.id}
+									<AskView
 										ask={item.ask}
-										onAnswer={handlers.onAnswer}
+										heading={item.author}
+										onAnswer={(answer, confirm, note) =>
+											handlers.onAnswer(item.id, item.ask?.id ?? "", answer, confirm, note)
+										}
 										onConfirm={handlers.onConfirmAnswer}
 										onCancel={handlers.onCancelAnswer}
-										onOpenNote={handlers.onOpenNote}
-										onChangeNote={handlers.onChangeNote}
+										onOpenNote={() => handlers.onOpenNote(item.ask?.id ?? "")}
+										onChangeNote={(text) => handlers.onChangeNote(item.ask?.id ?? "", text)}
+										onToggleContext={() =>
+											handlers.onToggleContext(
+												item.ask?.id ?? "",
+												item.ask?.context?.expanded === true,
+											)
+										}
 									/>
 								)}
 								<footer className="flex gap-2">
@@ -65,78 +72,6 @@ export function InboxView() {
 						</ListRow>
 					))}
 				</List>
-			)}
-		</div>
-	);
-}
-
-function AskAnswers({
-	itemId,
-	ask,
-	onAnswer,
-	onConfirm,
-	onCancel,
-	onOpenNote,
-	onChangeNote,
-}: {
-	itemId: string;
-	ask: InboxAskViewModel;
-	onAnswer: (
-		itemId: string,
-		askId: string,
-		answer: string,
-		confirm: boolean,
-		note?: string,
-	) => void;
-	onConfirm: () => void;
-	onCancel: () => void;
-	onOpenNote: (askId: string) => void;
-	onChangeNote: (askId: string, text: string) => void;
-}) {
-	if (ask.confirming) {
-		return (
-			<div
-				role="alertdialog"
-				aria-label={ask.confirming}
-				className="flex flex-wrap items-center gap-2"
-			>
-				<p className="font-medium">{ask.confirming}</p>
-				<Button variant="primary" onClick={onConfirm}>
-					{translate("card.approval.confirmYes")}
-				</Button>
-				<Button onClick={onCancel}>{translate("card.approval.confirmNo")}</Button>
-			</div>
-		);
-	}
-	return (
-		<div className="flex flex-col gap-2">
-			<fieldset
-				aria-label={translate("inbox.ask.answers")}
-				className="flex flex-wrap items-center gap-2"
-			>
-				{ask.answers.map((a) => (
-					<Button
-						key={a.answer}
-						variant={a.variant}
-						onClick={() => onAnswer(itemId, ask.id, a.answer, a.confirm, ask.note?.text)}
-					>
-						{a.label}
-					</Button>
-				))}
-				{ask.pending && <p className="text-ink-muted text-sm">{ask.pending}</p>}
-				{ask.textHint && <p className="text-ink-muted text-sm">{ask.textHint}</p>}
-			</fieldset>
-			{ask.note && !ask.note.open && (
-				<Button variant="ghost" className="self-start" onClick={() => onOpenNote(ask.id)}>
-					{translate("card.approval.addNote")}
-				</Button>
-			)}
-			{ask.note?.open && (
-				<AskNoteFieldView
-					text={ask.note.text}
-					maxLength={ask.note.maxLength}
-					onChange={(text) => onChangeNote(ask.id, text)}
-				/>
 			)}
 		</div>
 	);

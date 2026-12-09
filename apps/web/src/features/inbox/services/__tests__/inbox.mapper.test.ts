@@ -19,6 +19,7 @@ const item = (answers: { answer: string; confirm: boolean }[] | null): InboxItem
 		textHint: null,
 		confirming: null,
 		note: null,
+		context: null,
 	},
 });
 
@@ -51,6 +52,33 @@ describe("toAskSelection", () => {
 			scope: "s1",
 		});
 		expect(toAskSelection(item(null), "s1")).toEqual({});
+	});
+});
+
+describe("toAskSelection with a context (#621)", () => {
+	it("tells `space` the ask has a context and whether it is open", () => {
+		const base = item([{ answer: "approve", confirm: false }]);
+		const withContext = (expanded: boolean): InboxItemViewModel => ({
+			...base,
+			ask: base.ask && {
+				...base.ask,
+				context: {
+					askId: "ask_1",
+					expanded,
+					sheet: false,
+					recommendation: null,
+					context: "Why.",
+					options: [],
+					noCodeReason: null,
+				},
+			},
+		});
+		expect(toAskSelection(withContext(false), "s1")).toMatchObject({
+			hasContext: "true",
+			expanded: "false",
+		});
+		expect(toAskSelection(withContext(true), "s1")).toMatchObject({ expanded: "true" });
+		expect(toAskSelection(base, "s1")).not.toHaveProperty("hasContext");
 	});
 });
 
@@ -129,6 +157,7 @@ describe("the note of an ask (#406)", () => {
 				options: kind === "text" ? [] : ["approve", "deny"],
 				messageId: "msg_1",
 				irreversible: false,
+				detail: null,
 			},
 		},
 	});

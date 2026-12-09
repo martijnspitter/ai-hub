@@ -27,6 +27,10 @@ export function CardView({ card, approval }: { card: CardViewModel; approval: Ap
 					status={card.status}
 					confirming={card.confirming}
 					note={card.note}
+					askContext={card.askContext}
+					onToggleContext={() =>
+						approval.onToggleContext(card.askId, card.askContext?.expanded === true)
+					}
 					labels={{
 						answers: translate("card.approval.answers"),
 						cantUndo: translate("card.approval.cantUndo"),

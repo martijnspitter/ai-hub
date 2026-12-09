@@ -1,5 +1,6 @@
 import { formatDateTime } from "@/core/i18n/format";
 import { translate } from "@/core/i18n/translate";
+import { toAskContextViewModel } from "@/features/asks";
 import type { Card } from "@/features/channels";
 import { isKeyOf, isRecord, isStringArray, isWebLink } from "@/shared/lib/guards";
 import type {
@@ -19,6 +20,9 @@ const noContext: CardContext = {
 	confirming: null,
 	pending: {},
 	notes: {},
+	details: {},
+	expanded: {},
+	narrow: false,
 };
 
 export function toCardViewModels(
@@ -278,6 +282,15 @@ function toApprovalV1(data: unknown, key: string, context: CardContext): CardVie
 			mayAnswer && pendingAnswer === null && (kind === "choice" || kind === "approve")
 				? { open: noted?.open ?? false, text: noted?.text ?? "", maxLength: noteMaxLength }
 				: null,
+		askContext: toAskContextViewModel(
+			askId,
+			context.details[askId],
+			{
+				expanded: context.expanded[askId] === true && pendingAnswer === null,
+				narrow: context.narrow,
+			},
+			words,
+		),
 	};
 }
 
