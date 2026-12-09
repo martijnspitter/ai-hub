@@ -48,5 +48,6 @@ An unknown name fails and lists the projections. Admins only, signed in as thems
 	cmd.AddCommand(newPeopleAdminCmds(opts, stdin, stdout, stderr)...)
 	cmd.AddCommand(newAdminReposCmd(opts, stdin, stdout, stderr))
 	cmd.AddCommand(newAdminOrgCmd(opts, stdin, stdout, stderr))
+	cmd.AddCommand(newAdminConnectionsCmd(opts, stdin, stdout, stderr))
 	return cmd
 }

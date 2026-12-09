@@ -9,6 +9,7 @@ import (
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/api"
 	asksdomain "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/domain"
+	connectionsevents "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/connections/events"
 	identityapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/app"
 	identitydomain "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/domain"
 	sessionsdomain "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/sessions/domain"
@@ -51,6 +52,7 @@ var auditedTypes = []string{
 	identitydomain.TypeRunnerRegistered, identitydomain.TypeRunnerRevoked,
 	sessionsdomain.TypeSessionTokenIssued,
 	asksdomain.TypeGrantCreated, asksdomain.TypeGrantRevoked, asksdomain.TypePolicyChanged,
+	connectionsevents.TypeConnectionCreated, connectionsevents.TypeConnectionRevoked,
 }
 
 const (

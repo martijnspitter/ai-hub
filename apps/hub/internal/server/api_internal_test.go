@@ -21,8 +21,8 @@ func TestOperationRulesComeFromTheSpec(t *testing.T) {
 	}
 	rules := operationRulesOf(doc)
 	want := []string{
-		"AddPushSubscription", "AddRepo", "AnswerAsk", "AnswerScopeRequest", "CreateAgentToken", "DeactivateUser", "DismissOnboarding", "GetAgentPolicy", "GetOnboarding", "GetOrgSettings", "GoAheadHandoff", "ListAuditLog", "ListTokens", "ListUserTokens", "ListWakeGrants",
-		"ReactivateUser", "RebuildProjections", "RegisterRunner", "RemovePushSubscription", "RemoveRepo", "RevokeRunner", "RevokeToken", "RevokeUserToken", "RevokeUserTokens",
+		"AddPushSubscription", "AddRepo", "AnswerAsk", "AnswerScopeRequest", "CreateAgentToken", "CreateConnection", "DeactivateUser", "DismissOnboarding", "GetAgentPolicy", "GetConnection", "GetOnboarding", "GetOrgSettings", "GoAheadHandoff", "ListAuditLog", "ListConnections", "ListTokens", "ListUserTokens", "ListWakeGrants",
+		"ReactivateUser", "RebuildProjections", "RegisterRunner", "RemovePushSubscription", "RemoveRepo", "RevokeConnection", "RevokeRunner", "RevokeToken", "RevokeUserToken", "RevokeUserTokens",
 		"RevokeWakeGrant", "SetAgentPolicy", "SetAgentProfile", "SetMe", "SetOrg", "SetRunnerRepoPlacement", "SetRunnerSettings", "SetSwarmSettings", "SetUserRole", "StopThreadSession",
 	}
 	if got := slices.Sorted(maps.Keys(rules.personOnly)); !slices.Equal(got, want) {
