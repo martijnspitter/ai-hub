@@ -9,15 +9,19 @@ import { Icon } from "./icon";
 export function SidePanel({
 	className,
 	sheet,
+	contained,
 	...props
 }: ComponentProps<"aside"> & {
 	/** Below `xl` the panel is a sheet over the page (fixed at its right edge) instead of beside it. */
 	readonly sheet?: boolean;
+	/** The panel does not scroll: its content does (a `FoldStack`, #549), so nothing in it leaves the screen. */
+	readonly contained?: boolean;
 }) {
 	return (
 		<aside
 			className={cx(
-				"flex w-(--size-side-panel) shrink-0 flex-col gap-5 overflow-y-auto border-line border-l bg-panel p-4",
+				"flex w-(--size-side-panel) shrink-0 flex-col border-line border-l bg-panel p-4",
+				contained ? "gap-2 overflow-hidden" : "gap-5 overflow-y-auto",
 				sheet && "max-xl:fixed max-xl:inset-y-0 max-xl:right-0 max-xl:z-20 max-xl:shadow-lg",
 				className,
 			)}

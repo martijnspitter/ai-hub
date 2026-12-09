@@ -1,17 +1,21 @@
 import type { ReactNode } from "react";
 import { translate } from "@/core/i18n/translate";
+import { cx } from "@/shared/lib/cx";
 import { paths } from "@/shared/lib/paths";
 import { referenceFromUrl } from "@/shared/lib/references";
 import { Avatar } from "@/shared/ui/avatar";
 import { Badge, type BadgeTone } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { CommandLink } from "@/shared/ui/command-link";
+import { FoldStack } from "@/shared/ui/fold-stack";
+import { Icon } from "@/shared/ui/icon";
 import { ReferenceLink } from "@/shared/ui/reference-link";
-import { SidePanelSection } from "@/shared/ui/side-panel";
 import { Tabs } from "@/shared/ui/tabs";
 import type {
 	OverviewSectionId,
+	ProgressViewModel,
 	SectionViewModel,
+	SummaryViewModel,
 	ThreadOverviewViewModel,
 } from "../types/overview.types";
 
@@ -31,7 +35,7 @@ const emptyClass = "text-ink-muted text-sm";
 
 /**
  * The thread panel's sections, as the thread overview says them (#390): beside the thread each is a section that
- * folds; on a phone (`segments`) they are the sheet's segments. The Summary (#302) is the first, then the Progress (#278). Everything it shows comes in the viewModel; a read that has nothing yet says
+ * folds; on a phone (`segments`) they are the sheet's segments. The Summary (#549) is fixed above them; the sections fold and scroll inside. Everything it shows comes in the viewModel; a read that has nothing yet says
  * so, and a failed one says that and offers to try again.
  */
 export function ThreadOverviewBodyView({
@@ -61,8 +65,8 @@ export function ThreadOverviewBodyView({
 		);
 	}
 	const sections: ReadonlyArray<{ id: OverviewSectionId; body: ReactNode }> = [
-		{ id: "summary", body: <SummaryBody viewModel={viewModel} onJump={handlers.onJump} /> },
 		{ id: "progress", body: <ProgressBody viewModel={viewModel} onJump={handlers.onJump} /> },
+		{ id: "decisions", body: <DecisionsBody viewModel={viewModel} onJump={handlers.onJump} /> },
 		{ id: "agents", body: <AgentsBody viewModel={viewModel} onCopyTail={handlers.onCopyTail} /> },
 		{ id: "waiting", body: <WaitingBody viewModel={viewModel} /> },
 		{ id: "references", body: <ReferencesBody viewModel={viewModel} /> },
@@ -72,76 +76,118 @@ export function ThreadOverviewBodyView({
 		},
 		{ id: "activity", body: <ActivityBody viewModel={viewModel} handlers={handlers} /> },
 	];
+	const head = <SummaryHead summary={viewModel.summary} />;
 	if (layout === "segments") {
 		return (
-			<Tabs
-				aria-label={translate("overview.segments")}
-				tabs={sections.map(({ id, body }) => ({
-					value: id,
-					label: translate(`overview.segment.${id}`),
-					content: <div className="flex flex-col gap-2">{body}</div>,
-				}))}
-			/>
+			<div className="flex min-h-0 flex-1 flex-col">
+				<div className="flex-none pb-3">{head}</div>
+				<Tabs
+					aria-label={translate("overview.segments")}
+					className="flex min-h-0 flex-1 flex-col"
+					panelClassName="min-h-0 flex-1 overflow-y-auto"
+					tabs={sections.map(({ id, body }) => ({
+						value: id,
+						label: translate(`overview.segment.${id}`),
+						content: <div className="flex flex-col gap-2 pb-6">{body}</div>,
+					}))}
+				/>
+			</div>
 		);
 	}
 	return (
-		<>
-			{sections.map(({ id, body }) => {
+		<FoldStack
+			head={head}
+			sections={sections.map(({ id, body }) => {
 				const section: SectionViewModel = viewModel[id];
-				return (
-					<SidePanelSection
-						key={id}
-						title={section.title}
-						data-section={id}
-						fold={{
-							folded: section.folded,
-							foldLabel: translate("overview.fold", { title: section.title }),
-							onToggle: () => handlers.onToggleFold(section.foldKey),
-						}}
-					>
-						{body}
-					</SidePanelSection>
-				);
+				return {
+					id,
+					title: section.title,
+					folded: section.folded,
+					foldLabel: translate("overview.fold", { title: section.title }),
+					onToggle: () => handlers.onToggleFold(section.foldKey),
+					foldedSummary: id === "progress" ? <ProgressGlance viewModel={viewModel} /> : undefined,
+					body,
+				};
 			})}
-		</>
+		/>
+	);
+}
+
+/** The Summary (#549): fixed above the sections, the same four items always; an item with no value says what is missing. */
+function SummaryHead({ summary }: { summary: SummaryViewModel }) {
+	const { title, status, agents, goal } = summary;
+	return (
+		<section
+			aria-label={translate("overview.summary")}
+			data-section="summary"
+			data-status={status.id}
+			className="flex flex-col gap-2 text-sm"
+		>
+			<div className="flex items-start gap-2">
+				<h3
+					data-item="title"
+					className={cx(
+						"min-w-0 flex-1 break-words font-semibold",
+						!title.text && "text-ink-muted",
+					)}
+				>
+					{title.text ?? title.empty}
+				</h3>
+				<Badge tone={status.tone} className="flex-none" data-item="status">
+					<Icon name={status.icon} className="size-3" />
+					{status.label}
+				</Badge>
+			</div>
+			<p data-item="agents" className={cx("text-xs", agents.text ? "text-ink" : "text-ink-muted")}>
+				{agents.text ?? agents.empty}
+			</p>
+			<p
+				data-item="goal"
+				className={cx("line-clamp-2 break-words", !goal.text && "text-ink-muted text-xs")}
+			>
+				{goal.text ?? goal.empty}
+			</p>
+		</section>
+	);
+}
+
+/** Progress folded: its counts and bar stay in the header, the glance the section is for. */
+function ProgressGlance({ viewModel }: { viewModel: ThreadOverviewViewModel }) {
+	const { progress } = viewModel.progress;
+	if (!progress) {
+		return null;
+	}
+	return (
+		<span data-glance="progress" className="flex min-w-0 flex-1 flex-col gap-1 pr-1 font-normal">
+			<span className="truncate">{progress.line}</span>
+			<ProgressBar progress={progress} />
+		</span>
 	);
 }
 
 const jumpClass =
 	"rounded-control text-accent-strong hover:underline focus-visible:outline-2 focus-visible:outline-focus max-md:min-h-11";
 
-/** The thread's status card: title and state, goal, what was decided, what is open (owners as the author wrote them). */
-function SummaryBody({
+/** What the status card decided and what is still open (owners as the author wrote them). */
+function DecisionsBody({
 	viewModel,
 	onJump,
 }: {
 	viewModel: ThreadOverviewViewModel;
 	onJump: (messageId: string) => void;
 }) {
-	const { card, empty } = viewModel.summary;
+	const { card, empty } = viewModel.decisions;
 	if (!card) {
 		return <p className={emptyClass}>{empty}</p>;
 	}
 	return (
-		<div className="flex flex-col gap-3 text-sm" data-state={card.state.label}>
-			<div className="flex flex-col gap-1">
-				<span className="flex items-start gap-2">
-					<span className="min-w-0 break-words font-medium">{card.title}</span>
-					<Badge tone={card.state.tone}>{card.state.label}</Badge>
-				</span>
-				<span className="flex items-center gap-2 text-ink-muted text-xs">
-					<span>{card.updated}</span>
-					<button type="button" className={jumpClass} onClick={() => onJump(card.messageId)}>
-						{translate("overview.summary.jump")}
-					</button>
-				</span>
-			</div>
-			{card.goal && (
-				<div className="flex flex-col gap-0.5">
-					<h4 className="text-ink-muted text-xs">{translate("overview.summary.goal")}</h4>
-					<p className="break-words">{card.goal}</p>
-				</div>
-			)}
+		<div className="flex flex-col gap-3 text-sm">
+			<span className="flex items-center gap-2 text-ink-muted text-xs">
+				<span>{card.updated}</span>
+				<button type="button" className={jumpClass} onClick={() => onJump(card.messageId)}>
+					{translate("overview.summary.jump")}
+				</button>
+			</span>
 			{card.decisions.length > 0 && (
 				<div className="flex flex-col gap-1">
 					<h4 className="text-ink-muted text-xs">{translate("overview.summary.decisions")}</h4>
@@ -191,6 +237,22 @@ const segmentTones: Record<BadgeTone, string> = {
 	danger: "bg-danger",
 };
 
+/** The segmented bar: decoration, the counts line beside it is the content. */
+function ProgressBar({ progress }: { progress: ProgressViewModel }) {
+	return (
+		<div aria-hidden="true" className="flex h-2 w-full gap-0.5 overflow-hidden rounded-full">
+			{progress.segments.map((s) => (
+				<span
+					key={s.bucket}
+					data-bucket={s.bucket}
+					className={segmentTones[s.tone]}
+					style={{ flexGrow: s.count, flexBasis: 0 }}
+				/>
+			))}
+		</div>
+	);
+}
+
 /** How far the thread's topics are: the counts line is the content, the bar below it is decoration. */
 function ProgressBody({
 	viewModel,
@@ -206,16 +268,7 @@ function ProgressBody({
 	return (
 		<div className="flex flex-col gap-2 text-sm">
 			<p>{progress.line}</p>
-			<div aria-hidden="true" className="flex h-2 gap-0.5 overflow-hidden rounded-full">
-				{progress.segments.map((s) => (
-					<span
-						key={s.bucket}
-						data-bucket={s.bucket}
-						className={segmentTones[s.tone]}
-						style={{ flexGrow: s.count, flexBasis: 0 }}
-					/>
-				))}
-			</div>
+			<ProgressBar progress={progress} />
 			<ul className="mt-1 flex flex-col gap-2">
 				{progress.rows.map((row) => (
 					<li key={row.key} data-bucket={row.bucket.label} className="flex flex-col gap-0.5">

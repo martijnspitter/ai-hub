@@ -1,5 +1,6 @@
 import type { AgentActivity } from "@/features/activity";
 import type { BadgeTone } from "@/shared/ui/badge";
+import type { IconName } from "@/shared/ui/icon";
 
 /** Someone a thread item waits on, or who took part (an `Actor` of the API). */
 export interface OverviewPerson {
@@ -113,15 +114,26 @@ export interface ThreadOverview {
 	readonly activity: { readonly items: readonly ActivityEntry[]; readonly more: boolean };
 }
 
-/** The panel's sections, top to bottom. */
+/** The panel's sections that fold, top to bottom; the Summary above them is fixed (#549). */
 export type OverviewSectionId =
-	| "summary"
 	| "progress"
+	| "decisions"
 	| "agents"
 	| "waiting"
 	| "references"
 	| "participants"
 	| "activity";
+
+/** The sections that fold, in order (`OverviewSectionId`). */
+export const foldableSections: readonly OverviewSectionId[] = [
+	"progress",
+	"decisions",
+	"agents",
+	"waiting",
+	"references",
+	"participants",
+	"activity",
+];
 
 /** How many activity entries a thread's panel asks for at first, and how many more each "Show more" adds. */
 export const ACTIVITY_PAGE = 20;
@@ -139,12 +151,36 @@ export interface SectionViewModel {
 	readonly empty: string | null;
 }
 
-/** The Summary: the status card as the panel says it. */
+/** Where the thread stands, in one word each: the Summary's status (#549). */
+export type ThreadStatusId = "running" | "waiting" | "blocked" | "done" | "idle";
+
+/** One item of the Summary: its value, or `null` and what it says instead. */
+interface SummaryItem {
+	readonly text: string | null;
+	readonly empty: string;
+}
+
+/**
+ * The Summary (#549): fixed above the folding sections, always the same four items. The status is a badge with an
+ * icon, never colour alone.
+ */
 export interface SummaryViewModel {
+	readonly title: SummaryItem;
+	readonly status: {
+		readonly id: ThreadStatusId;
+		readonly label: string;
+		readonly tone: BadgeTone;
+		readonly icon: IconName;
+	};
+	/** "3 agents · 1 working"; the agents the Overview knows. */
+	readonly agents: SummaryItem & { readonly total: number; readonly working: number };
+	readonly goal: SummaryItem;
+}
+
+/** Decisions: what the newest status card decided and still has open, owners as the author wrote them. */
+export interface DecisionsViewModel {
+	/** The message that holds the card. */
 	readonly messageId: string;
-	readonly title: string;
-	readonly state: { readonly label: string; readonly tone: BadgeTone };
-	readonly goal: string | null;
 	readonly decisions: readonly {
 		readonly key: string;
 		readonly text: string;
@@ -244,8 +280,9 @@ export interface ThreadOverviewViewModel {
 	readonly status: "loading" | "ready" | "failed";
 	/** "Add someone" has a reply box to start a mention in. */
 	readonly canAddSomeone: boolean;
-	/** `card` is null while the thread has no status card (`empty` then says so). */
-	readonly summary: SectionViewModel & { readonly card: SummaryViewModel | null };
+	readonly summary: SummaryViewModel;
+	/** `card` is null while the thread has no decisions or open points (`empty` then says so). */
+	readonly decisions: SectionViewModel & { readonly card: DecisionsViewModel | null };
 	/** `progress` is null while the thread has no topics (`empty` then says so). */
 	readonly progress: SectionViewModel & { readonly progress: ProgressViewModel | null };
 	readonly agents: SectionViewModel & { readonly rows: readonly AgentRowViewModel[] };

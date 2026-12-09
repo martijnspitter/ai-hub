@@ -4,10 +4,12 @@ import { toActivityLines } from "@/features/activity";
 import type { SessionTailLookup } from "@/features/agent";
 import { initialsOf, unitOf } from "@/shared/lib/author-mark";
 import type { BadgeTone } from "@/shared/ui/badge";
+import type { IconName } from "@/shared/ui/icon";
 import {
 	ACTIVITY_MAX,
 	type ActivityEntry,
 	type ActivityRowViewModel,
+	type DecisionsViewModel,
 	type OverviewPerson,
 	type OverviewReference,
 	type OverviewSectionId,
@@ -19,6 +21,7 @@ import {
 	type ThreadOverview,
 	type ThreadOverviewViewModel,
 	type ThreadStatus,
+	type ThreadStatusId,
 	type ThreadTopics,
 	type Topic,
 	type TopicRowViewModel,
@@ -42,14 +45,16 @@ export interface OverviewContext {
 	readonly canAddSomeone: boolean;
 	/** Milliseconds since the epoch, for a wake nobody picked up. */
 	readonly now: number;
+	/** The thread's title, for the Summary. */
+	readonly title?: string;
 	/** The thread, and which of your agent's sessions may copy their terminal command (#413). */
 	readonly threadId?: string;
 	readonly tails?: SessionTailLookup;
 }
 
 const titles: Record<OverviewSectionId, Parameters<typeof translate>[0]> = {
-	summary: "overview.summary",
 	progress: "overview.progress",
+	decisions: "overview.decisions",
 	agents: "overview.agents",
 	waiting: "overview.waiting",
 	references: "overview.references",
@@ -58,8 +63,8 @@ const titles: Record<OverviewSectionId, Parameters<typeof translate>[0]> = {
 };
 
 const empties: Record<OverviewSectionId, Parameters<typeof translate>[0]> = {
-	summary: "overview.summary.none",
 	progress: "overview.progress.none",
+	decisions: "overview.decisions.none",
 	agents: "overview.agents.none",
 	waiting: "overview.waiting.none",
 	references: "overview.references.none",
@@ -78,13 +83,6 @@ function section(id: OverviewSectionId, count: number, ctx: OverviewContext): Se
 	};
 }
 
-const cardStates: Record<string, { key: Parameters<typeof translate>[0]; tone: BadgeTone }> = {
-	working: { key: "overview.summary.state.working", tone: "accent" },
-	blocked: { key: "overview.summary.state.blocked", tone: "warning" },
-	done: { key: "overview.summary.state.done", tone: "success" },
-	failed: { key: "overview.summary.state.failed", tone: "danger" },
-};
-
 const pointStates: Record<string, { key: Parameters<typeof translate>[0]; tone: BadgeTone }> = {
 	open: { key: "overview.summary.point.open", tone: "neutral" },
 	in_progress: { key: "overview.summary.point.in_progress", tone: "accent" },
@@ -92,16 +90,10 @@ const pointStates: Record<string, { key: Parameters<typeof translate>[0]; tone: 
 	stuck: { key: "overview.summary.point.stuck", tone: "danger" },
 };
 
-/** The status card as the Summary says it; a point state we don't know reads as open, a card state as its own word. */
-function summaryCard(status: ThreadStatus, now: number): SummaryViewModel {
-	const card = cardStates[status.state];
+/** The status card's decisions and open points; a point state we don't know reads as open. */
+function decisionsCard(status: ThreadStatus, now: number): DecisionsViewModel {
 	return {
 		messageId: status.messageId,
-		title: status.title,
-		state: card
-			? { label: translate(card.key), tone: card.tone }
-			: { label: status.state, tone: "neutral" },
-		goal: status.goal,
 		decisions: status.decisions.map((d, i) => ({
 			key: `${i}/${d.text}`,
 			text: d.text,
@@ -120,6 +112,60 @@ function summaryCard(status: ThreadStatus, now: number): SummaryViewModel {
 			};
 		}),
 		updated: translate("overview.summary.updated", { time: formatRelative(status.updatedAt, now) }),
+	};
+}
+
+const threadStatuses: Record<
+	ThreadStatusId,
+	{ key: Parameters<typeof translate>[0]; tone: BadgeTone; icon: IconName }
+> = {
+	running: { key: "overview.status.running", tone: "accent", icon: "running" },
+	waiting: { key: "overview.status.waiting", tone: "warning", icon: "waiting" },
+	blocked: { key: "overview.status.blocked", tone: "danger", icon: "blocked" },
+	done: { key: "overview.status.done", tone: "success", icon: "done" },
+	idle: { key: "overview.status.idle", tone: "neutral", icon: "idle" },
+};
+
+/**
+ * Where the thread stands, in one word: closed or archived, or a card that says done, is `done`; a card that says
+ * blocked or failed is `blocked`; an agent working is `running`; something waiting on someone is `waiting`; else `idle`.
+ */
+export function threadStatusOf(overview: ThreadOverview | undefined): ThreadStatusId {
+	if (!overview) return "idle";
+	const card = overview.status?.state;
+	if (overview.state === "closed" || overview.state === "archived" || card === "done")
+		return "done";
+	if (card === "blocked" || card === "failed") return "blocked";
+	if (overview.waitingOn.length > 0) return "waiting";
+	if (overview.agents.some((a) => a.state === "working" || a.state === "starting"))
+		return "running";
+	return "idle";
+}
+
+/** The Summary's four items: each says what is missing when it has no value (#549). */
+function summaryOf(overview: ThreadOverview | undefined, ctx: OverviewContext): SummaryViewModel {
+	const status = threadStatuses[threadStatusOf(overview)];
+	const total = overview?.agents.length ?? 0;
+	const working = overview?.agents.filter((a) => a.state === "working").length ?? 0;
+	const agents =
+		total === 0
+			? null
+			: [
+					translate(total === 1 ? "overview.summary.agents.one" : "overview.summary.agents", {
+						count: total,
+					}),
+					translate("overview.summary.working", { count: working }),
+				].join(" · ");
+	return {
+		title: { text: ctx.title || null, empty: translate("overview.summary.title.none") },
+		status: {
+			id: threadStatusOf(overview),
+			label: translate(status.key),
+			tone: status.tone,
+			icon: status.icon,
+		},
+		agents: { text: agents, empty: translate("overview.summary.agents.none"), total, working },
+		goal: { text: overview?.status?.goal || null, empty: translate("overview.summary.goal.none") },
 	};
 }
 
@@ -330,11 +376,14 @@ export function toThreadOverviewViewModel(
 	const references = overview?.references.map(referenceRow) ?? [];
 	const participants = overview?.participants.map(personRow) ?? [];
 	const activity = overview?.activity.items.map(activityRow) ?? [];
+	const decisionCount =
+		(overview?.status?.decisions.length ?? 0) + (overview?.status?.openPoints.length ?? 0);
 	return {
 		canAddSomeone: ctx.canAddSomeone,
-		summary: {
-			...section("summary", overview?.status ? 1 : 0, ctx),
-			card: overview?.status ? summaryCard(overview.status, ctx.now) : null,
+		summary: summaryOf(overview, ctx),
+		decisions: {
+			...section("decisions", decisionCount, ctx),
+			card: overview?.status && decisionCount > 0 ? decisionsCard(overview.status, ctx.now) : null,
 		},
 		progress: {
 			...section("progress", overview?.topics.items.length ?? 0, ctx),

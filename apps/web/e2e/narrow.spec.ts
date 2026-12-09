@@ -475,6 +475,46 @@ for (const theme of themes) {
 	});
 }
 
+test("the sheet keeps the Summary fixed, and a long segment scrolls inside it (#549)", async ({
+	page,
+}) => {
+	const topics = Array.from({ length: 60 }, (_, i) => ({
+		kind: "step" as const,
+		title: `Topic number ${i + 1}`,
+		bucket: "not_started" as const,
+		state: "open",
+		who: [],
+		id: `step_${i}`,
+	}));
+	await mockThreadOverview(page, "msg_review", () =>
+		overviewOf("msg_review", {
+			topics: {
+				items: topics,
+				counts: { total: 60, done: 0, in_progress: 0, not_started: 60, stuck: 0, waiting: 0 },
+			},
+		}),
+	);
+	await mockInbox(page, []);
+	await page.goto("/channels/dev/threads/msg_review");
+	await page.getByRole("button", { name: "Show details" }).tap();
+	const sheet = page.getByRole("dialog", { name: "Thread details" });
+	const summary = sheet.locator('[data-section="summary"]');
+	await expect(summary).toBeVisible();
+	await expect(summary.getByRole("button")).toHaveCount(0);
+	await settled(sheet);
+
+	const panel = sheet.getByRole("tabpanel");
+	expect(await panel.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+	const before = await summary.boundingBox();
+	await panel.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+	await expect(sheet.getByText("Topic number 60")).toBeVisible();
+	// The Summary and the segments stay where they were.
+	expect(await summary.boundingBox()).toEqual(before);
+	await expect(sheet.getByRole("tab", { name: "Activity" })).toBeInViewport();
+	await expect(sheet.getByRole("tablist")).toBeInViewport();
+	await page.screenshot({ path: screenshotPath("549-sheet-scroll.png") });
+});
+
 test("the sheet's sections are segments, and nothing in them is too small to tap (#390)", async ({
 	page,
 }) => {
@@ -487,16 +527,19 @@ test("the sheet's sections are segments, and nothing in them is too small to tap
 
 	const segments = sheet.getByRole("tablist", { name: "Sections of the thread details" });
 	await expect(segments.getByRole("tab")).toHaveText([
-		"Summary",
 		"Progress",
+		"Decisions",
 		"Agents",
 		"Waiting",
 		"Links",
 		"People",
 		"Activity",
 	]);
-	// Summary is the first segment.
-	await expect(sheet.getByText("The panel shows where the thread stands")).toBeVisible();
+	// The Summary is fixed above the segments; Progress is the first segment.
+	await expect(sheet.locator('[data-section="summary"]')).toBeVisible();
+	await expect(sheet.getByText("4 topics · 1 done · 1 in progress · 1 waiting")).toBeVisible();
+	await expectTouchTargets(page, sheet);
+	await segments.getByRole("tab", { name: "Decisions" }).tap();
 	await expect(sheet.getByText("Anna has it")).toBeVisible();
 	await expectTouchTargets(page, sheet);
 	await segments.getByRole("tab", { name: "Progress" }).tap();
@@ -529,7 +572,7 @@ for (const theme of themes) {
 		await page.goto("/channels/dev/threads/msg_review");
 		await page.getByRole("button", { name: "Show details" }).tap();
 		const sheet = page.getByRole("dialog", { name: "Thread details" });
-		await expect(sheet.getByText("The panel shows where the thread stands")).toBeVisible();
+		await expect(sheet.locator('[data-section="summary"]')).toBeVisible();
 		await settled(sheet);
 		await page.screenshot({ path: screenshotPath(`302-sheet-summary-${theme}.png`) });
 		await sheet.getByRole("tab", { name: "Agents" }).tap();
