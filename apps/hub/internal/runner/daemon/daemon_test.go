@@ -78,6 +78,7 @@ type Turn struct {
 	TokenPerm    uint32    `json:"token_perm"`
 	ProbeThread  int       `json:"probe_thread"`
 	ProbeRunners int       `json:"probe_runners"`
+	Cut          bool      `json:"cut"`
 	Limited      bool      `json:"limited"`
 	Start        time.Time `json:"start"`
 	End          time.Time `json:"end"`

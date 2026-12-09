@@ -2477,6 +2477,12 @@ type EventPayloads struct {
 	// RunnerInventoryReported The payload of `runner.inventory_reported` (identity module): records what a runner can run: its harnesses, repos and isolation.
 	RunnerInventoryReported *RunnerInventoryReportedPayload `json:"runner.inventory_reported,omitempty"`
 
+	// RunnerKeepAwakeSet The payload of `runner.keep_awake_set` (identity module): records that the owner turned a runner's keep-awake setting on or off.
+	RunnerKeepAwakeSet *RunnerKeepAwakeSetPayload `json:"runner.keep_awake_set,omitempty"`
+
+	// RunnerKeepingAwakeChanged The payload of `runner.keeping_awake_changed` (identity module): records that a runner's daemon took or released its idle-sleep assertion (or went offline, which releases it).
+	RunnerKeepingAwakeChanged *RunnerKeepingAwakeChangedPayload `json:"runner.keeping_awake_changed,omitempty"`
+
 	// RunnerPresenceChanged The payload of `runner.presence_changed` (identity module): records that a runner connected (idle or working), changed between them, or disconnected (offline).
 	RunnerPresenceChanged *RunnerPresenceChangedPayload `json:"runner.presence_changed,omitempty"`
 
@@ -3594,6 +3600,15 @@ type Runner struct {
 	// Sessions that aren't the owner's own work mode run inside it. Omit in a status report to keep what it reported before.
 	Isolation RunnerIsolation `json:"isolation"`
 
+	// KeepAwake The owner's setting (set_runner_settings): keep this computer awake while its daemon runs a turn. Off by
+	// default. The daemon reads it when it reports its status and follows changes; `hub daemon --keep-awake`
+	// overrides it for one run.
+	KeepAwake bool `json:"keep_awake"`
+
+	// KeepingAwake Whether the daemon holds an idle-sleep assertion now: only while a turn runs and `keep_awake` (or its
+	// override) is on. False while the runner is offline.
+	KeepingAwake bool `json:"keeping_awake"`
+
 	// LastSeenAt When it last used one of its tokens; null if never.
 	LastSeenAt *time.Time `json:"last_seen_at"`
 
@@ -3633,6 +3648,20 @@ type RunnerIsolation struct {
 // RunnerIsolationName defines model for RunnerIsolation.Name.
 type RunnerIsolationName string
 
+// RunnerKeepAwakeSetPayload The payload of `runner.keep_awake_set` (identity module): records that the owner turned a runner's keep-awake setting on or off.
+type RunnerKeepAwakeSetPayload struct {
+	AgentId   string `json:"agent_id"`
+	KeepAwake bool   `json:"keep_awake"`
+	RunnerId  string `json:"runner_id"`
+}
+
+// RunnerKeepingAwakeChangedPayload The payload of `runner.keeping_awake_changed` (identity module): records that a runner's daemon took or released its idle-sleep assertion (or went offline, which releases it).
+type RunnerKeepingAwakeChangedPayload struct {
+	AgentId      string `json:"agent_id"`
+	KeepingAwake bool   `json:"keeping_awake"`
+	RunnerId     string `json:"runner_id"`
+}
+
 // RunnerPresence `working`: connected, running a turn. `idle`: connected. `offline`: not connected.
 type RunnerPresence string
 
@@ -3668,6 +3697,9 @@ type RunnerStatusRequest struct {
 	// Isolation The sandbox a runner wraps its sessions in (ADR-0029, #152): `none`, or `nono` or `srt` (process sandboxes).
 	// Sessions that aren't the owner's own work mode run inside it. Omit in a status report to keep what it reported before.
 	Isolation *RunnerIsolation `json:"isolation,omitempty"`
+
+	// KeepingAwake Whether the daemon holds an idle-sleep assertion now. Omit to keep what it reported before.
+	KeepingAwake *bool `json:"keeping_awake,omitempty"`
 
 	// Presence `working`: connected, running a turn. `idle`: connected. `offline`: not connected.
 	Presence RunnerPresence `json:"presence"`
@@ -3965,6 +3997,13 @@ type SetOrgRequest struct {
 
 	// Name The Org's name, 1 to 60 characters.
 	Name *string `json:"name,omitempty"`
+}
+
+// SetRunnerSettingsRequest defines model for SetRunnerSettingsRequest.
+type SetRunnerSettingsRequest struct {
+	// KeepAwake Keep this computer awake while the runner's daemon runs a turn. The machine sleeps as usual when idle.
+	// Closing a laptop's lid can still sleep it: the daemon asks the operating system, which decides.
+	KeepAwake *bool `json:"keep_awake,omitempty"`
 }
 
 // SetSwarmSettingsRequest defines model for SetSwarmSettingsRequest.
@@ -6124,6 +6163,23 @@ type ReportRunnerStatusParams struct {
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
+// SetRunnerSettingsParams defines parameters for SetRunnerSettings.
+type SetRunnerSettingsParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // ListScopeRequestsParams defines parameters for ListScopeRequests.
 type ListScopeRequestsParams struct {
 	// After Cursor from a previous page's `next_cursor`.
@@ -6671,6 +6727,9 @@ type ReportRunnerStatusJSONRequestBody = RunnerStatusRequest
 
 // CreateRunnerTokenJSONRequestBody defines body for CreateRunnerToken for application/json ContentType.
 type CreateRunnerTokenJSONRequestBody = RunnerTokenRequest
+
+// SetRunnerSettingsJSONRequestBody defines body for SetRunnerSettings for application/json ContentType.
+type SetRunnerSettingsJSONRequestBody = SetRunnerSettingsRequest
 
 // RequestScopeJSONRequestBody defines body for RequestScope for application/json ContentType.
 type RequestScopeJSONRequestBody = RequestScopeRequest
@@ -8565,7 +8624,7 @@ type ClientInterface interface {
 	// The runner says it is connected (`idle`, or `working` while a turn runs) or stops (`offline`), and what it
 	// can run: its harnesses and its repos as normalised remotes (`github.com/acme/web-app`), never local paths
 	// (ADR-0013); 422 `invalid_repo` otherwise. Omitted inventory fields keep what was reported before. Only
-	// changes are recorded (`runner.presence_changed`, `runner.inventory_reported`); report every 30 seconds:
+	// changes are recorded (`runner.presence_changed`, `runner.inventory_reported`, `runner.keeping_awake_changed`); report every 30 seconds:
 	// a runner none of whose tokens was used for 90 seconds is marked offline. Only with a token from
 	// create_runner_token (403 `runner_token_required`). A report is idempotent by nature, so the hub doesn't
 	// keep its Idempotency-Key.
@@ -8580,7 +8639,7 @@ type ClientInterface interface {
 	// The runner says it is connected (`idle`, or `working` while a turn runs) or stops (`offline`), and what it
 	// can run: its harnesses and its repos as normalised remotes (`github.com/acme/web-app`), never local paths
 	// (ADR-0013); 422 `invalid_repo` otherwise. Omitted inventory fields keep what was reported before. Only
-	// changes are recorded (`runner.presence_changed`, `runner.inventory_reported`); report every 30 seconds:
+	// changes are recorded (`runner.presence_changed`, `runner.inventory_reported`, `runner.keeping_awake_changed`); report every 30 seconds:
 	// a runner none of whose tokens was used for 90 seconds is marked offline. Only with a token from
 	// create_runner_token (403 `runner_token_required`). A report is idempotent by nature, so the hub doesn't
 	// keep its Idempotency-Key.
@@ -8627,6 +8686,34 @@ type ClientInterface interface {
 	//
 	// Corresponds with DELETE /runners/{runner_id} (the `RevokeRunner` operationId).
 	RevokeRunner(ctx context.Context, runnerId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetRunnerSettingsWithBody Change a runner's settings
+	//
+	// Changes the fields you pass and keeps the rest; passing what is already there records nothing. `keep_awake`
+	// (off by default) makes the runner's daemon keep its computer awake while it runs a turn: the daemon reads it
+	// with each status report (report_runner_status answers with the runner) and follows changes within a status
+	// interval; `hub daemon --keep-awake` overrides it for one run. Recorded as `runner.keep_awake_set`. Owner-only:
+	// an agent token gets 403 `person_only`, so an agent can't decide how its owner's computer is used (ADR-0027).
+	// Unknown or revoked runners, and other people's, are 404 `runner_not_found`.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /runners/{runner_id}/settings (the `SetRunnerSettings` operationId).
+	SetRunnerSettingsWithBody(ctx context.Context, runnerId string, params *SetRunnerSettingsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetRunnerSettings Change a runner's settings
+	//
+	// Changes the fields you pass and keeps the rest; passing what is already there records nothing. `keep_awake`
+	// (off by default) makes the runner's daemon keep its computer awake while it runs a turn: the daemon reads it
+	// with each status report (report_runner_status answers with the runner) and follows changes within a status
+	// interval; `hub daemon --keep-awake` overrides it for one run. Recorded as `runner.keep_awake_set`. Owner-only:
+	// an agent token gets 403 `person_only`, so an agent can't decide how its owner's computer is used (ADR-0027).
+	// Unknown or revoked runners, and other people's, are 404 `runner_not_found`.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /runners/{runner_id}/settings (the `SetRunnerSettings` operationId).
+	SetRunnerSettings(ctx context.Context, runnerId string, params *SetRunnerSettingsParams, body SetRunnerSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListScopeRequests List scope requests
 	//
@@ -11922,7 +12009,7 @@ func (c *Client) RegisterRunner(ctx context.Context, params *RegisterRunnerParam
 // The runner says it is connected (`idle`, or `working` while a turn runs) or stops (`offline`), and what it
 // can run: its harnesses and its repos as normalised remotes (`github.com/acme/web-app`), never local paths
 // (ADR-0013); 422 `invalid_repo` otherwise. Omitted inventory fields keep what was reported before. Only
-// changes are recorded (`runner.presence_changed`, `runner.inventory_reported`); report every 30 seconds:
+// changes are recorded (`runner.presence_changed`, `runner.inventory_reported`, `runner.keeping_awake_changed`); report every 30 seconds:
 // a runner none of whose tokens was used for 90 seconds is marked offline. Only with a token from
 // create_runner_token (403 `runner_token_required`). A report is idempotent by nature, so the hub doesn't
 // keep its Idempotency-Key.
@@ -11947,7 +12034,7 @@ func (c *Client) ReportRunnerStatusWithBody(ctx context.Context, params *ReportR
 // The runner says it is connected (`idle`, or `working` while a turn runs) or stops (`offline`), and what it
 // can run: its harnesses and its repos as normalised remotes (`github.com/acme/web-app`), never local paths
 // (ADR-0013); 422 `invalid_repo` otherwise. Omitted inventory fields keep what was reported before. Only
-// changes are recorded (`runner.presence_changed`, `runner.inventory_reported`); report every 30 seconds:
+// changes are recorded (`runner.presence_changed`, `runner.inventory_reported`, `runner.keeping_awake_changed`); report every 30 seconds:
 // a runner none of whose tokens was used for 90 seconds is marked offline. Only with a token from
 // create_runner_token (403 `runner_token_required`). A report is idempotent by nature, so the hub doesn't
 // keep its Idempotency-Key.
@@ -12025,6 +12112,54 @@ func (c *Client) CreateRunnerToken(ctx context.Context, body CreateRunnerTokenJS
 // Corresponds with DELETE /runners/{runner_id} (the `RevokeRunner` operationId).
 func (c *Client) RevokeRunner(ctx context.Context, runnerId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRevokeRunnerRequest(c.Server, runnerId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetRunnerSettingsWithBody Change a runner's settings
+//
+// Changes the fields you pass and keeps the rest; passing what is already there records nothing. `keep_awake`
+// (off by default) makes the runner's daemon keep its computer awake while it runs a turn: the daemon reads it
+// with each status report (report_runner_status answers with the runner) and follows changes within a status
+// interval; `hub daemon --keep-awake` overrides it for one run. Recorded as `runner.keep_awake_set`. Owner-only:
+// an agent token gets 403 `person_only`, so an agent can't decide how its owner's computer is used (ADR-0027).
+// Unknown or revoked runners, and other people's, are 404 `runner_not_found`.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /runners/{runner_id}/settings (the `SetRunnerSettings` operationId).
+func (c *Client) SetRunnerSettingsWithBody(ctx context.Context, runnerId string, params *SetRunnerSettingsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetRunnerSettingsRequestWithBody(c.Server, runnerId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetRunnerSettings Change a runner's settings
+//
+// Changes the fields you pass and keeps the rest; passing what is already there records nothing. `keep_awake`
+// (off by default) makes the runner's daemon keep its computer awake while it runs a turn: the daemon reads it
+// with each status report (report_runner_status answers with the runner) and follows changes within a status
+// interval; `hub daemon --keep-awake` overrides it for one run. Recorded as `runner.keep_awake_set`. Owner-only:
+// an agent token gets 403 `person_only`, so an agent can't decide how its owner's computer is used (ADR-0027).
+// Unknown or revoked runners, and other people's, are 404 `runner_not_found`.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /runners/{runner_id}/settings (the `SetRunnerSettings` operationId).
+func (c *Client) SetRunnerSettings(ctx context.Context, runnerId string, params *SetRunnerSettingsParams, body SetRunnerSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetRunnerSettingsRequest(c.Server, runnerId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -19008,6 +19143,99 @@ func NewRevokeRunnerRequest(server string, runnerId string) (*http.Request, erro
 	return req, nil
 }
 
+// NewSetRunnerSettingsRequest calls the generic SetRunnerSettings builder with application/json body
+func NewSetRunnerSettingsRequest(server string, runnerId string, params *SetRunnerSettingsParams, body SetRunnerSettingsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetRunnerSettingsRequestWithBody(server, runnerId, params, "application/json", bodyReader)
+}
+
+// NewSetRunnerSettingsRequestWithBody constructs an http.Request for the SetRunnerSettings method, with any body, and a specified content type
+func NewSetRunnerSettingsRequestWithBody(server string, runnerId string, params *SetRunnerSettingsParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "runner_id", runnerId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/runners/" + pathParam0 + "/settings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewListScopeRequestsRequest constructs an http.Request for the ListScopeRequests method
 func NewListScopeRequestsRequest(server string, params *ListScopeRequestsParams) (*http.Request, error) {
 	var err error
@@ -23199,7 +23427,7 @@ type ClientWithResponsesInterface interface {
 	// The runner says it is connected (`idle`, or `working` while a turn runs) or stops (`offline`), and what it
 	// can run: its harnesses and its repos as normalised remotes (`github.com/acme/web-app`), never local paths
 	// (ADR-0013); 422 `invalid_repo` otherwise. Omitted inventory fields keep what was reported before. Only
-	// changes are recorded (`runner.presence_changed`, `runner.inventory_reported`); report every 30 seconds:
+	// changes are recorded (`runner.presence_changed`, `runner.inventory_reported`, `runner.keeping_awake_changed`); report every 30 seconds:
 	// a runner none of whose tokens was used for 90 seconds is marked offline. Only with a token from
 	// create_runner_token (403 `runner_token_required`). A report is idempotent by nature, so the hub doesn't
 	// keep its Idempotency-Key.
@@ -23214,7 +23442,7 @@ type ClientWithResponsesInterface interface {
 	// The runner says it is connected (`idle`, or `working` while a turn runs) or stops (`offline`), and what it
 	// can run: its harnesses and its repos as normalised remotes (`github.com/acme/web-app`), never local paths
 	// (ADR-0013); 422 `invalid_repo` otherwise. Omitted inventory fields keep what was reported before. Only
-	// changes are recorded (`runner.presence_changed`, `runner.inventory_reported`); report every 30 seconds:
+	// changes are recorded (`runner.presence_changed`, `runner.inventory_reported`, `runner.keeping_awake_changed`); report every 30 seconds:
 	// a runner none of whose tokens was used for 90 seconds is marked offline. Only with a token from
 	// create_runner_token (403 `runner_token_required`). A report is idempotent by nature, so the hub doesn't
 	// keep its Idempotency-Key.
@@ -23263,6 +23491,34 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with DELETE /runners/{runner_id} (the `RevokeRunner` operationId).
 	RevokeRunnerWithResponse(ctx context.Context, runnerId string, reqEditors ...RequestEditorFn) (*RevokeRunnerResponse, error)
+
+	// SetRunnerSettingsWithBodyWithResponse Change a runner's settings
+	//
+	// Changes the fields you pass and keeps the rest; passing what is already there records nothing. `keep_awake`
+	// (off by default) makes the runner's daemon keep its computer awake while it runs a turn: the daemon reads it
+	// with each status report (report_runner_status answers with the runner) and follows changes within a status
+	// interval; `hub daemon --keep-awake` overrides it for one run. Recorded as `runner.keep_awake_set`. Owner-only:
+	// an agent token gets 403 `person_only`, so an agent can't decide how its owner's computer is used (ADR-0027).
+	// Unknown or revoked runners, and other people's, are 404 `runner_not_found`.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /runners/{runner_id}/settings (the `SetRunnerSettings` operationId).
+	SetRunnerSettingsWithBodyWithResponse(ctx context.Context, runnerId string, params *SetRunnerSettingsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetRunnerSettingsResponse, error)
+
+	// SetRunnerSettingsWithResponse Change a runner's settings
+	//
+	// Changes the fields you pass and keeps the rest; passing what is already there records nothing. `keep_awake`
+	// (off by default) makes the runner's daemon keep its computer awake while it runs a turn: the daemon reads it
+	// with each status report (report_runner_status answers with the runner) and follows changes within a status
+	// interval; `hub daemon --keep-awake` overrides it for one run. Recorded as `runner.keep_awake_set`. Owner-only:
+	// an agent token gets 403 `person_only`, so an agent can't decide how its owner's computer is used (ADR-0027).
+	// Unknown or revoked runners, and other people's, are 404 `runner_not_found`.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /runners/{runner_id}/settings (the `SetRunnerSettings` operationId).
+	SetRunnerSettingsWithResponse(ctx context.Context, runnerId string, params *SetRunnerSettingsParams, body SetRunnerSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*SetRunnerSettingsResponse, error)
 
 	// ListScopeRequestsWithResponse List scope requests
 	//
@@ -28330,6 +28586,54 @@ func (r RevokeRunnerResponse) ContentType() string {
 	return ""
 }
 
+type SetRunnerSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Runner
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetRunnerSettingsResponse) GetJSON200() *Runner {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetRunnerSettingsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetRunnerSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetRunnerSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetRunnerSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetRunnerSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListScopeRequestsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -32126,7 +32430,7 @@ func (c *ClientWithResponses) RegisterRunnerWithResponse(ctx context.Context, pa
 // The runner says it is connected (`idle`, or `working` while a turn runs) or stops (`offline`), and what it
 // can run: its harnesses and its repos as normalised remotes (`github.com/acme/web-app`), never local paths
 // (ADR-0013); 422 `invalid_repo` otherwise. Omitted inventory fields keep what was reported before. Only
-// changes are recorded (`runner.presence_changed`, `runner.inventory_reported`); report every 30 seconds:
+// changes are recorded (`runner.presence_changed`, `runner.inventory_reported`, `runner.keeping_awake_changed`); report every 30 seconds:
 // a runner none of whose tokens was used for 90 seconds is marked offline. Only with a token from
 // create_runner_token (403 `runner_token_required`). A report is idempotent by nature, so the hub doesn't
 // keep its Idempotency-Key.
@@ -32147,7 +32451,7 @@ func (c *ClientWithResponses) ReportRunnerStatusWithBodyWithResponse(ctx context
 // The runner says it is connected (`idle`, or `working` while a turn runs) or stops (`offline`), and what it
 // can run: its harnesses and its repos as normalised remotes (`github.com/acme/web-app`), never local paths
 // (ADR-0013); 422 `invalid_repo` otherwise. Omitted inventory fields keep what was reported before. Only
-// changes are recorded (`runner.presence_changed`, `runner.inventory_reported`); report every 30 seconds:
+// changes are recorded (`runner.presence_changed`, `runner.inventory_reported`, `runner.keeping_awake_changed`); report every 30 seconds:
 // a runner none of whose tokens was used for 90 seconds is marked offline. Only with a token from
 // create_runner_token (403 `runner_token_required`). A report is idempotent by nature, so the hub doesn't
 // keep its Idempotency-Key.
@@ -32219,6 +32523,46 @@ func (c *ClientWithResponses) RevokeRunnerWithResponse(ctx context.Context, runn
 		return nil, err
 	}
 	return ParseRevokeRunnerResponse(rsp)
+}
+
+// SetRunnerSettingsWithBodyWithResponse Change a runner's settings
+//
+// Changes the fields you pass and keeps the rest; passing what is already there records nothing. `keep_awake`
+// (off by default) makes the runner's daemon keep its computer awake while it runs a turn: the daemon reads it
+// with each status report (report_runner_status answers with the runner) and follows changes within a status
+// interval; `hub daemon --keep-awake` overrides it for one run. Recorded as `runner.keep_awake_set`. Owner-only:
+// an agent token gets 403 `person_only`, so an agent can't decide how its owner's computer is used (ADR-0027).
+// Unknown or revoked runners, and other people's, are 404 `runner_not_found`.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /runners/{runner_id}/settings (the `SetRunnerSettings` operationId).
+func (c *ClientWithResponses) SetRunnerSettingsWithBodyWithResponse(ctx context.Context, runnerId string, params *SetRunnerSettingsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetRunnerSettingsResponse, error) {
+	rsp, err := c.SetRunnerSettingsWithBody(ctx, runnerId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetRunnerSettingsResponse(rsp)
+}
+
+// SetRunnerSettingsWithResponse Change a runner's settings
+//
+// Changes the fields you pass and keeps the rest; passing what is already there records nothing. `keep_awake`
+// (off by default) makes the runner's daemon keep its computer awake while it runs a turn: the daemon reads it
+// with each status report (report_runner_status answers with the runner) and follows changes within a status
+// interval; `hub daemon --keep-awake` overrides it for one run. Recorded as `runner.keep_awake_set`. Owner-only:
+// an agent token gets 403 `person_only`, so an agent can't decide how its owner's computer is used (ADR-0027).
+// Unknown or revoked runners, and other people's, are 404 `runner_not_found`.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /runners/{runner_id}/settings (the `SetRunnerSettings` operationId).
+func (c *ClientWithResponses) SetRunnerSettingsWithResponse(ctx context.Context, runnerId string, params *SetRunnerSettingsParams, body SetRunnerSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*SetRunnerSettingsResponse, error) {
+	rsp, err := c.SetRunnerSettings(ctx, runnerId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetRunnerSettingsResponse(rsp)
 }
 
 // ListScopeRequestsWithResponse List scope requests
@@ -36240,6 +36584,39 @@ func ParseRevokeRunnerResponse(rsp *http.Response) (*RevokeRunnerResponse, error
 	switch {
 	case rsp.StatusCode == 204:
 		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetRunnerSettingsResponse parses an HTTP response from a SetRunnerSettingsWithResponse call
+func ParseSetRunnerSettingsResponse(rsp *http.Response) (*SetRunnerSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetRunnerSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Runner
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem

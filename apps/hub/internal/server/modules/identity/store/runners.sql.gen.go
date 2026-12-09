@@ -11,7 +11,7 @@ import (
 )
 
 const activeRunnersOfAgent = `-- name: ActiveRunnersOfAgent :many
-SELECT id, agent_id, user_id, name, public_key, presence, presence_changed_at, harnesses, repos, registered_at, revoked_at, isolation, isolation_version FROM runners
+SELECT id, agent_id, user_id, name, public_key, presence, presence_changed_at, harnesses, repos, registered_at, revoked_at, isolation, isolation_version, keep_awake, keeping_awake FROM runners
 WHERE agent_id = $1 AND revoked_at IS NULL AND id > $2::text
 ORDER BY id LIMIT $3
 `
@@ -46,6 +46,8 @@ func (q *Queries) ActiveRunnersOfAgent(ctx context.Context, arg ActiveRunnersOfA
 			&i.RevokedAt,
 			&i.Isolation,
 			&i.IsolationVersion,
+			&i.KeepAwake,
+			&i.KeepingAwake,
 		); err != nil {
 			return nil, err
 		}
@@ -58,7 +60,7 @@ func (q *Queries) ActiveRunnersOfAgent(ctx context.Context, arg ActiveRunnersOfA
 }
 
 const activeRunnersOfUser = `-- name: ActiveRunnersOfUser :many
-SELECT id, agent_id, user_id, name, public_key, presence, presence_changed_at, harnesses, repos, registered_at, revoked_at, isolation, isolation_version FROM runners WHERE user_id = $1 AND revoked_at IS NULL ORDER BY id
+SELECT id, agent_id, user_id, name, public_key, presence, presence_changed_at, harnesses, repos, registered_at, revoked_at, isolation, isolation_version, keep_awake, keeping_awake FROM runners WHERE user_id = $1 AND revoked_at IS NULL ORDER BY id
 `
 
 // A person's agent's runners that aren't revoked, to revoke them all.
@@ -85,6 +87,8 @@ func (q *Queries) ActiveRunnersOfUser(ctx context.Context, userID string) ([]Run
 			&i.RevokedAt,
 			&i.Isolation,
 			&i.IsolationVersion,
+			&i.KeepAwake,
+			&i.KeepingAwake,
 		); err != nil {
 			return nil, err
 		}
@@ -338,7 +342,7 @@ func (q *Queries) PresenceOfAgent(ctx context.Context, agentID string) ([]Presen
 }
 
 const runnerByID = `-- name: RunnerByID :one
-SELECT id, agent_id, user_id, name, public_key, presence, presence_changed_at, harnesses, repos, registered_at, revoked_at, isolation, isolation_version FROM runners WHERE id = $1
+SELECT id, agent_id, user_id, name, public_key, presence, presence_changed_at, harnesses, repos, registered_at, revoked_at, isolation, isolation_version, keep_awake, keeping_awake FROM runners WHERE id = $1
 `
 
 func (q *Queries) RunnerByID(ctx context.Context, id string) (Runner, error) {
@@ -358,12 +362,14 @@ func (q *Queries) RunnerByID(ctx context.Context, id string) (Runner, error) {
 		&i.RevokedAt,
 		&i.Isolation,
 		&i.IsolationVersion,
+		&i.KeepAwake,
+		&i.KeepingAwake,
 	)
 	return i, err
 }
 
 const runnerOfAgent = `-- name: RunnerOfAgent :one
-SELECT id, agent_id, user_id, name, public_key, presence, presence_changed_at, harnesses, repos, registered_at, revoked_at, isolation, isolation_version FROM runners WHERE id = $1 AND agent_id = $2
+SELECT id, agent_id, user_id, name, public_key, presence, presence_changed_at, harnesses, repos, registered_at, revoked_at, isolation, isolation_version, keep_awake, keeping_awake FROM runners WHERE id = $1 AND agent_id = $2
 `
 
 type RunnerOfAgentParams struct {
@@ -388,6 +394,8 @@ func (q *Queries) RunnerOfAgent(ctx context.Context, arg RunnerOfAgentParams) (R
 		&i.RevokedAt,
 		&i.Isolation,
 		&i.IsolationVersion,
+		&i.KeepAwake,
+		&i.KeepingAwake,
 	)
 	return i, err
 }
@@ -447,8 +455,36 @@ func (q *Queries) SetRunnerInventory(ctx context.Context, arg SetRunnerInventory
 	return err
 }
 
+const setRunnerKeepAwake = `-- name: SetRunnerKeepAwake :exec
+UPDATE runners SET keep_awake = $2 WHERE id = $1
+`
+
+type SetRunnerKeepAwakeParams struct {
+	ID        string
+	KeepAwake bool
+}
+
+func (q *Queries) SetRunnerKeepAwake(ctx context.Context, arg SetRunnerKeepAwakeParams) error {
+	_, err := q.db.Exec(ctx, setRunnerKeepAwake, arg.ID, arg.KeepAwake)
+	return err
+}
+
+const setRunnerKeepingAwake = `-- name: SetRunnerKeepingAwake :exec
+UPDATE runners SET keeping_awake = $2 WHERE id = $1
+`
+
+type SetRunnerKeepingAwakeParams struct {
+	ID           string
+	KeepingAwake bool
+}
+
+func (q *Queries) SetRunnerKeepingAwake(ctx context.Context, arg SetRunnerKeepingAwakeParams) error {
+	_, err := q.db.Exec(ctx, setRunnerKeepingAwake, arg.ID, arg.KeepingAwake)
+	return err
+}
+
 const setRunnerPresence = `-- name: SetRunnerPresence :exec
-UPDATE runners SET presence = $2, presence_changed_at = $3 WHERE id = $1
+UPDATE runners SET presence = $2, presence_changed_at = $3, keeping_awake = keeping_awake AND $2 <> 'offline' WHERE id = $1
 `
 
 type SetRunnerPresenceParams struct {
@@ -457,13 +493,14 @@ type SetRunnerPresenceParams struct {
 	PresenceChangedAt time.Time
 }
 
+// An offline runner holds no idle-sleep assertion.
 func (q *Queries) SetRunnerPresence(ctx context.Context, arg SetRunnerPresenceParams) error {
 	_, err := q.db.Exec(ctx, setRunnerPresence, arg.ID, arg.Presence, arg.PresenceChangedAt)
 	return err
 }
 
 const setRunnerRevoked = `-- name: SetRunnerRevoked :exec
-UPDATE runners SET revoked_at = $2, presence = 'offline', presence_changed_at = $2 WHERE id = $1
+UPDATE runners SET revoked_at = $2, presence = 'offline', presence_changed_at = $2, keeping_awake = false WHERE id = $1
 `
 
 type SetRunnerRevokedParams struct {
@@ -477,7 +514,7 @@ func (q *Queries) SetRunnerRevoked(ctx context.Context, arg SetRunnerRevokedPara
 }
 
 const staleRunners = `-- name: StaleRunners :many
-SELECT id, agent_id, user_id, name, public_key, presence, presence_changed_at, harnesses, repos, registered_at, revoked_at, isolation, isolation_version FROM runners r
+SELECT id, agent_id, user_id, name, public_key, presence, presence_changed_at, harnesses, repos, registered_at, revoked_at, isolation, isolation_version, keep_awake, keeping_awake FROM runners r
 WHERE r.revoked_at IS NULL AND r.presence <> 'offline' AND r.presence_changed_at < $1::timestamptz
   AND NOT EXISTS (SELECT 1 FROM api_tokens t WHERE t.runner_id = r.id AND t.last_used_at >= $1::timestamptz)
 ORDER BY r.id
@@ -507,6 +544,8 @@ func (q *Queries) StaleRunners(ctx context.Context, cutoff time.Time) ([]Runner,
 			&i.RevokedAt,
 			&i.Isolation,
 			&i.IsolationVersion,
+			&i.KeepAwake,
+			&i.KeepingAwake,
 		); err != nil {
 			return nil, err
 		}

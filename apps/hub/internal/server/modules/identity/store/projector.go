@@ -37,6 +37,8 @@ func NewProjector() Projector {
 	eventstore.On(r, domain.TypeRunnerInventoryReported, onRunnerInventoryReported)
 	eventstore.On(r, domain.TypeRepoDiscovered, onRepoDiscovered)
 	eventstore.On(r, domain.TypeRunnerRevoked, onRunnerRevoked)
+	eventstore.On(r, domain.TypeRunnerKeepAwakeSet, onRunnerKeepAwakeSet)
+	eventstore.On(r, domain.TypeRunnerKeepingAwake, onRunnerKeepingAwakeChanged)
 	return Projector{router: r}
 }
 
@@ -137,6 +139,14 @@ func onRunnerInventoryReported(ctx context.Context, q *Queries, e eventstore.Rec
 
 func onRepoDiscovered(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.RepoDiscovered) error {
 	return q.InsertRepo(ctx, InsertRepoParams{ID: ev.RepoID, Remote: ev.Remote, DiscoveredAt: e.OccurredAt, DiscoveredByAgentID: ev.AgentID})
+}
+
+func onRunnerKeepAwakeSet(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.RunnerKeepAwakeSet) error {
+	return q.SetRunnerKeepAwake(ctx, SetRunnerKeepAwakeParams{ID: ev.RunnerID, KeepAwake: ev.KeepAwake})
+}
+
+func onRunnerKeepingAwakeChanged(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.RunnerKeepingAwakeChanged) error {
+	return q.SetRunnerKeepingAwake(ctx, SetRunnerKeepingAwakeParams{ID: ev.RunnerID, KeepingAwake: ev.KeepingAwake})
 }
 
 func onRunnerRevoked(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.RunnerRevoked) error {
