@@ -15,6 +15,7 @@ const (
 	TypeConnectionCreated = domain.TypeConnectionCreated // connection.created
 	TypeConnectionRevoked = domain.TypeConnectionRevoked // connection.revoked
 	TypeEventReceived     = domain.TypeEventReceived     // connection.event_received
+	TypeLinkedItemChanged = domain.TypeLinkedItemChanged // thread.linked_item_changed
 )
 
 // Payloads.
@@ -25,6 +26,8 @@ type (
 	ConnectionRevoked = domain.ConnectionRevoked
 	// EventReceived is connection.event_received: a verified delivery of an outside system, trimmed and secret-guarded.
 	EventReceived = domain.EventReceived
+	// LinkedItemChanged is thread.linked_item_changed: a pull request or an issue a thread references changed, announced to the thread's readers.
+	LinkedItemChanged = domain.LinkedItemChanged
 )
 
 // All has one zero value of every event this module emits, in a stable order.
@@ -32,4 +35,5 @@ var All = []kernel.Event{
 	ConnectionCreated{},
 	ConnectionRevoked{},
 	EventReceived{},
+	LinkedItemChanged{},
 }

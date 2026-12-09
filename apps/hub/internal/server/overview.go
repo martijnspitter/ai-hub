@@ -5,6 +5,7 @@ import (
 
 	activityapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/activity/app"
 	asksapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/app"
+	connectionsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/connections/app"
 	messagingapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/app"
 	overviewapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/overview/app"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
@@ -12,8 +13,24 @@ import (
 
 // overviewSources gives the thread overview (#364) what it reads of the other modules. Messaging's read says whether
 // the reader may read the thread (a thread they can't is not found); the rest is asked only after that.
-func overviewSources(messaging *messagingapp.Service, activity *activityapp.Service, asks *asksapp.Service) overviewapp.Sources {
+func overviewSources(messaging *messagingapp.Service, activity *activityapp.Service, asks *asksapp.Service, connections *connectionsapp.Service) overviewapp.Sources {
 	return overviewapp.Sources{
+		// The live state of the pull requests and issues the thread references (ADR-0037): everyone who reads the thread reads them.
+		Linked: func(ctx context.Context, threadID string, keys []string) ([]overviewapp.LiveItem, error) {
+			items, err := connections.Linked(ctx, threadID, keys)
+			if err != nil {
+				return nil, err
+			}
+			out := make([]overviewapp.LiveItem, len(items))
+			for i, it := range items {
+				out[i] = overviewapp.LiveItem{
+					Key: it.Key(), Repo: it.Repository, Number: int(it.Number), Kind: it.Kind, Title: it.Title, State: it.State, Author: it.Author,
+					URL: it.URL, Reviewers: it.Reviewers, Withheld: it.Withheld, Fetched: it.Fetched, ViaBranch: it.ViaBranch,
+				}
+			}
+			return out, nil
+		},
+		LiveEvents: connections.Liveness,
 		// Whoever can read the thread may update its Overview (as for replying): a thread they can't is not found.
 		Place: func(ctx context.Context, a auth.Actor, ref string) (string, string, error) {
 			if _, err := messaging.ReadThread(ctx, a, ref, messagingapp.ThreadRead{Tail: 1}); err != nil {

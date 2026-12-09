@@ -52,7 +52,7 @@ func (d *deps) wireHTTP() error {
 
 // reactors lists the async reactors. A new module with a reactor adds it here.
 func (d *deps) reactors() []eventstore.Reactor {
-	return slices.Concat(d.pushReactors())
+	return slices.Concat(d.pushReactors(), []eventstore.Reactor{d.connections.Fetcher()})
 }
 
 // pushReactors: an inbox item that notifies a person also reaches their subscribed browsers, with a pointer and no content.
@@ -108,6 +108,6 @@ func (d *deps) handlers(system *systemHandlers) apiHandlers {
 func (d *deps) server() *Server {
 	return &Server{
 		cfg: d.cfg, logger: d.logger, pool: d.pool, http: d.http, events: d.events, wake: d.wake, runner: d.runner, asks: d.asks, sessions: d.sessions,
-		messaging: d.messaging, identity: d.identity, InstanceID: d.instanceID, obs: d.obs,
+		messaging: d.messaging, identity: d.identity, connections: d.connections, InstanceID: d.instanceID, obs: d.obs,
 	}
 }

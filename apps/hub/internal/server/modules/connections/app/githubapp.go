@@ -38,6 +38,11 @@ type GitHubAuth interface {
 	Verify(ctx context.Context, c GitHubCredentials) error
 	// InstallationToken exchanges the App's JWT for an installation token.
 	InstallationToken(ctx context.Context, c GitHubCredentials) (InstallationToken, error)
+	// Item fetches the state of one pull request or issue with an installation token (reconciliation, ADR-0037 decision 12): the
+	// item as GitHub's API describes it, as the webhook event type it would have come in ("pull_request" or "issues"). kind is
+	// "pull_request", "issue" or "either" (written owner/repo#12). found is false when the repo or item isn't there or the
+	// installation can't see it.
+	Item(ctx context.Context, t InstallationToken, repo string, number int64, kind string) (event string, item []byte, found bool, err error)
 }
 
 // DefaultGitHubAPI is GitHub's API. A GitHub Enterprise Server hub would use its own base URL.
@@ -162,4 +167,73 @@ func (c *GitHubClient) InstallationToken(ctx context.Context, cr GitHubCredentia
 func (c *GitHubClient) Verify(ctx context.Context, cr GitHubCredentials) error {
 	_, err := c.InstallationToken(ctx, cr)
 	return err
+}
+
+// Item implements GitHubAuth: GET /repos/{repo}/pulls/{n} for a pull request, /issues/{n} for an issue; "either" asks for the
+// pull request first and falls back to the issue. repo is checked to be owner/name before it goes into a URL.
+func (c *GitHubClient) Item(ctx context.Context, t InstallationToken, repo string, number int64, kind string) (string, []byte, bool, error) {
+	if !validRepo(repo) || number <= 0 {
+		return "", nil, false, nil
+	}
+	if kind != "issue" {
+		body, found, err := c.get(ctx, t, fmt.Sprintf("/repos/%s/pulls/%d", repo, number))
+		if err != nil || found {
+			return "pull_request", body, found, err
+		}
+	}
+	if kind == "pull_request" {
+		return "", nil, false, nil
+	}
+	body, found, err := c.get(ctx, t, fmt.Sprintf("/repos/%s/issues/%d", repo, number))
+	return "issues", body, found, err
+}
+
+func validRepo(repo string) bool {
+	owner, name, ok := strings.Cut(repo, "/")
+	if !ok || owner == "" || name == "" || strings.Contains(name, "/") {
+		return false
+	}
+	for _, part := range []string{owner, name} {
+		if strings.ContainsFunc(part, func(r rune) bool { return !repoChar(r) }) {
+			return false
+		}
+	}
+	return owner != "." && owner != ".." && name != "." && name != ".."
+}
+
+func repoChar(r rune) bool {
+	return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_' || r == '.'
+}
+
+// get reads one path of the API with an installation token: found is false for a 404 (or a 403 the installation can't read).
+func (c *GitHubClient) get(ctx context.Context, t InstallationToken, path string) ([]byte, bool, error) {
+	base := strings.TrimRight(c.BaseURL, "/")
+	if base == "" {
+		base = DefaultGitHubAPI
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+path, nil)
+	if err != nil {
+		return nil, false, err
+	}
+	req.Header.Set("Authorization", "Bearer "+t.Token)
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
+	req.Header.Set("User-Agent", "ai-hub")
+	resp, err := c.client().Do(req)
+	if err != nil {
+		return nil, false, errors.New("GitHub could not be reached")
+	}
+	defer func() { _ = resp.Body.Close() }()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxGitHubResponse))
+	if err != nil {
+		return nil, false, errors.New("GitHub's answer could not be read")
+	}
+	switch resp.StatusCode {
+	case http.StatusOK:
+		return body, true, nil
+	case http.StatusNotFound, http.StatusForbidden, http.StatusGone:
+		return nil, false, nil
+	default:
+		return nil, false, fmt.Errorf("GitHub answered %d to a read", resp.StatusCode)
+	}
 }

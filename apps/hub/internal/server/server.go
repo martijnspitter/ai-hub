@@ -67,6 +67,8 @@ type Server struct {
 	messaging *messagingapp.Service
 	// identity marks stale runners offline in the background.
 	identity *identityapp.Service
+	// connections reconciles the state of linked pull requests and issues in the background (#423).
+	connections *connectionsapp.Service
 
 	// InstanceID identifies this hub installation.
 	InstanceID string
@@ -216,6 +218,20 @@ func backfillOnboarding(ctx context.Context, pool *pgxpool.Pool, events *eventst
 	return err
 }
 
+// backfillLinkedItems fills the read models of linked items (migration 00067) of a hub that had messages and deliveries
+// before they existed: the first start replays the log into the connections projector, then marks it done.
+func backfillLinkedItems(ctx context.Context, pool *pgxpool.Pool, events *eventstore.Store) error {
+	var done bool
+	if err := pool.QueryRow(ctx, `SELECT done FROM linked_items_backfill`).Scan(&done); err != nil || done {
+		return err
+	}
+	if _, err := events.Rebuild(ctx, "connections"); err != nil {
+		return err
+	}
+	_, err := pool.Exec(ctx, `UPDATE linked_items_backfill SET done = true`)
+	return err
+}
+
 // onboardingConfig is what the onboarding checklist's commands are built from: this hub's URL and, for a release
 // build, its version (a dev or untagged build has no release to install).
 func onboardingConfig(cfg config.Config) onboardingapp.Config {
@@ -299,6 +315,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	}()
 	go s.asks.RunExpiry(bg, askExpiryInterval, s.logger)
 	go s.identity.RunRunnerSweep(bg, runnerSweepInterval, s.logger)
+	go s.connections.RunReconcile(bg, connectionsapp.ReconcileInterval, s.logger)
 	if s.cfg.Limits.SessionIdleEnd > 0 {
 		go s.sessions.RunIdleSweep(bg, s.cfg.Limits.SessionIdleEnd, sessionIdleSweepInterval, s.logger)
 	}

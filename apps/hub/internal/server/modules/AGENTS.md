@@ -82,6 +82,26 @@ column on `messages` (`search`, config `hub_search`), so edits, deletes and rebu
   its field named in `withheld`; lengths are bounded; control characters dropped). Add a field to the payload, and it goes through
   the same `withholder`.
 - **GitHub App authentication** (`app/githubapp.go`: RS256 JWT, installation token) sits behind `GitHubAuth`; tests use an
-  `httptest` fake (`server.WithGitHubAuth`). Nothing fetches yet except `create_connection`'s verification (slice 1b adds the
-  reconciliation fetch, which must run in a reactor, never in a write transaction).
+  `httptest` fake (`config.Secrets.GitHubAPIURL`). It fetches in two places only, never in a write transaction:
+  `create_connection`'s verification and linked items (below).
 - Admin only and person-only (`x-person-only`); the `connection.*` events are in the admin audit log.
+- **Linked items (slice 1b, `app/items.go`, `store/projector.go`).** The projector turns every `connection.event_received`
+  into `github_items` (state: open, draft, merged, closed; an older delivery by GitHub's `updated_at` never overwrites a newer
+  one) and indexes the PR and issue mentions of messaging's `message.posted/edited/deleted` into `thread_references` (a URL,
+  `owner/repo#12`, a `link@1` card; a bare `#12` is stored without a repo and takes its thread's repo when read, so a channel's
+  repo changing needs no rebuild). Event lines (system messages) are never indexed. **An item is shown only where a thread
+  references it**: the Overview asks `Service.Linked(thread, keys)` after messaging said the reader may read the thread, so
+  the visibility is the thread's, nothing else (decision 3). The pull request on branch `agent/<last 8 chars of the thread id>`
+  links to its thread too; several matching threads all get it, never one guessed.
+- **`connections.linked_items` (in-tx policy)** runs after the projector: for an item the delivery changed it finds the threads
+  (by name, by bare number plus repo, by branch) and emits per thread `thread.linked_item_changed` with *that thread's scope*
+  (so the stream tells exactly its readers) and, when the **state** changed (`domain.Change`), a notice of the hub with an
+  `external_event@1` card: an entry, never a person's message, mentioning nobody so it wakes nobody (#424 is the CI wake). It
+  doesn't reopen a closed thread (`messaging.ReopenPolicy`). The hub learning of an item by a fetch is no change. Once per
+  change: the row says which event changed it (`last_event_id`, `changed`, `previous_state`).
+- **Reconciliation (decision 12).** `Service.Reconcile` (every `ReconcileInterval`, `Server.Serve`) and the `Fetcher` reactor
+  (a reference first appears) fetch with the installation token and record the *same* `connection.event_received` with
+  `fetched: true` and a `fetch:` delivery id (one inbound path, decision 16), only when it differs from what the hub knows, so
+  the log doesn't grow with polling. Reconcile holds back while a delivery arrived within `WebhookRecent`; `live_events` in the
+  Overview is false when none arrived within `LiveWindow`. Titles pass the same secret guard. Tests: `internal/server/linked_items_test.go`
+  (fake GitHub with `setItem`; `ReconcileLinkedItems` in `export_test.go`). A hub that upgrades replays the log into these read models once at its first start (`linked_items_backfill`, `backfillLinkedItems`). The Fetcher reactor has a checkpoint that moves while the hub runs: `readModels` in the tests leaves `reactor_checkpoints` out.

@@ -63,7 +63,10 @@ func renderOverview(w io.Writer, o client.ThreadOverview, now time.Time, limit i
 			if r.Title != nil && *r.Title != "" {
 				title = " " + preview(*r.Title, 80)
 			}
-			p.f("  %s %s%s\n", r.Label, state, title)
+			p.f("  %s %s%s%s\n", r.Label, state, title, liveNote(r))
+		}
+		if o.LiveEvents != nil && !*o.LiveEvents {
+			p.f("  (no live events: GitHub's webhook doesn't reach the hub, so these states are fetched every few minutes)\n")
 		}
 	}
 
@@ -209,4 +212,20 @@ func (p *printer) f(format string, a ...any) {
 	if p.err == nil {
 		_, p.err = fmt.Fprintf(p.w, format, a...)
 	}
+}
+
+// liveNote is who opened a reference and who was asked to review it, when the org's connection knows it (ADR-0037); it is
+// outside text, shown as data.
+func liveNote(r client.ThreadReference) string {
+	if r.Author == nil {
+		return ""
+	}
+	note := " (by " + *r.Author
+	if r.Reviewers != nil && len(*r.Reviewers) > 0 {
+		note += ", review asked of " + strings.Join(*r.Reviewers, ", ")
+	}
+	if r.Source != nil && *r.Source == client.ThreadReferenceSourceFetch {
+		note += ", fetched"
+	}
+	return note + ")"
 }

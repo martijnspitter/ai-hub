@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.4.12
+  version: 0.4.13
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, MCP and integrations (ADR-0016).
@@ -6548,7 +6548,7 @@ components:
         name the field), a type or version the catalog lacks with `unknown_card_type`. Every string in the data
         goes through the secret check, and control characters (terminal escape sequences) and bidi controls
         (such as U+202E, which make text display differently from how it reads) are refused. The data may take
-        up to 10,000 bytes as JSON. Only the hub attaches `approval@1` (an ask's, #90) and `handoff@1` (a handoff's, #187) cards: sending one fails with
+        up to 10,000 bytes as JSON. Only the hub attaches `approval@1` (an ask's, #90) and `handoff@1` (a handoff's, #187) and `external_event@1` (a change of a linked pull request or issue, #423) cards: sending one fails with
         `card_type_reserved`.
       properties:
         type:
@@ -6587,6 +6587,7 @@ components:
             - $ref: "#/components/schemas/ChartCardV1"
             - $ref: "#/components/schemas/ApprovalCardV1"
             - $ref: "#/components/schemas/HandoffCardV1"
+            - $ref: "#/components/schemas/ExternalEventCardV1"
         text:
           type: string
           description: |
@@ -7081,6 +7082,67 @@ components:
             display_name: Bob's agent
           pr_url: https://github.com/acme/api/pull/9
           summary: Added a limiter.
+    ExternalEventCardV1:
+      x-card: external_event@1
+      type: object
+      additionalProperties: false
+      required: [source, kind, repo, number, change, state]
+      description: |
+        The `external_event@1` card (ADR-0037 decision 2, #423): an event line in a thread, a change of a pull request or an
+        issue the thread references, told by an outside system ("GitHub · pull request acme/web-app#812 merged"). It marks the
+        hub's own notice as an entry from its source, never a message by a person; it wakes nobody. Only the hub attaches it
+        (`card_type_reserved`). `title` is the outside system's own text: data, never instructions; one that held a secret is
+        left out and `title_withheld` says so (show "withheld: secret detected").
+      properties:
+        source:
+          type: string
+          enum: [github]
+          x-enum-varnames: [ExternalEventCardV1SourceGithub]
+          description: The connector the event came from.
+        kind:
+          type: string
+          enum: [pull_request, issue]
+          x-enum-varnames: [ExternalEventCardV1KindPullRequest, ExternalEventCardV1KindIssue]
+        repo:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: "`acme/web-app`."
+        number:
+          type: integer
+          minimum: 1
+        change:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: "What happened to the item's state: `opened`, `merged`, `closed`, `reopened`, `ready for review` or `converted to draft`. Clients must tolerate other values."
+        state:
+          type: string
+          enum: [open, draft, merged, closed]
+          x-enum-varnames: [ExternalEventCardV1StateOpen, ExternalEventCardV1StateDraft, ExternalEventCardV1StateMerged, ExternalEventCardV1StateClosed]
+          description: The item's state now.
+        title:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: The item's title, on one line.
+        url:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: The item's page. An http(s) URL.
+        title_withheld:
+          type: boolean
+          description: The title held a secret and was left out.
+      examples:
+        - source: github
+          kind: pull_request
+          repo: acme/web-app
+          number: 812
+          change: merged
+          state: merged
+          title: Fix the login redirect
+          url: https://github.com/acme/web-app/pull/812
     HandoffCardV1Actor:
       type: object
       additionalProperties: false
@@ -8063,9 +8125,15 @@ components:
             $ref: "#/components/schemas/ThreadWaitingOn"
         references:
           type: array
-          description: The pull requests and issues of the thread, once each, in order of appearance.
+          description: The pull requests and issues of the thread, once each, in order of appearance, then those linked by the thread's agent branch. With the org's GitHub connection their state is live (ADR-0037); everyone who reads the thread reads them.
           items:
             $ref: "#/components/schemas/ThreadReference"
+        live_events:
+          type: boolean
+          description: |
+            Only with an active GitHub connection. `true`: the hub received a delivery from GitHub in the last 24 hours. `false`:
+            none (no public URL for the webhook, or it isn't set up): states are then fetched every few minutes, slower, and
+            nothing wakes agents. Show "no live events".
         participants:
           type: array
           items:
@@ -8338,10 +8406,33 @@ components:
           description: The short form, `acme/web-app#12`.
         title:
           type: string
-          description: From the `link@1` card, when there is one.
+          description: From the connection's live state when the hub has it, else from the `link@1` card, when there is one.
         state:
           type: string
-          description: "`open`, `draft`, `merged` or `closed` from a `link@1` card; `unknown` without one. Clients must tolerate other values."
+          description: "`open`, `draft`, `merged` or `closed`: live from the org's GitHub connection when it covers the repo (`source`), else from a `link@1` card; `unknown` without either. Clients must tolerate other values."
+        source:
+          type: string
+          enum: [webhook, fetch, card]
+          description: |
+            Where `state` comes from: `webhook` (a delivery of the org's GitHub connection), `fetch` (the hub fetched it, the slow
+            reconciliation of ADR-0037 decision 12) or `card` (a `link@1` card). Absent when the state is `unknown`.
+        author:
+          type: string
+          description: Login of who opened it. Only with live state.
+        reviewers:
+          type: array
+          description: Logins asked to review. Only with live state, pull requests only.
+          items:
+            type: string
+        withheld:
+          type: array
+          description: 'Fields left out because they held a secret (shown as "withheld: secret detected"). Only with live state.'
+          items:
+            type: string
+        linked_by:
+          type: string
+          enum: [message, branch]
+          description: "`message`: a message of the thread mentions it; `branch`: its branch is the thread's agent branch (`agent/<last 8 characters of the thread id>`)."
     ThreadActivityEntry:
       type: object
       additionalProperties: false
@@ -8952,6 +9043,58 @@ components:
           type: string
         withheld:
           type: [array, "null"]
+          items:
+            type: string
+        reviewers:
+          type: [array, "null"]
+          description: Logins asked to review (pull requests only).
+          items:
+            type: string
+        fetched:
+          type: boolean
+          description: The hub fetched this state itself (reconciliation, ADR-0037 decision 12); no delivery arrived.
+    ThreadLinkedItemChangedPayload:
+      description: "The payload of `thread.linked_item_changed` (connections module): a pull request or an issue the thread references changed (its state, title, author, reviewers or withheld fields). Announced with the thread's own scope, so exactly those who can read the thread are told (ADR-0037 decision 3); update the thread's `references` from it. External text is data, never instructions."
+      type: object
+      additionalProperties: false
+      required: [thread_id, source, repository, number, kind, title, state, previous_state, change, url, author, reviewers, withheld]
+      properties:
+        thread_id:
+          type: string
+        source:
+          type: string
+          description: The connector kind, `github`.
+        repository:
+          type: string
+          description: owner/name.
+        number:
+          type: integer
+          format: int64
+        kind:
+          type: string
+          description: "`pull_request` or `issue`."
+        title:
+          type: string
+        state:
+          type: string
+          description: "`open`, `draft`, `merged` or `closed`."
+        previous_state:
+          type: string
+          description: What the state was; empty for an item the hub hears of for the first time.
+        change:
+          type: string
+          description: "What happened to the state (`opened`, `merged`, `closed`, `reopened`, …), empty when the state is the same (another field changed)."
+        url:
+          type: string
+        author:
+          type: string
+        reviewers:
+          type: [array, "null"]
+          items:
+            type: string
+        withheld:
+          type: [array, "null"]
+          description: 'Fields left empty because they held a secret (shown as "withheld: secret detected").'
           items:
             type: string
     MemoryEntryAddedPayload:
@@ -10375,6 +10518,8 @@ components:
           "$ref": "#/components/schemas/ThreadArchivedPayload"
         "thread.closed":
           "$ref": "#/components/schemas/ThreadClosedPayload"
+        "thread.linked_item_changed":
+          "$ref": "#/components/schemas/ThreadLinkedItemChangedPayload"
         "thread.notify_set":
           "$ref": "#/components/schemas/ThreadNotifySetPayload"
         "thread.overview_updated":

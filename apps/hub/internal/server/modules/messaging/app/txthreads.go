@@ -44,3 +44,14 @@ func (TxThreads) MessageSeqs(ctx context.Context, tx pgx.Tx, threadID string) (m
 	}
 	return out, nil
 }
+
+// ThreadRepos is Service.ThreadRepos read through tx: the repo the thread or else its channel has (#291), by thread id.
+func (TxThreads) ThreadRepos(ctx context.Context, tx pgx.Tx, threadIDs []string) (map[string]string, error) {
+	return threadRepos(ctx, store.New(tx), threadIDs)
+}
+
+// ThreadsEndingWith gives the threads whose id ends with suffix, read through tx: an agent's branch names its thread by the
+// last 8 characters of its id (agent/<suffix>), so a pull request on that branch belongs to it (ADR-0037 decision 10).
+func (TxThreads) ThreadsEndingWith(ctx context.Context, tx pgx.Tx, suffix string) ([]string, error) {
+	return store.New(tx).ThreadsEndingWith(ctx, suffix)
+}

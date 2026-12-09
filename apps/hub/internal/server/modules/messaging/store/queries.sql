@@ -23,6 +23,10 @@ SELECT t.id AS thread_id, t.repo AS thread_repo, s.repo AS channel_repo
 FROM threads t JOIN spaces s ON s.id = t.space_id
 WHERE t.id = ANY(sqlc.arg(thread_ids)::text[]);
 
+-- name: ThreadsEndingWith :many
+-- The threads whose id ends with suffix: an agent's branch is agent/<the last 8 characters of its thread's id> (ADR-0029).
+SELECT id FROM threads WHERE right(id, length(sqlc.arg(suffix)::text)) = sqlc.arg(suffix)::text ORDER BY id;
+
 -- name: BumpThread :exec
 UPDATE threads SET reply_count = reply_count + 1, last_activity_at = $2, last_seq = $3 WHERE id = $1;
 

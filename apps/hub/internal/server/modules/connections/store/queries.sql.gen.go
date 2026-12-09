@@ -31,6 +31,61 @@ func (q *Queries) ActiveConnectionOfKind(ctx context.Context, kind string) (Conn
 	return i, err
 }
 
+const bareReferenceThreads = `-- name: BareReferenceThreads :many
+SELECT DISTINCT thread_id FROM thread_references WHERE repo_key = '' AND number = $1
+`
+
+// The threads that mention #number without a repo: the caller keeps those whose repo is the item's.
+func (q *Queries) BareReferenceThreads(ctx context.Context, number int64) ([]string, error) {
+	rows, err := q.db.Query(ctx, bareReferenceThreads, number)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var thread_id string
+		if err := rows.Scan(&thread_id); err != nil {
+			return nil, err
+		}
+		items = append(items, thread_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const bareReferencesOfMessage = `-- name: BareReferencesOfMessage :many
+SELECT thread_id, number FROM thread_references WHERE message_id = $1 AND repo_key = ''
+`
+
+type BareReferencesOfMessageRow struct {
+	ThreadID string
+	Number   int64
+}
+
+// The #12 mentions of a message without a repo, and the thread they are in.
+func (q *Queries) BareReferencesOfMessage(ctx context.Context, messageID string) ([]BareReferencesOfMessageRow, error) {
+	rows, err := q.db.Query(ctx, bareReferencesOfMessage, messageID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BareReferencesOfMessageRow
+	for rows.Next() {
+		var i BareReferencesOfMessageRow
+		if err := rows.Scan(&i.ThreadID, &i.Number); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const connectionByID = `-- name: ConnectionByID :one
 SELECT id, kind, status, app_id, installation_id, created_by, created_at, revoked_by, revoked_at FROM connections WHERE id = $1
 `
@@ -61,6 +116,15 @@ func (q *Queries) CountSecrets(ctx context.Context, connectionID string) (int64,
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const deleteMessageReferences = `-- name: DeleteMessageReferences :exec
+DELETE FROM thread_references WHERE message_id = $1
+`
+
+func (q *Queries) DeleteMessageReferences(ctx context.Context, messageID string) error {
+	_, err := q.db.Exec(ctx, deleteMessageReferences, messageID)
+	return err
 }
 
 const deliverySeen = `-- name: DeliverySeen :one
@@ -132,7 +196,7 @@ func (q *Queries) InsertConnection(ctx context.Context, arg InsertConnectionPara
 }
 
 const insertDelivery = `-- name: InsertDelivery :exec
-INSERT INTO connection_deliveries (delivery_id, connection_id, event, received_at) VALUES ($1, $2, $3, $4)
+INSERT INTO connection_deliveries (delivery_id, connection_id, event, received_at, fetched) VALUES ($1, $2, $3, $4, $5)
 `
 
 type InsertDeliveryParams struct {
@@ -140,6 +204,7 @@ type InsertDeliveryParams struct {
 	ConnectionID string
 	Event        string
 	ReceivedAt   time.Time
+	Fetched      bool
 }
 
 func (q *Queries) InsertDelivery(ctx context.Context, arg InsertDeliveryParams) error {
@@ -148,8 +213,157 @@ func (q *Queries) InsertDelivery(ctx context.Context, arg InsertDeliveryParams) 
 		arg.ConnectionID,
 		arg.Event,
 		arg.ReceivedAt,
+		arg.Fetched,
 	)
 	return err
+}
+
+const insertThreadReference = `-- name: InsertThreadReference :exec
+INSERT INTO thread_references (thread_id, message_id, repo_key, number) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING
+`
+
+type InsertThreadReferenceParams struct {
+	ThreadID  string
+	MessageID string
+	RepoKey   string
+	Number    int64
+}
+
+func (q *Queries) InsertThreadReference(ctx context.Context, arg InsertThreadReferenceParams) error {
+	_, err := q.db.Exec(ctx, insertThreadReference,
+		arg.ThreadID,
+		arg.MessageID,
+		arg.RepoKey,
+		arg.Number,
+	)
+	return err
+}
+
+const itemByKey = `-- name: ItemByKey :one
+SELECT repo_key, number, repo, kind, title, state, author, reviewers, url, head_branch, withheld, fetched, provider_updated_at, updated_at, last_event_id, previous_state, changed FROM github_items WHERE repo_key = $1 AND number = $2
+`
+
+type ItemByKeyParams struct {
+	RepoKey string
+	Number  int64
+}
+
+func (q *Queries) ItemByKey(ctx context.Context, arg ItemByKeyParams) (GithubItem, error) {
+	row := q.db.QueryRow(ctx, itemByKey, arg.RepoKey, arg.Number)
+	var i GithubItem
+	err := row.Scan(
+		&i.RepoKey,
+		&i.Number,
+		&i.Repo,
+		&i.Kind,
+		&i.Title,
+		&i.State,
+		&i.Author,
+		&i.Reviewers,
+		&i.Url,
+		&i.HeadBranch,
+		&i.Withheld,
+		&i.Fetched,
+		&i.ProviderUpdatedAt,
+		&i.UpdatedAt,
+		&i.LastEventID,
+		&i.PreviousState,
+		&i.Changed,
+	)
+	return i, err
+}
+
+const itemChangedBy = `-- name: ItemChangedBy :one
+SELECT repo_key, number, repo, kind, title, state, author, reviewers, url, head_branch, withheld, fetched, provider_updated_at, updated_at, last_event_id, previous_state, changed FROM github_items WHERE last_event_id = $1 AND changed
+`
+
+// The item the event changed, when it changed something shown.
+func (q *Queries) ItemChangedBy(ctx context.Context, lastEventID string) (GithubItem, error) {
+	row := q.db.QueryRow(ctx, itemChangedBy, lastEventID)
+	var i GithubItem
+	err := row.Scan(
+		&i.RepoKey,
+		&i.Number,
+		&i.Repo,
+		&i.Kind,
+		&i.Title,
+		&i.State,
+		&i.Author,
+		&i.Reviewers,
+		&i.Url,
+		&i.HeadBranch,
+		&i.Withheld,
+		&i.Fetched,
+		&i.ProviderUpdatedAt,
+		&i.UpdatedAt,
+		&i.LastEventID,
+		&i.PreviousState,
+		&i.Changed,
+	)
+	return i, err
+}
+
+const itemsOfKeysOrBranch = `-- name: ItemsOfKeysOrBranch :many
+SELECT repo_key, number, repo, kind, title, state, author, reviewers, url, head_branch, withheld, fetched, provider_updated_at, updated_at, last_event_id, previous_state, changed FROM github_items
+WHERE repo_key || '#' || number::text = ANY($1::text[])
+   OR ($2::text <> '' AND head_branch = $2::text)
+ORDER BY repo_key, number
+`
+
+type ItemsOfKeysOrBranchParams struct {
+	Keys   []string
+	Branch string
+}
+
+// Items by "repo_key#number" and the pull request on a thread's agent branch (empty branch: none).
+func (q *Queries) ItemsOfKeysOrBranch(ctx context.Context, arg ItemsOfKeysOrBranchParams) ([]GithubItem, error) {
+	rows, err := q.db.Query(ctx, itemsOfKeysOrBranch, arg.Keys, arg.Branch)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GithubItem
+	for rows.Next() {
+		var i GithubItem
+		if err := rows.Scan(
+			&i.RepoKey,
+			&i.Number,
+			&i.Repo,
+			&i.Kind,
+			&i.Title,
+			&i.State,
+			&i.Author,
+			&i.Reviewers,
+			&i.Url,
+			&i.HeadBranch,
+			&i.Withheld,
+			&i.Fetched,
+			&i.ProviderUpdatedAt,
+			&i.UpdatedAt,
+			&i.LastEventID,
+			&i.PreviousState,
+			&i.Changed,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lastDelivery = `-- name: LastDelivery :one
+SELECT received_at FROM connection_deliveries WHERE NOT fetched ORDER BY received_at DESC LIMIT 1
+`
+
+// When the newest delivery arrived (a webhook, not a fetch); no row without one.
+func (q *Queries) LastDelivery(ctx context.Context) (time.Time, error) {
+	row := q.db.QueryRow(ctx, lastDelivery)
+	var received_at time.Time
+	err := row.Scan(&received_at)
+	return received_at, err
 }
 
 const listConnections = `-- name: ListConnections :many
@@ -217,6 +431,52 @@ func (q *Queries) PutSecret(ctx context.Context, arg PutSecretParams) error {
 	return err
 }
 
+const referencedItemsToFetch = `-- name: ReferencedItemsToFetch :many
+SELECT r.repo_key, r.number, COALESCE(i.state, '') AS state, COALESCE(i.kind, '') AS kind, COALESCE(i.repo, '') AS repo
+FROM (SELECT DISTINCT repo_key, number FROM thread_references WHERE repo_key <> '') r
+LEFT JOIN github_items i ON i.repo_key = r.repo_key AND i.number = r.number
+WHERE i.repo_key IS NULL OR i.state IN ('open', 'draft')
+ORDER BY r.repo_key, r.number
+LIMIT $1
+`
+
+type ReferencedItemsToFetchRow struct {
+	RepoKey string
+	Number  int64
+	State   string
+	Kind    string
+	Repo    string
+}
+
+// Every item some thread mentions by name, with the state the hub knows (empty when it doesn't know the item yet) and when it
+// learned it, for reconciliation. Items that ended (merged or closed) are only checked when the hub knows nothing of them:
+// a webhook says when they change again, and a missed reopening is rare.
+func (q *Queries) ReferencedItemsToFetch(ctx context.Context, maxRows int32) ([]ReferencedItemsToFetchRow, error) {
+	rows, err := q.db.Query(ctx, referencedItemsToFetch, maxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReferencedItemsToFetchRow
+	for rows.Next() {
+		var i ReferencedItemsToFetchRow
+		if err := rows.Scan(
+			&i.RepoKey,
+			&i.Number,
+			&i.State,
+			&i.Kind,
+			&i.Repo,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const revokeConnection = `-- name: RevokeConnection :exec
 UPDATE connections SET status = 'revoked', revoked_by = $2, revoked_at = $3 WHERE id = $1
 `
@@ -229,5 +489,136 @@ type RevokeConnectionParams struct {
 
 func (q *Queries) RevokeConnection(ctx context.Context, arg RevokeConnectionParams) error {
 	_, err := q.db.Exec(ctx, revokeConnection, arg.ID, arg.RevokedBy, arg.RevokedAt)
+	return err
+}
+
+const threadsReferencing = `-- name: ThreadsReferencing :many
+SELECT DISTINCT thread_id FROM thread_references WHERE repo_key = $1 AND number = $2 AND repo_key <> ''
+`
+
+type ThreadsReferencingParams struct {
+	RepoKey string
+	Number  int64
+}
+
+// The threads that mention an item by name.
+func (q *Queries) ThreadsReferencing(ctx context.Context, arg ThreadsReferencingParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, threadsReferencing, arg.RepoKey, arg.Number)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var thread_id string
+		if err := rows.Scan(&thread_id); err != nil {
+			return nil, err
+		}
+		items = append(items, thread_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const unknownItemsOfMessage = `-- name: UnknownItemsOfMessage :many
+SELECT r.repo_key, r.number FROM thread_references r
+LEFT JOIN github_items i ON i.repo_key = r.repo_key AND i.number = r.number
+WHERE r.message_id = $1 AND r.repo_key <> '' AND i.repo_key IS NULL
+`
+
+type UnknownItemsOfMessageRow struct {
+	RepoKey string
+	Number  int64
+}
+
+// The items a message mentions by name that the hub knows nothing of yet.
+func (q *Queries) UnknownItemsOfMessage(ctx context.Context, messageID string) ([]UnknownItemsOfMessageRow, error) {
+	rows, err := q.db.Query(ctx, unknownItemsOfMessage, messageID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UnknownItemsOfMessageRow
+	for rows.Next() {
+		var i UnknownItemsOfMessageRow
+		if err := rows.Scan(&i.RepoKey, &i.Number); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const upsertItem = `-- name: UpsertItem :exec
+INSERT INTO github_items (repo_key, number, repo, kind, title, state, author, reviewers, url, head_branch, withheld, fetched,
+                          provider_updated_at, updated_at, last_event_id, previous_state, changed)
+VALUES ($1, $2, $3, $4, $5, $6, $7,
+        $8::text[], $9, $10, $11::text[], $12,
+        $13, $14, $15, '', true)
+ON CONFLICT (repo_key, number) DO UPDATE SET
+    repo = EXCLUDED.repo,
+    kind = EXCLUDED.kind,
+    title = EXCLUDED.title,
+    state = EXCLUDED.state,
+    author = EXCLUDED.author,
+    reviewers = EXCLUDED.reviewers,
+    url = EXCLUDED.url,
+    head_branch = CASE WHEN EXCLUDED.head_branch = '' THEN github_items.head_branch ELSE EXCLUDED.head_branch END,
+    withheld = EXCLUDED.withheld,
+    fetched = EXCLUDED.fetched,
+    provider_updated_at = COALESCE(EXCLUDED.provider_updated_at, github_items.provider_updated_at),
+    updated_at = EXCLUDED.updated_at,
+    last_event_id = EXCLUDED.last_event_id,
+    previous_state = github_items.state,
+    changed = (github_items.state, github_items.title, github_items.author, github_items.url, github_items.reviewers, github_items.withheld)
+              IS DISTINCT FROM (EXCLUDED.state, EXCLUDED.title, EXCLUDED.author, EXCLUDED.url, EXCLUDED.reviewers, EXCLUDED.withheld)
+WHERE github_items.provider_updated_at IS NULL OR EXCLUDED.provider_updated_at IS NULL
+   OR EXCLUDED.provider_updated_at >= github_items.provider_updated_at
+`
+
+type UpsertItemParams struct {
+	RepoKey           string
+	Number            int64
+	Repo              string
+	Kind              string
+	Title             string
+	State             string
+	Author            string
+	Reviewers         []string
+	Url               string
+	HeadBranch        string
+	Withheld          []string
+	Fetched           bool
+	ProviderUpdatedAt *time.Time
+	UpdatedAt         time.Time
+	LastEventID       string
+}
+
+// The state of an item as a delivery or a fetch says it. An older delivery (by GitHub's own clock) never overwrites a newer
+// one: then nothing changes, and the policy that announces changes sees no change. changed says whether anything shown
+// differs, previous_state what the state was (empty for an item the hub hears of for the first time).
+func (q *Queries) UpsertItem(ctx context.Context, arg UpsertItemParams) error {
+	_, err := q.db.Exec(ctx, upsertItem,
+		arg.RepoKey,
+		arg.Number,
+		arg.Repo,
+		arg.Kind,
+		arg.Title,
+		arg.State,
+		arg.Author,
+		arg.Reviewers,
+		arg.Url,
+		arg.HeadBranch,
+		arg.Withheld,
+		arg.Fetched,
+		arg.ProviderUpdatedAt,
+		arg.UpdatedAt,
+		arg.LastEventID,
+	)
 	return err
 }

@@ -19,3 +19,23 @@ type Connection struct {
 	RevokedBy      *string
 	RevokedAt      *time.Time
 }
+
+type GithubItem struct {
+	RepoKey           string
+	Number            int64
+	Repo              string
+	Kind              string
+	Title             string
+	State             string
+	Author            string
+	Reviewers         []string
+	Url               string
+	HeadBranch        string
+	Withheld          []string
+	Fetched           bool
+	ProviderUpdatedAt *time.Time
+	UpdatedAt         time.Time
+	LastEventID       string
+	PreviousState     string
+	Changed           bool
+}

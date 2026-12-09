@@ -69,25 +69,32 @@ func (s *Service) ReceiveGitHub(ctx context.Context, d GitHubDelivery) error {
 		return err
 	}
 	received.DeliveryID = d.ID
-	_, err = eventstore.Execute(ctx, s.events, eventstore.Command{ActorID: eventstore.SystemActor, Operation: "receive_github_webhook"},
+	return s.record(ctx, conn.ID, "receive_github_webhook", received)
+}
+
+// record appends a received event for the connection once: under the append lock, a delivery id seen before is refused
+// (ErrDeliveryReplayed). Its scope is internal (newEvents).
+func (s *Service) record(ctx context.Context, connectionID, operation string, received domain.EventReceived) error {
+	_, err := eventstore.Execute(ctx, s.events, eventstore.Command{ActorID: eventstore.SystemActor, Operation: operation},
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[struct{}], error) {
 			if err := eventstore.LockAppends(ctx, tx); err != nil {
 				return eventstore.Decision[struct{}]{}, err
 			}
 			q := store.New(tx)
-			c, err := q.ConnectionByID(ctx, conn.ID)
+			c, err := q.ConnectionByID(ctx, connectionID)
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return eventstore.Decision[struct{}]{}, err
 			}
-			seen, err := q.DeliverySeen(ctx, d.ID)
+			exists := err == nil
+			seen, err := q.DeliverySeen(ctx, received.DeliveryID)
 			if err != nil {
 				return eventstore.Decision[struct{}]{}, err
 			}
-			events, err := domain.Receive(domain.Connection{Exists: err == nil, ID: c.ID, Kind: c.Kind, Status: c.Status}, received, seen)
+			events, err := domain.Receive(domain.Connection{Exists: exists, ID: c.ID, Kind: c.Kind, Status: c.Status}, received, seen)
 			if err != nil {
 				return eventstore.Decision[struct{}]{}, err
 			}
-			return eventstore.Decision[struct{}]{Events: newEvents(conn.ID, events)}, nil
+			return eventstore.Decision[struct{}]{Events: newEvents(connectionID, events)}, nil
 		})
 	return err
 }

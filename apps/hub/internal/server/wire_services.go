@@ -45,7 +45,7 @@ func (d *deps) wireServices() {
 	d.wireInbox()
 	d.wireAsks()
 	d.activity = activityapp.New(d.pool, d.messaging, d.identity)
-	d.overview = overviewapp.New(d.events, d.pool, d.identity, overviewSources(d.messaging, d.activity, d.asks))
+	d.overview = overviewapp.New(d.events, d.pool, d.identity, overviewSources(d.messaging, d.activity, d.asks, d.connections))
 }
 
 // A session token dies with its session (ADR-0034 decision 8): identity asks sessions on every request whether it
@@ -115,5 +115,8 @@ func (d *deps) wireConnections() {
 		d.logger.Error("master key", "error", err)
 		ring, _ = secretbox.New()
 	}
-	d.connections = connectionsapp.New(d.events, d.pool, d.identity, connectionsapp.Options{Keyring: ring, GitHub: &connectionsapp.GitHubClient{BaseURL: d.cfg.Secrets.GitHubAPIURL}, Logger: d.logger})
+	d.connections = connectionsapp.New(d.events, d.pool, d.identity, connectionsapp.Options{
+		Keyring: ring, GitHub: &connectionsapp.GitHubClient{BaseURL: d.cfg.Secrets.GitHubAPIURL}, Logger: d.logger,
+		Threads: d.messaging,
+	})
 }

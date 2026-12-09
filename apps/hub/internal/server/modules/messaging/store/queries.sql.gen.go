@@ -1651,6 +1651,31 @@ func (q *Queries) ThreadsClosedBefore(ctx context.Context, arg ThreadsClosedBefo
 	return items, nil
 }
 
+const threadsEndingWith = `-- name: ThreadsEndingWith :many
+SELECT id FROM threads WHERE right(id, length($1::text)) = $1::text ORDER BY id
+`
+
+// The threads whose id ends with suffix: an agent's branch is agent/<the last 8 characters of its thread's id> (ADR-0029).
+func (q *Queries) ThreadsEndingWith(ctx context.Context, suffix string) ([]string, error) {
+	rows, err := q.db.Query(ctx, threadsEndingWith, suffix)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const touchSpace = `-- name: TouchSpace :exec
 UPDATE spaces SET last_activity_at = $2, last_seq = $3 WHERE id = $1
 `

@@ -77,7 +77,20 @@ func (h *Overview) GetThreadOverview(ctx context.Context, req api.GetThreadOverv
 			title := r.Title
 			out.References[i].Title = &title
 		}
+		if r.Source != "" {
+			src := api.ThreadReferenceSource(r.Source)
+			out.References[i].Source = &src
+		}
+		if r.LinkedBy != "" {
+			by := api.ThreadReferenceLinkedBy(r.LinkedBy)
+			out.References[i].LinkedBy = &by
+		}
+		if r.Source == app.SourceWebhook || r.Source == app.SourceFetch {
+			author, reviewers, withheld := r.Author, orEmpty(r.Reviewers), orEmpty(r.Withheld)
+			out.References[i].Author, out.References[i].Reviewers, out.References[i].Withheld = &author, &reviewers, &withheld
+		}
 	}
+	out.LiveEvents = o.LiveEvents
 	for i, p := range o.Participants {
 		out.Participants[i] = toActor(p)
 	}
@@ -231,4 +244,11 @@ func toActor(p auth.Profile) api.Actor {
 		out.OnBehalfOf = &on
 	}
 	return out
+}
+
+func orEmpty(l []string) []string {
+	if l == nil {
+		return []string{}
+	}
+	return l
 }
