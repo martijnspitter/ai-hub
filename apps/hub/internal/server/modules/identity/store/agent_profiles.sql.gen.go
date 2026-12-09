@@ -86,7 +86,7 @@ func (q *Queries) FindAgents(ctx context.Context, arg FindAgentsParams) ([]Agent
 }
 
 const otherCustomNames = `-- name: OtherCustomNames :many
-SELECT custom_name FROM agents WHERE id <> $1 AND custom_name <> ''
+SELECT custom_name FROM agents WHERE id <> $1 AND custom_name <> '' AND deactivated_at IS NULL
 `
 
 // The names the other agents' owners gave them: their mention names are taken too (#610).
@@ -182,12 +182,12 @@ func (q *Queries) SetUserDisplayName(ctx context.Context, arg SetUserDisplayName
 const takenNames = `-- name: TakenNames :many
 SELECT display_name AS name FROM users
 UNION ALL SELECT handle FROM users
-UNION ALL SELECT display_name FROM agents WHERE id <> $1::text
+UNION ALL SELECT display_name FROM agents WHERE id <> $1::text AND deactivated_at IS NULL
 UNION ALL SELECT handle FROM agents WHERE id <> $1::text
 `
 
 // Every name an agent's name must not equal (ignoring case and accents, decided by the domain): people's display
-// names and handles, and the names and handles of the other agents.
+// names and handles, and the handles and (live agents only) names of the other agents.
 func (q *Queries) TakenNames(ctx context.Context, agentID string) ([]string, error) {
 	rows, err := q.db.Query(ctx, takenNames, agentID)
 	if err != nil {

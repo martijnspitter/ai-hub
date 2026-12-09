@@ -19,5 +19,5 @@ WHERE agents.handle = ANY(sqlc.arg(handles)::text[]);
 -- Agents that have a name of their own, so possibly a mention name (#610; derived in the domain, there are few).
 SELECT agents.*, coalesce(u.handle, '')::text AS owner_handle, coalesce(u.display_name, '')::text AS owner_display_name
 FROM agents LEFT JOIN users u ON u.id = agents.owner_user_id
-WHERE agents.custom_name <> ''
+WHERE agents.custom_name <> '' AND agents.deactivated_at IS NULL
 ORDER BY agents.id;

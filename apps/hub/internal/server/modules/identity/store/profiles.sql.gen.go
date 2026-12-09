@@ -130,7 +130,7 @@ func (q *Queries) AgentsByIDs(ctx context.Context, ids []string) ([]AgentsByIDsR
 const agentsWithCustomName = `-- name: AgentsWithCustomName :many
 SELECT agents.id, agents.kind, agents.handle, agents.display_name, agents.owner_user_id, agents.created_at, agents.deactivated_at, agents.description, agents.expertise, agents.tags, agents.preferred_repo, agents.custom_name, coalesce(u.handle, '')::text AS owner_handle, coalesce(u.display_name, '')::text AS owner_display_name
 FROM agents LEFT JOIN users u ON u.id = agents.owner_user_id
-WHERE agents.custom_name <> ''
+WHERE agents.custom_name <> '' AND agents.deactivated_at IS NULL
 ORDER BY agents.id
 `
 
