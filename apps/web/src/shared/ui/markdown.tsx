@@ -133,7 +133,11 @@ const chipClass =
  * A mention: the text as written, and for an agent its hexagon, its owner and, on hover, whose agent it is, whether it
  * was written as the handle or as the mention name (ADR-0027: an agent never shows as a bare name).
  */
-function MentionChip({ name, children, ...props }: ComponentProps<"span"> & { name: string }) {
+export function MentionChip({
+	name,
+	children,
+	...props
+}: ComponentProps<"span"> & { name: string }) {
 	const agent = useResolveMention()(name);
 	if (!agent) {
 		return (

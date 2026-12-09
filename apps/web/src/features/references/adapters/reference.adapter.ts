@@ -22,5 +22,8 @@ export function toOverviewReference(
 		status: r.status ?? null,
 		assignee: r.assignee ?? null,
 		priority: r.priority ?? null,
+		ci: r.ci
+			? { state: r.ci.state, done: r.ci.done, total: r.ci.total, failed: r.ci.failed }
+			: null,
 	};
 }

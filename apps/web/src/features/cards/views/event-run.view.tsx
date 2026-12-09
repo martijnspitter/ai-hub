@@ -1,6 +1,24 @@
 import { cx } from "@/shared/lib/cx";
+import { MentionChip } from "@/shared/ui/markdown";
+import { useResolveMentionedId } from "@/shared/ui/mention-context";
 import type { ApprovalHandlers, EventLineViewModel, EventRunRow } from "../types/card.types";
 import { CardView } from "./card.view";
+
+/** The agents the hub's notice is for, as mention chips ("CI failed" → the agent whose pull request it is, #646). */
+function MentionedAgents({ ids }: { ids: readonly string[] }) {
+	const resolve = useResolveMentionedId();
+	const handles = ids.flatMap((id) => resolve(id) ?? []);
+	if (handles.length === 0) {
+		return null;
+	}
+	return (
+		<p data-testid="event-mentions" className="flex flex-wrap gap-1 pl-5 text-xs">
+			{handles.map((handle) => (
+				<MentionChip key={handle} name={handle} data-mention={handle}>{`@${handle}`}</MentionChip>
+			))}
+		</p>
+	);
+}
 
 const lineClass =
 	"data-[focused=true]:rounded-control data-[focused=true]:bg-selected data-[focused=true]:outline-2 data-[focused=true]:outline-focus data-[focused=true]:outline-offset-4";
@@ -25,6 +43,7 @@ function Line({
 			{line.cards.map((card) => (
 				<CardView key={card.key} card={card} approval={approval} />
 			))}
+			<MentionedAgents ids={line.mentions} />
 		</li>
 	);
 }

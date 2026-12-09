@@ -19,6 +19,7 @@ const ref: OverviewReference = {
 	status: null,
 	assignee: null,
 	priority: null,
+	ci: null,
 };
 
 describe("referenceRow", () => {
@@ -65,6 +66,7 @@ describe("referenceRow", () => {
 			status: null,
 			assignee: null,
 			priority: null,
+			ci: null,
 		};
 
 		it("says who opened it, who was asked to review and how it was linked", () => {
@@ -98,5 +100,28 @@ describe("toReferenceStates", () => {
 			"acme/web-app#12": { label: "Merged", tone: "accent" },
 		});
 		expect(toReferenceStates([])).toEqual({});
+	});
+});
+
+describe("CI badges (#646)", () => {
+	const ci = (state: string, done: number, total: number, failed = 0) => ({
+		...ref,
+		ci: { state, done, total, failed },
+	});
+
+	it.each([
+		[ci("passed", 5, 5), { label: "CI passed", tone: "success" }],
+		[ci("failed", 5, 5, 2), { label: "CI failed · 2 of 5", tone: "danger" }],
+		[ci("running", 3, 5), { label: "CI running · 3/5", tone: "warning" }],
+	])("shows the checks of a pull request as a badge", (item, badge) => {
+		expect(referenceRow(item).ci).toEqual(badge);
+		expect(toReferenceStates([item])["acme/web-app#12"]?.ci).toEqual(badge);
+	});
+
+	it("shows none without checks, for a state a newer hub adds, and for a Linear issue", () => {
+		expect(referenceRow(ref).ci).toBeNull();
+		expect(referenceRow(ci("queued", 0, 1)).ci).toBeNull();
+		expect(toReferenceStates([ref])["acme/web-app#12"]).not.toHaveProperty("ci");
+		expect(referenceRow({ ...ci("failed", 1, 1, 1), provider: "linear" }).ci).toBeNull();
 	});
 });

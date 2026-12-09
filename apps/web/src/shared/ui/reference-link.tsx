@@ -25,6 +25,8 @@ export type ReferenceStates = Readonly<
 		{
 			readonly label: string;
 			readonly tone: BadgeTone;
+			/** A pull request's CI (#646): "CI failed · 2 of 5"; absent when the hub knows of no check. */
+			readonly ci?: { readonly label: string; readonly tone: BadgeTone };
 			/** A Linear issue's page (#643): a key in a message links there. Only an http(s) URL. */
 			readonly url?: string;
 		}
@@ -58,9 +60,20 @@ export function ReferenceStatePill({ reference }: { reference: Reference }) {
 		return null;
 	}
 	return (
-		<Badge tone={state.tone} data-reference-state={reference.key} className="ml-1 align-baseline">
-			{state.label}
-		</Badge>
+		<>
+			<Badge tone={state.tone} data-reference-state={reference.key} className="ml-1 align-baseline">
+				{state.label}
+			</Badge>
+			{state.ci && (
+				<Badge
+					tone={state.ci.tone}
+					data-reference-ci={reference.key}
+					className="ml-1 align-baseline"
+				>
+					{state.ci.label}
+				</Badge>
+			)}
+		</>
 	);
 }
 

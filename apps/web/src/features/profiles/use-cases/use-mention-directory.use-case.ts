@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from "react";
 import { useInjected } from "@/core/di/use-injected";
-import { mentionResolver } from "../services/mentions.mapper";
+import { mentionIdResolver, mentionResolver } from "../services/mentions.mapper";
 import { ProfilesServiceToken } from "../services/profiles.service";
 import { useMentionableAgents } from "./use-mentionable-agents.use-case";
 
@@ -11,5 +11,10 @@ export function useMentionDirectory() {
 	useEffect(() => {
 		void service.loadMentionable();
 	}, [service]);
-	return { viewModel: { resolve: useMemo(() => mentionResolver(agents), [agents]) } };
+	return {
+		viewModel: {
+			resolve: useMemo(() => mentionResolver(agents), [agents]),
+			resolveId: useMemo(() => mentionIdResolver(agents), [agents]),
+		},
+	};
 }

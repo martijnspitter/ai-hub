@@ -39,6 +39,7 @@ describe("toMentionableAgents", () => {
 	it("keeps the agents that act for a person, with their mention name and owner", () => {
 		expect(toMentionableAgents([alfred, annas, service])).toEqual([
 			{
+				id: "agt_martijn",
 				handle: "martijn/agent",
 				mentionName: "alfred",
 				name: "Alfred",
@@ -47,6 +48,7 @@ describe("toMentionableAgents", () => {
 				ownerName: "Martijn",
 			},
 			{
+				id: "agt_anna",
 				handle: "anna/agent",
 				mentionName: "",
 				name: "Anna's agent",

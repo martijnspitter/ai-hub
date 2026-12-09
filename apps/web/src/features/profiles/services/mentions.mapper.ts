@@ -1,5 +1,9 @@
 import { translate } from "@/core/i18n/translate";
-import type { MentionedAgent, ResolveMention } from "@/shared/ui/mention-context";
+import type {
+	MentionedAgent,
+	ResolveMention,
+	ResolveMentionedId,
+} from "@/shared/ui/mention-context";
 import type { AgentProfile, MentionableAgent } from "../types/profiles.types";
 
 /** The agents of these profiles that act for a person, as a mention names them. */
@@ -8,6 +12,7 @@ export function toMentionableAgents(profiles: readonly AgentProfile[]): Mentiona
 		profile.onBehalfOf
 			? [
 					{
+						id: profile.agentId,
 						handle: profile.handle,
 						mentionName: profile.mentionName,
 						name: profile.name,
@@ -25,6 +30,12 @@ export function agentLabel(agent: Pick<MentionableAgent, "name" | "named" | "own
 	return agent.named
 		? translate("profiles.mention.named", { name: agent.name, owner: agent.ownerName })
 		: agent.name;
+}
+
+/** How a mentioned agent id becomes its handle (what a chip is given); null for an id that is no known agent's. */
+export function mentionIdResolver(agents: readonly MentionableAgent[]): ResolveMentionedId {
+	const byId = new Map(agents.map((agent) => [agent.id, agent.handle]));
+	return (id) => byId.get(id) ?? null;
 }
 
 function chipOf(agent: MentionableAgent): MentionedAgent {

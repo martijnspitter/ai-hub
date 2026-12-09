@@ -3,7 +3,7 @@ import { isWebLink } from "@/shared/lib/guards";
 import { itemKey, linearItemKey } from "@/shared/lib/references";
 import type { BadgeTone } from "@/shared/ui/badge";
 import type { ReferenceStates } from "@/shared/ui/reference-link";
-import type { OverviewReference, ReferenceRowViewModel } from "../types/reference.types";
+import type { CIBadge, OverviewReference, ReferenceRowViewModel } from "../types/reference.types";
 
 const referenceKinds: Record<string, Parameters<typeof translate>[0]> = {
 	pull_request: "overview.references.kind.pull_request",
@@ -26,6 +26,33 @@ const linkedByKeys: Record<string, Parameters<typeof translate>[0]> = {
 };
 
 const isLinear = (item: OverviewReference) => item.provider === "linear";
+
+/**
+ * A pull request's CI as a badge (#646): "CI passed", "CI failed · 2 of 5", "CI running · 3/5". Null when the hub knows
+ * of no check, for an issue, and for a state a newer hub adds.
+ */
+function ciBadgeOf(item: OverviewReference): CIBadge | null {
+	const ci = item.ci;
+	if (!ci || isLinear(item)) {
+		return null;
+	}
+	switch (ci.state) {
+		case "passed":
+			return { label: translate("overview.references.ci.passed"), tone: "success" };
+		case "failed":
+			return {
+				label: translate("overview.references.ci.failed", { failed: ci.failed, total: ci.total }),
+				tone: "danger",
+			};
+		case "running":
+			return {
+				label: translate("overview.references.ci.running", { done: ci.done, total: ci.total }),
+				tone: "warning",
+			};
+		default:
+			return null;
+	}
+}
 
 /** A state in words and tone; null for `unknown` and for a state a newer hub adds. */
 function stateOf(state: string): { readonly label: string; readonly tone: BadgeTone } | null {
@@ -94,6 +121,7 @@ export function referenceRow(item: OverviewReference): ReferenceRowViewModel {
 			label: translate("overview.references.state.unknown"),
 			tone: "neutral",
 		},
+		ci: ciBadgeOf(item),
 		people: peopleOf(item),
 		linearFacts: linearFactsOf(item),
 		linkedBy: linkedBy ? translate(linkedBy) : null,
@@ -115,7 +143,8 @@ export function toReferenceStates(references: readonly OverviewReference[]): Ref
 		if (isLinear(item)) {
 			out[linearItemKey(item.label)] = isWebLink(item.url) ? { ...state, url: item.url } : state;
 		} else {
-			out[itemKey(item.repo, item.number)] = state;
+			const ci = ciBadgeOf(item);
+			out[itemKey(item.repo, item.number)] = ci ? { ...state, ci } : state;
 		}
 	}
 	return out;

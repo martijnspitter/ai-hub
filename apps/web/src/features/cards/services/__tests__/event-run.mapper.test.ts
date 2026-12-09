@@ -14,8 +14,8 @@ const event: CardViewModel = {
 	withheld: null,
 	url: null,
 };
-const line = (id: string): EventLineViewModel => ({ id, cards: [event] });
-const message = (id: string): EventLineViewModel => ({ id, cards: [] });
+const line = (id: string): EventLineViewModel => ({ id, mentions: [], cards: [event] });
+const message = (id: string): EventLineViewModel => ({ id, mentions: [], cards: [] });
 const run = (n: number) => Array.from({ length: n }, (_, i) => line(`evt_${i}`));
 
 describe("toEventRuns", () => {

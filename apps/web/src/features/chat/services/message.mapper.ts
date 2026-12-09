@@ -28,11 +28,13 @@ export function toMessageViewModel(
 				? translate("message.edited", { time: formatDateTime(message.editedAt) })
 				: null,
 		body: message.body,
+		mentions: message.mentions ?? [],
 		answer: toAnswerLine(message, threadPath),
 		cards: toCardViewModels(
 			message.cards,
 			context,
 			threadPath === "" ? null : withPanel(threadPath, panelValue.overview),
+			message.body,
 		),
 		deleted: message.deleted
 			? translate("message.deleted", {

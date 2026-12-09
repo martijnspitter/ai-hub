@@ -55,6 +55,7 @@ export interface AgentFilter {
 
 /** An agent the app can name in a mention (#626): what a suggestion and a chip need of it. */
 export interface MentionableAgent {
+	readonly id: string;
 	readonly handle: string;
 	/** What mentions it besides its handle (no @); "" while its name is derived. */
 	readonly mentionName: string;

@@ -45,7 +45,8 @@ export const channelEventTypes = [
 
 /** The message a `message.posted` event describes: its actor is the author, its `via` the provenance. */
 export function messageFromEvent(event: HubEventOf<typeof MESSAGE_POSTED>): Message {
-	const { message_id, thread_id, space_id, body, cards, answers, answers_question } = event.payload;
+	const { message_id, thread_id, space_id, body, mentions, cards, answers, answers_question } =
+		event.payload;
 	const via =
 		event.via &&
 		(event.via.harness ||
@@ -61,6 +62,7 @@ export function messageFromEvent(event: HubEventOf<typeof MESSAGE_POSTED>): Mess
 		channelId: space_id,
 		author: event.actor,
 		body,
+		...(mentions?.length ? { mentions } : {}),
 		...(cards?.length ? { cards } : {}),
 		...(answers
 			? {

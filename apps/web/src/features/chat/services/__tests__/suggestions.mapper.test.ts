@@ -21,6 +21,7 @@ describe("suggest", () => {
 
 	const agents = [
 		{
+			id: "agt_anna",
 			handle: "anna/agent",
 			mentionName: "alfred",
 			name: "Alfred",

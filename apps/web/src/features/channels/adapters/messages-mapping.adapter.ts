@@ -65,6 +65,7 @@ export function toMessage(message: ApiMessage): Message {
 		channelId: message.channel_id,
 		author: message.author,
 		body: message.body,
+		...(message.mentions?.length ? { mentions: message.mentions.map(({ id }) => id) } : {}),
 		...(message.cards?.length
 			? { cards: message.cards.map(({ type, version, data }) => ({ type, version, data })) }
 			: {}),

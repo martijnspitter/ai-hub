@@ -501,6 +501,40 @@ describe("toCardViewModels", () => {
 			expect(draw({ state: "queued" })).toEqual([]);
 		});
 
+		describe("a finished CI (#646)", () => {
+			const ci = (change: string, body: string) =>
+				toCardViewModels(
+					[{ type: "external_event", version: 1, data: { ...data, change, state: "open" } }],
+					undefined,
+					null,
+					body,
+				);
+
+			it("says which pull request, and how it came out with the counts of the notice", () => {
+				expect(
+					ci("CI failed", "CI failed on acme/web-app#812: 2 of 5 checks failed"),
+				).toMatchObject([
+					{
+						line: "GitHub · CI failed on acme/web-app#812",
+						state: { label: "2 of 5 checks failed", tone: "danger" },
+					},
+				]);
+				expect(ci("CI passed", "CI passed on acme/web-app#812: 5 checks")).toMatchObject([
+					{
+						line: "GitHub · CI passed on acme/web-app#812",
+						state: { label: "5 checks passed", tone: "success" },
+					},
+				]);
+			});
+
+			it("leaves the counts out when the notice has none", () => {
+				expect(ci("CI failed", "")).toMatchObject([{ state: { label: "CI failed" } }]);
+				expect(ci("CI passed", "CI passed on acme/web-app#812")).toMatchObject([
+					{ state: { label: "CI passed" } },
+				]);
+			});
+		});
+
 		describe("from Linear (#643)", () => {
 			const linear = {
 				source: "linear",

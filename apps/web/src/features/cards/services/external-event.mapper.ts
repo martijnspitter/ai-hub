@@ -30,6 +30,45 @@ const externalStates = {
 	closed: { label: "card.external.state.closed", tone: "danger" },
 } as const;
 
+/** The hub's CI changes (#424): `CI failed`, `CI passed`. */
+const ciChanges = { "CI failed": "failed", "CI passed": "passed" } as const;
+
+/**
+ * A finished CI of a pull request (#646): the line says which pull request, the pill says how it came out. The counts
+ * are in the notice's text ("CI failed on acme/web-app#812: 2 of 5 checks failed", "…: 5 checks"); a text that doesn't
+ * say leaves the pill with the outcome alone.
+ */
+function ciEvent(outcome: "failed" | "passed", item: string, body: string) {
+	const source = translate("card.external.source.github");
+	if (outcome === "failed") {
+		const counts = /(\d+) of (\d+) checks? failed/.exec(body);
+		return {
+			line: translate("card.external.line.ci.failed", { source, item }),
+			state: {
+				label: counts
+					? translate("card.external.ci.failedOf", {
+							failed: counts[1] ?? "",
+							total: counts[2] ?? "",
+						})
+					: translate("card.external.ci.failed"),
+				tone: "danger" as const,
+			},
+			comment: null,
+		};
+	}
+	const total = /: (\d+) checks?\b/.exec(body)?.[1];
+	return {
+		line: translate("card.external.line.ci.passed", { source, item }),
+		state: {
+			label: total
+				? translate("card.external.ci.passedOf", { total })
+				: translate("card.external.ci.passed"),
+			tone: "success" as const,
+		},
+		comment: null,
+	};
+}
+
 const text = (value: unknown): string | null =>
 	typeof value === "string" && value !== "" ? value : null;
 
@@ -67,7 +106,7 @@ function linearEvent(data: Record<string, unknown>) {
 }
 
 /** The card is the hub's own entry; a shape we don't know is left out (the notice's body stands for it). */
-export function toExternalEventV1(data: unknown, key: string): CardViewModel | null {
+export function toExternalEventV1(data: unknown, key: string, body = ""): CardViewModel | null {
 	if (
 		!isRecord(data) ||
 		!isKeyOf(externalSources, data.source) ||
@@ -83,20 +122,23 @@ export function toExternalEventV1(data: unknown, key: string): CardViewModel | n
 	const state = externalStates[data.state];
 	const withheld = data.title_withheld === true;
 	const linear = data.source === "linear";
+	const itemName = `${data.repo}#${data.number}`;
 	const drawn = linear
 		? linearEvent(data)
-		: {
-				line: translate("card.external.line", {
-					source,
-					what: translate(externalKinds[data.kind], { item: `${data.repo}#${data.number}` }),
-					// A change a newer hub adds is shown as it came.
-					change: isKeyOf(externalChanges, data.change)
-						? translate(externalChanges[data.change])
-						: data.change,
-				}),
-				state: { label: translate(state.label), tone: state.tone },
-				comment: null,
-			};
+		: isKeyOf(ciChanges, data.change) && data.kind === "pull_request"
+			? ciEvent(ciChanges[data.change], itemName, body)
+			: {
+					line: translate("card.external.line", {
+						source,
+						what: translate(externalKinds[data.kind], { item: `${data.repo}#${data.number}` }),
+						// A change a newer hub adds is shown as it came.
+						change: isKeyOf(externalChanges, data.change)
+							? translate(externalChanges[data.change])
+							: data.change,
+					}),
+					state: { label: translate(state.label), tone: state.tone },
+					comment: null,
+				};
 	return {
 		kind: "external_event@1",
 		key,

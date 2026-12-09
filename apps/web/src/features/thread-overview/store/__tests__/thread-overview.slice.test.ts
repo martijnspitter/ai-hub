@@ -147,6 +147,7 @@ describe("thread overview slice", () => {
 			status: null,
 			assignee: null,
 			priority: null,
+			ci: null,
 		};
 		const changed = (over: Record<string, unknown> = {}) =>
 			event(1, "thread.linked_item_changed", {
