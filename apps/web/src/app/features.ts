@@ -22,6 +22,7 @@ import { inboxFeature } from "@/features/inbox";
 import { noticesFeature } from "@/features/notices";
 import { notificationsFeature } from "@/features/notifications";
 import { onboardingFeature } from "@/features/onboarding";
+import { placementsFeature } from "@/features/placements";
 import { profilesFeature } from "@/features/profiles";
 import { reposFeature } from "@/features/repos";
 import { searchFeature } from "@/features/search";
@@ -54,6 +55,7 @@ export const features = [
 	swarmsFeature,
 	handoffsFeature,
 	reposFeature,
+	placementsFeature,
 	searchFeature,
 	activityFeature,
 	threadOverviewFeature,
