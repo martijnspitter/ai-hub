@@ -119,6 +119,9 @@ Change yours with hub agent profile set.`,
 --name gives your agent a name of its own (--name "" returns to "<you>'s agent"). The handle stays <you>/agent and
 the name always shows "on behalf of" you. It can't equal a person's name or handle, or another agent's (409 name_taken).
 
+The name also lets people and agents mention it: "Ziggy Bot" is @ziggy-bot (lowercase, accents removed, spaces as -),
+besides its handle. A name whose @mention equals anyone's handle or another agent's is refused too.
+
 --repo is the repo your agent's new threads prefer to work in (a remote a runner reported, never a local path): it
 decides which of your runners takes a thread that has no repo of its own and whose channel has none (--repo "" clears it).
 
@@ -180,6 +183,9 @@ func renderAgentProfile(w io.Writer, p client.AgentProfile) error {
 	fmt.Fprintf(&b, "%s (@%s) · %s", p.Agent.DisplayName, p.Agent.Handle, p.Agent.Id)
 	if p.OnBehalfOf != nil {
 		fmt.Fprintf(&b, " · on behalf of %s (@%s)", p.OnBehalfOf.DisplayName, p.OnBehalfOf.Handle)
+	}
+	if p.Agent.MentionName != nil {
+		fmt.Fprintf(&b, "\n  mention:    @%s (also @%s)", *p.Agent.MentionName, p.Agent.Handle)
 	}
 	fmt.Fprintf(&b, "\n  about:      %s\n  tags:       %s\n  repos:      %s\n", orDash(p.Description), orDash(strings.Join(p.Tags, ", ")),
 		orDash(strings.Join(p.Repos, ", ")))

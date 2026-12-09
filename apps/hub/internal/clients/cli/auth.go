@@ -240,9 +240,11 @@ func newWhoamiCmd(opts *options, stdout io.Writer) *cobra.Command {
 			line := fmt.Sprintf("%s (@%s) on %s", me.User.DisplayName, me.User.Handle, s.server)
 			if me.ActingAs.Type == client.ActorTypeAgent {
 				line += fmt.Sprintf("\n  acting as %s (@%s), on behalf of %s", me.ActingAs.DisplayName, me.ActingAs.Handle, me.User.DisplayName)
+				line += mentionNameLine(me.Agent)
 			}
 			if me.ActingAs.Type != client.ActorTypeAgent && me.Agent.CustomName != nil {
 				line += fmt.Sprintf("\n  your agent %s (@%s), on behalf of %s", me.Agent.DisplayName, me.Agent.Handle, me.User.DisplayName)
+				line += mentionNameLine(me.Agent)
 			}
 			if me.Via != nil {
 				var via []string
@@ -265,6 +267,14 @@ func newWhoamiCmd(opts *options, stdout io.Writer) *cobra.Command {
 			return err
 		},
 	}
+}
+
+// mentionNameLine says what else mentions the agent (#610): the name its owner gave it, as a mention.
+func mentionNameLine(a client.Agent) string {
+	if a.MentionName == nil {
+		return ""
+	}
+	return fmt.Sprintf("\n  also mentioned as @%s", *a.MentionName)
 }
 
 // sessionLines says what a session token is limited to (ADR-0034 decision 9), from what the hub knows of the token:
