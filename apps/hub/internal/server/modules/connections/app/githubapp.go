@@ -17,6 +17,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/connections/domain"
 )
 
 // GitHubCredentials is what the hub needs to act as its GitHub App on one installation (ADR-0037 decision 9).
@@ -43,6 +45,9 @@ type GitHubAuth interface {
 	// "pull_request", "issue" or "either" (written owner/repo#12). found is false when the repo or item isn't there or the
 	// installation can't see it.
 	Item(ctx context.Context, t InstallationToken, repo string, number int64, kind string) (event string, item []byte, found bool, err error)
+	// Checks fetches the check suites and the check runs of a commit (#424, Checks: read-only): GitHub's lists as it answers them,
+	// the latest run of each check. found is false when the repo or commit isn't there or the installation can't read its checks.
+	Checks(ctx context.Context, t InstallationToken, repo, sha string) (suites, runs []byte, found bool, err error)
 }
 
 // DefaultGitHubAPI is GitHub's API. A GitHub Enterprise Server hub would use its own base URL.
@@ -186,6 +191,23 @@ func (c *GitHubClient) Item(ctx context.Context, t InstallationToken, repo strin
 	}
 	body, found, err := c.get(ctx, t, fmt.Sprintf("/repos/%s/issues/%d", repo, number))
 	return "issues", body, found, err
+}
+
+// Checks implements GitHubAuth: GET /repos/{repo}/commits/{sha}/check-suites and /check-runs (first 100 of each; a commit with
+// more has its first). repo and sha are checked before they go into a URL.
+func (c *GitHubClient) Checks(ctx context.Context, t InstallationToken, repo, sha string) ([]byte, []byte, bool, error) {
+	if !validRepo(repo) || !domain.ValidSHA(sha) {
+		return nil, nil, false, nil
+	}
+	suites, found, err := c.get(ctx, t, fmt.Sprintf("/repos/%s/commits/%s/check-suites?per_page=100", repo, sha))
+	if err != nil || !found {
+		return nil, nil, false, err
+	}
+	runs, found, err := c.get(ctx, t, fmt.Sprintf("/repos/%s/commits/%s/check-runs?per_page=100", repo, sha))
+	if err != nil || !found {
+		return nil, nil, false, err
+	}
+	return suites, runs, true, nil
 }
 
 func validRepo(repo string) bool {

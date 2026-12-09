@@ -67,6 +67,9 @@ func onReceived(ctx context.Context, q *Queries, e eventstore.Recorded, ev domai
 	if err := q.InsertDelivery(ctx, InsertDeliveryParams{DeliveryID: ev.DeliveryID, ConnectionID: ev.ConnectionID, Event: ev.Event, ReceivedAt: e.OccurredAt, Fetched: ev.Fetched}); err != nil {
 		return err
 	}
+	if domain.IsChecksEvent(ev.Event) {
+		return onChecksReceived(ctx, q, e, ev)
+	}
 	if ev.Repository == "" || ev.Number <= 0 {
 		return nil
 	}
@@ -79,10 +82,63 @@ func onReceived(ctx context.Context, q *Queries, e eventstore.Recorded, ev domai
 	}
 	return q.UpsertItem(ctx, UpsertItemParams{
 		RepoKey: strings.ToLower(ev.Repository), Number: ev.Number, Repo: ev.Repository, Kind: domain.ItemKind(ev.Event), Title: ev.Title, State: ev.StateOf(),
-		Author: ev.Author, Reviewers: orEmpty(ev.Reviewers), Url: ev.URL, HeadBranch: ev.HeadBranch, Withheld: orEmpty(ev.Withheld), Fetched: ev.Fetched,
+		Author: ev.Author, Reviewers: orEmpty(ev.Reviewers), Url: ev.URL, HeadBranch: ev.HeadBranch, HeadSha: ev.HeadSHA, Withheld: orEmpty(ev.Withheld), Fetched: ev.Fetched,
 		ProviderUpdatedAt: provider, UpdatedAt: e.OccurredAt, LastEventID: e.ID,
 		IssueKeys: orEmpty(references.LinearInBranchOrTitle(ev.HeadBranch, ev.Title)),
 	})
+}
+
+// CIFreshFor is how recent the end of a CI has to be for the hub to tell of it when it learns of it by a fetch it never saw
+// running: older news is kept as seen, not announced (a hub that starts to fetch doesn't wake agents for CI that ended days ago).
+const CIFreshFor = time.Hour
+
+// onChecksReceived keeps the checks of a commit (a check_suite or check_run delivery adds one, a fetch lists them all) and, when
+// they add up to a finished CI that wasn't announced for this commit and verdict, takes the announcement for this event: the
+// policy that tells the threads and wakes the agent reads it (CIFinishedBy), so a repeated delivery or fetch finds it taken.
+func onChecksReceived(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.EventReceived) error {
+	key := strings.ToLower(ev.Repository)
+	if ev.HeadSHA == "" || key == "" {
+		return nil
+	}
+	if ev.Event == domain.GitHubChecks {
+		if err := q.DeleteChecksOfCommit(ctx, DeleteChecksOfCommitParams{RepoKey: key, HeadSha: ev.HeadSHA}); err != nil {
+			return err
+		}
+	}
+	for _, c := range ev.Checks {
+		if err := q.UpsertCheck(ctx, UpsertCheckParams{RepoKey: key, HeadSha: ev.HeadSHA, CheckKey: c.Key, Kind: c.Kind, Name: c.Name, Status: c.Status, Conclusion: c.Conclusion, UpdatedAt: e.OccurredAt}); err != nil {
+			return err
+		}
+	}
+	rows, err := q.ChecksOfCommit(ctx, ChecksOfCommitParams{RepoKey: key, HeadSha: ev.HeadSHA})
+	if err != nil {
+		return err
+	}
+	checks := make([]domain.Check, len(rows))
+	for i, r := range rows {
+		checks[i] = domain.Check{Key: r.CheckKey, Kind: r.Kind, Name: r.Name, Status: r.Status, Conclusion: r.Conclusion}
+	}
+	ci := domain.CIOf(checks)
+	if !ci.Finished() {
+		return nil
+	}
+	announce := e.ID
+	if ev.Fetched && staleCI(ev, e.OccurredAt) {
+		announce = ""
+	}
+	_, err = q.InsertCIFinished(ctx, InsertCIFinishedParams{RepoKey: key, HeadSha: ev.HeadSHA, Outcome: ci.State, EventID: announce, Done: int64(ci.Done), Total: int64(ci.Total), Failed: int64(ci.Failed)})
+	return err
+}
+
+// staleCI says a fetch found a CI that ended long before: no check of it ended within CIFreshFor of now.
+func staleCI(ev domain.EventReceived, now time.Time) bool {
+	var newest time.Time
+	for _, c := range ev.Checks {
+		if t, err := time.Parse(time.RFC3339, c.CompletedAt); err == nil && t.After(newest) {
+			newest = t
+		}
+	}
+	return !newest.IsZero() && now.Sub(newest) > CIFreshFor
 }
 
 // onLinearReceived keeps the state of a Linear issue; a comment's entry is kept by the projection of its own message.
@@ -206,7 +262,7 @@ func (Projector) Reset(ctx context.Context, tx pgx.Tx) error {
 	if err != nil {
 		return err
 	}
-	for _, table := range []string{"connection_deliveries", "github_items", "thread_references", "linear_items", "linear_comments", "thread_issue_links"} {
+	for _, table := range []string{"connection_deliveries", "github_items", "github_checks", "github_ci_finished", "thread_references", "linear_items", "linear_comments", "thread_issue_links"} {
 		if _, err = tx.Exec(ctx, `DELETE FROM `+table); err != nil {
 			return err
 		}

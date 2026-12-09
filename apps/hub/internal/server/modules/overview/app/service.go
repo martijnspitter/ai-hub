@@ -125,6 +125,17 @@ type LiveItem struct {
 	Assignee string
 	Priority string
 	LinkedBy string
+
+	// A pull request's CI (#424); no state while the hub knows of no check.
+	CI CI
+}
+
+// CI is what the checks of a pull request's head commit add up to: running, passed or failed, with the counts.
+type CI struct {
+	State  string
+	Done   int
+	Total  int
+	Failed int
 }
 
 // Sources of a reference's state.
@@ -166,6 +177,7 @@ type LinkedItem struct {
 	Status   string
 	Assignee string
 	Priority string
+	CI       CI // a pull request's CI (#424), from the connection's live state
 }
 
 // Waiting is something the thread waits on.
@@ -577,7 +589,7 @@ func applyLive(r LinkedItem, l LiveItem) LinkedItem {
 	if l.URL != "" {
 		r.URL = l.URL
 	}
-	r.Provider, r.Status, r.Assignee, r.Priority = l.Provider, l.Status, l.Assignee, l.Priority
+	r.Provider, r.Status, r.Assignee, r.Priority, r.CI = l.Provider, l.Status, l.Assignee, l.Priority, l.CI
 	r.Source = SourceWebhook
 	if l.Fetched {
 		r.Source = SourceFetch

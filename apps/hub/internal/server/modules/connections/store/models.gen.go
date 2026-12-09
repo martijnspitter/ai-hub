@@ -22,6 +22,27 @@ type Connection struct {
 	Teams          []string
 }
 
+type GithubCheck struct {
+	RepoKey    string
+	HeadSha    string
+	CheckKey   string
+	Kind       string
+	Name       string
+	Status     string
+	Conclusion string
+	UpdatedAt  time.Time
+}
+
+type GithubCiFinished struct {
+	RepoKey string
+	HeadSha string
+	Outcome string
+	EventID string
+	Done    int64
+	Total   int64
+	Failed  int64
+}
+
 type GithubItem struct {
 	RepoKey           string
 	Number            int64
@@ -41,6 +62,7 @@ type GithubItem struct {
 	PreviousState     string
 	Changed           bool
 	IssueKeys         []string
+	HeadSha           string
 }
 
 type LinearItem struct {

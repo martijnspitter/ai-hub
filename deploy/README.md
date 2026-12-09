@@ -127,9 +127,11 @@ setting up the connection again re-seals it).
 **2. The GitHub App.** Create a GitHub App in your org (Settings → Developer settings → GitHub Apps → New) with:
 - **Webhook:** active; URL `<your public URL>/v1/webhooks/github` (**public HTTPS: GitHub must reach it**; behind NAT the
   hub gets no live events); a **webhook secret** (a long random string: you give it to the hub below).
-- **Repository permissions, all read-only:** *Pull requests: Read-only*, *Issues: Read-only*, *Metadata: Read-only* (GitHub adds it).
-  Nothing else: the hub reads, agents act with their own credentials (ADR-0037 decision 1).
-- **Subscribe to events:** *Pull request* and *Issues*. (Other events are acknowledged and ignored.)
+- **Repository permissions, all read-only:** *Pull requests: Read-only*, *Issues: Read-only*, *Checks: Read-only* (CI state, #424),
+  *Metadata: Read-only* (GitHub adds it). Nothing else: the hub reads, agents act with their own credentials (ADR-0037 decision 1).
+  An App made before #424 needs *Checks: Read-only* added (the org owner accepts the new permission); until then the hub shows no CI.
+- **Subscribe to events:** *Pull request*, *Issues*, *Check suite* and *Check run*. (Other events are acknowledged and ignored.)
+  Webhooks are optional: without a public URL the hub fetches (below).
 - **Where can this App be installed:** only on this account. Then **generate a private key** (a `.pem` file) and **install** the
   App on the org (all repositories, or the ones your agents work in). The installation's id is the number in its URL
   (`github.com/organizations/<org>/settings/installations/<id>`); the App id is on the App's settings page.
@@ -163,7 +165,18 @@ act). When a referenced item changes state the thread gets an event line from th
 by a person; it wakes nobody, and the hub treats its text as data, never instructions). **Reconciliation:** when a reference first
 appears the hub fetches the item at once, and every 5 minutes it fetches the open referenced items if no delivery arrived in the last
 15 minutes, so a missed webhook is fixed within minutes and a hub that GitHub can't reach (no public URL) stays right to within
-them. The Overview says `live_events: false` ("no live events") when no delivery arrived in a day. The hub only ever reads (GET
+them. **CI (#424):** for each open pull request a thread references, the hub keeps the checks of its head commit, from `check_suite` and
+`check_run` deliveries or, without webhooks, from the same 5-minute fetch (`GET` the commit's check suites and check runs; the fetch records
+the same event a delivery would, only when the checks differ from what the hub knows). The Overview and `hub read --overview` show it
+per pull request: running (`3/5`), passed or failed (`2 of 5`), live through `thread.linked_item_changed`. **Without webhooks CI news is
+at most about 5 minutes late.** When CI **finishes** (every suite and run ended) the thread gets an event line ("CI failed on
+acme/web-app#812: 2 of 5 checks failed"), and **the agent whose pull request it is is woken** in that thread, once per head commit and
+verdict (a new commit, or a re-run with another verdict, wakes again; repeated deliveries and fetches don't): the line mentions the
+agent, so "CI failed on …" is in its inbox, and the hub decides the wake as for any item, with the thread's own trigger (an
+owner-started thread: the owner's own turn; anyone else's: the agent's wake policy). Whose pull request: an agent whose message in the
+thread names it, or, for the pull request on the thread's `agent/<thread>` branch, an agent that worked in the thread. CI on someone
+else's pull request wakes nobody. A fetch that finds a CI that ended more than an hour before, and never saw it run, tells nothing
+(no wake for old news). The Overview says `live_events: false` ("no live events") when no delivery arrived in a day. The hub only ever reads (GET
 pull requests and issues with the installation token).
 
 ## Connections: Linear (#425, ADR-0037)

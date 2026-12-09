@@ -96,7 +96,7 @@ column on `messages` (`search`, config `hub_search`), so edits, deletes and rebu
 - **`connections.linked_items` (in-tx policy)** runs after the projector: for an item the delivery changed it finds the threads
   (by name, by bare number plus repo, by branch) and emits per thread `thread.linked_item_changed` with *that thread's scope*
   (so the stream tells exactly its readers) and, when the **state** changed (`domain.Change`), a notice of the hub with an
-  `external_event@1` card: an entry, never a person's message, mentioning nobody so it wakes nobody (#424 is the CI wake). It
+  `external_event@1` card: an entry, never a person's message, mentioning nobody so it wakes nobody (except the CI entry, below). It
   doesn't reopen a closed thread (`messaging.ReopenPolicy`). The hub learning of an item by a fetch is no change. Once per
   change: the row says which event changed it (`last_event_id`, `changed`, `previous_state`).
 - **Reconciliation (decision 12).** `Service.Reconcile` (every `ReconcileInterval`, `Server.Serve`) and the `Fetcher` reactor
@@ -105,6 +105,20 @@ column on `messages` (`search`, config `hub_search`), so edits, deletes and rebu
   the log doesn't grow with polling. Reconcile holds back while a delivery arrived within `WebhookRecent`; `live_events` in the
   Overview is false when none arrived within `LiveWindow`. Titles pass the same secret guard. Tests: `internal/server/linked_items_test.go`
   (fake GitHub with `setItem`; `ReconcileLinkedItems` in `export_test.go`). A hub that upgrades replays the log into these read models once at its first start (`linked_items_backfill`, `backfillLinkedItems`). The Fetcher reactor has a checkpoint that moves while the hub runs: `readModels` in the tests leaves `reactor_checkpoints` out.
+- **CI (#424; `domain/ci.go`, `app/cipolicy.go`, `store/projector.go` `onChecksReceived`).** The same inbound path: a `check_suite`/`check_run`
+  delivery (one check) or the fetch of a commit's suites and runs (`Checks` on `GitHubAuth`, called by `fetchItem` for an open PR, only
+  when they differ: `domain.SameChecks`) is one `connection.event_received` (`head_sha`, `checks`). The projector keeps `github_checks`
+  per `(repo_key, head_sha, check_key)` and, when `domain.CIOf` says the commit's CI finished, takes `github_ci_finished` once per
+  commit and verdict, with the event id: **that row is the dedupe** (a replayed delivery, a repeated fetch, a re-run with the same
+  verdict find it taken), and the policy's `reactChecks` announces only for the event that took it (`CIFinishedBy`). A fetch of a CI that
+  ended over `CIFreshFor` before, with no earlier check known, takes the row with no event id: seen, not news. The policy tells every thread
+  of the PR (`thread.linked_item_changed` with `ci_*`, thread scope) and, on finish, posts one `external_event@1` entry
+  (change `CI failed`/`CI passed`) that **mentions the agents that opened the PR** (`agentsOfPullRequest`: an agent's message in the thread
+  names it; or on the `agent/<thread>` branch, a work-mode poster of the thread). That mention is the inbox item. **The wake's trigger is the
+  thread's own** (`asks` `waker.hubTrigger`): for a hub entry whose card change is a CI one, the trigger author is the trigger of the agent's
+  latest approved wake in that thread, so an owner-started thread gives an owner-trigger (work-capable) turn, anyone else's follows the policy,
+  and a declined one tells nobody (`Trigger.ByHub`). No approved wake in the thread: the hub is the trigger, as for any notice (ask_owner).
+  Never widen this: ADR-0029/0034.
 - **Linear (#425; `app/linear.go`, `linearapi.go`, `linearpolicy.go`, `domain/linear.go`).** Same path, no second one: a verified delivery
   or a fetch (GraphQL `issue(id:)`, stdlib JSON, behind `LinearAPI`; tests use `fakeLinear`, `config.Secrets.LinearAPIURL`) is one
   `connection.event_received` with `source: linear`; `onLinearReceived` keeps `linear_items`; the policy's `reactLinear` announces

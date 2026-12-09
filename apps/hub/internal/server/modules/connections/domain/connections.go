@@ -79,6 +79,11 @@ type EventReceived struct {
 	Withheld     []string `json:"withheld"`          // fields left empty because they held a secret ("withheld: secret detected")
 	Fetched      bool     `json:"fetched,omitempty"` // the hub fetched this state itself (reconciliation, ADR-0037 decision 12); no delivery
 
+	// A pull request's head commit, and the checks of a commit (#424): a pull_request holds HeadSHA; check_suite and check_run
+	// deliveries hold the one check they tell of, a fetch's "checks" all the checks of the commit it saw (Number is the pull request).
+	HeadSHA string  `json:"head_sha,omitempty"`
+	Checks  []Check `json:"checks,omitempty"`
+
 	// Linear's (#425): an issue's workflow status ("In progress"), its type, assignee and priority; its id; a comment's id,
 	// author and text (in full, secret-guarded). Empty for GitHub.
 	Status        string `json:"status,omitempty"`

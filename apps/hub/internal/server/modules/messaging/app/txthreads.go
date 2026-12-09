@@ -36,6 +36,18 @@ func (TxThreads) ThreadAuthors(ctx context.Context, tx pgx.Tx, threadID string) 
 	return store.New(tx).ThreadAuthors(ctx, threadID)
 }
 
+// WorkAgents returns the agents that posted in the thread from a work-mode session, read through tx: the agents whose branch is
+// agent/<the thread's suffix> (#424).
+func (TxThreads) WorkAgents(ctx context.Context, tx pgx.Tx, threadID string) ([]string, error) {
+	return store.New(tx).WorkAgentsOfThread(ctx, threadID)
+}
+
+// HasCardChange reports whether a message carries a card of cardType whose change is one of changes, read through tx: how a
+// module knows one of the hub's own entries by what it says (e.g. connections' CI entries).
+func (TxThreads) HasCardChange(ctx context.Context, tx pgx.Tx, messageID, cardType string, changes []string) (bool, error) {
+	return store.New(tx).MessageHasCardChange(ctx, store.MessageHasCardChangeParams{MessageID: messageID, CardType: cardType, Changes: changes})
+}
+
 // MessageSeqs returns where in the event log each message of the thread was posted, by message id, read through tx.
 func (TxThreads) MessageSeqs(ctx context.Context, tx pgx.Tx, threadID string) (map[string]int64, error) {
 	rows, err := store.New(tx).MessageSeqsInThread(ctx, threadID)

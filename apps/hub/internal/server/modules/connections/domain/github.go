@@ -23,7 +23,9 @@ const (
 )
 
 // Recorded reports whether the hub records deliveries of this GitHub event type.
-func Recorded(event string) bool { return event == GitHubPullRequest || event == GitHubIssues }
+func Recorded(event string) bool {
+	return event == GitHubPullRequest || event == GitHubIssues || event == GitHubCheckSuite || event == GitHubCheckRun
+}
 
 type ghUser struct {
 	Login string `json:"login"`
@@ -41,6 +43,7 @@ type ghItem struct {
 	User      ghUser   `json:"user"`
 	Head      struct {
 		Ref string `json:"ref"`
+		SHA string `json:"sha"`
 	} `json:"head"`
 	Base struct {
 		Ref string `json:"ref"`
@@ -66,6 +69,9 @@ func ParseGitHub(event string, body []byte, containsSecret func(string) bool) (E
 	if err := json.Unmarshal(body, &p); err != nil {
 		return EventReceived{}, ErrInvalidPayload
 	}
+	if event == GitHubCheckSuite || event == GitHubCheckRun {
+		return ParseGitHubCheck(event, body, containsSecret)
+	}
 	item := p.Issue
 	if event == GitHubPullRequest {
 		item = p.PullReq
@@ -87,6 +93,9 @@ func ParseGitHub(event string, body []byte, containsSecret func(string) bool) (E
 		HeadBranch: w.text("head_branch", item.Head.Ref, maxRefRunes), BaseBranch: w.text("base_branch", item.Base.Ref, maxRefRunes),
 		Author: w.text("author", item.User.Login, maxRefRunes), Sender: w.text("sender", p.Sender.Login, maxRefRunes),
 		UpdatedAt: w.text("updated_at", item.UpdatedAt, maxRefRunes), Labels: []string{},
+	}
+	if ValidSHA(item.Head.SHA) {
+		e.HeadSHA = strings.ToLower(item.Head.SHA)
 	}
 	if e.Number == 0 {
 		e.Number = p.Number

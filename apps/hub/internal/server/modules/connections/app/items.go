@@ -59,6 +59,9 @@ type TxThreads interface {
 	ScopeOfThread(ctx context.Context, tx pgx.Tx, threadID string) (scope string, ok bool, err error)
 	ThreadRepos(ctx context.Context, tx pgx.Tx, threadIDs []string) (map[string]string, error)
 	ThreadsEndingWith(ctx context.Context, tx pgx.Tx, suffix string) ([]string, error)
+	// WorkAgents are the agents that posted in the thread from a work-mode session; MessageAuthor says who wrote a message (#424).
+	WorkAgents(ctx context.Context, tx pgx.Tx, threadID string) ([]string, error)
+	MessageAuthor(ctx context.Context, tx pgx.Tx, messageID string) (authorID string, ok bool, err error)
 	PostNoticeWithCards(ctx context.Context, tx pgx.Tx, threadID, messageID, body string, mentions []string, hubCards []cards.Card) (messagingapp.Placed, error)
 	UpdateHubCard(ctx context.Context, tx pgx.Tx, messageID string, card cards.Card) ([]eventstore.NewEvent, error)
 }
@@ -91,6 +94,9 @@ func (p Policy) React(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]
 	if recv.Source == domain.KindLinear {
 		return p.reactLinear(ctx, tx, q, e, recv)
 	}
+	if domain.IsChecksEvent(recv.Event) {
+		return p.reactChecks(ctx, tx, q, e, recv)
+	}
 	row, err := q.ItemChangedBy(ctx, e.ID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -105,6 +111,9 @@ func (p Policy) React(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]
 	item := domain.Item{
 		Repository: row.Repo, Number: row.Number, Kind: row.Kind, Title: row.Title, State: row.State, Author: row.Author, URL: row.Url,
 		Reviewers: row.Reviewers, Withheld: row.Withheld,
+	}
+	if item.CI, err = p.ciOfCommit(ctx, q, row); err != nil {
+		return nil, err
 	}
 	var out []eventstore.NewEvent
 	for _, threadID := range threadIDs {
@@ -192,9 +201,10 @@ type LinkedItem struct {
 	URL        string
 	Reviewers  []string
 	Withheld   []string
-	Fetched    bool // the state is from a fetch, not a delivery
-	ViaBranch  bool // linked by the thread's agent branch, not by a message
-	ViaIssue   bool // a pull request linked by the Linear issue its branch or title names
+	Fetched    bool      // the state is from a fetch, not a delivery
+	ViaBranch  bool      // linked by the thread's agent branch, not by a message
+	ViaIssue   bool      // a pull request linked by the Linear issue its branch or title names
+	CI         domain.CI // a pull request's CI (#424); no state while the hub knows of no check
 
 	// A Linear issue's (#425): Provider is the connector, "github" or "linear"; Status the workflow status, Assignee and Priority;
 	// LinkedBy "message" (it holds the key) or "link" (a member linked it).
@@ -229,9 +239,14 @@ func (s *Service) Linked(ctx context.Context, threadID string, keys []string) ([
 	if err != nil {
 		return nil, err
 	}
+	cis, err := s.ciOf(ctx, rows)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]LinkedItem, len(rows))
 	for i, r := range rows {
 		out[i] = LinkedItem{
+			CI:         cis[domain.ItemKey(r.Repo, r.Number)],
 			Repository: r.Repo, Number: r.Number, Kind: r.Kind, Title: r.Title, State: r.State, Author: r.Author, URL: r.Url,
 			Reviewers: r.Reviewers, Withheld: r.Withheld, Fetched: r.Fetched, Provider: domain.KindGitHub,
 		}
@@ -241,6 +256,37 @@ func (s *Service) Linked(ctx context.Context, threadID string, keys []string) ([
 		}
 	}
 	return s.withLinear(ctx, out, issues, issueKeys)
+}
+
+// ciOf is the CI of each pull request among rows, by the item's key: what the checks of its head commit add up to.
+func (s *Service) ciOf(ctx context.Context, rows []store.GithubItem) (map[string]domain.CI, error) {
+	keys := make([]string, 0, len(rows))
+	for _, r := range rows {
+		if r.Kind == domain.ItemPullRequest && r.HeadSha != "" {
+			keys = append(keys, domain.ItemKey(r.RepoKey, r.Number))
+		}
+	}
+	return s.ciOfKeys(ctx, s.q, keys)
+}
+
+func (s *Service) ciOfKeys(ctx context.Context, q *store.Queries, keys []string) (map[string]domain.CI, error) {
+	out := map[string]domain.CI{}
+	if len(keys) == 0 {
+		return out, nil
+	}
+	checks, err := q.ChecksOfItems(ctx, keys)
+	if err != nil {
+		return nil, err
+	}
+	by := map[string][]domain.Check{}
+	for _, c := range checks {
+		key := domain.ItemKey(c.RepoKey, c.Number)
+		by[key] = append(by[key], domain.Check{Key: c.CheckKey, Kind: c.Kind, Name: c.Name, Status: c.Status, Conclusion: c.Conclusion})
+	}
+	for key, list := range by {
+		out[key] = domain.CIOf(list)
+	}
+	return out, nil
 }
 
 // withLinear adds the Linear issues the thread is linked to (decision 10): those the hub knows, after the pull requests.
@@ -407,7 +453,7 @@ func (s *Service) fetchItem(ctx context.Context, connectionID string, token Inst
 	}
 	known, err := s.q.ItemByKey(ctx, store.ItemByKeyParams{RepoKey: strings.ToLower(r.repo), Number: r.number})
 	if err == nil && sameItem(known, received) {
-		return false, nil
+		return false, s.fetchChecks(ctx, connectionID, token, r.repo, known)
 	}
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return false, err
@@ -417,12 +463,52 @@ func (s *Service) fetchItem(ctx context.Context, connectionID string, token Inst
 	if err := s.record(ctx, connectionID, "reconcile_github_item", received); err != nil {
 		return false, err
 	}
-	return true, nil
+	recorded, err := s.q.ItemByKey(ctx, store.ItemByKeyParams{RepoKey: strings.ToLower(r.repo), Number: r.number})
+	if err != nil {
+		return true, err
+	}
+	return true, s.fetchChecks(ctx, connectionID, token, r.repo, recorded)
+}
+
+// fetchChecks fetches the checks of an open pull request's head commit and records them as the one inbound path, as a
+// check_suite or check_run delivery would (ADR-0037 decision 4, #424): only when they differ from what the hub knows, so polling
+// doesn't grow the log. A GitHub that can't be asked, or a commit it doesn't show, is logged and left for the next pass.
+func (s *Service) fetchChecks(ctx context.Context, connectionID string, token InstallationToken, repo string, pr store.GithubItem) error {
+	if pr.Kind != domain.ItemPullRequest || pr.HeadSha == "" || (pr.State != domain.ItemOpen && pr.State != domain.ItemDraft) {
+		return nil
+	}
+	suites, runs, found, err := s.github.Checks(ctx, token, repo, pr.HeadSha)
+	if err != nil {
+		s.logger.WarnContext(ctx, "fetching the checks of a pull request failed", "repo", repo, "number", pr.Number, "reason", err.Error())
+		return nil
+	}
+	if !found {
+		return nil
+	}
+	received, err := domain.ParseGitHubChecks(repo, pr.Number, pr.HeadSha, suites, runs, holdsSecret)
+	if err != nil {
+		s.logger.WarnContext(ctx, "fetched checks are not what GitHub's API describes", "repo", repo, "number", pr.Number)
+		return nil
+	}
+	have, err := s.q.ChecksOfCommit(ctx, store.ChecksOfCommitParams{RepoKey: pr.RepoKey, HeadSha: pr.HeadSha})
+	if err != nil {
+		return err
+	}
+	known := make([]domain.Check, len(have))
+	for i, c := range have {
+		known[i] = domain.Check{Key: c.CheckKey, Kind: c.Kind, Name: c.Name, Status: c.Status, Conclusion: c.Conclusion}
+	}
+	if domain.SameChecks(known, received.Checks) {
+		return nil
+	}
+	received.Fetched = true
+	received.DeliveryID = "fetch:" + kernel.NewID("dlv")
+	return s.record(ctx, connectionID, "reconcile_github_checks", received)
 }
 
 // sameItem says the hub already shows what a fetch found.
 func sameItem(k store.GithubItem, e domain.EventReceived) bool {
-	return k.State == e.StateOf() && k.Title == e.Title && k.Author == e.Author && k.Url == e.URL &&
+	return k.HeadSha == e.HeadSHA && k.State == e.StateOf() && k.Title == e.Title && k.Author == e.Author && k.Url == e.URL &&
 		slices.Equal(k.Reviewers, orEmpty(e.Reviewers)) && slices.Equal(k.Withheld, orEmpty(e.Withheld))
 }
 

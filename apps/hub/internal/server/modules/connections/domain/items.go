@@ -87,6 +87,12 @@ type LinkedItemChanged struct {
 	Status   string `json:"status,omitempty"`
 	Assignee string `json:"assignee,omitempty"`
 	Priority string `json:"priority,omitempty"`
+	// A pull request's CI (#424): running, passed or failed, with the checks that ended, all of them and those that failed; empty
+	// while the hub knows of no check.
+	CIState  string `json:"ci_state,omitempty"`
+	CIDone   int    `json:"ci_done,omitempty"`
+	CITotal  int    `json:"ci_total,omitempty"`
+	CIFailed int    `json:"ci_failed,omitempty"`
 }
 
 // EventType implements kernel.Event.
@@ -103,6 +109,7 @@ type Item struct {
 	URL        string
 	Reviewers  []string
 	Withheld   []string
+	CI         CI
 }
 
 // Change says what happened to an item's state between two deliveries, in the words of the event line ("merged"), or ""
@@ -173,6 +180,7 @@ func Announce(threadID string, prev string, next Item, action string, fetched bo
 		ThreadID: threadID, Source: KindGitHub, Repository: next.Repository, Number: next.Number, Kind: next.Kind, Title: next.Title,
 		State: next.State, PreviousState: prev, Change: change, URL: next.URL, Author: next.Author,
 		Reviewers: nonNil(next.Reviewers), Withheld: nonNil(next.Withheld),
+		CIState: next.CI.State, CIDone: next.CI.Done, CITotal: next.CI.Total, CIFailed: next.CI.Failed,
 	}
 	if change == "" {
 		return ev, ""

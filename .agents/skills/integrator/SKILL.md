@@ -23,6 +23,11 @@ Each time you are woken (a sub-agent ended, or someone wrote in your thread):
    problem is gone, already solved, or has a simpler fix, don't start it: ask the owner to park or close it, and take the
    next item. Then write its brief (below) and `hub swarm add <swarm> -`. The brief tells the
    sub-agent to update `docs/ROADMAP.md` in its PR (project-management skill).
+   **Never wait for CI inside a turn** (no `gh pr checks --watch`, no polling, no sleeping): when a sub-agent reports a PR, name it
+   in your thread (its URL, so the hub knows it is yours), end your turn, and let the hub wake you: with the org's GitHub connection
+   a finished CI wakes the agent whose PR it is in that thread ("CI failed on …" / "CI passed on …", once per commit, at most about
+   five minutes late without webhooks; `hub read <thread> --overview` shows each PR's CI). Merge on the wake after you checked the
+   last commit's CI passed. Without the connection (`hub read --overview` says no live events or shows no CI) tell the owner, don't poll.
 4. **Report** in your thread: one short message per wake: what merged, what started, what waits on the owner.
 5. **Stop** when the queue is empty, the owner says stop, the queue issue has the label `hold`, or something goes wrong
    twice in a row (CI broken on main, a merge you can't explain). Then `hub swarm stop` and say why.
