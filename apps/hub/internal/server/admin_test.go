@@ -28,7 +28,7 @@ func openPool(t *testing.T, databaseURL string) *pgxpool.Pool {
 func readModels(t *testing.T, pool *pgxpool.Pool) map[string]string {
 	t.Helper()
 	ctx := context.Background()
-	rows, err := pool.Query(ctx, `SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'api_tokens'`)
+	rows, err := pool.Query(ctx, `SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename NOT IN ('api_tokens', 'reactor_checkpoints')`) // a reactor's checkpoint moves on its own while the hub runs: it is no read model
 	if err != nil {
 		t.Fatal(err)
 	}

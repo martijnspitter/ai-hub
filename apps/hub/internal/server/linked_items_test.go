@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/config"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
@@ -358,5 +359,28 @@ func TestWithoutDeliveriesTheOverviewSaysNoLiveEvents(t *testing.T) {
 	}
 	if got := overviewRefs(t, w.bob, root.Id)["acme/web-app#812"]; got.Source == nil || *got.Source != "fetch" {
 		t.Fatalf("source: %+v", got)
+	}
+}
+
+func TestAHubThatHadMessagesBeforeLinkedItemsReplaysThemOnce(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	w := newConnectionsWorld(t, true)
+	createChannel(t, w.anna, "dev")
+	post(t, w.anna, "dev", "Look at acme/web-app#812")
+	if w.count(t, `SELECT count(*) FROM thread_references`) != 1 {
+		t.Fatal("the message was not indexed")
+	}
+	// What an upgrade finds: the log has the message, the new tables don't.
+	if _, err := w.pool.Exec(ctx, `DELETE FROM thread_references`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.pool.Exec(ctx, `UPDATE linked_items_backfill SET done = false`); err != nil {
+		t.Fatal(err)
+	}
+	databaseURL := w.pool.Config().ConnString()
+	startServerOptions(t, true, databaseURL, func(*config.Config) {})
+	if w.count(t, `SELECT count(*) FROM thread_references`) != 1 || w.count(t, `SELECT count(*) FROM linked_items_backfill WHERE done`) != 1 {
+		t.Fatal("the first start did not replay the log into the new read models")
 	}
 }

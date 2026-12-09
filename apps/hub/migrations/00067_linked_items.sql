@@ -40,7 +40,15 @@ CREATE INDEX thread_references_thread ON thread_references (thread_id);
 
 ALTER TABLE connection_deliveries ADD COLUMN fetched boolean NOT NULL DEFAULT false;
 
+-- A hub that upgrades has messages and deliveries these tables never saw: the first start replays the log into the connections'
+-- read models once, then sets done (not projected; the server's backfillLinkedItems).
+CREATE TABLE linked_items_backfill (
+    done boolean NOT NULL
+);
+INSERT INTO linked_items_backfill (done) VALUES (false);
+
 -- +goose Down
+DROP TABLE linked_items_backfill;
 ALTER TABLE connection_deliveries DROP COLUMN fetched;
 DROP TABLE thread_references;
 DROP TABLE github_items;

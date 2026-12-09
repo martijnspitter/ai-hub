@@ -65,5 +65,8 @@ func (d *deps) wireStores(ctx context.Context) error {
 		Logger:     d.logger,
 		OnAppend:   func(n int) { d.obs.appended.Add(float64(n)) },
 	})
-	return backfillOnboarding(ctx, d.pool, d.events)
+	if err := backfillOnboarding(ctx, d.pool, d.events); err != nil {
+		return err
+	}
+	return backfillLinkedItems(ctx, d.pool, d.events)
 }

@@ -104,4 +104,4 @@ column on `messages` (`search`, config `hub_search`), so edits, deletes and rebu
   `fetched: true` and a `fetch:` delivery id (one inbound path, decision 16), only when it differs from what the hub knows, so
   the log doesn't grow with polling. Reconcile holds back while a delivery arrived within `WebhookRecent`; `live_events` in the
   Overview is false when none arrived within `LiveWindow`. Titles pass the same secret guard. Tests: `internal/server/linked_items_test.go`
-  (fake GitHub with `setItem`; `ReconcileLinkedItems` in `export_test.go`).
+  (fake GitHub with `setItem`; `ReconcileLinkedItems` in `export_test.go`). A hub that upgrades replays the log into these read models once at its first start (`linked_items_backfill`, `backfillLinkedItems`). The Fetcher reactor has a checkpoint that moves while the hub runs: `readModels` in the tests leaves `reactor_checkpoints` out.
