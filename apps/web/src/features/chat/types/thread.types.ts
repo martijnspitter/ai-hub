@@ -1,5 +1,6 @@
+import type { EventRunRow } from "@/features/cards";
+import type { NotifyViewModel } from "@/features/notifications";
 import type { MessageViewModel, PendingMessageViewModel } from "./message.types";
-import type { NotifyViewModel } from "./notify.types";
 
 /** Where `j`, `k`, `g g` and `G` go from the open thread: paths in the thread list, empty where there is no such thread. */
 export interface ThreadMoves {
@@ -77,6 +78,8 @@ export interface OpenThreadViewModel {
 	readonly list: readonly ThreadListItemViewModel[];
 	/** Oldest first, the first message included. */
 	readonly messages: readonly MessageViewModel[];
+	/** `messages` as the list draws them: the hub's event lines (#636) apart, folded when there are many. */
+	readonly rows: readonly EventRunRow<MessageViewModel>[];
 	readonly pending: readonly PendingMessageViewModel[];
 	/** Ids of the messages I posted in it, for the working line's "your message is next" (#384). */
 	readonly myMessageIds: ReadonlySet<string>;

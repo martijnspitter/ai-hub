@@ -113,6 +113,7 @@ export function useWorkshop() {
 					since: at,
 				},
 			],
+			liveEvents: false,
 			references: [
 				{
 					kind: "pull_request",
@@ -122,6 +123,11 @@ export function useWorkshop() {
 					label: "acme/web-app#12",
 					title: translate("workshop.sample.rowThree"),
 					state: "open",
+					source: "webhook",
+					author: "anna",
+					reviewers: ["bob"],
+					withheld: [],
+					linkedBy: "message",
 				},
 				{
 					kind: "either",
@@ -131,6 +137,11 @@ export function useWorkshop() {
 					label: "acme/web-app#7",
 					title: null,
 					state: "unknown",
+					source: null,
+					author: null,
+					reviewers: [],
+					withheld: [],
+					linkedBy: null,
 				},
 			],
 			participants: [anna, agent],
@@ -202,6 +213,7 @@ export function useWorkshop() {
 			...full,
 			agents: [],
 			waitingOn: [],
+			liveEvents: null,
 			references: [],
 			participants: [],
 			overview: {

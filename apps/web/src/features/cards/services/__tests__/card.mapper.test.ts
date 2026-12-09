@@ -453,4 +453,50 @@ describe("toCardViewModels", () => {
 			expect(toCardViewModels(handoff({ what: 3 }))).toEqual([]);
 		});
 	});
+
+	describe("external_event@1 (#636)", () => {
+		const data = {
+			source: "github",
+			kind: "pull_request",
+			repo: "acme/web-app",
+			number: 812,
+			change: "merged",
+			state: "merged",
+			title: "Fix the login redirect",
+			url: "https://github.com/acme/web-app/pull/812",
+		};
+		const draw = (over: Record<string, unknown> = {}) =>
+			toCardViewModels([{ type: "external_event", version: 1, data: { ...data, ...over } }]);
+
+		it("draws an event line marked with its source", () => {
+			expect(draw()).toEqual([
+				{
+					kind: "external_event@1",
+					key: "0",
+					source: "GitHub",
+					line: "GitHub · Pull request acme/web-app#812 merged",
+					state: { label: "Merged", tone: "accent" },
+					title: "Fix the login redirect",
+					withheld: null,
+					url: "https://github.com/acme/web-app/pull/812",
+				},
+			]);
+		});
+
+		it("says a title that held a secret was withheld, and keeps a change a newer hub adds as it came", () => {
+			expect(draw({ title: undefined, title_withheld: true, change: "locked" })).toMatchObject([
+				{
+					line: "GitHub · Pull request acme/web-app#812 locked",
+					title: null,
+					withheld: "withheld: secret detected",
+				},
+			]);
+		});
+
+		it("links only to an http(s) page, and leaves out a card of a shape it doesn't know", () => {
+			expect(draw({ url: "javascript:alert(1)" })).toMatchObject([{ url: null }]);
+			expect(draw({ source: "gitlab" })).toEqual([]);
+			expect(draw({ state: "queued" })).toEqual([]);
+		});
+	});
 });

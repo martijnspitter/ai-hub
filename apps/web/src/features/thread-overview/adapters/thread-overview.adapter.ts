@@ -1,11 +1,11 @@
 import { type HubApiClient, unwrap } from "@/core/adapters/hub-api.adapter";
 import { createToken } from "@/core/di/container";
+import { toOverviewReference } from "@/features/references";
 import type { components } from "@/shared/api/schema.gen";
 import type {
 	ActivityEntry,
 	OverviewFields,
 	OverviewPerson,
-	OverviewReference,
 	ThreadOverview,
 	Topic,
 	WaitingOn,
@@ -71,17 +71,8 @@ export function toThreadOverview(o: ApiOverview): ThreadOverview {
 				since: w.since,
 			}),
 		),
-		references: o.references.map(
-			(r): OverviewReference => ({
-				kind: r.kind,
-				repo: r.repo,
-				number: r.number,
-				url: r.url,
-				label: r.label,
-				title: r.title ?? null,
-				state: r.state,
-			}),
-		),
+		references: o.references.map(toOverviewReference),
+		liveEvents: o.live_events ?? null,
 		participants: o.participants.map(person),
 		overview: toFields(o.overview),
 		topics: {

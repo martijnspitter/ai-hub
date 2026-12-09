@@ -4,6 +4,7 @@
 // what "open" means (`LinkOpenProvider`, core/adapters/navigation.adapter.tsx).
 import { createContext, type ReactNode, use } from "react";
 import type { Reference } from "../lib/references";
+import { Badge, type BadgeTone } from "./badge";
 
 const LinkOpenContext = createContext<((url: string) => void) | null>(null);
 
@@ -15,6 +16,39 @@ export function LinkOpenContextProvider({
 	children: ReactNode;
 }) {
 	return <LinkOpenContext value={open}>{children}</LinkOpenContext>;
+}
+
+/** The state of the pull requests and issues a thread's hub knows, by `itemKey`, in words (#636). */
+export type ReferenceStates = Readonly<
+	Record<string, { readonly label: string; readonly tone: BadgeTone }>
+>;
+
+const ReferenceStatesContext = createContext<ReferenceStates | null>(null);
+
+/** What the links below it show as state pills: the thread's pull requests and issues the hub knows the state of. */
+export function ReferenceStatesProvider({
+	states,
+	children,
+}: {
+	states: ReferenceStates;
+	children: ReactNode;
+}) {
+	return <ReferenceStatesContext value={states}>{children}</ReferenceStatesContext>;
+}
+
+/** The state of the pull request or issue a link points at, as a small pill; nothing when it isn't known. */
+export function ReferenceStatePill({ reference }: { reference: Reference }) {
+	const states = use(ReferenceStatesContext);
+	const state =
+		reference.kind === "commit" || reference.comment ? undefined : states?.[reference.key];
+	if (!state) {
+		return null;
+	}
+	return (
+		<Badge tone={state.tone} data-reference-state={reference.key} className="ml-1 align-baseline">
+			{state.label}
+		</Badge>
+	);
 }
 
 /** The link's text: the short form, with "(comment)" when it points at a comment. */

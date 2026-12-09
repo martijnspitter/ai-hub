@@ -16,7 +16,7 @@ import { ActionServiceToken } from "@/core/services/action.service";
 import { SelectionServiceToken } from "@/core/services/selection.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import { useAskContextsRepository, useAskReads } from "@/features/asks";
-import { approvalAskIds, type CardContext } from "@/features/cards";
+import { approvalAskIds, type CardContext, toEventRuns } from "@/features/cards";
 import { toStateLabel, toThreadTitle } from "@/features/channels";
 import {
 	InboxServiceToken,
@@ -26,6 +26,7 @@ import {
 	usePendingAnswersByAskRepository,
 	useUnreadThreadsRepository,
 } from "@/features/inbox";
+import { toNotifyViewModel } from "@/features/notifications";
 import { panelValue, parsePanel, withPanel } from "@/shared/lib/panel";
 import { shortRepo } from "@/shared/lib/repos";
 import { compareTimestamps } from "@/shared/lib/timestamps";
@@ -51,7 +52,6 @@ import {
 import { conversationLabel, participantHandles } from "../services/conversation-label.mapper";
 import { toPendingMessageViewModel, toThreadMessageViewModels } from "../services/message.mapper";
 import { messageFocusScope, messageReactScope } from "../services/message-scope.mapper";
-import { toNotifyViewModel } from "../services/notify.mapper";
 import { toSendContext } from "../services/send-context.mapper";
 import { spacePath } from "../services/space-link.mapper";
 import { toStateHint, toThreadListItemViewModels } from "../services/thread-list.mapper";
@@ -275,6 +275,7 @@ export function useChat(
 				),
 				list: threadList,
 				messages: threadMessages,
+				rows: toEventRuns(threadMessages),
 				myMessageIds: new Set(
 					thread.messages
 						.filter((m) => m.author.id === me?.actor.id || m.author.id === me?.user.id)

@@ -13,7 +13,7 @@ import { visualizationKind } from "../lib/visualizations";
 import { Avatar } from "./avatar";
 import { CodeBlock, type CodeBlockLabels } from "./code-block";
 import { useResolveMention } from "./mention-context";
-import { ReferenceLink, referenceText } from "./reference-link";
+import { ReferenceLink, ReferenceStatePill, referenceText } from "./reference-link";
 import { Visualization, type VisualizationLabels } from "./visualization";
 
 /** Translated copy for what a body draws: diagrams and charts, and code blocks. */
@@ -191,15 +191,18 @@ function componentsWithBlocks(labels: MarkdownLabels): Components {
 			const bare = typeof children === "string" && children === props.href;
 			if (reference && ("data-reference" in props || bare)) {
 				return (
-					<ReferenceLink
-						reference={reference}
-						text={
-							typeof children === "string" && !bare
-								? children
-								: referenceText(reference, labels.commentOn)
-						}
-						className="text-accent-strong underline"
-					/>
+					<>
+						<ReferenceLink
+							reference={reference}
+							text={
+								typeof children === "string" && !bare
+									? children
+									: referenceText(reference, labels.commentOn)
+							}
+							className="text-accent-strong underline"
+						/>
+						<ReferenceStatePill reference={reference} />
+					</>
 				);
 			}
 			return (

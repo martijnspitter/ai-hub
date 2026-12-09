@@ -9,14 +9,13 @@ import { UiPrefsServiceToken } from "@/core/services/ui-prefs.service";
 import { useSidebarRows } from "@/features/channel-threads";
 import type { NotifyMode } from "@/features/channels";
 import { useSpacesNeedingYouRepository, useUnreadRepository } from "@/features/inbox";
+import { type NotifyViewModel, toNotifyViewModel } from "@/features/notifications";
 import { useChatChannelsRepository } from "../repositories/use-chat-channels.repository";
 import { useChatMeRepository } from "../repositories/use-chat-me.repository";
 import { useConversationsRepository } from "../repositories/use-conversations.repository";
 import { ChatServiceToken } from "../services/chat.service";
 import { conversationLabel } from "../services/conversation-label.mapper";
 import { channelNavEntries, directNavEntries, unreadMarker } from "../services/nav-entries.mapper";
-import { toNotifyViewModel } from "../services/notify.mapper";
-import type { NotifyViewModel } from "../types/notify.types";
 
 export interface NavEntryViewModel {
 	/** The space id (`spc_…`). */
