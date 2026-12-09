@@ -112,6 +112,7 @@ export function ChatView({
 						<ChannelRepoTagView
 							channelId={viewModel.channelId}
 							repo={viewModel.channelRepo}
+							removed={viewModel.channelRepoRemoved}
 							canSet={viewModel.canSetChannelRepo}
 						/>
 					)}

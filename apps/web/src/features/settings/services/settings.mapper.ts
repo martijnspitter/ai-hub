@@ -9,13 +9,13 @@ import {
 interface SectionDefinition {
 	readonly id: SettingsSectionId;
 	readonly label: TranslationKey;
+	/** Only for admins: the hub decides who is one (`me.user.role`), the client only hides what isn't theirs. */
+	readonly adminOnly: boolean;
 }
 
 interface GroupDefinition {
 	readonly id: string;
 	readonly title: TranslationKey;
-	/** Only for admins: the hub decides who is one (`me.user.role`), the client only hides what isn't theirs. */
-	readonly adminOnly: boolean;
 	readonly sections: readonly SectionDefinition[];
 }
 
@@ -23,32 +23,31 @@ const groups: readonly GroupDefinition[] = [
 	{
 		id: "account",
 		title: "settings.group.account",
-		adminOnly: false,
 		sections: [
-			{ id: "profile", label: "settings.section.profile" },
-			{ id: "appearance", label: "settings.section.appearance" },
-			{ id: "notifications", label: "settings.section.notifications" },
+			{ id: "profile", label: "settings.section.profile", adminOnly: false },
+			{ id: "appearance", label: "settings.section.appearance", adminOnly: false },
+			{ id: "notifications", label: "settings.section.notifications", adminOnly: false },
 		],
 	},
 	{
 		id: "agent",
 		title: "settings.group.agent",
-		adminOnly: false,
-		sections: [{ id: "agent", label: "settings.section.agent" }],
+		sections: [{ id: "agent", label: "settings.section.agent", adminOnly: false }],
 	},
 	{
 		id: "hub",
 		title: "settings.group.hub",
-		adminOnly: true,
+		// Everyone reads the org's repos (admins change them); the rest of the Hub group is for admins.
 		sections: [
-			{ id: "about", label: "settings.section.about" },
-			{ id: "audit", label: "settings.section.audit" },
+			{ id: "repos", label: "settings.section.repos", adminOnly: false },
+			{ id: "about", label: "settings.section.about", adminOnly: true },
+			{ id: "audit", label: "settings.section.audit", adminOnly: true },
 		],
 	},
 ];
 
 const adminOnlySections: ReadonlySet<SettingsSectionId> = new Set(
-	groups.filter((group) => group.adminOnly).flatMap((group) => group.sections.map((s) => s.id)),
+	groups.flatMap((group) => group.sections.filter((s) => s.adminOnly).map((s) => s.id)),
 );
 
 /** Whether `id` names a section of Settings. */
@@ -61,19 +60,21 @@ export function sectionAllowed(id: SettingsSectionId, isAdmin: boolean): boolean
 	return isAdmin || !adminOnlySections.has(id);
 }
 
-/** The settings sidebar: groups of sections, without the groups a member may not see. */
+/** The settings sidebar: groups of sections, without the sections (and the groups left empty) a member may not see. */
 export function toSettingsNav(isAdmin: boolean): SettingsNavGroupViewModel[] {
 	return groups
-		.filter((group) => isAdmin || !group.adminOnly)
 		.map((group) => ({
 			id: group.id,
 			title: translate(group.title),
-			items: group.sections.map((section) => ({
-				id: section.id,
-				to: paths.settings(section.id),
-				label: translate(section.label),
-			})),
-		}));
+			items: group.sections
+				.filter((section) => isAdmin || !section.adminOnly)
+				.map((section) => ({
+					id: section.id,
+					to: paths.settings(section.id),
+					label: translate(section.label),
+				})),
+		}))
+		.filter((group) => group.items.length > 0);
 }
 
 /** The title a section's page and heading carry. */

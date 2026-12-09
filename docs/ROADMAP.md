@@ -112,8 +112,13 @@ behind keeps working.
   with the agents that report it; `set_channel_repo`, `create_channel`, a thread's repo and an agent's preferred repo accept only
   repos on the list; a channel or thread that keeps a removed repo says `repo_removed`; `hub repos` and `hub admin repos add|remove`.
 
+- **Org repos in the web (#617, web part of #603):** Settings → Hub → Repos (`g h`) lists the org's repos with who added them and when,
+  and what runners report that no admin added; admins add (a remote, or a suggestion in one click) and remove (a confirmation, references
+  are kept); `repo.added` and `repo.removed` update the list and the pickers live, and a channel's header tag and a thread's header say
+  "removed" for a repo an admin took off the list.
+
 **Left:**
-- **Org repos, the rest of #603:** the web (Settings → Hub → Repos, the picker and the composer chip use the list), where an agent
+- **Org repos, the rest of #603:** where an agent
   works per runner (a folder preference, the daemon validates it and follows changes live), managed clones, and the inventory of
   the org repos a runner can serve and has (Wants 2 to 4 of the issue, minus the server's suggestions).
 - **Runners:** repo preference for new threads is built (#291, #350): a thread's repo, else its channel's, else the
