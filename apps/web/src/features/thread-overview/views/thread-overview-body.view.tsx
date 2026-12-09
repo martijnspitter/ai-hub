@@ -49,7 +49,6 @@ export function ThreadOverviewBodyView({
 	handlers: OverviewHandlers;
 	layout: "sections" | "segments";
 }) {
-	// Hide sits at the panel's top right in every state (#605).
 	const hide = handlers.onHide && (
 		<IconButton
 			icon="panelRightClose"
@@ -62,20 +61,18 @@ export function ThreadOverviewBodyView({
 	if (viewModel.status !== "ready") {
 		return (
 			<div className="flex items-start gap-2">
-				<div className="min-w-0 flex-1">
-					{viewModel.status === "loading" ? (
-						<p role="status" className={emptyClass}>
-							{translate("overview.loading")}
-						</p>
-					) : (
-						<div role="alert" className="flex flex-col items-start gap-2 text-sm">
-							<p className="text-ink-muted">{translate("overview.failed")}</p>
-							<Button variant="secondary" onClick={handlers.onRetry}>
-								{translate("common.retry")}
-							</Button>
-						</div>
-					)}
-				</div>
+				{viewModel.status === "loading" ? (
+					<p role="status" className={cx(emptyClass, "min-w-0 flex-1")}>
+						{translate("overview.loading")}
+					</p>
+				) : (
+					<div role="alert" className="flex min-w-0 flex-1 flex-col items-start gap-2 text-sm">
+						<p className="text-ink-muted">{translate("overview.failed")}</p>
+						<Button variant="secondary" onClick={handlers.onRetry}>
+							{translate("common.retry")}
+						</Button>
+					</div>
+				)}
 				{hide}
 			</div>
 		);
