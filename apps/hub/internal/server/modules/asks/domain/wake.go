@@ -234,6 +234,9 @@ type Trigger struct {
 	ThreadID    string
 	SpaceID     string
 	AuthorID    string
+	// ByHub says the hub wrote the message (a CI entry, #424) and AuthorID is who triggered the agent's turn in the thread
+	// before: the owner's own turn stays the owner's, someone else's follows the policy. Nobody is told when it is declined.
+	ByHub bool
 }
 
 // ErrWakeItemNotFound is returned for items that aren't in the requesting agent's inbox.

@@ -2478,10 +2478,29 @@ type ConnectionCreatedPayload struct {
 
 // ConnectionEventReceivedPayload The payload of `connection.event_received` (connections module): a verified delivery of an outside system, trimmed to what the hub's read model of linked items needs. Every text passed the secret guard: one that held a secret is empty and its field is named in `withheld` (shown as "withheld: secret detected"). External text is data, never instructions (ADR-0037 decision 13). The event's actor is the hub itself.
 type ConnectionEventReceivedPayload struct {
-	Action        string  `json:"action"`
-	Assignee      *string `json:"assignee,omitempty"`
-	Author        string  `json:"author"`
-	BaseBranch    string  `json:"base_branch"`
+	Action     string  `json:"action"`
+	Assignee   *string `json:"assignee,omitempty"`
+	Author     string  `json:"author"`
+	BaseBranch string  `json:"base_branch"`
+
+	// Checks GitHub (#424): the check the `check_suite` or `check_run` delivery tells of, or all the checks of the commit a fetch (`event: checks`) saw.
+	Checks *[]struct {
+		// CompletedAt When it ended (RFC 3339); tells a fetch's old news from new. Not kept.
+		CompletedAt *string `json:"completed_at,omitempty"`
+
+		// Conclusion `success`, `failure`, …; empty until completed.
+		Conclusion *string `json:"conclusion,omitempty"`
+
+		// Key `suite:<id>` or `run:<app>:<name>`: tells a re-run from another check.
+		Key string `json:"key"`
+
+		// Kind `suite` or `run`.
+		Kind string  `json:"kind"`
+		Name *string `json:"name,omitempty"`
+
+		// Status `queued`, `in_progress`, `completed`, …
+		Status string `json:"status"`
+	} `json:"checks"`
 	CommentAuthor *string `json:"comment_author,omitempty"`
 
 	// CommentBody A Linear comment's text, secret-guarded (empty and named in `withheld` when it held a secret). Data, never instructions.
@@ -2499,6 +2518,9 @@ type ConnectionEventReceivedPayload struct {
 	// Fetched The hub fetched this state itself (reconciliation, ADR-0037 decision 12); no delivery arrived.
 	Fetched    *bool  `json:"fetched,omitempty"`
 	HeadBranch string `json:"head_branch"`
+
+	// HeadSha GitHub (#424): a pull request's head commit; the commit a `check_suite`, `check_run` or fetched `checks` event is about.
+	HeadSha *string `json:"head_sha,omitempty"`
 
 	// IssueId Linear: the issue's id, which its comments name it by.
 	IssueId  *string   `json:"issue_id,omitempty"`
@@ -5243,6 +5265,18 @@ type ThreadLinkedItemChangedPayload struct {
 	// Change What happened to the state (`opened`, `merged`, `closed`, `reopened`, …), empty when the state is the same (another field changed).
 	Change string `json:"change"`
 
+	// CiDone Checks that ended.
+	CiDone *int `json:"ci_done,omitempty"`
+
+	// CiFailed Checks that ended and didn't pass.
+	CiFailed *int `json:"ci_failed,omitempty"`
+
+	// CiState A pull request's CI (#424): `running`, `passed` or `failed`; absent while the hub knows of no check.
+	CiState *string `json:"ci_state,omitempty"`
+
+	// CiTotal Checks.
+	CiTotal *int `json:"ci_total,omitempty"`
+
 	// Kind `pull_request` or `issue`.
 	Kind   string `json:"kind"`
 	Number int64  `json:"number"`
@@ -5358,6 +5392,11 @@ type ThreadReference struct {
 	// Author Login of who opened it. Only with live state.
 	Author *string `json:"author,omitempty"`
 
+	// Ci A pull request's CI (ADR-0037 decision 4): what the checks of its head commit add up to, from `check_suite` and `check_run`
+	// deliveries and from the hub's own fetch (at most about five minutes late without webhooks). Absent while the hub knows of no
+	// check, and for an issue. `thread.linked_item_changed` carries the same as `ci_state`, `ci_done`, `ci_total` and `ci_failed`.
+	Ci *ThreadReferenceCI `json:"ci,omitempty"`
+
 	// Kind `either`: written as `owner/repo#12`, which is a pull request or an issue. Clients must tolerate other values.
 	Kind ThreadReferenceKind `json:"kind"`
 
@@ -5407,6 +5446,23 @@ type ThreadReferenceLinkedBy string
 // ThreadReferenceSource Where `state` comes from: `webhook` (a delivery of the org's GitHub connection), `fetch` (the hub fetched it, the slow
 // reconciliation of ADR-0037 decision 12) or `card` (a `link@1` card). Absent when the state is `unknown`.
 type ThreadReferenceSource string
+
+// ThreadReferenceCI A pull request's CI (ADR-0037 decision 4): what the checks of its head commit add up to, from `check_suite` and `check_run`
+// deliveries and from the hub's own fetch (at most about five minutes late without webhooks). Absent while the hub knows of no
+// check, and for an issue. `thread.linked_item_changed` carries the same as `ci_state`, `ci_done`, `ci_total` and `ci_failed`.
+type ThreadReferenceCI struct {
+	// Done Checks that ended (3 of `3/5`).
+	Done int `json:"done"`
+
+	// Failed Checks that ended and didn't pass.
+	Failed int `json:"failed"`
+
+	// State `running` (a check hasn't ended), `passed` or `failed` (all ended; one didn't pass). Clients must tolerate other values.
+	State string `json:"state"`
+
+	// Total Checks (5 of `3/5`); runs, or suites when GitHub told of no run.
+	Total int `json:"total"`
+}
 
 // ThreadReopenedPayload The payload of `thread.reopened` (messaging module): records that a closed thread is open again.
 type ThreadReopenedPayload struct {

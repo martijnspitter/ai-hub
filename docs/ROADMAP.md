@@ -197,7 +197,7 @@ says the grip is back.
     CI finishing wakes the agent; merged and Done show without anyone polling.
 - **GitHub** (epic #421):
   - the connection and live PR and issue state (#423, done: the `connections` module, secrets encrypted at rest, the org's GitHub App connection and verified webhooks (1a); the read model of linked items, linking by URL, `owner/repo#12`, link card or `agent/<thread>` branch, live state in the Overview and `hub read --overview`, event lines in the thread, and the slow reconciliation fetch (1b); the web shows it too, #636: the Overview's state, title, author and reviewers, "withheld: secret detected" and "No live events", state pills beside links in messages, the hub's event lines folded when many, and `thread.linked_item_changed` moving them live);
-  - CI state and the CI wake (#424);
+  - CI state and the CI wake (#424, done except the web part: the checks of each referenced pull request's head commit from `check_suite` and `check_run` deliveries or, without webhooks, the 5-minute fetch (Checks: Read-only); CI per reference in the Overview (`ci`) and `hub read --overview`; an event line when it finishes; the agent whose pull request it is woken once per commit and verdict, with the thread's own trigger);
   - then reviews and comments in the thread, issue-key coupling, the back-link, repo channels, and `@agent` from pull
     request comments (ADR-0013).
 - **Linear** (epic #422):

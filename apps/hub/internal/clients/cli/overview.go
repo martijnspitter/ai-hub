@@ -243,8 +243,22 @@ func liveNote(r client.ThreadReference) string {
 	if r.Reviewers != nil && len(*r.Reviewers) > 0 {
 		note += ", review asked of " + strings.Join(*r.Reviewers, ", ")
 	}
+	if r.Ci != nil {
+		note += ", " + ciNote(*r.Ci)
+	}
 	if r.Source != nil && *r.Source == client.ThreadReferenceSourceFetch {
 		note += ", fetched"
 	}
 	return note + ")"
+}
+
+// ciNote is a pull request's CI as "CI running 3/5", "CI passed 5/5" or "CI failed 2 of 5".
+func ciNote(c client.ThreadReferenceCI) string {
+	switch c.State {
+	case "running":
+		return fmt.Sprintf("CI running %d/%d", c.Done, c.Total)
+	case "failed":
+		return fmt.Sprintf("CI failed %d of %d", c.Failed, c.Total)
+	}
+	return fmt.Sprintf("CI %s %d/%d", c.State, c.Done, c.Total)
 }

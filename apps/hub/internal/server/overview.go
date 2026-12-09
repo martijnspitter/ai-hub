@@ -26,7 +26,7 @@ func overviewSources(messaging *messagingapp.Service, activity *activityapp.Serv
 				out[i] = overviewapp.LiveItem{
 					Key: it.Key(), Repo: it.Repository, Number: int(it.Number), Kind: it.Kind, Title: it.Title, State: it.State, Author: it.Author,
 					URL: it.URL, Reviewers: it.Reviewers, Withheld: it.Withheld, Fetched: it.Fetched, ViaBranch: it.ViaBranch,
-					Provider: it.Provider, Status: it.Status, Assignee: it.Assignee, Priority: it.Priority, LinkedBy: linkedBy(it),
+					CI: overviewapp.CI{State: it.CI.State, Done: it.CI.Done, Total: it.CI.Total, Failed: it.CI.Failed}, Provider: it.Provider, Status: it.Status, Assignee: it.Assignee, Priority: it.Priority, LinkedBy: linkedBy(it),
 				}
 			}
 			return out, nil

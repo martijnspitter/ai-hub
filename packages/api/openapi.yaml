@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.4.14
+  version: 0.4.15
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, MCP and integrations (ADR-0016).
@@ -8635,6 +8635,29 @@ components:
         priority:
           type: string
           description: "Linear only: `Urgent`, `High`, `Medium`, `Low` or `No priority`."
+        ci:
+          "$ref": "#/components/schemas/ThreadReferenceCI"
+    ThreadReferenceCI:
+      description: |
+        A pull request's CI (ADR-0037 decision 4): what the checks of its head commit add up to, from `check_suite` and `check_run`
+        deliveries and from the hub's own fetch (at most about five minutes late without webhooks). Absent while the hub knows of no
+        check, and for an issue. `thread.linked_item_changed` carries the same as `ci_state`, `ci_done`, `ci_total` and `ci_failed`.
+      type: object
+      additionalProperties: false
+      required: [state, done, total, failed]
+      properties:
+        state:
+          type: string
+          description: "`running` (a check hasn't ended), `passed` or `failed` (all ended; one didn't pass). Clients must tolerate other values."
+        done:
+          type: integer
+          description: Checks that ended (3 of `3/5`).
+        total:
+          type: integer
+          description: Checks (5 of `3/5`); runs, or suites when GitHub told of no run.
+        failed:
+          type: integer
+          description: Checks that ended and didn't pass.
     ThreadActivityEntry:
       type: object
       additionalProperties: false
@@ -9316,6 +9339,34 @@ components:
         comment_body:
           type: string
           description: "A Linear comment's text, secret-guarded (empty and named in `withheld` when it held a secret). Data, never instructions."
+        head_sha:
+          type: string
+          description: "GitHub (#424): a pull request's head commit; the commit a `check_suite`, `check_run` or fetched `checks` event is about."
+        checks:
+          type: [array, "null"]
+          description: "GitHub (#424): the check the `check_suite` or `check_run` delivery tells of, or all the checks of the commit a fetch (`event: checks`) saw."
+          items:
+            type: object
+            additionalProperties: false
+            required: [key, kind, status]
+            properties:
+              key:
+                type: string
+                description: "`suite:<id>` or `run:<app>:<name>`: tells a re-run from another check."
+              kind:
+                type: string
+                description: "`suite` or `run`."
+              name:
+                type: string
+              status:
+                type: string
+                description: "`queued`, `in_progress`, `completed`, …"
+              conclusion:
+                type: string
+                description: "`success`, `failure`, …; empty until completed."
+              completed_at:
+                type: string
+                description: When it ended (RFC 3339); tells a fetch's old news from new. Not kept.
     ThreadIssueLinkedPayload:
       description: "The payload of `thread.issue_linked` (connections module): a member linked a thread to a Linear issue by hand. The event's actor is who did."
       type: object
@@ -9388,6 +9439,18 @@ components:
           type: string
         priority:
           type: string
+        ci_state:
+          type: string
+          description: "A pull request's CI (#424): `running`, `passed` or `failed`; absent while the hub knows of no check."
+        ci_done:
+          type: integer
+          description: Checks that ended.
+        ci_total:
+          type: integer
+          description: Checks.
+        ci_failed:
+          type: integer
+          description: Checks that ended and didn't pass.
     MemoryEntryAddedPayload:
       description: "The payload of `memory.entry_added` (memory module): records a new memory entry of an agent."
       type: object

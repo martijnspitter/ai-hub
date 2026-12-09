@@ -336,3 +336,15 @@ SELECT EXISTS (SELECT 1 FROM message_reactions WHERE message_id = $1 AND emoji =
 SELECT message_id, emoji, actor_id FROM message_reactions
 WHERE message_id = ANY(sqlc.arg(message_ids)::text[])
 ORDER BY message_id, (SELECT min(f.seq) FROM message_reactions f WHERE f.message_id = message_reactions.message_id AND f.emoji = message_reactions.emoji), seq;
+
+-- name: WorkAgentsOfThread :many
+-- The agents that posted in the thread from a work-mode session (#424): the ones whose branch agent/<thread> it is.
+SELECT DISTINCT author_id::text FROM messages
+WHERE thread_id = $1 AND author_id LIKE 'agt%' AND via->>'mode' = 'work' AND deleted_at IS NULL;
+
+-- name: MessageHasCardChange :one
+-- Whether the message carries a card of the type whose data's change is one of changes (#424: the hub's CI entries).
+SELECT EXISTS (
+    SELECT 1 FROM messages m, jsonb_array_elements(m.cards) c
+    WHERE m.id = sqlc.arg(message_id) AND c->>'type' = sqlc.arg(card_type)::text AND c->'data'->>'change' = ANY(sqlc.arg(changes)::text[])
+)::bool;

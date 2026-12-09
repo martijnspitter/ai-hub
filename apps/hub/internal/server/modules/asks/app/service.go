@@ -39,6 +39,8 @@ type Threads interface {
 	// PostNoticeWithCards is PostNotice with the hub's own cards on it: a handoff's handoff@1 card (#187).
 	PostNoticeWithCards(ctx context.Context, tx pgx.Tx, threadID, messageID, body string, mentions []string, hubCards []cards.Card) (messagingapp.Placed, error)
 	MessageAuthor(ctx context.Context, tx pgx.Tx, messageID string) (authorID string, ok bool, err error)
+	// HasCardChange says whether a message carries a card of the type whose change is one of changes: the hub's own entries.
+	HasCardChange(ctx context.Context, tx pgx.Tx, messageID, cardType string, changes []string) (bool, error)
 	// ReplyLimit is the loop guard's verdict (#95) on agentID's reply to trigger in threadID: "" or a reason.
 	ReplyLimit(ctx context.Context, tx pgx.Tx, agentID, threadID, trigger string, maxAgentHops, agentThreadBudget int) (string, error)
 	// LimitAgents are the agents whose owners the loop guard's notice tells when it stops agents in threadID.
