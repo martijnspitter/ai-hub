@@ -16,6 +16,7 @@ const profile: AgentProfile = {
 	agentId: "agt_bob",
 	name: "Bob's agent",
 	customName: "",
+	mentionName: "",
 	handle: "bob/agent",
 	onBehalfOf: { id: "usr_bob", name: "Bob", handle: "bob" },
 	description: "",
@@ -117,15 +118,22 @@ describe("names (#402)", () => {
 					tags: [],
 					display_name: "Ziggy",
 					name: "Ziggy",
+					mention_name: "ziggy",
 				}),
 			]),
 		);
 		expect(selectAgentProfile(root(named), "agt_bob")).toMatchObject({
 			name: "Ziggy",
 			customName: "Ziggy",
+			mentionName: "ziggy",
 		});
 		const derived = state(
-			agentProfileLoaded({ ...profile, name: "Ziggy", customName: "Ziggy" }),
+			agentProfileLoaded({
+				...profile,
+				name: "Ziggy",
+				customName: "Ziggy",
+				mentionName: "ziggy",
+			}),
 			eventsReceived([
 				event("agent.profile_updated", {
 					agent_id: "agt_bob",
@@ -139,6 +147,7 @@ describe("names (#402)", () => {
 		expect(selectAgentProfile(root(derived), "agt_bob")).toMatchObject({
 			name: "Bob's agent",
 			customName: "",
+			mentionName: "",
 		});
 	});
 

@@ -1493,6 +1493,8 @@ export async function mockQuietReads(page: Page) {
 	await mockThreadSessions(page, []);
 	await mockWakeGrants(page);
 	await mockUsage(page);
+	// The shell reads the agents once for the mention names (#626); a spec that cares adds `mockListAgents` later.
+	await mockListAgents(page, []);
 	await page.route(
 		(url) => url.pathname === "/v1/me/push",
 		(route) => route.fulfill({ json: { enabled: false, public_key: "" } }),

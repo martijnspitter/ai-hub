@@ -14,9 +14,15 @@ export function nameChangeOf(event: HubEvent): NameChange | null {
 		return display_name ? { kind: "user", userId: user_id, displayName: display_name } : null;
 	}
 	if (isEventOfType(event, AGENT_PROFILE_UPDATED)) {
-		const { agent_id, display_name, name } = event.payload;
+		const { agent_id, display_name, name, mention_name } = event.payload;
 		return display_name
-			? { kind: "agent", agentId: agent_id, displayName: display_name, customName: name ?? "" }
+			? {
+					kind: "agent",
+					agentId: agent_id,
+					displayName: display_name,
+					customName: name ?? "",
+					mentionName: mention_name ?? "",
+				}
 			: null;
 	}
 	return null;
