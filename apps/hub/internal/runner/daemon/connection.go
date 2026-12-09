@@ -128,6 +128,8 @@ type connState struct {
 	probing bool
 	waiting [classes]int
 	changed chan struct{}
+	// released, when set (tests), is told under mu which class connWait lets go: the order of release, not of resuming.
+	released func(class int)
 }
 
 func newConnState() connState { return connState{changed: make(chan struct{})} }
@@ -220,6 +222,9 @@ func (d *Daemon) connWait(ctx context.Context, class int, onWait func()) error {
 			if registered {
 				c.waiting[class]--
 				c.kickLocked()
+			}
+			if c.released != nil {
+				c.released(class)
 			}
 			c.mu.Unlock()
 			return nil
