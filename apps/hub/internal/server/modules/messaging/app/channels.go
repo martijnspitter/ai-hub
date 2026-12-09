@@ -37,7 +37,7 @@ func (s *Service) markRemovedChannelRepos(ctx context.Context, views []ChannelVi
 	for i, v := range views {
 		repos[i] = v.Space.Repo
 	}
-	gone, err := s.notOrgRepos(ctx, repos)
+	gone, err := s.removedOrgRepos(ctx, repos)
 	for i := range views {
 		views[i].RepoRemoved = gone[views[i].Space.Repo]
 	}

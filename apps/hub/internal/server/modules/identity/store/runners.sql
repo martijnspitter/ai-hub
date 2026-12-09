@@ -102,6 +102,10 @@ SELECT remote FROM repos WHERE remote = ANY(sqlc.arg(remotes)::text[]) ORDER BY 
 -- Which of these remotes are on the org's list now (added, not removed).
 SELECT remote FROM repos WHERE remote = ANY(sqlc.arg(remotes)::text[]) AND added_at IS NOT NULL AND removed_at IS NULL ORDER BY remote;
 
+-- name: RemovedOrgRepos :many
+-- Which of these remotes were on the org's list and are not now (added, then removed). A repo never added is not one.
+SELECT remote FROM repos WHERE remote = ANY(sqlc.arg(remotes)::text[]) AND added_at IS NOT NULL AND removed_at IS NOT NULL ORDER BY remote;
+
 -- name: OrgRepoByRemote :one
 -- The repo with this remote, whatever its state (a suggestion, on the list, removed), for the decision to add or remove.
 SELECT id, (added_at IS NOT NULL AND removed_at IS NULL)::boolean AS active FROM repos WHERE remote = $1;

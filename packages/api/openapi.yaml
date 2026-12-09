@@ -5719,8 +5719,8 @@ components:
         repo_removed:
           type: boolean
           description: |
-            True when `repo` is no longer on the org's list (an admin removed it, remove_repo, #603): the channel keeps it
-            and reads it as removed. Absent otherwise.
+            True when the org had `repo` on its list and an admin removed it (remove_repo, #603): the channel keeps it
+            and reads it as removed. Absent otherwise, also for a repo the org never added.
         notify:
           type: string
           enum: [normal, muted, following]
@@ -5876,7 +5876,7 @@ components:
             when it has none: the channel's repo, then the agent's preferred repo, decide instead.
         repo_removed:
           type: boolean
-          description: True when `repo` is no longer on the org's list (remove_repo, #603): the thread keeps it. Absent otherwise.
+          description: True when the org had `repo` on its list and an admin removed it (remove_repo, #603): the thread keeps it. Absent otherwise, also for a repo the org never added.
         state:
           type: string
           enum: [open, closed, archived]

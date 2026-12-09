@@ -1,7 +1,7 @@
 import type { CommandResult } from "@/core/commands/command";
 import type { ICommandBus } from "@/core/commands/command-bus";
 import { createToken } from "@/core/di/container";
-import { ListKnownReposCommand } from "../commands/list-known-repos.command";
+import { ListOrgReposCommand } from "../commands/list-org-repos.command";
 
 export interface IReposService {
 	/** Reads the repos the hub knows. */
@@ -18,6 +18,6 @@ export class ReposService implements IReposService {
 	}
 
 	loadKnownRepos(): Promise<CommandResult<string[]>> {
-		return this.#bus.execute(ListKnownReposCommand());
+		return this.#bus.execute(ListOrgReposCommand());
 	}
 }

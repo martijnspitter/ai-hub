@@ -139,19 +139,16 @@ func (s *Service) ListRepoSuggestions(ctx context.Context, after string, limit i
 	return out, next, nil
 }
 
-// NotOrgRepos returns which of these repos (normalised remotes) are not on the org's list now (messaging reads it for
-// the channels and threads that keep a removed repo, #603).
-func (s *Service) NotOrgRepos(ctx context.Context, repos []string) (map[string]bool, error) {
-	active, err := s.q.ActiveOrgRepos(ctx, repos)
+// RemovedOrgRepos returns which of these repos (normalised remotes) the org had on its list and took off (messaging
+// reads it for the channels and threads that keep a removed repo, #603). A repo that was never added is not removed.
+func (s *Service) RemovedOrgRepos(ctx context.Context, repos []string) (map[string]bool, error) {
+	removed, err := s.q.RemovedOrgRepos(ctx, repos)
 	if err != nil {
 		return nil, err
 	}
-	out := make(map[string]bool, len(repos))
-	for _, r := range repos {
+	out := make(map[string]bool, len(removed))
+	for _, r := range removed {
 		out[r] = true
-	}
-	for _, r := range active {
-		delete(out, r)
 	}
 	return out, nil
 }

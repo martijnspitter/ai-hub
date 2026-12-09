@@ -18,25 +18,25 @@ import (
 
 // Service is the messaging module's application service.
 type Service struct {
-	events      *eventstore.Store
-	q           *store.Queries
-	db          store.DBTX
-	directory   auth.Directory
-	admins      Admins
-	limits      Limits // agents' loop guard limits; nil: the defaults
-	copies      ContentCopies
-	sessions    SessionModes // nil: no write has a known session mode
-	repos       KnownRepos
-	repoStates  RepoStates
-	txHandles   TxHandles
-	logger      *slog.Logger
-	askReplies  AskReplies         // nil: replies never touch asks
-	statusCards StatusCards        // nil: a status@1 card stays a card (#548)
-	openAsks    OpenAsksFor        // nil: closing never asks about asks
-	seenOf      func() SeenSeqs    // nil: `since=me` only counts the actor's own replies
-	notifyOf    func() NotifyModes // nil: views carry no notification mode
-	openWork    []OpenWork         // nil: nothing is ever open in a thread but its messages
-	clock       kernel.Clock
+	events       *eventstore.Store
+	q            *store.Queries
+	db           store.DBTX
+	directory    auth.Directory
+	admins       Admins
+	limits       Limits // agents' loop guard limits; nil: the defaults
+	copies       ContentCopies
+	sessions     SessionModes // nil: no write has a known session mode
+	repos        KnownRepos
+	removedRepos RemovedRepos
+	txHandles    TxHandles
+	logger       *slog.Logger
+	askReplies   AskReplies         // nil: replies never touch asks
+	statusCards  StatusCards        // nil: a status@1 card stays a card (#548)
+	openAsks     OpenAsksFor        // nil: closing never asks about asks
+	seenOf       func() SeenSeqs    // nil: `since=me` only counts the actor's own replies
+	notifyOf     func() NotifyModes // nil: views carry no notification mode
+	openWork     []OpenWork         // nil: nothing is ever open in a thread but its messages
+	clock        kernel.Clock
 }
 
 // SeenSeqs tells how far an actor has taken in a thread through their inbox (#285). The inbox module implements it.
@@ -137,28 +137,28 @@ func WithTxHandles(h TxHandles) Option { return func(s *Service) { s.txHandles =
 // WithLogger sets where the service reports what it can't return to its caller (default: nowhere).
 func WithLogger(l *slog.Logger) Option { return func(s *Service) { s.logger = l } }
 
-// RepoStates tells which repos a channel or thread points at are no longer on the org's list (removed, #603): they
-// keep the reference and read as removed. The identity module implements it.
-type RepoStates interface {
-	// NotOrgRepos returns the repos among these (normalised remotes) that are not on the org's list now.
-	NotOrgRepos(ctx context.Context, repos []string) (map[string]bool, error)
+// RemovedRepos tells which repos a channel or thread points at the org added and then removed (#603): they keep the
+// reference and read as removed. A repo the org never added is not removed. The identity module implements it.
+type RemovedRepos interface {
+	// RemovedOrgRepos returns the repos among these (normalised remotes) that were on the org's list and were taken off.
+	RemovedOrgRepos(ctx context.Context, repos []string) (map[string]bool, error)
 }
 
-// WithRepoStates makes channel and thread views say when their repo is not on the org's list any more.
-func WithRepoStates(r RepoStates) Option { return func(s *Service) { s.repoStates = r } }
+// WithRemovedRepos makes channel and thread views say when their repo was removed from the org's list.
+func WithRemovedRepos(r RemovedRepos) Option { return func(s *Service) { s.removedRepos = r } }
 
-// notOrgRepos is RepoStates.NotOrgRepos for the non-empty repos of a view page; nil without a RepoStates.
-func (s *Service) notOrgRepos(ctx context.Context, repos []string) (map[string]bool, error) {
+// removedOrgRepos is RemovedRepos.RemovedOrgRepos for the non-empty repos of a view page; nil without a RemovedRepos.
+func (s *Service) removedOrgRepos(ctx context.Context, repos []string) (map[string]bool, error) {
 	var set []string
 	for _, r := range repos {
 		if r != "" {
 			set = append(set, r)
 		}
 	}
-	if s.repoStates == nil || len(set) == 0 {
+	if s.removedRepos == nil || len(set) == 0 {
 		return nil, nil
 	}
-	return s.repoStates.NotOrgRepos(ctx, set)
+	return s.removedRepos.RemovedOrgRepos(ctx, set)
 }
 
 // WithKnownRepos makes channels and threads accept only repos on the org's list; without it only the form is checked.
@@ -214,7 +214,7 @@ type ChannelView struct {
 	IsMember    bool
 	CreatedBy   auth.Profile
 	Notify      string // the caller's own mute or follow setting (#295); empty when views carry none
-	// RepoRemoved: the channel's repo is not on the org's list any more (#603); the channel keeps it.
+	// RepoRemoved: the channel's repo was removed from the org's list (#603); the channel keeps it.
 	RepoRemoved bool
 }
 
@@ -246,7 +246,7 @@ type ThreadView struct {
 	// NothingOpen is the derived suggestion to close (#287): the thread is open and nothing is open in it (domain.NothingOpen).
 	NothingOpen bool
 	Notify      string // the caller's own setting for the thread (#295); empty when views carry none
-	// RepoRemoved: the thread's repo is not on the org's list any more (#603); the thread keeps it.
+	// RepoRemoved: the thread's repo was removed from the org's list (#603); the thread keeps it.
 	RepoRemoved bool
 }
 

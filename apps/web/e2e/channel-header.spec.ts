@@ -5,7 +5,6 @@
 import { expect, type Page, test } from "./fixtures";
 import {
 	anna,
-	annasAgent,
 	channel,
 	directConversation,
 	message,
@@ -13,7 +12,7 @@ import {
 	mockChannelThreads,
 	mockConversations,
 	mockConversationThreads,
-	mockListAgents,
+	mockListRepos,
 	mockLiveEventStream,
 	mockServerInfo,
 	mockSession,
@@ -53,23 +52,7 @@ test.beforeEach(async ({ page }) => {
 	await mockServerInfo(page);
 	await mockSession(page);
 	await mockLiveEventStream(page);
-	await mockListAgents(page, [
-		{
-			agent: {
-				id: annasAgent.id,
-				kind: "personal",
-				handle: annasAgent.handle,
-				display_name: annasAgent.display_name,
-				owner_user_id: anna.id,
-				created_at: "2026-12-01T10:00:00Z",
-			},
-			on_behalf_of: anna,
-			description: "",
-			expertise: "",
-			tags: [],
-			repos: ["github.com/acme/a-rather-long-repository-name"],
-		},
-	]);
+	await mockListRepos(page, ["github.com/acme/a-rather-long-repository-name"]);
 });
 
 test("the tag follows the title and opens the repo picker; the menu is the header's last control", async ({

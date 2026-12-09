@@ -2836,8 +2836,8 @@ export interface components {
              */
             repo?: string;
             /**
-             * @description True when `repo` is no longer on the org's list (an admin removed it, remove_repo, #603): the channel keeps it
-             *     and reads it as removed. Absent otherwise.
+             * @description True when the org had `repo` on its list and an admin removed it (remove_repo, #603): the channel keeps it
+             *     and reads it as removed. Absent otherwise, also for a repo the org never added.
              */
             repo_removed?: boolean;
             /**
@@ -2956,7 +2956,7 @@ export interface components {
              *     when it has none: the channel's repo, then the agent's preferred repo, decide instead.
              */
             repo?: string;
-            /** @description True when `repo` is no longer on the org's list (remove_repo, */
+            /** @description True when the org had `repo` on its list and an admin removed it (remove_repo, */
             repo_removed?: boolean;
             /**
              * @description `open`, `closed` (someone closed it, or the hub did after a long quiet; see `close_reason`) or `archived` (it has been

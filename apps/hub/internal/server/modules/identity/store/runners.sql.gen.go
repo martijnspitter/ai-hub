@@ -557,6 +557,31 @@ func (q *Queries) RemoveOrgRepo(ctx context.Context, arg RemoveOrgRepoParams) er
 	return err
 }
 
+const removedOrgRepos = `-- name: RemovedOrgRepos :many
+SELECT remote FROM repos WHERE remote = ANY($1::text[]) AND added_at IS NOT NULL AND removed_at IS NOT NULL ORDER BY remote
+`
+
+// Which of these remotes were on the org's list and are not now (added, then removed). A repo never added is not one.
+func (q *Queries) RemovedOrgRepos(ctx context.Context, remotes []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, removedOrgRepos, remotes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var remote string
+		if err := rows.Scan(&remote); err != nil {
+			return nil, err
+		}
+		items = append(items, remote)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const runnerByID = `-- name: RunnerByID :one
 SELECT id, agent_id, user_id, name, public_key, presence, presence_changed_at, harnesses, repos, registered_at, revoked_at, isolation, isolation_version, keep_awake, keeping_awake FROM runners WHERE id = $1
 `

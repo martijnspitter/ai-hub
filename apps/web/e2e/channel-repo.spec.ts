@@ -3,18 +3,17 @@
 // `set_channel_repo`; "Start in another repo…" in the composer's menu starts a thread in another repo (`repo` on `post_message`, then it resets);
 // the thread header shows the thread's repo.
 
-import type { components } from "../src/shared/api/schema.gen";
 import { expect, type Page, test } from "./fixtures";
 import {
 	anna,
 	annasAgent,
-	bob,
 	channel,
 	hubEvent,
 	message,
 	mockChannels,
 	mockChannelThreads,
 	mockListAgents,
+	mockListRepos,
 	mockLiveEventStream,
 	mockPost,
 	mockServerInfo,
@@ -23,8 +22,6 @@ import {
 	thread,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
-
-type AgentProfile = components["schemas"]["AgentProfile"];
 
 const webApp = "github.com/acme/web-app";
 const api = "github.com/acme/api";
@@ -37,35 +34,27 @@ const root = message(
 	"2026-12-01T10:05:00Z",
 );
 
-const profile = (
-	agent: { id: string; handle: string; display_name: string },
-	owner: typeof anna | typeof bob,
-	repos: string[],
-): AgentProfile => ({
-	agent: {
-		id: agent.id,
-		kind: "personal",
-		handle: agent.handle,
-		display_name: agent.display_name,
-		owner_user_id: owner.id,
-		created_at: "2026-12-01T10:00:00Z",
-	},
-	on_behalf_of: owner,
-	description: "",
-	expertise: "",
-	tags: [],
-	repos,
-});
-
-/** The repos the hub knows come from the agents' profiles; two agents report web-app, so it must show once. */
+/** The repos come from the org's list (`list_repos`); what an agent's runner reports is only a suggestion. */
 async function knowRepos(page: Page) {
+	// The legacy repo is reported by an agent only: it isn't on the org's list, so it must not be offered.
 	await mockListAgents(page, [
-		profile(annasAgent, anna, [webApp, api]),
-		profile({ id: "agt_bob", handle: "bob/agent", display_name: "Bob's agent" }, bob, [
-			webApp,
-			"github.com/acme/docs",
-		]),
+		{
+			agent: {
+				id: annasAgent.id,
+				kind: "personal",
+				handle: annasAgent.handle,
+				display_name: annasAgent.display_name,
+				owner_user_id: anna.id,
+				created_at: "2026-12-01T10:00:00Z",
+			},
+			on_behalf_of: anna,
+			description: "",
+			expertise: "",
+			tags: [],
+			repos: [webApp, api, "github.com/acme/docs", "github.com/acme/legacy"],
+		},
 	]);
+	await mockListRepos(page, [webApp, api, "github.com/acme/docs"]);
 }
 
 /** Answers `POST /v1/channels/{id}/repo` with `respond`; records the bodies. */
@@ -116,7 +105,7 @@ test.describe("a channel's repo", () => {
 		await page.setViewportSize({ width: 1440, height: 900 });
 	});
 
-	test("the header's menu opens the repos the hub knows, each once, the channel's marked, and No repo", async ({
+	test("the header's menu opens the org's repos, the channel's marked, and No repo", async ({
 		page,
 	}) => {
 		await mockLiveEventStream(page);
@@ -133,6 +122,8 @@ test.describe("a channel's repo", () => {
 			/acme\/web-app\s*github\.com\/acme\/web-app · current/,
 			/No repo/,
 		]);
+		// What only an agent's runner reports is a suggestion, not on the org's list: not offered.
+		await expect(palette(page).getByText("acme/legacy")).toHaveCount(0);
 	});
 
 	test("↵ sets the repo; the header changes with channel.repo_set", async ({ page }) => {

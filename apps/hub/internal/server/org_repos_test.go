@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/testpg"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
@@ -218,5 +219,28 @@ func TestAChannelAndAThreadKeepARemovedRepo(t *testing.T) {
 	got, _ = anna.GetChannelWithResponse(ctx, "web")
 	if got.JSON200 == nil || got.JSON200.RepoRemoved != nil {
 		t.Errorf("get_channel after adding it again: %s", got.Body)
+	}
+}
+
+// A repo the org never added is not a removed one: a channel that points at one (set before the org's list
+// existed) reads no flag.
+func TestAChannelWithARepoTheOrgNeverAddedIsNotRemoved(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	databaseURL := testpg.Database(t)
+	base, _ := startServerOn(t, true, databaseURL)
+	pool := openPool(t, databaseURL)
+	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
+	addOrgRepos(t, anna, repoWebApp)
+	if r, err := anna.CreateChannelWithResponse(ctx, &client.CreateChannelParams{IdempotencyKey: key()}, client.CreateChannelRequest{Name: "legacy", Repo: ptr(repoWebApp)}); err != nil || r.JSON201 == nil {
+		t.Fatalf("create_channel: %v %s", err, r.Body)
+	}
+	// What the old path left behind: a repo on the channel that was never on the list.
+	if _, err := pool.Exec(ctx, `UPDATE spaces SET repo = $1 WHERE name = 'legacy'`, "github.com/acme/never-added"); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := anna.GetChannelWithResponse(ctx, "legacy")
+	if got.JSON200 == nil || got.JSON200.Repo == nil || got.JSON200.RepoRemoved != nil {
+		t.Errorf("get_channel with a repo that was never added: %s", got.Body)
 	}
 }
