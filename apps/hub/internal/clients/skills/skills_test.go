@@ -172,3 +172,19 @@ func mustWrite(t *testing.T, path, text string) {
 		t.Fatal(err)
 	}
 }
+
+// The rule to say what you'll do before you act (#608) is for turns a person's message started: the stub and the rules
+// have it, the inline rules of the prompts of other turns don't.
+func TestTheSayFirstRuleIsInTheRulesAndOnlyInThePersonRulesInline(t *testing.T) {
+	t.Parallel()
+	if !strings.Contains(Rules(), SayFirst) || !strings.Contains(PersonRulesInline(), SayFirst) {
+		t.Fatal("the rule to say first is missing from the rules")
+	}
+	if strings.Contains(RulesInline(), "Say what you'll do") || strings.Contains(RulesInline(), "first reply") {
+		t.Fatalf("the rule to say first is in the rules of turns no person started: %q", RulesInline())
+	}
+	// Leaving it out takes only its own lines: the next rule stays whole.
+	if !strings.Contains(RulesInline(), "**Be short and concrete.** Others skim.") || strings.Contains(PersonRulesInline(), "\n") {
+		t.Fatalf("the inline rules are broken: %q", RulesInline())
+	}
+}

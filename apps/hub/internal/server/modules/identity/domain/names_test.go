@@ -34,7 +34,12 @@ func rename(name string) func(Profile) ([]kernel.Event, error) {
 
 func TestTheOwnerNamesTheAgent(t *testing.T) {
 	kerneltest.Given(t, named("Bob", "bob", "bob/agent"), applyNamed).When(rename("  Ziggy ")).Then(
-		AgentProfileUpdated{AgentID: "agt_anna", Tags: []string{}, DisplayName: "Ziggy", Name: "Ziggy"})
+		AgentProfileUpdated{AgentID: "agt_anna", Tags: []string{}, DisplayName: "Ziggy", Name: "Ziggy", MentionName: "ziggy"})
+}
+
+func TestARenameCarriesWhatMentionsTheAgent(t *testing.T) {
+	kerneltest.Given(t, named("Bob", "bob", "bob/agent"), applyNamed).When(rename("Zíggy  Bot")).Then(
+		AgentProfileUpdated{AgentID: "agt_anna", Tags: []string{}, DisplayName: "Zíggy  Bot", Name: "Zíggy  Bot", MentionName: "ziggy-bot"})
 }
 
 func TestNamesThatCollideAreRefused(t *testing.T) {

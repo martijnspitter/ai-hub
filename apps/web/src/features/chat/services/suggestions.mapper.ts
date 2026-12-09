@@ -1,4 +1,4 @@
-import { translate } from "@/core/i18n/translate";
+import { agentSuggestion, type MentionableAgent } from "@/features/profiles";
 import type { Person } from "../types/chat.types";
 
 /** Someone to mention or talk to: a person, or their agent (`@<handle>/agent`). */
@@ -9,23 +9,23 @@ export interface Suggestion {
 
 const MAX_SUGGESTIONS = 8;
 
-/** People and agents whose handle starts with the prefix, then those whose name contains it. */
-export function suggest(people: readonly Person[], prefix: string): Suggestion[] {
+/** People and agents whose handle or mention name starts with the prefix, then those whose name contains it. */
+export function suggest(
+	people: readonly Person[],
+	prefix: string,
+	agents: readonly MentionableAgent[] = [],
+): Suggestion[] {
 	const query = prefix.toLowerCase();
 	const byHandle: Suggestion[] = [];
 	const byName: Suggestion[] = [];
 	for (const person of people) {
-		const nameMatches = query !== "" && person.displayName.toLowerCase().includes(query);
-		for (const suggestion of [
-			{ handle: person.handle, label: person.displayName },
-			{
-				handle: `${person.handle}/agent`,
-				label: translate("chat.agentOf", { name: person.displayName }),
-			},
+		for (const { names, ...suggestion } of [
+			{ handle: person.handle, label: person.displayName, names: [person.displayName] },
+			agentSuggestion(person, agents, query),
 		]) {
 			if (suggestion.handle.startsWith(query)) {
 				byHandle.push(suggestion);
-			} else if (nameMatches) {
+			} else if (query !== "" && names.some((name) => name.toLowerCase().includes(query))) {
 				byName.push(suggestion);
 			}
 		}

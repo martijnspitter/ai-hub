@@ -9,22 +9,24 @@ import (
 )
 
 type ThreadSession struct {
-	ID              string
-	AgentID         string
-	ThreadID        string
-	Harness         string
-	ResumeID        string
-	Mode            string
-	State           string
-	Holder          *string
-	HeldUntil       *time.Time
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
-	Seq             int64
-	Repo            *string
-	RunnerID        *string
-	StopRequestedAt *time.Time
-	Note            *string
-	EndReason       *string
-	HoldSeq         int64
+	ID                    string
+	AgentID               string
+	ThreadID              string
+	Harness               string
+	ResumeID              string
+	Mode                  string
+	State                 string
+	Holder                *string
+	HeldUntil             *time.Time
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
+	Seq                   int64
+	Repo                  *string
+	RunnerID              *string
+	StopRequestedAt       *time.Time
+	Note                  *string
+	EndReason             *string
+	HoldSeq               int64
+	ActedBeforeSaying     int32
+	ActedBeforeSayingTool *string
 }

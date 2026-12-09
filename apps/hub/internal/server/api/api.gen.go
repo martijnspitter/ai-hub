@@ -1881,10 +1881,13 @@ type AgentProfile struct {
 
 // AgentProfileUpdatedPayload The payload of `agent.profile_updated` (identity module): records that an owner changed their agent's profile.
 type AgentProfileUpdatedPayload struct {
-	AgentId       string    `json:"agent_id"`
-	Description   string    `json:"description"`
-	DisplayName   *string   `json:"display_name,omitempty"`
-	Expertise     string    `json:"expertise"`
+	AgentId     string  `json:"agent_id"`
+	Description string  `json:"description"`
+	DisplayName *string `json:"display_name,omitempty"`
+	Expertise   string  `json:"expertise"`
+
+	// MentionName With `display_name`, what the new name is mentioned as (`Agent.mention_name`); absent when the name is derived. Older events have none.
+	MentionName   *string   `json:"mention_name,omitempty"`
 	Name          *string   `json:"name,omitempty"`
 	PreferredRepo *string   `json:"preferred_repo,omitempty"`
 	Tags          *[]string `json:"tags"`
@@ -2863,6 +2866,9 @@ type EventPayloads struct {
 
 	// ThreadUnarchived The payload of `thread.unarchived` (messaging module): records that an archived thread is back among the others (it is reopened right after).
 	ThreadUnarchived *ThreadUnarchivedPayload `json:"thread.unarchived,omitempty"`
+
+	// ThreadSessionActedBeforeSaying The payload of `thread_session.acted_before_saying` (sessions module): a person-triggered turn did something before its first reply in the thread (#608). The fact and a tool name only.
+	ThreadSessionActedBeforeSaying *ThreadSessionActedBeforeSayingPayload `json:"thread_session.acted_before_saying,omitempty"`
 
 	// ThreadSessionHeld The payload of `thread_session.held` (sessions module): records that a holder took or renewed the hold on a session, and the state it reported.
 	ThreadSessionHeld *ThreadSessionHeldPayload `json:"thread_session.held,omitempty"`
@@ -3998,6 +4004,15 @@ type ReportRunnerRepoPlacementsRequest struct {
 	} `json:"checks"`
 }
 
+// ReportThreadSessionActedBeforeSayingRequest defines model for ReportThreadSessionActedBeforeSayingRequest.
+type ReportThreadSessionActedBeforeSayingRequest struct {
+	// Holder Who holds the session, e.g. `hub-daemon@<host>/<pid>`. One process, one holder.
+	Holder ThreadSessionHolder `json:"holder"`
+
+	// Tool The name of the first side-effecting tool the turn used (`Edit`, `Write`, `Bash`), an identifier and never text.
+	Tool string `json:"tool"`
+}
+
 // ReportThreadSessionUsageRequest defines model for ReportThreadSessionUsageRequest.
 type ReportThreadSessionUsageRequest struct {
 	CacheReadTokens  *int64 `json:"cache_read_tokens,omitempty"`
@@ -5090,6 +5105,14 @@ type ThreadReopenedPayload struct {
 
 // ThreadSession A harness session bound to a thread for an agent (ADR-0006). One per agent and thread at a time.
 type ThreadSession struct {
+	// ActedBeforeSaying A quiet note (#608): how many of the session's turns, each started by a person's message, did something
+	// (wrote a file, ran a command that changes things) before replying in the thread what they would do. Absent
+	// when none did. The fact only: never what it did.
+	ActedBeforeSaying *int `json:"acted_before_saying,omitempty"`
+
+	// ActedBeforeSayingTool The tool of the first such action in the last of those turns (`Edit`, `Bash`). Absent with `acted_before_saying`.
+	ActedBeforeSayingTool *string `json:"acted_before_saying_tool,omitempty"`
+
 	// Agent Embedded in responses wherever someone or something acted, so clients never need a second lookup.
 	Agent     Actor     `json:"agent"`
 	CreatedAt time.Time `json:"created_at"`
@@ -5145,6 +5168,14 @@ type ThreadSession struct {
 
 	// UpdatedAt When it was last held, released or reported on.
 	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// ThreadSessionActedBeforeSayingPayload The payload of `thread_session.acted_before_saying` (sessions module): a person-triggered turn did something before its first reply in the thread (#608). The fact and a tool name only.
+type ThreadSessionActedBeforeSayingPayload struct {
+	AgentId   string `json:"agent_id"`
+	SessionId string `json:"session_id"`
+	ThreadId  string `json:"thread_id"`
+	Tool      string `json:"tool"`
 }
 
 // ThreadSessionEndReason Why a session ended on its own (#286): `idle_timeout`, it sat idle with nobody to resume it. `turn_failed` (#279):
@@ -7063,6 +7094,23 @@ type StartThreadSessionParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// ReportThreadSessionActedBeforeSayingParams defines parameters for ReportThreadSessionActedBeforeSaying.
+type ReportThreadSessionActedBeforeSayingParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // HoldThreadSessionParams defines parameters for HoldThreadSession.
 type HoldThreadSessionParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
@@ -7484,6 +7532,9 @@ type FinishSubAgentJSONRequestBody = FinishSubAgentRequest
 
 // StartThreadSessionJSONRequestBody defines body for StartThreadSession for application/json ContentType.
 type StartThreadSessionJSONRequestBody = StartThreadSessionRequest
+
+// ReportThreadSessionActedBeforeSayingJSONRequestBody defines body for ReportThreadSessionActedBeforeSaying for application/json ContentType.
+type ReportThreadSessionActedBeforeSayingJSONRequestBody = ReportThreadSessionActedBeforeSayingRequest
 
 // HoldThreadSessionJSONRequestBody defines body for HoldThreadSession for application/json ContentType.
 type HoldThreadSessionJSONRequestBody = HoldThreadSessionRequest
@@ -8191,6 +8242,9 @@ type ServerInterface interface {
 	// StartThreadSession Start a new session for a thread
 	// (POST /thread-sessions)
 	StartThreadSession(w http.ResponseWriter, r *http.Request, params StartThreadSessionParams)
+	// ReportThreadSessionActedBeforeSaying Report that a turn acted before saying what it would do (the fact and a tool name only)
+	// (POST /thread-sessions/{session_id}/acted-before-saying)
+	ReportThreadSessionActedBeforeSaying(w http.ResponseWriter, r *http.Request, sessionId ThreadSessionId, params ReportThreadSessionActedBeforeSayingParams)
 	// HoldThreadSession Take or renew the hold on a session
 	// (POST /thread-sessions/{session_id}/hold)
 	HoldThreadSession(w http.ResponseWriter, r *http.Request, sessionId ThreadSessionId, params HoldThreadSessionParams)
@@ -16309,6 +16363,117 @@ func (siw *ServerInterfaceWrapper) StartThreadSession(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// ReportThreadSessionActedBeforeSaying operation middleware
+func (siw *ServerInterfaceWrapper) ReportThreadSessionActedBeforeSaying(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "session_id" -------------
+	var sessionId ThreadSessionId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "session_id", r.PathValue("session_id"), &sessionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "session_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ReportThreadSessionActedBeforeSayingParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReportThreadSessionActedBeforeSaying(w, r, sessionId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // HoldThreadSession operation middleware
 func (siw *ServerInterfaceWrapper) HoldThreadSession(w http.ResponseWriter, r *http.Request) {
 
@@ -18366,6 +18531,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/thread-sessions/{session_id}/release", wrapper.ReleaseThreadSession)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/thread-sessions/{session_id}/stop", wrapper.StopThreadSession)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/thread-sessions/{session_id}/usage", wrapper.ReportThreadSessionUsage)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/thread-sessions/{session_id}/acted-before-saying", wrapper.ReportThreadSessionActedBeforeSaying)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/usage", wrapper.GetUsage)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/runner/session-tokens", wrapper.CreateSessionToken)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/runner/session-tokens/{token_id}", wrapper.RevokeSessionToken)
@@ -23080,6 +23246,41 @@ func (response StartThreadSessiondefaultApplicationProblemPlusJSONResponse) Visi
 	return err
 }
 
+type ReportThreadSessionActedBeforeSayingRequestObject struct {
+	SessionId ThreadSessionId `json:"session_id"`
+	Params    ReportThreadSessionActedBeforeSayingParams
+	Body      *ReportThreadSessionActedBeforeSayingJSONRequestBody
+}
+
+type ReportThreadSessionActedBeforeSayingResponseObject interface {
+	VisitReportThreadSessionActedBeforeSayingResponse(w http.ResponseWriter) error
+}
+
+type ReportThreadSessionActedBeforeSaying204Response struct {
+}
+
+func (response ReportThreadSessionActedBeforeSaying204Response) VisitReportThreadSessionActedBeforeSayingResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ReportThreadSessionActedBeforeSayingdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ReportThreadSessionActedBeforeSayingdefaultApplicationProblemPlusJSONResponse) VisitReportThreadSessionActedBeforeSayingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type HoldThreadSessionRequestObject struct {
 	SessionId ThreadSessionId `json:"session_id"`
 	Params    HoldThreadSessionParams
@@ -24199,6 +24400,9 @@ type StrictServerInterface interface {
 	// StartThreadSession Start a new session for a thread
 	// (POST /thread-sessions)
 	StartThreadSession(ctx context.Context, request StartThreadSessionRequestObject) (StartThreadSessionResponseObject, error)
+	// ReportThreadSessionActedBeforeSaying Report that a turn acted before saying what it would do (the fact and a tool name only)
+	// (POST /thread-sessions/{session_id}/acted-before-saying)
+	ReportThreadSessionActedBeforeSaying(ctx context.Context, request ReportThreadSessionActedBeforeSayingRequestObject) (ReportThreadSessionActedBeforeSayingResponseObject, error)
 	// HoldThreadSession Take or renew the hold on a session
 	// (POST /thread-sessions/{session_id}/hold)
 	HoldThreadSession(ctx context.Context, request HoldThreadSessionRequestObject) (HoldThreadSessionResponseObject, error)
@@ -27566,6 +27770,40 @@ func (sh *strictHandler) StartThreadSession(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(StartThreadSessionResponseObject); ok {
 		if err := validResponse.VisitStartThreadSessionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReportThreadSessionActedBeforeSaying operation middleware
+func (sh *strictHandler) ReportThreadSessionActedBeforeSaying(w http.ResponseWriter, r *http.Request, sessionId ThreadSessionId, params ReportThreadSessionActedBeforeSayingParams) {
+	var request ReportThreadSessionActedBeforeSayingRequestObject
+
+	request.SessionId = sessionId
+	request.Params = params
+
+	var body ReportThreadSessionActedBeforeSayingJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReportThreadSessionActedBeforeSaying(ctx, request.(ReportThreadSessionActedBeforeSayingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReportThreadSessionActedBeforeSaying")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReportThreadSessionActedBeforeSayingResponseObject); ok {
+		if err := validResponse.VisitReportThreadSessionActedBeforeSayingResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

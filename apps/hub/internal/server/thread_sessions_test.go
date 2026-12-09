@@ -2,8 +2,10 @@ package server_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/testpg"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
@@ -130,4 +132,80 @@ func startSessionResponse(c *client.ClientWithResponses, threadID string) *clien
 	r, _ := c.StartThreadSessionWithResponse(context.Background(), &client.StartThreadSessionParams{IdempotencyKey: key()},
 		client.StartThreadSessionRequest{ThreadId: threadID, Harness: "pi", ResumeId: "r", Mode: ptr(client.WakeModeTalk), Holder: "daemon-1"})
 	return r
+}
+
+// A turn a person's message started that acted before saying what it would do leaves a quiet note on its session: a
+// count and the tool's name, never what it did (#608, ADR-0012).
+func TestASessionShowsThatItActedBeforeSayingAndHoldsNoContent(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	databaseURL := testpg.Database(t)
+	base, _ := startServerOn(t, true, databaseURL)
+	pool := openPool(t, databaseURL)
+	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
+	annasAgent, _ := signIn(t, base, "anna@acme.test", "Anna", true)
+	bobsAgent, _ := signIn(t, base, "bob@acme.test", "Bob", true)
+	createChannel(t, anna, "dev")
+	thread := post(t, anna, "dev", "@anna/agent fix the billing bug")
+	s := startSession(t, annasAgent, thread.Id, "pi", "r1", "daemon-1")
+	if s.ActedBeforeSaying != nil {
+		t.Fatalf("a new session has a note: %v", *s.ActedBeforeSaying)
+	}
+	report := func(c *client.ClientWithResponses, holder string, body client.ReportThreadSessionActedBeforeSayingRequest) *client.ReportThreadSessionActedBeforeSayingResponse {
+		body.Holder = holder
+		r, _ := c.ReportThreadSessionActedBeforeSayingWithResponse(ctx, s.Id, &client.ReportThreadSessionActedBeforeSayingParams{IdempotencyKey: key()}, body)
+		return r
+	}
+	for _, tool := range []string{"Edit", "Bash"} {
+		if r := report(annasAgent, "daemon-1", client.ReportThreadSessionActedBeforeSayingRequest{Tool: tool}); r.StatusCode() != 204 {
+			t.Fatalf("report_thread_session_acted_before_saying: %d %s", r.StatusCode(), r.Body)
+		}
+	}
+	for _, who := range []*client.ClientWithResponses{annasAgent, anna} {
+		got := listSessions(t, who, client.ListThreadSessionsParams{})
+		if len(got) != 1 || got[0].ActedBeforeSaying == nil || *got[0].ActedBeforeSaying != 2 || got[0].ActedBeforeSayingTool == nil || *got[0].ActedBeforeSayingTool != "Bash" {
+			t.Fatalf("the session's note: %+v", got)
+		}
+	}
+	// Who may report: the holder, an agent, for its own session; and only a tool's name.
+	if r := report(annasAgent, "daemon-2", client.ReportThreadSessionActedBeforeSayingRequest{Tool: "Edit"}); r.StatusCode() != 409 {
+		t.Fatalf("another holder: %d %s", r.StatusCode(), r.Body)
+	}
+	if r := report(anna, "daemon-1", client.ReportThreadSessionActedBeforeSayingRequest{Tool: "Edit"}); r.StatusCode() != 403 {
+		t.Fatalf("a person: %d %s", r.StatusCode(), r.Body)
+	}
+	if r := report(bobsAgent, "daemon-1", client.ReportThreadSessionActedBeforeSayingRequest{Tool: "Edit"}); r.StatusCode() != 404 {
+		t.Fatalf("another agent: %d %s", r.StatusCode(), r.Body)
+	}
+	if r := report(annasAgent, "daemon-1", client.ReportThreadSessionActedBeforeSayingRequest{Tool: "make check"}); r.StatusCode() != 400 && r.StatusCode() != 422 {
+		t.Fatalf("a command as the tool: %d %s", r.StatusCode(), r.Body)
+	}
+	raw := `{"holder":"daemon-1","tool":"Edit","command":"delete billing/invoice.go","text":"fix the billing bug"}`
+	if rr, err := annasAgent.ReportThreadSessionActedBeforeSayingWithBodyWithResponse(ctx, s.Id, &client.ReportThreadSessionActedBeforeSayingParams{IdempotencyKey: key()}, "application/json", strings.NewReader(raw)); err != nil || rr.StatusCode() >= 500 {
+		t.Fatalf("a report with content fields: %v %d %s", err, rr.StatusCode(), rr.Body)
+	}
+	rows, err := pool.Query(ctx, `SELECT payload::text FROM events WHERE type = 'thread_session.acted_before_saying'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var payload string
+		if err := rows.Scan(&payload); err != nil {
+			t.Fatal(err)
+		}
+		for _, content := range []string{"invoice", "billing", "delete", "make check"} {
+			if strings.Contains(payload, content) {
+				t.Errorf("the event holds %q: %s", content, payload)
+			}
+		}
+	}
+	rows.Close()
+	// A rebuild replays the events into the same note.
+	if r := rebuild(t, anna, "sessions"); r.StatusCode() != 200 && r.StatusCode() != 202 && r.StatusCode() != 204 {
+		t.Fatalf("rebuild: %d %s", r.StatusCode(), r.Body)
+	}
+	if got := listSessions(t, annasAgent, client.ListThreadSessionsParams{}); len(got) != 1 || got[0].ActedBeforeSaying == nil || *got[0].ActedBeforeSaying < 2 {
+		t.Fatalf("after a rebuild: %+v", got)
+	}
 }

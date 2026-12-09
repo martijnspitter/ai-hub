@@ -11,6 +11,7 @@ import { useInjected } from "@/core/di/use-injected";
 import { ActionServiceToken } from "@/core/services/action.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import { useThreadTextAsksRepository, useUnreadRepository } from "@/features/inbox";
+import { useMentionableAgents } from "@/features/profiles";
 import { completeMention, mentionQueryAt } from "@/shared/lib/mentions";
 import { useChatChannelsRepository } from "../repositories/use-chat-channels.repository";
 import { useChatMeRepository } from "../repositories/use-chat-me.repository";
@@ -45,6 +46,7 @@ export function useComposer({ target, spaceId, threadId, label }: ComposerProps)
 	const scopes = useInjected(ViewScopeServiceToken);
 	const me = useChatMeRepository();
 	const people = usePeopleRepository();
+	const agents = useMentionableAgents();
 	const unread = useUnreadRepository();
 	// A reply to the thread of an open text ask for you answers the newest one (#271), unless you say it doesn't.
 	const asksHere = useThreadTextAsksRepository(threadId);
@@ -94,7 +96,8 @@ export function useComposer({ target, spaceId, threadId, label }: ComposerProps)
 	}, [actions, listboxId, openAsk, withoutAnswer, currentRepo]);
 
 	const query = mentionQueryAt(text, caret);
-	const suggestions = query && query.start !== dismissedAt ? suggest(people, query.prefix) : [];
+	const suggestions =
+		query && query.start !== dismissedAt ? suggest(people, query.prefix, agents) : [];
 	const activeIndex = Math.min(active, Math.max(suggestions.length - 1, 0));
 	const change = (draft: Partial<Draft>) =>
 		void service.changeDraft(listboxId, draft, draftKey ?? undefined);

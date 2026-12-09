@@ -14,6 +14,7 @@ import {
 	useProfileDraftRepository,
 } from "../repositories/use-profiles.repository";
 import {
+	mentionLine,
 	nameProblem,
 	profileChange,
 	profileForm,
@@ -51,6 +52,7 @@ export function useAgentProfileEditor() {
 			status: profile ? ("ready" as const) : load,
 			form: profile ? profileForm(profile, draft) : null,
 			derivedName: profile?.customName ? "" : (profile?.name ?? ""),
+			mentionLine: profile ? mentionLine(profile) : null,
 			nameProblem: nameProblem(draft),
 			publicHref: agentId ? paths.agentProfile(agentId) : paths.agents,
 			saving: save === "pending",

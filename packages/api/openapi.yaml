@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.4.10
+  version: 0.4.12
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, MCP and integrations (ADR-0016).
@@ -5198,6 +5198,42 @@ paths:
           description: Recorded.
         default:
           $ref: "#/components/responses/Problem"
+  /thread-sessions/{session_id}/acted-before-saying:
+    post:
+      operationId: report_thread_session_acted_before_saying
+      tags: [sessions]
+      summary: Report that a turn acted before saying what it would do (the fact and a tool name only)
+      description: |
+        When a person's message started a turn, the agent first says in the thread what it will do, then acts (#608). The
+        daemon reads the turn's order of events from the harness's own transcript on its machine and, when a
+        side-effecting action (a file write or edit, a command that changes things, a `hub` write other than the reply)
+        came before the first reply in that thread, reports **the fact and the tool's name**, and nothing else (ADR-0012):
+        the request has no field for a command, a file name or any text, and `tool` is a short identifier (`Edit`,
+        `Bash`), so content has nowhere to go; unknown fields are refused. The session shows a quiet note
+        (`acted_before_saying`, a count of turns, and the last `acted_before_saying_tool`). A soft check, not a block:
+        the turn has run. The holder reports what it ran: another holder's unexpired hold refuses it (409
+        `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`); a session token never reaches it
+        (no `x-session-scope`), the daemon reports with its own token.
+      parameters:
+        - $ref: "#/components/parameters/ThreadSessionId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReportThreadSessionActedBeforeSayingRequest"
+            example:
+              holder: hub-daemon@annas-laptop/4711
+              tool: Edit
+      responses:
+        "204":
+          description: Recorded.
+        default:
+          $ref: "#/components/responses/Problem"
   /usage:
     get:
       operationId: get_usage
@@ -8473,6 +8509,9 @@ components:
           type: string
         name:
           type: string
+        mention_name:
+          type: string
+          description: With `display_name`, what the new name is mentioned as (`Agent.mention_name`); absent when the name is derived. Older events have none.
     AgentRegisteredPayload:
       description: "The payload of `agent.registered` (identity module): records a new agent identity."
       type: object
@@ -9937,6 +9976,20 @@ components:
           type: string
         agent_id:
           type: string
+    ThreadSessionActedBeforeSayingPayload:
+      description: "The payload of `thread_session.acted_before_saying` (sessions module): a person-triggered turn did something before its first reply in the thread (#608). The fact and a tool name only."
+      type: object
+      additionalProperties: false
+      required: [session_id, agent_id, thread_id, tool]
+      properties:
+        session_id:
+          type: string
+        agent_id:
+          type: string
+        thread_id:
+          type: string
+        tool:
+          type: string
     ThreadSessionUsageReportedPayload:
       description: "The payload of `thread_session.usage_reported` (sessions module): is what one turn used (#297)."
       type: object
@@ -10330,6 +10383,8 @@ components:
           "$ref": "#/components/schemas/ThreadReopenedPayload"
         "thread.unarchived":
           "$ref": "#/components/schemas/ThreadUnarchivedPayload"
+        "thread_session.acted_before_saying":
+          "$ref": "#/components/schemas/ThreadSessionActedBeforeSayingPayload"
         "thread_session.held":
           "$ref": "#/components/schemas/ThreadSessionHeldPayload"
         "thread_session.released":
@@ -10955,6 +11010,16 @@ components:
             Absent when there is none; the next hold or release clears it.
         end_reason:
           $ref: "#/components/schemas/ThreadSessionEndReason"
+        acted_before_saying:
+          type: integer
+          minimum: 1
+          description: |
+            A quiet note (#608): how many of the session's turns, each started by a person's message, did something
+            (wrote a file, ran a command that changes things) before replying in the thread what they would do. Absent
+            when none did. The fact only: never what it did.
+        acted_before_saying_tool:
+          type: string
+          description: The tool of the first such action in the last of those turns (`Edit`, `Bash`). Absent with `acted_before_saying`.
         created_at:
           type: string
           format: date-time
@@ -11118,6 +11183,18 @@ components:
         swarm_id:
           type: string
           description: The swarm the turn worked for (`swm_…`), for a sub-agent's turn.
+    ReportThreadSessionActedBeforeSayingRequest:
+      type: object
+      additionalProperties: false
+      required: [holder, tool]
+      properties:
+        holder:
+          $ref: "#/components/schemas/ThreadSessionHolder"
+        tool:
+          type: string
+          maxLength: 40
+          pattern: "^[A-Za-z][A-Za-z0-9_.-]*$"
+          description: The name of the first side-effecting tool the turn used (`Edit`, `Write`, `Bash`), an identifier and never text.
     UsageTotals:
       type: object
       required: [turns, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, turns_without_cost]
