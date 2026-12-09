@@ -1,12 +1,12 @@
 import { Fragment, type ReactNode } from "react";
 import { translate } from "@/core/i18n/translate";
 import { ChannelFoldToggleView, ChannelThreadsView } from "@/features/channel-threads";
+import { NotifyMenuView } from "@/features/notifications";
 import { Badge } from "@/shared/ui/badge";
 import { Icon } from "@/shared/ui/icon";
 import { NavSection } from "@/shared/ui/nav-section";
 import { Selectable } from "@/shared/ui/selectable";
 import { type NavEntryViewModel, useChatNav } from "../use-cases/use-chat-nav.use-case";
-import { NotifyMenuView } from "./notify-menu.view";
 import { SpaceLinkView } from "./space-link.view";
 
 const entryClass =

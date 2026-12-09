@@ -2,6 +2,7 @@ import { formatDateTime, formatRelative } from "@/core/i18n/format";
 import { translate } from "@/core/i18n/translate";
 import { toActivityLines } from "@/features/activity";
 import type { SessionTailLookup } from "@/features/agent";
+import { referenceRow } from "@/features/references";
 import { initialsOf, unitOf } from "@/shared/lib/author-mark";
 import type { BadgeTone } from "@/shared/ui/badge";
 import type { IconName } from "@/shared/ui/icon";
@@ -12,11 +13,9 @@ import {
 	type DecisionsViewModel,
 	type OverviewFields,
 	type OverviewPerson,
-	type OverviewReference,
 	type OverviewSectionId,
 	type PersonRowViewModel,
 	type ProgressViewModel,
-	type ReferenceRowViewModel,
 	type SectionViewModel,
 	type SummaryViewModel,
 	type ThreadOverview,
@@ -289,35 +288,6 @@ export function waitingRow(item: WaitingOn): WaitingRowViewModel {
 	};
 }
 
-const referenceKinds: Record<string, Parameters<typeof translate>[0]> = {
-	pull_request: "overview.references.kind.pull_request",
-	issue: "overview.references.kind.issue",
-	either: "overview.references.kind.either",
-};
-
-const referenceStates: Record<string, { key: Parameters<typeof translate>[0]; tone: BadgeTone }> = {
-	open: { key: "overview.references.state.open", tone: "success" },
-	draft: { key: "overview.references.state.draft", tone: "neutral" },
-	merged: { key: "overview.references.state.merged", tone: "accent" },
-	closed: { key: "overview.references.state.closed", tone: "danger" },
-};
-
-/** A pull request or issue with its state; a state the hub says as `unknown` (or one we don't know) says so. */
-export function referenceRow(item: OverviewReference): ReferenceRowViewModel {
-	const known = referenceStates[item.state];
-	const kind = referenceKinds[item.kind];
-	return {
-		key: item.url,
-		label: item.label,
-		title: item.title,
-		url: item.url,
-		kindLabel: kind ? translate(kind) : translate("overview.references.kind.either"),
-		state: known
-			? { label: translate(known.key), tone: known.tone }
-			: { label: translate("overview.references.state.unknown"), tone: "neutral" },
-	};
-}
-
 function personRow(person: OverviewPerson): PersonRowViewModel {
 	const shape = person.type === "agent" ? "hexagon" : person.type === "user" ? "round" : "square";
 	return {
@@ -397,10 +367,7 @@ export function toThreadOverviewViewModel(
 					text: line.text,
 					note: line.note,
 					queued: line.queued,
-					copyTail:
-						ctx.threadId !== undefined
-							? (ctx.tails?.ofThread(ctx.threadId, line.id) ?? null)
-							: null,
+					copyTail: ctx.threadId ? (ctx.tails?.ofThread(ctx.threadId, line.id) ?? null) : null,
 				}),
 			)
 		: [];
@@ -423,7 +390,11 @@ export function toThreadOverviewViewModel(
 		status: overview ? "ready" : ctx.load === "failed" ? "failed" : "loading",
 		agents: { ...section("agents", agents.length, ctx), rows: agents },
 		waiting: { ...section("waiting", waiting.length, ctx), rows: waiting },
-		references: { ...section("references", references.length, ctx), rows: references },
+		references: {
+			...section("references", references.length, ctx),
+			rows: references,
+			note: overview?.liveEvents === false ? translate("overview.references.noLiveEvents") : null,
+		},
 		participants: { ...section("participants", participants.length, ctx), rows: participants },
 		activity: {
 			...section("activity", activity.length, ctx),

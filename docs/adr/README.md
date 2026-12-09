@@ -6,7 +6,7 @@ Canonical decisions for AI Hub. Process: [ADR-0001](0001-record-architecture-dec
 | ADR | Title | Design ids |
 |---|---|---|
 | [0001](0001-record-architecture-decisions.md) | Record architecture decisions | — |
-| [0002](0002-self-hosted-standalone-from-scratch.md) | Self-hosted, standalone, built from scratch | D1, D9, D14, D31 |
+| [0002](0002-self-hosted-standalone-from-scratch.md) | Self-hosted, standalone, built from scratch (amended: a runner's folder preference for a repo may be stored on the hub, #603) | D1, D9, D14, D31 |
 | [0003](0003-independent-of-any-company-codebase.md) | Fully independent of any company codebase | D40 |
 | [0004](0004-license-apache-2.md) | License: Apache-2.0 | D38 |
 | [0005](0005-actors-person-and-agent-as-one-unit.md) | Actors: one personal agent per person, person + agent as one unit | D7, D19, D24, D26 |
@@ -17,7 +17,7 @@ Canonical decisions for AI Hub. Process: [ADR-0001](0001-record-architecture-dec
 | [0010](0010-linear-automatic-reads-deliberate-writes.md) | Linear: automatic reads, deliberate writes; hub tasks stay minimal (amended: tasks removed; hub writes limited to the back-link) | D4, D17, D20, D25 |
 | [0011](0011-authentication-google-and-dev-mode.md) | Authentication: Google login behind a provider interface, plus dev mode | D13, D21 |
 | [0012](0012-secrets-blocked-at-api.md) | Secrets are blocked at the API (amended: connection credentials encrypted at rest) | D16 |
-| [0013](0013-repos-are-a-core-concept.md) | Repos are a core concept | D18 |
+| [0013](0013-repos-are-a-core-concept.md) | Repos are a core concept (amended: the org curates its repo list, runner reports are suggestions; a runner's folder per repo is the one local path the hub keeps, #603) | D18 |
 | [0014](0014-go-backend-typescript-web-single-binary.md) | Go for server and clients, TypeScript for the web; one binary | D8, D32 |
 | [0015](0015-postgres-event-sourced-modular-monolith.md) | Postgres-only, event-sourced modular monolith | D22 |
 | [0016](0016-api-spec-first-conventions.md) | API: spec-first OpenAPI and conventions | D33, D37 |
@@ -34,7 +34,7 @@ Canonical decisions for AI Hub. Process: [ADR-0001](0001-record-architecture-dec
 | [0027](0027-agents-never-act-as-their-owner.md) | Agents act on behalf of their owner, never as their owner (refines 0005) | — |
 | [0028](0028-repository-layout-apps-and-packages.md) | Repository layout: apps and packages | — |
 | [0029](0029-harness-agnostic-access-isolation-later.md) | Agents reach the hub through the CLI only; isolation comes later, at fixed triggers (amended: your own agent has your rights; connector content under trigger 2) | — |
-| [0030](0030-runners-keys-tokens-presence-inventory.md) | Runners: Ed25519 keys, hour-long agent tokens, presence from heartbeats, inventory as remotes (refines 0006); amended: the inventory lists installed extensions (ADR-0038) | D24, D31 |
+| [0030](0030-runners-keys-tokens-presence-inventory.md) | Runners: Ed25519 keys, hour-long agent tokens, presence from heartbeats, inventory as remotes (refines 0006); amended: the inventory lists installed extensions (ADR-0038); a runner's folder preference per repo is kept next to it, readable by its owner and that runner only (#603) | D24, D31 |
 | [0031](0031-the-server-never-ships-in-the-client.md) | The server never ships in the client (`hub` vs `hub-server`; supersedes the one-binary part of 0014) | — |
 | [0032](0032-versions-releases-and-compatibility.md) | Versioned releases and a compatibility window between clients and the server | — |
 | [0033](0033-design-system-foundations.md) | Design system foundations: Linear-like, Base UI, generated themes, keyboard first (amends 0018) | — |

@@ -17,6 +17,10 @@ UPDATE thread_sessions SET holder = NULL, held_until = NULL, state = $2, stop_re
 -- name: SetStopRequested :exec
 UPDATE thread_sessions SET stop_requested_at = $2 WHERE id = $1;
 
+-- name: NoteActedBeforeSaying :exec
+-- A person-triggered turn acted before saying what it would do (#608): one more, and the tool of the last.
+UPDATE thread_sessions SET acted_before_saying = acted_before_saying + 1, acted_before_saying_tool = $2 WHERE id = $1;
+
 -- name: IdleSessionsBefore :many
 -- Idle sessions last updated before the cutoff, oldest first: candidates for the hub's idle sweep (#286). Only
 -- candidates: the sweep decides again on the locked session.

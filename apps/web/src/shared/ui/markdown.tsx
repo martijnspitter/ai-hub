@@ -10,8 +10,10 @@ import { cx } from "../lib/cx";
 import { splitMentions } from "../lib/mentions";
 import { referenceFromUrl, splitReferences } from "../lib/references";
 import { visualizationKind } from "../lib/visualizations";
+import { Avatar } from "./avatar";
 import { CodeBlock, type CodeBlockLabels } from "./code-block";
-import { ReferenceLink, referenceText } from "./reference-link";
+import { useResolveMention } from "./mention-context";
+import { ReferenceLink, ReferenceStatePill, referenceText } from "./reference-link";
 import { Visualization, type VisualizationLabels } from "./visualization";
 
 /** Translated copy for what a body draws: diagrams and charts, and code blocks. */
@@ -107,13 +109,41 @@ function textOf(node: HastNode): string {
 	return "children" in node && node.children ? node.children.map(textOf).join("") : "";
 }
 
+const chipClass =
+	"rounded-full bg-accent-soft px-1.5 py-0.5 font-medium text-accent-strong text-sm";
+
+/**
+ * A mention: the text as written, and for an agent its hexagon, its owner and, on hover, whose agent it is, whether it
+ * was written as the handle or as the mention name (ADR-0027: an agent never shows as a bare name).
+ */
+function MentionChip({ name, children, ...props }: ComponentProps<"span"> & { name: string }) {
+	const agent = useResolveMention()(name);
+	if (!agent) {
+		return (
+			<span {...props} className={chipClass}>
+				{children}
+			</span>
+		);
+	}
+	return (
+		<span
+			{...props}
+			title={agent.title}
+			className={cx(chipClass, "inline-flex items-center gap-1")}
+		>
+			<span className="flex [&>svg]:h-3.5 [&>svg]:w-3">
+				<Avatar shape="hexagon" />
+			</span>
+			<span>{children}</span>
+			{agent.byline && <span className="font-normal text-ink-muted">{agent.byline}</span>}
+		</span>
+	);
+}
+
 const components: Components = {
 	span: ({ node: _node, ...props }) =>
 		"data-mention" in props ? (
-			<span
-				{...props}
-				className="rounded-full bg-accent-soft px-1.5 py-0.5 font-medium text-accent-strong text-sm"
-			/>
+			<MentionChip {...props} name={String(props["data-mention"])} />
 		) : (
 			<span {...props} />
 		),
@@ -161,15 +191,18 @@ function componentsWithBlocks(labels: MarkdownLabels): Components {
 			const bare = typeof children === "string" && children === props.href;
 			if (reference && ("data-reference" in props || bare)) {
 				return (
-					<ReferenceLink
-						reference={reference}
-						text={
-							typeof children === "string" && !bare
-								? children
-								: referenceText(reference, labels.commentOn)
-						}
-						className="text-accent-strong underline"
-					/>
+					<>
+						<ReferenceLink
+							reference={reference}
+							text={
+								typeof children === "string" && !bare
+									? children
+									: referenceText(reference, labels.commentOn)
+							}
+							className="text-accent-strong underline"
+						/>
+						<ReferenceStatePill reference={reference} />
+					</>
 				);
 			}
 			return (

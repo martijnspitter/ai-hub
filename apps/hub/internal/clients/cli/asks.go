@@ -62,7 +62,7 @@ func newAskCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra.
 		Short: "Ask people a question, answer an ask, or show one",
 		Args:  cobra.NoArgs,
 	}
-	cmd.AddCommand(newAskCreateCmd(opts, stdin, stdout), newAskAnswerCmd(opts, stdin, stdout, stderr), newAskShowCmd(opts, stdout))
+	cmd.AddCommand(newAskCreateCmd(opts, stdin, stdout), newAskTemplateCmd(stdout), newAskAnswerCmd(opts, stdin, stdout, stderr), newAskShowCmd(opts, stdout))
 	return cmd
 }
 
@@ -76,6 +76,7 @@ func newAskCreateCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Co
 		consequence  string
 		irreversible bool
 		key          string
+		from         string
 	)
 	cmd := &cobra.Command{
 		Use:   "create --to <handle>[,<handle>] [--thread <msg_…>] [--kind text|choice|approve] [--option …] [--consequence …] [--irreversible] [question… | -]",
@@ -90,34 +91,45 @@ hub ask answer; their answer comes back to you as their reply in the thread (wai
 
 Approve asks, and choice asks with up to 4 options, show as an approval card with buttons: --consequence says on
 it what happens when it is approved (as your words), --irreversible makes the card ask to confirm an answer that
-can't be undone. Asks are for people: agents never answer them.`,
+can't be undone. Asks are for people: agents never answer them.
+
+An agent asking a person must hand over the context to decide it, or the hub refuses (422 ask_context_incomplete,
+with a hint naming what is missing): a context, an analysis of every option, a recommendation, and a diagram and a
+code example (or, when no code is involved at all, why not). That is a whole file: write it from the template and send it
+
+  hub ask template > ask.md
+  hub ask create --from-file ask.md        # or --from-file - for stdin
+
+With --from-file the question, kind, options and context come from the file; --to, --thread and --expires given as
+flags replace the file's. People asking may use the flags alone.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if len(to) == 0 {
-				return &exitError{code: ExitUsage, msg: "--to is required", hint: "name the people to ask, e.g. --to anna"}
+			var req client.CreateAskRequest
+			if from != "" {
+				var err error
+				if req, err = askRequestFromFile(cmd, from, stdin, args); err != nil {
+					return err
+				}
+				if cmd.Flags().Changed("to") {
+					req.For = to
+				}
+				if cmd.Flags().Changed("thread") {
+					req.ThreadId = &thread
+				}
+				if cmd.Flags().Changed("expires") {
+					req.ExpiresIn = intp(int(math.Ceil(expires.Seconds())))
+				}
+			} else {
+				var err error
+				if req, err = askRequestFromFlags(to, kind, options, thread, consequence, irreversible, expires, args, stdin); err != nil {
+					return err
+				}
 			}
-			question, err := messageText(args, stdin)
-			if err != nil {
-				return err
+			if len(req.For) == 0 {
+				return &exitError{code: ExitUsage, msg: "--to is required", hint: "name the people to ask, e.g. --to anna"}
 			}
 			s, err := newSession(opts)
 			if err != nil {
 				return err
-			}
-			req := client.CreateAskRequest{Kind: client.CreateAskRequestKind(kind), Question: question, For: to}
-			if thread != "" {
-				req.ThreadId = &thread
-			}
-			if len(options) > 0 {
-				req.Options = &options
-			}
-			if expires > 0 {
-				req.ExpiresIn = intp(int(math.Ceil(expires.Seconds())))
-			}
-			if consequence != "" {
-				req.Consequence = &consequence
-			}
-			if irreversible {
-				req.Irreversible = &irreversible
 			}
 			resp, err := s.api.CreateAskWithResponse(cmd.Context(), &client.CreateAskParams{IdempotencyKey: newKey(key)}, req)
 			if err = checkBody(s.server, resp, err); err != nil {
@@ -139,8 +151,55 @@ can't be undone. Asks are for people: agents never answer them.`,
 	cmd.Flags().DurationVar(&expires, "expires", 0, "expire unanswered after this long, e.g. 4h (default: never)")
 	cmd.Flags().StringVar(&consequence, "consequence", "", "approve and choice asks: what happens when it is approved, in one line (shown on the approval card)")
 	cmd.Flags().BoolVar(&irreversible, "irreversible", false, "approve and choice asks: the answer can't be undone, so the approval card asks to confirm it")
+	cmd.Flags().StringVar(&from, "from-file", "", "read the whole ask from a Markdown file (- for stdin): front matter and ## Context, ## Option: <label>, ## Recommendation; see hub ask template")
 	cmd.Flags().StringVar(&key, "idempotency-key", "", "reuse a key to retry a write safely")
 	return cmd
+}
+
+// askRequestFromFlags is the ask the flags and the question text describe.
+func askRequestFromFlags(to []string, kind string, options []string, thread, consequence string, irreversible bool, expires time.Duration, args []string, stdin io.Reader) (client.CreateAskRequest, error) {
+	if len(to) == 0 {
+		return client.CreateAskRequest{}, &exitError{code: ExitUsage, msg: "--to is required", hint: "name the people to ask, e.g. --to anna"}
+	}
+	question, err := messageText(args, stdin)
+	if err != nil {
+		return client.CreateAskRequest{}, err
+	}
+	req := client.CreateAskRequest{Kind: client.CreateAskRequestKind(kind), Question: question, For: to}
+	if thread != "" {
+		req.ThreadId = &thread
+	}
+	if len(options) > 0 {
+		req.Options = &options
+	}
+	if expires > 0 {
+		req.ExpiresIn = intp(int(math.Ceil(expires.Seconds())))
+	}
+	if consequence != "" {
+		req.Consequence = &consequence
+	}
+	if irreversible {
+		req.Irreversible = &irreversible
+	}
+	return req, nil
+}
+
+// askRequestFromFile is the ask a file describes. The file carries the question, kind, options, consequence and
+// context, so those flags and the question text are refused next to it instead of silently ignored.
+func askRequestFromFile(cmd *cobra.Command, path string, stdin io.Reader, args []string) (client.CreateAskRequest, error) {
+	for _, name := range []string{"kind", "option", "consequence", "irreversible"} {
+		if cmd.Flags().Changed(name) {
+			return client.CreateAskRequest{}, fileErr("--"+name+" and --from-file don't go together: the file says it", "put it in the file's front matter or sections")
+		}
+	}
+	if len(args) > 0 {
+		return client.CreateAskRequest{}, fileErr("a question and --from-file don't go together: the file's front matter has the question", "put it in the file as question:")
+	}
+	f, err := readAskFile(path, stdin)
+	if err != nil {
+		return client.CreateAskRequest{}, err
+	}
+	return f.request(), nil
 }
 
 func newAskAnswerCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
@@ -225,9 +284,10 @@ func answerQuestion(answer, note string, noteFromTerminal bool, asker, server, q
 func newAskShowCmd(opts *options, stdout io.Writer) *cobra.Command {
 	var wait time.Duration
 	cmd := &cobra.Command{
-		Use:   "show <ask-id> [--wait 10m]",
-		Short: "Show an ask; with --wait, wait for its answer while it is open",
-		Args:  cobra.ExactArgs(1),
+		Use:     "show <ask-id> [--wait 10m]",
+		Aliases: []string{"get"},
+		Short:   "Show an ask with its whole context; with --wait, wait for its answer while it is open",
+		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			s, err := newSession(opts)
 			if err != nil {
@@ -250,7 +310,7 @@ func newAskShowCmd(opts *options, stdout io.Writer) *cobra.Command {
 				if opts.json {
 					return encode(stdout, a)
 				}
-				if err := renderAsk(stdout, *a); err != nil {
+				if err := renderAsk(stdout, *a, true); err != nil {
 					return err
 				}
 				if a.State == client.AskStateOpen && wait > 0 {
@@ -284,7 +344,9 @@ func askStatus(a client.Ask) string {
 	return string(a.State)
 }
 
-func renderAsk(w io.Writer, a client.Ask) error {
+// renderAsk prints an ask; full adds its context, the analysis of each option and the recommendation (#609), which
+// a list leaves out.
+func renderAsk(w io.Writer, a client.Ask, full bool) error {
 	_, _ = fmt.Fprintf(w, "%s · %s · %s\n  asked by %s (@%s) for %s, in thread %s\n", a.Id, a.Kind, askStatus(a),
 		a.AskedBy.DisplayName, a.AskedBy.Handle, actors(a.AskedFor), a.ThreadId)
 	if a.Question != "" {
@@ -304,7 +366,38 @@ func renderAsk(w io.Writer, a client.Ask) error {
 	if a.Irreversible != nil && *a.Irreversible {
 		_, _ = fmt.Fprintln(w, "  can't be undone")
 	}
+	renderAskContext(w, a, full)
 	return nil
+}
+
+// renderAskContext prints what the asker handed over to decide (#609): all of it for show, a pointer in a list.
+func renderAskContext(w io.Writer, a client.Ask, full bool) {
+	analyses := []client.AskOptionAnalysis{}
+	if a.Analyses != nil {
+		analyses = *a.Analyses
+	}
+	context, recommendation, noCode := strings.TrimSpace(deref(a.Context)), strings.TrimSpace(deref(a.Recommendation)), strings.TrimSpace(deref(a.NoCodeReason))
+	if context == "" && len(analyses) == 0 && recommendation == "" && noCode == "" {
+		return
+	}
+	if !full {
+		if recommendation != "" {
+			_, _ = fmt.Fprintf(w, "  recommends: %s\n", preview(recommendation, 200))
+		}
+		_, _ = fmt.Fprintf(w, "  with context: hub ask show %s\n", a.Id)
+		return
+	}
+	section := func(title, text string) {
+		if text != "" {
+			_, _ = fmt.Fprintf(w, "\n## %s\n\n%s\n", title, text)
+		}
+	}
+	section("Context", context)
+	for _, an := range analyses {
+		section("Option: "+an.Option, strings.TrimSpace(an.Analysis))
+	}
+	section("Recommendation", recommendation)
+	section("No code", noCode)
 }
 
 // answerWords spells options the way `hub ask answer` takes them: approve_talk as approve-talk, approve_thread as
@@ -329,7 +422,7 @@ func renderAsks(w io.Writer, asks []client.Ask, next *string) error {
 		if i > 0 {
 			_, _ = fmt.Fprintln(w)
 		}
-		if err := renderAsk(w, a); err != nil {
+		if err := renderAsk(w, a, false); err != nil {
 			return err
 		}
 	}

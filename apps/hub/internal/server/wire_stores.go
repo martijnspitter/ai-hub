@@ -8,6 +8,8 @@ import (
 	activitystore "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/activity/store"
 	asksapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/app"
 	asksstore "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/store"
+	connectionsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/connections/app"
+	connectionsstore "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/connections/store"
 	identityapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/app"
 	identitystore "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/store"
 	inboxapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/inbox/app"
@@ -32,7 +34,7 @@ func projectors() []eventstore.Projector {
 	return slices.Concat(
 		identitystore.Projectors(), messagingstore.Projectors(), inboxstore.Projectors(), asksstore.Projectors(),
 		sessionsstore.Projectors(), memorystore.Projectors(), overviewstore.Projectors(), swarmsstore.Projectors(), onboardingstore.Projectors(),
-		activitystore.Projectors(), pushstore.Projectors(),
+		activitystore.Projectors(), pushstore.Projectors(), connectionsstore.Projectors(),
 	)
 }
 
@@ -48,6 +50,9 @@ func policies() []eventstore.Policy {
 		activityapp.NewPolicy(messagingapp.TxThreads{}, identityapp.TxActors{}),
 		// A new message reopens a closed or archived thread (#287).
 		messagingapp.ReopenPolicy{},
+		// What a delivery changes in a pull request or issue a thread references is told to the thread's readers, as an
+		// event line and a change (ADR-0037, #423).
+		connectionsapp.NewPolicy(messagingapp.TxThreads{}),
 	}
 }
 
@@ -60,5 +65,8 @@ func (d *deps) wireStores(ctx context.Context) error {
 		Logger:     d.logger,
 		OnAppend:   func(n int) { d.obs.appended.Add(float64(n)) },
 	})
-	return backfillOnboarding(ctx, d.pool, d.events)
+	if err := backfillOnboarding(ctx, d.pool, d.events); err != nil {
+		return err
+	}
+	return backfillLinkedItems(ctx, d.pool, d.events)
 }

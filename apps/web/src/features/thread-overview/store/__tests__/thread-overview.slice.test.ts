@@ -31,6 +31,7 @@ const overview: ThreadOverview = {
 	agents: [],
 	waitingOn: [],
 	references: [],
+	liveEvents: null,
 	participants: [],
 	overview: {
 		version: 0,
@@ -126,5 +127,85 @@ describe("thread overview slice", () => {
 			eventsReceived([event(1, "message.posted", { thread_id: "msg_1" })]),
 		);
 		expect(threadOverviewReducer(s, signedOut())).toEqual(init);
+	});
+
+	describe("thread.linked_item_changed (#636)", () => {
+		const reference = {
+			kind: "pull_request",
+			repo: "acme/web-app",
+			number: 12,
+			url: "https://github.com/acme/web-app/pull/12",
+			label: "acme/web-app#12",
+			title: "Retry migration",
+			state: "open",
+			source: "card",
+			author: null,
+			reviewers: [],
+			withheld: [],
+			linkedBy: "message",
+		};
+		const changed = (over: Record<string, unknown> = {}) =>
+			event(1, "thread.linked_item_changed", {
+				thread_id: "msg_1",
+				source: "github",
+				repository: "acme/web-app",
+				number: 12,
+				kind: "pull_request",
+				title: "Retry migration",
+				state: "merged",
+				previous_state: "open",
+				change: "merged",
+				url: "https://github.com/acme/web-app/pull/12",
+				author: "anna",
+				reviewers: ["bob"],
+				withheld: [],
+				...over,
+			});
+		const loaded = threadOverviewReducer(
+			init,
+			threadOverviewLoaded({ ...overview, references: [reference] }),
+		);
+
+		it("moves the reference to its new state in place, and makes no read follow", () => {
+			const s = threadOverviewReducer(loaded, eventsReceived([changed()]));
+
+			expect(selectThreadOverview(root(s), "msg_1")?.references).toEqual([
+				{
+					...reference,
+					state: "merged",
+					source: "webhook",
+					author: "anna",
+					reviewers: ["bob"],
+				},
+			]);
+			expect(selectOverviewRevision(root(s), "msg_1")).toBe(0);
+		});
+
+		it("shows a title withheld as none, and keeps what it says withheld", () => {
+			const s = threadOverviewReducer(
+				loaded,
+				eventsReceived([changed({ title: "", withheld: ["title"] })]),
+			);
+			expect(selectThreadOverview(root(s), "msg_1")?.references[0]).toMatchObject({
+				title: null,
+				withheld: ["title"],
+			});
+		});
+
+		it("adds an item the Overview doesn't know yet, and ignores a thread nobody read", () => {
+			const s = threadOverviewReducer(
+				loaded,
+				eventsReceived([changed({ number: 13, kind: "issue", state: "open", reviewers: null })]),
+			);
+			expect(selectThreadOverview(root(s), "msg_1")?.references.at(1)).toMatchObject({
+				kind: "issue",
+				number: 13,
+				label: "acme/web-app#13",
+				state: "open",
+				reviewers: [],
+			});
+			const other = threadOverviewReducer(init, eventsReceived([changed()]));
+			expect(selectThreadOverview(root(other), "msg_1")).toBeUndefined();
+		});
 	});
 });

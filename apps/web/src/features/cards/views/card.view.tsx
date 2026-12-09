@@ -3,6 +3,7 @@ import { translate } from "@/core/i18n/translate";
 import type { ApprovalHandlers, CardViewModel } from "../types/card.types";
 import { ApprovalCardView } from "./approval-card.view";
 import { ChartCardView } from "./chart-card.view";
+import { ExternalEventCardView } from "./external-event-card.view";
 import { FactsCardView } from "./facts-card.view";
 import { HandoffCardView } from "./handoff-card.view";
 import { LinkCardView } from "./link-card.view";
@@ -27,6 +28,10 @@ export function CardView({ card, approval }: { card: CardViewModel; approval: Ap
 					status={card.status}
 					confirming={card.confirming}
 					note={card.note}
+					askContext={card.askContext}
+					onToggleContext={() =>
+						approval.onToggleContext(card.askId, card.askContext?.expanded === true)
+					}
 					labels={{
 						answers: translate("card.approval.answers"),
 						cantUndo: translate("card.approval.cantUndo"),
@@ -77,6 +82,17 @@ export function CardView({ card, approval }: { card: CardViewModel; approval: Ap
 					title={card.title}
 					url={card.url}
 					state={card.state}
+				/>
+			);
+		case "external_event@1":
+			return (
+				<ExternalEventCardView
+					aria-label={translate("card.external", { source: card.source })}
+					line={card.line}
+					state={card.state}
+					title={card.title}
+					withheld={card.withheld}
+					url={card.url}
 				/>
 			);
 		case "table@1":

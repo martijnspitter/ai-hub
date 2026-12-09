@@ -15,15 +15,18 @@ import { useUiPrefsRepository } from "@/core/repositories/use-ui-prefs.repositor
 import { ActionServiceToken } from "@/core/services/action.service";
 import { SelectionServiceToken } from "@/core/services/selection.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
-import type { CardContext } from "@/features/cards";
+import { useAskContextsRepository, useAskReads } from "@/features/asks";
+import { approvalAskIds, type CardContext, toEventRuns } from "@/features/cards";
 import { toStateLabel, toThreadTitle } from "@/features/channels";
 import {
 	InboxServiceToken,
 	useAskConfirmationRepository,
+	useAskDetailsRepository,
 	useAskNotesRepository,
 	usePendingAnswersByAskRepository,
 	useUnreadThreadsRepository,
 } from "@/features/inbox";
+import { toNotifyViewModel } from "@/features/notifications";
 import { panelValue, parsePanel, withPanel } from "@/shared/lib/panel";
 import { shortRepo } from "@/shared/lib/repos";
 import { compareTimestamps } from "@/shared/lib/timestamps";
@@ -49,7 +52,6 @@ import {
 import { conversationLabel, participantHandles } from "../services/conversation-label.mapper";
 import { toPendingMessageViewModel, toThreadMessageViewModels } from "../services/message.mapper";
 import { messageFocusScope, messageReactScope } from "../services/message-scope.mapper";
-import { toNotifyViewModel } from "../services/notify.mapper";
 import { toSendContext } from "../services/send-context.mapper";
 import { spacePath } from "../services/space-link.mapper";
 import { toStateHint, toThreadListItemViewModels } from "../services/thread-list.mapper";
@@ -87,12 +89,6 @@ export function useChat(
 	// An approval card's answer that can't be undone waits here for its confirmation (#90).
 	const confirming = useAskConfirmationRepository(scope);
 	const pendingAnswers = usePendingAnswersByAskRepository();
-	const cardContext: CardContext = {
-		meId: me?.user.id ?? null,
-		confirming: confirming && { askId: confirming.askId, answer: confirming.answer },
-		pending: pendingAnswers,
-		notes: useAskNotesRepository(),
-	};
 	const { self, actors, loaded: conversationsLoaded } = useConversationsRepository();
 	const channelName = space.kind === "channel" ? space.channel : null;
 	const conversationId = space.kind === "direct" ? space.conversationId : null;
@@ -111,6 +107,25 @@ export function useChat(
 		useRequestStatusRepository(scope, `older:${String(olderCursor)}`) === "pending";
 	const pending = usePendingMessagesRepository(spaceId);
 	const thread = useThreadRepository(threadId);
+	const inboxDetails = useAskDetailsRepository();
+	// The asks the inbox doesn't have (a deep link before it loaded, an answered ask) are read by id, once (#621).
+	const readDetails = useAskReads(
+		[
+			...new Set([
+				...threads.flatMap((t) => approvalAskIds(t.root.cards)),
+				...thread.messages.flatMap((m) => approvalAskIds(m.cards)),
+			]),
+		].filter((id) => !(id in inboxDetails)),
+	);
+	const cardContext: CardContext = {
+		meId: me?.user.id ?? null,
+		confirming: confirming && { askId: confirming.askId, answer: confirming.answer },
+		pending: pendingAnswers,
+		notes: useAskNotesRepository(),
+		details: { ...readDetails, ...inboxDetails },
+		expanded: useAskContextsRepository(),
+		narrow,
+	};
 	const unreadThreads = useUnreadThreadsRepository();
 	const listHidden = useThreadListHiddenRepository(scope);
 	const spaceLoad = useLoadStatusRepository(scope, "space");
@@ -168,7 +183,7 @@ export function useChat(
 	switch (space.kind) {
 		case "channel":
 			title = translate("channels.name", { name: space.channel });
-			subtitle = [channel?.topic, channel?.repo].filter(Boolean).join(" · ");
+			subtitle = channel?.topic ?? "";
 			break;
 		case "direct":
 			title = conversation
@@ -223,8 +238,11 @@ export function useChat(
 				title: toThreadTitle(thread.thread?.root ?? thread.messages[0]),
 				repo: thread.thread?.repo ?? "",
 				repoLabel: thread.thread?.repo ? shortRepo(thread.thread.repo) : "",
+				repoRemoved: thread.thread?.repoRemoved ?? false,
 				repoHint: thread.thread?.repo
-					? translate("thread.repo.hint", { repo: thread.thread.repo })
+					? translate(thread.thread.repoRemoved ? "repos.thread.removedHint" : "thread.repo.hint", {
+							repo: thread.thread.repo,
+						})
 					: "",
 				state: thread.thread?.state ?? "open",
 				stateLabel: (thread.thread && toStateLabel(thread.thread)) ?? "",
@@ -257,6 +275,7 @@ export function useChat(
 				),
 				list: threadList,
 				messages: threadMessages,
+				rows: toEventRuns(threadMessages),
 				myMessageIds: new Set(
 					thread.messages
 						.filter((m) => m.author.id === me?.actor.id || m.author.id === me?.user.id)
@@ -442,6 +461,10 @@ export function useChat(
 			channelId: channel?.id ?? "",
 			channelNotifyMode: channelNotify,
 			channelRepo: channel?.repo ?? "",
+			channelRepoRemoved: channel?.repoRemoved ?? false,
+			// Any member may set it (`set_channel_repo`); the hub says who is one.
+			canSetChannelRepo: channel?.isMember ?? false,
+			agentsCount: translate("chat.agents.count", { count: String(agents.length) }),
 			channelMenuLabel: channel
 				? translate("channel.menu.label", {
 						name: translate("channels.name", { name: channel.name }),
@@ -483,6 +506,11 @@ export function useChat(
 			onAnswer: answerAsk,
 			onConfirmAnswer: confirmAnswer,
 			onCancelAnswer: () => void inbox.changeConfirmation(scope, null),
+			onToggleContext: (askId: string, expanded: boolean) =>
+				void actions.runById(
+					"ask.context",
+					contextOf({ askId, hasContext: "true", expanded: String(expanded) }),
+				),
 			onOpenNote: (askId: string) =>
 				void actions.runById("ask.note", contextOf({ askId, canNote: "true" })),
 			onChangeNote: (askId: string, text: string) => void inbox.changeNote(askId, { text }),

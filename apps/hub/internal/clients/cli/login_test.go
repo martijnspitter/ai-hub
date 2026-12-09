@@ -18,11 +18,18 @@ import (
 
 func startHub(t *testing.T) string {
 	t.Helper()
+	return startHubOptions(t, func(*config.Config) {})
+}
+
+// startHubOptions is startHub with configuration and server options (what only a test reaches).
+func startHubOptions(t *testing.T, configure func(*config.Config), opts ...server.Option) string {
+	t.Helper()
 	cfg := config.Defaults()
 	cfg.Dev = true
 	cfg.Database.URL = testpg.Database(t)
+	configure(&cfg)
 	ctx, cancel := context.WithCancel(context.Background())
-	s, err := server.New(ctx, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	s, err := server.New(ctx, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), opts...)
 	if err != nil {
 		cancel()
 		t.Fatal(err)

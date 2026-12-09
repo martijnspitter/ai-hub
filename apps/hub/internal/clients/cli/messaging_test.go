@@ -132,14 +132,6 @@ func (ttyInfo) ModTime() time.Time { return time.Time{} }
 func (ttyInfo) IsDir() bool        { return false }
 func (ttyInfo) Sys() any           { return nil }
 
-func TestSkillIsPrinted(t *testing.T) {
-	t.Parallel()
-	code, out, _ := run(t, "skill")
-	if code != ExitOK || !strings.HasPrefix(out, "---\nname: hub") || !strings.Contains(out, "HUB_TOKEN") || strings.Contains(out, "HUB_AS") {
-		t.Fatalf("skill: %d %q", code, out[:min(len(out), 80)])
-	}
-}
-
 // Markdown goes in on stdin through a quoted heredoc (hub reply <id> - <<'EOF'), so fences, backticks and $(…) arrive
 // as written: in double quotes the shell ran backticks as commands and the fence never reached the hub (#161).
 func TestMarkdownFromStdinArrivesAsWritten(t *testing.T) {

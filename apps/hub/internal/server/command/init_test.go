@@ -130,9 +130,17 @@ func TestHubInitWritesTheServerConfigurationReadableOnlyByItsOwner(t *testing.T)
 	if !strings.Contains(errOut, "HUB_VAPID_PRIVATE_KEY=(set, hidden)") {
 		t.Errorf("stderr should list the private key as hidden:\n%s", errOut)
 	}
+	// A master key for the connections' secrets is generated (ADR-0037): the server reads it, and it is never shown.
+	if env["HUB_MASTER_KEY"] == "" || strings.Contains(out+errOut, env["HUB_MASTER_KEY"]) || !strings.Contains(errOut, "HUB_MASTER_KEY=(set, hidden)") {
+		t.Errorf("master key: set %v, or it was shown:\n%s", env["HUB_MASTER_KEY"] != "", errOut)
+	}
 	// The server accepts it as it is.
-	if _, err := config.Load(config.LoadOptions{LookupEnv: func(k string) (string, bool) { v, ok := env[k]; return v, ok }}); err != nil {
+	cfg, err := config.Load(config.LoadOptions{LookupEnv: func(k string) (string, bool) { v, ok := env[k]; return v, ok }})
+	if err != nil {
 		t.Fatalf("the server refuses the written configuration: %v", err)
+	}
+	if keys, err := cfg.Secrets.Keys(); err != nil || len(keys) != 1 || keys[0].ID != "k1" {
+		t.Errorf("the written master key: %v, %v", keys, err)
 	}
 
 	// Running it again asks before replacing the file, and keeps it on no.

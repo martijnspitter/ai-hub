@@ -5,6 +5,7 @@ import { en as core } from "@/core/i18n/en";
 import { mergeTranslations, registerTranslations } from "@/core/i18n/translate";
 import { en as activity } from "@/features/activity/i18n/en";
 import { en as agent } from "@/features/agent/i18n/en";
+import { en as asks } from "@/features/asks/i18n/en";
 import { en as audit } from "@/features/audit/i18n/en";
 import { en as cards } from "@/features/cards/i18n/en";
 import { en as channelThreads } from "@/features/channel-threads/i18n/en";
@@ -16,7 +17,9 @@ import { en as inbox } from "@/features/inbox/i18n/en";
 import { en as notices } from "@/features/notices/i18n/en";
 import { en as notifications } from "@/features/notifications/i18n/en";
 import { en as onboarding } from "@/features/onboarding/i18n/en";
+import { en as placements } from "@/features/placements/i18n/en";
 import { en as profiles } from "@/features/profiles/i18n/en";
+import { en as references } from "@/features/references/i18n/en";
 import { en as repos } from "@/features/repos/i18n/en";
 import { en as search } from "@/features/search/i18n/en";
 import { en as serverInfo } from "@/features/server-info/i18n/en";
@@ -37,6 +40,7 @@ export const translations = mergeTranslations(
 	activity,
 	agent,
 	audit,
+	asks,
 	cards,
 	channels,
 	channelThreads,
@@ -49,6 +53,7 @@ export const translations = mergeTranslations(
 	notifications,
 	onboarding,
 	profiles,
+	placements,
 	repos,
 	search,
 	serverInfo,
@@ -58,6 +63,7 @@ export const translations = mergeTranslations(
 	swarms,
 	theme,
 	threadOverview,
+	references,
 	usage,
 	visualization,
 	work,

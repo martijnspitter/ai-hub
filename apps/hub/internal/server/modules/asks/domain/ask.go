@@ -87,6 +87,13 @@ type AskCreated struct {
 	Consequence string `json:"consequence,omitempty"`
 	// Irreversible: answering it (other than deny) can't be undone, so its approval card asks to confirm.
 	Irreversible bool `json:"irreversible,omitempty"`
+	// Context, Analyses, Recommendation and NoCodeReason (#609) are what the asker hands over so the person can decide
+	// without a follow-up: Markdown. They are part of what the question says, so deleting the question redacts them
+	// (ContextFields).
+	Context        string           `json:"context,omitempty"`
+	Analyses       []OptionAnalysis `json:"analyses,omitempty"`
+	Recommendation string           `json:"recommendation,omitempty"`
+	NoCodeReason   string           `json:"no_code_reason,omitempty"`
 }
 
 // EventType implements kernel.Event.
@@ -137,7 +144,7 @@ func (AskCancelled) EventType() string { return TypeAskCancelled }
 
 // QuestionFields are the ask.created payload keys that hold what its question said: deleting the question message
 // redacts them (#117), like the message's own content (messaging/domain.ContentFields).
-var QuestionFields = []string{"question", "options", "consequence"}
+var QuestionFields = append([]string{"question", "options", "consequence"}, ContextFields...)
 
 // Ask is what decisions need to know about an ask.
 type Ask struct {
@@ -186,11 +193,27 @@ type NewAsk struct {
 	// Consequence (approve and choice asks, and the hub's wake asks) is shown on the approval card (#90).
 	Consequence  string
 	Irreversible bool // approve and choice asks only
+	// Context, Analyses, Recommendation and NoCodeReason (#609): required when an agent asks a person (requireContext),
+	// optional from people.
+	Context        string
+	Analyses       []OptionAnalysis
+	Recommendation string
+	NoCodeReason   string
 }
 
-// Validate checks an ask someone creates and returns it normalized: trimmed question, approve's fixed options.
-// Wake asks are the hub's (NewWakeAsk), never created directly.
+// Validate checks an ask someone creates and returns it normalized: trimmed question, approve's fixed options. It
+// includes what an agent must hand over when it asks a person (RequireContext). Wake asks are the hub's
+// (NewWakeAsk), never created directly.
 func (n NewAsk) Validate(now time.Time) (NewAsk, error) {
+	n, err := n.ValidateShape(now)
+	if err != nil {
+		return NewAsk{}, err
+	}
+	return n, n.RequireContext()
+}
+
+// ValidateShape is Validate without RequireContext: the ask is well-formed, its context within limits.
+func (n NewAsk) ValidateShape(now time.Time) (NewAsk, error) {
 	question, err := checkQuestion(n.Question)
 	if err != nil {
 		return NewAsk{}, err
@@ -225,7 +248,7 @@ func (n NewAsk) Validate(now time.Time) (NewAsk, error) {
 		return NewAsk{}, kernel.Invalid("invalid_expiry", "the ask would expire before it is asked",
 			"Give it a deadline in the future, or none.")
 	}
-	return n, nil
+	return n.checkContext()
 }
 
 // Created is the event for a validated ask whose question was posted as messageID in threadID of spaceID.
@@ -234,6 +257,7 @@ func (n NewAsk) Created(messageID, threadID, spaceID string, wake *WakeContext) 
 		AskID: n.ID, Kind: n.Kind, Question: n.Question, Options: n.Options, AskedBy: n.AskedBy, AskedFor: n.AskedFor,
 		MessageID: messageID, ThreadID: threadID, SpaceID: spaceID, ExpiresAt: n.ExpiresAt, Wake: wake,
 		Consequence: n.Consequence, Irreversible: n.Irreversible,
+		Context: n.Context, Analyses: n.Analyses, Recommendation: n.Recommendation, NoCodeReason: n.NoCodeReason,
 	}
 }
 

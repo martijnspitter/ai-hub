@@ -147,12 +147,42 @@ describe("toCardViewModels", () => {
 			},
 		];
 
+		it("gives the card its context when the asker handed one over, open or folded (#621)", () => {
+			const base = { meId: "usr_anna", confirming: null, pending: {}, notes: {}, narrow: false };
+			const details = {
+				ask_1: {
+					context: "Why.",
+					analyses: [{ option: "approve", analysis: "Do it." }],
+					recommendation: "Approve.",
+					noCodeReason: null,
+				},
+			};
+			const [folded] = toCardViewModels(approval({}), { ...base, details, expanded: {} });
+			const [open] = toCardViewModels(approval({}), {
+				...base,
+				details,
+				expanded: { ask_1: true },
+				narrow: true,
+			});
+			const [plain] = toCardViewModels(approval({}), { ...base, details: {}, expanded: {} });
+			expect(folded).toMatchObject({
+				askContext: { askId: "ask_1", expanded: false, sheet: false, recommendation: "Approve." },
+			});
+			expect(open).toMatchObject({
+				askContext: { expanded: true, sheet: true, options: [{ label: "Approve" }] },
+			});
+			expect(plain).toMatchObject({ askContext: null });
+		});
+
 		it("gives the people asked buttons while it is open; an irreversible answer is marked", () => {
 			const [card] = toCardViewModels(approval({}), {
 				meId: "usr_anna",
 				confirming: null,
 				pending: {},
 				notes: {},
+				details: {},
+				expanded: {},
+				narrow: false,
 			});
 			expect(card).toMatchObject({
 				kind: "approval@1",
@@ -175,6 +205,9 @@ describe("toCardViewModels", () => {
 				confirming: null,
 				pending: {},
 				notes: {},
+				details: {},
+				expanded: {},
+				narrow: false,
 			});
 			expect(other).toMatchObject({ options: [], confirming: null });
 			const [confirming] = toCardViewModels(approval({}), {
@@ -182,6 +215,9 @@ describe("toCardViewModels", () => {
 				confirming: { askId: "ask_1", answer: "approve" },
 				pending: {},
 				notes: {},
+				details: {},
+				expanded: {},
+				narrow: false,
 			});
 			expect(confirming).toMatchObject({ confirming: "“Approve” can't be undone. Answer it?" });
 		});
@@ -194,7 +230,15 @@ describe("toCardViewModels", () => {
 					answered_by: anna,
 					answered_at: "2026-12-01T10:40:00Z",
 				}),
-				{ meId: "usr_anna", confirming: null, pending: {}, notes: {} },
+				{
+					meId: "usr_anna",
+					confirming: null,
+					pending: {},
+					notes: {},
+					details: {},
+					expanded: {},
+					narrow: false,
+				},
 			);
 			expect(answered).toMatchObject({
 				state: { label: "Denied", tone: "danger" },
@@ -206,6 +250,9 @@ describe("toCardViewModels", () => {
 				confirming: null,
 				pending: {},
 				notes: {},
+				details: {},
+				expanded: {},
+				narrow: false,
 			});
 			expect(expired).toMatchObject({
 				state: { label: "Expired" },
@@ -222,7 +269,15 @@ describe("toCardViewModels", () => {
 					consequence: undefined,
 					options: [{ answer: "deny" }, { answer: "b" }],
 				}),
-				{ meId: "usr_anna", confirming: null, pending: {}, notes: {} },
+				{
+					meId: "usr_anna",
+					confirming: null,
+					pending: {},
+					notes: {},
+					details: {},
+					expanded: {},
+					narrow: false,
+				},
 			);
 			expect(choice).toMatchObject({
 				consequence: null,
@@ -253,6 +308,9 @@ describe("toCardViewModels", () => {
 			confirming: null,
 			pending,
 			notes: text ? { ask_1: { open: true, text } } : {},
+			details: {},
+			expanded: {},
+			narrow: false,
 		});
 
 		it("is offered to you on an open approve or choice ask, closed until you add one", () => {
@@ -393,6 +451,52 @@ describe("toCardViewModels", () => {
 			expect(toCardViewModels(handoff({ state: "paused" }))).toEqual([]);
 			expect(toCardViewModels(handoff({ requester: null }))).toEqual([]);
 			expect(toCardViewModels(handoff({ what: 3 }))).toEqual([]);
+		});
+	});
+
+	describe("external_event@1 (#636)", () => {
+		const data = {
+			source: "github",
+			kind: "pull_request",
+			repo: "acme/web-app",
+			number: 812,
+			change: "merged",
+			state: "merged",
+			title: "Fix the login redirect",
+			url: "https://github.com/acme/web-app/pull/812",
+		};
+		const draw = (over: Record<string, unknown> = {}) =>
+			toCardViewModels([{ type: "external_event", version: 1, data: { ...data, ...over } }]);
+
+		it("draws an event line marked with its source", () => {
+			expect(draw()).toEqual([
+				{
+					kind: "external_event@1",
+					key: "0",
+					source: "GitHub",
+					line: "GitHub · Pull request acme/web-app#812 merged",
+					state: { label: "Merged", tone: "accent" },
+					title: "Fix the login redirect",
+					withheld: null,
+					url: "https://github.com/acme/web-app/pull/812",
+				},
+			]);
+		});
+
+		it("says a title that held a secret was withheld, and keeps a change a newer hub adds as it came", () => {
+			expect(draw({ title: undefined, title_withheld: true, change: "locked" })).toMatchObject([
+				{
+					line: "GitHub · Pull request acme/web-app#812 locked",
+					title: null,
+					withheld: "withheld: secret detected",
+				},
+			]);
+		});
+
+		it("links only to an http(s) page, and leaves out a card of a shape it doesn't know", () => {
+			expect(draw({ url: "javascript:alert(1)" })).toMatchObject([{ url: null }]);
+			expect(draw({ source: "gitlab" })).toEqual([]);
+			expect(draw({ state: "queued" })).toEqual([]);
 		});
 	});
 });

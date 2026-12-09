@@ -155,6 +155,9 @@ func runnerDaemon(t *testing.T, r rig, name string) (cfg daemon.Config, runnerID
 	cfg = r.config(daemon.ClaudeCode, "FAKE_HARNESS_LOG="+filepath.Join(t.TempDir(), name+".jsonl"))
 	cfg.API, cfg.TokenFile, cfg.RunnerID, cfg.Repo = runnerAPI, tokenFile, runnerID, "github.com/acme/web-app"
 	cfg.Runner = &daemon.RunnerInventory{Harnesses: []string{"claude-code"}, Repos: []string{"github.com/acme/web-app"}}
+	// Tests never clone from the network (#603): a repo with no checkout fails at once, from a folder that doesn't exist.
+	cfg.ReposRoot = realTempDir(t)
+	cfg.CloneURLs = func(string) []string { return []string{filepath.Join(cfg.ReposRoot, "no-such-remote.git")} }
 	return cfg, runnerID
 }
 

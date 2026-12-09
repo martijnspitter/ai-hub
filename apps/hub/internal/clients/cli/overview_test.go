@@ -195,3 +195,33 @@ func TestOverviewSetIsForAgentsAndOverviewPrintsIt(t *testing.T) {
 		t.Fatalf("--json: %d %q", code, out)
 	}
 }
+
+func TestOverviewShowsTheLiveStateOfAReferenceAndSaysWhenThereAreNoLiveEvents(t *testing.T) {
+	t.Parallel()
+	title, author := "Fix the login", "anna"
+	source, fetched := client.ThreadReferenceSourceWebhook, client.ThreadReferenceSourceFetch
+	reviewers, none := []string{"bob"}, []string{}
+	live := false
+	o := client.ThreadOverview{
+		ThreadId: "msg_1", State: "open", LiveEvents: &live,
+		References: []client.ThreadReference{
+			{Kind: "pull_request", Label: "acme/web-app#812", State: "open", Title: &title, Source: &source, Author: &author, Reviewers: &reviewers},
+			{Kind: "issue", Label: "acme/web-app#7", State: "closed", Source: &fetched, Author: &author, Reviewers: &none},
+			{Kind: "either", Label: "acme/web-app#9", State: "unknown"},
+		},
+	}
+	var out bytes.Buffer
+	if err := renderOverview(&out, o, time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC), 20); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"  acme/web-app#812 open Fix the login (by anna, review asked of bob)\n",
+		"  acme/web-app#7 closed (by anna, fetched)\n",
+		"  acme/web-app#9 state unknown\n",
+		"(no live events: GitHub's webhook doesn't reach the hub",
+	} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("missing %q in:\n%s", want, out.String())
+		}
+	}
+}

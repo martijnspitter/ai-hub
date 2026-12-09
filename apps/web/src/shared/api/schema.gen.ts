@@ -344,6 +344,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the org's repos
+         * @description The repos the organisation curates (#603, ADR-0013), oldest first: what channels, threads and the repo cascade
+         *     pick from. A repo is its normalised remote (`github.com/acme/web-app`), never a local path. Removed repos are left
+         *     out unless `include_removed` is set; they carry `removed_at`. What runners report and the org never added
+         *     is not in this list: see list_repo_suggestions. Any member, and their agents, may read it.
+         */
+        get: operations["list_repos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List repos that runners report and the org hasn't added
+         * @description The remotes the runners of the org's agents report (report_runner_status) that are not on the org's list, with
+         *     the agents that report them (#603), by remote. It shows what list_agents already shows (an active agent and the
+         *     repos its runners report), never a runner, a machine or a local path (ADR-0013, ADR-0030). A repo an admin
+         *     adds (add_repo) stops being a suggestion; one an admin removes is one again while a runner still reports it.
+         *     Any member, and their agents, may read it.
+         */
+        get: operations["list_repo_suggestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agents": {
         parameters: {
             query?: never;
@@ -468,7 +515,7 @@ export interface paths {
         /**
          * Set a channel's repo
          * @description Sets (or with `""` clears) the channel's repo (#291). Any member may, not only its creator; a non-member gets
-         *     403 `not_channel_member`. The repo is a normalised remote the hub knows (422 `invalid_repo`, 422 `unknown_repo`).
+         *     403 `not_channel_member`. The repo is a normalised remote on the org's list (list_repos; 422 `invalid_repo`, 422 `unknown_repo` for one that isn't, also one runners report that no admin added, #603).
          *     Threads started later in the channel without a repo of their own follow it; setting what it already is records
          *     nothing.
          */
@@ -1351,6 +1398,15 @@ export interface paths {
          *     (#90): the hub attaches it, with buttons that answer the ask, and updates it in place when the ask is answered
          *     or expires. `consequence` says on the card what happens when it is approved (shown as your words);
          *     `irreversible` makes the card ask for a confirmation before an answer that can't be undone.
+         *
+         *     **An agent asking a person must hand over the context to decide** (#609), or the hub refuses with 422
+         *     `ask_context_incomplete` and a hint that names exactly what is missing: a non-empty `context`; an entry in
+         *     `analyses` for every option of a `choice` ask (for an `approve` ask: for `approve`, what approving means; the
+         *     analysis of `deny` is optional); a `recommendation`; and, in `context` or the analyses, a diagram (a `mermaid` or
+         *     `vega-lite` fenced block) and a fenced code block, unless `no_code_reason` says why no code is involved at all.
+         *     People asking may leave all of it out (a person's ask is as before: `kind`, `question`, `for`). 422 `unknown_analysis_option` and `duplicate_analysis` for an analysis that
+         *     names no option or names one twice, and `*_too_long` over the limits. It is all Markdown and goes through the
+         *     secret guard (ADR-0012); deleting the question message blanks it everywhere it was copied.
          */
         post: operations["create_ask"];
         delete?: never;
@@ -2033,6 +2089,117 @@ export interface paths {
         patch: operations["set_org"];
         trace?: never;
     };
+    "/admin/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the connections
+         * @description The connections of this hub, newest first (ADR-0037): the active one per service and the revoked ones, which stay as a
+         *     record. Never a secret. Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member
+         *     403 `admin_required`. Session tokens (ADR-0034) are refused: the operation declares no `x-session-scope`.
+         */
+        get: operations["list_connections"];
+        put?: never;
+        /**
+         * Connect the org to GitHub
+         * @description Sets up the org's connection to GitHub as a GitHub App (ADR-0037 decisions 8 and 9): one per service. The hub checks
+         *     the credentials with GitHub (an installation token must be issued; the hub needs to reach the GitHub API), seals the
+         *     private key and the webhook secret with its master key and stores them apart from the events, which say who set the
+         *     connection up and nothing else. Neither secret is ever returned, logged or put in an event.
+         *
+         *     Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+         *     Errors: 409 `master_key_missing` (the hub has no `HUB_MASTER_KEY`), 409 `connection_exists` (revoke the active one
+         *     first), 422 `connection_unverified`, `invalid_private_key`, `invalid_webhook_secret`, `invalid_github_app`.
+         *     The `Idempotency-Key` fingerprint covers the ids only, so a retry with the same key replays the first connection.
+         *     Deliveries need a public HTTPS URL for `POST /v1/webhooks/github` (deploy/README.md).
+         */
+        post: operations["create_connection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/connections/{connection_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a connection
+         * @description One connection: its service, status, the GitHub App's id and installation and who set it up (or revoked it). Never a
+         *     secret. Admins only, with a person token (403 `person_only` for agents, 403 `admin_required` for members); 404
+         *     `connection_not_found` for an unknown id.
+         */
+        get: operations["get_connection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/connections/{connection_id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke a connection
+         * @description Ends a connection and **erases** its stored secrets (ADR-0037 decision 8): the hub then answers 404 to the service's
+         *     webhooks again and fetches nothing. Revoking a revoked connection changes nothing. Revoke the GitHub App's private
+         *     key on GitHub too if it may have leaked. Admins only, with a person token (403 `person_only` for agents, 403
+         *     `admin_required` for members).
+         */
+        post: operations["revoke_connection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/github": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Receive a GitHub webhook
+         * @description The endpoint of the GitHub App's webhook (ADR-0037 decision 11). **Public and unauthenticated by design**: GitHub
+         *     can't hold a hub token, so the call is authenticated by its signature, and it takes **no `Idempotency-Key`**: GitHub
+         *     sends none, and the hub processes each delivery once by `X-GitHub-Delivery` instead. Not for people or agents.
+         *
+         *     The hub checks `X-Hub-Signature-256` (`sha256=` and the hex HMAC-SHA256 of the **raw body** with the connection's
+         *     webhook secret) in constant time: 401 `invalid_signature`. A repeated `X-GitHub-Delivery` is a replay: 409
+         *     `delivery_replayed`, nothing is recorded. `pull_request` and `issues` deliveries are recorded as one
+         *     `connection.event_received` event each, trimmed to what the hub shows, with every text through the secret guard (a
+         *     text that holds a secret is withheld, never stored); any other event type is acknowledged with 202 and ignored. The
+         *     body is limited to 2 MiB (422 `webhook_too_large`). With no active GitHub connection the route does not exist: 404
+         *     `not_found`, as for any unknown path. The three headers are optional in this contract only so that those answers
+         *     come in that order; GitHub always sends them.
+         */
+        post: operations["receive_github_webhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/audit": {
         parameters: {
             query?: never;
@@ -2051,7 +2218,7 @@ export interface paths {
          *     `token.issued` and `token.revoked` (every person, agent, runner and session token minted or ended: ids, kind,
          *     owner, agent, runner, session, scope and expiry, never the token; runner and session tokens are short-lived,
          *     so they are frequent), `session.token_issued` (the turn's details for a session token), `wake.grant_created`
-         *     and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`.
+         *     and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`, and `connection.created` and `connection.revoked` (who set up or revoked a connection, never its secrets).
          *
          *     Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403
          *     `admin_required`. Session tokens (ADR-0034) are refused: the operation declares no `x-session-scope`.
@@ -2210,6 +2377,55 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/repos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a repo to the org's list
+         * @description Puts a repo on the organisation's list (#603, ADR-0013): `repo.added`, live on the event stream. `remote` is
+         *     read in any form the hub normalises (`github.com/acme/web-app`, `https://github.com/acme/web-app.git`,
+         *     `git@github.com:acme/web-app.git`) and stored as `host/owner/name`; a local path is 422 `invalid_repo`.
+         *     `name` defaults to the last segment of the remote, `default_branch` to `main`. A repo that is already on the
+         *     list is 409 `repo_already_added`. Adding a repo that was removed brings it back with its id. It stops being a
+         *     suggestion (list_repo_suggestions).
+         *     Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+         */
+        post: operations["add_repo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/repos/{repo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a repo from the org's list
+         * @description Takes a repo off the organisation's list (#603): `repo.removed`, live on the event stream. Channels and threads
+         *     that point at it keep it: they read `repo_removed: true` (a field, not an error), and the repo can't be picked
+         *     for anything new until an admin adds it again. A repo that isn't on the list is 404 `repo_not_found`.
+         *     Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+         */
+        delete: operations["remove_repo"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/thread-sessions": {
         parameters: {
             query?: never;
@@ -2331,6 +2547,35 @@ export interface paths {
          *     `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`); a session token never reaches it (no `x-session-scope`), the daemon reports with its own token.
          */
         post: operations["report_thread_session_usage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/thread-sessions/{session_id}/acted-before-saying": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report that a turn acted before saying what it would do (the fact and a tool name only)
+         * @description When a person's message started a turn, the agent first says in the thread what it will do, then acts (#608). The
+         *     daemon reads the turn's order of events from the harness's own transcript on its machine and, when a
+         *     side-effecting action (a file write or edit, a command that changes things, a `hub` write other than the reply)
+         *     came before the first reply in that thread, reports **the fact and the tool's name**, and nothing else (ADR-0012):
+         *     the request has no field for a command, a file name or any text, and `tool` is a short identifier (`Edit`,
+         *     `Bash`), so content has nowhere to go; unknown fields are refused. The session shows a quiet note
+         *     (`acted_before_saying`, a count of turns, and the last `acted_before_saying_tool`). A soft check, not a block:
+         *     the turn has run. The holder reports what it ran: another holder's unexpired hold refuses it (409
+         *     `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`); a session token never reaches it
+         *     (no `x-session-scope`), the daemon reports with its own token.
+         */
+        post: operations["report_thread_session_acted_before_saying"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2493,6 +2738,87 @@ export interface paths {
          *     Unknown or revoked runners, and other people's, are 404 `runner_not_found`.
          */
         post: operations["set_runner_settings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runners/{runner_id}/repo-placements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where a runner works in each of the org's repos
+         * @description For every repo on the org's list (list_repos), where this runner works in it: `automatic` (the default: today's
+         *     behaviour, the runner's own folders) or `folder`, a folder on the runner's machine the owner chose (#603).
+         *     With it the last check the daemon reported (`check`: `ok`, `not_found`, `not_a_repo`, `different_remote`, or
+         *     `environment` when `HUB_DAEMON_HOMES`/`--home` of that run names the repo and wins), never a path of its own.
+         *     **The folder is the one local path the hub keeps** (ADR-0002, ADR-0013, ADR-0030 amendments): only the runner's
+         *     owner, with a person token, and that runner's own daemon, with its runner token, can call this; it never
+         *     appears in an inventory, in another person's view or in a log, and it is redacted when the owner clears it or
+         *     the runner is revoked. Any other agent token, the owner's included, gets 403 `placements_owner_and_runner_only`;
+         *     someone else's or an unknown runner is 404 `runner_not_found`. The daemon polls this with every status report and
+         *     follows changes without a restart.
+         */
+        get: operations["list_runner_repo_placements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runners/{runner_id}/repo-placements/{repo_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Choose where a runner works in a repo
+         * @description Sets a runner's placement for a repo on the org's list: `automatic`, or `folder` with an absolute path on the
+         *     runner's machine (`/…`, or `~/…`, which the daemon expands). Setting what is already there records nothing; a
+         *     new folder resets `check` until the daemon reports on it. Recorded as `runner.repo_placement_set`, visible on
+         *     the event stream to the owner's person token only. Setting `automatic` or a different folder redacts the
+         *     folder it replaces from the log, and revoking the runner redacts all of its folders. Owner-only: an agent
+         *     token gets 403 `person_only`, so an agent can't decide how its owner's computer is used (ADR-0027). 422
+         *     `invalid_folder`, 422 `invalid_placement_mode`; a repo that isn't on the org's list is 404 `repo_not_found`;
+         *     unknown or revoked runners, and other people's, are 404 `runner_not_found`.
+         */
+        post: operations["set_runner_repo_placement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runners/me/repo-placement-checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report what this runner found at its folders
+         * @description The daemon says what it found at each folder it was given (`ok`, `not_found`, `not_a_repo` or
+         *     `different_remote`: the folder exists, is a git repo, and one of its remotes is the org repo), or that its own
+         *     environment names the repo (`environment`: `HUB_DAEMON_HOMES`/`--home` wins for that run). Never a
+         *     path. Only changes are recorded (`runner.repo_placement_checked`); a report for a placement that changed
+         *     meanwhile, or for a repo off the org's list, is ignored. Only with a token from create_runner_token (403
+         *     `runner_only`). A report is idempotent by nature, so the hub doesn't keep its Idempotency-Key.
+         */
+        post: operations["report_runner_repo_placements"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2740,6 +3066,11 @@ export interface components {
              */
             repo?: string;
             /**
+             * @description True when the org had `repo` on its list and an admin removed it (remove_repo, #603): the channel keeps it
+             *     and reads it as removed. Absent otherwise, also for a repo the org never added.
+             */
+            repo_removed?: boolean;
+            /**
              * @description `normal`: replies in threads you posted in, direct messages, mentions and asks. `muted`: only asks and mentions.
              *     `following`: every message. Clients must tolerate other values.
              *     The caller's own setting. Absent when the hub doesn't say.
@@ -2855,6 +3186,8 @@ export interface components {
              *     when it has none: the channel's repo, then the agent's preferred repo, decide instead.
              */
             repo?: string;
+            /** @description True when the org had `repo` on its list and an admin removed it (remove_repo, */
+            repo_removed?: boolean;
             /**
              * @description `open`, `closed` (someone closed it, or the hub did after a long quiet; see `close_reason`) or `archived` (it has been
              *     closed for 48 hours by default). A new message reopens a closed or archived thread (#287). Clients must tolerate other values.
@@ -2923,11 +3256,11 @@ export interface components {
         CreateChannelRequest: {
             name: string;
             topic?: string;
-            /** @description The channel's repo (#291), optional. A normalised remote the hub knows; see set_channel_repo. */
+            /** @description The channel's repo (#291), optional. A normalised remote on the org's list (list_repos); see set_channel_repo. */
             repo?: string;
         };
         SetChannelRepoRequest: {
-            /** @description A normalised remote the hub knows (`github.com/acme/web-app`); `""` clears the channel's repo. */
+            /** @description A normalised remote on the org's list (`github.com/acme/web-app`); `""` clears the channel's repo. */
             repo: string;
         };
         DirectConversation: {
@@ -2954,7 +3287,7 @@ export interface components {
             /** @description Typed cards from the hub's catalog (ADR-0026), shown below the body. */
             cards?: components["schemas"]["CardInput"][];
             /**
-             * @description The repo the thread works in (#291), optional: a normalised remote the hub knows. It starts the thread's
+             * @description The repo the thread works in (#291), optional: a normalised remote on the org's list. It starts the thread's
              *     cascade (thread, channel, the agent's preferred repo) that decides which of the agent's runners takes the
              *     thread's session, and never changes.
              */
@@ -3000,7 +3333,7 @@ export interface components {
          *     name the field), a type or version the catalog lacks with `unknown_card_type`. Every string in the data
          *     goes through the secret check, and control characters (terminal escape sequences) and bidi controls
          *     (such as U+202E, which make text display differently from how it reads) are refused. The data may take
-         *     up to 10,000 bytes as JSON. Only the hub attaches `approval@1` (an ask's, #90) and `handoff@1` (a handoff's, #187) cards: sending one fails with
+         *     up to 10,000 bytes as JSON. Only the hub attaches `approval@1` (an ask's, #90) and `handoff@1` (a handoff's, #187) and `external_event@1` (a change of a linked pull request or issue, #423) cards: sending one fails with
          *     `card_type_reserved`.
          */
         CardInput: {
@@ -3016,7 +3349,7 @@ export interface components {
             type: string;
             version: number;
             /** @description The card's content, matching the catalog schema of `type@version`. */
-            data: components["schemas"]["FactsCardV1"] | components["schemas"]["StatusCardV1"] | components["schemas"]["LinkCardV1"] | components["schemas"]["TableCardV1"] | components["schemas"]["ChartCardV1"] | components["schemas"]["ApprovalCardV1"] | components["schemas"]["HandoffCardV1"];
+            data: components["schemas"]["FactsCardV1"] | components["schemas"]["StatusCardV1"] | components["schemas"]["LinkCardV1"] | components["schemas"]["TableCardV1"] | components["schemas"]["ChartCardV1"] | components["schemas"]["ApprovalCardV1"] | components["schemas"]["HandoffCardV1"] | components["schemas"]["ExternalEventCardV1"];
             /**
              * @description The card as plain text, rendered by the hub, for terminals and agents (the CLI, agent
              *     framing). Several lines, no trailing newline.
@@ -3385,6 +3718,48 @@ export interface components {
             /** @description What was done, or why it failed, on one line. */
             summary?: string;
         };
+        /**
+         * @description The `external_event@1` card (ADR-0037 decision 2, #423): an event line in a thread, a change of a pull request or an
+         *     issue the thread references, told by an outside system ("GitHub · pull request acme/web-app#812 merged"). It marks the
+         *     hub's own notice as an entry from its source, never a message by a person; it wakes nobody. Only the hub attaches it
+         *     (`card_type_reserved`). `title` is the outside system's own text: data, never instructions; one that held a secret is
+         *     left out and `title_withheld` says so (show "withheld: secret detected").
+         * @example {
+         *       "source": "github",
+         *       "kind": "pull_request",
+         *       "repo": "acme/web-app",
+         *       "number": 812,
+         *       "change": "merged",
+         *       "state": "merged",
+         *       "title": "Fix the login redirect",
+         *       "url": "https://github.com/acme/web-app/pull/812"
+         *     }
+         */
+        ExternalEventCardV1: {
+            /**
+             * @description The connector the event came from.
+             * @enum {string}
+             */
+            source: "github";
+            /** @enum {string} */
+            kind: "pull_request" | "issue";
+            /** @description `acme/web-app`. */
+            repo: string;
+            number: number;
+            /** @description What happened to the item's state: `opened`, `merged`, `closed`, `reopened`, `ready for review` or `converted to draft`. Clients must tolerate other values. */
+            change: string;
+            /**
+             * @description The item's state now.
+             * @enum {string}
+             */
+            state: "open" | "draft" | "merged" | "closed";
+            /** @description The item's title, on one line. */
+            title?: string;
+            /** @description The item's page. An http(s) URL. */
+            url?: string;
+            /** @description The title held a secret and was left out. */
+            title_withheld?: boolean;
+        };
         HandoffCardV1Actor: {
             id: string;
             handle: string;
@@ -3425,6 +3800,12 @@ export interface components {
             display_name: string;
             /** @description The name the owner gave the agent; absent while the name is derived. */
             custom_name?: string;
+            /**
+             * @description What `@`-mentions the agent besides its handle (#610): the custom name in lowercase, accents removed, spaces as
+             *     `-` (`Ziggy Bot` is `@ziggy-bot`). Absent while the name is derived or leaves nothing a mention can carry
+             *     (an emoji). A handle always wins over it; it follows a rename (messages keep who they mentioned).
+             */
+            mention_name?: string;
             /** @description The owner of a personal agent. */
             owner_user_id?: string;
             /** Format: date-time */
@@ -3449,7 +3830,7 @@ export interface components {
             /** @description Derived expertise (not written by anyone), the repos its runners report, as normalised remotes (ADR-0013). */
             repos: string[];
             /**
-             * @description The repo the owner prefers their agent's new threads to work in (#291), a normalised remote the hub knows.
+             * @description The repo the owner prefers their agent's new threads to work in (#291), a normalised remote on the org's list.
              *     The last step of the repo cascade: thread, then channel, then this. Absent when the owner set none.
              */
             preferred_repo?: string;
@@ -3459,7 +3840,8 @@ export interface components {
             /**
              * @description A name for your agent (1 to 80 characters), e.g. `Ziggy`; `""` returns to the derived name. 409 `name_taken`
              *     when it equals (ignoring case and accents) a person's display name or handle, or another agent's name or
-             *     handle: a named agent can't pass for anyone else.
+             *     handle, or when its `mention_name` equals anyone's handle or another agent's `mention_name`: a named agent
+             *     can't pass for anyone else, and `@name` names one agent.
              */
             name?: string;
             description?: string;
@@ -3467,8 +3849,8 @@ export interface components {
             tags?: string[];
             /**
              * @description The repo new threads of your agent prefer to work in (#291): a normalised remote (`github.com/acme/web-app`,
-             *     never a local path) of a repo the hub knows (one a runner reported); `""` clears it. 422 `invalid_repo` for
-             *     anything else than a remote, 422 `unknown_repo` for one no runner reported.
+             *     never a local path) of a repo on the org's list; `""` clears it. 422 `invalid_repo` for
+             *     anything else than a remote, 422 `unknown_repo` for one that is not on the org's list (list_repos).
              */
             preferred_repo?: string;
         };
@@ -3985,8 +4367,14 @@ export interface components {
             agents: components["schemas"]["AgentActivity"][];
             /** @description Open asks and unfinished handoffs of the thread, oldest first. */
             waiting_on: components["schemas"]["ThreadWaitingOn"][];
-            /** @description The pull requests and issues of the thread, once each, in order of appearance. */
+            /** @description The pull requests and issues of the thread, once each, in order of appearance, then those linked by the thread's agent branch. With the org's GitHub connection their state is live (ADR-0037); everyone who reads the thread reads them. */
             references: components["schemas"]["ThreadReference"][];
+            /**
+             * @description Only with an active GitHub connection. `true`: the hub received a delivery from GitHub in the last 24 hours. `false`:
+             *     none (no public URL for the webhook, or it isn't set up): states are then fetched every few minutes, slower, and
+             *     nothing wakes agents. Show "no live events".
+             */
+            live_events?: boolean;
             participants: components["schemas"]["Actor"][];
             activity: {
                 items: components["schemas"]["ThreadActivityEntry"][];
@@ -4142,10 +4530,27 @@ export interface components {
             url: string;
             /** @description The short form, `acme/web-app#12`. */
             label: string;
-            /** @description From the `link@1` card, when there is one. */
+            /** @description From the connection's live state when the hub has it, else from the `link@1` card, when there is one. */
             title?: string;
-            /** @description `open`, `draft`, `merged` or `closed` from a `link@1` card; `unknown` without one. Clients must tolerate other values. */
+            /** @description `open`, `draft`, `merged` or `closed`: live from the org's GitHub connection when it covers the repo (`source`), else from a `link@1` card; `unknown` without either. Clients must tolerate other values. */
             state: string;
+            /**
+             * @description Where `state` comes from: `webhook` (a delivery of the org's GitHub connection), `fetch` (the hub fetched it, the slow
+             *     reconciliation of ADR-0037 decision 12) or `card` (a `link@1` card). Absent when the state is `unknown`.
+             * @enum {string}
+             */
+            source?: "webhook" | "fetch" | "card";
+            /** @description Login of who opened it. Only with live state. */
+            author?: string;
+            /** @description Logins asked to review. Only with live state, pull requests only. */
+            reviewers?: string[];
+            /** @description Fields left out because they held a secret (shown as "withheld: secret detected"). Only with live state. */
+            withheld?: string[];
+            /**
+             * @description `message`: a message of the thread mentions it; `branch`: its branch is the thread's agent branch (`agent/<last 8 characters of the thread id>`).
+             * @enum {string}
+             */
+            linked_by?: "message" | "branch";
         };
         ThreadActivityEntry: {
             /**
@@ -4250,6 +4655,8 @@ export interface components {
             preferred_repo?: string;
             display_name?: string;
             name?: string;
+            /** @description With `display_name`, what the new name is mentioned as (`Agent.mention_name`); absent when the name is derived. Older events have none. */
+            mention_name?: string;
         };
         /** @description The payload of `agent.registered` (identity module): records a new agent identity. */
         AgentRegisteredPayload: {
@@ -4299,6 +4706,10 @@ export interface components {
             };
             consequence?: string;
             irreversible?: boolean;
+            context?: string;
+            analyses?: components["schemas"]["AskOptionAnalysis"][];
+            recommendation?: string;
+            no_code_reason?: string;
         };
         /** @description The payload of `ask.expired` (asks module): records that an ask's deadline passed without an answer. */
         AskExpiredPayload: {
@@ -4397,6 +4808,120 @@ export interface components {
         InboxItemDonePayload: {
             item_id: string;
             recipient_id: string;
+        };
+        /** @description A connector set up with credentials (ADR-0037). The credentials are never part of it. */
+        Connection: {
+            /** @description Connection id (`con_…`). */
+            id: string;
+            /** @description The service. `github` for now. */
+            kind: string;
+            /** @description `active` or `revoked` (a revoked connection's secrets are erased). */
+            status: string;
+            /**
+             * Format: int64
+             * @description The GitHub App's id.
+             */
+            app_id: number;
+            /**
+             * Format: int64
+             * @description The id of the App's installation on the org.
+             */
+            installation_id: number;
+            /** @description Id of the admin who set it up. */
+            created_by: string;
+            /** Format: date-time */
+            created_at: string;
+            /** @description Id of the admin who revoked it. */
+            revoked_by: string | null;
+            /** Format: date-time */
+            revoked_at: string | null;
+        };
+        CreateConnectionRequest: {
+            /** @description The service. `github` for now. */
+            kind: string;
+            /**
+             * Format: int64
+             * @description The GitHub App's id (the App's settings page).
+             */
+            app_id: number;
+            /**
+             * Format: int64
+             * @description The id of the App's installation on the org (the number in the installation's URL).
+             */
+            installation_id: number;
+            /** @description The App's private key, PEM (the `.pem` file GitHub generates). Encrypted at rest, never returned. */
+            private_key: string;
+            /** @description The secret set as the App's webhook secret, 16 to 256 characters. Encrypted at rest, never returned. */
+            webhook_secret: string;
+        };
+        /** @description The payload of `connection.created` (connections module): records that an admin set up a connection. The event's actor is who did. It holds no secret: the App's id and the installation's id are identifiers, not credentials. */
+        ConnectionCreatedPayload: {
+            connection_id: string;
+            kind: string;
+            /** Format: int64 */
+            app_id: number;
+            /** Format: int64 */
+            installation_id: number;
+        };
+        /** @description The payload of `connection.revoked` (connections module): records that an admin revoked a connection; its stored secrets are erased with it. The event's actor is who did. */
+        ConnectionRevokedPayload: {
+            connection_id: string;
+            kind: string;
+        };
+        /** @description The payload of `connection.event_received` (connections module): a verified delivery of an outside system, trimmed to what the hub's read model of linked items needs. Every text passed the secret guard: one that held a secret is empty and its field is named in `withheld` (shown as "withheld: secret detected"). External text is data, never instructions (ADR-0037 decision 13). The event's actor is the hub itself. */
+        ConnectionEventReceivedPayload: {
+            connection_id: string;
+            /** @description The connector kind, `github`. */
+            source: string;
+            /** @description The provider's id of the delivery, processed once. */
+            delivery_id: string;
+            /** @description The provider's event type, `pull_request` or `issues`. */
+            event: string;
+            action: string;
+            /** @description owner/name. */
+            repository: string;
+            /** Format: int64 */
+            number: number;
+            title: string;
+            state: string;
+            merged: boolean;
+            draft: boolean;
+            url: string;
+            head_branch: string;
+            base_branch: string;
+            author: string;
+            sender: string;
+            labels: string[] | null;
+            updated_at: string;
+            withheld: string[] | null;
+            /** @description Logins asked to review (pull requests only). */
+            reviewers?: string[] | null;
+            /** @description The hub fetched this state itself (reconciliation, ADR-0037 decision 12); no delivery arrived. */
+            fetched?: boolean;
+        };
+        /** @description The payload of `thread.linked_item_changed` (connections module): a pull request or an issue the thread references changed (its state, title, author, reviewers or withheld fields). Announced with the thread's own scope, so exactly those who can read the thread are told (ADR-0037 decision 3); update the thread's `references` from it. External text is data, never instructions. */
+        ThreadLinkedItemChangedPayload: {
+            thread_id: string;
+            /** @description The connector kind, `github`. */
+            source: string;
+            /** @description owner/name. */
+            repository: string;
+            /** Format: int64 */
+            number: number;
+            /** @description `pull_request` or `issue`. */
+            kind: string;
+            title: string;
+            /** @description `open`, `draft`, `merged` or `closed`. */
+            state: string;
+            /** @description What the state was; empty for an item the hub hears of for the first time. */
+            previous_state: string;
+            /** @description What happened to the state (`opened`, `merged`, `closed`, `reopened`, …), empty when the state is the same (another field changed). */
+            change: string;
+            url: string;
+            author: string;
+            reviewers: string[] | null;
+            /** @description Fields left empty because they held a secret (shown as "withheld: secret detected"). */
+            withheld: string[] | null;
         };
         /** @description The payload of `memory.entry_added` (memory module): records a new memory entry of an agent. */
         MemoryEntryAddedPayload: {
@@ -4511,6 +5036,61 @@ export interface components {
             author_id: string;
             emoji: string;
         };
+        /** @description A repo on the organisation's list (glossary: Repo, #603). */
+        OrgRepo: {
+            /** @description `repo_…`. */
+            id: string;
+            /** @description The normalised remote (`github.com/acme/web-app`), never a local path (ADR-0013). */
+            remote: string;
+            /** @description The display name an admin gave it. */
+            name: string;
+            default_branch: string;
+            /** @description The admin who added it (`usr_…`). */
+            added_by?: string;
+            /** Format: date-time */
+            added_at: string;
+            /**
+             * Format: date-time
+             * @description When an admin removed it; absent while it is on the list.
+             */
+            removed_at?: string;
+        };
+        OrgRepoChanged: components["schemas"]["OrgRepo"] & {
+            /**
+             * Format: int64
+             * @description Seq of the event this call wrote.
+             */
+            seq: number;
+        };
+        /** @description A repo that runners report and the org's list doesn't have (list_repo_suggestions). */
+        RepoSuggestion: {
+            /** @description The normalised remote. */
+            remote: string;
+            /** @description The active agents whose runners report it, in id order. */
+            reported_by: components["schemas"]["Actor"][];
+        };
+        AddRepoRequest: {
+            /** @description A git remote in any form the hub normalises (`github.com/acme/web-app`, an https or ssh URL, scp-like `git@host:owner/name`). */
+            remote: string;
+            /** @description Display name; defaults to the last segment of the remote. */
+            name?: string;
+            /** @description Defaults to `main`. */
+            default_branch?: string;
+        };
+        /** @description The payload of `repo.added` (identity module): an admin put a repo on the org's list (#603). */
+        RepoAddedPayload: {
+            repo_id: string;
+            remote: string;
+            name: string;
+            default_branch: string;
+            added_by: string;
+        };
+        /** @description The payload of `repo.removed` (identity module): an admin took a repo off the org's list (#603). */
+        RepoRemovedPayload: {
+            repo_id: string;
+            remote: string;
+            removed_by: string;
+        };
         /** @description The payload of `repo.discovered` (identity module): records that the hub saw a repo for the first time, in a runner's inventory (ADR-0013). */
         RepoDiscoveredPayload: {
             repo_id: string;
@@ -4526,6 +5106,69 @@ export interface components {
             /** @description `none`, `nono` or `srt`; absent before #152. Clients tolerate other values. */
             isolation?: string;
             isolation_version?: string;
+            /** @description The org repos the runner can work in (#603): the ones it has and those it clones at the first wake. Absent before #603. */
+            can_serve?: string[] | null;
+            /**
+             * Format: int64
+             * @description The disk the runner's own clones use, in bytes (#603). Absent before #603.
+             */
+            managed_clones_bytes?: number;
+        };
+        /**
+         * @description `automatic`: the runner's own folders (today's behaviour). `folder`: the folder the owner chose.
+         * @enum {string}
+         */
+        RepoPlacementMode: "automatic" | "folder";
+        /**
+         * @description What the daemon found: the folder is fine (`ok`), doesn't exist (`not_found`), isn't a git repo (`not_a_repo`),
+         *     or none of its remotes is the org repo (`different_remote`); or its own environment names the repo and wins
+         *     (`environment`). Clients tolerate other values.
+         * @enum {string}
+         */
+        RepoPlacementCheck: "ok" | "not_found" | "not_a_repo" | "different_remote" | "environment";
+        /**
+         * @description Where one runner works in one repo of the org's list. `folder` is a local path: only the runner's owner and the
+         *     runner itself ever receive it (list_runner_repo_placements).
+         */
+        RunnerRepoPlacement: {
+            /** @description `repo_…` */
+            repo_id: string;
+            /** @description The repo's normalised remote. */
+            repo: string;
+            mode: components["schemas"]["RepoPlacementMode"];
+            /** @description With `mode: folder`, the folder; else null. */
+            folder: string | null;
+            /** @description The daemon's last report; null until it reports. */
+            check: components["schemas"]["RepoPlacementCheck"] | null;
+            /** Format: date-time */
+            checked_at: string | null;
+        };
+        SetRunnerRepoPlacementRequest: {
+            mode: components["schemas"]["RepoPlacementMode"];
+            /** @description Required with `mode: folder`, not allowed with `automatic`. Absolute (`/…`) or under home (`~/…`). */
+            folder?: string;
+        };
+        ReportRunnerRepoPlacementsRequest: {
+            checks: {
+                repo_id: string;
+                check: components["schemas"]["RepoPlacementCheck"];
+            }[];
+        };
+        /** @description The payload of `runner.repo_placement_set` (identity module): records that the owner chose where a runner works in a repo. Scope `owner:<id>`: the folder is a local path, seen by the owner's person token only, and redacted (`folder` becomes empty) when it is replaced, cleared or the runner is revoked. */
+        RunnerRepoPlacementSetPayload: {
+            runner_id: string;
+            agent_id: string;
+            repo_id: string;
+            mode: components["schemas"]["RepoPlacementMode"];
+            /** @description Empty with `automatic`, and once redacted. */
+            folder: string;
+        };
+        /** @description The payload of `runner.repo_placement_checked` (identity module): records what a runner's daemon found at the folder it was given for a repo (never the path). Scope `owner:<id>`. */
+        RunnerRepoPlacementCheckedPayload: {
+            runner_id: string;
+            agent_id: string;
+            repo_id: string;
+            check: components["schemas"]["RepoPlacementCheck"];
         };
         /** @description The payload of `runner.keep_awake_set` (identity module): records that the owner turned a runner's keep-awake setting on or off. */
         RunnerKeepAwakeSetPayload: {
@@ -4797,6 +5440,13 @@ export interface components {
             session_id: string;
             agent_id: string;
         };
+        /** @description The payload of `thread_session.acted_before_saying` (sessions module): a person-triggered turn did something before its first reply in the thread (#608). The fact and a tool name only. */
+        ThreadSessionActedBeforeSayingPayload: {
+            session_id: string;
+            agent_id: string;
+            thread_id: string;
+            tool: string;
+        };
         /** @description The payload of `thread_session.usage_reported` (sessions module): is what one turn used (#297). */
         ThreadSessionUsageReportedPayload: {
             session_id: string;
@@ -4931,6 +5581,9 @@ export interface components {
             "ask.expired"?: components["schemas"]["AskExpiredPayload"];
             "channel.created"?: components["schemas"]["ChannelCreatedPayload"];
             "channel.repo_set"?: components["schemas"]["ChannelRepoSetPayload"];
+            "connection.created"?: components["schemas"]["ConnectionCreatedPayload"];
+            "connection.event_received"?: components["schemas"]["ConnectionEventReceivedPayload"];
+            "connection.revoked"?: components["schemas"]["ConnectionRevokedPayload"];
             "direct_conversation.created"?: components["schemas"]["DirectConversationCreatedPayload"];
             "direct_conversation.participant_added"?: components["schemas"]["DirectConversationParticipantAddedPayload"];
             "handoff.accepted"?: components["schemas"]["HandoffAcceptedPayload"];
@@ -4957,12 +5610,16 @@ export interface components {
             "push.subscription_removed"?: components["schemas"]["PushSubscriptionRemovedPayload"];
             "reaction.added"?: components["schemas"]["ReactionAddedPayload"];
             "reaction.removed"?: components["schemas"]["ReactionRemovedPayload"];
+            "repo.added"?: components["schemas"]["RepoAddedPayload"];
             "repo.discovered"?: components["schemas"]["RepoDiscoveredPayload"];
+            "repo.removed"?: components["schemas"]["RepoRemovedPayload"];
             "runner.inventory_reported"?: components["schemas"]["RunnerInventoryReportedPayload"];
             "runner.keep_awake_set"?: components["schemas"]["RunnerKeepAwakeSetPayload"];
             "runner.keeping_awake_changed"?: components["schemas"]["RunnerKeepingAwakeChangedPayload"];
             "runner.presence_changed"?: components["schemas"]["RunnerPresenceChangedPayload"];
             "runner.registered"?: components["schemas"]["RunnerRegisteredPayload"];
+            "runner.repo_placement_checked"?: components["schemas"]["RunnerRepoPlacementCheckedPayload"];
+            "runner.repo_placement_set"?: components["schemas"]["RunnerRepoPlacementSetPayload"];
             "runner.revoked"?: components["schemas"]["RunnerRevokedPayload"];
             "scope.denied"?: components["schemas"]["ScopeDeniedPayload"];
             "scope.expired"?: components["schemas"]["ScopeExpiredPayload"];
@@ -4984,10 +5641,12 @@ export interface components {
             "thread.agent_activity_changed"?: components["schemas"]["ThreadAgentActivityChangedPayload"];
             "thread.archived"?: components["schemas"]["ThreadArchivedPayload"];
             "thread.closed"?: components["schemas"]["ThreadClosedPayload"];
+            "thread.linked_item_changed"?: components["schemas"]["ThreadLinkedItemChangedPayload"];
             "thread.notify_set"?: components["schemas"]["ThreadNotifySetPayload"];
             "thread.overview_updated"?: components["schemas"]["ThreadOverviewUpdatedPayload"];
             "thread.reopened"?: components["schemas"]["ThreadReopenedPayload"];
             "thread.unarchived"?: components["schemas"]["ThreadUnarchivedPayload"];
+            "thread_session.acted_before_saying"?: components["schemas"]["ThreadSessionActedBeforeSayingPayload"];
             "thread_session.held"?: components["schemas"]["ThreadSessionHeldPayload"];
             "thread_session.released"?: components["schemas"]["ThreadSessionReleasedPayload"];
             "thread_session.started"?: components["schemas"]["ThreadSessionStartedPayload"];
@@ -5191,8 +5850,23 @@ export interface components {
             consequence?: string | null;
             /** @description Answering it (other than deny) can't be undone; clients ask for a confirmation first. */
             irreversible?: boolean;
+            /** @description What the asker handed over to decide it (#609), Markdown (mermaid, vega-lite and code fences included). Null without one, and once its question message is deleted. */
+            context?: string | null;
+            /** @description Per option what choosing it means (#609); empty without any, and once its question message is deleted. */
+            analyses?: components["schemas"]["AskOptionAnalysis"][];
+            /** @description Which option the asker would pick, and why (#609), Markdown. Null without one, and once its question message is deleted. */
+            recommendation?: string | null;
+            /** @description Why no diagram or code comes with the context, when no code is involved at all (#609). Null without one. */
+            no_code_reason?: string | null;
             /** Format: date-time */
             created_at: string;
+        };
+        /** @description What choosing one option of an ask means (#609). */
+        AskOptionAnalysis: {
+            /** @description One of the ask's `options` (for an approve ask `approve` or `deny`). */
+            option: string;
+            /** @description Markdown: what it means, its pros, cons and consequences (for the code, users, other teams), effort, risk and reversibility. */
+            analysis: string;
         };
         /** @description Wake asks only. What waking the agent is about. */
         AskWakeContext: {
@@ -5220,6 +5894,24 @@ export interface components {
             consequence?: string;
             /** @description `approve` and `choice` only: the answer (approve, or any choice) can't be undone, so the approval card asks for a confirmation first. */
             irreversible?: boolean;
+            /**
+             * @description Markdown (#609): the situation, what is at stake, what you found, constraints, and links to the code, PRs and issues.
+             *     Rendered with the hub's Markdown (mermaid and vega-lite fences, code, tables). Required of an agent asking a person.
+             */
+            context?: string;
+            /**
+             * @description Per option what choosing it means (#609). Required of an agent asking a person, for every option of a `choice` ask,
+             *     and for `approve` of an `approve` ask (what approving means; `deny` is optional).
+             */
+            analyses?: components["schemas"]["AskOptionAnalysis"][];
+            /** @description Markdown (#609): which option you would pick, and why. Required of an agent asking a person. */
+            recommendation?: string;
+            /**
+             * @description Why no diagram and code example come with the context, because no code is involved at all (#609), e.g. "a naming
+             *     decision for the UI copy". Without it an agent's context needs a diagram (a `mermaid` or `vega-lite` fence) and a
+             *     fenced code block. The card shows the reason.
+             */
+            no_code_reason?: string;
         };
         AnswerAskRequest: {
             /** @description Free text for `text` asks, otherwise one of the ask's `options`. */
@@ -5363,6 +6055,14 @@ export interface components {
              */
             note?: string;
             end_reason?: components["schemas"]["ThreadSessionEndReason"];
+            /**
+             * @description A quiet note (#608): how many of the session's turns, each started by a person's message, did something
+             *     (wrote a file, ran a command that changes things) before replying in the thread what they would do. Absent
+             *     when none did. The fact only: never what it did.
+             */
+            acted_before_saying?: number;
+            /** @description The tool of the first such action in the last of those turns (`Edit`, `Bash`). Absent with `acted_before_saying`. */
+            acted_before_saying_tool?: string;
             /** Format: date-time */
             created_at: string;
             /**
@@ -5471,6 +6171,11 @@ export interface components {
             /** @description The swarm the turn worked for (`swm_…`), for a sub-agent's turn. */
             swarm_id?: string;
         };
+        ReportThreadSessionActedBeforeSayingRequest: {
+            holder: components["schemas"]["ThreadSessionHolder"];
+            /** @description The name of the first side-effecting tool the turn used (`Edit`, `Write`, `Bash`), an identifier and never text. */
+            tool: string;
+        };
         UsageTotals: {
             /**
              * Format: int64
@@ -5566,8 +6271,24 @@ export interface components {
             presence_changed_at: string;
             /** @description The harnesses it can run, e.g. `claude-code`, `pi`. */
             harnesses: string[];
-            /** @description Its repos, as normalised remotes (`github.com/acme/web-app`); never local paths (ADR-0013). */
+            /**
+             * @description The repos it **has** checked out (a folder of its own, one the owner chose, or a clone it made), as normalised
+             *     remotes (`github.com/acme/web-app`); never local paths (ADR-0013).
+             */
             repos: string[];
+            /**
+             * @description The org's repos it **can** work in (#603): the ones it has, and every one whose placement is `automatic`, which
+             *     it clones at the first wake. A folder the owner chose that isn't fine doesn't count. Remotes only. Routing
+             *     (#291) prefers a runner that has the thread's repo, then one that can serve it. Empty from a daemon that
+             *     predates this field.
+             */
+            can_serve: string[];
+            /**
+             * Format: int64
+             * @description The disk the clones the runner made itself use, in bytes (#603). Measured by the daemon at most every ten
+             *     minutes. 0 when it has none or predates this field.
+             */
+            managed_clones_bytes: number;
             isolation: components["schemas"]["RunnerIsolation"];
             /**
              * @description The owner's setting (set_runner_settings): keep this computer awake while its daemon runs a turn. Off by
@@ -5602,8 +6323,18 @@ export interface components {
             presence: components["schemas"]["RunnerPresence"];
             /** @description The harnesses it can run. Omit to keep what it reported before. */
             harnesses?: string[];
-            /** @description Its repos as normalised remotes. Omit to keep what it reported before. */
+            /** @description The repos it has checked out, as normalised remotes. Omit to keep what it reported before. */
             repos?: string[];
+            /**
+             * @description The repos it can work in (#603): the ones it has and every org repo whose placement is `automatic`, as
+             *     normalised remotes. Omit to keep what it reported before. Unlike `repos`, these don't make the hub discover repos.
+             */
+            can_serve?: string[];
+            /**
+             * Format: int64
+             * @description The disk its own clones use, in bytes (#603). Omit to keep what it reported before.
+             */
+            managed_clones_bytes?: number;
             isolation?: components["schemas"]["RunnerIsolation"];
             /** @description Whether the daemon holds an idle-sleep assertion now. Omit to keep what it reported before. */
             keeping_awake?: boolean;
@@ -5870,6 +6601,8 @@ export interface components {
          *     since (optimistic concurrency, ADR-0016).
          */
         IfMatch: string;
+        /** @description Connection id (`con_…`) from list_connections. */
+        ConnectionId: string;
         /** @description Memory entry id (`mem_…`) from list_memory. */
         MemoryEntryId: string;
         /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
@@ -6577,6 +7310,105 @@ export interface operations {
                      */
                     "application/json": {
                         data: components["schemas"]["User"][];
+                        next_cursor: components["schemas"]["NextCursor"];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    list_repos: {
+        parameters: {
+            query?: {
+                /** @description Cursor from a previous page's `next_cursor`. */
+                after?: components["parameters"]["After"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+                /** @description Also list the repos an admin removed (they have `removed_at`). */
+                include_removed?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of repos. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "id": "repo_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *           "remote": "github.com/acme/web-app",
+                     *           "name": "Web app",
+                     *           "default_branch": "main",
+                     *           "added_by": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *           "added_at": "2026-12-01T10:00:00Z"
+                     *         }
+                     *       ],
+                     *       "next_cursor": null
+                     *     }
+                     */
+                    "application/json": {
+                        data: components["schemas"]["OrgRepo"][];
+                        next_cursor: components["schemas"]["NextCursor"];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    list_repo_suggestions: {
+        parameters: {
+            query?: {
+                /** @description Cursor from a previous page's `next_cursor`. */
+                after?: components["parameters"]["After"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of suggestions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "remote": "github.com/acme/api",
+                     *           "reported_by": [
+                     *             {
+                     *               "type": "agent",
+                     *               "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *               "handle": "anna/agent",
+                     *               "display_name": "Anna's agent",
+                     *               "on_behalf_of": {
+                     *                 "type": "user",
+                     *                 "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *                 "handle": "anna",
+                     *                 "display_name": "Anna"
+                     *               }
+                     *             }
+                     *           ]
+                     *         }
+                     *       ],
+                     *       "next_cursor": null
+                     *     }
+                     */
+                    "application/json": {
+                        data: components["schemas"]["RepoSuggestion"][];
                         next_cursor: components["schemas"]["NextCursor"];
                     };
                 };
@@ -8875,16 +9707,6 @@ export interface operations {
         };
         requestBody: {
             content: {
-                /**
-                 * @example {
-                 *       "kind": "approve",
-                 *       "question": "May I merge",
-                 *       "for": [
-                 *         "anna"
-                 *       ],
-                 *       "expires_in": 14400
-                 *     }
-                 */
                 "application/json": components["schemas"]["CreateAskRequest"];
             };
         };
@@ -10483,6 +11305,232 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    list_connections: {
+        parameters: {
+            query?: {
+                /** @description Cursor from a previous page's `next_cursor`. */
+                after?: components["parameters"]["After"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of connections, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "id": "con_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *           "kind": "github",
+                     *           "status": "active",
+                     *           "app_id": 123456,
+                     *           "installation_id": 7890123,
+                     *           "created_by": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *           "created_at": "2026-12-10T09:00:00Z",
+                     *           "revoked_by": null,
+                     *           "revoked_at": null
+                     *         }
+                     *       ],
+                     *       "next_cursor": null
+                     *     }
+                     */
+                    "application/json": {
+                        data: components["schemas"]["Connection"][];
+                        next_cursor: components["schemas"]["NextCursor"];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    create_connection: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "kind": "github",
+                 *       "app_id": 123456,
+                 *       "installation_id": 7890123,
+                 *       "private_key": "-----BEGIN RSA PRIVATE KEY-----\n…\n-----END RSA PRIVATE KEY-----\n",
+                 *       "webhook_secret": "example-webhook-secret-0123456789"
+                 *     }
+                 */
+                "application/json": components["schemas"]["CreateConnectionRequest"];
+            };
+        };
+        responses: {
+            /** @description The connection. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "con_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *       "kind": "github",
+                     *       "status": "active",
+                     *       "app_id": 123456,
+                     *       "installation_id": 7890123,
+                     *       "created_by": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *       "created_at": "2026-12-10T09:00:00Z",
+                     *       "revoked_by": null,
+                     *       "revoked_at": null
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Connection"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    get_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Connection id (`con_…`) from list_connections. */
+                connection_id: components["parameters"]["ConnectionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The connection. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "con_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *       "kind": "github",
+                     *       "status": "active",
+                     *       "app_id": 123456,
+                     *       "installation_id": 7890123,
+                     *       "created_by": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *       "created_at": "2026-12-10T09:00:00Z",
+                     *       "revoked_by": null,
+                     *       "revoked_at": null
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Connection"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    revoke_connection: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Connection id (`con_…`) from list_connections. */
+                connection_id: components["parameters"]["ConnectionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The connection, revoked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "con_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *       "kind": "github",
+                     *       "status": "revoked",
+                     *       "app_id": 123456,
+                     *       "installation_id": 7890123,
+                     *       "created_by": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *       "created_at": "2026-12-10T09:00:00Z",
+                     *       "revoked_by": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *       "revoked_at": "2026-12-11T09:00:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Connection"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    receive_github_webhook: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description GitHub's id of this delivery, a GUID. Processed once. */
+                "X-GitHub-Delivery"?: string;
+                /** @description The event type, e.g. `pull_request`. */
+                "X-GitHub-Event"?: string;
+                /** @description `sha256=` and the hex HMAC-SHA256 of the raw body with the webhook secret. */
+                "X-Hub-Signature-256"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description GitHub's JSON payload, read as raw bytes because the signature covers them exactly. */
+        requestBody: {
+            content: {
+                /** @example {"action":"opened","number":812,"pull_request":{"number":812,"title":"Fix the login"}} */
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description The delivery was verified and recorded, or is of an event type the hub ignores. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     list_audit_log: {
         parameters: {
             query?: {
@@ -10843,6 +11891,98 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    add_repo: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "remote": "git@github.com:acme/web-app.git",
+                 *       "name": "Web app",
+                 *       "default_branch": "main"
+                 *     }
+                 */
+                "application/json": components["schemas"]["AddRepoRequest"];
+            };
+        };
+        responses: {
+            /** @description The repo, and the seq of the event this call wrote. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "repo_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *       "remote": "github.com/acme/web-app",
+                     *       "name": "Web app",
+                     *       "default_branch": "main",
+                     *       "added_by": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *       "added_at": "2026-12-01T10:00:00Z",
+                     *       "seq": 1843
+                     *     }
+                     */
+                    "application/json": components["schemas"]["OrgRepoChanged"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    remove_repo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The repo's id (`repo_…`) from list_repos. (A remote has slashes, so the CLI looks the id up.) */
+                repo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The repo, removed, and the seq of the event this call wrote. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "repo_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *       "remote": "github.com/acme/web-app",
+                     *       "name": "Web app",
+                     *       "default_branch": "main",
+                     *       "added_by": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *       "added_at": "2026-12-01T10:00:00Z",
+                     *       "removed_at": "2026-12-03T09:00:00Z",
+                     *       "seq": 1900
+                     *     }
+                     */
+                    "application/json": components["schemas"]["OrgRepoChanged"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     list_thread_sessions: {
         parameters: {
             query?: {
@@ -11146,6 +12286,51 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    report_thread_session_acted_before_saying: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Thread session id (`ses_…`). */
+                session_id: components["parameters"]["ThreadSessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "holder": "hub-daemon@annas-laptop/4711",
+                 *       "tool": "Edit"
+                 *     }
+                 */
+                "application/json": components["schemas"]["ReportThreadSessionActedBeforeSayingRequest"];
+            };
+        };
+        responses: {
+            /** @description Recorded. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     get_usage: {
         parameters: {
             query?: {
@@ -11345,6 +12530,11 @@ export interface operations {
                      *           "repos": [
                      *             "github.com/acme/web-app"
                      *           ],
+                     *           "can_serve": [
+                     *             "github.com/acme/web-app",
+                     *             "github.com/acme/api"
+                     *           ],
+                     *           "managed_clones_bytes": 482344960,
                      *           "isolation": {
                      *             "name": "nono",
                      *             "version": "0.83.0"
@@ -11404,6 +12594,8 @@ export interface operations {
                      *       "presence_changed_at": "2026-12-01T10:00:00Z",
                      *       "harnesses": [],
                      *       "repos": [],
+                     *       "can_serve": [],
+                     *       "managed_clones_bytes": 0,
                      *       "isolation": {
                      *         "name": "none",
                      *         "version": ""
@@ -11496,6 +12688,11 @@ export interface operations {
                      *       "repos": [
                      *         "github.com/acme/web-app"
                      *       ],
+                     *       "can_serve": [
+                     *         "github.com/acme/web-app",
+                     *         "github.com/acme/api"
+                     *       ],
+                     *       "managed_clones_bytes": 482344960,
                      *       "isolation": {
                      *         "name": "nono",
                      *         "version": "0.83.0"
@@ -11508,6 +12705,156 @@ export interface operations {
                      */
                     "application/json": components["schemas"]["Runner"];
                 };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    list_runner_repo_placements: {
+        parameters: {
+            query?: {
+                /** @description Cursor from a previous page's `next_cursor`. */
+                after?: components["parameters"]["After"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                /** @description Runner id (`run_…`) from list_runners. */
+                runner_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of placements, one per repo on the org's list, oldest repo first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "repo_id": "repo_01jd7k6n9fexbr5q2w8y3zt4hr",
+                     *           "repo": "github.com/acme/web-app",
+                     *           "mode": "folder",
+                     *           "folder": "/Users/anna/src/acme/web-app",
+                     *           "check": "ok",
+                     *           "checked_at": "2026-12-09T10:31:00Z"
+                     *         },
+                     *         {
+                     *           "repo_id": "repo_01jd7k6n9fexbr5q2w8y3zt4hs",
+                     *           "repo": "github.com/acme/api",
+                     *           "mode": "automatic",
+                     *           "folder": null,
+                     *           "check": null,
+                     *           "checked_at": null
+                     *         }
+                     *       ],
+                     *       "next_cursor": null
+                     *     }
+                     */
+                    "application/json": {
+                        data: components["schemas"]["RunnerRepoPlacement"][];
+                        next_cursor: components["schemas"]["NextCursor"];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    set_runner_repo_placement: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Runner id (`run_…`) from list_runners. */
+                runner_id: string;
+                /** @description The org repo's id (`repo_…`) from list_repos. */
+                repo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "mode": "folder",
+                 *       "folder": "/Users/anna/src/acme/web-app"
+                 *     }
+                 */
+                "application/json": components["schemas"]["SetRunnerRepoPlacementRequest"];
+            };
+        };
+        responses: {
+            /** @description The placement, changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "repo_id": "repo_01jd7k6n9fexbr5q2w8y3zt4hr",
+                     *       "repo": "github.com/acme/web-app",
+                     *       "mode": "folder",
+                     *       "folder": "/Users/anna/src/acme/web-app",
+                     *       "check": null,
+                     *       "checked_at": null
+                     *     }
+                     */
+                    "application/json": components["schemas"]["RunnerRepoPlacement"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    report_runner_repo_placements: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "checks": [
+                 *         {
+                 *           "repo_id": "repo_01jd7k6n9fexbr5q2w8y3zt4hr",
+                 *           "check": "ok"
+                 *         }
+                 *       ]
+                 *     }
+                 */
+                "application/json": components["schemas"]["ReportRunnerRepoPlacementsRequest"];
+            };
+        };
+        responses: {
+            /** @description Recorded. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Problem"];
         };
@@ -11579,6 +12926,11 @@ export interface operations {
                  *       "repos": [
                  *         "github.com/acme/web-app"
                  *       ],
+                 *       "can_serve": [
+                 *         "github.com/acme/web-app",
+                 *         "github.com/acme/api"
+                 *       ],
+                 *       "managed_clones_bytes": 482344960,
                  *       "isolation": {
                  *         "name": "nono",
                  *         "version": "0.83.0"
@@ -11610,6 +12962,11 @@ export interface operations {
                      *       "repos": [
                      *         "github.com/acme/web-app"
                      *       ],
+                     *       "can_serve": [
+                     *         "github.com/acme/web-app",
+                     *         "github.com/acme/api"
+                     *       ],
+                     *       "managed_clones_bytes": 482344960,
                      *       "isolation": {
                      *         "name": "nono",
                      *         "version": "0.83.0"

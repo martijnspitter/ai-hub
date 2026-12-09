@@ -12,6 +12,7 @@ import {
 } from "./commands/change-profile-draft.command";
 import { GetAgentProfileCommand } from "./commands/get-agent-profile.command";
 import { ListAgentDirectoryCommand } from "./commands/list-agent-directory.command";
+import { ListMentionableAgentsCommand } from "./commands/list-mentionable-agents.command";
 import {
 	createSetAgentProfileHandler,
 	SetAgentProfileCommand,
@@ -28,6 +29,7 @@ function registerProfilesFeature(container: Container, bus: CommandBus): void {
 	const adapter = container.resolve(ProfilesAdapterToken);
 	bus.register(GetAgentProfileCommand, GetAgentProfileCommand.handler(adapter));
 	bus.register(ListAgentDirectoryCommand, ListAgentDirectoryCommand.handler(adapter));
+	bus.register(ListMentionableAgentsCommand, ListMentionableAgentsCommand.handler(adapter));
 	bus.register(SetAgentProfileCommand, createSetAgentProfileHandler(adapter));
 	bus.register(ChangeProfileDraftCommand, changeProfileDraftHandler);
 }

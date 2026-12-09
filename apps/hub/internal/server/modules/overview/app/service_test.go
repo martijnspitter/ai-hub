@@ -169,3 +169,36 @@ func TestOverviewUpdatesAreInTheActivity(t *testing.T) {
 		t.Fatalf("activity: %+v", o.Activity)
 	}
 }
+
+func TestLiveStateBeatsACardAndABranchLinksItsPullRequest(t *testing.T) {
+	refs := []LinkedItem{
+		{Reference: Reference{Key: "acme/web-app#1", Repo: "acme/web-app", Number: 1, Label: "acme/web-app#1", Kind: KindEither}, State: StateUnknown, LinkedBy: LinkedByMessage},
+		{Reference: Reference{Key: "acme/web-app#2", Repo: "acme/web-app", Number: 2, Label: "acme/web-app#2", Kind: KindPullRequest}, State: "open", Title: "typed by hand", LinkedBy: LinkedByMessage},
+		{Reference: Reference{Key: "acme/web-app#3", Repo: "acme/web-app", Number: 3, Label: "acme/web-app#3", Kind: KindEither}, State: StateUnknown, LinkedBy: LinkedByMessage},
+	}
+	live := []LiveItem{
+		{Key: "acme/web-app#1", Kind: "issue", State: "closed", Title: "Crash", Author: "anna"},
+		{Key: "acme/web-app#2", Kind: "pull_request", State: "merged", Fetched: true},
+		{Key: "acme/web-app#55", Repo: "acme/web-app", Number: 55, Kind: "pull_request", State: "draft", URL: "https://github.com/acme/web-app/pull/55", ViaBranch: true},
+	}
+	got := withLiveState(refs, live)
+	if len(got) != 4 {
+		t.Fatalf("%d references: %+v", len(got), got)
+	}
+	if g := got[0]; g.State != "closed" || g.Kind != "issue" || g.Title != "Crash" || g.Source != SourceWebhook || g.Author != "anna" {
+		t.Errorf("a live item: %+v", g)
+	}
+	if g := got[1]; g.State != "merged" || g.Title != "typed by hand" || g.Source != SourceFetch {
+		t.Errorf("live state beats the card's, the title stays: %+v", g)
+	}
+	if g := got[2]; g.State != StateUnknown || g.Source != "" {
+		t.Errorf("an item the connection doesn't know stays unknown: %+v", g)
+	}
+	if g := got[3]; g.Label != "acme/web-app#55" || g.State != "draft" || g.LinkedBy != LinkedByBranch || g.MessageID != "" {
+		t.Errorf("the branch's pull request: %+v", g)
+	}
+	// A card's state keeps its source when the connection knows nothing.
+	if g := withLiveState(refs[1:2], nil)[0]; g.Source != SourceCard {
+		t.Errorf("a card's state: %+v", g)
+	}
+}

@@ -308,11 +308,21 @@ func TestHubMeSetAndAgentNameThroughTheCLI(t *testing.T) {
 	if code, out, errOut := runAtTerminal(t, "yes\n", "agent", "profile", "set", "--name", "Ziggy"); code != ExitOK || !strings.Contains(out, "Ziggy (@anna/agent)") || !strings.Contains(out, "on behalf of Anna de Vries (@anna)") {
 		t.Fatalf("hub agent profile set --name: %d %s %s", code, out, errOut)
 	}
-	if code, out, _ := run(t, "whoami"); code != ExitOK || !strings.Contains(out, "your agent Ziggy (@anna/agent), on behalf of Anna de Vries") {
+	if code, out, _ := run(t, "whoami"); code != ExitOK || !strings.Contains(out, "your agent Ziggy (@anna/agent), on behalf of Anna de Vries") ||
+		!strings.Contains(out, "also mentioned as @ziggy") {
 		t.Fatalf("whoami as the person: %d %s", code, out)
 	}
+	if code, out, _ := run(t, "agent", "profile"); code != ExitOK || !strings.Contains(out, "mention:    @ziggy (also @anna/agent)") {
+		t.Fatalf("agent profile: %d %s", code, out)
+	}
+	// Mentioning the agent by its name works like its handle: the message names @anna/agent (#610).
+	run(t, "channels", "create", "dev")
+	if code, out, errOut := run(t, "--json", "post", "dev", "@ZIGGY ping"); code != ExitOK || !strings.Contains(out, `"handle":"anna/agent"`) {
+		t.Fatalf("post mentioning the agent by its name: %d %s %s", code, out, errOut)
+	}
 	setenv(t, "HUB_TOKEN", agentToken)
-	if code, out, _ := run(t, "whoami"); code != ExitOK || !strings.Contains(out, "acting as Ziggy (@anna/agent), on behalf of Anna de Vries") {
+	if code, out, _ := run(t, "whoami"); code != ExitOK || !strings.Contains(out, "acting as Ziggy (@anna/agent), on behalf of Anna de Vries") ||
+		!strings.Contains(out, "also mentioned as @ziggy") {
 		t.Fatalf("whoami as the agent: %d %s", code, out)
 	}
 	if code, _, errOut := runAtTerminal(t, "yes\n", "me", "set", "--name", "Boss"); code != ExitForbidden || !strings.Contains(errOut, "person_only") {

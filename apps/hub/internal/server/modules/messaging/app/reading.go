@@ -15,6 +15,17 @@ import (
 )
 
 func (s *Service) notifyThreads(ctx context.Context, a auth.Actor, views []ThreadView) error {
+	repos := make([]string, len(views))
+	for i, v := range views {
+		repos[i] = v.Thread.Repo
+	}
+	gone, err := s.removedOrgRepos(ctx, repos)
+	if err != nil {
+		return err
+	}
+	for i := range views {
+		views[i].RepoRemoved = gone[views[i].Thread.Repo]
+	}
 	ids := make([]string, len(views))
 	for i, v := range views {
 		ids[i] = v.Thread.ID
@@ -33,7 +44,11 @@ func (s *Service) notifyThreads(ctx context.Context, a auth.Actor, views []Threa
 // a thread with neither is left out. It reads no more than the repos: who may see the threads is the caller's to check
 // (the sessions routing asks for the threads in the agent's own inbox).
 func (s *Service) ThreadRepos(ctx context.Context, threadIDs []string) (map[string]string, error) {
-	rows, err := s.q.ThreadRepos(ctx, threadIDs)
+	return threadRepos(ctx, s.q, threadIDs)
+}
+
+func threadRepos(ctx context.Context, q *store.Queries, threadIDs []string) (map[string]string, error) {
+	rows, err := q.ThreadRepos(ctx, threadIDs)
 	if err != nil {
 		return nil, err
 	}

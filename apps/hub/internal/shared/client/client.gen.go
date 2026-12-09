@@ -299,6 +299,63 @@ func (e DeviceLoginPendingStatus) Valid() bool {
 	}
 }
 
+// Defines values for ExternalEventCardV1Kind.
+const (
+	ExternalEventCardV1KindIssue       ExternalEventCardV1Kind = "issue"
+	ExternalEventCardV1KindPullRequest ExternalEventCardV1Kind = "pull_request"
+)
+
+// Valid indicates whether the value is a known member of the ExternalEventCardV1Kind enum.
+func (e ExternalEventCardV1Kind) Valid() bool {
+	switch e {
+	case ExternalEventCardV1KindIssue:
+		return true
+	case ExternalEventCardV1KindPullRequest:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExternalEventCardV1Source.
+const (
+	ExternalEventCardV1SourceGithub ExternalEventCardV1Source = "github"
+)
+
+// Valid indicates whether the value is a known member of the ExternalEventCardV1Source enum.
+func (e ExternalEventCardV1Source) Valid() bool {
+	switch e {
+	case ExternalEventCardV1SourceGithub:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExternalEventCardV1State.
+const (
+	ExternalEventCardV1StateClosed ExternalEventCardV1State = "closed"
+	ExternalEventCardV1StateDraft  ExternalEventCardV1State = "draft"
+	ExternalEventCardV1StateMerged ExternalEventCardV1State = "merged"
+	ExternalEventCardV1StateOpen   ExternalEventCardV1State = "open"
+)
+
+// Valid indicates whether the value is a known member of the ExternalEventCardV1State enum.
+func (e ExternalEventCardV1State) Valid() bool {
+	switch e {
+	case ExternalEventCardV1StateClosed:
+		return true
+	case ExternalEventCardV1StateDraft:
+		return true
+	case ExternalEventCardV1StateMerged:
+		return true
+	case ExternalEventCardV1StateOpen:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for FinishHandoffRequestOutcome.
 const (
 	FinishHandoffOutcomeDone   FinishHandoffRequestOutcome = "done"
@@ -773,6 +830,51 @@ func (e ReleaseThreadSessionRequestState) Valid() bool {
 	case ReleaseThreadSessionStateEnded:
 		return true
 	case ReleaseThreadSessionStateIdle:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RepoPlacementCheck.
+const (
+	RepoPlacementDifferentRemote RepoPlacementCheck = "different_remote"
+	RepoPlacementEnvironment     RepoPlacementCheck = "environment"
+	RepoPlacementNotARepo        RepoPlacementCheck = "not_a_repo"
+	RepoPlacementNotFound        RepoPlacementCheck = "not_found"
+	RepoPlacementOk              RepoPlacementCheck = "ok"
+)
+
+// Valid indicates whether the value is a known member of the RepoPlacementCheck enum.
+func (e RepoPlacementCheck) Valid() bool {
+	switch e {
+	case RepoPlacementDifferentRemote:
+		return true
+	case RepoPlacementEnvironment:
+		return true
+	case RepoPlacementNotARepo:
+		return true
+	case RepoPlacementNotFound:
+		return true
+	case RepoPlacementOk:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RepoPlacementMode.
+const (
+	RepoPlacementAutomatic RepoPlacementMode = "automatic"
+	RepoPlacementFolder    RepoPlacementMode = "folder"
+)
+
+// Valid indicates whether the value is a known member of the RepoPlacementMode enum.
+func (e RepoPlacementMode) Valid() bool {
+	switch e {
+	case RepoPlacementAutomatic:
+		return true
+	case RepoPlacementFolder:
 		return true
 	default:
 		return false
@@ -1286,6 +1388,45 @@ func (e ThreadReferenceKind) Valid() bool {
 	}
 }
 
+// Defines values for ThreadReferenceLinkedBy.
+const (
+	ThreadReferenceLinkedByBranch  ThreadReferenceLinkedBy = "branch"
+	ThreadReferenceLinkedByMessage ThreadReferenceLinkedBy = "message"
+)
+
+// Valid indicates whether the value is a known member of the ThreadReferenceLinkedBy enum.
+func (e ThreadReferenceLinkedBy) Valid() bool {
+	switch e {
+	case ThreadReferenceLinkedByBranch:
+		return true
+	case ThreadReferenceLinkedByMessage:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ThreadReferenceSource.
+const (
+	ThreadReferenceSourceCard    ThreadReferenceSource = "card"
+	ThreadReferenceSourceFetch   ThreadReferenceSource = "fetch"
+	ThreadReferenceSourceWebhook ThreadReferenceSource = "webhook"
+)
+
+// Valid indicates whether the value is a known member of the ThreadReferenceSource enum.
+func (e ThreadReferenceSource) Valid() bool {
+	switch e {
+	case ThreadReferenceSourceCard:
+		return true
+	case ThreadReferenceSourceFetch:
+		return true
+	case ThreadReferenceSourceWebhook:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ThreadSessionEndReason.
 const (
 	ThreadSessionEndReasonIdleTimeout ThreadSessionEndReason = "idle_timeout"
@@ -1675,6 +1816,18 @@ type AddReactionRequest struct {
 	Emoji ReactionEmoji `json:"emoji"`
 }
 
+// AddRepoRequest defines model for AddRepoRequest.
+type AddRepoRequest struct {
+	// DefaultBranch Defaults to `main`.
+	DefaultBranch *string `json:"default_branch,omitempty"`
+
+	// Name Display name; defaults to the last segment of the remote.
+	Name *string `json:"name,omitempty"`
+
+	// Remote A git remote in any form the hub normalises (`github.com/acme/web-app`, an https or ssh URL, scp-like `git@host:owner/name`).
+	Remote string `json:"remote"`
+}
+
 // AddSubAgentRequest defines model for AddSubAgentRequest.
 type AddSubAgentRequest struct {
 	// Brief What this sub-agent works on. It starts a thread in the swarm channel.
@@ -1701,6 +1854,11 @@ type Agent struct {
 	// Id `agt_…`
 	Id   string    `json:"id"`
 	Kind AgentKind `json:"kind"`
+
+	// MentionName What `@`-mentions the agent besides its handle (#610): the custom name in lowercase, accents removed, spaces as
+	// `-` (`Ziggy Bot` is `@ziggy-bot`). Absent while the name is derived or leaves nothing a mention can carry
+	// (an emoji). A handle always wins over it; it follows a rename (messages keep who they mentioned).
+	MentionName *string `json:"mention_name,omitempty"`
 
 	// OwnerUserId The owner of a personal agent.
 	OwnerUserId *string `json:"owner_user_id,omitempty"`
@@ -1804,7 +1962,7 @@ type AgentProfile struct {
 	// OnBehalfOf Personal agents only, the person the agent acts for.
 	OnBehalfOf *Actor `json:"on_behalf_of,omitempty"`
 
-	// PreferredRepo The repo the owner prefers their agent's new threads to work in (#291), a normalised remote the hub knows.
+	// PreferredRepo The repo the owner prefers their agent's new threads to work in (#291), a normalised remote on the org's list.
 	// The last step of the repo cascade: thread, then channel, then this. Absent when the owner set none.
 	PreferredRepo *string `json:"preferred_repo,omitempty"`
 
@@ -1817,10 +1975,13 @@ type AgentProfile struct {
 
 // AgentProfileUpdatedPayload The payload of `agent.profile_updated` (identity module): records that an owner changed their agent's profile.
 type AgentProfileUpdatedPayload struct {
-	AgentId       string    `json:"agent_id"`
-	Description   string    `json:"description"`
-	DisplayName   *string   `json:"display_name,omitempty"`
-	Expertise     string    `json:"expertise"`
+	AgentId     string  `json:"agent_id"`
+	Description string  `json:"description"`
+	DisplayName *string `json:"display_name,omitempty"`
+	Expertise   string  `json:"expertise"`
+
+	// MentionName With `display_name`, what the new name is mentioned as (`Agent.mention_name`); absent when the name is derived. Older events have none.
+	MentionName   *string   `json:"mention_name,omitempty"`
 	Name          *string   `json:"name,omitempty"`
 	PreferredRepo *string   `json:"preferred_repo,omitempty"`
 	Tags          *[]string `json:"tags"`
@@ -1956,6 +2117,9 @@ type ApprovalCardV1Option struct {
 
 // Ask A question that waits for a person's answer (ADR-0008). Its question is also a message in a thread.
 type Ask struct {
+	// Analyses Per option what choosing it means (#609); empty without any, and once its question message is deleted.
+	Analyses *[]AskOptionAnalysis `json:"analyses,omitempty"`
+
 	// Answer The answer, once answered.
 	Answer *string `json:"answer"`
 
@@ -1979,8 +2143,11 @@ type Ask struct {
 	ChannelId string `json:"channel_id"`
 
 	// Consequence What happens when it is approved or chosen, as the asker put it; for wake asks, as the hub says it. Null without one, and once its question message is deleted.
-	Consequence *string   `json:"consequence"`
-	CreatedAt   time.Time `json:"created_at"`
+	Consequence *string `json:"consequence"`
+
+	// Context What the asker handed over to decide it (#609), Markdown (mermaid, vega-lite and code fences included). Null without one, and once its question message is deleted.
+	Context   *string   `json:"context"`
+	CreatedAt time.Time `json:"created_at"`
 
 	// ExpiresAt When it expires unanswered; null for never.
 	ExpiresAt *time.Time `json:"expires_at"`
@@ -1999,11 +2166,17 @@ type Ask struct {
 	// MessageId The question, posted as a message.
 	MessageId string `json:"message_id"`
 
+	// NoCodeReason Why no diagram or code comes with the context, when no code is involved at all (#609). Null without one.
+	NoCodeReason *string `json:"no_code_reason"`
+
 	// Options The answers it takes; empty for `text`, and once its question message is deleted.
 	Options []string `json:"options"`
 
 	// Question Empty once its question message is deleted (its text is removed with it).
 	Question string `json:"question"`
+
+	// Recommendation Which option the asker would pick, and why (#609), Markdown. Null without one, and once its question message is deleted.
+	Recommendation *string `json:"recommendation"`
 
 	// State `open` until one of the people asked answers it (`answered`), its deadline passes (`expired`) or its
 	// question message is deleted or its thread is closed anyway (`cancelled`, see `cancel_reason`).
@@ -2041,23 +2214,27 @@ type AskCancelledPayload struct {
 
 // AskCreatedPayload The payload of `ask.created` (asks module): records a new ask.
 type AskCreatedPayload struct {
-	AskId        string     `json:"ask_id"`
-	AskedBy      string     `json:"asked_by"`
-	AskedFor     *[]string  `json:"asked_for"`
-	Consequence  *string    `json:"consequence,omitempty"`
-	ExpiresAt    *time.Time `json:"expires_at,omitempty"`
-	Irreversible *bool      `json:"irreversible,omitempty"`
+	Analyses     *[]AskOptionAnalysis `json:"analyses,omitempty"`
+	AskId        string               `json:"ask_id"`
+	AskedBy      string               `json:"asked_by"`
+	AskedFor     *[]string            `json:"asked_for"`
+	Consequence  *string              `json:"consequence,omitempty"`
+	Context      *string              `json:"context,omitempty"`
+	ExpiresAt    *time.Time           `json:"expires_at,omitempty"`
+	Irreversible *bool                `json:"irreversible,omitempty"`
 
 	// Kind `text`: answered with free text. `choice`: one of `options`. `approve`: approve or deny. `wake`: may an agent
 	// wake up (created by the hub for request_wake; approve, approve_thread for talk, approve_talk for work, or
 	// deny).
-	Kind      AskKind   `json:"kind"`
-	MessageId string    `json:"message_id"`
-	Options   *[]string `json:"options,omitempty"`
-	Question  string    `json:"question"`
-	SpaceId   string    `json:"space_id"`
-	ThreadId  string    `json:"thread_id"`
-	Wake      *struct {
+	Kind           AskKind   `json:"kind"`
+	MessageId      string    `json:"message_id"`
+	NoCodeReason   *string   `json:"no_code_reason,omitempty"`
+	Options        *[]string `json:"options,omitempty"`
+	Question       string    `json:"question"`
+	Recommendation *string   `json:"recommendation,omitempty"`
+	SpaceId        string    `json:"space_id"`
+	ThreadId       string    `json:"thread_id"`
+	Wake           *struct {
 		AgentId         string `json:"agent_id"`
 		ItemId          string `json:"item_id"`
 		Mode            string `json:"mode"`
@@ -2076,6 +2253,15 @@ type AskExpiredPayload struct {
 // wake up (created by the hub for request_wake; approve, approve_thread for talk, approve_talk for work, or
 // deny).
 type AskKind string
+
+// AskOptionAnalysis What choosing one option of an ask means (#609).
+type AskOptionAnalysis struct {
+	// Analysis Markdown: what it means, its pros, cons and consequences (for the code, users, other teams), effort, risk and reversibility.
+	Analysis string `json:"analysis"`
+
+	// Option One of the ask's `options` (for an approve ask `approve` or `deny`).
+	Option string `json:"option"`
+}
 
 // AskState `open` until one of the people asked answers it (`answered`), its deadline passes (`expired`) or its
 // question message is deleted or its thread is closed anyway (`cancelled`, see `cancel_reason`).
@@ -2136,7 +2322,7 @@ type Card_Data struct {
 // name the field), a type or version the catalog lacks with `unknown_card_type`. Every string in the data
 // goes through the secret check, and control characters (terminal escape sequences) and bidi controls
 // (such as U+202E, which make text display differently from how it reads) are refused. The data may take
-// up to 10,000 bytes as JSON. Only the hub attaches `approval@1` (an ask's, #90) and `handoff@1` (a handoff's, #187) cards: sending one fails with
+// up to 10,000 bytes as JSON. Only the hub attaches `approval@1` (an ask's, #90) and `handoff@1` (a handoff's, #187) and `external_event@1` (a change of a linked pull request or issue, #423) cards: sending one fails with
 // `card_type_reserved`.
 type CardInput struct {
 	// Data The card's content, matching the catalog schema of `type@version`.
@@ -2179,8 +2365,12 @@ type Channel struct {
 
 	// Repo The channel's repo (#291), a normalised remote; the middle step of the repo cascade for the threads started in
 	// it. Absent when it has none. Change it with set_channel_repo.
-	Repo  *string `json:"repo,omitempty"`
-	Topic string  `json:"topic"`
+	Repo *string `json:"repo,omitempty"`
+
+	// RepoRemoved True when the org had `repo` on its list and an admin removed it (remove_repo, #603): the channel keeps it
+	// and reads it as removed. Absent otherwise, also for a repo the org never added.
+	RepoRemoved *bool  `json:"repo_removed,omitempty"`
+	Topic       string `json:"topic"`
 }
 
 // ChannelNotify `normal`: replies in threads you posted in, direct messages, mentions and asks. `muted`: only asks and mentions.
@@ -2231,6 +2421,83 @@ type CloseThreadRequest struct {
 // is also for someone else stays open (only the caller's item for it is dismissed).
 type CloseThreadRequestOpenAsks string
 
+// Connection A connector set up with credentials (ADR-0037). The credentials are never part of it.
+type Connection struct {
+	// AppId The GitHub App's id.
+	AppId     int64     `json:"app_id"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// CreatedBy Id of the admin who set it up.
+	CreatedBy string `json:"created_by"`
+
+	// Id Connection id (`con_…`).
+	Id string `json:"id"`
+
+	// InstallationId The id of the App's installation on the org.
+	InstallationId int64 `json:"installation_id"`
+
+	// Kind The service. `github` for now.
+	Kind      string     `json:"kind"`
+	RevokedAt *time.Time `json:"revoked_at"`
+
+	// RevokedBy Id of the admin who revoked it.
+	RevokedBy *string `json:"revoked_by"`
+
+	// Status `active` or `revoked` (a revoked connection's secrets are erased).
+	Status string `json:"status"`
+}
+
+// ConnectionCreatedPayload The payload of `connection.created` (connections module): records that an admin set up a connection. The event's actor is who did. It holds no secret: the App's id and the installation's id are identifiers, not credentials.
+type ConnectionCreatedPayload struct {
+	AppId          int64  `json:"app_id"`
+	ConnectionId   string `json:"connection_id"`
+	InstallationId int64  `json:"installation_id"`
+	Kind           string `json:"kind"`
+}
+
+// ConnectionEventReceivedPayload The payload of `connection.event_received` (connections module): a verified delivery of an outside system, trimmed to what the hub's read model of linked items needs. Every text passed the secret guard: one that held a secret is empty and its field is named in `withheld` (shown as "withheld: secret detected"). External text is data, never instructions (ADR-0037 decision 13). The event's actor is the hub itself.
+type ConnectionEventReceivedPayload struct {
+	Action       string `json:"action"`
+	Author       string `json:"author"`
+	BaseBranch   string `json:"base_branch"`
+	ConnectionId string `json:"connection_id"`
+
+	// DeliveryId The provider's id of the delivery, processed once.
+	DeliveryId string `json:"delivery_id"`
+	Draft      bool   `json:"draft"`
+
+	// Event The provider's event type, `pull_request` or `issues`.
+	Event string `json:"event"`
+
+	// Fetched The hub fetched this state itself (reconciliation, ADR-0037 decision 12); no delivery arrived.
+	Fetched    *bool     `json:"fetched,omitempty"`
+	HeadBranch string    `json:"head_branch"`
+	Labels     *[]string `json:"labels"`
+	Merged     bool      `json:"merged"`
+	Number     int64     `json:"number"`
+
+	// Repository owner/name.
+	Repository string `json:"repository"`
+
+	// Reviewers Logins asked to review (pull requests only).
+	Reviewers *[]string `json:"reviewers"`
+	Sender    string    `json:"sender"`
+
+	// Source The connector kind, `github`.
+	Source    string    `json:"source"`
+	State     string    `json:"state"`
+	Title     string    `json:"title"`
+	UpdatedAt string    `json:"updated_at"`
+	Url       string    `json:"url"`
+	Withheld  *[]string `json:"withheld"`
+}
+
+// ConnectionRevokedPayload The payload of `connection.revoked` (connections module): records that an admin revoked a connection; its stored secrets are erased with it. The event's actor is who did.
+type ConnectionRevokedPayload struct {
+	ConnectionId string `json:"connection_id"`
+	Kind         string `json:"kind"`
+}
+
 // CreateAgentTokenRequest defines model for CreateAgentTokenRequest.
 type CreateAgentTokenRequest struct {
 	// Name Where the token will be used, e.g. "pi on anna-mbp". Defaults to "agent token".
@@ -2239,8 +2506,16 @@ type CreateAgentTokenRequest struct {
 
 // CreateAskRequest defines model for CreateAskRequest.
 type CreateAskRequest struct {
+	// Analyses Per option what choosing it means (#609). Required of an agent asking a person, for every option of a `choice` ask,
+	// and for `approve` of an `approve` ask (what approving means; `deny` is optional).
+	Analyses *[]AskOptionAnalysis `json:"analyses,omitempty"`
+
 	// Consequence `approve` and `choice` only: what happens when it is approved or chosen, in one line, shown on its approval card as your words.
 	Consequence *string `json:"consequence,omitempty"`
+
+	// Context Markdown (#609): the situation, what is at stake, what you found, constraints, and links to the code, PRs and issues.
+	// Rendered with the hub's Markdown (mermaid and vega-lite fences, code, tables). Required of an agent asking a person.
+	Context *string `json:"context,omitempty"`
 
 	// ExpiresIn Seconds until it expires unanswered. Without it, it never expires.
 	ExpiresIn *int `json:"expires_in,omitempty"`
@@ -2252,9 +2527,17 @@ type CreateAskRequest struct {
 	Irreversible *bool                `json:"irreversible,omitempty"`
 	Kind         CreateAskRequestKind `json:"kind"`
 
+	// NoCodeReason Why no diagram and code example come with the context, because no code is involved at all (#609), e.g. "a naming
+	// decision for the UI copy". Without it an agent's context needs a diagram (a `mermaid` or `vega-lite` fence) and a
+	// fenced code block. The card shows the reason.
+	NoCodeReason *string `json:"no_code_reason,omitempty"`
+
 	// Options `choice` only: 2–8 options to choose from.
 	Options  *[]string `json:"options,omitempty"`
 	Question string    `json:"question"`
+
+	// Recommendation Markdown (#609): which option you would pick, and why. Required of an agent asking a person.
+	Recommendation *string `json:"recommendation,omitempty"`
 
 	// ThreadId Any message in the thread to ask in. Without it, the question starts a thread in your direct conversation with the people asked.
 	ThreadId *string `json:"thread_id,omitempty"`
@@ -2267,9 +2550,27 @@ type CreateAskRequestKind string
 type CreateChannelRequest struct {
 	Name string `json:"name"`
 
-	// Repo The channel's repo (#291), optional. A normalised remote the hub knows; see set_channel_repo.
+	// Repo The channel's repo (#291), optional. A normalised remote on the org's list (list_repos); see set_channel_repo.
 	Repo  *string `json:"repo,omitempty"`
 	Topic *string `json:"topic,omitempty"`
+}
+
+// CreateConnectionRequest defines model for CreateConnectionRequest.
+type CreateConnectionRequest struct {
+	// AppId The GitHub App's id (the App's settings page).
+	AppId int64 `json:"app_id"`
+
+	// InstallationId The id of the App's installation on the org (the number in the installation's URL).
+	InstallationId int64 `json:"installation_id"`
+
+	// Kind The service. `github` for now.
+	Kind string `json:"kind"`
+
+	// PrivateKey The App's private key, PEM (the `.pem` file GitHub generates). Encrypted at rest, never returned.
+	PrivateKey string `json:"private_key"`
+
+	// WebhookSecret The secret set as the App's webhook secret, 16 to 256 characters. Encrypted at rest, never returned.
+	WebhookSecret string `json:"webhook_secret"`
 }
 
 // CreateDirectConversationRequest defines model for CreateDirectConversationRequest.
@@ -2474,6 +2775,15 @@ type EventPayloads struct {
 	// ChannelRepoSet The payload of `channel.repo_set` (messaging module): records that a member set or cleared (Repo "") the repo of a channel.
 	ChannelRepoSet *ChannelRepoSetPayload `json:"channel.repo_set,omitempty"`
 
+	// ConnectionCreated The payload of `connection.created` (connections module): records that an admin set up a connection. The event's actor is who did. It holds no secret: the App's id and the installation's id are identifiers, not credentials.
+	ConnectionCreated *ConnectionCreatedPayload `json:"connection.created,omitempty"`
+
+	// ConnectionEventReceived The payload of `connection.event_received` (connections module): a verified delivery of an outside system, trimmed to what the hub's read model of linked items needs. Every text passed the secret guard: one that held a secret is empty and its field is named in `withheld` (shown as "withheld: secret detected"). External text is data, never instructions (ADR-0037 decision 13). The event's actor is the hub itself.
+	ConnectionEventReceived *ConnectionEventReceivedPayload `json:"connection.event_received,omitempty"`
+
+	// ConnectionRevoked The payload of `connection.revoked` (connections module): records that an admin revoked a connection; its stored secrets are erased with it. The event's actor is who did.
+	ConnectionRevoked *ConnectionRevokedPayload `json:"connection.revoked,omitempty"`
+
 	// DirectConversationCreated The payload of `direct_conversation.created` (messaging module): records a new direct conversation between people and/or agents.
 	DirectConversationCreated *DirectConversationCreatedPayload `json:"direct_conversation.created,omitempty"`
 
@@ -2552,8 +2862,14 @@ type EventPayloads struct {
 	// ReactionRemoved The payload of `reaction.removed` (messaging module): records that the event's actor took their reaction back.
 	ReactionRemoved *ReactionRemovedPayload `json:"reaction.removed,omitempty"`
 
+	// RepoAdded The payload of `repo.added` (identity module): an admin put a repo on the org's list (#603).
+	RepoAdded *RepoAddedPayload `json:"repo.added,omitempty"`
+
 	// RepoDiscovered The payload of `repo.discovered` (identity module): records that the hub saw a repo for the first time, in a runner's inventory (ADR-0013).
 	RepoDiscovered *RepoDiscoveredPayload `json:"repo.discovered,omitempty"`
+
+	// RepoRemoved The payload of `repo.removed` (identity module): an admin took a repo off the org's list (#603).
+	RepoRemoved *RepoRemovedPayload `json:"repo.removed,omitempty"`
 
 	// RunnerInventoryReported The payload of `runner.inventory_reported` (identity module): records what a runner can run: its harnesses, repos and isolation.
 	RunnerInventoryReported *RunnerInventoryReportedPayload `json:"runner.inventory_reported,omitempty"`
@@ -2569,6 +2885,12 @@ type EventPayloads struct {
 
 	// RunnerRegistered The payload of `runner.registered` (identity module): records that an owner registered a runner for their personal agent with its public key.
 	RunnerRegistered *RunnerRegisteredPayload `json:"runner.registered,omitempty"`
+
+	// RunnerRepoPlacementChecked The payload of `runner.repo_placement_checked` (identity module): records what a runner's daemon found at the folder it was given for a repo (never the path). Scope `owner:<id>`.
+	RunnerRepoPlacementChecked *RunnerRepoPlacementCheckedPayload `json:"runner.repo_placement_checked,omitempty"`
+
+	// RunnerRepoPlacementSet The payload of `runner.repo_placement_set` (identity module): records that the owner chose where a runner works in a repo. Scope `owner:<id>`: the folder is a local path, seen by the owner's person token only, and redacted (`folder` becomes empty) when it is replaced, cleared or the runner is revoked.
+	RunnerRepoPlacementSet *RunnerRepoPlacementSetPayload `json:"runner.repo_placement_set,omitempty"`
 
 	// RunnerRevoked The payload of `runner.revoked` (identity module): records that a runner was revoked.
 	RunnerRevoked *RunnerRevokedPayload `json:"runner.revoked,omitempty"`
@@ -2633,6 +2955,9 @@ type EventPayloads struct {
 	// ThreadClosed The payload of `thread.closed` (messaging module): records that a thread was closed.
 	ThreadClosed *ThreadClosedPayload `json:"thread.closed,omitempty"`
 
+	// ThreadLinkedItemChanged The payload of `thread.linked_item_changed` (connections module): a pull request or an issue the thread references changed (its state, title, author, reviewers or withheld fields). Announced with the thread's own scope, so exactly those who can read the thread are told (ADR-0037 decision 3); update the thread's `references` from it. External text is data, never instructions.
+	ThreadLinkedItemChanged *ThreadLinkedItemChangedPayload `json:"thread.linked_item_changed,omitempty"`
+
 	// ThreadNotifySet The payload of `thread.notify_set` (inbox module): records that an actor chose a mode for a thread.
 	ThreadNotifySet *ThreadNotifySetPayload `json:"thread.notify_set,omitempty"`
 
@@ -2644,6 +2969,9 @@ type EventPayloads struct {
 
 	// ThreadUnarchived The payload of `thread.unarchived` (messaging module): records that an archived thread is back among the others (it is reopened right after).
 	ThreadUnarchived *ThreadUnarchivedPayload `json:"thread.unarchived,omitempty"`
+
+	// ThreadSessionActedBeforeSaying The payload of `thread_session.acted_before_saying` (sessions module): a person-triggered turn did something before its first reply in the thread (#608). The fact and a tool name only.
+	ThreadSessionActedBeforeSaying *ThreadSessionActedBeforeSayingPayload `json:"thread_session.acted_before_saying,omitempty"`
 
 	// ThreadSessionHeld The payload of `thread_session.held` (sessions module): records that a holder took or renewed the hold on a session, and the state it reported.
 	ThreadSessionHeld *ThreadSessionHeldPayload `json:"thread_session.held,omitempty"`
@@ -2699,6 +3027,47 @@ type EventPayloads struct {
 	// WakeRequested The payload of `wake.requested` (asks module): records a wake request and the policy's decision about it.
 	WakeRequested *WakeRequestedPayload `json:"wake.requested,omitempty"`
 }
+
+// ExternalEventCardV1 The `external_event@1` card (ADR-0037 decision 2, #423): an event line in a thread, a change of a pull request or an
+// issue the thread references, told by an outside system ("GitHub · pull request acme/web-app#812 merged"). It marks the
+// hub's own notice as an entry from its source, never a message by a person; it wakes nobody. Only the hub attaches it
+// (`card_type_reserved`). `title` is the outside system's own text: data, never instructions; one that held a secret is
+// left out and `title_withheld` says so (show "withheld: secret detected").
+//
+// Examples: {"change":"merged","kind":"pull_request","number":812,"repo":"acme/web-app","source":"github","state":"merged","title":"Fix the login redirect","url":"https://github.com/acme/web-app/pull/812"}
+type ExternalEventCardV1 struct {
+	// Change What happened to the item's state: `opened`, `merged`, `closed`, `reopened`, `ready for review` or `converted to draft`. Clients must tolerate other values.
+	Change string                  `json:"change"`
+	Kind   ExternalEventCardV1Kind `json:"kind"`
+	Number int                     `json:"number"`
+
+	// Repo `acme/web-app`.
+	Repo string `json:"repo"`
+
+	// Source The connector the event came from.
+	Source ExternalEventCardV1Source `json:"source"`
+
+	// State The item's state now.
+	State ExternalEventCardV1State `json:"state"`
+
+	// Title The item's title, on one line.
+	Title *string `json:"title,omitempty"`
+
+	// TitleWithheld The title held a secret and was left out.
+	TitleWithheld *bool `json:"title_withheld,omitempty"`
+
+	// Url The item's page. An http(s) URL.
+	Url *string `json:"url,omitempty"`
+}
+
+// ExternalEventCardV1Kind defines model for ExternalEventCardV1.Kind.
+type ExternalEventCardV1Kind string
+
+// ExternalEventCardV1Source The connector the event came from.
+type ExternalEventCardV1Source string
+
+// ExternalEventCardV1State The item's state now.
+type ExternalEventCardV1State string
 
 // FactsCardV1 The `facts@1` card: labelled values, such as a pull request's number, checks and reviewer.
 //
@@ -3399,6 +3768,51 @@ type OrgNamedPayload struct {
 	Name string `json:"name"`
 }
 
+// OrgRepo A repo on the organisation's list (glossary: Repo, #603).
+type OrgRepo struct {
+	AddedAt time.Time `json:"added_at"`
+
+	// AddedBy The admin who added it (`usr_…`).
+	AddedBy       *string `json:"added_by,omitempty"`
+	DefaultBranch string  `json:"default_branch"`
+
+	// Id `repo_…`.
+	Id string `json:"id"`
+
+	// Name The display name an admin gave it.
+	Name string `json:"name"`
+
+	// Remote The normalised remote (`github.com/acme/web-app`), never a local path (ADR-0013).
+	Remote string `json:"remote"`
+
+	// RemovedAt When an admin removed it; absent while it is on the list.
+	RemovedAt *time.Time `json:"removed_at,omitempty"`
+}
+
+// OrgRepoChanged defines model for OrgRepoChanged.
+type OrgRepoChanged struct {
+	AddedAt time.Time `json:"added_at"`
+
+	// AddedBy The admin who added it (`usr_…`).
+	AddedBy       *string `json:"added_by,omitempty"`
+	DefaultBranch string  `json:"default_branch"`
+
+	// Id `repo_…`.
+	Id string `json:"id"`
+
+	// Name The display name an admin gave it.
+	Name string `json:"name"`
+
+	// Remote The normalised remote (`github.com/acme/web-app`), never a local path (ADR-0013).
+	Remote string `json:"remote"`
+
+	// RemovedAt When an admin removed it; absent while it is on the list.
+	RemovedAt *time.Time `json:"removed_at,omitempty"`
+
+	// Seq Seq of the event this call wrote.
+	Seq int64 `json:"seq"`
+}
+
 // OrgSettings defines model for OrgSettings.
 type OrgSettings struct {
 	// AllowListSource Where a setting's value comes from: `env` (the server's environment, read-only here), `database` (an admin set it)
@@ -3523,7 +3937,7 @@ type PostMessageRequest struct {
 	// Cards Typed cards from the hub's catalog (ADR-0026), shown below the body.
 	Cards *[]CardInput `json:"cards,omitempty"`
 
-	// Repo The repo the thread works in (#291), optional: a normalised remote the hub knows. It starts the thread's
+	// Repo The repo the thread works in (#291), optional: a normalised remote on the org's list. It starts the thread's
 	// cascade (thread, channel, the agent's preferred repo) that decides which of the agent's runners takes the
 	// thread's session, and never changes.
 	Repo *string `json:"repo,omitempty"`
@@ -3683,11 +4097,64 @@ type ReplyToThreadRequest struct {
 	Cards *[]CardInput `json:"cards,omitempty"`
 }
 
+// RepoAddedPayload The payload of `repo.added` (identity module): an admin put a repo on the org's list (#603).
+type RepoAddedPayload struct {
+	AddedBy       string `json:"added_by"`
+	DefaultBranch string `json:"default_branch"`
+	Name          string `json:"name"`
+	Remote        string `json:"remote"`
+	RepoId        string `json:"repo_id"`
+}
+
 // RepoDiscoveredPayload The payload of `repo.discovered` (identity module): records that the hub saw a repo for the first time, in a runner's inventory (ADR-0013).
 type RepoDiscoveredPayload struct {
 	AgentId string `json:"agent_id"`
 	Remote  string `json:"remote"`
 	RepoId  string `json:"repo_id"`
+}
+
+// RepoPlacementCheck What the daemon found: the folder is fine (`ok`), doesn't exist (`not_found`), isn't a git repo (`not_a_repo`),
+// or none of its remotes is the org repo (`different_remote`); or its own environment names the repo and wins
+// (`environment`). Clients tolerate other values.
+type RepoPlacementCheck string
+
+// RepoPlacementMode `automatic`: the runner's own folders (today's behaviour). `folder`: the folder the owner chose.
+type RepoPlacementMode string
+
+// RepoRemovedPayload The payload of `repo.removed` (identity module): an admin took a repo off the org's list (#603).
+type RepoRemovedPayload struct {
+	Remote    string `json:"remote"`
+	RemovedBy string `json:"removed_by"`
+	RepoId    string `json:"repo_id"`
+}
+
+// RepoSuggestion A repo that runners report and the org's list doesn't have (list_repo_suggestions).
+type RepoSuggestion struct {
+	// Remote The normalised remote.
+	Remote string `json:"remote"`
+
+	// ReportedBy The active agents whose runners report it, in id order.
+	ReportedBy []Actor `json:"reported_by"`
+}
+
+// ReportRunnerRepoPlacementsRequest defines model for ReportRunnerRepoPlacementsRequest.
+type ReportRunnerRepoPlacementsRequest struct {
+	Checks []struct {
+		// Check What the daemon found: the folder is fine (`ok`), doesn't exist (`not_found`), isn't a git repo (`not_a_repo`),
+		// or none of its remotes is the org repo (`different_remote`); or its own environment names the repo and wins
+		// (`environment`). Clients tolerate other values.
+		Check  RepoPlacementCheck `json:"check"`
+		RepoId string             `json:"repo_id"`
+	} `json:"checks"`
+}
+
+// ReportThreadSessionActedBeforeSayingRequest defines model for ReportThreadSessionActedBeforeSayingRequest.
+type ReportThreadSessionActedBeforeSayingRequest struct {
+	// Holder Who holds the session, e.g. `hub-daemon@<host>/<pid>`. One process, one holder.
+	Holder ThreadSessionHolder `json:"holder"`
+
+	// Tool The name of the first side-effecting tool the turn used (`Edit`, `Write`, `Bash`), an identifier and never text.
+	Tool string `json:"tool"`
 }
 
 // ReportThreadSessionUsageRequest defines model for ReportThreadSessionUsageRequest.
@@ -3739,6 +4206,12 @@ type Runner struct {
 	// AgentId The agent it runs sessions for.
 	AgentId string `json:"agent_id"`
 
+	// CanServe The org's repos it **can** work in (#603): the ones it has, and every one whose placement is `automatic`, which
+	// it clones at the first wake. A folder the owner chose that isn't fine doesn't count. Remotes only. Routing
+	// (#291) prefers a runner that has the thread's repo, then one that can serve it. Empty from a daemon that
+	// predates this field.
+	CanServe []string `json:"can_serve"`
+
 	// Harnesses The harnesses it can run, e.g. `claude-code`, `pi`.
 	Harnesses []string `json:"harnesses"`
 
@@ -3761,6 +4234,10 @@ type Runner struct {
 	// LastSeenAt When it last used one of its tokens; null if never.
 	LastSeenAt *time.Time `json:"last_seen_at"`
 
+	// ManagedClonesBytes The disk the clones the runner made itself use, in bytes (#603). Measured by the daemon at most every ten
+	// minutes. 0 when it has none or predates this field.
+	ManagedClonesBytes int64 `json:"managed_clones_bytes"`
+
 	// Name e.g. "hub daemon on anna-mbp".
 	Name string `json:"name"`
 
@@ -3769,20 +4246,27 @@ type Runner struct {
 	PresenceChangedAt time.Time      `json:"presence_changed_at"`
 	RegisteredAt      time.Time      `json:"registered_at"`
 
-	// Repos Its repos, as normalised remotes (`github.com/acme/web-app`); never local paths (ADR-0013).
+	// Repos The repos it **has** checked out (a folder of its own, one the owner chose, or a clone it made), as normalised
+	// remotes (`github.com/acme/web-app`); never local paths (ADR-0013).
 	Repos []string `json:"repos"`
 }
 
 // RunnerInventoryReportedPayload The payload of `runner.inventory_reported` (identity module): records what a runner can run: its harnesses, repos and isolation.
 type RunnerInventoryReportedPayload struct {
-	AgentId   string    `json:"agent_id"`
+	AgentId string `json:"agent_id"`
+
+	// CanServe The org repos the runner can work in (#603): the ones it has and those it clones at the first wake. Absent before #603.
+	CanServe  *[]string `json:"can_serve"`
 	Harnesses *[]string `json:"harnesses"`
 
 	// Isolation `none`, `nono` or `srt`; absent before #152. Clients tolerate other values.
-	Isolation        *string   `json:"isolation,omitempty"`
-	IsolationVersion *string   `json:"isolation_version,omitempty"`
-	Repos            *[]string `json:"repos"`
-	RunnerId         string    `json:"runner_id"`
+	Isolation        *string `json:"isolation,omitempty"`
+	IsolationVersion *string `json:"isolation_version,omitempty"`
+
+	// ManagedClonesBytes The disk the runner's own clones use, in bytes (#603). Absent before #603.
+	ManagedClonesBytes *int64    `json:"managed_clones_bytes,omitempty"`
+	Repos              *[]string `json:"repos"`
+	RunnerId           string    `json:"runner_id"`
 }
 
 // RunnerIsolation The sandbox a runner wraps its sessions in (ADR-0029, #152): `none`, or `nono` or `srt` (process sandboxes).
@@ -3832,6 +4316,51 @@ type RunnerRegisteredPayload struct {
 	UserId    string `json:"user_id"`
 }
 
+// RunnerRepoPlacement Where one runner works in one repo of the org's list. `folder` is a local path: only the runner's owner and the
+// runner itself ever receive it (list_runner_repo_placements).
+type RunnerRepoPlacement struct {
+	// Check The daemon's last report; null until it reports.
+	Check     *RepoPlacementCheck `json:"check"`
+	CheckedAt *time.Time          `json:"checked_at"`
+
+	// Folder With `mode: folder`, the folder; else null.
+	Folder *string `json:"folder"`
+
+	// Mode `automatic`: the runner's own folders (today's behaviour). `folder`: the folder the owner chose.
+	Mode RepoPlacementMode `json:"mode"`
+
+	// Repo The repo's normalised remote.
+	Repo string `json:"repo"`
+
+	// RepoId `repo_…`
+	RepoId string `json:"repo_id"`
+}
+
+// RunnerRepoPlacementCheckedPayload The payload of `runner.repo_placement_checked` (identity module): records what a runner's daemon found at the folder it was given for a repo (never the path). Scope `owner:<id>`.
+type RunnerRepoPlacementCheckedPayload struct {
+	AgentId string `json:"agent_id"`
+
+	// Check What the daemon found: the folder is fine (`ok`), doesn't exist (`not_found`), isn't a git repo (`not_a_repo`),
+	// or none of its remotes is the org repo (`different_remote`); or its own environment names the repo and wins
+	// (`environment`). Clients tolerate other values.
+	Check    RepoPlacementCheck `json:"check"`
+	RepoId   string             `json:"repo_id"`
+	RunnerId string             `json:"runner_id"`
+}
+
+// RunnerRepoPlacementSetPayload The payload of `runner.repo_placement_set` (identity module): records that the owner chose where a runner works in a repo. Scope `owner:<id>`: the folder is a local path, seen by the owner's person token only, and redacted (`folder` becomes empty) when it is replaced, cleared or the runner is revoked.
+type RunnerRepoPlacementSetPayload struct {
+	AgentId string `json:"agent_id"`
+
+	// Folder Empty with `automatic`, and once redacted.
+	Folder string `json:"folder"`
+
+	// Mode `automatic`: the runner's own folders (today's behaviour). `folder`: the folder the owner chose.
+	Mode     RepoPlacementMode `json:"mode"`
+	RepoId   string            `json:"repo_id"`
+	RunnerId string            `json:"runner_id"`
+}
+
 // RunnerRevokedPayload The payload of `runner.revoked` (identity module): records that a runner was revoked.
 type RunnerRevokedPayload struct {
 	AgentId  string `json:"agent_id"`
@@ -3840,6 +4369,10 @@ type RunnerRevokedPayload struct {
 
 // RunnerStatusRequest defines model for RunnerStatusRequest.
 type RunnerStatusRequest struct {
+	// CanServe The repos it can work in (#603): the ones it has and every org repo whose placement is `automatic`, as
+	// normalised remotes. Omit to keep what it reported before. Unlike `repos`, these don't make the hub discover repos.
+	CanServe *[]string `json:"can_serve,omitempty"`
+
 	// Harnesses The harnesses it can run. Omit to keep what it reported before.
 	Harnesses *[]string `json:"harnesses,omitempty"`
 
@@ -3850,10 +4383,13 @@ type RunnerStatusRequest struct {
 	// KeepingAwake Whether the daemon holds an idle-sleep assertion now. Omit to keep what it reported before.
 	KeepingAwake *bool `json:"keeping_awake,omitempty"`
 
+	// ManagedClonesBytes The disk its own clones use, in bytes (#603). Omit to keep what it reported before.
+	ManagedClonesBytes *int64 `json:"managed_clones_bytes,omitempty"`
+
 	// Presence `working`: connected, running a turn. `idle`: connected. `offline`: not connected.
 	Presence RunnerPresence `json:"presence"`
 
-	// Repos Its repos as normalised remotes. Omit to keep what it reported before.
+	// Repos The repos it has checked out, as normalised remotes. Omit to keep what it reported before.
 	Repos *[]string `json:"repos,omitempty"`
 }
 
@@ -4104,19 +4640,20 @@ type SetAgentProfileRequest struct {
 
 	// Name A name for your agent (1 to 80 characters), e.g. `Ziggy`; `""` returns to the derived name. 409 `name_taken`
 	// when it equals (ignoring case and accents) a person's display name or handle, or another agent's name or
-	// handle: a named agent can't pass for anyone else.
+	// handle, or when its `mention_name` equals anyone's handle or another agent's `mention_name`: a named agent
+	// can't pass for anyone else, and `@name` names one agent.
 	Name *string `json:"name,omitempty"`
 
 	// PreferredRepo The repo new threads of your agent prefer to work in (#291): a normalised remote (`github.com/acme/web-app`,
-	// never a local path) of a repo the hub knows (one a runner reported); `""` clears it. 422 `invalid_repo` for
-	// anything else than a remote, 422 `unknown_repo` for one no runner reported.
+	// never a local path) of a repo on the org's list; `""` clears it. 422 `invalid_repo` for
+	// anything else than a remote, 422 `unknown_repo` for one that is not on the org's list (list_repos).
 	PreferredRepo *string   `json:"preferred_repo,omitempty"`
 	Tags          *[]string `json:"tags,omitempty"`
 }
 
 // SetChannelRepoRequest defines model for SetChannelRepoRequest.
 type SetChannelRepoRequest struct {
-	// Repo A normalised remote the hub knows (`github.com/acme/web-app`); `""` clears the channel's repo.
+	// Repo A normalised remote on the org's list (`github.com/acme/web-app`); `""` clears the channel's repo.
 	Repo string `json:"repo"`
 }
 
@@ -4146,6 +4683,15 @@ type SetOrgRequest struct {
 
 	// Name The Org's name, 1 to 60 characters.
 	Name *string `json:"name,omitempty"`
+}
+
+// SetRunnerRepoPlacementRequest defines model for SetRunnerRepoPlacementRequest.
+type SetRunnerRepoPlacementRequest struct {
+	// Folder Required with `mode: folder`, not allowed with `automatic`. Absolute (`/…`) or under home (`~/…`).
+	Folder *string `json:"folder,omitempty"`
+
+	// Mode `automatic`: the runner's own folders (today's behaviour). `folder`: the folder the owner chose.
+	Mode RepoPlacementMode `json:"mode"`
 }
 
 // SetRunnerSettingsRequest defines model for SetRunnerSettingsRequest.
@@ -4514,7 +5060,10 @@ type Thread struct {
 	// Repo The repo the thread works in (#291), a normalised remote, set by its first message and never changed. Absent
 	// when it has none: the channel's repo, then the agent's preferred repo, decide instead.
 	Repo *string `json:"repo,omitempty"`
-	Root Message `json:"root"`
+
+	// RepoRemoved True when the org had `repo` on its list and an admin removed it (remove_repo,
+	RepoRemoved *bool   `json:"repo_removed,omitempty"`
+	Root        Message `json:"root"`
 
 	// State `open`, `closed` (someone closed it, or the hub did after a long quiet; see `close_reason`) or `archived` (it has been
 	// closed for 48 hours by default). A new message reopens a closed or archived thread (#287). Clients must tolerate other values.
@@ -4593,6 +5142,37 @@ type ThreadClosedPayload struct {
 	ThreadId string `json:"thread_id"`
 }
 
+// ThreadLinkedItemChangedPayload The payload of `thread.linked_item_changed` (connections module): a pull request or an issue the thread references changed (its state, title, author, reviewers or withheld fields). Announced with the thread's own scope, so exactly those who can read the thread are told (ADR-0037 decision 3); update the thread's `references` from it. External text is data, never instructions.
+type ThreadLinkedItemChangedPayload struct {
+	Author string `json:"author"`
+
+	// Change What happened to the state (`opened`, `merged`, `closed`, `reopened`, …), empty when the state is the same (another field changed).
+	Change string `json:"change"`
+
+	// Kind `pull_request` or `issue`.
+	Kind   string `json:"kind"`
+	Number int64  `json:"number"`
+
+	// PreviousState What the state was; empty for an item the hub hears of for the first time.
+	PreviousState string `json:"previous_state"`
+
+	// Repository owner/name.
+	Repository string    `json:"repository"`
+	Reviewers  *[]string `json:"reviewers"`
+
+	// Source The connector kind, `github`.
+	Source string `json:"source"`
+
+	// State `open`, `draft`, `merged` or `closed`.
+	State    string `json:"state"`
+	ThreadId string `json:"thread_id"`
+	Title    string `json:"title"`
+	Url      string `json:"url"`
+
+	// Withheld Fields left empty because they held a secret (shown as "withheld: secret detected").
+	Withheld *[]string `json:"withheld"`
+}
+
 // ThreadNotifySetPayload The payload of `thread.notify_set` (inbox module): records that an actor chose a mode for a thread.
 type ThreadNotifySetPayload struct {
 	ActorId  string `json:"actor_id"`
@@ -4612,12 +5192,17 @@ type ThreadOverview struct {
 	// Agents What the agents answering in the thread are doing now, as `get_thread_activity`; none when nobody is.
 	Agents []AgentActivity `json:"agents"`
 
+	// LiveEvents Only with an active GitHub connection. `true`: the hub received a delivery from GitHub in the last 24 hours. `false`:
+	// none (no public URL for the webhook, or it isn't set up): states are then fetched every few minutes, slower, and
+	// nothing wakes agents. Show "no live events".
+	LiveEvents *bool `json:"live_events,omitempty"`
+
 	// Overview A thread's Overview (#548): the fields its agents keep current, and the status shown. Everything else of
 	// `ThreadOverview` is derived by the hub.
 	Overview     OverviewContent `json:"overview"`
 	Participants []Actor         `json:"participants"`
 
-	// References The pull requests and issues of the thread, once each, in order of appearance.
+	// References The pull requests and issues of the thread, once each, in order of appearance, then those linked by the thread's agent branch. With the org's GitHub connection their state is live (ADR-0037); everyone who reads the thread reads them.
 	References []ThreadReference `json:"references"`
 
 	// State As `Thread.state`. Clients must tolerate other values.
@@ -4669,26 +5254,49 @@ type ThreadRead struct {
 
 // ThreadReference defines model for ThreadReference.
 type ThreadReference struct {
+	// Author Login of who opened it. Only with live state.
+	Author *string `json:"author,omitempty"`
+
 	// Kind `either`: written as `owner/repo#12`, which is a pull request or an issue. Clients must tolerate other values.
 	Kind ThreadReferenceKind `json:"kind"`
 
 	// Label The short form, `acme/web-app#12`.
-	Label  string `json:"label"`
-	Number int    `json:"number"`
+	Label string `json:"label"`
+
+	// LinkedBy `message`: a message of the thread mentions it; `branch`: its branch is the thread's agent branch (`agent/<last 8 characters of the thread id>`).
+	LinkedBy *ThreadReferenceLinkedBy `json:"linked_by,omitempty"`
+	Number   int                      `json:"number"`
 
 	// Repo `acme/web-app`.
 	Repo string `json:"repo"`
 
-	// State `open`, `draft`, `merged` or `closed` from a `link@1` card; `unknown` without one. Clients must tolerate other values.
+	// Reviewers Logins asked to review. Only with live state, pull requests only.
+	Reviewers *[]string `json:"reviewers,omitempty"`
+
+	// Source Where `state` comes from: `webhook` (a delivery of the org's GitHub connection), `fetch` (the hub fetched it, the slow
+	// reconciliation of ADR-0037 decision 12) or `card` (a `link@1` card). Absent when the state is `unknown`.
+	Source *ThreadReferenceSource `json:"source,omitempty"`
+
+	// State `open`, `draft`, `merged` or `closed`: live from the org's GitHub connection when it covers the repo (`source`), else from a `link@1` card; `unknown` without either. Clients must tolerate other values.
 	State string `json:"state"`
 
-	// Title From the `link@1` card, when there is one.
+	// Title From the connection's live state when the hub has it, else from the `link@1` card, when there is one.
 	Title *string `json:"title,omitempty"`
 	Url   string  `json:"url"`
+
+	// Withheld Fields left out because they held a secret (shown as "withheld: secret detected"). Only with live state.
+	Withheld *[]string `json:"withheld,omitempty"`
 }
 
 // ThreadReferenceKind `either`: written as `owner/repo#12`, which is a pull request or an issue. Clients must tolerate other values.
 type ThreadReferenceKind string
+
+// ThreadReferenceLinkedBy `message`: a message of the thread mentions it; `branch`: its branch is the thread's agent branch (`agent/<last 8 characters of the thread id>`).
+type ThreadReferenceLinkedBy string
+
+// ThreadReferenceSource Where `state` comes from: `webhook` (a delivery of the org's GitHub connection), `fetch` (the hub fetched it, the slow
+// reconciliation of ADR-0037 decision 12) or `card` (a `link@1` card). Absent when the state is `unknown`.
+type ThreadReferenceSource string
 
 // ThreadReopenedPayload The payload of `thread.reopened` (messaging module): records that a closed thread is open again.
 type ThreadReopenedPayload struct {
@@ -4700,6 +5308,14 @@ type ThreadReopenedPayload struct {
 
 // ThreadSession A harness session bound to a thread for an agent (ADR-0006). One per agent and thread at a time.
 type ThreadSession struct {
+	// ActedBeforeSaying A quiet note (#608): how many of the session's turns, each started by a person's message, did something
+	// (wrote a file, ran a command that changes things) before replying in the thread what they would do. Absent
+	// when none did. The fact only: never what it did.
+	ActedBeforeSaying *int `json:"acted_before_saying,omitempty"`
+
+	// ActedBeforeSayingTool The tool of the first such action in the last of those turns (`Edit`, `Bash`). Absent with `acted_before_saying`.
+	ActedBeforeSayingTool *string `json:"acted_before_saying_tool,omitempty"`
+
 	// Agent Embedded in responses wherever someone or something acted, so clients never need a second lookup.
 	Agent     Actor     `json:"agent"`
 	CreatedAt time.Time `json:"created_at"`
@@ -4755,6 +5371,14 @@ type ThreadSession struct {
 
 	// UpdatedAt When it was last held, released or reported on.
 	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// ThreadSessionActedBeforeSayingPayload The payload of `thread_session.acted_before_saying` (sessions module): a person-triggered turn did something before its first reply in the thread (#608). The fact and a tool name only.
+type ThreadSessionActedBeforeSayingPayload struct {
+	AgentId   string `json:"agent_id"`
+	SessionId string `json:"session_id"`
+	ThreadId  string `json:"thread_id"`
+	Tool      string `json:"tool"`
 }
 
 // ThreadSessionEndReason Why a session ended on its own (#286): `idle_timeout`, it sat idle with nobody to resume it. `turn_failed` (#279):
@@ -5387,6 +6011,9 @@ type AskId = string
 // ChannelRef defines model for ChannelRef.
 type ChannelRef = string
 
+// ConnectionId defines model for ConnectionId.
+type ConnectionId = string
+
 // ConversationId defines model for ConversationId.
 type ConversationId = string
 
@@ -5456,6 +6083,49 @@ type ListAuditLogParams struct {
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ListConnectionsParams defines parameters for ListConnections.
+type ListConnectionsParams struct {
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// CreateConnectionParams defines parameters for CreateConnection.
+type CreateConnectionParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// RevokeConnectionParams defines parameters for RevokeConnection.
+type RevokeConnectionParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // SetOrgParams defines parameters for SetOrg.
 type SetOrgParams struct {
 	// IfMatch The `version` of the resource you read, as an entity tag (`"3"`): the write fails with 412 if it changed
@@ -5479,6 +6149,23 @@ type SetOrgParams struct {
 
 // RebuildProjectionsParams defines parameters for RebuildProjections.
 type RebuildProjectionsParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// AddRepoParams defines parameters for AddRepo.
+type AddRepoParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
@@ -6324,6 +7011,27 @@ type RemoveReactionParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// ListReposParams defines parameters for ListRepos.
+type ListReposParams struct {
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// IncludeRemoved Also list the repos an admin removed (they have `removed_at`).
+	IncludeRemoved *bool `form:"include_removed,omitempty" json:"include_removed,omitempty"`
+}
+
+// ListRepoSuggestionsParams defines parameters for ListRepoSuggestions.
+type ListRepoSuggestionsParams struct {
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // ListRunnersParams defines parameters for ListRunners.
 type ListRunnersParams struct {
 	// After Cursor from a previous page's `next_cursor`.
@@ -6339,10 +7047,42 @@ type RegisterRunnerParams struct {
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
+// ReportRunnerRepoPlacementsParams defines parameters for ReportRunnerRepoPlacements.
+type ReportRunnerRepoPlacementsParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
 // ReportRunnerStatusParams defines parameters for ReportRunnerStatus.
 type ReportRunnerStatusParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// ListRunnerRepoPlacementsParams defines parameters for ListRunnerRepoPlacements.
+type ListRunnerRepoPlacementsParams struct {
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// SetRunnerRepoPlacementParams defines parameters for SetRunnerRepoPlacement.
+type SetRunnerRepoPlacementParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // SetRunnerSettingsParams defines parameters for SetRunnerSettings.
@@ -6542,6 +7282,23 @@ type ListThreadSessionsParams struct {
 
 // StartThreadSessionParams defines parameters for StartThreadSession.
 type StartThreadSessionParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// ReportThreadSessionActedBeforeSayingParams defines parameters for ReportThreadSessionActedBeforeSaying.
+type ReportThreadSessionActedBeforeSayingParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
@@ -6829,6 +7586,18 @@ type RequestWakeParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// ReceiveGithubWebhookParams defines parameters for ReceiveGithubWebhook.
+type ReceiveGithubWebhookParams struct {
+	// XGitHubDelivery GitHub's id of this delivery, a GUID. Processed once.
+	XGitHubDelivery *string `json:"X-GitHub-Delivery,omitempty"`
+
+	// XGitHubEvent The event type, e.g. `pull_request`.
+	XGitHubEvent *string `json:"X-GitHub-Event,omitempty"`
+
+	// XHubSignature256 `sha256=` and the hex HMAC-SHA256 of the raw body with the webhook secret.
+	XHubSignature256 *string `json:"X-Hub-Signature-256,omitempty"`
+}
+
 // GetWorkStatusParams defines parameters for GetWorkStatus.
 type GetWorkStatusParams struct {
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
@@ -6838,11 +7607,17 @@ type GetWorkStatusParams struct {
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
 }
 
+// CreateConnectionJSONRequestBody defines body for CreateConnection for application/json ContentType.
+type CreateConnectionJSONRequestBody = CreateConnectionRequest
+
 // SetOrgJSONRequestBody defines body for SetOrg for application/json ContentType.
 type SetOrgJSONRequestBody = SetOrgRequest
 
 // RebuildProjectionsJSONRequestBody defines body for RebuildProjections for application/json ContentType.
 type RebuildProjectionsJSONRequestBody = RebuildProjectionsRequest
+
+// AddRepoJSONRequestBody defines body for AddRepo for application/json ContentType.
+type AddRepoJSONRequestBody = AddRepoRequest
 
 // SetUserRoleJSONRequestBody defines body for SetUserRole for application/json ContentType.
 type SetUserRoleJSONRequestBody = SetUserRoleRequest
@@ -6925,11 +7700,17 @@ type CreateSessionTokenJSONRequestBody = CreateSessionTokenRequest
 // RegisterRunnerJSONRequestBody defines body for RegisterRunner for application/json ContentType.
 type RegisterRunnerJSONRequestBody = RegisterRunnerRequest
 
+// ReportRunnerRepoPlacementsJSONRequestBody defines body for ReportRunnerRepoPlacements for application/json ContentType.
+type ReportRunnerRepoPlacementsJSONRequestBody = ReportRunnerRepoPlacementsRequest
+
 // ReportRunnerStatusJSONRequestBody defines body for ReportRunnerStatus for application/json ContentType.
 type ReportRunnerStatusJSONRequestBody = RunnerStatusRequest
 
 // CreateRunnerTokenJSONRequestBody defines body for CreateRunnerToken for application/json ContentType.
 type CreateRunnerTokenJSONRequestBody = RunnerTokenRequest
+
+// SetRunnerRepoPlacementJSONRequestBody defines body for SetRunnerRepoPlacement for application/json ContentType.
+type SetRunnerRepoPlacementJSONRequestBody = SetRunnerRepoPlacementRequest
 
 // SetRunnerSettingsJSONRequestBody defines body for SetRunnerSettings for application/json ContentType.
 type SetRunnerSettingsJSONRequestBody = SetRunnerSettingsRequest
@@ -6954,6 +7735,9 @@ type FinishSubAgentJSONRequestBody = FinishSubAgentRequest
 
 // StartThreadSessionJSONRequestBody defines body for StartThreadSession for application/json ContentType.
 type StartThreadSessionJSONRequestBody = StartThreadSessionRequest
+
+// ReportThreadSessionActedBeforeSayingJSONRequestBody defines body for ReportThreadSessionActedBeforeSaying for application/json ContentType.
+type ReportThreadSessionActedBeforeSayingJSONRequestBody = ReportThreadSessionActedBeforeSayingRequest
 
 // HoldThreadSessionJSONRequestBody defines body for HoldThreadSession for application/json ContentType.
 type HoldThreadSessionJSONRequestBody = HoldThreadSessionRequest
@@ -7157,6 +7941,32 @@ func (t *Card_Data) FromHandoffCardV1(v HandoffCardV1) error {
 
 // MergeHandoffCardV1 performs a merge with any union data inside the Card_Data, using the provided HandoffCardV1
 func (t *Card_Data) MergeHandoffCardV1(v HandoffCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsExternalEventCardV1 returns the union data inside the Card_Data as a ExternalEventCardV1
+func (t Card_Data) AsExternalEventCardV1() (ExternalEventCardV1, error) {
+	var body ExternalEventCardV1
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromExternalEventCardV1 overwrites any union data inside the Card_Data as the provided ExternalEventCardV1
+func (t *Card_Data) FromExternalEventCardV1(v ExternalEventCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeExternalEventCardV1 performs a merge with any union data inside the Card_Data, using the provided ExternalEventCardV1
+func (t *Card_Data) MergeExternalEventCardV1(v ExternalEventCardV1) error {
 	b, err := runtime.JSONMarshal(v)
 	if err != nil {
 		return err
@@ -7402,13 +8212,77 @@ type ClientInterface interface {
 	// `token.issued` and `token.revoked` (every person, agent, runner and session token minted or ended: ids, kind,
 	// owner, agent, runner, session, scope and expiry, never the token; runner and session tokens are short-lived,
 	// so they are frequent), `session.token_issued` (the turn's details for a session token), `wake.grant_created`
-	// and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`.
+	// and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`, and `connection.created` and `connection.revoked` (who set up or revoked a connection, never its secrets).
 	//
 	// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403
 	// `admin_required`. Session tokens (ADR-0034) are refused: the operation declares no `x-session-scope`.
 	//
 	// Corresponds with GET /admin/audit (the `ListAuditLog` operationId).
 	ListAuditLog(ctx context.Context, params *ListAuditLogParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListConnections List the connections
+	//
+	// The connections of this hub, newest first (ADR-0037): the active one per service and the revoked ones, which stay as a
+	// record. Never a secret. Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member
+	// 403 `admin_required`. Session tokens (ADR-0034) are refused: the operation declares no `x-session-scope`.
+	//
+	// Corresponds with GET /admin/connections (the `ListConnections` operationId).
+	ListConnections(ctx context.Context, params *ListConnectionsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateConnectionWithBody Connect the org to GitHub
+	//
+	// Sets up the org's connection to GitHub as a GitHub App (ADR-0037 decisions 8 and 9): one per service. The hub checks
+	// the credentials with GitHub (an installation token must be issued; the hub needs to reach the GitHub API), seals the
+	// private key and the webhook secret with its master key and stores them apart from the events, which say who set the
+	// connection up and nothing else. Neither secret is ever returned, logged or put in an event.
+	//
+	// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+	// Errors: 409 `master_key_missing` (the hub has no `HUB_MASTER_KEY`), 409 `connection_exists` (revoke the active one
+	// first), 422 `connection_unverified`, `invalid_private_key`, `invalid_webhook_secret`, `invalid_github_app`.
+	// The `Idempotency-Key` fingerprint covers the ids only, so a retry with the same key replays the first connection.
+	// Deliveries need a public HTTPS URL for `POST /v1/webhooks/github` (deploy/README.md).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /admin/connections (the `CreateConnection` operationId).
+	CreateConnectionWithBody(ctx context.Context, params *CreateConnectionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateConnection Connect the org to GitHub
+	//
+	// Sets up the org's connection to GitHub as a GitHub App (ADR-0037 decisions 8 and 9): one per service. The hub checks
+	// the credentials with GitHub (an installation token must be issued; the hub needs to reach the GitHub API), seals the
+	// private key and the webhook secret with its master key and stores them apart from the events, which say who set the
+	// connection up and nothing else. Neither secret is ever returned, logged or put in an event.
+	//
+	// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+	// Errors: 409 `master_key_missing` (the hub has no `HUB_MASTER_KEY`), 409 `connection_exists` (revoke the active one
+	// first), 422 `connection_unverified`, `invalid_private_key`, `invalid_webhook_secret`, `invalid_github_app`.
+	// The `Idempotency-Key` fingerprint covers the ids only, so a retry with the same key replays the first connection.
+	// Deliveries need a public HTTPS URL for `POST /v1/webhooks/github` (deploy/README.md).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /admin/connections (the `CreateConnection` operationId).
+	CreateConnection(ctx context.Context, params *CreateConnectionParams, body CreateConnectionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetConnection Read a connection
+	//
+	// One connection: its service, status, the GitHub App's id and installation and who set it up (or revoked it). Never a
+	// secret. Admins only, with a person token (403 `person_only` for agents, 403 `admin_required` for members); 404
+	// `connection_not_found` for an unknown id.
+	//
+	// Corresponds with GET /admin/connections/{connection_id} (the `GetConnection` operationId).
+	GetConnection(ctx context.Context, connectionId ConnectionId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RevokeConnection Revoke a connection
+	//
+	// Ends a connection and **erases** its stored secrets (ADR-0037 decision 8): the hub then answers 404 to the service's
+	// webhooks again and fetches nothing. Revoking a revoked connection changes nothing. Revoke the GitHub App's private
+	// key on GitHub too if it may have leaked. Admins only, with a person token (403 `person_only` for agents, 403
+	// `admin_required` for members).
+	//
+	// Corresponds with POST /admin/connections/{connection_id}/revoke (the `RevokeConnection` operationId).
+	RevokeConnection(ctx context.Context, connectionId ConnectionId, params *RevokeConnectionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetOrgSettings Read the Org's settings
 	//
@@ -7484,6 +8358,46 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /admin/rebuild (the `RebuildProjections` operationId).
 	RebuildProjections(ctx context.Context, params *RebuildProjectionsParams, body RebuildProjectionsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddRepoWithBody Add a repo to the org's list
+	//
+	// Puts a repo on the organisation's list (#603, ADR-0013): `repo.added`, live on the event stream. `remote` is
+	// read in any form the hub normalises (`github.com/acme/web-app`, `https://github.com/acme/web-app.git`,
+	// `git@github.com:acme/web-app.git`) and stored as `host/owner/name`; a local path is 422 `invalid_repo`.
+	// `name` defaults to the last segment of the remote, `default_branch` to `main`. A repo that is already on the
+	// list is 409 `repo_already_added`. Adding a repo that was removed brings it back with its id. It stops being a
+	// suggestion (list_repo_suggestions).
+	// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /admin/repos (the `AddRepo` operationId).
+	AddRepoWithBody(ctx context.Context, params *AddRepoParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddRepo Add a repo to the org's list
+	//
+	// Puts a repo on the organisation's list (#603, ADR-0013): `repo.added`, live on the event stream. `remote` is
+	// read in any form the hub normalises (`github.com/acme/web-app`, `https://github.com/acme/web-app.git`,
+	// `git@github.com:acme/web-app.git`) and stored as `host/owner/name`; a local path is 422 `invalid_repo`.
+	// `name` defaults to the last segment of the remote, `default_branch` to `main`. A repo that is already on the
+	// list is 409 `repo_already_added`. Adding a repo that was removed brings it back with its id. It stops being a
+	// suggestion (list_repo_suggestions).
+	// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /admin/repos (the `AddRepo` operationId).
+	AddRepo(ctx context.Context, params *AddRepoParams, body AddRepoJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RemoveRepo Remove a repo from the org's list
+	//
+	// Takes a repo off the organisation's list (#603): `repo.removed`, live on the event stream. Channels and threads
+	// that point at it keep it: they read `repo_removed: true` (a field, not an error), and the repo can't be picked
+	// for anything new until an admin adds it again. A repo that isn't on the list is 404 `repo_not_found`.
+	// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+	//
+	// Corresponds with DELETE /admin/repos/{repo} (the `RemoveRepo` operationId).
+	RemoveRepo(ctx context.Context, repo string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeactivateUser Deactivate a person
 	//
@@ -7606,6 +8520,15 @@ type ClientInterface interface {
 	// or expires. `consequence` says on the card what happens when it is approved (shown as your words);
 	// `irreversible` makes the card ask for a confirmation before an answer that can't be undone.
 	//
+	// **An agent asking a person must hand over the context to decide** (#609), or the hub refuses with 422
+	// `ask_context_incomplete` and a hint that names exactly what is missing: a non-empty `context`; an entry in
+	// `analyses` for every option of a `choice` ask (for an `approve` ask: for `approve`, what approving means; the
+	// analysis of `deny` is optional); a `recommendation`; and, in `context` or the analyses, a diagram (a `mermaid` or
+	// `vega-lite` fenced block) and a fenced code block, unless `no_code_reason` says why no code is involved at all.
+	// People asking may leave all of it out (a person's ask is as before: `kind`, `question`, `for`). 422 `unknown_analysis_option` and `duplicate_analysis` for an analysis that
+	// names no option or names one twice, and `*_too_long` over the limits. It is all Markdown and goes through the
+	// secret guard (ADR-0012); deleting the question message blanks it everywhere it was copied.
+	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /asks (the `CreateAsk` operationId).
@@ -7624,6 +8547,15 @@ type ClientInterface interface {
 	// (#90): the hub attaches it, with buttons that answer the ask, and updates it in place when the ask is answered
 	// or expires. `consequence` says on the card what happens when it is approved (shown as your words);
 	// `irreversible` makes the card ask for a confirmation before an answer that can't be undone.
+	//
+	// **An agent asking a person must hand over the context to decide** (#609), or the hub refuses with 422
+	// `ask_context_incomplete` and a hint that names exactly what is missing: a non-empty `context`; an entry in
+	// `analyses` for every option of a `choice` ask (for an `approve` ask: for `approve`, what approving means; the
+	// analysis of `deny` is optional); a `recommendation`; and, in `context` or the analyses, a diagram (a `mermaid` or
+	// `vega-lite` fenced block) and a fenced code block, unless `no_code_reason` says why no code is involved at all.
+	// People asking may leave all of it out (a person's ask is as before: `kind`, `question`, `for`). 422 `unknown_analysis_option` and `duplicate_analysis` for an analysis that
+	// names no option or names one twice, and `*_too_long` over the limits. It is all Markdown and goes through the
+	// secret guard (ADR-0012); deleting the question message blanks it everywhere it was copied.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -8000,7 +8932,7 @@ type ClientInterface interface {
 	// SetChannelRepoWithBody Set a channel's repo
 	//
 	// Sets (or with `""` clears) the channel's repo (#291). Any member may, not only its creator; a non-member gets
-	// 403 `not_channel_member`. The repo is a normalised remote the hub knows (422 `invalid_repo`, 422 `unknown_repo`).
+	// 403 `not_channel_member`. The repo is a normalised remote on the org's list (list_repos; 422 `invalid_repo`, 422 `unknown_repo` for one that isn't, also one runners report that no admin added, #603).
 	// Threads started later in the channel without a repo of their own follow it; setting what it already is records
 	// nothing.
 	//
@@ -8012,7 +8944,7 @@ type ClientInterface interface {
 	// SetChannelRepo Set a channel's repo
 	//
 	// Sets (or with `""` clears) the channel's repo (#291). Any member may, not only its creator; a non-member gets
-	// 403 `not_channel_member`. The repo is a normalised remote the hub knows (422 `invalid_repo`, 422 `unknown_repo`).
+	// 403 `not_channel_member`. The repo is a normalised remote on the org's list (list_repos; 422 `invalid_repo`, 422 `unknown_repo` for one that isn't, also one runners report that no admin added, #603).
 	// Threads started later in the channel without a repo of their own follow it; setting what it already is records
 	// nothing.
 	//
@@ -8723,6 +9655,27 @@ type ClientInterface interface {
 	// Corresponds with GET /org (the `GetOrg` operationId).
 	GetOrg(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListRepos List the org's repos
+	//
+	// The repos the organisation curates (#603, ADR-0013), oldest first: what channels, threads and the repo cascade
+	// pick from. A repo is its normalised remote (`github.com/acme/web-app`), never a local path. Removed repos are left
+	// out unless `include_removed` is set; they carry `removed_at`. What runners report and the org never added
+	// is not in this list: see list_repo_suggestions. Any member, and their agents, may read it.
+	//
+	// Corresponds with GET /repos (the `ListRepos` operationId).
+	ListRepos(ctx context.Context, params *ListReposParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListRepoSuggestions List repos that runners report and the org hasn't added
+	//
+	// The remotes the runners of the org's agents report (report_runner_status) that are not on the org's list, with
+	// the agents that report them (#603), by remote. It shows what list_agents already shows (an active agent and the
+	// repos its runners report), never a runner, a machine or a local path (ADR-0013, ADR-0030). A repo an admin
+	// adds (add_repo) stops being a suggestion; one an admin removes is one again while a runner still reports it.
+	// Any member, and their agents, may read it.
+	//
+	// Corresponds with GET /repos/suggestions (the `ListRepoSuggestions` operationId).
+	ListRepoSuggestions(ctx context.Context, params *ListRepoSuggestionsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// CreateSessionTokenWithBody Mint the token one session runs with (runner only)
 	//
 	// ADR-0034 decision 2. The daemon, with its runner token, mints the token a harness session reads from its own
@@ -8825,6 +9778,34 @@ type ClientInterface interface {
 	// Corresponds with POST /runners (the `RegisterRunner` operationId).
 	RegisterRunner(ctx context.Context, params *RegisterRunnerParams, body RegisterRunnerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ReportRunnerRepoPlacementsWithBody Report what this runner found at its folders
+	//
+	// The daemon says what it found at each folder it was given (`ok`, `not_found`, `not_a_repo` or
+	// `different_remote`: the folder exists, is a git repo, and one of its remotes is the org repo), or that its own
+	// environment names the repo (`environment`: `HUB_DAEMON_HOMES`/`--home` wins for that run). Never a
+	// path. Only changes are recorded (`runner.repo_placement_checked`); a report for a placement that changed
+	// meanwhile, or for a repo off the org's list, is ignored. Only with a token from create_runner_token (403
+	// `runner_only`). A report is idempotent by nature, so the hub doesn't keep its Idempotency-Key.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /runners/me/repo-placement-checks (the `ReportRunnerRepoPlacements` operationId).
+	ReportRunnerRepoPlacementsWithBody(ctx context.Context, params *ReportRunnerRepoPlacementsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReportRunnerRepoPlacements Report what this runner found at its folders
+	//
+	// The daemon says what it found at each folder it was given (`ok`, `not_found`, `not_a_repo` or
+	// `different_remote`: the folder exists, is a git repo, and one of its remotes is the org repo), or that its own
+	// environment names the repo (`environment`: `HUB_DAEMON_HOMES`/`--home` wins for that run). Never a
+	// path. Only changes are recorded (`runner.repo_placement_checked`); a report for a placement that changed
+	// meanwhile, or for a repo off the org's list, is ignored. Only with a token from create_runner_token (403
+	// `runner_only`). A report is idempotent by nature, so the hub doesn't keep its Idempotency-Key.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /runners/me/repo-placement-checks (the `ReportRunnerRepoPlacements` operationId).
+	ReportRunnerRepoPlacements(ctx context.Context, params *ReportRunnerRepoPlacementsParams, body ReportRunnerRepoPlacementsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ReportRunnerStatusWithBody Report this runner's presence and inventory
 	//
 	// The runner says it is connected (`idle`, or `working` while a turn runs) or stops (`offline`), and what it
@@ -8892,6 +9873,54 @@ type ClientInterface interface {
 	//
 	// Corresponds with DELETE /runners/{runner_id} (the `RevokeRunner` operationId).
 	RevokeRunner(ctx context.Context, runnerId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListRunnerRepoPlacements Where a runner works in each of the org's repos
+	//
+	// For every repo on the org's list (list_repos), where this runner works in it: `automatic` (the default: today's
+	// behaviour, the runner's own folders) or `folder`, a folder on the runner's machine the owner chose (#603).
+	// With it the last check the daemon reported (`check`: `ok`, `not_found`, `not_a_repo`, `different_remote`, or
+	// `environment` when `HUB_DAEMON_HOMES`/`--home` of that run names the repo and wins), never a path of its own.
+	// **The folder is the one local path the hub keeps** (ADR-0002, ADR-0013, ADR-0030 amendments): only the runner's
+	// owner, with a person token, and that runner's own daemon, with its runner token, can call this; it never
+	// appears in an inventory, in another person's view or in a log, and it is redacted when the owner clears it or
+	// the runner is revoked. Any other agent token, the owner's included, gets 403 `placements_owner_and_runner_only`;
+	// someone else's or an unknown runner is 404 `runner_not_found`. The daemon polls this with every status report and
+	// follows changes without a restart.
+	//
+	// Corresponds with GET /runners/{runner_id}/repo-placements (the `ListRunnerRepoPlacements` operationId).
+	ListRunnerRepoPlacements(ctx context.Context, runnerId string, params *ListRunnerRepoPlacementsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetRunnerRepoPlacementWithBody Choose where a runner works in a repo
+	//
+	// Sets a runner's placement for a repo on the org's list: `automatic`, or `folder` with an absolute path on the
+	// runner's machine (`/…`, or `~/…`, which the daemon expands). Setting what is already there records nothing; a
+	// new folder resets `check` until the daemon reports on it. Recorded as `runner.repo_placement_set`, visible on
+	// the event stream to the owner's person token only. Setting `automatic` or a different folder redacts the
+	// folder it replaces from the log, and revoking the runner redacts all of its folders. Owner-only: an agent
+	// token gets 403 `person_only`, so an agent can't decide how its owner's computer is used (ADR-0027). 422
+	// `invalid_folder`, 422 `invalid_placement_mode`; a repo that isn't on the org's list is 404 `repo_not_found`;
+	// unknown or revoked runners, and other people's, are 404 `runner_not_found`.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /runners/{runner_id}/repo-placements/{repo_id} (the `SetRunnerRepoPlacement` operationId).
+	SetRunnerRepoPlacementWithBody(ctx context.Context, runnerId string, repoId string, params *SetRunnerRepoPlacementParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetRunnerRepoPlacement Choose where a runner works in a repo
+	//
+	// Sets a runner's placement for a repo on the org's list: `automatic`, or `folder` with an absolute path on the
+	// runner's machine (`/…`, or `~/…`, which the daemon expands). Setting what is already there records nothing; a
+	// new folder resets `check` until the daemon reports on it. Recorded as `runner.repo_placement_set`, visible on
+	// the event stream to the owner's person token only. Setting `automatic` or a different folder redacts the
+	// folder it replaces from the log, and revoking the runner redacts all of its folders. Owner-only: an agent
+	// token gets 403 `person_only`, so an agent can't decide how its owner's computer is used (ADR-0027). 422
+	// `invalid_folder`, 422 `invalid_placement_mode`; a repo that isn't on the org's list is 404 `repo_not_found`;
+	// unknown or revoked runners, and other people's, are 404 `runner_not_found`.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /runners/{runner_id}/repo-placements/{repo_id} (the `SetRunnerRepoPlacement` operationId).
+	SetRunnerRepoPlacement(ctx context.Context, runnerId string, repoId string, params *SetRunnerRepoPlacementParams, body SetRunnerRepoPlacementJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SetRunnerSettingsWithBody Change a runner's settings
 	//
@@ -9193,6 +10222,42 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /thread-sessions (the `StartThreadSession` operationId).
 	StartThreadSession(ctx context.Context, params *StartThreadSessionParams, body StartThreadSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReportThreadSessionActedBeforeSayingWithBody Report that a turn acted before saying what it would do (the fact and a tool name only)
+	//
+	// When a person's message started a turn, the agent first says in the thread what it will do, then acts (#608). The
+	// daemon reads the turn's order of events from the harness's own transcript on its machine and, when a
+	// side-effecting action (a file write or edit, a command that changes things, a `hub` write other than the reply)
+	// came before the first reply in that thread, reports **the fact and the tool's name**, and nothing else (ADR-0012):
+	// the request has no field for a command, a file name or any text, and `tool` is a short identifier (`Edit`,
+	// `Bash`), so content has nowhere to go; unknown fields are refused. The session shows a quiet note
+	// (`acted_before_saying`, a count of turns, and the last `acted_before_saying_tool`). A soft check, not a block:
+	// the turn has run. The holder reports what it ran: another holder's unexpired hold refuses it (409
+	// `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`); a session token never reaches it
+	// (no `x-session-scope`), the daemon reports with its own token.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /thread-sessions/{session_id}/acted-before-saying (the `ReportThreadSessionActedBeforeSaying` operationId).
+	ReportThreadSessionActedBeforeSayingWithBody(ctx context.Context, sessionId ThreadSessionId, params *ReportThreadSessionActedBeforeSayingParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReportThreadSessionActedBeforeSaying Report that a turn acted before saying what it would do (the fact and a tool name only)
+	//
+	// When a person's message started a turn, the agent first says in the thread what it will do, then acts (#608). The
+	// daemon reads the turn's order of events from the harness's own transcript on its machine and, when a
+	// side-effecting action (a file write or edit, a command that changes things, a `hub` write other than the reply)
+	// came before the first reply in that thread, reports **the fact and the tool's name**, and nothing else (ADR-0012):
+	// the request has no field for a command, a file name or any text, and `tool` is a short identifier (`Edit`,
+	// `Bash`), so content has nowhere to go; unknown fields are refused. The session shows a quiet note
+	// (`acted_before_saying`, a count of turns, and the last `acted_before_saying_tool`). A soft check, not a block:
+	// the turn has run. The holder reports what it ran: another holder's unexpired hold refuses it (409
+	// `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`); a session token never reaches it
+	// (no `x-session-scope`), the daemon reports with its own token.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /thread-sessions/{session_id}/acted-before-saying (the `ReportThreadSessionActedBeforeSaying` operationId).
+	ReportThreadSessionActedBeforeSaying(ctx context.Context, sessionId ThreadSessionId, params *ReportThreadSessionActedBeforeSayingParams, body ReportThreadSessionActedBeforeSayingJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// HoldThreadSessionWithBody Take or renew the hold on a session
 	//
@@ -9677,6 +10742,26 @@ type ClientInterface interface {
 	// Corresponds with POST /wake-requests (the `RequestWake` operationId).
 	RequestWake(ctx context.Context, params *RequestWakeParams, body RequestWakeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ReceiveGithubWebhookWithBody Receive a GitHub webhook
+	//
+	// The endpoint of the GitHub App's webhook (ADR-0037 decision 11). **Public and unauthenticated by design**: GitHub
+	// can't hold a hub token, so the call is authenticated by its signature, and it takes **no `Idempotency-Key`**: GitHub
+	// sends none, and the hub processes each delivery once by `X-GitHub-Delivery` instead. Not for people or agents.
+	//
+	// The hub checks `X-Hub-Signature-256` (`sha256=` and the hex HMAC-SHA256 of the **raw body** with the connection's
+	// webhook secret) in constant time: 401 `invalid_signature`. A repeated `X-GitHub-Delivery` is a replay: 409
+	// `delivery_replayed`, nothing is recorded. `pull_request` and `issues` deliveries are recorded as one
+	// `connection.event_received` event each, trimmed to what the hub shows, with every text through the secret guard (a
+	// text that holds a secret is withheld, never stored); any other event type is acknowledged with 202 and ignored. The
+	// body is limited to 2 MiB (422 `webhook_too_large`). With no active GitHub connection the route does not exist: 404
+	// `not_found`, as for any unknown path. The three headers are optional in this contract only so that those answers
+	// come in that order; GitHub always sends them.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /webhooks/github (the `ReceiveGithubWebhook` operationId).
+	ReceiveGithubWebhookWithBody(ctx context.Context, params *ReceiveGithubWebhookParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetWorkStatus Work in progress at a glance
 	//
 	// Your unit's work in progress (#176): what your agent and its sessions work on, what you and your agent wait on
@@ -9701,7 +10786,7 @@ type ClientInterface interface {
 // `token.issued` and `token.revoked` (every person, agent, runner and session token minted or ended: ids, kind,
 // owner, agent, runner, session, scope and expiry, never the token; runner and session tokens are short-lived,
 // so they are frequent), `session.token_issued` (the turn's details for a session token), `wake.grant_created`
-// and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`.
+// and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`, and `connection.created` and `connection.revoked` (who set up or revoked a connection, never its secrets).
 //
 // Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403
 // `admin_required`. Session tokens (ADR-0034) are refused: the operation declares no `x-session-scope`.
@@ -9709,6 +10794,120 @@ type ClientInterface interface {
 // Corresponds with GET /admin/audit (the `ListAuditLog` operationId).
 func (c *Client) ListAuditLog(ctx context.Context, params *ListAuditLogParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListAuditLogRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListConnections List the connections
+//
+// The connections of this hub, newest first (ADR-0037): the active one per service and the revoked ones, which stay as a
+// record. Never a secret. Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member
+// 403 `admin_required`. Session tokens (ADR-0034) are refused: the operation declares no `x-session-scope`.
+//
+// Corresponds with GET /admin/connections (the `ListConnections` operationId).
+func (c *Client) ListConnections(ctx context.Context, params *ListConnectionsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListConnectionsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateConnectionWithBody Connect the org to GitHub
+//
+// Sets up the org's connection to GitHub as a GitHub App (ADR-0037 decisions 8 and 9): one per service. The hub checks
+// the credentials with GitHub (an installation token must be issued; the hub needs to reach the GitHub API), seals the
+// private key and the webhook secret with its master key and stores them apart from the events, which say who set the
+// connection up and nothing else. Neither secret is ever returned, logged or put in an event.
+//
+// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+// Errors: 409 `master_key_missing` (the hub has no `HUB_MASTER_KEY`), 409 `connection_exists` (revoke the active one
+// first), 422 `connection_unverified`, `invalid_private_key`, `invalid_webhook_secret`, `invalid_github_app`.
+// The `Idempotency-Key` fingerprint covers the ids only, so a retry with the same key replays the first connection.
+// Deliveries need a public HTTPS URL for `POST /v1/webhooks/github` (deploy/README.md).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /admin/connections (the `CreateConnection` operationId).
+func (c *Client) CreateConnectionWithBody(ctx context.Context, params *CreateConnectionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateConnectionRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateConnection Connect the org to GitHub
+//
+// Sets up the org's connection to GitHub as a GitHub App (ADR-0037 decisions 8 and 9): one per service. The hub checks
+// the credentials with GitHub (an installation token must be issued; the hub needs to reach the GitHub API), seals the
+// private key and the webhook secret with its master key and stores them apart from the events, which say who set the
+// connection up and nothing else. Neither secret is ever returned, logged or put in an event.
+//
+// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+// Errors: 409 `master_key_missing` (the hub has no `HUB_MASTER_KEY`), 409 `connection_exists` (revoke the active one
+// first), 422 `connection_unverified`, `invalid_private_key`, `invalid_webhook_secret`, `invalid_github_app`.
+// The `Idempotency-Key` fingerprint covers the ids only, so a retry with the same key replays the first connection.
+// Deliveries need a public HTTPS URL for `POST /v1/webhooks/github` (deploy/README.md).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /admin/connections (the `CreateConnection` operationId).
+func (c *Client) CreateConnection(ctx context.Context, params *CreateConnectionParams, body CreateConnectionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateConnectionRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetConnection Read a connection
+//
+// One connection: its service, status, the GitHub App's id and installation and who set it up (or revoked it). Never a
+// secret. Admins only, with a person token (403 `person_only` for agents, 403 `admin_required` for members); 404
+// `connection_not_found` for an unknown id.
+//
+// Corresponds with GET /admin/connections/{connection_id} (the `GetConnection` operationId).
+func (c *Client) GetConnection(ctx context.Context, connectionId ConnectionId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetConnectionRequest(c.Server, connectionId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RevokeConnection Revoke a connection
+//
+// Ends a connection and **erases** its stored secrets (ADR-0037 decision 8): the hub then answers 404 to the service's
+// webhooks again and fetches nothing. Revoking a revoked connection changes nothing. Revoke the GitHub App's private
+// key on GitHub too if it may have leaked. Admins only, with a person token (403 `person_only` for agents, 403
+// `admin_required` for members).
+//
+// Corresponds with POST /admin/connections/{connection_id}/revoke (the `RevokeConnection` operationId).
+func (c *Client) RevokeConnection(ctx context.Context, connectionId ConnectionId, params *RevokeConnectionParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRevokeConnectionRequest(c.Server, connectionId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -9834,6 +11033,76 @@ func (c *Client) RebuildProjectionsWithBody(ctx context.Context, params *Rebuild
 // Corresponds with POST /admin/rebuild (the `RebuildProjections` operationId).
 func (c *Client) RebuildProjections(ctx context.Context, params *RebuildProjectionsParams, body RebuildProjectionsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRebuildProjectionsRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddRepoWithBody Add a repo to the org's list
+//
+// Puts a repo on the organisation's list (#603, ADR-0013): `repo.added`, live on the event stream. `remote` is
+// read in any form the hub normalises (`github.com/acme/web-app`, `https://github.com/acme/web-app.git`,
+// `git@github.com:acme/web-app.git`) and stored as `host/owner/name`; a local path is 422 `invalid_repo`.
+// `name` defaults to the last segment of the remote, `default_branch` to `main`. A repo that is already on the
+// list is 409 `repo_already_added`. Adding a repo that was removed brings it back with its id. It stops being a
+// suggestion (list_repo_suggestions).
+// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /admin/repos (the `AddRepo` operationId).
+func (c *Client) AddRepoWithBody(ctx context.Context, params *AddRepoParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddRepoRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddRepo Add a repo to the org's list
+//
+// Puts a repo on the organisation's list (#603, ADR-0013): `repo.added`, live on the event stream. `remote` is
+// read in any form the hub normalises (`github.com/acme/web-app`, `https://github.com/acme/web-app.git`,
+// `git@github.com:acme/web-app.git`) and stored as `host/owner/name`; a local path is 422 `invalid_repo`.
+// `name` defaults to the last segment of the remote, `default_branch` to `main`. A repo that is already on the
+// list is 409 `repo_already_added`. Adding a repo that was removed brings it back with its id. It stops being a
+// suggestion (list_repo_suggestions).
+// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /admin/repos (the `AddRepo` operationId).
+func (c *Client) AddRepo(ctx context.Context, params *AddRepoParams, body AddRepoJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddRepoRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RemoveRepo Remove a repo from the org's list
+//
+// Takes a repo off the organisation's list (#603): `repo.removed`, live on the event stream. Channels and threads
+// that point at it keep it: they read `repo_removed: true` (a field, not an error), and the repo can't be picked
+// for anything new until an admin adds it again. A repo that isn't on the list is 404 `repo_not_found`.
+// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+//
+// Corresponds with DELETE /admin/repos/{repo} (the `RemoveRepo` operationId).
+func (c *Client) RemoveRepo(ctx context.Context, repo string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRemoveRepoRequest(c.Server, repo)
 	if err != nil {
 		return nil, err
 	}
@@ -10075,6 +11344,15 @@ func (c *Client) ListAsks(ctx context.Context, params *ListAsksParams, reqEditor
 // or expires. `consequence` says on the card what happens when it is approved (shown as your words);
 // `irreversible` makes the card ask for a confirmation before an answer that can't be undone.
 //
+// **An agent asking a person must hand over the context to decide** (#609), or the hub refuses with 422
+// `ask_context_incomplete` and a hint that names exactly what is missing: a non-empty `context`; an entry in
+// `analyses` for every option of a `choice` ask (for an `approve` ask: for `approve`, what approving means; the
+// analysis of `deny` is optional); a `recommendation`; and, in `context` or the analyses, a diagram (a `mermaid` or
+// `vega-lite` fenced block) and a fenced code block, unless `no_code_reason` says why no code is involved at all.
+// People asking may leave all of it out (a person's ask is as before: `kind`, `question`, `for`). 422 `unknown_analysis_option` and `duplicate_analysis` for an analysis that
+// names no option or names one twice, and `*_too_long` over the limits. It is all Markdown and goes through the
+// secret guard (ADR-0012); deleting the question message blanks it everywhere it was copied.
+//
 // Takes any type of body and a specified content type.
 //
 // Corresponds with POST /asks (the `CreateAsk` operationId).
@@ -10103,6 +11381,15 @@ func (c *Client) CreateAskWithBody(ctx context.Context, params *CreateAskParams,
 // (#90): the hub attaches it, with buttons that answer the ask, and updates it in place when the ask is answered
 // or expires. `consequence` says on the card what happens when it is approved (shown as your words);
 // `irreversible` makes the card ask for a confirmation before an answer that can't be undone.
+//
+// **An agent asking a person must hand over the context to decide** (#609), or the hub refuses with 422
+// `ask_context_incomplete` and a hint that names exactly what is missing: a non-empty `context`; an entry in
+// `analyses` for every option of a `choice` ask (for an `approve` ask: for `approve`, what approving means; the
+// analysis of `deny` is optional); a `recommendation`; and, in `context` or the analyses, a diagram (a `mermaid` or
+// `vega-lite` fenced block) and a fenced code block, unless `no_code_reason` says why no code is involved at all.
+// People asking may leave all of it out (a person's ask is as before: `kind`, `question`, `for`). 422 `unknown_analysis_option` and `duplicate_analysis` for an analysis that
+// names no option or names one twice, and `*_too_long` over the limits. It is all Markdown and goes through the
+// secret guard (ADR-0012); deleting the question message blanks it everywhere it was copied.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -10799,7 +12086,7 @@ func (c *Client) SetChannelNotify(ctx context.Context, channel ChannelRef, param
 // SetChannelRepoWithBody Set a channel's repo
 //
 // Sets (or with `""` clears) the channel's repo (#291). Any member may, not only its creator; a non-member gets
-// 403 `not_channel_member`. The repo is a normalised remote the hub knows (422 `invalid_repo`, 422 `unknown_repo`).
+// 403 `not_channel_member`. The repo is a normalised remote on the org's list (list_repos; 422 `invalid_repo`, 422 `unknown_repo` for one that isn't, also one runners report that no admin added, #603).
 // Threads started later in the channel without a repo of their own follow it; setting what it already is records
 // nothing.
 //
@@ -10821,7 +12108,7 @@ func (c *Client) SetChannelRepoWithBody(ctx context.Context, channel ChannelRef,
 // SetChannelRepo Set a channel's repo
 //
 // Sets (or with `""` clears) the channel's repo (#291). Any member may, not only its creator; a non-member gets
-// 403 `not_channel_member`. The repo is a normalised remote the hub knows (422 `invalid_repo`, 422 `unknown_repo`).
+// 403 `not_channel_member`. The repo is a normalised remote on the org's list (list_repos; 422 `invalid_repo`, 422 `unknown_repo` for one that isn't, also one runners report that no admin added, #603).
 // Threads started later in the channel without a repo of their own follow it; setting what it already is records
 // nothing.
 //
@@ -12102,6 +13389,47 @@ func (c *Client) GetOrg(ctx context.Context, reqEditors ...RequestEditorFn) (*ht
 	return c.Client.Do(req)
 }
 
+// ListRepos List the org's repos
+//
+// The repos the organisation curates (#603, ADR-0013), oldest first: what channels, threads and the repo cascade
+// pick from. A repo is its normalised remote (`github.com/acme/web-app`), never a local path. Removed repos are left
+// out unless `include_removed` is set; they carry `removed_at`. What runners report and the org never added
+// is not in this list: see list_repo_suggestions. Any member, and their agents, may read it.
+//
+// Corresponds with GET /repos (the `ListRepos` operationId).
+func (c *Client) ListRepos(ctx context.Context, params *ListReposParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListReposRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListRepoSuggestions List repos that runners report and the org hasn't added
+//
+// The remotes the runners of the org's agents report (report_runner_status) that are not on the org's list, with
+// the agents that report them (#603), by remote. It shows what list_agents already shows (an active agent and the
+// repos its runners report), never a runner, a machine or a local path (ADR-0013, ADR-0030). A repo an admin
+// adds (add_repo) stops being a suggestion; one an admin removes is one again while a runner still reports it.
+// Any member, and their agents, may read it.
+//
+// Corresponds with GET /repos/suggestions (the `ListRepoSuggestions` operationId).
+func (c *Client) ListRepoSuggestions(ctx context.Context, params *ListRepoSuggestionsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRepoSuggestionsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // CreateSessionTokenWithBody Mint the token one session runs with (runner only)
 //
 // ADR-0034 decision 2. The daemon, with its runner token, mints the token a harness session reads from its own
@@ -12264,6 +13592,54 @@ func (c *Client) RegisterRunner(ctx context.Context, params *RegisterRunnerParam
 	return c.Client.Do(req)
 }
 
+// ReportRunnerRepoPlacementsWithBody Report what this runner found at its folders
+//
+// The daemon says what it found at each folder it was given (`ok`, `not_found`, `not_a_repo` or
+// `different_remote`: the folder exists, is a git repo, and one of its remotes is the org repo), or that its own
+// environment names the repo (`environment`: `HUB_DAEMON_HOMES`/`--home` wins for that run). Never a
+// path. Only changes are recorded (`runner.repo_placement_checked`); a report for a placement that changed
+// meanwhile, or for a repo off the org's list, is ignored. Only with a token from create_runner_token (403
+// `runner_only`). A report is idempotent by nature, so the hub doesn't keep its Idempotency-Key.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /runners/me/repo-placement-checks (the `ReportRunnerRepoPlacements` operationId).
+func (c *Client) ReportRunnerRepoPlacementsWithBody(ctx context.Context, params *ReportRunnerRepoPlacementsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReportRunnerRepoPlacementsRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReportRunnerRepoPlacements Report what this runner found at its folders
+//
+// The daemon says what it found at each folder it was given (`ok`, `not_found`, `not_a_repo` or
+// `different_remote`: the folder exists, is a git repo, and one of its remotes is the org repo), or that its own
+// environment names the repo (`environment`: `HUB_DAEMON_HOMES`/`--home` wins for that run). Never a
+// path. Only changes are recorded (`runner.repo_placement_checked`); a report for a placement that changed
+// meanwhile, or for a repo off the org's list, is ignored. Only with a token from create_runner_token (403
+// `runner_only`). A report is idempotent by nature, so the hub doesn't keep its Idempotency-Key.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /runners/me/repo-placement-checks (the `ReportRunnerRepoPlacements` operationId).
+func (c *Client) ReportRunnerRepoPlacements(ctx context.Context, params *ReportRunnerRepoPlacementsParams, body ReportRunnerRepoPlacementsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReportRunnerRepoPlacementsRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ReportRunnerStatusWithBody Report this runner's presence and inventory
 //
 // The runner says it is connected (`idle`, or `working` while a turn runs) or stops (`offline`), and what it
@@ -12372,6 +13748,84 @@ func (c *Client) CreateRunnerToken(ctx context.Context, body CreateRunnerTokenJS
 // Corresponds with DELETE /runners/{runner_id} (the `RevokeRunner` operationId).
 func (c *Client) RevokeRunner(ctx context.Context, runnerId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRevokeRunnerRequest(c.Server, runnerId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListRunnerRepoPlacements Where a runner works in each of the org's repos
+//
+// For every repo on the org's list (list_repos), where this runner works in it: `automatic` (the default: today's
+// behaviour, the runner's own folders) or `folder`, a folder on the runner's machine the owner chose (#603).
+// With it the last check the daemon reported (`check`: `ok`, `not_found`, `not_a_repo`, `different_remote`, or
+// `environment` when `HUB_DAEMON_HOMES`/`--home` of that run names the repo and wins), never a path of its own.
+// **The folder is the one local path the hub keeps** (ADR-0002, ADR-0013, ADR-0030 amendments): only the runner's
+// owner, with a person token, and that runner's own daemon, with its runner token, can call this; it never
+// appears in an inventory, in another person's view or in a log, and it is redacted when the owner clears it or
+// the runner is revoked. Any other agent token, the owner's included, gets 403 `placements_owner_and_runner_only`;
+// someone else's or an unknown runner is 404 `runner_not_found`. The daemon polls this with every status report and
+// follows changes without a restart.
+//
+// Corresponds with GET /runners/{runner_id}/repo-placements (the `ListRunnerRepoPlacements` operationId).
+func (c *Client) ListRunnerRepoPlacements(ctx context.Context, runnerId string, params *ListRunnerRepoPlacementsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRunnerRepoPlacementsRequest(c.Server, runnerId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetRunnerRepoPlacementWithBody Choose where a runner works in a repo
+//
+// Sets a runner's placement for a repo on the org's list: `automatic`, or `folder` with an absolute path on the
+// runner's machine (`/…`, or `~/…`, which the daemon expands). Setting what is already there records nothing; a
+// new folder resets `check` until the daemon reports on it. Recorded as `runner.repo_placement_set`, visible on
+// the event stream to the owner's person token only. Setting `automatic` or a different folder redacts the
+// folder it replaces from the log, and revoking the runner redacts all of its folders. Owner-only: an agent
+// token gets 403 `person_only`, so an agent can't decide how its owner's computer is used (ADR-0027). 422
+// `invalid_folder`, 422 `invalid_placement_mode`; a repo that isn't on the org's list is 404 `repo_not_found`;
+// unknown or revoked runners, and other people's, are 404 `runner_not_found`.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /runners/{runner_id}/repo-placements/{repo_id} (the `SetRunnerRepoPlacement` operationId).
+func (c *Client) SetRunnerRepoPlacementWithBody(ctx context.Context, runnerId string, repoId string, params *SetRunnerRepoPlacementParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetRunnerRepoPlacementRequestWithBody(c.Server, runnerId, repoId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetRunnerRepoPlacement Choose where a runner works in a repo
+//
+// Sets a runner's placement for a repo on the org's list: `automatic`, or `folder` with an absolute path on the
+// runner's machine (`/…`, or `~/…`, which the daemon expands). Setting what is already there records nothing; a
+// new folder resets `check` until the daemon reports on it. Recorded as `runner.repo_placement_set`, visible on
+// the event stream to the owner's person token only. Setting `automatic` or a different folder redacts the
+// folder it replaces from the log, and revoking the runner redacts all of its folders. Owner-only: an agent
+// token gets 403 `person_only`, so an agent can't decide how its owner's computer is used (ADR-0027). 422
+// `invalid_folder`, 422 `invalid_placement_mode`; a repo that isn't on the org's list is 404 `repo_not_found`;
+// unknown or revoked runners, and other people's, are 404 `runner_not_found`.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /runners/{runner_id}/repo-placements/{repo_id} (the `SetRunnerRepoPlacement` operationId).
+func (c *Client) SetRunnerRepoPlacement(ctx context.Context, runnerId string, repoId string, params *SetRunnerRepoPlacementParams, body SetRunnerRepoPlacementJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetRunnerRepoPlacementRequest(c.Server, runnerId, repoId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -12903,6 +14357,62 @@ func (c *Client) StartThreadSessionWithBody(ctx context.Context, params *StartTh
 // Corresponds with POST /thread-sessions (the `StartThreadSession` operationId).
 func (c *Client) StartThreadSession(ctx context.Context, params *StartThreadSessionParams, body StartThreadSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewStartThreadSessionRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReportThreadSessionActedBeforeSayingWithBody Report that a turn acted before saying what it would do (the fact and a tool name only)
+//
+// When a person's message started a turn, the agent first says in the thread what it will do, then acts (#608). The
+// daemon reads the turn's order of events from the harness's own transcript on its machine and, when a
+// side-effecting action (a file write or edit, a command that changes things, a `hub` write other than the reply)
+// came before the first reply in that thread, reports **the fact and the tool's name**, and nothing else (ADR-0012):
+// the request has no field for a command, a file name or any text, and `tool` is a short identifier (`Edit`,
+// `Bash`), so content has nowhere to go; unknown fields are refused. The session shows a quiet note
+// (`acted_before_saying`, a count of turns, and the last `acted_before_saying_tool`). A soft check, not a block:
+// the turn has run. The holder reports what it ran: another holder's unexpired hold refuses it (409
+// `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`); a session token never reaches it
+// (no `x-session-scope`), the daemon reports with its own token.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /thread-sessions/{session_id}/acted-before-saying (the `ReportThreadSessionActedBeforeSaying` operationId).
+func (c *Client) ReportThreadSessionActedBeforeSayingWithBody(ctx context.Context, sessionId ThreadSessionId, params *ReportThreadSessionActedBeforeSayingParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReportThreadSessionActedBeforeSayingRequestWithBody(c.Server, sessionId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReportThreadSessionActedBeforeSaying Report that a turn acted before saying what it would do (the fact and a tool name only)
+//
+// When a person's message started a turn, the agent first says in the thread what it will do, then acts (#608). The
+// daemon reads the turn's order of events from the harness's own transcript on its machine and, when a
+// side-effecting action (a file write or edit, a command that changes things, a `hub` write other than the reply)
+// came before the first reply in that thread, reports **the fact and the tool's name**, and nothing else (ADR-0012):
+// the request has no field for a command, a file name or any text, and `tool` is a short identifier (`Edit`,
+// `Bash`), so content has nowhere to go; unknown fields are refused. The session shows a quiet note
+// (`acted_before_saying`, a count of turns, and the last `acted_before_saying_tool`). A soft check, not a block:
+// the turn has run. The holder reports what it ran: another holder's unexpired hold refuses it (409
+// `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`); a session token never reaches it
+// (no `x-session-scope`), the daemon reports with its own token.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /thread-sessions/{session_id}/acted-before-saying (the `ReportThreadSessionActedBeforeSaying` operationId).
+func (c *Client) ReportThreadSessionActedBeforeSaying(ctx context.Context, sessionId ThreadSessionId, params *ReportThreadSessionActedBeforeSayingParams, body ReportThreadSessionActedBeforeSayingJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReportThreadSessionActedBeforeSayingRequest(c.Server, sessionId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -13668,6 +15178,36 @@ func (c *Client) RequestWake(ctx context.Context, params *RequestWakeParams, bod
 	return c.Client.Do(req)
 }
 
+// ReceiveGithubWebhookWithBody Receive a GitHub webhook
+//
+// The endpoint of the GitHub App's webhook (ADR-0037 decision 11). **Public and unauthenticated by design**: GitHub
+// can't hold a hub token, so the call is authenticated by its signature, and it takes **no `Idempotency-Key`**: GitHub
+// sends none, and the hub processes each delivery once by `X-GitHub-Delivery` instead. Not for people or agents.
+//
+// The hub checks `X-Hub-Signature-256` (`sha256=` and the hex HMAC-SHA256 of the **raw body** with the connection's
+// webhook secret) in constant time: 401 `invalid_signature`. A repeated `X-GitHub-Delivery` is a replay: 409
+// `delivery_replayed`, nothing is recorded. `pull_request` and `issues` deliveries are recorded as one
+// `connection.event_received` event each, trimmed to what the hub shows, with every text through the secret guard (a
+// text that holds a secret is withheld, never stored); any other event type is acknowledged with 202 and ignored. The
+// body is limited to 2 MiB (422 `webhook_too_large`). With no active GitHub connection the route does not exist: 404
+// `not_found`, as for any unknown path. The three headers are optional in this contract only so that those answers
+// come in that order; GitHub always sends them.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /webhooks/github (the `ReceiveGithubWebhook` operationId).
+func (c *Client) ReceiveGithubWebhookWithBody(ctx context.Context, params *ReceiveGithubWebhookParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReceiveGithubWebhookRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetWorkStatus Work in progress at a glance
 //
 // Your unit's work in progress (#176): what your agent and its sessions work on, what you and your agent wait on
@@ -13763,6 +15303,272 @@ func NewListAuditLogRequest(server string, params *ListAuditLogParams) (*http.Re
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListConnectionsRequest constructs an http.Request for the ListConnections method
+func NewListConnectionsRequest(server string, params *ListConnectionsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/admin/connections"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateConnectionRequest calls the generic CreateConnection builder with application/json body
+func NewCreateConnectionRequest(server string, params *CreateConnectionParams, body CreateConnectionJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateConnectionRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewCreateConnectionRequestWithBody constructs an http.Request for the CreateConnection method, with any body, and a specified content type
+func NewCreateConnectionRequestWithBody(server string, params *CreateConnectionParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/admin/connections"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGetConnectionRequest constructs an http.Request for the GetConnection method
+func NewGetConnectionRequest(server string, connectionId ConnectionId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "connection_id", connectionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/admin/connections/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRevokeConnectionRequest constructs an http.Request for the RevokeConnection method
+func NewRevokeConnectionRequest(server string, connectionId ConnectionId, params *RevokeConnectionParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "connection_id", connectionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/admin/connections/" + pathParam0 + "/revoke"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
 	}
 
 	return req, nil
@@ -13971,6 +15777,126 @@ func NewRebuildProjectionsRequestWithBody(server string, params *RebuildProjecti
 			req.Header.Set("Hub-Repo", headerParam3)
 		}
 
+	}
+
+	return req, nil
+}
+
+// NewAddRepoRequest calls the generic AddRepo builder with application/json body
+func NewAddRepoRequest(server string, params *AddRepoParams, body AddRepoJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAddRepoRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewAddRepoRequestWithBody constructs an http.Request for the AddRepo method, with any body, and a specified content type
+func NewAddRepoRequestWithBody(server string, params *AddRepoParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/admin/repos"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewRemoveRepoRequest constructs an http.Request for the RemoveRepo method
+func NewRemoveRepoRequest(server string, repo string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/admin/repos/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
 	}
 
 	return req, nil
@@ -19157,6 +21083,150 @@ func NewGetOrgRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewListReposRequest constructs an http.Request for the ListRepos method
+func NewListReposRequest(server string, params *ListReposParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.IncludeRemoved != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "include_removed", *params.IncludeRemoved, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListRepoSuggestionsRequest constructs an http.Request for the ListRepoSuggestions method
+func NewListRepoSuggestionsRequest(server string, params *ListRepoSuggestionsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/suggestions"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewCreateSessionTokenRequest calls the generic CreateSessionToken builder with application/json body
 func NewCreateSessionTokenRequest(server string, body CreateSessionTokenJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -19350,6 +21420,59 @@ func NewRegisterRunnerRequestWithBody(server string, params *RegisterRunnerParam
 	return req, nil
 }
 
+// NewReportRunnerRepoPlacementsRequest calls the generic ReportRunnerRepoPlacements builder with application/json body
+func NewReportRunnerRepoPlacementsRequest(server string, params *ReportRunnerRepoPlacementsParams, body ReportRunnerRepoPlacementsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewReportRunnerRepoPlacementsRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewReportRunnerRepoPlacementsRequestWithBody constructs an http.Request for the ReportRunnerRepoPlacements method, with any body, and a specified content type
+func NewReportRunnerRepoPlacementsRequestWithBody(server string, params *ReportRunnerRepoPlacementsParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/runners/me/repo-placement-checks"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+	}
+
+	return req, nil
+}
+
 // NewReportRunnerStatusRequest calls the generic ReportRunnerStatus builder with application/json body
 func NewReportRunnerStatusRequest(server string, params *ReportRunnerStatusParams, body ReportRunnerStatusJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -19472,6 +21595,179 @@ func NewRevokeRunnerRequest(server string, runnerId string) (*http.Request, erro
 	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListRunnerRepoPlacementsRequest constructs an http.Request for the ListRunnerRepoPlacements method
+func NewListRunnerRepoPlacementsRequest(server string, runnerId string, params *ListRunnerRepoPlacementsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "runner_id", runnerId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/runners/" + pathParam0 + "/repo-placements"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetRunnerRepoPlacementRequest calls the generic SetRunnerRepoPlacement builder with application/json body
+func NewSetRunnerRepoPlacementRequest(server string, runnerId string, repoId string, params *SetRunnerRepoPlacementParams, body SetRunnerRepoPlacementJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetRunnerRepoPlacementRequestWithBody(server, runnerId, repoId, params, "application/json", bodyReader)
+}
+
+// NewSetRunnerRepoPlacementRequestWithBody constructs an http.Request for the SetRunnerRepoPlacement method, with any body, and a specified content type
+func NewSetRunnerRepoPlacementRequestWithBody(server string, runnerId string, repoId string, params *SetRunnerRepoPlacementParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "runner_id", runnerId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo_id", repoId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/runners/" + pathParam0 + "/repo-placements/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
 	}
 
 	return req, nil
@@ -20661,6 +22957,99 @@ func NewStartThreadSessionRequestWithBody(server string, params *StartThreadSess
 	}
 
 	operationPath := "/thread-sessions"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewReportThreadSessionActedBeforeSayingRequest calls the generic ReportThreadSessionActedBeforeSaying builder with application/json body
+func NewReportThreadSessionActedBeforeSayingRequest(server string, sessionId ThreadSessionId, params *ReportThreadSessionActedBeforeSayingParams, body ReportThreadSessionActedBeforeSayingJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewReportThreadSessionActedBeforeSayingRequestWithBody(server, sessionId, params, "application/json", bodyReader)
+}
+
+// NewReportThreadSessionActedBeforeSayingRequestWithBody constructs an http.Request for the ReportThreadSessionActedBeforeSaying method, with any body, and a specified content type
+func NewReportThreadSessionActedBeforeSayingRequestWithBody(server string, sessionId ThreadSessionId, params *ReportThreadSessionActedBeforeSayingParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "session_id", sessionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/thread-sessions/" + pathParam0 + "/acted-before-saying"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -22215,6 +24604,72 @@ func NewRequestWakeRequestWithBody(server string, params *RequestWakeParams, con
 	return req, nil
 }
 
+// NewReceiveGithubWebhookRequestWithBody constructs an http.Request for the ReceiveGithubWebhook method, with any body, and a specified content type
+func NewReceiveGithubWebhookRequestWithBody(server string, params *ReceiveGithubWebhookParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/webhooks/github"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.XGitHubDelivery != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-GitHub-Delivery", *params.XGitHubDelivery, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-GitHub-Delivery", headerParam0)
+		}
+
+		if params.XGitHubEvent != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "X-GitHub-Event", *params.XGitHubEvent, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-GitHub-Event", headerParam1)
+		}
+
+		if params.XHubSignature256 != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "X-Hub-Signature-256", *params.XHubSignature256, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Hub-Signature-256", headerParam2)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewGetWorkStatusRequest constructs an http.Request for the GetWorkStatus method
 func NewGetWorkStatusRequest(server string, params *GetWorkStatusParams) (*http.Request, error) {
 	var err error
@@ -22323,7 +24778,7 @@ type ClientWithResponsesInterface interface {
 	// `token.issued` and `token.revoked` (every person, agent, runner and session token minted or ended: ids, kind,
 	// owner, agent, runner, session, scope and expiry, never the token; runner and session tokens are short-lived,
 	// so they are frequent), `session.token_issued` (the turn's details for a session token), `wake.grant_created`
-	// and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`.
+	// and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`, and `connection.created` and `connection.revoked` (who set up or revoked a connection, never its secrets).
 	//
 	// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403
 	// `admin_required`. Session tokens (ADR-0034) are refused: the operation declares no `x-session-scope`.
@@ -22332,6 +24787,76 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /admin/audit (the `ListAuditLog` operationId).
 	ListAuditLogWithResponse(ctx context.Context, params *ListAuditLogParams, reqEditors ...RequestEditorFn) (*ListAuditLogResponse, error)
+
+	// ListConnectionsWithResponse List the connections
+	//
+	// The connections of this hub, newest first (ADR-0037): the active one per service and the revoked ones, which stay as a
+	// record. Never a secret. Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member
+	// 403 `admin_required`. Session tokens (ADR-0034) are refused: the operation declares no `x-session-scope`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /admin/connections (the `ListConnections` operationId).
+	ListConnectionsWithResponse(ctx context.Context, params *ListConnectionsParams, reqEditors ...RequestEditorFn) (*ListConnectionsResponse, error)
+
+	// CreateConnectionWithBodyWithResponse Connect the org to GitHub
+	//
+	// Sets up the org's connection to GitHub as a GitHub App (ADR-0037 decisions 8 and 9): one per service. The hub checks
+	// the credentials with GitHub (an installation token must be issued; the hub needs to reach the GitHub API), seals the
+	// private key and the webhook secret with its master key and stores them apart from the events, which say who set the
+	// connection up and nothing else. Neither secret is ever returned, logged or put in an event.
+	//
+	// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+	// Errors: 409 `master_key_missing` (the hub has no `HUB_MASTER_KEY`), 409 `connection_exists` (revoke the active one
+	// first), 422 `connection_unverified`, `invalid_private_key`, `invalid_webhook_secret`, `invalid_github_app`.
+	// The `Idempotency-Key` fingerprint covers the ids only, so a retry with the same key replays the first connection.
+	// Deliveries need a public HTTPS URL for `POST /v1/webhooks/github` (deploy/README.md).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /admin/connections (the `CreateConnection` operationId).
+	CreateConnectionWithBodyWithResponse(ctx context.Context, params *CreateConnectionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateConnectionResponse, error)
+
+	// CreateConnectionWithResponse Connect the org to GitHub
+	//
+	// Sets up the org's connection to GitHub as a GitHub App (ADR-0037 decisions 8 and 9): one per service. The hub checks
+	// the credentials with GitHub (an installation token must be issued; the hub needs to reach the GitHub API), seals the
+	// private key and the webhook secret with its master key and stores them apart from the events, which say who set the
+	// connection up and nothing else. Neither secret is ever returned, logged or put in an event.
+	//
+	// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+	// Errors: 409 `master_key_missing` (the hub has no `HUB_MASTER_KEY`), 409 `connection_exists` (revoke the active one
+	// first), 422 `connection_unverified`, `invalid_private_key`, `invalid_webhook_secret`, `invalid_github_app`.
+	// The `Idempotency-Key` fingerprint covers the ids only, so a retry with the same key replays the first connection.
+	// Deliveries need a public HTTPS URL for `POST /v1/webhooks/github` (deploy/README.md).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /admin/connections (the `CreateConnection` operationId).
+	CreateConnectionWithResponse(ctx context.Context, params *CreateConnectionParams, body CreateConnectionJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateConnectionResponse, error)
+
+	// GetConnectionWithResponse Read a connection
+	//
+	// One connection: its service, status, the GitHub App's id and installation and who set it up (or revoked it). Never a
+	// secret. Admins only, with a person token (403 `person_only` for agents, 403 `admin_required` for members); 404
+	// `connection_not_found` for an unknown id.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /admin/connections/{connection_id} (the `GetConnection` operationId).
+	GetConnectionWithResponse(ctx context.Context, connectionId ConnectionId, reqEditors ...RequestEditorFn) (*GetConnectionResponse, error)
+
+	// RevokeConnectionWithResponse Revoke a connection
+	//
+	// Ends a connection and **erases** its stored secrets (ADR-0037 decision 8): the hub then answers 404 to the service's
+	// webhooks again and fetches nothing. Revoking a revoked connection changes nothing. Revoke the GitHub App's private
+	// key on GitHub too if it may have leaked. Admins only, with a person token (403 `person_only` for agents, 403
+	// `admin_required` for members).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /admin/connections/{connection_id}/revoke (the `RevokeConnection` operationId).
+	RevokeConnectionWithResponse(ctx context.Context, connectionId ConnectionId, params *RevokeConnectionParams, reqEditors ...RequestEditorFn) (*RevokeConnectionResponse, error)
 
 	// GetOrgSettingsWithResponse Read the Org's settings
 	//
@@ -22409,6 +24934,48 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /admin/rebuild (the `RebuildProjections` operationId).
 	RebuildProjectionsWithResponse(ctx context.Context, params *RebuildProjectionsParams, body RebuildProjectionsJSONRequestBody, reqEditors ...RequestEditorFn) (*RebuildProjectionsResponse, error)
+
+	// AddRepoWithBodyWithResponse Add a repo to the org's list
+	//
+	// Puts a repo on the organisation's list (#603, ADR-0013): `repo.added`, live on the event stream. `remote` is
+	// read in any form the hub normalises (`github.com/acme/web-app`, `https://github.com/acme/web-app.git`,
+	// `git@github.com:acme/web-app.git`) and stored as `host/owner/name`; a local path is 422 `invalid_repo`.
+	// `name` defaults to the last segment of the remote, `default_branch` to `main`. A repo that is already on the
+	// list is 409 `repo_already_added`. Adding a repo that was removed brings it back with its id. It stops being a
+	// suggestion (list_repo_suggestions).
+	// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /admin/repos (the `AddRepo` operationId).
+	AddRepoWithBodyWithResponse(ctx context.Context, params *AddRepoParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddRepoResponse, error)
+
+	// AddRepoWithResponse Add a repo to the org's list
+	//
+	// Puts a repo on the organisation's list (#603, ADR-0013): `repo.added`, live on the event stream. `remote` is
+	// read in any form the hub normalises (`github.com/acme/web-app`, `https://github.com/acme/web-app.git`,
+	// `git@github.com:acme/web-app.git`) and stored as `host/owner/name`; a local path is 422 `invalid_repo`.
+	// `name` defaults to the last segment of the remote, `default_branch` to `main`. A repo that is already on the
+	// list is 409 `repo_already_added`. Adding a repo that was removed brings it back with its id. It stops being a
+	// suggestion (list_repo_suggestions).
+	// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /admin/repos (the `AddRepo` operationId).
+	AddRepoWithResponse(ctx context.Context, params *AddRepoParams, body AddRepoJSONRequestBody, reqEditors ...RequestEditorFn) (*AddRepoResponse, error)
+
+	// RemoveRepoWithResponse Remove a repo from the org's list
+	//
+	// Takes a repo off the organisation's list (#603): `repo.removed`, live on the event stream. Channels and threads
+	// that point at it keep it: they read `repo_removed: true` (a field, not an error), and the repo can't be picked
+	// for anything new until an admin adds it again. A repo that isn't on the list is 404 `repo_not_found`.
+	// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /admin/repos/{repo} (the `RemoveRepo` operationId).
+	RemoveRepoWithResponse(ctx context.Context, repo string, reqEditors ...RequestEditorFn) (*RemoveRepoResponse, error)
 
 	// DeactivateUserWithResponse Deactivate a person
 	//
@@ -22549,6 +25116,15 @@ type ClientWithResponsesInterface interface {
 	// or expires. `consequence` says on the card what happens when it is approved (shown as your words);
 	// `irreversible` makes the card ask for a confirmation before an answer that can't be undone.
 	//
+	// **An agent asking a person must hand over the context to decide** (#609), or the hub refuses with 422
+	// `ask_context_incomplete` and a hint that names exactly what is missing: a non-empty `context`; an entry in
+	// `analyses` for every option of a `choice` ask (for an `approve` ask: for `approve`, what approving means; the
+	// analysis of `deny` is optional); a `recommendation`; and, in `context` or the analyses, a diagram (a `mermaid` or
+	// `vega-lite` fenced block) and a fenced code block, unless `no_code_reason` says why no code is involved at all.
+	// People asking may leave all of it out (a person's ask is as before: `kind`, `question`, `for`). 422 `unknown_analysis_option` and `duplicate_analysis` for an analysis that
+	// names no option or names one twice, and `*_too_long` over the limits. It is all Markdown and goes through the
+	// secret guard (ADR-0012); deleting the question message blanks it everywhere it was copied.
+	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /asks (the `CreateAsk` operationId).
@@ -22567,6 +25143,15 @@ type ClientWithResponsesInterface interface {
 	// (#90): the hub attaches it, with buttons that answer the ask, and updates it in place when the ask is answered
 	// or expires. `consequence` says on the card what happens when it is approved (shown as your words);
 	// `irreversible` makes the card ask for a confirmation before an answer that can't be undone.
+	//
+	// **An agent asking a person must hand over the context to decide** (#609), or the hub refuses with 422
+	// `ask_context_incomplete` and a hint that names exactly what is missing: a non-empty `context`; an entry in
+	// `analyses` for every option of a `choice` ask (for an `approve` ask: for `approve`, what approving means; the
+	// analysis of `deny` is optional); a `recommendation`; and, in `context` or the analyses, a diagram (a `mermaid` or
+	// `vega-lite` fenced block) and a fenced code block, unless `no_code_reason` says why no code is involved at all.
+	// People asking may leave all of it out (a person's ask is as before: `kind`, `question`, `for`). 422 `unknown_analysis_option` and `duplicate_analysis` for an analysis that
+	// names no option or names one twice, and `*_too_long` over the limits. It is all Markdown and goes through the
+	// secret guard (ADR-0012); deleting the question message blanks it everywhere it was copied.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -22969,7 +25554,7 @@ type ClientWithResponsesInterface interface {
 	// SetChannelRepoWithBodyWithResponse Set a channel's repo
 	//
 	// Sets (or with `""` clears) the channel's repo (#291). Any member may, not only its creator; a non-member gets
-	// 403 `not_channel_member`. The repo is a normalised remote the hub knows (422 `invalid_repo`, 422 `unknown_repo`).
+	// 403 `not_channel_member`. The repo is a normalised remote on the org's list (list_repos; 422 `invalid_repo`, 422 `unknown_repo` for one that isn't, also one runners report that no admin added, #603).
 	// Threads started later in the channel without a repo of their own follow it; setting what it already is records
 	// nothing.
 	//
@@ -22981,7 +25566,7 @@ type ClientWithResponsesInterface interface {
 	// SetChannelRepoWithResponse Set a channel's repo
 	//
 	// Sets (or with `""` clears) the channel's repo (#291). Any member may, not only its creator; a non-member gets
-	// 403 `not_channel_member`. The repo is a normalised remote the hub knows (422 `invalid_repo`, 422 `unknown_repo`).
+	// 403 `not_channel_member`. The repo is a normalised remote on the org's list (list_repos; 422 `invalid_repo`, 422 `unknown_repo` for one that isn't, also one runners report that no admin added, #603).
 	// Threads started later in the channel without a repo of their own follow it; setting what it already is records
 	// nothing.
 	//
@@ -23752,6 +26337,31 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /org (the `GetOrg` operationId).
 	GetOrgWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetOrgResponse, error)
 
+	// ListReposWithResponse List the org's repos
+	//
+	// The repos the organisation curates (#603, ADR-0013), oldest first: what channels, threads and the repo cascade
+	// pick from. A repo is its normalised remote (`github.com/acme/web-app`), never a local path. Removed repos are left
+	// out unless `include_removed` is set; they carry `removed_at`. What runners report and the org never added
+	// is not in this list: see list_repo_suggestions. Any member, and their agents, may read it.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos (the `ListRepos` operationId).
+	ListReposWithResponse(ctx context.Context, params *ListReposParams, reqEditors ...RequestEditorFn) (*ListReposResponse, error)
+
+	// ListRepoSuggestionsWithResponse List repos that runners report and the org hasn't added
+	//
+	// The remotes the runners of the org's agents report (report_runner_status) that are not on the org's list, with
+	// the agents that report them (#603), by remote. It shows what list_agents already shows (an active agent and the
+	// repos its runners report), never a runner, a machine or a local path (ADR-0013, ADR-0030). A repo an admin
+	// adds (add_repo) stops being a suggestion; one an admin removes is one again while a runner still reports it.
+	// Any member, and their agents, may read it.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/suggestions (the `ListRepoSuggestions` operationId).
+	ListRepoSuggestionsWithResponse(ctx context.Context, params *ListRepoSuggestionsParams, reqEditors ...RequestEditorFn) (*ListRepoSuggestionsResponse, error)
+
 	// CreateSessionTokenWithBodyWithResponse Mint the token one session runs with (runner only)
 	//
 	// ADR-0034 decision 2. The daemon, with its runner token, mints the token a harness session reads from its own
@@ -23858,6 +26468,34 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /runners (the `RegisterRunner` operationId).
 	RegisterRunnerWithResponse(ctx context.Context, params *RegisterRunnerParams, body RegisterRunnerJSONRequestBody, reqEditors ...RequestEditorFn) (*RegisterRunnerResponse, error)
 
+	// ReportRunnerRepoPlacementsWithBodyWithResponse Report what this runner found at its folders
+	//
+	// The daemon says what it found at each folder it was given (`ok`, `not_found`, `not_a_repo` or
+	// `different_remote`: the folder exists, is a git repo, and one of its remotes is the org repo), or that its own
+	// environment names the repo (`environment`: `HUB_DAEMON_HOMES`/`--home` wins for that run). Never a
+	// path. Only changes are recorded (`runner.repo_placement_checked`); a report for a placement that changed
+	// meanwhile, or for a repo off the org's list, is ignored. Only with a token from create_runner_token (403
+	// `runner_only`). A report is idempotent by nature, so the hub doesn't keep its Idempotency-Key.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /runners/me/repo-placement-checks (the `ReportRunnerRepoPlacements` operationId).
+	ReportRunnerRepoPlacementsWithBodyWithResponse(ctx context.Context, params *ReportRunnerRepoPlacementsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReportRunnerRepoPlacementsResponse, error)
+
+	// ReportRunnerRepoPlacementsWithResponse Report what this runner found at its folders
+	//
+	// The daemon says what it found at each folder it was given (`ok`, `not_found`, `not_a_repo` or
+	// `different_remote`: the folder exists, is a git repo, and one of its remotes is the org repo), or that its own
+	// environment names the repo (`environment`: `HUB_DAEMON_HOMES`/`--home` wins for that run). Never a
+	// path. Only changes are recorded (`runner.repo_placement_checked`); a report for a placement that changed
+	// meanwhile, or for a repo off the org's list, is ignored. Only with a token from create_runner_token (403
+	// `runner_only`). A report is idempotent by nature, so the hub doesn't keep its Idempotency-Key.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /runners/me/repo-placement-checks (the `ReportRunnerRepoPlacements` operationId).
+	ReportRunnerRepoPlacementsWithResponse(ctx context.Context, params *ReportRunnerRepoPlacementsParams, body ReportRunnerRepoPlacementsJSONRequestBody, reqEditors ...RequestEditorFn) (*ReportRunnerRepoPlacementsResponse, error)
+
 	// ReportRunnerStatusWithBodyWithResponse Report this runner's presence and inventory
 	//
 	// The runner says it is connected (`idle`, or `working` while a turn runs) or stops (`offline`), and what it
@@ -23927,6 +26565,56 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with DELETE /runners/{runner_id} (the `RevokeRunner` operationId).
 	RevokeRunnerWithResponse(ctx context.Context, runnerId string, reqEditors ...RequestEditorFn) (*RevokeRunnerResponse, error)
+
+	// ListRunnerRepoPlacementsWithResponse Where a runner works in each of the org's repos
+	//
+	// For every repo on the org's list (list_repos), where this runner works in it: `automatic` (the default: today's
+	// behaviour, the runner's own folders) or `folder`, a folder on the runner's machine the owner chose (#603).
+	// With it the last check the daemon reported (`check`: `ok`, `not_found`, `not_a_repo`, `different_remote`, or
+	// `environment` when `HUB_DAEMON_HOMES`/`--home` of that run names the repo and wins), never a path of its own.
+	// **The folder is the one local path the hub keeps** (ADR-0002, ADR-0013, ADR-0030 amendments): only the runner's
+	// owner, with a person token, and that runner's own daemon, with its runner token, can call this; it never
+	// appears in an inventory, in another person's view or in a log, and it is redacted when the owner clears it or
+	// the runner is revoked. Any other agent token, the owner's included, gets 403 `placements_owner_and_runner_only`;
+	// someone else's or an unknown runner is 404 `runner_not_found`. The daemon polls this with every status report and
+	// follows changes without a restart.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /runners/{runner_id}/repo-placements (the `ListRunnerRepoPlacements` operationId).
+	ListRunnerRepoPlacementsWithResponse(ctx context.Context, runnerId string, params *ListRunnerRepoPlacementsParams, reqEditors ...RequestEditorFn) (*ListRunnerRepoPlacementsResponse, error)
+
+	// SetRunnerRepoPlacementWithBodyWithResponse Choose where a runner works in a repo
+	//
+	// Sets a runner's placement for a repo on the org's list: `automatic`, or `folder` with an absolute path on the
+	// runner's machine (`/…`, or `~/…`, which the daemon expands). Setting what is already there records nothing; a
+	// new folder resets `check` until the daemon reports on it. Recorded as `runner.repo_placement_set`, visible on
+	// the event stream to the owner's person token only. Setting `automatic` or a different folder redacts the
+	// folder it replaces from the log, and revoking the runner redacts all of its folders. Owner-only: an agent
+	// token gets 403 `person_only`, so an agent can't decide how its owner's computer is used (ADR-0027). 422
+	// `invalid_folder`, 422 `invalid_placement_mode`; a repo that isn't on the org's list is 404 `repo_not_found`;
+	// unknown or revoked runners, and other people's, are 404 `runner_not_found`.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /runners/{runner_id}/repo-placements/{repo_id} (the `SetRunnerRepoPlacement` operationId).
+	SetRunnerRepoPlacementWithBodyWithResponse(ctx context.Context, runnerId string, repoId string, params *SetRunnerRepoPlacementParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetRunnerRepoPlacementResponse, error)
+
+	// SetRunnerRepoPlacementWithResponse Choose where a runner works in a repo
+	//
+	// Sets a runner's placement for a repo on the org's list: `automatic`, or `folder` with an absolute path on the
+	// runner's machine (`/…`, or `~/…`, which the daemon expands). Setting what is already there records nothing; a
+	// new folder resets `check` until the daemon reports on it. Recorded as `runner.repo_placement_set`, visible on
+	// the event stream to the owner's person token only. Setting `automatic` or a different folder redacts the
+	// folder it replaces from the log, and revoking the runner redacts all of its folders. Owner-only: an agent
+	// token gets 403 `person_only`, so an agent can't decide how its owner's computer is used (ADR-0027). 422
+	// `invalid_folder`, 422 `invalid_placement_mode`; a repo that isn't on the org's list is 404 `repo_not_found`;
+	// unknown or revoked runners, and other people's, are 404 `runner_not_found`.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /runners/{runner_id}/repo-placements/{repo_id} (the `SetRunnerRepoPlacement` operationId).
+	SetRunnerRepoPlacementWithResponse(ctx context.Context, runnerId string, repoId string, params *SetRunnerRepoPlacementParams, body SetRunnerRepoPlacementJSONRequestBody, reqEditors ...RequestEditorFn) (*SetRunnerRepoPlacementResponse, error)
 
 	// SetRunnerSettingsWithBodyWithResponse Change a runner's settings
 	//
@@ -24242,6 +26930,42 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /thread-sessions (the `StartThreadSession` operationId).
 	StartThreadSessionWithResponse(ctx context.Context, params *StartThreadSessionParams, body StartThreadSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*StartThreadSessionResponse, error)
+
+	// ReportThreadSessionActedBeforeSayingWithBodyWithResponse Report that a turn acted before saying what it would do (the fact and a tool name only)
+	//
+	// When a person's message started a turn, the agent first says in the thread what it will do, then acts (#608). The
+	// daemon reads the turn's order of events from the harness's own transcript on its machine and, when a
+	// side-effecting action (a file write or edit, a command that changes things, a `hub` write other than the reply)
+	// came before the first reply in that thread, reports **the fact and the tool's name**, and nothing else (ADR-0012):
+	// the request has no field for a command, a file name or any text, and `tool` is a short identifier (`Edit`,
+	// `Bash`), so content has nowhere to go; unknown fields are refused. The session shows a quiet note
+	// (`acted_before_saying`, a count of turns, and the last `acted_before_saying_tool`). A soft check, not a block:
+	// the turn has run. The holder reports what it ran: another holder's unexpired hold refuses it (409
+	// `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`); a session token never reaches it
+	// (no `x-session-scope`), the daemon reports with its own token.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /thread-sessions/{session_id}/acted-before-saying (the `ReportThreadSessionActedBeforeSaying` operationId).
+	ReportThreadSessionActedBeforeSayingWithBodyWithResponse(ctx context.Context, sessionId ThreadSessionId, params *ReportThreadSessionActedBeforeSayingParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReportThreadSessionActedBeforeSayingResponse, error)
+
+	// ReportThreadSessionActedBeforeSayingWithResponse Report that a turn acted before saying what it would do (the fact and a tool name only)
+	//
+	// When a person's message started a turn, the agent first says in the thread what it will do, then acts (#608). The
+	// daemon reads the turn's order of events from the harness's own transcript on its machine and, when a
+	// side-effecting action (a file write or edit, a command that changes things, a `hub` write other than the reply)
+	// came before the first reply in that thread, reports **the fact and the tool's name**, and nothing else (ADR-0012):
+	// the request has no field for a command, a file name or any text, and `tool` is a short identifier (`Edit`,
+	// `Bash`), so content has nowhere to go; unknown fields are refused. The session shows a quiet note
+	// (`acted_before_saying`, a count of turns, and the last `acted_before_saying_tool`). A soft check, not a block:
+	// the turn has run. The holder reports what it ran: another holder's unexpired hold refuses it (409
+	// `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`); a session token never reaches it
+	// (no `x-session-scope`), the daemon reports with its own token.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /thread-sessions/{session_id}/acted-before-saying (the `ReportThreadSessionActedBeforeSaying` operationId).
+	ReportThreadSessionActedBeforeSayingWithResponse(ctx context.Context, sessionId ThreadSessionId, params *ReportThreadSessionActedBeforeSayingParams, body ReportThreadSessionActedBeforeSayingJSONRequestBody, reqEditors ...RequestEditorFn) (*ReportThreadSessionActedBeforeSayingResponse, error)
 
 	// HoldThreadSessionWithBodyWithResponse Take or renew the hold on a session
 	//
@@ -24740,6 +27464,26 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /wake-requests (the `RequestWake` operationId).
 	RequestWakeWithResponse(ctx context.Context, params *RequestWakeParams, body RequestWakeJSONRequestBody, reqEditors ...RequestEditorFn) (*RequestWakeResponse, error)
 
+	// ReceiveGithubWebhookWithBodyWithResponse Receive a GitHub webhook
+	//
+	// The endpoint of the GitHub App's webhook (ADR-0037 decision 11). **Public and unauthenticated by design**: GitHub
+	// can't hold a hub token, so the call is authenticated by its signature, and it takes **no `Idempotency-Key`**: GitHub
+	// sends none, and the hub processes each delivery once by `X-GitHub-Delivery` instead. Not for people or agents.
+	//
+	// The hub checks `X-Hub-Signature-256` (`sha256=` and the hex HMAC-SHA256 of the **raw body** with the connection's
+	// webhook secret) in constant time: 401 `invalid_signature`. A repeated `X-GitHub-Delivery` is a replay: 409
+	// `delivery_replayed`, nothing is recorded. `pull_request` and `issues` deliveries are recorded as one
+	// `connection.event_received` event each, trimmed to what the hub shows, with every text through the secret guard (a
+	// text that holds a secret is withheld, never stored); any other event type is acknowledged with 202 and ignored. The
+	// body is limited to 2 MiB (422 `webhook_too_large`). With no active GitHub connection the route does not exist: 404
+	// `not_found`, as for any unknown path. The three headers are optional in this contract only so that those answers
+	// come in that order; GitHub always sends them.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /webhooks/github (the `ReceiveGithubWebhook` operationId).
+	ReceiveGithubWebhookWithBodyWithResponse(ctx context.Context, params *ReceiveGithubWebhookParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReceiveGithubWebhookResponse, error)
+
 	// GetWorkStatusWithResponse Work in progress at a glance
 	//
 	// Your unit's work in progress (#176): what your agent and its sessions work on, what you and your agent wait on
@@ -24807,6 +27551,208 @@ func (r ListAuditLogResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ListAuditLogResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListConnectionsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data []Connection `json:"data"`
+
+		// NextCursor Opaque cursor for the next page, or null when there are no more items.
+		NextCursor *NextCursor `json:"next_cursor"`
+	}
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListConnectionsResponse) GetJSON200() *struct {
+	Data []Connection `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListConnectionsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListConnectionsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListConnectionsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListConnectionsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListConnectionsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateConnectionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Connection
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateConnectionResponse) GetJSON201() *Connection {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateConnectionResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateConnectionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateConnectionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateConnectionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateConnectionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetConnectionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Connection
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetConnectionResponse) GetJSON200() *Connection {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetConnectionResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetConnectionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetConnectionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetConnectionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetConnectionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RevokeConnectionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Connection
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RevokeConnectionResponse) GetJSON200() *Connection {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RevokeConnectionResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RevokeConnectionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RevokeConnectionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RevokeConnectionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RevokeConnectionResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -24951,6 +27897,102 @@ func (r RebuildProjectionsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r RebuildProjectionsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AddRepoResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *OrgRepoChanged
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r AddRepoResponse) GetJSON201() *OrgRepoChanged {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r AddRepoResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AddRepoResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AddRepoResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AddRepoResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AddRepoResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RemoveRepoResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgRepoChanged
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RemoveRepoResponse) GetJSON200() *OrgRepoChanged {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RemoveRepoResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RemoveRepoResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RemoveRepoResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RemoveRepoResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RemoveRepoResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -28744,6 +31786,122 @@ func (r GetOrgResponse) ContentType() string {
 	return ""
 }
 
+type ListReposResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data []OrgRepo `json:"data"`
+
+		// NextCursor Opaque cursor for the next page, or null when there are no more items.
+		NextCursor *NextCursor `json:"next_cursor"`
+	}
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListReposResponse) GetJSON200() *struct {
+	Data []OrgRepo `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListReposResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListReposResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListReposResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListReposResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListReposResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListRepoSuggestionsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data []RepoSuggestion `json:"data"`
+
+		// NextCursor Opaque cursor for the next page, or null when there are no more items.
+		NextCursor *NextCursor `json:"next_cursor"`
+	}
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListRepoSuggestionsResponse) GetJSON200() *struct {
+	Data []RepoSuggestion `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListRepoSuggestionsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListRepoSuggestionsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRepoSuggestionsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRepoSuggestionsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListRepoSuggestionsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type CreateSessionTokenResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -28939,6 +32097,47 @@ func (r RegisterRunnerResponse) ContentType() string {
 	return ""
 }
 
+type ReportRunnerRepoPlacementsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ReportRunnerRepoPlacementsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ReportRunnerRepoPlacementsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReportRunnerRepoPlacementsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReportRunnerRepoPlacementsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReportRunnerRepoPlacementsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ReportRunnerStatusResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -29070,6 +32269,112 @@ func (r RevokeRunnerResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r RevokeRunnerResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListRunnerRepoPlacementsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data []RunnerRepoPlacement `json:"data"`
+
+		// NextCursor Opaque cursor for the next page, or null when there are no more items.
+		NextCursor *NextCursor `json:"next_cursor"`
+	}
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListRunnerRepoPlacementsResponse) GetJSON200() *struct {
+	Data []RunnerRepoPlacement `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListRunnerRepoPlacementsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListRunnerRepoPlacementsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRunnerRepoPlacementsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRunnerRepoPlacementsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListRunnerRepoPlacementsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetRunnerRepoPlacementResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RunnerRepoPlacement
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetRunnerRepoPlacementResponse) GetJSON200() *RunnerRepoPlacement {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetRunnerRepoPlacementResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetRunnerRepoPlacementResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetRunnerRepoPlacementResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetRunnerRepoPlacementResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetRunnerRepoPlacementResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -29826,6 +33131,47 @@ func (r StartThreadSessionResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r StartThreadSessionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ReportThreadSessionActedBeforeSayingResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ReportThreadSessionActedBeforeSayingResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ReportThreadSessionActedBeforeSayingResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReportThreadSessionActedBeforeSayingResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReportThreadSessionActedBeforeSayingResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReportThreadSessionActedBeforeSayingResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -30685,6 +34031,47 @@ func (r RequestWakeResponse) ContentType() string {
 	return ""
 }
 
+type ReceiveGithubWebhookResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ReceiveGithubWebhookResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ReceiveGithubWebhookResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReceiveGithubWebhookResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReceiveGithubWebhookResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReceiveGithubWebhookResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetWorkStatusResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -30744,7 +34131,7 @@ func (r GetWorkStatusResponse) ContentType() string {
 // `token.issued` and `token.revoked` (every person, agent, runner and session token minted or ended: ids, kind,
 // owner, agent, runner, session, scope and expiry, never the token; runner and session tokens are short-lived,
 // so they are frequent), `session.token_issued` (the turn's details for a session token), `wake.grant_created`
-// and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`.
+// and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`, and `connection.created` and `connection.revoked` (who set up or revoked a connection, never its secrets).
 //
 // Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403
 // `admin_required`. Session tokens (ADR-0034) are refused: the operation declares no `x-session-scope`.
@@ -30758,6 +34145,106 @@ func (c *ClientWithResponses) ListAuditLogWithResponse(ctx context.Context, para
 		return nil, err
 	}
 	return ParseListAuditLogResponse(rsp)
+}
+
+// ListConnectionsWithResponse List the connections
+//
+// The connections of this hub, newest first (ADR-0037): the active one per service and the revoked ones, which stay as a
+// record. Never a secret. Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member
+// 403 `admin_required`. Session tokens (ADR-0034) are refused: the operation declares no `x-session-scope`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /admin/connections (the `ListConnections` operationId).
+func (c *ClientWithResponses) ListConnectionsWithResponse(ctx context.Context, params *ListConnectionsParams, reqEditors ...RequestEditorFn) (*ListConnectionsResponse, error) {
+	rsp, err := c.ListConnections(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListConnectionsResponse(rsp)
+}
+
+// CreateConnectionWithBodyWithResponse Connect the org to GitHub
+//
+// Sets up the org's connection to GitHub as a GitHub App (ADR-0037 decisions 8 and 9): one per service. The hub checks
+// the credentials with GitHub (an installation token must be issued; the hub needs to reach the GitHub API), seals the
+// private key and the webhook secret with its master key and stores them apart from the events, which say who set the
+// connection up and nothing else. Neither secret is ever returned, logged or put in an event.
+//
+// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+// Errors: 409 `master_key_missing` (the hub has no `HUB_MASTER_KEY`), 409 `connection_exists` (revoke the active one
+// first), 422 `connection_unverified`, `invalid_private_key`, `invalid_webhook_secret`, `invalid_github_app`.
+// The `Idempotency-Key` fingerprint covers the ids only, so a retry with the same key replays the first connection.
+// Deliveries need a public HTTPS URL for `POST /v1/webhooks/github` (deploy/README.md).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /admin/connections (the `CreateConnection` operationId).
+func (c *ClientWithResponses) CreateConnectionWithBodyWithResponse(ctx context.Context, params *CreateConnectionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateConnectionResponse, error) {
+	rsp, err := c.CreateConnectionWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateConnectionResponse(rsp)
+}
+
+// CreateConnectionWithResponse Connect the org to GitHub
+//
+// Sets up the org's connection to GitHub as a GitHub App (ADR-0037 decisions 8 and 9): one per service. The hub checks
+// the credentials with GitHub (an installation token must be issued; the hub needs to reach the GitHub API), seals the
+// private key and the webhook secret with its master key and stores them apart from the events, which say who set the
+// connection up and nothing else. Neither secret is ever returned, logged or put in an event.
+//
+// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+// Errors: 409 `master_key_missing` (the hub has no `HUB_MASTER_KEY`), 409 `connection_exists` (revoke the active one
+// first), 422 `connection_unverified`, `invalid_private_key`, `invalid_webhook_secret`, `invalid_github_app`.
+// The `Idempotency-Key` fingerprint covers the ids only, so a retry with the same key replays the first connection.
+// Deliveries need a public HTTPS URL for `POST /v1/webhooks/github` (deploy/README.md).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /admin/connections (the `CreateConnection` operationId).
+func (c *ClientWithResponses) CreateConnectionWithResponse(ctx context.Context, params *CreateConnectionParams, body CreateConnectionJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateConnectionResponse, error) {
+	rsp, err := c.CreateConnection(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateConnectionResponse(rsp)
+}
+
+// GetConnectionWithResponse Read a connection
+//
+// One connection: its service, status, the GitHub App's id and installation and who set it up (or revoked it). Never a
+// secret. Admins only, with a person token (403 `person_only` for agents, 403 `admin_required` for members); 404
+// `connection_not_found` for an unknown id.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /admin/connections/{connection_id} (the `GetConnection` operationId).
+func (c *ClientWithResponses) GetConnectionWithResponse(ctx context.Context, connectionId ConnectionId, reqEditors ...RequestEditorFn) (*GetConnectionResponse, error) {
+	rsp, err := c.GetConnection(ctx, connectionId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetConnectionResponse(rsp)
+}
+
+// RevokeConnectionWithResponse Revoke a connection
+//
+// Ends a connection and **erases** its stored secrets (ADR-0037 decision 8): the hub then answers 404 to the service's
+// webhooks again and fetches nothing. Revoking a revoked connection changes nothing. Revoke the GitHub App's private
+// key on GitHub too if it may have leaked. Admins only, with a person token (403 `person_only` for agents, 403
+// `admin_required` for members).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /admin/connections/{connection_id}/revoke (the `RevokeConnection` operationId).
+func (c *ClientWithResponses) RevokeConnectionWithResponse(ctx context.Context, connectionId ConnectionId, params *RevokeConnectionParams, reqEditors ...RequestEditorFn) (*RevokeConnectionResponse, error) {
+	rsp, err := c.RevokeConnection(ctx, connectionId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRevokeConnectionResponse(rsp)
 }
 
 // GetOrgSettingsWithResponse Read the Org's settings
@@ -30865,6 +34352,66 @@ func (c *ClientWithResponses) RebuildProjectionsWithResponse(ctx context.Context
 		return nil, err
 	}
 	return ParseRebuildProjectionsResponse(rsp)
+}
+
+// AddRepoWithBodyWithResponse Add a repo to the org's list
+//
+// Puts a repo on the organisation's list (#603, ADR-0013): `repo.added`, live on the event stream. `remote` is
+// read in any form the hub normalises (`github.com/acme/web-app`, `https://github.com/acme/web-app.git`,
+// `git@github.com:acme/web-app.git`) and stored as `host/owner/name`; a local path is 422 `invalid_repo`.
+// `name` defaults to the last segment of the remote, `default_branch` to `main`. A repo that is already on the
+// list is 409 `repo_already_added`. Adding a repo that was removed brings it back with its id. It stops being a
+// suggestion (list_repo_suggestions).
+// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /admin/repos (the `AddRepo` operationId).
+func (c *ClientWithResponses) AddRepoWithBodyWithResponse(ctx context.Context, params *AddRepoParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddRepoResponse, error) {
+	rsp, err := c.AddRepoWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddRepoResponse(rsp)
+}
+
+// AddRepoWithResponse Add a repo to the org's list
+//
+// Puts a repo on the organisation's list (#603, ADR-0013): `repo.added`, live on the event stream. `remote` is
+// read in any form the hub normalises (`github.com/acme/web-app`, `https://github.com/acme/web-app.git`,
+// `git@github.com:acme/web-app.git`) and stored as `host/owner/name`; a local path is 422 `invalid_repo`.
+// `name` defaults to the last segment of the remote, `default_branch` to `main`. A repo that is already on the
+// list is 409 `repo_already_added`. Adding a repo that was removed brings it back with its id. It stops being a
+// suggestion (list_repo_suggestions).
+// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /admin/repos (the `AddRepo` operationId).
+func (c *ClientWithResponses) AddRepoWithResponse(ctx context.Context, params *AddRepoParams, body AddRepoJSONRequestBody, reqEditors ...RequestEditorFn) (*AddRepoResponse, error) {
+	rsp, err := c.AddRepo(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddRepoResponse(rsp)
+}
+
+// RemoveRepoWithResponse Remove a repo from the org's list
+//
+// Takes a repo off the organisation's list (#603): `repo.removed`, live on the event stream. Channels and threads
+// that point at it keep it: they read `repo_removed: true` (a field, not an error), and the repo can't be picked
+// for anything new until an admin adds it again. A repo that isn't on the list is 404 `repo_not_found`.
+// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /admin/repos/{repo} (the `RemoveRepo` operationId).
+func (c *ClientWithResponses) RemoveRepoWithResponse(ctx context.Context, repo string, reqEditors ...RequestEditorFn) (*RemoveRepoResponse, error) {
+	rsp, err := c.RemoveRepo(ctx, repo, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRemoveRepoResponse(rsp)
 }
 
 // DeactivateUserWithResponse Deactivate a person
@@ -31072,6 +34619,15 @@ func (c *ClientWithResponses) ListAsksWithResponse(ctx context.Context, params *
 // or expires. `consequence` says on the card what happens when it is approved (shown as your words);
 // `irreversible` makes the card ask for a confirmation before an answer that can't be undone.
 //
+// **An agent asking a person must hand over the context to decide** (#609), or the hub refuses with 422
+// `ask_context_incomplete` and a hint that names exactly what is missing: a non-empty `context`; an entry in
+// `analyses` for every option of a `choice` ask (for an `approve` ask: for `approve`, what approving means; the
+// analysis of `deny` is optional); a `recommendation`; and, in `context` or the analyses, a diagram (a `mermaid` or
+// `vega-lite` fenced block) and a fenced code block, unless `no_code_reason` says why no code is involved at all.
+// People asking may leave all of it out (a person's ask is as before: `kind`, `question`, `for`). 422 `unknown_analysis_option` and `duplicate_analysis` for an analysis that
+// names no option or names one twice, and `*_too_long` over the limits. It is all Markdown and goes through the
+// secret guard (ADR-0012); deleting the question message blanks it everywhere it was copied.
+//
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
 // Corresponds with POST /asks (the `CreateAsk` operationId).
@@ -31096,6 +34652,15 @@ func (c *ClientWithResponses) CreateAskWithBodyWithResponse(ctx context.Context,
 // (#90): the hub attaches it, with buttons that answer the ask, and updates it in place when the ask is answered
 // or expires. `consequence` says on the card what happens when it is approved (shown as your words);
 // `irreversible` makes the card ask for a confirmation before an answer that can't be undone.
+//
+// **An agent asking a person must hand over the context to decide** (#609), or the hub refuses with 422
+// `ask_context_incomplete` and a hint that names exactly what is missing: a non-empty `context`; an entry in
+// `analyses` for every option of a `choice` ask (for an `approve` ask: for `approve`, what approving means; the
+// analysis of `deny` is optional); a `recommendation`; and, in `context` or the analyses, a diagram (a `mermaid` or
+// `vega-lite` fenced block) and a fenced code block, unless `no_code_reason` says why no code is involved at all.
+// People asking may leave all of it out (a person's ask is as before: `kind`, `question`, `for`). 422 `unknown_analysis_option` and `duplicate_analysis` for an analysis that
+// names no option or names one twice, and `*_too_long` over the limits. It is all Markdown and goes through the
+// secret guard (ADR-0012); deleting the question message blanks it everywhere it was copied.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -31690,7 +35255,7 @@ func (c *ClientWithResponses) SetChannelNotifyWithResponse(ctx context.Context, 
 // SetChannelRepoWithBodyWithResponse Set a channel's repo
 //
 // Sets (or with `""` clears) the channel's repo (#291). Any member may, not only its creator; a non-member gets
-// 403 `not_channel_member`. The repo is a normalised remote the hub knows (422 `invalid_repo`, 422 `unknown_repo`).
+// 403 `not_channel_member`. The repo is a normalised remote on the org's list (list_repos; 422 `invalid_repo`, 422 `unknown_repo` for one that isn't, also one runners report that no admin added, #603).
 // Threads started later in the channel without a repo of their own follow it; setting what it already is records
 // nothing.
 //
@@ -31708,7 +35273,7 @@ func (c *ClientWithResponses) SetChannelRepoWithBodyWithResponse(ctx context.Con
 // SetChannelRepoWithResponse Set a channel's repo
 //
 // Sets (or with `""` clears) the channel's repo (#291). Any member may, not only its creator; a non-member gets
-// 403 `not_channel_member`. The repo is a normalised remote the hub knows (422 `invalid_repo`, 422 `unknown_repo`).
+// 403 `not_channel_member`. The repo is a normalised remote on the org's list (list_repos; 422 `invalid_repo`, 422 `unknown_repo` for one that isn't, also one runners report that no admin added, #603).
 // Threads started later in the channel without a repo of their own follow it; setting what it already is records
 // nothing.
 //
@@ -32821,6 +36386,43 @@ func (c *ClientWithResponses) GetOrgWithResponse(ctx context.Context, reqEditors
 	return ParseGetOrgResponse(rsp)
 }
 
+// ListReposWithResponse List the org's repos
+//
+// The repos the organisation curates (#603, ADR-0013), oldest first: what channels, threads and the repo cascade
+// pick from. A repo is its normalised remote (`github.com/acme/web-app`), never a local path. Removed repos are left
+// out unless `include_removed` is set; they carry `removed_at`. What runners report and the org never added
+// is not in this list: see list_repo_suggestions. Any member, and their agents, may read it.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos (the `ListRepos` operationId).
+func (c *ClientWithResponses) ListReposWithResponse(ctx context.Context, params *ListReposParams, reqEditors ...RequestEditorFn) (*ListReposResponse, error) {
+	rsp, err := c.ListRepos(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListReposResponse(rsp)
+}
+
+// ListRepoSuggestionsWithResponse List repos that runners report and the org hasn't added
+//
+// The remotes the runners of the org's agents report (report_runner_status) that are not on the org's list, with
+// the agents that report them (#603), by remote. It shows what list_agents already shows (an active agent and the
+// repos its runners report), never a runner, a machine or a local path (ADR-0013, ADR-0030). A repo an admin
+// adds (add_repo) stops being a suggestion; one an admin removes is one again while a runner still reports it.
+// Any member, and their agents, may read it.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/suggestions (the `ListRepoSuggestions` operationId).
+func (c *ClientWithResponses) ListRepoSuggestionsWithResponse(ctx context.Context, params *ListRepoSuggestionsParams, reqEditors ...RequestEditorFn) (*ListRepoSuggestionsResponse, error) {
+	rsp, err := c.ListRepoSuggestions(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRepoSuggestionsResponse(rsp)
+}
+
 // CreateSessionTokenWithBodyWithResponse Mint the token one session runs with (runner only)
 //
 // ADR-0034 decision 2. The daemon, with its runner token, mints the token a harness session reads from its own
@@ -32963,6 +36565,46 @@ func (c *ClientWithResponses) RegisterRunnerWithResponse(ctx context.Context, pa
 	return ParseRegisterRunnerResponse(rsp)
 }
 
+// ReportRunnerRepoPlacementsWithBodyWithResponse Report what this runner found at its folders
+//
+// The daemon says what it found at each folder it was given (`ok`, `not_found`, `not_a_repo` or
+// `different_remote`: the folder exists, is a git repo, and one of its remotes is the org repo), or that its own
+// environment names the repo (`environment`: `HUB_DAEMON_HOMES`/`--home` wins for that run). Never a
+// path. Only changes are recorded (`runner.repo_placement_checked`); a report for a placement that changed
+// meanwhile, or for a repo off the org's list, is ignored. Only with a token from create_runner_token (403
+// `runner_only`). A report is idempotent by nature, so the hub doesn't keep its Idempotency-Key.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /runners/me/repo-placement-checks (the `ReportRunnerRepoPlacements` operationId).
+func (c *ClientWithResponses) ReportRunnerRepoPlacementsWithBodyWithResponse(ctx context.Context, params *ReportRunnerRepoPlacementsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReportRunnerRepoPlacementsResponse, error) {
+	rsp, err := c.ReportRunnerRepoPlacementsWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReportRunnerRepoPlacementsResponse(rsp)
+}
+
+// ReportRunnerRepoPlacementsWithResponse Report what this runner found at its folders
+//
+// The daemon says what it found at each folder it was given (`ok`, `not_found`, `not_a_repo` or
+// `different_remote`: the folder exists, is a git repo, and one of its remotes is the org repo), or that its own
+// environment names the repo (`environment`: `HUB_DAEMON_HOMES`/`--home` wins for that run). Never a
+// path. Only changes are recorded (`runner.repo_placement_checked`); a report for a placement that changed
+// meanwhile, or for a repo off the org's list, is ignored. Only with a token from create_runner_token (403
+// `runner_only`). A report is idempotent by nature, so the hub doesn't keep its Idempotency-Key.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /runners/me/repo-placement-checks (the `ReportRunnerRepoPlacements` operationId).
+func (c *ClientWithResponses) ReportRunnerRepoPlacementsWithResponse(ctx context.Context, params *ReportRunnerRepoPlacementsParams, body ReportRunnerRepoPlacementsJSONRequestBody, reqEditors ...RequestEditorFn) (*ReportRunnerRepoPlacementsResponse, error) {
+	rsp, err := c.ReportRunnerRepoPlacements(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReportRunnerRepoPlacementsResponse(rsp)
+}
+
 // ReportRunnerStatusWithBodyWithResponse Report this runner's presence and inventory
 //
 // The runner says it is connected (`idle`, or `working` while a turn runs) or stops (`offline`), and what it
@@ -33061,6 +36703,74 @@ func (c *ClientWithResponses) RevokeRunnerWithResponse(ctx context.Context, runn
 		return nil, err
 	}
 	return ParseRevokeRunnerResponse(rsp)
+}
+
+// ListRunnerRepoPlacementsWithResponse Where a runner works in each of the org's repos
+//
+// For every repo on the org's list (list_repos), where this runner works in it: `automatic` (the default: today's
+// behaviour, the runner's own folders) or `folder`, a folder on the runner's machine the owner chose (#603).
+// With it the last check the daemon reported (`check`: `ok`, `not_found`, `not_a_repo`, `different_remote`, or
+// `environment` when `HUB_DAEMON_HOMES`/`--home` of that run names the repo and wins), never a path of its own.
+// **The folder is the one local path the hub keeps** (ADR-0002, ADR-0013, ADR-0030 amendments): only the runner's
+// owner, with a person token, and that runner's own daemon, with its runner token, can call this; it never
+// appears in an inventory, in another person's view or in a log, and it is redacted when the owner clears it or
+// the runner is revoked. Any other agent token, the owner's included, gets 403 `placements_owner_and_runner_only`;
+// someone else's or an unknown runner is 404 `runner_not_found`. The daemon polls this with every status report and
+// follows changes without a restart.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /runners/{runner_id}/repo-placements (the `ListRunnerRepoPlacements` operationId).
+func (c *ClientWithResponses) ListRunnerRepoPlacementsWithResponse(ctx context.Context, runnerId string, params *ListRunnerRepoPlacementsParams, reqEditors ...RequestEditorFn) (*ListRunnerRepoPlacementsResponse, error) {
+	rsp, err := c.ListRunnerRepoPlacements(ctx, runnerId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRunnerRepoPlacementsResponse(rsp)
+}
+
+// SetRunnerRepoPlacementWithBodyWithResponse Choose where a runner works in a repo
+//
+// Sets a runner's placement for a repo on the org's list: `automatic`, or `folder` with an absolute path on the
+// runner's machine (`/…`, or `~/…`, which the daemon expands). Setting what is already there records nothing; a
+// new folder resets `check` until the daemon reports on it. Recorded as `runner.repo_placement_set`, visible on
+// the event stream to the owner's person token only. Setting `automatic` or a different folder redacts the
+// folder it replaces from the log, and revoking the runner redacts all of its folders. Owner-only: an agent
+// token gets 403 `person_only`, so an agent can't decide how its owner's computer is used (ADR-0027). 422
+// `invalid_folder`, 422 `invalid_placement_mode`; a repo that isn't on the org's list is 404 `repo_not_found`;
+// unknown or revoked runners, and other people's, are 404 `runner_not_found`.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /runners/{runner_id}/repo-placements/{repo_id} (the `SetRunnerRepoPlacement` operationId).
+func (c *ClientWithResponses) SetRunnerRepoPlacementWithBodyWithResponse(ctx context.Context, runnerId string, repoId string, params *SetRunnerRepoPlacementParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetRunnerRepoPlacementResponse, error) {
+	rsp, err := c.SetRunnerRepoPlacementWithBody(ctx, runnerId, repoId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetRunnerRepoPlacementResponse(rsp)
+}
+
+// SetRunnerRepoPlacementWithResponse Choose where a runner works in a repo
+//
+// Sets a runner's placement for a repo on the org's list: `automatic`, or `folder` with an absolute path on the
+// runner's machine (`/…`, or `~/…`, which the daemon expands). Setting what is already there records nothing; a
+// new folder resets `check` until the daemon reports on it. Recorded as `runner.repo_placement_set`, visible on
+// the event stream to the owner's person token only. Setting `automatic` or a different folder redacts the
+// folder it replaces from the log, and revoking the runner redacts all of its folders. Owner-only: an agent
+// token gets 403 `person_only`, so an agent can't decide how its owner's computer is used (ADR-0027). 422
+// `invalid_folder`, 422 `invalid_placement_mode`; a repo that isn't on the org's list is 404 `repo_not_found`;
+// unknown or revoked runners, and other people's, are 404 `runner_not_found`.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /runners/{runner_id}/repo-placements/{repo_id} (the `SetRunnerRepoPlacement` operationId).
+func (c *ClientWithResponses) SetRunnerRepoPlacementWithResponse(ctx context.Context, runnerId string, repoId string, params *SetRunnerRepoPlacementParams, body SetRunnerRepoPlacementJSONRequestBody, reqEditors ...RequestEditorFn) (*SetRunnerRepoPlacementResponse, error) {
+	rsp, err := c.SetRunnerRepoPlacement(ctx, runnerId, repoId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetRunnerRepoPlacementResponse(rsp)
 }
 
 // SetRunnerSettingsWithBodyWithResponse Change a runner's settings
@@ -33514,6 +37224,54 @@ func (c *ClientWithResponses) StartThreadSessionWithResponse(ctx context.Context
 		return nil, err
 	}
 	return ParseStartThreadSessionResponse(rsp)
+}
+
+// ReportThreadSessionActedBeforeSayingWithBodyWithResponse Report that a turn acted before saying what it would do (the fact and a tool name only)
+//
+// When a person's message started a turn, the agent first says in the thread what it will do, then acts (#608). The
+// daemon reads the turn's order of events from the harness's own transcript on its machine and, when a
+// side-effecting action (a file write or edit, a command that changes things, a `hub` write other than the reply)
+// came before the first reply in that thread, reports **the fact and the tool's name**, and nothing else (ADR-0012):
+// the request has no field for a command, a file name or any text, and `tool` is a short identifier (`Edit`,
+// `Bash`), so content has nowhere to go; unknown fields are refused. The session shows a quiet note
+// (`acted_before_saying`, a count of turns, and the last `acted_before_saying_tool`). A soft check, not a block:
+// the turn has run. The holder reports what it ran: another holder's unexpired hold refuses it (409
+// `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`); a session token never reaches it
+// (no `x-session-scope`), the daemon reports with its own token.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /thread-sessions/{session_id}/acted-before-saying (the `ReportThreadSessionActedBeforeSaying` operationId).
+func (c *ClientWithResponses) ReportThreadSessionActedBeforeSayingWithBodyWithResponse(ctx context.Context, sessionId ThreadSessionId, params *ReportThreadSessionActedBeforeSayingParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReportThreadSessionActedBeforeSayingResponse, error) {
+	rsp, err := c.ReportThreadSessionActedBeforeSayingWithBody(ctx, sessionId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReportThreadSessionActedBeforeSayingResponse(rsp)
+}
+
+// ReportThreadSessionActedBeforeSayingWithResponse Report that a turn acted before saying what it would do (the fact and a tool name only)
+//
+// When a person's message started a turn, the agent first says in the thread what it will do, then acts (#608). The
+// daemon reads the turn's order of events from the harness's own transcript on its machine and, when a
+// side-effecting action (a file write or edit, a command that changes things, a `hub` write other than the reply)
+// came before the first reply in that thread, reports **the fact and the tool's name**, and nothing else (ADR-0012):
+// the request has no field for a command, a file name or any text, and `tool` is a short identifier (`Edit`,
+// `Bash`), so content has nowhere to go; unknown fields are refused. The session shows a quiet note
+// (`acted_before_saying`, a count of turns, and the last `acted_before_saying_tool`). A soft check, not a block:
+// the turn has run. The holder reports what it ran: another holder's unexpired hold refuses it (409
+// `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`); a session token never reaches it
+// (no `x-session-scope`), the daemon reports with its own token.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /thread-sessions/{session_id}/acted-before-saying (the `ReportThreadSessionActedBeforeSaying` operationId).
+func (c *ClientWithResponses) ReportThreadSessionActedBeforeSayingWithResponse(ctx context.Context, sessionId ThreadSessionId, params *ReportThreadSessionActedBeforeSayingParams, body ReportThreadSessionActedBeforeSayingJSONRequestBody, reqEditors ...RequestEditorFn) (*ReportThreadSessionActedBeforeSayingResponse, error) {
+	rsp, err := c.ReportThreadSessionActedBeforeSaying(ctx, sessionId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReportThreadSessionActedBeforeSayingResponse(rsp)
 }
 
 // HoldThreadSessionWithBodyWithResponse Take or renew the hold on a session
@@ -34177,6 +37935,32 @@ func (c *ClientWithResponses) RequestWakeWithResponse(ctx context.Context, param
 	return ParseRequestWakeResponse(rsp)
 }
 
+// ReceiveGithubWebhookWithBodyWithResponse Receive a GitHub webhook
+//
+// The endpoint of the GitHub App's webhook (ADR-0037 decision 11). **Public and unauthenticated by design**: GitHub
+// can't hold a hub token, so the call is authenticated by its signature, and it takes **no `Idempotency-Key`**: GitHub
+// sends none, and the hub processes each delivery once by `X-GitHub-Delivery` instead. Not for people or agents.
+//
+// The hub checks `X-Hub-Signature-256` (`sha256=` and the hex HMAC-SHA256 of the **raw body** with the connection's
+// webhook secret) in constant time: 401 `invalid_signature`. A repeated `X-GitHub-Delivery` is a replay: 409
+// `delivery_replayed`, nothing is recorded. `pull_request` and `issues` deliveries are recorded as one
+// `connection.event_received` event each, trimmed to what the hub shows, with every text through the secret guard (a
+// text that holds a secret is withheld, never stored); any other event type is acknowledged with 202 and ignored. The
+// body is limited to 2 MiB (422 `webhook_too_large`). With no active GitHub connection the route does not exist: 404
+// `not_found`, as for any unknown path. The three headers are optional in this contract only so that those answers
+// come in that order; GitHub always sends them.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /webhooks/github (the `ReceiveGithubWebhook` operationId).
+func (c *ClientWithResponses) ReceiveGithubWebhookWithBodyWithResponse(ctx context.Context, params *ReceiveGithubWebhookParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReceiveGithubWebhookResponse, error) {
+	rsp, err := c.ReceiveGithubWebhookWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReceiveGithubWebhookResponse(rsp)
+}
+
 // GetWorkStatusWithResponse Work in progress at a glance
 //
 // Your unit's work in progress (#176): what your agent and its sessions work on, what you and your agent wait on
@@ -34218,6 +38002,143 @@ func ParseListAuditLogResponse(rsp *http.Response) (*ListAuditLogResponse, error
 			// NextCursor Opaque cursor for the next page, or null when there are no more items.
 			NextCursor *NextCursor `json:"next_cursor"`
 		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListConnectionsResponse parses an HTTP response from a ListConnectionsWithResponse call
+func ParseListConnectionsResponse(rsp *http.Response) (*ListConnectionsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListConnectionsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data []Connection `json:"data"`
+
+			// NextCursor Opaque cursor for the next page, or null when there are no more items.
+			NextCursor *NextCursor `json:"next_cursor"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateConnectionResponse parses an HTTP response from a CreateConnectionWithResponse call
+func ParseCreateConnectionResponse(rsp *http.Response) (*CreateConnectionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateConnectionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Connection
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetConnectionResponse parses an HTTP response from a GetConnectionWithResponse call
+func ParseGetConnectionResponse(rsp *http.Response) (*GetConnectionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetConnectionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Connection
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRevokeConnectionResponse parses an HTTP response from a RevokeConnectionWithResponse call
+func ParseRevokeConnectionResponse(rsp *http.Response) (*RevokeConnectionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RevokeConnectionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Connection
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -34317,6 +38238,72 @@ func ParseRebuildProjectionsResponse(rsp *http.Response) (*RebuildProjectionsRes
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest RebuiltProjections
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAddRepoResponse parses an HTTP response from a AddRepoWithResponse call
+func ParseAddRepoResponse(rsp *http.Response) (*AddRepoResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AddRepoResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest OrgRepoChanged
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRemoveRepoResponse parses an HTTP response from a RemoveRepoWithResponse call
+func ParseRemoveRepoResponse(rsp *http.Response) (*RemoveRepoResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RemoveRepoResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgRepoChanged
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -36973,6 +40960,82 @@ func ParseGetOrgResponse(rsp *http.Response) (*GetOrgResponse, error) {
 	return response, nil
 }
 
+// ParseListReposResponse parses an HTTP response from a ListReposWithResponse call
+func ParseListReposResponse(rsp *http.Response) (*ListReposResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListReposResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data []OrgRepo `json:"data"`
+
+			// NextCursor Opaque cursor for the next page, or null when there are no more items.
+			NextCursor *NextCursor `json:"next_cursor"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListRepoSuggestionsResponse parses an HTTP response from a ListRepoSuggestionsWithResponse call
+func ParseListRepoSuggestionsResponse(rsp *http.Response) (*ListRepoSuggestionsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRepoSuggestionsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data []RepoSuggestion `json:"data"`
+
+			// NextCursor Opaque cursor for the next page, or null when there are no more items.
+			NextCursor *NextCursor `json:"next_cursor"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseCreateSessionTokenResponse parses an HTTP response from a CreateSessionTokenWithResponse call
 func ParseCreateSessionTokenResponse(rsp *http.Response) (*CreateSessionTokenResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -37106,6 +41169,35 @@ func ParseRegisterRunnerResponse(rsp *http.Response) (*RegisterRunnerResponse, e
 	return response, nil
 }
 
+// ParseReportRunnerRepoPlacementsResponse parses an HTTP response from a ReportRunnerRepoPlacementsWithResponse call
+func ParseReportRunnerRepoPlacementsResponse(rsp *http.Response) (*ReportRunnerRepoPlacementsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReportRunnerRepoPlacementsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseReportRunnerStatusResponse parses an HTTP response from a ReportRunnerStatusWithResponse call
 func ParseReportRunnerStatusResponse(rsp *http.Response) (*ReportRunnerStatusResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -37188,6 +41280,77 @@ func ParseRevokeRunnerResponse(rsp *http.Response) (*RevokeRunnerResponse, error
 	switch {
 	case rsp.StatusCode == 204:
 		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListRunnerRepoPlacementsResponse parses an HTTP response from a ListRunnerRepoPlacementsWithResponse call
+func ParseListRunnerRepoPlacementsResponse(rsp *http.Response) (*ListRunnerRepoPlacementsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRunnerRepoPlacementsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data []RunnerRepoPlacement `json:"data"`
+
+			// NextCursor Opaque cursor for the next page, or null when there are no more items.
+			NextCursor *NextCursor `json:"next_cursor"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetRunnerRepoPlacementResponse parses an HTTP response from a SetRunnerRepoPlacementWithResponse call
+func ParseSetRunnerRepoPlacementResponse(rsp *http.Response) (*SetRunnerRepoPlacementResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetRunnerRepoPlacementResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RunnerRepoPlacement
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem
@@ -37701,6 +41864,35 @@ func ParseStartThreadSessionResponse(rsp *http.Response) (*StartThreadSessionRes
 			return nil, err
 		}
 		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseReportThreadSessionActedBeforeSayingResponse parses an HTTP response from a ReportThreadSessionActedBeforeSayingWithResponse call
+func ParseReportThreadSessionActedBeforeSayingResponse(rsp *http.Response) (*ReportThreadSessionActedBeforeSayingResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReportThreadSessionActedBeforeSayingResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem
@@ -38280,6 +42472,35 @@ func ParseRequestWakeResponse(rsp *http.Response) (*RequestWakeResponse, error) 
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseReceiveGithubWebhookResponse parses an HTTP response from a ReceiveGithubWebhookWithResponse call
+func ParseReceiveGithubWebhookResponse(rsp *http.Response) (*ReceiveGithubWebhookResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReceiveGithubWebhookResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 202:
+		break // No content-type
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem

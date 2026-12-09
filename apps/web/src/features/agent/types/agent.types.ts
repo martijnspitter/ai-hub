@@ -18,6 +18,10 @@ export interface Runner {
 	readonly presenceChangedAt: string;
 	readonly harnesses: string[];
 	readonly repos: string[];
+	/** The org repos it can work in (#603): the ones it has and every one it clones at the first wake. */
+	readonly canServe: string[];
+	/** The disk its own clones use, in bytes (#603). */
+	readonly managedClonesBytes: number;
 	/** The sandbox it wraps sessions in (#152), with its version; `none` when it runs without. */
 	readonly isolation: { readonly name: "none" | "nono" | "srt"; readonly version: string };
 	/** The owner's setting (#572): keep this computer awake while the daemon runs a turn. Off by default. */
@@ -45,6 +49,8 @@ export interface AgentSession {
 	readonly repo: string | null;
 	/** Why it waits, as its holder reported it (the commands a work turn was denied, #184); the hub redacted it. */
 	readonly note: string | null;
+	/** #608: person-triggered turns in which the agent acted before saying what it would do, and the last tool. The fact only. */
+	readonly actedBeforeSaying: { readonly turns: number; readonly tool: string | null } | null;
 	readonly createdAt: string;
 	readonly updatedAt: string;
 }
@@ -59,4 +65,10 @@ export interface WakeGrant {
 	readonly sender: { readonly id: string; readonly handle: string; readonly displayName: string };
 	readonly createdAt: string;
 	readonly expiresAt: string;
+}
+
+/** "Acted before saying what it would do": the note's words, and the tool as its hover text. The fact only (ADR-0012). */
+export interface ActedNote {
+	readonly text: string;
+	readonly title: string | null;
 }

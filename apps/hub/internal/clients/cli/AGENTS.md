@@ -13,6 +13,10 @@
 - **Text from the hub is sanitized** (`internal/shared/termsafe`, #116): `runWith` wraps stdout and stderr, so control
   characters and bidi controls in what a command prints show visibly (`<U+001B>`, `<U+202E>`). `--json` stdout is
   data and passes unchanged.
+- **An agent's ask carries its context** (#609, `asks_file.go`): `hub ask create --from-file` reads one Markdown file (front
+  matter, then `## Context`, `## Option: <label>`, `## Recommendation`, `## No code`; `hub ask template` prints it, a test parses it).
+  The CLI doesn't enforce what an agent must hand over: the server does (422 `ask_context_incomplete`, its hint is shown).
+  Keep the template complete, or agents copy an incomplete one.
 - **No server code** (ADR-0031): `hub` must not link `internal/server` (depguard + `make lint-boundaries`). `serve`,
   `healthcheck` and `init` live in `internal/server/command` (`hub-server`); exit codes are in `internal/shared/exitcode`.
 - Tests run commands through `run(t, args…)` (`runWith` with `testSystem(t, …)`) against a real server (`startHub(t)`).
@@ -30,8 +34,8 @@
 - `hub login` keeps the person token in the OS keychain (`tokenstore.go`: macOS `security`, Linux `secret-tool`, token
   on stdin, never in argv), else in `credentials.json` (0600) with a warning. With `HUB_CONFIG_DIR` set it always uses
   the file, and `TestMain` sets it for the whole package: **tests never touch the real keychain**.
-- **Owner-only commands** (`hub agent token`, `hub tokens revoke`, the people changes under `hub admin`, `hub ask answer`,
-  `hub agent policy set`, `hub runners keep-awake`) confirm on a terminal (`confirmOwnerAction`):
+- **Owner-only commands** (`hub agent token`, `hub tokens revoke`, the people and repo changes under `hub admin` (`hub admin repos add|remove`; reading is `hub repos`, open to agents), `hub ask answer`,
+  `hub agent policy set`, `hub runners keep-awake`, `hub runner repos set`) confirm on a terminal (`confirmOwnerAction`):
   prompt on stderr, answer from stdin, refused when stdin isn't a TTY (agents' tool shells aren't). Never add a
   `--yes` flag: agents would pass it. Tests use `runAtTerminal`.
 - **`hub update` and the new-version notice** (`update.go`, `internal/clients/selfupdate`, ADR-0032): the HTTP lives in
@@ -45,3 +49,13 @@
 - **`hub session tail`** (`session_tail.go`, `internal/clients/transcript`, #400): reads the harness's own transcript files on
   the runner machine; the hub is asked only for the session, its harness, `resume_id` and runner. Never send transcript text
   to the hub. An id that isn't among the caller's agent's sessions is exit 5 whether or not it exists (no probing).
+- **`hub skill`** (`skill.go`, `internal/clients/skills`, #607): the skill is `skills/hub/` (edit there, never the embedded copy; `make assets`):
+  `core.md` (what `hub skill` prints: overview, the rules, the generated topic list), `rules.md` (the core rules: one source for the
+  stub, `hub skill` and the daemon's prompts, `runner/daemon/core-rules.golden`), `topics/<name>.md` (one per entry of `skills.Topics()`;
+  a test checks both ways) and `SKILL.md` (the stub, checked in with the rules written out; a test keeps it equal to `rules.md`).
+  **A new core rule goes into `rules.md` and the stub together** (#608's "say what you'll do before you act" goes there), then update the
+  golden; a new topic is a file plus an entry in `Topics()`. An unknown topic is exit 2 with the list. Install, status and uninstall
+  take their home folder from `HOME` through `sys.env`: tests set a temp one, never the real `~`. The stub carries the version that wrote
+  it (a marker line); a hub skill folder with no marker, or that is a link, is never written or removed. `hub login` and `hub daemon login`
+  offer the stub on a terminal (best effort, one question), `hub update` runs the new binary's `hub skill install --refresh`
+  (`updateSystem.refreshSkill`), and `hub daemon` warns once at start when it is missing or stale.

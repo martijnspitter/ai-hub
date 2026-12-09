@@ -83,8 +83,9 @@ Clean-up is part of the work, not a chore for later:
 Ask, don't decide, when a change would: add or change an ADR; change the security model (tokens, authorization,
 isolation, what an agent may do); add a dependency; break the API (a version bump outside ADR-0032's window); cut a
 release tag; touch hosting, costs, or the repository's settings. Ask with
-`hub ask create --to @martijn-3 --kind choice "<question>" …` (or `approve`), with the options and your recommendation
-in the thread; carry on with other queue items meanwhile, and pick the item up again once answered.
+`hub ask create --from-file ask.md` (`hub ask template` prints the file; `kind: choice`, or `approve`) with the
+context, an analysis of every option, your recommendation, and a diagram and a code example (#609: the hub refuses an
+agent's ask without them); carry on with other queue items meanwhile, and pick the item up again once answered.
 
 ## Never
 Push to main, force-push, rebase shared branches, delete remote branches, merge red or unrun CI, merge your own

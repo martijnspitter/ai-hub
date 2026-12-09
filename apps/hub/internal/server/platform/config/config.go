@@ -19,6 +19,8 @@ import (
 	"unicode"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/secretbox"
 )
 
 // Config is the complete server configuration.
@@ -33,6 +35,37 @@ type Config struct {
 	Auth             Auth     `yaml:"auth"`
 	Limits           Limits   `yaml:"limits"`
 	Push             Push     `yaml:"push"`
+	Secrets          Secrets  `yaml:"secrets"`
+}
+
+// Secrets configures the master key that encrypts what the hub stores for its connections (ADR-0037 decision 8). Without
+// one the hub runs, and setting up a connection is refused with a hint (ADR-0002: connections are optional).
+type Secrets struct {
+	// MasterKey is the key text (HUB_MASTER_KEY): "<id>:<base64 of 32 random bytes>", the current key first, then any
+	// earlier keys, comma separated, so that secrets sealed under them still open while keys rotate. Never part of any output.
+	MasterKey string `yaml:"-"`
+	// MasterKeyFile is a file holding the same text, one entry per line (HUB_MASTER_KEY_FILE), for secrets mounted as files.
+	MasterKeyFile string `yaml:"master_key_file"`
+	// GitHubAPIURL is the GitHub API the hub calls as the org's GitHub App (HUB_GITHUB_API_URL): https://api.github.com when
+	// empty; a GitHub Enterprise Server hub sets its own (https://github.acme.test/api/v3).
+	GitHubAPIURL string `yaml:"github_api_url"`
+}
+
+// Keys reads the master keys: none when neither is set. The error never contains key material.
+func (s Secrets) Keys() ([]secretbox.Key, error) {
+	text := s.MasterKey
+	if s.MasterKeyFile != "" {
+		raw, err := os.ReadFile(s.MasterKeyFile)
+		if err != nil {
+			return nil, fmt.Errorf("secrets.master_key_file (HUB_MASTER_KEY_FILE): %w", err)
+		}
+		text = string(raw)
+	}
+	keys, err := secretbox.Parse(text)
+	if err != nil {
+		return nil, fmt.Errorf("HUB_MASTER_KEY: %w", err)
+	}
+	return keys, nil
 }
 
 // Push configures Web Push (#104, ADR-0009): off unless the operator sets both VAPID keys, which `hub-server init`
@@ -236,6 +269,10 @@ func applyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 		"HUB_GOOGLE_DEVICE_CLIENT_SECRET": &cfg.Auth.Google.DeviceClientSecret,
 		"HUB_GOOGLE_ISSUER":               &cfg.Auth.Google.Issuer,
 
+		"HUB_GITHUB_API_URL":  &cfg.Secrets.GitHubAPIURL,
+		"HUB_MASTER_KEY":      &cfg.Secrets.MasterKey,
+		"HUB_MASTER_KEY_FILE": &cfg.Secrets.MasterKeyFile,
+
 		"HUB_VAPID_PUBLIC_KEY":  &cfg.Push.VAPIDPublicKey,
 		"HUB_VAPID_PRIVATE_KEY": &cfg.Push.VAPIDPrivateKey,
 	}
@@ -405,6 +442,8 @@ func (c Config) Validate() error {
 		}
 	}
 
+	p = append(p, c.Secrets.problems()...)
+
 	switch c.Log.Level {
 	case "debug", "info", "warn", "error":
 	default:
@@ -465,4 +504,21 @@ func isLoopback(host string) bool {
 func IsValidationError(err error) bool {
 	var ve *ValidationError
 	return errors.As(err, &ve)
+}
+
+// problems lists what is wrong with the secrets and connections settings.
+func (s Secrets) problems() []string {
+	var p []string
+	if u := s.GitHubAPIURL; u != "" {
+		if pu, err := url.Parse(u); err != nil || pu.Host == "" || pu.User != nil || (pu.Scheme != "https" && (pu.Scheme != "http" || !isLoopback(pu.Hostname()))) {
+			p = append(p, "HUB_GITHUB_API_URL must be an https URL without credentials, e.g. https://github.acme.test/api/v3")
+		}
+	}
+	if s.MasterKey != "" && s.MasterKeyFile != "" {
+		return append(p, "set HUB_MASTER_KEY or HUB_MASTER_KEY_FILE, not both")
+	}
+	if _, err := s.Keys(); err != nil {
+		p = append(p, err.Error())
+	}
+	return p
 }

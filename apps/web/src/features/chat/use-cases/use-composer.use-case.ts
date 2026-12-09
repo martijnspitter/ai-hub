@@ -11,6 +11,7 @@ import { useInjected } from "@/core/di/use-injected";
 import { ActionServiceToken } from "@/core/services/action.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import { useThreadTextAsksRepository, useUnreadRepository } from "@/features/inbox";
+import { useMentionableAgents } from "@/features/profiles";
 import { completeMention, mentionQueryAt } from "@/shared/lib/mentions";
 import { useChatChannelsRepository } from "../repositories/use-chat-channels.repository";
 import { useChatMeRepository } from "../repositories/use-chat-me.repository";
@@ -20,8 +21,8 @@ import { useThreadRepository } from "../repositories/use-thread.repository";
 import { ChatServiceToken, type SendTarget } from "../services/chat.service";
 import { draftKeyOf } from "../services/draft-key.mapper";
 import { answersAskIdOf, toReplyAnswers } from "../services/reply-answers.mapper";
-import { repoToSend, toRepoChip } from "../services/repo-chip.mapper";
 import { toSendContext } from "../services/send-context.mapper";
+import { repoToSend } from "../services/send-repo.mapper";
 import { suggest } from "../services/suggestions.mapper";
 import type { Draft } from "../types/chat.types";
 
@@ -45,6 +46,7 @@ export function useComposer({ target, spaceId, threadId, label }: ComposerProps)
 	const scopes = useInjected(ViewScopeServiceToken);
 	const me = useChatMeRepository();
 	const people = usePeopleRepository();
+	const agents = useMentionableAgents();
 	const unread = useUnreadRepository();
 	// A reply to the thread of an open text ask for you answers the newest one (#271), unless you say it doesn't.
 	const asksHere = useThreadTextAsksRepository(threadId);
@@ -59,7 +61,8 @@ export function useComposer({ target, spaceId, threadId, label }: ComposerProps)
 	const channelRepo =
 		(startsChannelThread && channels.find((channel) => channel.id === target.channelId)?.repo) ||
 		"";
-	const repoChip = startsChannelThread ? toRepoChip(repo, channelRepo) : null;
+	// The repo this thread would work in: the one chosen for it, else the channel's; null where a repo can't be chosen.
+	const currentRepo = startsChannelThread ? repo || channelRepo : null;
 
 	useEffect(() => {
 		void service.loadPeople();
@@ -77,24 +80,24 @@ export function useComposer({ target, spaceId, threadId, label }: ComposerProps)
 	const openAsk = asksHere[0] ?? null;
 	const asker = threadMessages.find((message) => message.id === openAsk?.messageId)?.author;
 	const answersAskId = answersAskIdOf(asksHere, withoutAnswer);
-	const chipRepo = repoChip ? repoChip.repo : null;
 	// The action system knows the composer while it is on screen (`composer.mention`, "Add someone" in the thread
 	// panel), and while a reply could answer an ask also its toggle (`message.toggleAnswer`).
 	useEffect(() => {
 		const contexts = [
 			"composer",
 			...(openAsk ? ["composer-ask"] : []),
-			...(chipRepo === null ? [] : ["composer-repo"]),
+			...(currentRepo === null ? [] : ["composer-repo"]),
 		];
 		void actions.publish(listboxId, contexts, {
 			scope: listboxId,
 			withoutAnswer: String(withoutAnswer),
-			...(chipRepo === null ? {} : { composerScope: listboxId, composerRepo: chipRepo }),
+			...(currentRepo === null ? {} : { composerScope: listboxId, composerRepo: currentRepo }),
 		});
-	}, [actions, listboxId, openAsk, withoutAnswer, chipRepo]);
+	}, [actions, listboxId, openAsk, withoutAnswer, currentRepo]);
 
 	const query = mentionQueryAt(text, caret);
-	const suggestions = query && query.start !== dismissedAt ? suggest(people, query.prefix) : [];
+	const suggestions =
+		query && query.start !== dismissedAt ? suggest(people, query.prefix, agents) : [];
 	const activeIndex = Math.min(active, Math.max(suggestions.length - 1, 0));
 	const change = (draft: Partial<Draft>) =>
 		void service.changeDraft(listboxId, draft, draftKey ?? undefined);
@@ -197,15 +200,10 @@ export function useComposer({ target, spaceId, threadId, label }: ComposerProps)
 				active: index === activeIndex,
 			})),
 			activeId: suggestions.length > 0 ? `${listboxId}-${activeIndex}` : undefined,
-			repoChip,
+			repo: currentRepo === null ? null : { chosen: repo, current: currentRepo },
 			answers: toReplyAnswers(asksHere, asker?.display_name ?? null, withoutAnswer),
 		},
 		handlers: {
-			onChooseRepo: () =>
-				void actions.runById(
-					"composer.chooseRepo",
-					contextOf({ composerScope: listboxId, composerRepo: chipRepo ?? "" }),
-				),
 			onToggleAnswer: () =>
 				void actions.runById(
 					"message.toggleAnswer",

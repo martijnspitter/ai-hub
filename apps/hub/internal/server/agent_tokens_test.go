@@ -41,7 +41,7 @@ func TestOwnerOnlyOperationsRefuseAgentTokens(t *testing.T) {
 	personTokenID := listed.JSON200.Data[0].Id
 	// The agent asks its owner; even so, it can't answer the ask itself.
 	asked, _ := agent.CreateAskWithResponse(ctx, &client.CreateAskParams{IdempotencyKey: key()},
-		client.CreateAskRequest{Kind: client.CreateAskKindApprove, Question: "May I merge?", For: []string{"anna"}})
+		completeAsk(client.CreateAskRequest{Kind: client.CreateAskKindApprove, Question: "May I merge?", For: []string{"anna"}}))
 	if asked.JSON201 == nil {
 		t.Fatalf("create_ask: %s", asked.Body)
 	}

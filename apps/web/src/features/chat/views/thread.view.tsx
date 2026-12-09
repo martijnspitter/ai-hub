@@ -1,11 +1,14 @@
 import { translate } from "@/core/i18n/translate";
 import { ThreadActivityView } from "@/features/activity";
 import type { ApprovalHandlers } from "@/features/cards";
+import { EventRunView } from "@/features/cards";
 import { HandoffRequestView } from "@/features/handoffs";
+import { NotifyMenuView } from "@/features/notifications";
 import {
 	ThreadCloseConfirmationView,
 	ThreadLifecycleButtonsView,
 } from "@/features/thread-lifecycle";
+import { ThreadReferenceStatesView } from "@/features/thread-overview";
 import { cx } from "@/shared/lib/cx";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -17,7 +20,6 @@ import type { OpenThreadViewModel } from "../types/thread.types";
 import type { ComposerProps } from "../use-cases/use-composer.use-case";
 import { ComposerView } from "./composer.view";
 import { MessageView } from "./message.view";
-import { NotifyMenuView } from "./notify-menu.view";
 import { PendingMessageView } from "./pending-message.view";
 import { SpaceLinkView } from "./space-link.view";
 
@@ -95,6 +97,11 @@ export function ThreadView({
 						title={thread.repoHint}
 					>
 						{thread.repoLabel}
+						{thread.repoRemoved && (
+							<span data-testid="thread-repo-removed" className="ml-1 italic">
+								{translate("repos.removed")}
+							</span>
+						)}
 					</span>
 				)}
 				<NotifyMenuView
@@ -121,15 +128,15 @@ export function ThreadView({
 				>
 					<span title={translate("thread.leave.hint")}>{translate("thread.leave")}</span>
 				</SpaceLinkView>
-				<IconButton
-					icon={thread.panelShown ? "panelRightClose" : "panelRightOpen"}
-					label={thread.panelShown ? translate("overview.hide") : translate("overview.show")}
-					hint={
-						thread.panelShown ? translate("overview.hide.hint") : translate("overview.show.hint")
-					}
-					expanded={thread.panelShown}
-					onClick={onTogglePanel}
-				/>
+				{!thread.panelShown && (
+					<IconButton
+						icon="panelRightOpen"
+						label={translate("overview.show")}
+						hint={translate("overview.show.hint")}
+						expanded={false}
+						onClick={onTogglePanel}
+					/>
+				)}
 			</header>
 			<ThreadCloseConfirmationView threadId={thread.id} />
 			{thread.suggestClose && (
@@ -159,28 +166,39 @@ export function ThreadView({
 					{thread.status === "loading" && thread.messages.length === 0 && (
 						<li className="text-ink-muted">{translate("thread.loading")}</li>
 					)}
-					{thread.messages.map((message) => (
-						<li
-							key={message.id}
-							data-focus-id={message.id}
-							data-focused={message.id === thread.focusedMessageId}
-							onMouseEnter={() => reactions.onFocusMessage(message.id)}
-							onFocus={() => reactions.onFocusMessage(message.id)}
-							className={cx(
-								"data-[focused=true]:rounded-control data-[focused=true]:bg-selected data-[focused=true]:outline-2 data-[focused=true]:outline-focus data-[focused=true]:outline-offset-4",
-								!message.continued &&
-									"mt-3 border-line border-t pt-3 first:mt-0 first:border-t-0 first:pt-0",
-							)}
-						>
-							<MessageView
-								message={message}
-								approval={approval}
-								repo={thread.repo}
-								reactions={reactions}
-								reacting={message.id === thread.reactingMessageId}
-							/>
-						</li>
-					))}
+					<ThreadReferenceStatesView threadId={thread.id}>
+						{thread.rows.map((row) =>
+							row.kind === "events" ? (
+								<EventRunView
+									key={row.key}
+									run={row}
+									approval={approval}
+									focusedId={thread.focusedMessageId}
+								/>
+							) : (
+								<li
+									key={row.message.id}
+									data-focus-id={row.message.id}
+									data-focused={row.message.id === thread.focusedMessageId}
+									onMouseEnter={() => reactions.onFocusMessage(row.message.id)}
+									onFocus={() => reactions.onFocusMessage(row.message.id)}
+									className={cx(
+										"data-[focused=true]:rounded-control data-[focused=true]:bg-selected data-[focused=true]:outline-2 data-[focused=true]:outline-focus data-[focused=true]:outline-offset-4",
+										!row.message.continued &&
+											"mt-3 border-line border-t pt-3 first:mt-0 first:border-t-0 first:pt-0",
+									)}
+								>
+									<MessageView
+										message={row.message}
+										approval={approval}
+										repo={thread.repo}
+										reactions={reactions}
+										reacting={row.message.id === thread.reactingMessageId}
+									/>
+								</li>
+							),
+						)}
+					</ThreadReferenceStatesView>
 					{thread.pending.map((message) => (
 						<li key={message.clientId} className="mt-3 border-line border-t pt-3">
 							<PendingMessageView message={message} onRetry={onRetrySend} onDiscard={onDiscard} />

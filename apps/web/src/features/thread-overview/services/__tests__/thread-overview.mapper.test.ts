@@ -4,7 +4,6 @@ import {
 	activityRow,
 	foldKeyOf,
 	type OverviewContext,
-	referenceRow,
 	toThreadOverviewViewModel,
 	waitingRow,
 } from "../thread-overview.mapper";
@@ -24,6 +23,7 @@ const empty: ThreadOverview = {
 	agents: [],
 	waitingOn: [],
 	references: [],
+	liveEvents: null,
 	participants: [],
 	overview: {
 		version: 0,
@@ -86,6 +86,11 @@ const full: ThreadOverview = {
 			label: "acme/web-app#12",
 			title: "Retry migration",
 			state: "merged",
+			source: null,
+			author: null,
+			reviewers: [],
+			withheld: [],
+			linkedBy: null,
 		},
 	],
 	participants: [anna, agent],
@@ -164,11 +169,15 @@ describe("toThreadOverviewViewModel", () => {
 			ofSession: () => null,
 			ofThread: (threadId: string, agentId: string) =>
 				threadId === "msg_1" && agentId === "agt_anna"
-					? { sessionId: "ses_1", runnerName: "anna-mbp" }
+					? { sessionId: "ses_1", runnerName: "anna-mbp", actedNote: null }
 					: null,
 		};
 		const mine = toThreadOverviewViewModel(full, { ...ctx, threadId: "msg_1", tails });
-		expect(mine.agents.rows[0]?.copyTail).toEqual({ sessionId: "ses_1", runnerName: "anna-mbp" });
+		expect(mine.agents.rows[0]?.copyTail).toEqual({
+			sessionId: "ses_1",
+			runnerName: "anna-mbp",
+			actedNote: null,
+		});
 		const other = toThreadOverviewViewModel(full, { ...ctx, threadId: "msg_2", tails });
 		expect(other.agents.rows[0]?.copyTail).toBeNull();
 	});
@@ -259,45 +268,6 @@ describe("waitingRow", () => {
 			"Nobody has taken it yet",
 		);
 		expect(waitingRow({ ...item, kind: "review" }).kindLabel).toBe("review");
-	});
-});
-
-describe("referenceRow", () => {
-	const ref = full.references[0];
-	if (!ref) {
-		throw new Error("sample");
-	}
-
-	it.each([
-		["open", "Open", "success"],
-		["draft", "Draft", "neutral"],
-		["merged", "Merged", "accent"],
-		["closed", "Closed", "danger"],
-	])("shows a %s item as %s", (state, label, tone) => {
-		expect(referenceRow({ ...ref, state }).state).toEqual({ label, tone });
-	});
-
-	it("says the state is unknown, for `unknown` and for a state a newer hub adds", () => {
-		expect(referenceRow({ ...ref, state: "unknown", title: null }).state.label).toBe(
-			"State unknown",
-		);
-		expect(referenceRow({ ...ref, state: "queued" }).state).toEqual({
-			label: "State unknown",
-			tone: "neutral",
-		});
-	});
-
-	it("names its kind, the title the card gave, and links to the page", () => {
-		expect(referenceRow(ref)).toMatchObject({
-			label: "acme/web-app#12",
-			title: "Retry migration",
-			kindLabel: "Pull request",
-			url: "https://github.com/acme/web-app/pull/12",
-		});
-		expect(referenceRow({ ...ref, kind: "either", title: null })).toMatchObject({
-			kindLabel: "Pull request or issue",
-			title: null,
-		});
 	});
 });
 
@@ -592,5 +562,15 @@ describe("progress (#278)", () => {
 
 		expect(progress.progress).toBeNull();
 		expect(progress.empty).toContain("No topics yet");
+	});
+});
+
+describe("the references section (#636)", () => {
+	it("says `No live events` only when the connection says no delivery arrived", () => {
+		const note = (liveEvents: boolean | null) =>
+			toThreadOverviewViewModel({ ...full, liveEvents }, ctx).references.note;
+		expect(note(false)).toBe("No live events");
+		expect(note(true)).toBeNull();
+		expect(note(null)).toBeNull();
 	});
 });

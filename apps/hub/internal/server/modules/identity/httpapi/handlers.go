@@ -262,6 +262,9 @@ func toAgent(a app.Agent) api.Agent {
 	}
 	if a.CustomName != "" {
 		out.CustomName = &a.CustomName
+		if m := domain.MentionName(a.CustomName); m != "" {
+			out.MentionName = &m
+		}
 	}
 	return out
 }

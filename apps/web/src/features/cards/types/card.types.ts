@@ -1,3 +1,4 @@
+import type { AskContextViewModel, AskDetails } from "@/features/asks";
 import type { BadgeTone } from "@/shared/ui/badge";
 
 /** One labelled value of a facts card; `link` is an http(s) URL or null. */
@@ -45,6 +46,7 @@ export type CardViewModel =
 			/** The Vega-Lite spec as JSON, checked again (inline data only) when it is drawn. */
 			readonly spec: string;
 	  }
+	| ExternalEventCardViewModel
 	| ApprovalCardViewModel
 	| HandoffCardViewModel
 	| {
@@ -77,6 +79,8 @@ export interface ApprovalCardViewModel {
 	readonly confirming: string | null;
 	/** "Add a note" (#406): offered to you on an open choice or approve ask only; null otherwise. */
 	readonly note: ApprovalNoteViewModel | null;
+	/** What the asker handed over to decide it (#609, #621); null for asks that carry nothing (people's asks). */
+	readonly askContext: AskContextViewModel | null;
 }
 
 interface ApprovalNoteViewModel {
@@ -101,6 +105,8 @@ export interface ApprovalHandlers {
 	readonly onChangeNote: (askId: string, text: string) => void;
 	readonly onConfirmAnswer: () => void;
 	readonly onCancelAnswer: () => void;
+	/** Opens or closes the context of an ask (#621): `expanded` is how it is now. */
+	readonly onToggleContext: (askId: string, expanded: boolean) => void;
 }
 
 /** What drawing cards needs beyond their data: who is looking, and an answer waiting for confirmation. */
@@ -111,6 +117,12 @@ export interface CardContext {
 	readonly pending: Readonly<Record<string, string>>;
 	/** The notes being written for asks (#406), by ask. */
 	readonly notes: Readonly<Record<string, { readonly open: boolean; readonly text: string }>>;
+	/** What agents handed over with asks (#609), by ask; an ask without an entry carries nothing. */
+	readonly details: Readonly<Record<string, AskDetails>>;
+	/** The asks whose context is open (#621), by ask. */
+	readonly expanded: Readonly<Record<string, true>>;
+	/** A narrow screen: an open context is a sheet. */
+	readonly narrow: boolean;
 }
 
 /** One step of a handoff card: where the handoff has been and is. */
@@ -143,3 +155,45 @@ interface HandoffCardViewModel {
 	/** The pull request: only an http(s) URL, null otherwise. */
 	readonly pullRequest: string | null;
 }
+
+/**
+ * The `external_event@1` card (#636, ADR-0037 decision 2): an event line the hub adds to a thread when a pull request or
+ * issue it references changes. Marked with its source, never drawn as a person's message; the outside system's text
+ * (`title`) is data.
+ */
+interface ExternalEventCardViewModel {
+	readonly kind: "external_event@1";
+	readonly key: string;
+	/** "GitHub". */
+	readonly source: string;
+	/** "GitHub · Pull request acme/web-app#812 merged". */
+	readonly line: string;
+	/** The state now, as a pill. */
+	readonly state: { readonly label: string; readonly tone: BadgeTone };
+	/** The item's title; null when it held a secret (`titleWithheld`) or the card has none. */
+	readonly title: string | null;
+	/** "withheld: secret detected" in place of the title; null otherwise. */
+	readonly withheld: string | null;
+	/** The item's page: only an http(s) URL, null otherwise. */
+	readonly url: string | null;
+}
+
+/** An event line of a thread (#636): the message that carries an `external_event@1` card, and the cards it draws. */
+export interface EventLineViewModel {
+	readonly id: string;
+	readonly cards: readonly CardViewModel[];
+}
+
+/**
+ * A row of a thread's list: a message, or the run of event lines that follow each other (#636). A run of
+ * `EVENT_FOLD_AT` or more is `folded`: one line ("5 events from GitHub") that opens them.
+ */
+export type EventRunRow<T extends EventLineViewModel> =
+	| { readonly kind: "message"; readonly message: T }
+	| {
+			readonly kind: "events";
+			readonly key: string;
+			readonly folded: boolean;
+			readonly label: string;
+			readonly lines: readonly T[];
+	  };

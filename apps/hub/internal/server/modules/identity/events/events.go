@@ -12,26 +12,30 @@ import (
 
 // Event types.
 const (
-	TypeAgentProfileUpdated     = domain.TypeAgentProfileUpdated     // agent.profile_updated
-	TypeAgentRegistered         = domain.TypeAgentRegistered         // agent.registered
-	TypeLoginLinked             = domain.TypeLoginLinked             // user.login_linked
-	TypeOrgAllowListChanged     = domain.TypeOrgAllowListChanged     // org.allow_list_changed
-	TypeOrgNamed                = domain.TypeOrgNamed                // org.named
-	TypeRepoDiscovered          = domain.TypeRepoDiscovered          // repo.discovered
-	TypeRunnerInventoryReported = domain.TypeRunnerInventoryReported // runner.inventory_reported
-	TypeRunnerKeepAwakeSet      = domain.TypeRunnerKeepAwakeSet      // runner.keep_awake_set
-	TypeRunnerKeepingAwake      = domain.TypeRunnerKeepingAwake      // runner.keeping_awake_changed
-	TypeRunnerPresenceChanged   = domain.TypeRunnerPresenceChanged   // runner.presence_changed
-	TypeRunnerRegistered        = domain.TypeRunnerRegistered        // runner.registered
-	TypeRunnerRevoked           = domain.TypeRunnerRevoked           // runner.revoked
-	TypeTokenIssued             = domain.TypeTokenIssued             // token.issued
-	TypeTokenRevoked            = domain.TypeTokenRevoked            // token.revoked
-	TypeTokensRevoked           = domain.TypeTokensRevoked           // user.tokens_revoked
-	TypeUserDeactivated         = domain.TypeUserDeactivated         // user.deactivated
-	TypeUserJoined              = domain.TypeUserJoined              // user.joined
-	TypeUserProfileUpdated      = domain.TypeUserProfileUpdated      // user.profile_updated
-	TypeUserReactivated         = domain.TypeUserReactivated         // user.reactivated
-	TypeUserRoleChanged         = domain.TypeUserRoleChanged         // user.role_changed
+	TypeAgentProfileUpdated        = domain.TypeAgentProfileUpdated        // agent.profile_updated
+	TypeAgentRegistered            = domain.TypeAgentRegistered            // agent.registered
+	TypeLoginLinked                = domain.TypeLoginLinked                // user.login_linked
+	TypeOrgAllowListChanged        = domain.TypeOrgAllowListChanged        // org.allow_list_changed
+	TypeOrgNamed                   = domain.TypeOrgNamed                   // org.named
+	TypeRepoAdded                  = domain.TypeRepoAdded                  // repo.added
+	TypeRepoRemoved                = domain.TypeRepoRemoved                // repo.removed
+	TypeRepoDiscovered             = domain.TypeRepoDiscovered             // repo.discovered
+	TypeRunnerInventoryReported    = domain.TypeRunnerInventoryReported    // runner.inventory_reported
+	TypeRunnerKeepAwakeSet         = domain.TypeRunnerKeepAwakeSet         // runner.keep_awake_set
+	TypeRunnerKeepingAwake         = domain.TypeRunnerKeepingAwake         // runner.keeping_awake_changed
+	TypeRunnerPresenceChanged      = domain.TypeRunnerPresenceChanged      // runner.presence_changed
+	TypeRunnerRegistered           = domain.TypeRunnerRegistered           // runner.registered
+	TypeRunnerRevoked              = domain.TypeRunnerRevoked              // runner.revoked
+	TypeRunnerRepoPlacementSet     = domain.TypeRunnerRepoPlacementSet     // runner.repo_placement_set
+	TypeRunnerRepoPlacementChecked = domain.TypeRunnerRepoPlacementChecked // runner.repo_placement_checked
+	TypeTokenIssued                = domain.TypeTokenIssued                // token.issued
+	TypeTokenRevoked               = domain.TypeTokenRevoked               // token.revoked
+	TypeTokensRevoked              = domain.TypeTokensRevoked              // user.tokens_revoked
+	TypeUserDeactivated            = domain.TypeUserDeactivated            // user.deactivated
+	TypeUserJoined                 = domain.TypeUserJoined                 // user.joined
+	TypeUserProfileUpdated         = domain.TypeUserProfileUpdated         // user.profile_updated
+	TypeUserReactivated            = domain.TypeUserReactivated            // user.reactivated
+	TypeUserRoleChanged            = domain.TypeUserRoleChanged            // user.role_changed
 )
 
 // Payloads.
@@ -46,6 +50,10 @@ type (
 	OrgAllowListChanged = domain.OrgAllowListChanged
 	// OrgNamed is org.named: records that an admin named the Org.
 	OrgNamed = domain.OrgNamed
+	// RepoAdded is repo.added: an admin put a repo on the org's list (#603).
+	RepoAdded = domain.RepoAdded
+	// RepoRemoved is repo.removed: an admin took a repo off the org's list.
+	RepoRemoved = domain.RepoRemoved
 	// RepoDiscovered is repo.discovered: records that the hub saw a repo for the first time, in a runner's inventory (ADR-0013).
 	RepoDiscovered = domain.RepoDiscovered
 	// RunnerInventoryReported is runner.inventory_reported: records what a runner can run.
@@ -58,6 +66,10 @@ type (
 	RunnerPresenceChanged = domain.RunnerPresenceChanged
 	// RunnerRegistered is runner.registered: records that an owner registered a runner for their personal agent with its public key.
 	RunnerRegistered = domain.RunnerRegistered
+	// RunnerRepoPlacementSet is runner.repo_placement_set: records that the owner chose where a runner works in a repo (a local path, scope owner:<id>, redacted when replaced, cleared or the runner is revoked).
+	RunnerRepoPlacementSet = domain.RunnerRepoPlacementSet
+	// RunnerRepoPlacementChecked is runner.repo_placement_checked: records what a runner's daemon found at the folder it was given (never the path).
+	RunnerRepoPlacementChecked = domain.RunnerRepoPlacementChecked
 	// RunnerRevoked is runner.revoked: records that a runner was revoked.
 	RunnerRevoked = domain.RunnerRevoked
 	// TokenIssued is token.issued: records a minted token.
@@ -85,12 +97,16 @@ var All = []kernel.Event{
 	LoginLinked{},
 	OrgAllowListChanged{},
 	OrgNamed{},
+	RepoAdded{},
 	RepoDiscovered{},
+	RepoRemoved{},
 	RunnerInventoryReported{},
 	RunnerKeepAwakeSet{},
 	RunnerKeepingAwakeChanged{},
 	RunnerPresenceChanged{},
 	RunnerRegistered{},
+	RunnerRepoPlacementChecked{},
+	RunnerRepoPlacementSet{},
 	RunnerRevoked{},
 	TokenIssued{},
 	TokenRevoked{},

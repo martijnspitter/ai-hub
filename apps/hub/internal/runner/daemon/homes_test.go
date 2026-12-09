@@ -23,13 +23,14 @@ type homesRig struct {
 	rig
 	cfg            daemon.Config
 	web, api, root string
+	runnerID       string
 }
 
 func newHomesRig(t *testing.T) homesRig {
 	t.Helper()
 	r := newRig(t)
-	cfg, _ := runnerDaemon(t, r, "laptop")
-	h := homesRig{rig: r, cfg: cfg, web: gitRepo(t), api: gitRepo(t), root: realTempDir(t)}
+	cfg, runnerID := runnerDaemon(t, r, "laptop")
+	h := homesRig{rig: r, cfg: cfg, web: gitRepo(t), api: gitRepo(t), root: realTempDir(t), runnerID: runnerID}
 	h.cfg.Home, h.cfg.Repo = "", ""
 	h.cfg.Homes = []daemon.Home{{Dir: h.web, Repos: []string{repoWeb}}, {Dir: h.api, Repos: []string{repoAPI}}}
 	h.cfg.Runner = &daemon.RunnerInventory{Harnesses: []string{"claude-code"}}
@@ -41,22 +42,25 @@ func newHomesRig(t *testing.T) homesRig {
 	return h
 }
 
-// knowsRepos waits until the hub has the runner's repos, which it needs before a thread or channel can name one.
+// knowsRepos waits until the runner's repos on the hub are exactly repos (a superset is a daemon that was stopped, or
+// one that has not reported yet) and puts them on the org's list (Anna is the admin), which a thread or channel needs
+// before it can name one (#603).
 func (h homesRig) knowsRepos(t *testing.T, repos ...string) {
 	t.Helper()
-	eventually(t, "the hub knows the runner's repos", func() bool {
+	eventually(t, "the hub knows exactly the runner's repos", func() bool {
 		list, _ := h.anna.ListRunnersWithResponse(context.Background(), &client.ListRunnersParams{})
 		if list.JSON200 == nil {
 			return false
 		}
-		for _, r := range list.JSON200.Data {
-			if slices.ContainsFunc(repos, func(repo string) bool { return !slices.Contains(r.Repos, repo) }) {
-				continue
-			}
-			return len(r.Repos) >= len(repos)
-		}
-		return false
+		return slices.ContainsFunc(list.JSON200.Data, func(r client.Runner) bool {
+			return len(r.Repos) == len(repos) && !slices.ContainsFunc(repos, func(repo string) bool { return !slices.Contains(r.Repos, repo) })
+		})
 	})
+	for _, repo := range repos {
+		if resp, _ := h.anna.AddRepoWithResponse(context.Background(), &client.AddRepoParams{IdempotencyKey: uuid.NewString()}, client.AddRepoRequest{Remote: repo}); resp.JSON201 == nil && resp.StatusCode() != 409 {
+			t.Fatalf("add_repo %s: %s", repo, resp.Body)
+		}
+	}
 }
 
 // post starts a thread in #dev with Anna's agent mentioned, in repo ("" for none).
@@ -177,7 +181,30 @@ func TestNoRepoTakesTheAgentsPreferredRepoThenTheFirstHome(t *testing.T) {
 	}
 }
 
-// A repo no home has: the thread is told, no session starts, and nothing runs in another repo's folder.
+// chooseMissingFolder has the owner choose a folder for the repo that doesn't exist: the runner can't serve it.
+func (h homesRig) chooseMissingFolder(t *testing.T, repo string) {
+	t.Helper()
+	list, err := h.anna.ListRunnerRepoPlacementsWithResponse(context.Background(), h.runnerID, &client.ListRunnerRepoPlacementsParams{})
+	if err != nil || list.JSON200 == nil {
+		t.Fatalf("list_runner_repo_placements: %v %s", err, list.Body)
+	}
+	folder := "/nonexistent/" + uuid.NewString()
+	for _, p := range list.JSON200.Data {
+		if p.Repo != repo {
+			continue
+		}
+		resp, err := h.anna.SetRunnerRepoPlacementWithResponse(context.Background(), h.runnerID, p.RepoId,
+			&client.SetRunnerRepoPlacementParams{IdempotencyKey: uuid.NewString()}, client.SetRunnerRepoPlacementRequest{Mode: client.RepoPlacementFolder, Folder: &folder})
+		if err != nil || resp.JSON200 == nil {
+			t.Fatalf("set_runner_repo_placement: %v %s", err, resp.Body)
+		}
+		return
+	}
+	t.Fatalf("no placement for %s", repo)
+}
+
+// A repo no home has and this runner can't serve (the owner's folder for it isn't there; an automatic one would be
+// cloned, #603): the thread is told, no session starts, and nothing runs in another repo's folder.
 func TestAnUnknownRepoIsRefusedInTheThread(t *testing.T) {
 	h := newHomesRig(t)
 	stop := run(t, h.cfg)
@@ -187,6 +214,7 @@ func TestAnUnknownRepoIsRefusedInTheThread(t *testing.T) {
 	h.cfg.Homes = h.cfg.Homes[1:]
 	run(t, h.cfg)
 	h.knowsRepos(t, repoAPI)
+	h.chooseMissingFolder(t, repoWeb)
 
 	msg := h.post(t, repoWeb, "Update the footer")
 	eventually(t, "the agent says it has no checkout", func() bool { return len(agentReplies(t, h.anna, msg.Id)) == 1 })

@@ -3,6 +3,7 @@
 
 import type { components } from "../src/shared/api/schema.gen";
 import { mockAnswerThread } from "./answer-mocks";
+import { contextAsk, contextItem } from "./ask-context-mocks";
 import { expect, type Page, test } from "./fixtures";
 import {
 	anna,
@@ -759,5 +760,105 @@ for (const theme of themes) {
 			"true",
 		);
 		await shoot(page, theme, "answers");
+	});
+}
+
+// The expandable ask card (#621): an agent's context opens as a sheet, with the options pinned at the bottom.
+const contextEntry = (page: Page) =>
+	page.getByRole("list", { name: "Inbox" }).getByRole("listitem");
+
+test("an ask's context opens as a sheet with the options pinned at the bottom (#621)", async ({
+	page,
+}) => {
+	await page.clock.install();
+	await mockInbox(page, [contextItem()]);
+	const answers = await mockAnswerAsk(page);
+	await page.goto("/inbox");
+	const entry = contextEntry(page);
+
+	// Folded: the question, the options and the recommendation, no sidewards scroll.
+	await expect(entry.getByRole("group", { name: "Answer" }).getByRole("button")).toHaveText([
+		"Postgres",
+		"SQLite",
+	]);
+	await expect(entry.getByRole("region", { name: "Recommendation" })).toBeVisible();
+	expect(await noSidewaysScroll(page)).toBe(true);
+
+	await entry.getByRole("button", { name: "Show context" }).tap();
+	const sheet = page.getByRole("dialog", { name: "Context" });
+	await expect(sheet).toBeVisible();
+	await settled(sheet);
+	await expect(sheet.getByRole("region", { name: "Context" })).toContainText("about 2 GB a month");
+	const diagram = sheet.locator('[data-visualization="mermaid"]');
+	await expect(diagram).toHaveAttribute("data-state", "drawn");
+	await expect(sheet.locator("[data-code-block]")).toContainText("store.Append");
+	// The options are stacked, not side by side.
+	const first = await sheet.getByRole("article", { name: "Postgres" }).boundingBox();
+	const second = await sheet.getByRole("article", { name: "SQLite" }).boundingBox();
+	expect(second?.y).toBeGreaterThan((first?.y ?? 0) + (first?.height ?? 0) - 1);
+	expect(await noSidewaysScroll(page)).toBe(true);
+
+	// The answers stay at the bottom of the sheet while the body scrolls under them.
+	const buttons = sheet.getByRole("group", { name: "Answer" });
+	await expect(buttons.getByRole("button")).toHaveText(["Postgres", "SQLite"]);
+	const sheetBox = await sheet.boundingBox();
+	const pinned = await buttons.boundingBox();
+	expect((pinned?.y ?? 0) + (pinned?.height ?? 0)).toBeGreaterThan(
+		(sheetBox?.y ?? 0) + (sheetBox?.height ?? 0) - 80,
+	);
+	await expectTouchTargets(page, sheet);
+	await sheet.getByRole("region", { name: "Context" }).evaluate((node) => {
+		node.parentElement?.parentElement?.scrollTo(0, 10_000);
+	});
+	const after = await buttons.boundingBox();
+	expect(after?.y).toBe(pinned?.y);
+
+	// Answer after reading.
+	await buttons.getByRole("button", { name: "SQLite" }).tap();
+	await expect(sheet).toHaveCount(0);
+	await page.clock.runFor(6000);
+	await expect.poll(() => answers.length).toBe(1);
+	expect(answers[0]?.postDataJSON()).toEqual({ answer: "SQLite" });
+});
+
+test("✕ closes the context sheet and the item stays folded (#621)", async ({ page }) => {
+	await mockInbox(page, [contextItem()]);
+	await page.goto("/inbox");
+	const entry = contextEntry(page);
+	await entry.getByRole("button", { name: "Show context" }).tap();
+	const sheet = page.getByRole("dialog", { name: "Context" });
+	await expect(sheet).toBeVisible();
+	await sheet.getByRole("button", { name: "Close the context" }).tap();
+	await expect(sheet).toHaveCount(0);
+	await expect(entry.getByRole("button", { name: "Show context" })).toHaveAttribute(
+		"aria-expanded",
+		"false",
+	);
+});
+
+test("an ask from a person has no sheet to open on the phone (#621)", async ({ page }) => {
+	await mockInbox(page, [
+		contextItem({ ...contextAsk, context: null, analyses: [], recommendation: null }),
+	]);
+	await page.goto("/inbox");
+	await expect(
+		contextEntry(page).getByRole("group", { name: "Answer" }).getByRole("button"),
+	).toHaveCount(2);
+	await expect(contextEntry(page).getByRole("button", { name: "Show context" })).toHaveCount(0);
+});
+
+for (const theme of themes) {
+	test(`the context sheet on the phone in ${theme} (#621)`, async ({ page }) => {
+		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
+		await mockInbox(page, [contextItem()]);
+		await page.goto("/inbox");
+		await contextEntry(page).getByRole("button", { name: "Show context" }).tap();
+		const sheet = page.getByRole("dialog", { name: "Context" });
+		await expect(sheet.locator('[data-visualization="mermaid"]')).toHaveAttribute(
+			"data-state",
+			"drawn",
+		);
+		await settled(sheet);
+		await shoot(page, theme, "ask-context-sheet");
 	});
 }

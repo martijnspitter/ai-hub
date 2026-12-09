@@ -230,3 +230,17 @@ func TestAHolderReportsWhatATurnUsedAndOnlyNumbers(t *testing.T) {
 		kerneltest.Given(t, sess, apply).When(func(s Session) ([]kernel.Event, error) { return ReportUsage(s, daemon, bad, now) }).ThenError("invalid_usage")
 	}
 }
+
+func TestAHolderReportsThatATurnActedBeforeSayingAndOnlyTheToolsName(t *testing.T) {
+	sess := Session{Exists: true, ID: "ses_1", AgentID: agent, ThreadID: thread, Harness: "pi", State: StateWorking, Holder: daemon, HeldUntil: now.Add(time.Minute)}
+	report := func(holder, tool string) func(Session) ([]kernel.Event, error) {
+		return func(s Session) ([]kernel.Event, error) { return ReportActedBeforeSaying(s, holder, tool, now) }
+	}
+	kerneltest.Given(t, sess, apply).When(report(daemon, "Edit")).Then(SessionActedBeforeSaying{SessionID: "ses_1", AgentID: agent, ThreadID: thread, Tool: "Edit"})
+	kerneltest.Given(t, sess, apply).When(report(another, "Edit")).ThenError("thread_session_held")
+	kerneltest.Given(t, Session{}, apply).When(report(daemon, "Edit")).ThenError("thread_session_not_found")
+	// A command, a path or a sentence is content, not a tool's name.
+	for _, bad := range []string{"", "make check", "/Users/anna/web-app/main.go", "wipe the folder", strings.Repeat("a", 41), "Bash\n"} {
+		kerneltest.Given(t, sess, apply).When(report(daemon, bad)).ThenError("invalid_tool")
+	}
+}

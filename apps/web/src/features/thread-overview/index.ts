@@ -5,4 +5,5 @@ export { toThreadOverviewViewModel } from "./services/thread-overview.mapper";
 export { threadOverviewFeature } from "./thread-overview.feature";
 export type { ThreadOverview } from "./types/overview.types";
 export { ThreadOverviewBodyView } from "./views/thread-overview-body.view";
+export { ThreadReferenceStatesView } from "./views/thread-reference-states.view";
 export { ThreadSidePanelView } from "./views/thread-side-panel.view";

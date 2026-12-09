@@ -1,3 +1,4 @@
+import type { ActedNote } from "@/features/agent";
 import type { components } from "@/shared/api/schema.gen";
 import type { BadgeTone } from "@/shared/ui/badge";
 
@@ -99,7 +100,12 @@ export interface WorkItemViewModel {
 	/** The session you may stop, when you may. */
 	readonly stopSessionId: string | null;
 	/** A session of your own agent: "Copy terminal command" (#413) with the runner's name, "" when unknown. */
-	readonly copyTail: { readonly sessionId: string; readonly runnerName: string } | null;
+	readonly copyTail: {
+		readonly sessionId: string;
+		readonly runnerName: string;
+		/** #608: the quiet "acted before saying what it would do" note. */
+		readonly actedNote: ActedNote | null;
+	} | null;
 }
 
 export interface WorkSubAgentViewModel {

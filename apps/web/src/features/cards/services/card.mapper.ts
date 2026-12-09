@@ -1,5 +1,6 @@
 import { formatDateTime } from "@/core/i18n/format";
 import { translate } from "@/core/i18n/translate";
+import { toAskContextViewModel } from "@/features/asks";
 import type { Card } from "@/features/channels";
 import { isKeyOf, isRecord, isStringArray, isWebLink } from "@/shared/lib/guards";
 import type {
@@ -19,6 +20,9 @@ const noContext: CardContext = {
 	confirming: null,
 	pending: {},
 	notes: {},
+	details: {},
+	expanded: {},
+	narrow: false,
 };
 
 export function toCardViewModels(
@@ -75,7 +79,67 @@ const drawers: Readonly<Record<string, (data: unknown, key: string) => CardViewM
 	"table@1": (data, key) => toTableV1(data, key),
 	"chart@1": (data, key) => toChartV1(data, key),
 	"handoff@1": (data, key) => toHandoffV1(data, key),
+	"external_event@1": (data, key) => toExternalEventV1(data, key),
 };
+
+// external_event@1 (ExternalEventCardV1 in the spec): sources, kinds, what happened and the state now, in words.
+const externalSources = { github: "card.external.source.github" } as const;
+
+const externalKinds = {
+	pull_request: "card.external.kind.pull_request",
+	issue: "card.external.kind.issue",
+} as const;
+
+const externalChanges = {
+	opened: "card.external.change.opened",
+	merged: "card.external.change.merged",
+	closed: "card.external.change.closed",
+	reopened: "card.external.change.reopened",
+	"ready for review": "card.external.change.ready",
+	"converted to draft": "card.external.change.draft",
+} as const;
+
+const externalStates = {
+	open: { label: "card.external.state.open", tone: "success" },
+	draft: { label: "card.external.state.draft", tone: "neutral" },
+	merged: { label: "card.external.state.merged", tone: "accent" },
+	closed: { label: "card.external.state.closed", tone: "danger" },
+} as const;
+
+/** The card is the hub's own entry; a shape we don't know is left out (the notice's body stands for it). */
+function toExternalEventV1(data: unknown, key: string): CardViewModel | null {
+	if (
+		!isRecord(data) ||
+		!isKeyOf(externalSources, data.source) ||
+		!isKeyOf(externalKinds, data.kind) ||
+		!isKeyOf(externalStates, data.state) ||
+		typeof data.repo !== "string" ||
+		typeof data.number !== "number" ||
+		typeof data.change !== "string"
+	) {
+		return null;
+	}
+	const source = translate(externalSources[data.source]);
+	const state = externalStates[data.state];
+	const withheld = data.title_withheld === true;
+	return {
+		kind: "external_event@1",
+		key,
+		source,
+		line: translate("card.external.line", {
+			source,
+			what: translate(externalKinds[data.kind], { item: `${data.repo}#${data.number}` }),
+			// A change a newer hub adds is shown as it came.
+			change: isKeyOf(externalChanges, data.change)
+				? translate(externalChanges[data.change])
+				: data.change,
+		}),
+		state: { label: translate(state.label), tone: state.tone },
+		title: !withheld && typeof data.title === "string" && data.title !== "" ? data.title : null,
+		withheld: withheld ? translate("card.external.withheld") : null,
+		url: typeof data.url === "string" && isWebLink(data.url) ? data.url : null,
+	};
+}
 
 // link@1 kinds and states (LinkCardV1 in the spec) in words; states with their tones.
 const linkKinds = {
@@ -278,6 +342,15 @@ function toApprovalV1(data: unknown, key: string, context: CardContext): CardVie
 			mayAnswer && pendingAnswer === null && (kind === "choice" || kind === "approve")
 				? { open: noted?.open ?? false, text: noted?.text ?? "", maxLength: noteMaxLength }
 				: null,
+		askContext: toAskContextViewModel(
+			askId,
+			context.details[askId],
+			{
+				expanded: context.expanded[askId] === true && pendingAnswer === null,
+				narrow: context.narrow,
+			},
+			words,
+		),
 	};
 }
 
@@ -362,4 +435,19 @@ function toHandoffV1(data: unknown, key: string): CardViewModel | null {
 		summary: typeof data.summary === "string" && data.summary !== "" ? data.summary : null,
 		pullRequest: typeof data.pr_url === "string" && isWebLink(data.pr_url) ? data.pr_url : null,
 	};
+}
+
+/** The ids of the asks the `approval@1` cards among these carry (#621), once each, in order. */
+export function approvalAskIds(cards: readonly Card[] | undefined): string[] {
+	const ids: string[] = [];
+	for (const card of cards ?? []) {
+		const askId =
+			card.type === "approval" && card.version === 1
+				? (card.data as { readonly ask_id?: unknown }).ask_id
+				: undefined;
+		if (typeof askId === "string") {
+			ids.push(askId);
+		}
+	}
+	return ids;
 }

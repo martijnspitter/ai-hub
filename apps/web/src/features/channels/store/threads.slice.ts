@@ -14,6 +14,8 @@ import {
 	MESSAGE_EDITED,
 	MESSAGE_POSTED,
 	messageFromEvent,
+	REPO_ADDED,
+	REPO_REMOVED,
 	renamedMessage,
 	THREAD_ARCHIVED,
 	THREAD_CLOSED,
@@ -129,6 +131,17 @@ const threadsSlice = createSlice({
 								...rest
 							} = thread;
 							threads.setOne(state, { ...rest, ...change.changes });
+						}
+						continue;
+					}
+					if (isEventOfType(event, REPO_REMOVED) || isEventOfType(event, REPO_ADDED)) {
+						// A repo an admin took off the org's list (or put back) changes how the threads that keep it read it (#617).
+						const removed = event.type === REPO_REMOVED;
+						for (const thread of Object.values(state.entities)) {
+							if (thread.repo === event.payload.remote && !!thread.repoRemoved !== removed) {
+								const { repoRemoved: _old, ...rest } = thread;
+								threads.setOne(state, removed ? { ...rest, repoRemoved: true } : rest);
+							}
 						}
 						continue;
 					}

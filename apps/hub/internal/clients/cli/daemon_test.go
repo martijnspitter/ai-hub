@@ -76,9 +76,15 @@ func TestSessionsListsAndRestartsThreadSessions(t *testing.T) {
 		client.ReleaseThreadSessionRequest{Holder: &holder, State: client.ReleaseThreadSessionStateIdle}); r.JSON200 == nil {
 		t.Fatalf("release_thread_session: %s", r.Body)
 	}
+	// The daemon reported that a turn acted before saying what it would do (#608): a quiet note, the tool and no content.
+	if r, _ := agentClient(t).ReportThreadSessionActedBeforeSayingWithResponse(ctx, started.JSON201.Id, &client.ReportThreadSessionActedBeforeSayingParams{IdempotencyKey: "acted-1"},
+		client.ReportThreadSessionActedBeforeSayingRequest{Holder: holder, Tool: "Edit"}); r.StatusCode() != 204 {
+		t.Fatalf("report_thread_session_acted_before_saying: %s", r.Body)
+	}
 	setenv(t, "HUB_TOKEN", "") // the owner, signed in
 
-	if code, out, _ := run(t, "sessions"); code != ExitOK || !strings.Contains(out, started.JSON201.Id+" · thread "+thread+" · claude-code talk · idle") {
+	if code, out, _ := run(t, "sessions"); code != ExitOK || !strings.Contains(out, started.JSON201.Id+" · thread "+thread+" · claude-code talk · idle") ||
+		!strings.Contains(out, "  acted before saying what it would do (1 turn, last: Edit)\n") {
 		t.Fatalf("sessions: %d %q", code, out)
 	}
 	if code, out, _ := run(t, "sessions", "restart", thread); code != ExitOK || !strings.Contains(out, "Ended session "+started.JSON201.Id) {

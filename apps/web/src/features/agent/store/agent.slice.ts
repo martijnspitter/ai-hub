@@ -16,6 +16,7 @@ import {
 	RUNNER_PRESENCE_CHANGED,
 	RUNNER_REGISTERED,
 	RUNNER_REVOKED,
+	THREAD_SESSION_ACTED_BEFORE_SAYING,
 	THREAD_SESSION_HELD,
 	THREAD_SESSION_RELEASED,
 	THREAD_SESSION_STARTED,
@@ -132,19 +133,31 @@ const agentSlice = createSlice({
 								presenceChangedAt: at,
 								harnesses: [],
 								repos: [],
+								canServe: [],
+								managedClonesBytes: 0,
 								isolation: { name: "none", version: "" },
 								keepAwake: false,
 								keepingAwake: false,
 							};
 						}
 					} else if (isEventOfType(event, RUNNER_INVENTORY_REPORTED)) {
-						const { runner_id, harnesses, repos, isolation, isolation_version } = event.payload;
+						const {
+							runner_id,
+							harnesses,
+							repos,
+							isolation,
+							isolation_version,
+							can_serve,
+							managed_clones_bytes,
+						} = event.payload;
 						const runner = state.runners?.[runner_id];
 						if (state.runners && runner) {
 							state.runners[runner_id] = {
 								...runner,
 								harnesses: [...(harnesses ?? [])],
 								repos: [...(repos ?? [])],
+								canServe: [...(can_serve ?? [])],
+								managedClonesBytes: managed_clones_bytes ?? 0,
 								isolation: { name: isolationName(isolation), version: isolation_version ?? "" },
 							};
 						}
@@ -181,6 +194,7 @@ const agentSlice = createSlice({
 								heldUntil: p.held_until,
 								repo: p.repo ?? null,
 								note: null,
+								actedBeforeSaying: null,
 								createdAt: at,
 								updatedAt: at,
 							};
@@ -196,6 +210,19 @@ const agentSlice = createSlice({
 								heldUntil: p.held_until,
 								note: p.note ?? null,
 								updatedAt: at,
+							};
+						}
+					} else if (isEventOfType(event, THREAD_SESSION_ACTED_BEFORE_SAYING)) {
+						// One more turn; the event names the tool and nothing else (ADR-0012). A session not listed yet is read with it.
+						const p = event.payload;
+						const session = state.sessions?.[p.session_id];
+						if (state.sessions && session) {
+							state.sessions[p.session_id] = {
+								...session,
+								actedBeforeSaying: {
+									turns: (session.actedBeforeSaying?.turns ?? 0) + 1,
+									tool: p.tool,
+								},
 							};
 						}
 					} else if (isEventOfType(event, WAKE_GRANT_CREATED)) {

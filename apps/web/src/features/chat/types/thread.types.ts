@@ -1,5 +1,6 @@
+import type { EventRunRow } from "@/features/cards";
+import type { NotifyViewModel } from "@/features/notifications";
 import type { MessageViewModel, PendingMessageViewModel } from "./message.types";
-import type { NotifyViewModel } from "./notify.types";
 
 /** Where `j`, `k`, `g g` and `G` go from the open thread: paths in the thread list, empty where there is no such thread. */
 export interface ThreadMoves {
@@ -35,6 +36,8 @@ export interface OpenThreadViewModel {
 	readonly repo: string;
 	/** The repo in its short form (`acme/web-app`); empty when it has none. */
 	readonly repoLabel: string;
+	/** An admin took the repo off the org's list (#617): the header says "removed" beside it. */
+	readonly repoRemoved: boolean;
 	/** What the repo says on hover: the whole remote. */
 	readonly repoHint: string;
 	readonly state: "open" | "closed" | "archived";
@@ -75,6 +78,8 @@ export interface OpenThreadViewModel {
 	readonly list: readonly ThreadListItemViewModel[];
 	/** Oldest first, the first message included. */
 	readonly messages: readonly MessageViewModel[];
+	/** `messages` as the list draws them: the hub's event lines (#636) apart, folded when there are many. */
+	readonly rows: readonly EventRunRow<MessageViewModel>[];
 	readonly pending: readonly PendingMessageViewModel[];
 	/** Ids of the messages I posted in it, for the working line's "your message is next" (#384). */
 	readonly myMessageIds: ReadonlySet<string>;

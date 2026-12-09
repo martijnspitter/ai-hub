@@ -122,7 +122,9 @@ func TestAgentAsksFromTheCLI(t *testing.T) {
 	}
 	agentToken := mintAgentToken(t)
 	setenv(t, "HUB_TOKEN", agentToken)
-	code, out, errOut := run(t, "ask", "create", "--to", "anna", "--kind", "choice", "--option", "Postgres", "--option", "SQLite", "--json", "Which database?")
+	// An agent asking its owner hands over the context (#609): the template, as it is printed, is a complete ask.
+	_, template, _ := run(t, "ask", "template")
+	code, out, errOut := runIn(t, template, "ask", "create", "--from-file", "-", "--json")
 	var asked client.Ask
 	if code != ExitOK || json.Unmarshal([]byte(out), &asked) != nil || asked.Kind != client.AskKindChoice || asked.AskedFor[0].Handle != "anna" {
 		t.Fatalf("hub ask create: %d %s %s", code, out, errOut)
@@ -182,8 +184,8 @@ func TestAnApprovalCardNamesTheAnswerCommand(t *testing.T) {
 	}
 	agentToken := mintAgentToken(t)
 	setenv(t, "HUB_TOKEN", agentToken)
-	code, out, errOut := run(t, "ask", "create", "--to", "anna", "--kind", "approve", "--consequence", "Deploys v2 to production.",
-		"--irreversible", "--json", "May I deploy?")
+	code, out, errOut := runIn(t, agentAskFile("approve", "May I deploy?", "consequence: Deploys v2 to production.\nirreversible: true\n"),
+		"ask", "create", "--from-file", "-", "--json")
 	var asked client.Ask
 	if code != ExitOK || json.Unmarshal([]byte(out), &asked) != nil || deref(asked.Consequence) != "Deploys v2 to production." {
 		t.Fatalf("hub ask create: %d %s %s", code, out, errOut)

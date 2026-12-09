@@ -2,7 +2,13 @@
 // the design-system component for their type@version. The chat feature draws them in its timeline.
 
 export { cardsFeature } from "./cards.feature";
-export { toCardViewModels } from "./services/card.mapper";
-export type { ApprovalHandlers, CardContext, CardViewModel } from "./types/card.types";
-export { AskNoteFieldView } from "./views/ask-note-field.view";
+export { approvalAskIds, toCardViewModels } from "./services/card.mapper";
+export { toEventRuns } from "./services/event-run.mapper";
+export type {
+	ApprovalHandlers,
+	CardContext,
+	CardViewModel,
+	EventRunRow,
+} from "./types/card.types";
 export { CardView } from "./views/card.view";
+export { EventRunView } from "./views/event-run.view";

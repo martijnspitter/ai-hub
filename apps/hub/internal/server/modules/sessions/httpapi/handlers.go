@@ -131,6 +131,18 @@ func (h *Sessions) ReportThreadSessionUsage(ctx context.Context, req api.ReportT
 	return api.ReportThreadSessionUsage204Response{}, nil
 }
 
+// ReportThreadSessionActedBeforeSaying implements report_thread_session_acted_before_saying.
+func (h *Sessions) ReportThreadSessionActedBeforeSaying(ctx context.Context, req api.ReportThreadSessionActedBeforeSayingRequestObject) (api.ReportThreadSessionActedBeforeSayingResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := h.svc.ReportActedBeforeSaying(ctx, a, req.Params.IdempotencyKey, req.SessionId, req.Body.Holder, req.Body.Tool); err != nil {
+		return nil, err
+	}
+	return api.ReportThreadSessionActedBeforeSaying204Response{}, nil
+}
+
 // GetUsage implements get_usage.
 func (h *Sessions) GetUsage(ctx context.Context, req api.GetUsageRequestObject) (api.GetUsageResponseObject, error) {
 	a, err := auth.Require(ctx)
@@ -260,6 +272,10 @@ func toSession(v app.SessionView) api.ThreadSession {
 	if s.EndReason != nil {
 		reason := api.ThreadSessionEndReason(*s.EndReason)
 		out.EndReason = &reason
+	}
+	if s.ActedBeforeSaying > 0 {
+		n := int(s.ActedBeforeSaying)
+		out.ActedBeforeSaying, out.ActedBeforeSayingTool = &n, s.ActedBeforeSayingTool
 	}
 	// A stop request matters while someone holds the session; a hold that expired took it with it.
 	out.StopRequested = s.StopRequestedAt != nil && v.HeldBy() != ""

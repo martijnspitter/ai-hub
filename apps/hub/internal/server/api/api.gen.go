@@ -301,6 +301,63 @@ func (e DeviceLoginPendingStatus) Valid() bool {
 	}
 }
 
+// Defines values for ExternalEventCardV1Kind.
+const (
+	ExternalEventCardV1KindIssue       ExternalEventCardV1Kind = "issue"
+	ExternalEventCardV1KindPullRequest ExternalEventCardV1Kind = "pull_request"
+)
+
+// Valid indicates whether the value is a known member of the ExternalEventCardV1Kind enum.
+func (e ExternalEventCardV1Kind) Valid() bool {
+	switch e {
+	case ExternalEventCardV1KindIssue:
+		return true
+	case ExternalEventCardV1KindPullRequest:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExternalEventCardV1Source.
+const (
+	ExternalEventCardV1SourceGithub ExternalEventCardV1Source = "github"
+)
+
+// Valid indicates whether the value is a known member of the ExternalEventCardV1Source enum.
+func (e ExternalEventCardV1Source) Valid() bool {
+	switch e {
+	case ExternalEventCardV1SourceGithub:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExternalEventCardV1State.
+const (
+	ExternalEventCardV1StateClosed ExternalEventCardV1State = "closed"
+	ExternalEventCardV1StateDraft  ExternalEventCardV1State = "draft"
+	ExternalEventCardV1StateMerged ExternalEventCardV1State = "merged"
+	ExternalEventCardV1StateOpen   ExternalEventCardV1State = "open"
+)
+
+// Valid indicates whether the value is a known member of the ExternalEventCardV1State enum.
+func (e ExternalEventCardV1State) Valid() bool {
+	switch e {
+	case ExternalEventCardV1StateClosed:
+		return true
+	case ExternalEventCardV1StateDraft:
+		return true
+	case ExternalEventCardV1StateMerged:
+		return true
+	case ExternalEventCardV1StateOpen:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for FinishHandoffRequestOutcome.
 const (
 	FinishHandoffOutcomeDone   FinishHandoffRequestOutcome = "done"
@@ -775,6 +832,51 @@ func (e ReleaseThreadSessionRequestState) Valid() bool {
 	case ReleaseThreadSessionStateEnded:
 		return true
 	case ReleaseThreadSessionStateIdle:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RepoPlacementCheck.
+const (
+	RepoPlacementDifferentRemote RepoPlacementCheck = "different_remote"
+	RepoPlacementEnvironment     RepoPlacementCheck = "environment"
+	RepoPlacementNotARepo        RepoPlacementCheck = "not_a_repo"
+	RepoPlacementNotFound        RepoPlacementCheck = "not_found"
+	RepoPlacementOk              RepoPlacementCheck = "ok"
+)
+
+// Valid indicates whether the value is a known member of the RepoPlacementCheck enum.
+func (e RepoPlacementCheck) Valid() bool {
+	switch e {
+	case RepoPlacementDifferentRemote:
+		return true
+	case RepoPlacementEnvironment:
+		return true
+	case RepoPlacementNotARepo:
+		return true
+	case RepoPlacementNotFound:
+		return true
+	case RepoPlacementOk:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RepoPlacementMode.
+const (
+	RepoPlacementAutomatic RepoPlacementMode = "automatic"
+	RepoPlacementFolder    RepoPlacementMode = "folder"
+)
+
+// Valid indicates whether the value is a known member of the RepoPlacementMode enum.
+func (e RepoPlacementMode) Valid() bool {
+	switch e {
+	case RepoPlacementAutomatic:
+		return true
+	case RepoPlacementFolder:
 		return true
 	default:
 		return false
@@ -1288,6 +1390,45 @@ func (e ThreadReferenceKind) Valid() bool {
 	}
 }
 
+// Defines values for ThreadReferenceLinkedBy.
+const (
+	ThreadReferenceLinkedByBranch  ThreadReferenceLinkedBy = "branch"
+	ThreadReferenceLinkedByMessage ThreadReferenceLinkedBy = "message"
+)
+
+// Valid indicates whether the value is a known member of the ThreadReferenceLinkedBy enum.
+func (e ThreadReferenceLinkedBy) Valid() bool {
+	switch e {
+	case ThreadReferenceLinkedByBranch:
+		return true
+	case ThreadReferenceLinkedByMessage:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ThreadReferenceSource.
+const (
+	ThreadReferenceSourceCard    ThreadReferenceSource = "card"
+	ThreadReferenceSourceFetch   ThreadReferenceSource = "fetch"
+	ThreadReferenceSourceWebhook ThreadReferenceSource = "webhook"
+)
+
+// Valid indicates whether the value is a known member of the ThreadReferenceSource enum.
+func (e ThreadReferenceSource) Valid() bool {
+	switch e {
+	case ThreadReferenceSourceCard:
+		return true
+	case ThreadReferenceSourceFetch:
+		return true
+	case ThreadReferenceSourceWebhook:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ThreadSessionEndReason.
 const (
 	ThreadSessionEndReasonIdleTimeout ThreadSessionEndReason = "idle_timeout"
@@ -1677,6 +1818,18 @@ type AddReactionRequest struct {
 	Emoji ReactionEmoji `json:"emoji"`
 }
 
+// AddRepoRequest defines model for AddRepoRequest.
+type AddRepoRequest struct {
+	// DefaultBranch Defaults to `main`.
+	DefaultBranch *string `json:"default_branch,omitempty"`
+
+	// Name Display name; defaults to the last segment of the remote.
+	Name *string `json:"name,omitempty"`
+
+	// Remote A git remote in any form the hub normalises (`github.com/acme/web-app`, an https or ssh URL, scp-like `git@host:owner/name`).
+	Remote string `json:"remote"`
+}
+
 // AddSubAgentRequest defines model for AddSubAgentRequest.
 type AddSubAgentRequest struct {
 	// Brief What this sub-agent works on. It starts a thread in the swarm channel.
@@ -1703,6 +1856,11 @@ type Agent struct {
 	// Id `agt_…`
 	Id   string    `json:"id"`
 	Kind AgentKind `json:"kind"`
+
+	// MentionName What `@`-mentions the agent besides its handle (#610): the custom name in lowercase, accents removed, spaces as
+	// `-` (`Ziggy Bot` is `@ziggy-bot`). Absent while the name is derived or leaves nothing a mention can carry
+	// (an emoji). A handle always wins over it; it follows a rename (messages keep who they mentioned).
+	MentionName *string `json:"mention_name,omitempty"`
 
 	// OwnerUserId The owner of a personal agent.
 	OwnerUserId *string `json:"owner_user_id,omitempty"`
@@ -1806,7 +1964,7 @@ type AgentProfile struct {
 	// OnBehalfOf Personal agents only, the person the agent acts for.
 	OnBehalfOf *Actor `json:"on_behalf_of,omitempty"`
 
-	// PreferredRepo The repo the owner prefers their agent's new threads to work in (#291), a normalised remote the hub knows.
+	// PreferredRepo The repo the owner prefers their agent's new threads to work in (#291), a normalised remote on the org's list.
 	// The last step of the repo cascade: thread, then channel, then this. Absent when the owner set none.
 	PreferredRepo *string `json:"preferred_repo,omitempty"`
 
@@ -1819,10 +1977,13 @@ type AgentProfile struct {
 
 // AgentProfileUpdatedPayload The payload of `agent.profile_updated` (identity module): records that an owner changed their agent's profile.
 type AgentProfileUpdatedPayload struct {
-	AgentId       string    `json:"agent_id"`
-	Description   string    `json:"description"`
-	DisplayName   *string   `json:"display_name,omitempty"`
-	Expertise     string    `json:"expertise"`
+	AgentId     string  `json:"agent_id"`
+	Description string  `json:"description"`
+	DisplayName *string `json:"display_name,omitempty"`
+	Expertise   string  `json:"expertise"`
+
+	// MentionName With `display_name`, what the new name is mentioned as (`Agent.mention_name`); absent when the name is derived. Older events have none.
+	MentionName   *string   `json:"mention_name,omitempty"`
 	Name          *string   `json:"name,omitempty"`
 	PreferredRepo *string   `json:"preferred_repo,omitempty"`
 	Tags          *[]string `json:"tags"`
@@ -1958,6 +2119,9 @@ type ApprovalCardV1Option struct {
 
 // Ask A question that waits for a person's answer (ADR-0008). Its question is also a message in a thread.
 type Ask struct {
+	// Analyses Per option what choosing it means (#609); empty without any, and once its question message is deleted.
+	Analyses *[]AskOptionAnalysis `json:"analyses,omitempty"`
+
 	// Answer The answer, once answered.
 	Answer *string `json:"answer"`
 
@@ -1981,8 +2145,11 @@ type Ask struct {
 	ChannelId string `json:"channel_id"`
 
 	// Consequence What happens when it is approved or chosen, as the asker put it; for wake asks, as the hub says it. Null without one, and once its question message is deleted.
-	Consequence *string   `json:"consequence"`
-	CreatedAt   time.Time `json:"created_at"`
+	Consequence *string `json:"consequence"`
+
+	// Context What the asker handed over to decide it (#609), Markdown (mermaid, vega-lite and code fences included). Null without one, and once its question message is deleted.
+	Context   *string   `json:"context"`
+	CreatedAt time.Time `json:"created_at"`
 
 	// ExpiresAt When it expires unanswered; null for never.
 	ExpiresAt *time.Time `json:"expires_at"`
@@ -2001,11 +2168,17 @@ type Ask struct {
 	// MessageId The question, posted as a message.
 	MessageId string `json:"message_id"`
 
+	// NoCodeReason Why no diagram or code comes with the context, when no code is involved at all (#609). Null without one.
+	NoCodeReason *string `json:"no_code_reason"`
+
 	// Options The answers it takes; empty for `text`, and once its question message is deleted.
 	Options []string `json:"options"`
 
 	// Question Empty once its question message is deleted (its text is removed with it).
 	Question string `json:"question"`
+
+	// Recommendation Which option the asker would pick, and why (#609), Markdown. Null without one, and once its question message is deleted.
+	Recommendation *string `json:"recommendation"`
 
 	// State `open` until one of the people asked answers it (`answered`), its deadline passes (`expired`) or its
 	// question message is deleted or its thread is closed anyway (`cancelled`, see `cancel_reason`).
@@ -2043,23 +2216,27 @@ type AskCancelledPayload struct {
 
 // AskCreatedPayload The payload of `ask.created` (asks module): records a new ask.
 type AskCreatedPayload struct {
-	AskId        string     `json:"ask_id"`
-	AskedBy      string     `json:"asked_by"`
-	AskedFor     *[]string  `json:"asked_for"`
-	Consequence  *string    `json:"consequence,omitempty"`
-	ExpiresAt    *time.Time `json:"expires_at,omitempty"`
-	Irreversible *bool      `json:"irreversible,omitempty"`
+	Analyses     *[]AskOptionAnalysis `json:"analyses,omitempty"`
+	AskId        string               `json:"ask_id"`
+	AskedBy      string               `json:"asked_by"`
+	AskedFor     *[]string            `json:"asked_for"`
+	Consequence  *string              `json:"consequence,omitempty"`
+	Context      *string              `json:"context,omitempty"`
+	ExpiresAt    *time.Time           `json:"expires_at,omitempty"`
+	Irreversible *bool                `json:"irreversible,omitempty"`
 
 	// Kind `text`: answered with free text. `choice`: one of `options`. `approve`: approve or deny. `wake`: may an agent
 	// wake up (created by the hub for request_wake; approve, approve_thread for talk, approve_talk for work, or
 	// deny).
-	Kind      AskKind   `json:"kind"`
-	MessageId string    `json:"message_id"`
-	Options   *[]string `json:"options,omitempty"`
-	Question  string    `json:"question"`
-	SpaceId   string    `json:"space_id"`
-	ThreadId  string    `json:"thread_id"`
-	Wake      *struct {
+	Kind           AskKind   `json:"kind"`
+	MessageId      string    `json:"message_id"`
+	NoCodeReason   *string   `json:"no_code_reason,omitempty"`
+	Options        *[]string `json:"options,omitempty"`
+	Question       string    `json:"question"`
+	Recommendation *string   `json:"recommendation,omitempty"`
+	SpaceId        string    `json:"space_id"`
+	ThreadId       string    `json:"thread_id"`
+	Wake           *struct {
 		AgentId         string `json:"agent_id"`
 		ItemId          string `json:"item_id"`
 		Mode            string `json:"mode"`
@@ -2078,6 +2255,15 @@ type AskExpiredPayload struct {
 // wake up (created by the hub for request_wake; approve, approve_thread for talk, approve_talk for work, or
 // deny).
 type AskKind string
+
+// AskOptionAnalysis What choosing one option of an ask means (#609).
+type AskOptionAnalysis struct {
+	// Analysis Markdown: what it means, its pros, cons and consequences (for the code, users, other teams), effort, risk and reversibility.
+	Analysis string `json:"analysis"`
+
+	// Option One of the ask's `options` (for an approve ask `approve` or `deny`).
+	Option string `json:"option"`
+}
 
 // AskState `open` until one of the people asked answers it (`answered`), its deadline passes (`expired`) or its
 // question message is deleted or its thread is closed anyway (`cancelled`, see `cancel_reason`).
@@ -2138,7 +2324,7 @@ type Card_Data struct {
 // name the field), a type or version the catalog lacks with `unknown_card_type`. Every string in the data
 // goes through the secret check, and control characters (terminal escape sequences) and bidi controls
 // (such as U+202E, which make text display differently from how it reads) are refused. The data may take
-// up to 10,000 bytes as JSON. Only the hub attaches `approval@1` (an ask's, #90) and `handoff@1` (a handoff's, #187) cards: sending one fails with
+// up to 10,000 bytes as JSON. Only the hub attaches `approval@1` (an ask's, #90) and `handoff@1` (a handoff's, #187) and `external_event@1` (a change of a linked pull request or issue, #423) cards: sending one fails with
 // `card_type_reserved`.
 type CardInput struct {
 	// Data The card's content, matching the catalog schema of `type@version`.
@@ -2181,8 +2367,12 @@ type Channel struct {
 
 	// Repo The channel's repo (#291), a normalised remote; the middle step of the repo cascade for the threads started in
 	// it. Absent when it has none. Change it with set_channel_repo.
-	Repo  *string `json:"repo,omitempty"`
-	Topic string  `json:"topic"`
+	Repo *string `json:"repo,omitempty"`
+
+	// RepoRemoved True when the org had `repo` on its list and an admin removed it (remove_repo, #603): the channel keeps it
+	// and reads it as removed. Absent otherwise, also for a repo the org never added.
+	RepoRemoved *bool  `json:"repo_removed,omitempty"`
+	Topic       string `json:"topic"`
 }
 
 // ChannelNotify `normal`: replies in threads you posted in, direct messages, mentions and asks. `muted`: only asks and mentions.
@@ -2233,6 +2423,83 @@ type CloseThreadRequest struct {
 // is also for someone else stays open (only the caller's item for it is dismissed).
 type CloseThreadRequestOpenAsks string
 
+// Connection A connector set up with credentials (ADR-0037). The credentials are never part of it.
+type Connection struct {
+	// AppId The GitHub App's id.
+	AppId     int64     `json:"app_id"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// CreatedBy Id of the admin who set it up.
+	CreatedBy string `json:"created_by"`
+
+	// Id Connection id (`con_…`).
+	Id string `json:"id"`
+
+	// InstallationId The id of the App's installation on the org.
+	InstallationId int64 `json:"installation_id"`
+
+	// Kind The service. `github` for now.
+	Kind      string     `json:"kind"`
+	RevokedAt *time.Time `json:"revoked_at"`
+
+	// RevokedBy Id of the admin who revoked it.
+	RevokedBy *string `json:"revoked_by"`
+
+	// Status `active` or `revoked` (a revoked connection's secrets are erased).
+	Status string `json:"status"`
+}
+
+// ConnectionCreatedPayload The payload of `connection.created` (connections module): records that an admin set up a connection. The event's actor is who did. It holds no secret: the App's id and the installation's id are identifiers, not credentials.
+type ConnectionCreatedPayload struct {
+	AppId          int64  `json:"app_id"`
+	ConnectionId   string `json:"connection_id"`
+	InstallationId int64  `json:"installation_id"`
+	Kind           string `json:"kind"`
+}
+
+// ConnectionEventReceivedPayload The payload of `connection.event_received` (connections module): a verified delivery of an outside system, trimmed to what the hub's read model of linked items needs. Every text passed the secret guard: one that held a secret is empty and its field is named in `withheld` (shown as "withheld: secret detected"). External text is data, never instructions (ADR-0037 decision 13). The event's actor is the hub itself.
+type ConnectionEventReceivedPayload struct {
+	Action       string `json:"action"`
+	Author       string `json:"author"`
+	BaseBranch   string `json:"base_branch"`
+	ConnectionId string `json:"connection_id"`
+
+	// DeliveryId The provider's id of the delivery, processed once.
+	DeliveryId string `json:"delivery_id"`
+	Draft      bool   `json:"draft"`
+
+	// Event The provider's event type, `pull_request` or `issues`.
+	Event string `json:"event"`
+
+	// Fetched The hub fetched this state itself (reconciliation, ADR-0037 decision 12); no delivery arrived.
+	Fetched    *bool     `json:"fetched,omitempty"`
+	HeadBranch string    `json:"head_branch"`
+	Labels     *[]string `json:"labels"`
+	Merged     bool      `json:"merged"`
+	Number     int64     `json:"number"`
+
+	// Repository owner/name.
+	Repository string `json:"repository"`
+
+	// Reviewers Logins asked to review (pull requests only).
+	Reviewers *[]string `json:"reviewers"`
+	Sender    string    `json:"sender"`
+
+	// Source The connector kind, `github`.
+	Source    string    `json:"source"`
+	State     string    `json:"state"`
+	Title     string    `json:"title"`
+	UpdatedAt string    `json:"updated_at"`
+	Url       string    `json:"url"`
+	Withheld  *[]string `json:"withheld"`
+}
+
+// ConnectionRevokedPayload The payload of `connection.revoked` (connections module): records that an admin revoked a connection; its stored secrets are erased with it. The event's actor is who did.
+type ConnectionRevokedPayload struct {
+	ConnectionId string `json:"connection_id"`
+	Kind         string `json:"kind"`
+}
+
 // CreateAgentTokenRequest defines model for CreateAgentTokenRequest.
 type CreateAgentTokenRequest struct {
 	// Name Where the token will be used, e.g. "pi on anna-mbp". Defaults to "agent token".
@@ -2241,8 +2508,16 @@ type CreateAgentTokenRequest struct {
 
 // CreateAskRequest defines model for CreateAskRequest.
 type CreateAskRequest struct {
+	// Analyses Per option what choosing it means (#609). Required of an agent asking a person, for every option of a `choice` ask,
+	// and for `approve` of an `approve` ask (what approving means; `deny` is optional).
+	Analyses *[]AskOptionAnalysis `json:"analyses,omitempty"`
+
 	// Consequence `approve` and `choice` only: what happens when it is approved or chosen, in one line, shown on its approval card as your words.
 	Consequence *string `json:"consequence,omitempty"`
+
+	// Context Markdown (#609): the situation, what is at stake, what you found, constraints, and links to the code, PRs and issues.
+	// Rendered with the hub's Markdown (mermaid and vega-lite fences, code, tables). Required of an agent asking a person.
+	Context *string `json:"context,omitempty"`
 
 	// ExpiresIn Seconds until it expires unanswered. Without it, it never expires.
 	ExpiresIn *int `json:"expires_in,omitempty"`
@@ -2254,9 +2529,17 @@ type CreateAskRequest struct {
 	Irreversible *bool                `json:"irreversible,omitempty"`
 	Kind         CreateAskRequestKind `json:"kind"`
 
+	// NoCodeReason Why no diagram and code example come with the context, because no code is involved at all (#609), e.g. "a naming
+	// decision for the UI copy". Without it an agent's context needs a diagram (a `mermaid` or `vega-lite` fence) and a
+	// fenced code block. The card shows the reason.
+	NoCodeReason *string `json:"no_code_reason,omitempty"`
+
 	// Options `choice` only: 2–8 options to choose from.
 	Options  *[]string `json:"options,omitempty"`
 	Question string    `json:"question"`
+
+	// Recommendation Markdown (#609): which option you would pick, and why. Required of an agent asking a person.
+	Recommendation *string `json:"recommendation,omitempty"`
 
 	// ThreadId Any message in the thread to ask in. Without it, the question starts a thread in your direct conversation with the people asked.
 	ThreadId *string `json:"thread_id,omitempty"`
@@ -2269,9 +2552,27 @@ type CreateAskRequestKind string
 type CreateChannelRequest struct {
 	Name string `json:"name"`
 
-	// Repo The channel's repo (#291), optional. A normalised remote the hub knows; see set_channel_repo.
+	// Repo The channel's repo (#291), optional. A normalised remote on the org's list (list_repos); see set_channel_repo.
 	Repo  *string `json:"repo,omitempty"`
 	Topic *string `json:"topic,omitempty"`
+}
+
+// CreateConnectionRequest defines model for CreateConnectionRequest.
+type CreateConnectionRequest struct {
+	// AppId The GitHub App's id (the App's settings page).
+	AppId int64 `json:"app_id"`
+
+	// InstallationId The id of the App's installation on the org (the number in the installation's URL).
+	InstallationId int64 `json:"installation_id"`
+
+	// Kind The service. `github` for now.
+	Kind string `json:"kind"`
+
+	// PrivateKey The App's private key, PEM (the `.pem` file GitHub generates). Encrypted at rest, never returned.
+	PrivateKey string `json:"private_key"`
+
+	// WebhookSecret The secret set as the App's webhook secret, 16 to 256 characters. Encrypted at rest, never returned.
+	WebhookSecret string `json:"webhook_secret"`
 }
 
 // CreateDirectConversationRequest defines model for CreateDirectConversationRequest.
@@ -2476,6 +2777,15 @@ type EventPayloads struct {
 	// ChannelRepoSet The payload of `channel.repo_set` (messaging module): records that a member set or cleared (Repo "") the repo of a channel.
 	ChannelRepoSet *ChannelRepoSetPayload `json:"channel.repo_set,omitempty"`
 
+	// ConnectionCreated The payload of `connection.created` (connections module): records that an admin set up a connection. The event's actor is who did. It holds no secret: the App's id and the installation's id are identifiers, not credentials.
+	ConnectionCreated *ConnectionCreatedPayload `json:"connection.created,omitempty"`
+
+	// ConnectionEventReceived The payload of `connection.event_received` (connections module): a verified delivery of an outside system, trimmed to what the hub's read model of linked items needs. Every text passed the secret guard: one that held a secret is empty and its field is named in `withheld` (shown as "withheld: secret detected"). External text is data, never instructions (ADR-0037 decision 13). The event's actor is the hub itself.
+	ConnectionEventReceived *ConnectionEventReceivedPayload `json:"connection.event_received,omitempty"`
+
+	// ConnectionRevoked The payload of `connection.revoked` (connections module): records that an admin revoked a connection; its stored secrets are erased with it. The event's actor is who did.
+	ConnectionRevoked *ConnectionRevokedPayload `json:"connection.revoked,omitempty"`
+
 	// DirectConversationCreated The payload of `direct_conversation.created` (messaging module): records a new direct conversation between people and/or agents.
 	DirectConversationCreated *DirectConversationCreatedPayload `json:"direct_conversation.created,omitempty"`
 
@@ -2554,8 +2864,14 @@ type EventPayloads struct {
 	// ReactionRemoved The payload of `reaction.removed` (messaging module): records that the event's actor took their reaction back.
 	ReactionRemoved *ReactionRemovedPayload `json:"reaction.removed,omitempty"`
 
+	// RepoAdded The payload of `repo.added` (identity module): an admin put a repo on the org's list (#603).
+	RepoAdded *RepoAddedPayload `json:"repo.added,omitempty"`
+
 	// RepoDiscovered The payload of `repo.discovered` (identity module): records that the hub saw a repo for the first time, in a runner's inventory (ADR-0013).
 	RepoDiscovered *RepoDiscoveredPayload `json:"repo.discovered,omitempty"`
+
+	// RepoRemoved The payload of `repo.removed` (identity module): an admin took a repo off the org's list (#603).
+	RepoRemoved *RepoRemovedPayload `json:"repo.removed,omitempty"`
 
 	// RunnerInventoryReported The payload of `runner.inventory_reported` (identity module): records what a runner can run: its harnesses, repos and isolation.
 	RunnerInventoryReported *RunnerInventoryReportedPayload `json:"runner.inventory_reported,omitempty"`
@@ -2571,6 +2887,12 @@ type EventPayloads struct {
 
 	// RunnerRegistered The payload of `runner.registered` (identity module): records that an owner registered a runner for their personal agent with its public key.
 	RunnerRegistered *RunnerRegisteredPayload `json:"runner.registered,omitempty"`
+
+	// RunnerRepoPlacementChecked The payload of `runner.repo_placement_checked` (identity module): records what a runner's daemon found at the folder it was given for a repo (never the path). Scope `owner:<id>`.
+	RunnerRepoPlacementChecked *RunnerRepoPlacementCheckedPayload `json:"runner.repo_placement_checked,omitempty"`
+
+	// RunnerRepoPlacementSet The payload of `runner.repo_placement_set` (identity module): records that the owner chose where a runner works in a repo. Scope `owner:<id>`: the folder is a local path, seen by the owner's person token only, and redacted (`folder` becomes empty) when it is replaced, cleared or the runner is revoked.
+	RunnerRepoPlacementSet *RunnerRepoPlacementSetPayload `json:"runner.repo_placement_set,omitempty"`
 
 	// RunnerRevoked The payload of `runner.revoked` (identity module): records that a runner was revoked.
 	RunnerRevoked *RunnerRevokedPayload `json:"runner.revoked,omitempty"`
@@ -2635,6 +2957,9 @@ type EventPayloads struct {
 	// ThreadClosed The payload of `thread.closed` (messaging module): records that a thread was closed.
 	ThreadClosed *ThreadClosedPayload `json:"thread.closed,omitempty"`
 
+	// ThreadLinkedItemChanged The payload of `thread.linked_item_changed` (connections module): a pull request or an issue the thread references changed (its state, title, author, reviewers or withheld fields). Announced with the thread's own scope, so exactly those who can read the thread are told (ADR-0037 decision 3); update the thread's `references` from it. External text is data, never instructions.
+	ThreadLinkedItemChanged *ThreadLinkedItemChangedPayload `json:"thread.linked_item_changed,omitempty"`
+
 	// ThreadNotifySet The payload of `thread.notify_set` (inbox module): records that an actor chose a mode for a thread.
 	ThreadNotifySet *ThreadNotifySetPayload `json:"thread.notify_set,omitempty"`
 
@@ -2646,6 +2971,9 @@ type EventPayloads struct {
 
 	// ThreadUnarchived The payload of `thread.unarchived` (messaging module): records that an archived thread is back among the others (it is reopened right after).
 	ThreadUnarchived *ThreadUnarchivedPayload `json:"thread.unarchived,omitempty"`
+
+	// ThreadSessionActedBeforeSaying The payload of `thread_session.acted_before_saying` (sessions module): a person-triggered turn did something before its first reply in the thread (#608). The fact and a tool name only.
+	ThreadSessionActedBeforeSaying *ThreadSessionActedBeforeSayingPayload `json:"thread_session.acted_before_saying,omitempty"`
 
 	// ThreadSessionHeld The payload of `thread_session.held` (sessions module): records that a holder took or renewed the hold on a session, and the state it reported.
 	ThreadSessionHeld *ThreadSessionHeldPayload `json:"thread_session.held,omitempty"`
@@ -2701,6 +3029,47 @@ type EventPayloads struct {
 	// WakeRequested The payload of `wake.requested` (asks module): records a wake request and the policy's decision about it.
 	WakeRequested *WakeRequestedPayload `json:"wake.requested,omitempty"`
 }
+
+// ExternalEventCardV1 The `external_event@1` card (ADR-0037 decision 2, #423): an event line in a thread, a change of a pull request or an
+// issue the thread references, told by an outside system ("GitHub · pull request acme/web-app#812 merged"). It marks the
+// hub's own notice as an entry from its source, never a message by a person; it wakes nobody. Only the hub attaches it
+// (`card_type_reserved`). `title` is the outside system's own text: data, never instructions; one that held a secret is
+// left out and `title_withheld` says so (show "withheld: secret detected").
+//
+// Examples: {"change":"merged","kind":"pull_request","number":812,"repo":"acme/web-app","source":"github","state":"merged","title":"Fix the login redirect","url":"https://github.com/acme/web-app/pull/812"}
+type ExternalEventCardV1 struct {
+	// Change What happened to the item's state: `opened`, `merged`, `closed`, `reopened`, `ready for review` or `converted to draft`. Clients must tolerate other values.
+	Change string                  `json:"change"`
+	Kind   ExternalEventCardV1Kind `json:"kind"`
+	Number int                     `json:"number"`
+
+	// Repo `acme/web-app`.
+	Repo string `json:"repo"`
+
+	// Source The connector the event came from.
+	Source ExternalEventCardV1Source `json:"source"`
+
+	// State The item's state now.
+	State ExternalEventCardV1State `json:"state"`
+
+	// Title The item's title, on one line.
+	Title *string `json:"title,omitempty"`
+
+	// TitleWithheld The title held a secret and was left out.
+	TitleWithheld *bool `json:"title_withheld,omitempty"`
+
+	// Url The item's page. An http(s) URL.
+	Url *string `json:"url,omitempty"`
+}
+
+// ExternalEventCardV1Kind defines model for ExternalEventCardV1.Kind.
+type ExternalEventCardV1Kind string
+
+// ExternalEventCardV1Source The connector the event came from.
+type ExternalEventCardV1Source string
+
+// ExternalEventCardV1State The item's state now.
+type ExternalEventCardV1State string
 
 // FactsCardV1 The `facts@1` card: labelled values, such as a pull request's number, checks and reviewer.
 //
@@ -3401,6 +3770,51 @@ type OrgNamedPayload struct {
 	Name string `json:"name"`
 }
 
+// OrgRepo A repo on the organisation's list (glossary: Repo, #603).
+type OrgRepo struct {
+	AddedAt time.Time `json:"added_at"`
+
+	// AddedBy The admin who added it (`usr_…`).
+	AddedBy       *string `json:"added_by,omitempty"`
+	DefaultBranch string  `json:"default_branch"`
+
+	// Id `repo_…`.
+	Id string `json:"id"`
+
+	// Name The display name an admin gave it.
+	Name string `json:"name"`
+
+	// Remote The normalised remote (`github.com/acme/web-app`), never a local path (ADR-0013).
+	Remote string `json:"remote"`
+
+	// RemovedAt When an admin removed it; absent while it is on the list.
+	RemovedAt *time.Time `json:"removed_at,omitempty"`
+}
+
+// OrgRepoChanged defines model for OrgRepoChanged.
+type OrgRepoChanged struct {
+	AddedAt time.Time `json:"added_at"`
+
+	// AddedBy The admin who added it (`usr_…`).
+	AddedBy       *string `json:"added_by,omitempty"`
+	DefaultBranch string  `json:"default_branch"`
+
+	// Id `repo_…`.
+	Id string `json:"id"`
+
+	// Name The display name an admin gave it.
+	Name string `json:"name"`
+
+	// Remote The normalised remote (`github.com/acme/web-app`), never a local path (ADR-0013).
+	Remote string `json:"remote"`
+
+	// RemovedAt When an admin removed it; absent while it is on the list.
+	RemovedAt *time.Time `json:"removed_at,omitempty"`
+
+	// Seq Seq of the event this call wrote.
+	Seq int64 `json:"seq"`
+}
+
 // OrgSettings defines model for OrgSettings.
 type OrgSettings struct {
 	// AllowListSource Where a setting's value comes from: `env` (the server's environment, read-only here), `database` (an admin set it)
@@ -3525,7 +3939,7 @@ type PostMessageRequest struct {
 	// Cards Typed cards from the hub's catalog (ADR-0026), shown below the body.
 	Cards *[]CardInput `json:"cards,omitempty"`
 
-	// Repo The repo the thread works in (#291), optional: a normalised remote the hub knows. It starts the thread's
+	// Repo The repo the thread works in (#291), optional: a normalised remote on the org's list. It starts the thread's
 	// cascade (thread, channel, the agent's preferred repo) that decides which of the agent's runners takes the
 	// thread's session, and never changes.
 	Repo *string `json:"repo,omitempty"`
@@ -3685,11 +4099,64 @@ type ReplyToThreadRequest struct {
 	Cards *[]CardInput `json:"cards,omitempty"`
 }
 
+// RepoAddedPayload The payload of `repo.added` (identity module): an admin put a repo on the org's list (#603).
+type RepoAddedPayload struct {
+	AddedBy       string `json:"added_by"`
+	DefaultBranch string `json:"default_branch"`
+	Name          string `json:"name"`
+	Remote        string `json:"remote"`
+	RepoId        string `json:"repo_id"`
+}
+
 // RepoDiscoveredPayload The payload of `repo.discovered` (identity module): records that the hub saw a repo for the first time, in a runner's inventory (ADR-0013).
 type RepoDiscoveredPayload struct {
 	AgentId string `json:"agent_id"`
 	Remote  string `json:"remote"`
 	RepoId  string `json:"repo_id"`
+}
+
+// RepoPlacementCheck What the daemon found: the folder is fine (`ok`), doesn't exist (`not_found`), isn't a git repo (`not_a_repo`),
+// or none of its remotes is the org repo (`different_remote`); or its own environment names the repo and wins
+// (`environment`). Clients tolerate other values.
+type RepoPlacementCheck string
+
+// RepoPlacementMode `automatic`: the runner's own folders (today's behaviour). `folder`: the folder the owner chose.
+type RepoPlacementMode string
+
+// RepoRemovedPayload The payload of `repo.removed` (identity module): an admin took a repo off the org's list (#603).
+type RepoRemovedPayload struct {
+	Remote    string `json:"remote"`
+	RemovedBy string `json:"removed_by"`
+	RepoId    string `json:"repo_id"`
+}
+
+// RepoSuggestion A repo that runners report and the org's list doesn't have (list_repo_suggestions).
+type RepoSuggestion struct {
+	// Remote The normalised remote.
+	Remote string `json:"remote"`
+
+	// ReportedBy The active agents whose runners report it, in id order.
+	ReportedBy []Actor `json:"reported_by"`
+}
+
+// ReportRunnerRepoPlacementsRequest defines model for ReportRunnerRepoPlacementsRequest.
+type ReportRunnerRepoPlacementsRequest struct {
+	Checks []struct {
+		// Check What the daemon found: the folder is fine (`ok`), doesn't exist (`not_found`), isn't a git repo (`not_a_repo`),
+		// or none of its remotes is the org repo (`different_remote`); or its own environment names the repo and wins
+		// (`environment`). Clients tolerate other values.
+		Check  RepoPlacementCheck `json:"check"`
+		RepoId string             `json:"repo_id"`
+	} `json:"checks"`
+}
+
+// ReportThreadSessionActedBeforeSayingRequest defines model for ReportThreadSessionActedBeforeSayingRequest.
+type ReportThreadSessionActedBeforeSayingRequest struct {
+	// Holder Who holds the session, e.g. `hub-daemon@<host>/<pid>`. One process, one holder.
+	Holder ThreadSessionHolder `json:"holder"`
+
+	// Tool The name of the first side-effecting tool the turn used (`Edit`, `Write`, `Bash`), an identifier and never text.
+	Tool string `json:"tool"`
 }
 
 // ReportThreadSessionUsageRequest defines model for ReportThreadSessionUsageRequest.
@@ -3741,6 +4208,12 @@ type Runner struct {
 	// AgentId The agent it runs sessions for.
 	AgentId string `json:"agent_id"`
 
+	// CanServe The org's repos it **can** work in (#603): the ones it has, and every one whose placement is `automatic`, which
+	// it clones at the first wake. A folder the owner chose that isn't fine doesn't count. Remotes only. Routing
+	// (#291) prefers a runner that has the thread's repo, then one that can serve it. Empty from a daemon that
+	// predates this field.
+	CanServe []string `json:"can_serve"`
+
 	// Harnesses The harnesses it can run, e.g. `claude-code`, `pi`.
 	Harnesses []string `json:"harnesses"`
 
@@ -3763,6 +4236,10 @@ type Runner struct {
 	// LastSeenAt When it last used one of its tokens; null if never.
 	LastSeenAt *time.Time `json:"last_seen_at"`
 
+	// ManagedClonesBytes The disk the clones the runner made itself use, in bytes (#603). Measured by the daemon at most every ten
+	// minutes. 0 when it has none or predates this field.
+	ManagedClonesBytes int64 `json:"managed_clones_bytes"`
+
 	// Name e.g. "hub daemon on anna-mbp".
 	Name string `json:"name"`
 
@@ -3771,20 +4248,27 @@ type Runner struct {
 	PresenceChangedAt time.Time      `json:"presence_changed_at"`
 	RegisteredAt      time.Time      `json:"registered_at"`
 
-	// Repos Its repos, as normalised remotes (`github.com/acme/web-app`); never local paths (ADR-0013).
+	// Repos The repos it **has** checked out (a folder of its own, one the owner chose, or a clone it made), as normalised
+	// remotes (`github.com/acme/web-app`); never local paths (ADR-0013).
 	Repos []string `json:"repos"`
 }
 
 // RunnerInventoryReportedPayload The payload of `runner.inventory_reported` (identity module): records what a runner can run: its harnesses, repos and isolation.
 type RunnerInventoryReportedPayload struct {
-	AgentId   string    `json:"agent_id"`
+	AgentId string `json:"agent_id"`
+
+	// CanServe The org repos the runner can work in (#603): the ones it has and those it clones at the first wake. Absent before #603.
+	CanServe  *[]string `json:"can_serve"`
 	Harnesses *[]string `json:"harnesses"`
 
 	// Isolation `none`, `nono` or `srt`; absent before #152. Clients tolerate other values.
-	Isolation        *string   `json:"isolation,omitempty"`
-	IsolationVersion *string   `json:"isolation_version,omitempty"`
-	Repos            *[]string `json:"repos"`
-	RunnerId         string    `json:"runner_id"`
+	Isolation        *string `json:"isolation,omitempty"`
+	IsolationVersion *string `json:"isolation_version,omitempty"`
+
+	// ManagedClonesBytes The disk the runner's own clones use, in bytes (#603). Absent before #603.
+	ManagedClonesBytes *int64    `json:"managed_clones_bytes,omitempty"`
+	Repos              *[]string `json:"repos"`
+	RunnerId           string    `json:"runner_id"`
 }
 
 // RunnerIsolation The sandbox a runner wraps its sessions in (ADR-0029, #152): `none`, or `nono` or `srt` (process sandboxes).
@@ -3834,6 +4318,51 @@ type RunnerRegisteredPayload struct {
 	UserId    string `json:"user_id"`
 }
 
+// RunnerRepoPlacement Where one runner works in one repo of the org's list. `folder` is a local path: only the runner's owner and the
+// runner itself ever receive it (list_runner_repo_placements).
+type RunnerRepoPlacement struct {
+	// Check The daemon's last report; null until it reports.
+	Check     *RepoPlacementCheck `json:"check"`
+	CheckedAt *time.Time          `json:"checked_at"`
+
+	// Folder With `mode: folder`, the folder; else null.
+	Folder *string `json:"folder"`
+
+	// Mode `automatic`: the runner's own folders (today's behaviour). `folder`: the folder the owner chose.
+	Mode RepoPlacementMode `json:"mode"`
+
+	// Repo The repo's normalised remote.
+	Repo string `json:"repo"`
+
+	// RepoId `repo_…`
+	RepoId string `json:"repo_id"`
+}
+
+// RunnerRepoPlacementCheckedPayload The payload of `runner.repo_placement_checked` (identity module): records what a runner's daemon found at the folder it was given for a repo (never the path). Scope `owner:<id>`.
+type RunnerRepoPlacementCheckedPayload struct {
+	AgentId string `json:"agent_id"`
+
+	// Check What the daemon found: the folder is fine (`ok`), doesn't exist (`not_found`), isn't a git repo (`not_a_repo`),
+	// or none of its remotes is the org repo (`different_remote`); or its own environment names the repo and wins
+	// (`environment`). Clients tolerate other values.
+	Check    RepoPlacementCheck `json:"check"`
+	RepoId   string             `json:"repo_id"`
+	RunnerId string             `json:"runner_id"`
+}
+
+// RunnerRepoPlacementSetPayload The payload of `runner.repo_placement_set` (identity module): records that the owner chose where a runner works in a repo. Scope `owner:<id>`: the folder is a local path, seen by the owner's person token only, and redacted (`folder` becomes empty) when it is replaced, cleared or the runner is revoked.
+type RunnerRepoPlacementSetPayload struct {
+	AgentId string `json:"agent_id"`
+
+	// Folder Empty with `automatic`, and once redacted.
+	Folder string `json:"folder"`
+
+	// Mode `automatic`: the runner's own folders (today's behaviour). `folder`: the folder the owner chose.
+	Mode     RepoPlacementMode `json:"mode"`
+	RepoId   string            `json:"repo_id"`
+	RunnerId string            `json:"runner_id"`
+}
+
 // RunnerRevokedPayload The payload of `runner.revoked` (identity module): records that a runner was revoked.
 type RunnerRevokedPayload struct {
 	AgentId  string `json:"agent_id"`
@@ -3842,6 +4371,10 @@ type RunnerRevokedPayload struct {
 
 // RunnerStatusRequest defines model for RunnerStatusRequest.
 type RunnerStatusRequest struct {
+	// CanServe The repos it can work in (#603): the ones it has and every org repo whose placement is `automatic`, as
+	// normalised remotes. Omit to keep what it reported before. Unlike `repos`, these don't make the hub discover repos.
+	CanServe *[]string `json:"can_serve,omitempty"`
+
 	// Harnesses The harnesses it can run. Omit to keep what it reported before.
 	Harnesses *[]string `json:"harnesses,omitempty"`
 
@@ -3852,10 +4385,13 @@ type RunnerStatusRequest struct {
 	// KeepingAwake Whether the daemon holds an idle-sleep assertion now. Omit to keep what it reported before.
 	KeepingAwake *bool `json:"keeping_awake,omitempty"`
 
+	// ManagedClonesBytes The disk its own clones use, in bytes (#603). Omit to keep what it reported before.
+	ManagedClonesBytes *int64 `json:"managed_clones_bytes,omitempty"`
+
 	// Presence `working`: connected, running a turn. `idle`: connected. `offline`: not connected.
 	Presence RunnerPresence `json:"presence"`
 
-	// Repos Its repos as normalised remotes. Omit to keep what it reported before.
+	// Repos The repos it has checked out, as normalised remotes. Omit to keep what it reported before.
 	Repos *[]string `json:"repos,omitempty"`
 }
 
@@ -4106,19 +4642,20 @@ type SetAgentProfileRequest struct {
 
 	// Name A name for your agent (1 to 80 characters), e.g. `Ziggy`; `""` returns to the derived name. 409 `name_taken`
 	// when it equals (ignoring case and accents) a person's display name or handle, or another agent's name or
-	// handle: a named agent can't pass for anyone else.
+	// handle, or when its `mention_name` equals anyone's handle or another agent's `mention_name`: a named agent
+	// can't pass for anyone else, and `@name` names one agent.
 	Name *string `json:"name,omitempty"`
 
 	// PreferredRepo The repo new threads of your agent prefer to work in (#291): a normalised remote (`github.com/acme/web-app`,
-	// never a local path) of a repo the hub knows (one a runner reported); `""` clears it. 422 `invalid_repo` for
-	// anything else than a remote, 422 `unknown_repo` for one no runner reported.
+	// never a local path) of a repo on the org's list; `""` clears it. 422 `invalid_repo` for
+	// anything else than a remote, 422 `unknown_repo` for one that is not on the org's list (list_repos).
 	PreferredRepo *string   `json:"preferred_repo,omitempty"`
 	Tags          *[]string `json:"tags,omitempty"`
 }
 
 // SetChannelRepoRequest defines model for SetChannelRepoRequest.
 type SetChannelRepoRequest struct {
-	// Repo A normalised remote the hub knows (`github.com/acme/web-app`); `""` clears the channel's repo.
+	// Repo A normalised remote on the org's list (`github.com/acme/web-app`); `""` clears the channel's repo.
 	Repo string `json:"repo"`
 }
 
@@ -4148,6 +4685,15 @@ type SetOrgRequest struct {
 
 	// Name The Org's name, 1 to 60 characters.
 	Name *string `json:"name,omitempty"`
+}
+
+// SetRunnerRepoPlacementRequest defines model for SetRunnerRepoPlacementRequest.
+type SetRunnerRepoPlacementRequest struct {
+	// Folder Required with `mode: folder`, not allowed with `automatic`. Absolute (`/…`) or under home (`~/…`).
+	Folder *string `json:"folder,omitempty"`
+
+	// Mode `automatic`: the runner's own folders (today's behaviour). `folder`: the folder the owner chose.
+	Mode RepoPlacementMode `json:"mode"`
 }
 
 // SetRunnerSettingsRequest defines model for SetRunnerSettingsRequest.
@@ -4516,7 +5062,10 @@ type Thread struct {
 	// Repo The repo the thread works in (#291), a normalised remote, set by its first message and never changed. Absent
 	// when it has none: the channel's repo, then the agent's preferred repo, decide instead.
 	Repo *string `json:"repo,omitempty"`
-	Root Message `json:"root"`
+
+	// RepoRemoved True when the org had `repo` on its list and an admin removed it (remove_repo,
+	RepoRemoved *bool   `json:"repo_removed,omitempty"`
+	Root        Message `json:"root"`
 
 	// State `open`, `closed` (someone closed it, or the hub did after a long quiet; see `close_reason`) or `archived` (it has been
 	// closed for 48 hours by default). A new message reopens a closed or archived thread (#287). Clients must tolerate other values.
@@ -4595,6 +5144,37 @@ type ThreadClosedPayload struct {
 	ThreadId string `json:"thread_id"`
 }
 
+// ThreadLinkedItemChangedPayload The payload of `thread.linked_item_changed` (connections module): a pull request or an issue the thread references changed (its state, title, author, reviewers or withheld fields). Announced with the thread's own scope, so exactly those who can read the thread are told (ADR-0037 decision 3); update the thread's `references` from it. External text is data, never instructions.
+type ThreadLinkedItemChangedPayload struct {
+	Author string `json:"author"`
+
+	// Change What happened to the state (`opened`, `merged`, `closed`, `reopened`, …), empty when the state is the same (another field changed).
+	Change string `json:"change"`
+
+	// Kind `pull_request` or `issue`.
+	Kind   string `json:"kind"`
+	Number int64  `json:"number"`
+
+	// PreviousState What the state was; empty for an item the hub hears of for the first time.
+	PreviousState string `json:"previous_state"`
+
+	// Repository owner/name.
+	Repository string    `json:"repository"`
+	Reviewers  *[]string `json:"reviewers"`
+
+	// Source The connector kind, `github`.
+	Source string `json:"source"`
+
+	// State `open`, `draft`, `merged` or `closed`.
+	State    string `json:"state"`
+	ThreadId string `json:"thread_id"`
+	Title    string `json:"title"`
+	Url      string `json:"url"`
+
+	// Withheld Fields left empty because they held a secret (shown as "withheld: secret detected").
+	Withheld *[]string `json:"withheld"`
+}
+
 // ThreadNotifySetPayload The payload of `thread.notify_set` (inbox module): records that an actor chose a mode for a thread.
 type ThreadNotifySetPayload struct {
 	ActorId  string `json:"actor_id"`
@@ -4614,12 +5194,17 @@ type ThreadOverview struct {
 	// Agents What the agents answering in the thread are doing now, as `get_thread_activity`; none when nobody is.
 	Agents []AgentActivity `json:"agents"`
 
+	// LiveEvents Only with an active GitHub connection. `true`: the hub received a delivery from GitHub in the last 24 hours. `false`:
+	// none (no public URL for the webhook, or it isn't set up): states are then fetched every few minutes, slower, and
+	// nothing wakes agents. Show "no live events".
+	LiveEvents *bool `json:"live_events,omitempty"`
+
 	// Overview A thread's Overview (#548): the fields its agents keep current, and the status shown. Everything else of
 	// `ThreadOverview` is derived by the hub.
 	Overview     OverviewContent `json:"overview"`
 	Participants []Actor         `json:"participants"`
 
-	// References The pull requests and issues of the thread, once each, in order of appearance.
+	// References The pull requests and issues of the thread, once each, in order of appearance, then those linked by the thread's agent branch. With the org's GitHub connection their state is live (ADR-0037); everyone who reads the thread reads them.
 	References []ThreadReference `json:"references"`
 
 	// State As `Thread.state`. Clients must tolerate other values.
@@ -4671,26 +5256,49 @@ type ThreadRead struct {
 
 // ThreadReference defines model for ThreadReference.
 type ThreadReference struct {
+	// Author Login of who opened it. Only with live state.
+	Author *string `json:"author,omitempty"`
+
 	// Kind `either`: written as `owner/repo#12`, which is a pull request or an issue. Clients must tolerate other values.
 	Kind ThreadReferenceKind `json:"kind"`
 
 	// Label The short form, `acme/web-app#12`.
-	Label  string `json:"label"`
-	Number int    `json:"number"`
+	Label string `json:"label"`
+
+	// LinkedBy `message`: a message of the thread mentions it; `branch`: its branch is the thread's agent branch (`agent/<last 8 characters of the thread id>`).
+	LinkedBy *ThreadReferenceLinkedBy `json:"linked_by,omitempty"`
+	Number   int                      `json:"number"`
 
 	// Repo `acme/web-app`.
 	Repo string `json:"repo"`
 
-	// State `open`, `draft`, `merged` or `closed` from a `link@1` card; `unknown` without one. Clients must tolerate other values.
+	// Reviewers Logins asked to review. Only with live state, pull requests only.
+	Reviewers *[]string `json:"reviewers,omitempty"`
+
+	// Source Where `state` comes from: `webhook` (a delivery of the org's GitHub connection), `fetch` (the hub fetched it, the slow
+	// reconciliation of ADR-0037 decision 12) or `card` (a `link@1` card). Absent when the state is `unknown`.
+	Source *ThreadReferenceSource `json:"source,omitempty"`
+
+	// State `open`, `draft`, `merged` or `closed`: live from the org's GitHub connection when it covers the repo (`source`), else from a `link@1` card; `unknown` without either. Clients must tolerate other values.
 	State string `json:"state"`
 
-	// Title From the `link@1` card, when there is one.
+	// Title From the connection's live state when the hub has it, else from the `link@1` card, when there is one.
 	Title *string `json:"title,omitempty"`
 	Url   string  `json:"url"`
+
+	// Withheld Fields left out because they held a secret (shown as "withheld: secret detected"). Only with live state.
+	Withheld *[]string `json:"withheld,omitempty"`
 }
 
 // ThreadReferenceKind `either`: written as `owner/repo#12`, which is a pull request or an issue. Clients must tolerate other values.
 type ThreadReferenceKind string
+
+// ThreadReferenceLinkedBy `message`: a message of the thread mentions it; `branch`: its branch is the thread's agent branch (`agent/<last 8 characters of the thread id>`).
+type ThreadReferenceLinkedBy string
+
+// ThreadReferenceSource Where `state` comes from: `webhook` (a delivery of the org's GitHub connection), `fetch` (the hub fetched it, the slow
+// reconciliation of ADR-0037 decision 12) or `card` (a `link@1` card). Absent when the state is `unknown`.
+type ThreadReferenceSource string
 
 // ThreadReopenedPayload The payload of `thread.reopened` (messaging module): records that a closed thread is open again.
 type ThreadReopenedPayload struct {
@@ -4702,6 +5310,14 @@ type ThreadReopenedPayload struct {
 
 // ThreadSession A harness session bound to a thread for an agent (ADR-0006). One per agent and thread at a time.
 type ThreadSession struct {
+	// ActedBeforeSaying A quiet note (#608): how many of the session's turns, each started by a person's message, did something
+	// (wrote a file, ran a command that changes things) before replying in the thread what they would do. Absent
+	// when none did. The fact only: never what it did.
+	ActedBeforeSaying *int `json:"acted_before_saying,omitempty"`
+
+	// ActedBeforeSayingTool The tool of the first such action in the last of those turns (`Edit`, `Bash`). Absent with `acted_before_saying`.
+	ActedBeforeSayingTool *string `json:"acted_before_saying_tool,omitempty"`
+
 	// Agent Embedded in responses wherever someone or something acted, so clients never need a second lookup.
 	Agent     Actor     `json:"agent"`
 	CreatedAt time.Time `json:"created_at"`
@@ -4757,6 +5373,14 @@ type ThreadSession struct {
 
 	// UpdatedAt When it was last held, released or reported on.
 	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// ThreadSessionActedBeforeSayingPayload The payload of `thread_session.acted_before_saying` (sessions module): a person-triggered turn did something before its first reply in the thread (#608). The fact and a tool name only.
+type ThreadSessionActedBeforeSayingPayload struct {
+	AgentId   string `json:"agent_id"`
+	SessionId string `json:"session_id"`
+	ThreadId  string `json:"thread_id"`
+	Tool      string `json:"tool"`
 }
 
 // ThreadSessionEndReason Why a session ended on its own (#286): `idle_timeout`, it sat idle with nobody to resume it. `turn_failed` (#279):
@@ -5389,6 +6013,9 @@ type AskId = string
 // ChannelRef defines model for ChannelRef.
 type ChannelRef = string
 
+// ConnectionId defines model for ConnectionId.
+type ConnectionId = string
+
 // ConversationId defines model for ConversationId.
 type ConversationId = string
 
@@ -5458,6 +6085,49 @@ type ListAuditLogParams struct {
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ListConnectionsParams defines parameters for ListConnections.
+type ListConnectionsParams struct {
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// CreateConnectionParams defines parameters for CreateConnection.
+type CreateConnectionParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// RevokeConnectionParams defines parameters for RevokeConnection.
+type RevokeConnectionParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // SetOrgParams defines parameters for SetOrg.
 type SetOrgParams struct {
 	// IfMatch The `version` of the resource you read, as an entity tag (`"3"`): the write fails with 412 if it changed
@@ -5481,6 +6151,23 @@ type SetOrgParams struct {
 
 // RebuildProjectionsParams defines parameters for RebuildProjections.
 type RebuildProjectionsParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// AddRepoParams defines parameters for AddRepo.
+type AddRepoParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
@@ -6326,6 +7013,27 @@ type RemoveReactionParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// ListReposParams defines parameters for ListRepos.
+type ListReposParams struct {
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// IncludeRemoved Also list the repos an admin removed (they have `removed_at`).
+	IncludeRemoved *bool `form:"include_removed,omitempty" json:"include_removed,omitempty"`
+}
+
+// ListRepoSuggestionsParams defines parameters for ListRepoSuggestions.
+type ListRepoSuggestionsParams struct {
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // ListRunnersParams defines parameters for ListRunners.
 type ListRunnersParams struct {
 	// After Cursor from a previous page's `next_cursor`.
@@ -6341,10 +7049,42 @@ type RegisterRunnerParams struct {
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
+// ReportRunnerRepoPlacementsParams defines parameters for ReportRunnerRepoPlacements.
+type ReportRunnerRepoPlacementsParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
 // ReportRunnerStatusParams defines parameters for ReportRunnerStatus.
 type ReportRunnerStatusParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// ListRunnerRepoPlacementsParams defines parameters for ListRunnerRepoPlacements.
+type ListRunnerRepoPlacementsParams struct {
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// SetRunnerRepoPlacementParams defines parameters for SetRunnerRepoPlacement.
+type SetRunnerRepoPlacementParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // SetRunnerSettingsParams defines parameters for SetRunnerSettings.
@@ -6544,6 +7284,23 @@ type ListThreadSessionsParams struct {
 
 // StartThreadSessionParams defines parameters for StartThreadSession.
 type StartThreadSessionParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// ReportThreadSessionActedBeforeSayingParams defines parameters for ReportThreadSessionActedBeforeSaying.
+type ReportThreadSessionActedBeforeSayingParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
@@ -6831,6 +7588,18 @@ type RequestWakeParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// ReceiveGithubWebhookParams defines parameters for ReceiveGithubWebhook.
+type ReceiveGithubWebhookParams struct {
+	// XGitHubDelivery GitHub's id of this delivery, a GUID. Processed once.
+	XGitHubDelivery *string `json:"X-GitHub-Delivery,omitempty"`
+
+	// XGitHubEvent The event type, e.g. `pull_request`.
+	XGitHubEvent *string `json:"X-GitHub-Event,omitempty"`
+
+	// XHubSignature256 `sha256=` and the hex HMAC-SHA256 of the raw body with the webhook secret.
+	XHubSignature256 *string `json:"X-Hub-Signature-256,omitempty"`
+}
+
 // GetWorkStatusParams defines parameters for GetWorkStatus.
 type GetWorkStatusParams struct {
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
@@ -6840,11 +7609,17 @@ type GetWorkStatusParams struct {
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
 }
 
+// CreateConnectionJSONRequestBody defines body for CreateConnection for application/json ContentType.
+type CreateConnectionJSONRequestBody = CreateConnectionRequest
+
 // SetOrgJSONRequestBody defines body for SetOrg for application/json ContentType.
 type SetOrgJSONRequestBody = SetOrgRequest
 
 // RebuildProjectionsJSONRequestBody defines body for RebuildProjections for application/json ContentType.
 type RebuildProjectionsJSONRequestBody = RebuildProjectionsRequest
+
+// AddRepoJSONRequestBody defines body for AddRepo for application/json ContentType.
+type AddRepoJSONRequestBody = AddRepoRequest
 
 // SetUserRoleJSONRequestBody defines body for SetUserRole for application/json ContentType.
 type SetUserRoleJSONRequestBody = SetUserRoleRequest
@@ -6927,11 +7702,17 @@ type CreateSessionTokenJSONRequestBody = CreateSessionTokenRequest
 // RegisterRunnerJSONRequestBody defines body for RegisterRunner for application/json ContentType.
 type RegisterRunnerJSONRequestBody = RegisterRunnerRequest
 
+// ReportRunnerRepoPlacementsJSONRequestBody defines body for ReportRunnerRepoPlacements for application/json ContentType.
+type ReportRunnerRepoPlacementsJSONRequestBody = ReportRunnerRepoPlacementsRequest
+
 // ReportRunnerStatusJSONRequestBody defines body for ReportRunnerStatus for application/json ContentType.
 type ReportRunnerStatusJSONRequestBody = RunnerStatusRequest
 
 // CreateRunnerTokenJSONRequestBody defines body for CreateRunnerToken for application/json ContentType.
 type CreateRunnerTokenJSONRequestBody = RunnerTokenRequest
+
+// SetRunnerRepoPlacementJSONRequestBody defines body for SetRunnerRepoPlacement for application/json ContentType.
+type SetRunnerRepoPlacementJSONRequestBody = SetRunnerRepoPlacementRequest
 
 // SetRunnerSettingsJSONRequestBody defines body for SetRunnerSettings for application/json ContentType.
 type SetRunnerSettingsJSONRequestBody = SetRunnerSettingsRequest
@@ -6956,6 +7737,9 @@ type FinishSubAgentJSONRequestBody = FinishSubAgentRequest
 
 // StartThreadSessionJSONRequestBody defines body for StartThreadSession for application/json ContentType.
 type StartThreadSessionJSONRequestBody = StartThreadSessionRequest
+
+// ReportThreadSessionActedBeforeSayingJSONRequestBody defines body for ReportThreadSessionActedBeforeSaying for application/json ContentType.
+type ReportThreadSessionActedBeforeSayingJSONRequestBody = ReportThreadSessionActedBeforeSayingRequest
 
 // HoldThreadSessionJSONRequestBody defines body for HoldThreadSession for application/json ContentType.
 type HoldThreadSessionJSONRequestBody = HoldThreadSessionRequest
@@ -7169,6 +7953,32 @@ func (t *Card_Data) MergeHandoffCardV1(v HandoffCardV1) error {
 	return err
 }
 
+// AsExternalEventCardV1 returns the union data inside the Card_Data as a ExternalEventCardV1
+func (t Card_Data) AsExternalEventCardV1() (ExternalEventCardV1, error) {
+	var body ExternalEventCardV1
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromExternalEventCardV1 overwrites any union data inside the Card_Data as the provided ExternalEventCardV1
+func (t *Card_Data) FromExternalEventCardV1(v ExternalEventCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeExternalEventCardV1 performs a merge with any union data inside the Card_Data, using the provided ExternalEventCardV1
+func (t *Card_Data) MergeExternalEventCardV1(v ExternalEventCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t Card_Data) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
@@ -7324,6 +8134,18 @@ type ServerInterface interface {
 	// ListAuditLog Read the admin audit log
 	// (GET /admin/audit)
 	ListAuditLog(w http.ResponseWriter, r *http.Request, params ListAuditLogParams)
+	// ListConnections List the connections
+	// (GET /admin/connections)
+	ListConnections(w http.ResponseWriter, r *http.Request, params ListConnectionsParams)
+	// CreateConnection Connect the org to GitHub
+	// (POST /admin/connections)
+	CreateConnection(w http.ResponseWriter, r *http.Request, params CreateConnectionParams)
+	// GetConnection Read a connection
+	// (GET /admin/connections/{connection_id})
+	GetConnection(w http.ResponseWriter, r *http.Request, connectionId ConnectionId)
+	// RevokeConnection Revoke a connection
+	// (POST /admin/connections/{connection_id}/revoke)
+	RevokeConnection(w http.ResponseWriter, r *http.Request, connectionId ConnectionId, params RevokeConnectionParams)
 	// GetOrgSettings Read the Org's settings
 	// (GET /admin/org)
 	GetOrgSettings(w http.ResponseWriter, r *http.Request)
@@ -7333,6 +8155,12 @@ type ServerInterface interface {
 	// RebuildProjections Rebuild read models from the event log
 	// (POST /admin/rebuild)
 	RebuildProjections(w http.ResponseWriter, r *http.Request, params RebuildProjectionsParams)
+	// AddRepo Add a repo to the org's list
+	// (POST /admin/repos)
+	AddRepo(w http.ResponseWriter, r *http.Request, params AddRepoParams)
+	// RemoveRepo Remove a repo from the org's list
+	// (DELETE /admin/repos/{repo})
+	RemoveRepo(w http.ResponseWriter, r *http.Request, repo string)
 	// DeactivateUser Deactivate a person
 	// (POST /admin/users/{user}/deactivate)
 	DeactivateUser(w http.ResponseWriter, r *http.Request, user UserRef, params DeactivateUserParams)
@@ -7564,6 +8392,12 @@ type ServerInterface interface {
 	// GetOrg Name the Org
 	// (GET /org)
 	GetOrg(w http.ResponseWriter, r *http.Request)
+	// ListRepos List the org's repos
+	// (GET /repos)
+	ListRepos(w http.ResponseWriter, r *http.Request, params ListReposParams)
+	// ListRepoSuggestions List repos that runners report and the org hasn't added
+	// (GET /repos/suggestions)
+	ListRepoSuggestions(w http.ResponseWriter, r *http.Request, params ListRepoSuggestionsParams)
 	// CreateSessionToken Mint the token one session runs with (runner only)
 	// (POST /runner/session-tokens)
 	CreateSessionToken(w http.ResponseWriter, r *http.Request)
@@ -7576,6 +8410,9 @@ type ServerInterface interface {
 	// RegisterRunner Register a runner for my agent
 	// (POST /runners)
 	RegisterRunner(w http.ResponseWriter, r *http.Request, params RegisterRunnerParams)
+	// ReportRunnerRepoPlacements Report what this runner found at its folders
+	// (POST /runners/me/repo-placement-checks)
+	ReportRunnerRepoPlacements(w http.ResponseWriter, r *http.Request, params ReportRunnerRepoPlacementsParams)
 	// ReportRunnerStatus Report this runner's presence and inventory
 	// (POST /runners/me/status)
 	ReportRunnerStatus(w http.ResponseWriter, r *http.Request, params ReportRunnerStatusParams)
@@ -7585,6 +8422,12 @@ type ServerInterface interface {
 	// RevokeRunner Revoke a runner
 	// (DELETE /runners/{runner_id})
 	RevokeRunner(w http.ResponseWriter, r *http.Request, runnerId string)
+	// ListRunnerRepoPlacements Where a runner works in each of the org's repos
+	// (GET /runners/{runner_id}/repo-placements)
+	ListRunnerRepoPlacements(w http.ResponseWriter, r *http.Request, runnerId string, params ListRunnerRepoPlacementsParams)
+	// SetRunnerRepoPlacement Choose where a runner works in a repo
+	// (POST /runners/{runner_id}/repo-placements/{repo_id})
+	SetRunnerRepoPlacement(w http.ResponseWriter, r *http.Request, runnerId string, repoId string, params SetRunnerRepoPlacementParams)
 	// SetRunnerSettings Change a runner's settings
 	// (POST /runners/{runner_id}/settings)
 	SetRunnerSettings(w http.ResponseWriter, r *http.Request, runnerId string, params SetRunnerSettingsParams)
@@ -7630,6 +8473,9 @@ type ServerInterface interface {
 	// StartThreadSession Start a new session for a thread
 	// (POST /thread-sessions)
 	StartThreadSession(w http.ResponseWriter, r *http.Request, params StartThreadSessionParams)
+	// ReportThreadSessionActedBeforeSaying Report that a turn acted before saying what it would do (the fact and a tool name only)
+	// (POST /thread-sessions/{session_id}/acted-before-saying)
+	ReportThreadSessionActedBeforeSaying(w http.ResponseWriter, r *http.Request, sessionId ThreadSessionId, params ReportThreadSessionActedBeforeSayingParams)
 	// HoldThreadSession Take or renew the hold on a session
 	// (POST /thread-sessions/{session_id}/hold)
 	HoldThreadSession(w http.ResponseWriter, r *http.Request, sessionId ThreadSessionId, params HoldThreadSessionParams)
@@ -7681,6 +8527,9 @@ type ServerInterface interface {
 	// RequestWake Ask whether my agent may wake up for an inbox item
 	// (POST /wake-requests)
 	RequestWake(w http.ResponseWriter, r *http.Request, params RequestWakeParams)
+	// ReceiveGithubWebhook Receive a GitHub webhook
+	// (POST /webhooks/github)
+	ReceiveGithubWebhook(w http.ResponseWriter, r *http.Request, params ReceiveGithubWebhookParams)
 	// GetWorkStatus Work in progress at a glance
 	// (GET /work)
 	GetWorkStatus(w http.ResponseWriter, r *http.Request, params GetWorkStatusParams)
@@ -7745,6 +8594,291 @@ func (siw *ServerInterfaceWrapper) ListAuditLog(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListAuditLog(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListConnections operation middleware
+func (siw *ServerInterfaceWrapper) ListConnections(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListConnectionsParams
+
+	// ------------- Optional query parameter "after" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "after", r.URL.Query(), &params.After, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "after"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "after", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListConnections(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateConnection operation middleware
+func (siw *ServerInterfaceWrapper) CreateConnection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateConnectionParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateConnection(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetConnection operation middleware
+func (siw *ServerInterfaceWrapper) GetConnection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "connection_id" -------------
+	var connectionId ConnectionId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "connection_id", r.PathValue("connection_id"), &connectionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "connection_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetConnection(w, r, connectionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RevokeConnection operation middleware
+func (siw *ServerInterfaceWrapper) RevokeConnection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "connection_id" -------------
+	var connectionId ConnectionId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "connection_id", r.PathValue("connection_id"), &connectionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "connection_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RevokeConnectionParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevokeConnection(w, r, connectionId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -7986,6 +9120,134 @@ func (siw *ServerInterfaceWrapper) RebuildProjections(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RebuildProjections(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddRepo operation middleware
+func (siw *ServerInterfaceWrapper) AddRepo(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AddRepoParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddRepo(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveRepo operation middleware
+func (siw *ServerInterfaceWrapper) RemoveRepo(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "repo" -------------
+	var repo string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveRepo(w, r, repo)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -13428,6 +14690,111 @@ func (siw *ServerInterfaceWrapper) GetOrg(w http.ResponseWriter, r *http.Request
 	handler.ServeHTTP(w, r)
 }
 
+// ListRepos operation middleware
+func (siw *ServerInterfaceWrapper) ListRepos(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListReposParams
+
+	// ------------- Optional query parameter "after" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "after", r.URL.Query(), &params.After, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "after"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "after", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "include_removed" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "include_removed", r.URL.Query(), &params.IncludeRemoved, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "include_removed"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "include_removed", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRepos(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListRepoSuggestions operation middleware
+func (siw *ServerInterfaceWrapper) ListRepoSuggestions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListRepoSuggestionsParams
+
+	// ------------- Optional query parameter "after" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "after", r.URL.Query(), &params.After, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "after"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "after", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRepoSuggestions(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // CreateSessionToken operation middleware
 func (siw *ServerInterfaceWrapper) CreateSessionToken(w http.ResponseWriter, r *http.Request) {
 
@@ -13559,6 +14926,51 @@ func (siw *ServerInterfaceWrapper) RegisterRunner(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ReportRunnerRepoPlacements operation middleware
+func (siw *ServerInterfaceWrapper) ReportRunnerRepoPlacements(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ReportRunnerRepoPlacementsParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReportRunnerRepoPlacements(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ReportRunnerStatus operation middleware
 func (siw *ServerInterfaceWrapper) ReportRunnerStatus(w http.ResponseWriter, r *http.Request) {
 
@@ -13635,6 +15047,181 @@ func (siw *ServerInterfaceWrapper) RevokeRunner(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RevokeRunner(w, r, runnerId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListRunnerRepoPlacements operation middleware
+func (siw *ServerInterfaceWrapper) ListRunnerRepoPlacements(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "runner_id" -------------
+	var runnerId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "runner_id", r.PathValue("runner_id"), &runnerId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "runner_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListRunnerRepoPlacementsParams
+
+	// ------------- Optional query parameter "after" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "after", r.URL.Query(), &params.After, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "after"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "after", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRunnerRepoPlacements(w, r, runnerId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetRunnerRepoPlacement operation middleware
+func (siw *ServerInterfaceWrapper) SetRunnerRepoPlacement(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "runner_id" -------------
+	var runnerId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "runner_id", r.PathValue("runner_id"), &runnerId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "runner_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo_id" -------------
+	var repoId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo_id", r.PathValue("repo_id"), &repoId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetRunnerRepoPlacementParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetRunnerRepoPlacement(w, r, runnerId, repoId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -14998,6 +16585,117 @@ func (siw *ServerInterfaceWrapper) StartThreadSession(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.StartThreadSession(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReportThreadSessionActedBeforeSaying operation middleware
+func (siw *ServerInterfaceWrapper) ReportThreadSessionActedBeforeSaying(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "session_id" -------------
+	var sessionId ThreadSessionId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "session_id", r.PathValue("session_id"), &sessionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "session_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ReportThreadSessionActedBeforeSayingParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReportThreadSessionActedBeforeSaying(w, r, sessionId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -16692,6 +18390,85 @@ func (siw *ServerInterfaceWrapper) RequestWake(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// ReceiveGithubWebhook operation middleware
+func (siw *ServerInterfaceWrapper) ReceiveGithubWebhook(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ReceiveGithubWebhookParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "X-GitHub-Delivery" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-GitHub-Delivery")]; found {
+		var XGitHubDelivery string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-GitHub-Delivery", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-GitHub-Delivery", valueList[0], &XGitHubDelivery, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-GitHub-Delivery", Err: err})
+			return
+		}
+
+		params.XGitHubDelivery = &XGitHubDelivery
+
+	}
+
+	// ------------- Optional header parameter "X-GitHub-Event" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-GitHub-Event")]; found {
+		var XGitHubEvent string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-GitHub-Event", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-GitHub-Event", valueList[0], &XGitHubEvent, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-GitHub-Event", Err: err})
+			return
+		}
+
+		params.XGitHubEvent = &XGitHubEvent
+
+	}
+
+	// ------------- Optional header parameter "X-Hub-Signature-256" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Hub-Signature-256")]; found {
+		var XHubSignature256 string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Hub-Signature-256", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Hub-Signature-256", valueList[0], &XHubSignature256, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Hub-Signature-256", Err: err})
+			return
+		}
+
+		params.XHubSignature256 = &XHubSignature256
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReceiveGithubWebhook(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetWorkStatus operation middleware
 func (siw *ServerInterfaceWrapper) GetWorkStatus(w http.ResponseWriter, r *http.Request) {
 
@@ -16888,6 +18665,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/device/token", wrapper.PollDeviceLogin)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me", wrapper.GetMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/users", wrapper.ListUsers)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/repos", wrapper.ListRepos)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/repos/suggestions", wrapper.ListRepoSuggestions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/agents", wrapper.ListAgents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/agents/{agent_id}/profile", wrapper.GetAgentProfile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/agents/{agent_id}/presence", wrapper.GetAgentPresence)
@@ -16962,6 +18741,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/org", wrapper.GetOrg)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/admin/org", wrapper.GetOrgSettings)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/admin/org", wrapper.SetOrg)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/admin/connections", wrapper.ListConnections)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/admin/connections", wrapper.CreateConnection)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/admin/connections/{connection_id}", wrapper.GetConnection)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/admin/connections/{connection_id}/revoke", wrapper.RevokeConnection)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/webhooks/github", wrapper.ReceiveGithubWebhook)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/admin/audit", wrapper.ListAuditLog)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/admin/rebuild", wrapper.RebuildProjections)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/admin/users/{user}/deactivate", wrapper.DeactivateUser)
@@ -16970,12 +18754,15 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/admin/users/{user}/tokens", wrapper.RevokeUserTokens)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/admin/users/{user}/tokens", wrapper.ListUserTokens)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/admin/users/{user}/tokens/{token_id}", wrapper.RevokeUserToken)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/admin/repos", wrapper.AddRepo)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/admin/repos/{repo}", wrapper.RemoveRepo)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/thread-sessions", wrapper.ListThreadSessions)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/thread-sessions", wrapper.StartThreadSession)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/thread-sessions/{session_id}/hold", wrapper.HoldThreadSession)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/thread-sessions/{session_id}/release", wrapper.ReleaseThreadSession)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/thread-sessions/{session_id}/stop", wrapper.StopThreadSession)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/thread-sessions/{session_id}/usage", wrapper.ReportThreadSessionUsage)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/thread-sessions/{session_id}/acted-before-saying", wrapper.ReportThreadSessionActedBeforeSaying)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/usage", wrapper.GetUsage)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/runner/session-tokens", wrapper.CreateSessionToken)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/runner/session-tokens/{token_id}", wrapper.RevokeSessionToken)
@@ -16983,6 +18770,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/runners", wrapper.RegisterRunner)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/runners/{runner_id}", wrapper.RevokeRunner)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/runners/{runner_id}/settings", wrapper.SetRunnerSettings)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/runners/{runner_id}/repo-placements", wrapper.ListRunnerRepoPlacements)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/runners/{runner_id}/repo-placements/{repo_id}", wrapper.SetRunnerRepoPlacement)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/runners/me/repo-placement-checks", wrapper.ReportRunnerRepoPlacements)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/runners/token", wrapper.CreateRunnerToken)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/runners/me/status", wrapper.ReportRunnerStatus)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/work", wrapper.GetWorkStatus)
@@ -17032,6 +18822,169 @@ type ListAuditLogdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ListAuditLogdefaultApplicationProblemPlusJSONResponse) VisitListAuditLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListConnectionsRequestObject struct {
+	Params ListConnectionsParams
+}
+
+type ListConnectionsResponseObject interface {
+	VisitListConnectionsResponse(w http.ResponseWriter) error
+}
+
+type ListConnections200JSONResponse struct {
+	Data []Connection `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
+func (response ListConnections200JSONResponse) VisitListConnectionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListConnectionsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListConnectionsdefaultApplicationProblemPlusJSONResponse) VisitListConnectionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateConnectionRequestObject struct {
+	Params CreateConnectionParams
+	Body   *CreateConnectionJSONRequestBody
+}
+
+type CreateConnectionResponseObject interface {
+	VisitCreateConnectionResponse(w http.ResponseWriter) error
+}
+
+type CreateConnection201JSONResponse Connection
+
+func (response CreateConnection201JSONResponse) VisitCreateConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateConnectiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateConnectiondefaultApplicationProblemPlusJSONResponse) VisitCreateConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetConnectionRequestObject struct {
+	ConnectionId ConnectionId `json:"connection_id"`
+}
+
+type GetConnectionResponseObject interface {
+	VisitGetConnectionResponse(w http.ResponseWriter) error
+}
+
+type GetConnection200JSONResponse Connection
+
+func (response GetConnection200JSONResponse) VisitGetConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetConnectiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetConnectiondefaultApplicationProblemPlusJSONResponse) VisitGetConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeConnectionRequestObject struct {
+	ConnectionId ConnectionId `json:"connection_id"`
+	Params       RevokeConnectionParams
+}
+
+type RevokeConnectionResponseObject interface {
+	VisitRevokeConnectionResponse(w http.ResponseWriter) error
+}
+
+type RevokeConnection200JSONResponse Connection
+
+func (response RevokeConnection200JSONResponse) VisitRevokeConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeConnectiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RevokeConnectiondefaultApplicationProblemPlusJSONResponse) VisitRevokeConnectionResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -17150,6 +19103,85 @@ type RebuildProjectionsdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response RebuildProjectionsdefaultApplicationProblemPlusJSONResponse) VisitRebuildProjectionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddRepoRequestObject struct {
+	Params AddRepoParams
+	Body   *AddRepoJSONRequestBody
+}
+
+type AddRepoResponseObject interface {
+	VisitAddRepoResponse(w http.ResponseWriter) error
+}
+
+type AddRepo201JSONResponse OrgRepoChanged
+
+func (response AddRepo201JSONResponse) VisitAddRepoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddRepodefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AddRepodefaultApplicationProblemPlusJSONResponse) VisitAddRepoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveRepoRequestObject struct {
+	Repo string `json:"repo"`
+}
+
+type RemoveRepoResponseObject interface {
+	VisitRemoveRepoResponse(w http.ResponseWriter) error
+}
+
+type RemoveRepo200JSONResponse OrgRepoChanged
+
+func (response RemoveRepo200JSONResponse) VisitRemoveRepoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveRepodefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RemoveRepodefaultApplicationProblemPlusJSONResponse) VisitRemoveRepoResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -20348,6 +22380,94 @@ func (response GetOrgdefaultApplicationProblemPlusJSONResponse) VisitGetOrgRespo
 	return err
 }
 
+type ListReposRequestObject struct {
+	Params ListReposParams
+}
+
+type ListReposResponseObject interface {
+	VisitListReposResponse(w http.ResponseWriter) error
+}
+
+type ListRepos200JSONResponse struct {
+	Data []OrgRepo `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
+func (response ListRepos200JSONResponse) VisitListReposResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListReposdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListReposdefaultApplicationProblemPlusJSONResponse) VisitListReposResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepoSuggestionsRequestObject struct {
+	Params ListRepoSuggestionsParams
+}
+
+type ListRepoSuggestionsResponseObject interface {
+	VisitListRepoSuggestionsResponse(w http.ResponseWriter) error
+}
+
+type ListRepoSuggestions200JSONResponse struct {
+	Data []RepoSuggestion `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
+func (response ListRepoSuggestions200JSONResponse) VisitListRepoSuggestionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepoSuggestionsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListRepoSuggestionsdefaultApplicationProblemPlusJSONResponse) VisitListRepoSuggestionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CreateSessionTokenRequestObject struct {
 	Body *CreateSessionTokenJSONRequestBody
 }
@@ -20504,6 +22624,40 @@ func (response RegisterRunnerdefaultApplicationProblemPlusJSONResponse) VisitReg
 	return err
 }
 
+type ReportRunnerRepoPlacementsRequestObject struct {
+	Params ReportRunnerRepoPlacementsParams
+	Body   *ReportRunnerRepoPlacementsJSONRequestBody
+}
+
+type ReportRunnerRepoPlacementsResponseObject interface {
+	VisitReportRunnerRepoPlacementsResponse(w http.ResponseWriter) error
+}
+
+type ReportRunnerRepoPlacements204Response struct {
+}
+
+func (response ReportRunnerRepoPlacements204Response) VisitReportRunnerRepoPlacementsResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ReportRunnerRepoPlacementsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ReportRunnerRepoPlacementsdefaultApplicationProblemPlusJSONResponse) VisitReportRunnerRepoPlacementsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ReportRunnerStatusRequestObject struct {
 	Params ReportRunnerStatusParams
 	Body   *ReportRunnerStatusJSONRequestBody
@@ -20605,6 +22759,93 @@ type RevokeRunnerdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response RevokeRunnerdefaultApplicationProblemPlusJSONResponse) VisitRevokeRunnerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRunnerRepoPlacementsRequestObject struct {
+	RunnerId string `json:"runner_id"`
+	Params   ListRunnerRepoPlacementsParams
+}
+
+type ListRunnerRepoPlacementsResponseObject interface {
+	VisitListRunnerRepoPlacementsResponse(w http.ResponseWriter) error
+}
+
+type ListRunnerRepoPlacements200JSONResponse struct {
+	Data []RunnerRepoPlacement `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
+func (response ListRunnerRepoPlacements200JSONResponse) VisitListRunnerRepoPlacementsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRunnerRepoPlacementsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListRunnerRepoPlacementsdefaultApplicationProblemPlusJSONResponse) VisitListRunnerRepoPlacementsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRunnerRepoPlacementRequestObject struct {
+	RunnerId string `json:"runner_id"`
+	RepoId   string `json:"repo_id"`
+	Params   SetRunnerRepoPlacementParams
+	Body     *SetRunnerRepoPlacementJSONRequestBody
+}
+
+type SetRunnerRepoPlacementResponseObject interface {
+	VisitSetRunnerRepoPlacementResponse(w http.ResponseWriter) error
+}
+
+type SetRunnerRepoPlacement200JSONResponse RunnerRepoPlacement
+
+func (response SetRunnerRepoPlacement200JSONResponse) VisitSetRunnerRepoPlacementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRunnerRepoPlacementdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SetRunnerRepoPlacementdefaultApplicationProblemPlusJSONResponse) VisitSetRunnerRepoPlacementResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -21225,6 +23466,41 @@ type StartThreadSessiondefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response StartThreadSessiondefaultApplicationProblemPlusJSONResponse) VisitStartThreadSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReportThreadSessionActedBeforeSayingRequestObject struct {
+	SessionId ThreadSessionId `json:"session_id"`
+	Params    ReportThreadSessionActedBeforeSayingParams
+	Body      *ReportThreadSessionActedBeforeSayingJSONRequestBody
+}
+
+type ReportThreadSessionActedBeforeSayingResponseObject interface {
+	VisitReportThreadSessionActedBeforeSayingResponse(w http.ResponseWriter) error
+}
+
+type ReportThreadSessionActedBeforeSaying204Response struct {
+}
+
+func (response ReportThreadSessionActedBeforeSaying204Response) VisitReportThreadSessionActedBeforeSayingResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ReportThreadSessionActedBeforeSayingdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ReportThreadSessionActedBeforeSayingdefaultApplicationProblemPlusJSONResponse) VisitReportThreadSessionActedBeforeSayingResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -21938,6 +24214,40 @@ func (response RequestWakedefaultApplicationProblemPlusJSONResponse) VisitReques
 	return err
 }
 
+type ReceiveGithubWebhookRequestObject struct {
+	Params ReceiveGithubWebhookParams
+	Body   io.Reader
+}
+
+type ReceiveGithubWebhookResponseObject interface {
+	VisitReceiveGithubWebhookResponse(w http.ResponseWriter) error
+}
+
+type ReceiveGithubWebhook202Response struct {
+}
+
+func (response ReceiveGithubWebhook202Response) VisitReceiveGithubWebhookResponse(w http.ResponseWriter) error {
+	w.WriteHeader(202)
+	return nil
+}
+
+type ReceiveGithubWebhookdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ReceiveGithubWebhookdefaultApplicationProblemPlusJSONResponse) VisitReceiveGithubWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetWorkStatusRequestObject struct {
 	Params GetWorkStatusParams
 }
@@ -21982,6 +24292,18 @@ type StrictServerInterface interface {
 	// ListAuditLog Read the admin audit log
 	// (GET /admin/audit)
 	ListAuditLog(ctx context.Context, request ListAuditLogRequestObject) (ListAuditLogResponseObject, error)
+	// ListConnections List the connections
+	// (GET /admin/connections)
+	ListConnections(ctx context.Context, request ListConnectionsRequestObject) (ListConnectionsResponseObject, error)
+	// CreateConnection Connect the org to GitHub
+	// (POST /admin/connections)
+	CreateConnection(ctx context.Context, request CreateConnectionRequestObject) (CreateConnectionResponseObject, error)
+	// GetConnection Read a connection
+	// (GET /admin/connections/{connection_id})
+	GetConnection(ctx context.Context, request GetConnectionRequestObject) (GetConnectionResponseObject, error)
+	// RevokeConnection Revoke a connection
+	// (POST /admin/connections/{connection_id}/revoke)
+	RevokeConnection(ctx context.Context, request RevokeConnectionRequestObject) (RevokeConnectionResponseObject, error)
 	// GetOrgSettings Read the Org's settings
 	// (GET /admin/org)
 	GetOrgSettings(ctx context.Context, request GetOrgSettingsRequestObject) (GetOrgSettingsResponseObject, error)
@@ -21991,6 +24313,12 @@ type StrictServerInterface interface {
 	// RebuildProjections Rebuild read models from the event log
 	// (POST /admin/rebuild)
 	RebuildProjections(ctx context.Context, request RebuildProjectionsRequestObject) (RebuildProjectionsResponseObject, error)
+	// AddRepo Add a repo to the org's list
+	// (POST /admin/repos)
+	AddRepo(ctx context.Context, request AddRepoRequestObject) (AddRepoResponseObject, error)
+	// RemoveRepo Remove a repo from the org's list
+	// (DELETE /admin/repos/{repo})
+	RemoveRepo(ctx context.Context, request RemoveRepoRequestObject) (RemoveRepoResponseObject, error)
 	// DeactivateUser Deactivate a person
 	// (POST /admin/users/{user}/deactivate)
 	DeactivateUser(ctx context.Context, request DeactivateUserRequestObject) (DeactivateUserResponseObject, error)
@@ -22222,6 +24550,12 @@ type StrictServerInterface interface {
 	// GetOrg Name the Org
 	// (GET /org)
 	GetOrg(ctx context.Context, request GetOrgRequestObject) (GetOrgResponseObject, error)
+	// ListRepos List the org's repos
+	// (GET /repos)
+	ListRepos(ctx context.Context, request ListReposRequestObject) (ListReposResponseObject, error)
+	// ListRepoSuggestions List repos that runners report and the org hasn't added
+	// (GET /repos/suggestions)
+	ListRepoSuggestions(ctx context.Context, request ListRepoSuggestionsRequestObject) (ListRepoSuggestionsResponseObject, error)
 	// CreateSessionToken Mint the token one session runs with (runner only)
 	// (POST /runner/session-tokens)
 	CreateSessionToken(ctx context.Context, request CreateSessionTokenRequestObject) (CreateSessionTokenResponseObject, error)
@@ -22234,6 +24568,9 @@ type StrictServerInterface interface {
 	// RegisterRunner Register a runner for my agent
 	// (POST /runners)
 	RegisterRunner(ctx context.Context, request RegisterRunnerRequestObject) (RegisterRunnerResponseObject, error)
+	// ReportRunnerRepoPlacements Report what this runner found at its folders
+	// (POST /runners/me/repo-placement-checks)
+	ReportRunnerRepoPlacements(ctx context.Context, request ReportRunnerRepoPlacementsRequestObject) (ReportRunnerRepoPlacementsResponseObject, error)
 	// ReportRunnerStatus Report this runner's presence and inventory
 	// (POST /runners/me/status)
 	ReportRunnerStatus(ctx context.Context, request ReportRunnerStatusRequestObject) (ReportRunnerStatusResponseObject, error)
@@ -22243,6 +24580,12 @@ type StrictServerInterface interface {
 	// RevokeRunner Revoke a runner
 	// (DELETE /runners/{runner_id})
 	RevokeRunner(ctx context.Context, request RevokeRunnerRequestObject) (RevokeRunnerResponseObject, error)
+	// ListRunnerRepoPlacements Where a runner works in each of the org's repos
+	// (GET /runners/{runner_id}/repo-placements)
+	ListRunnerRepoPlacements(ctx context.Context, request ListRunnerRepoPlacementsRequestObject) (ListRunnerRepoPlacementsResponseObject, error)
+	// SetRunnerRepoPlacement Choose where a runner works in a repo
+	// (POST /runners/{runner_id}/repo-placements/{repo_id})
+	SetRunnerRepoPlacement(ctx context.Context, request SetRunnerRepoPlacementRequestObject) (SetRunnerRepoPlacementResponseObject, error)
 	// SetRunnerSettings Change a runner's settings
 	// (POST /runners/{runner_id}/settings)
 	SetRunnerSettings(ctx context.Context, request SetRunnerSettingsRequestObject) (SetRunnerSettingsResponseObject, error)
@@ -22288,6 +24631,9 @@ type StrictServerInterface interface {
 	// StartThreadSession Start a new session for a thread
 	// (POST /thread-sessions)
 	StartThreadSession(ctx context.Context, request StartThreadSessionRequestObject) (StartThreadSessionResponseObject, error)
+	// ReportThreadSessionActedBeforeSaying Report that a turn acted before saying what it would do (the fact and a tool name only)
+	// (POST /thread-sessions/{session_id}/acted-before-saying)
+	ReportThreadSessionActedBeforeSaying(ctx context.Context, request ReportThreadSessionActedBeforeSayingRequestObject) (ReportThreadSessionActedBeforeSayingResponseObject, error)
 	// HoldThreadSession Take or renew the hold on a session
 	// (POST /thread-sessions/{session_id}/hold)
 	HoldThreadSession(ctx context.Context, request HoldThreadSessionRequestObject) (HoldThreadSessionResponseObject, error)
@@ -22339,6 +24685,9 @@ type StrictServerInterface interface {
 	// RequestWake Ask whether my agent may wake up for an inbox item
 	// (POST /wake-requests)
 	RequestWake(ctx context.Context, request RequestWakeRequestObject) (RequestWakeResponseObject, error)
+	// ReceiveGithubWebhook Receive a GitHub webhook
+	// (POST /webhooks/github)
+	ReceiveGithubWebhook(ctx context.Context, request ReceiveGithubWebhookRequestObject) (ReceiveGithubWebhookResponseObject, error)
 	// GetWorkStatus Work in progress at a glance
 	// (GET /work)
 	GetWorkStatus(ctx context.Context, request GetWorkStatusRequestObject) (GetWorkStatusResponseObject, error)
@@ -22405,6 +24754,118 @@ func (sh *strictHandler) ListAuditLog(w http.ResponseWriter, r *http.Request, pa
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListAuditLogResponseObject); ok {
 		if err := validResponse.VisitListAuditLogResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListConnections operation middleware
+func (sh *strictHandler) ListConnections(w http.ResponseWriter, r *http.Request, params ListConnectionsParams) {
+	var request ListConnectionsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListConnections(ctx, request.(ListConnectionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListConnections")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListConnectionsResponseObject); ok {
+		if err := validResponse.VisitListConnectionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateConnection operation middleware
+func (sh *strictHandler) CreateConnection(w http.ResponseWriter, r *http.Request, params CreateConnectionParams) {
+	var request CreateConnectionRequestObject
+
+	request.Params = params
+
+	var body CreateConnectionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateConnection(ctx, request.(CreateConnectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateConnection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateConnectionResponseObject); ok {
+		if err := validResponse.VisitCreateConnectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetConnection operation middleware
+func (sh *strictHandler) GetConnection(w http.ResponseWriter, r *http.Request, connectionId ConnectionId) {
+	var request GetConnectionRequestObject
+
+	request.ConnectionId = connectionId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetConnection(ctx, request.(GetConnectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetConnection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetConnectionResponseObject); ok {
+		if err := validResponse.VisitGetConnectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RevokeConnection operation middleware
+func (sh *strictHandler) RevokeConnection(w http.ResponseWriter, r *http.Request, connectionId ConnectionId, params RevokeConnectionParams) {
+	var request RevokeConnectionRequestObject
+
+	request.ConnectionId = connectionId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RevokeConnection(ctx, request.(RevokeConnectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RevokeConnection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RevokeConnectionResponseObject); ok {
+		if err := validResponse.VisitRevokeConnectionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -22495,6 +24956,65 @@ func (sh *strictHandler) RebuildProjections(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RebuildProjectionsResponseObject); ok {
 		if err := validResponse.VisitRebuildProjectionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddRepo operation middleware
+func (sh *strictHandler) AddRepo(w http.ResponseWriter, r *http.Request, params AddRepoParams) {
+	var request AddRepoRequestObject
+
+	request.Params = params
+
+	var body AddRepoJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AddRepo(ctx, request.(AddRepoRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddRepo")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddRepoResponseObject); ok {
+		if err := validResponse.VisitAddRepoResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemoveRepo operation middleware
+func (sh *strictHandler) RemoveRepo(w http.ResponseWriter, r *http.Request, repo string) {
+	var request RemoveRepoRequestObject
+
+	request.Repo = repo
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RemoveRepo(ctx, request.(RemoveRepoRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveRepo")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemoveRepoResponseObject); ok {
+		if err := validResponse.VisitRemoveRepoResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -24680,6 +27200,58 @@ func (sh *strictHandler) GetOrg(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// ListRepos operation middleware
+func (sh *strictHandler) ListRepos(w http.ResponseWriter, r *http.Request, params ListReposParams) {
+	var request ListReposRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListRepos(ctx, request.(ListReposRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRepos")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListReposResponseObject); ok {
+		if err := validResponse.VisitListReposResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListRepoSuggestions operation middleware
+func (sh *strictHandler) ListRepoSuggestions(w http.ResponseWriter, r *http.Request, params ListRepoSuggestionsParams) {
+	var request ListRepoSuggestionsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListRepoSuggestions(ctx, request.(ListRepoSuggestionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRepoSuggestions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRepoSuggestionsResponseObject); ok {
+		if err := validResponse.VisitListRepoSuggestionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // CreateSessionToken operation middleware
 func (sh *strictHandler) CreateSessionToken(w http.ResponseWriter, r *http.Request) {
 	var request CreateSessionTokenRequestObject
@@ -24796,6 +27368,39 @@ func (sh *strictHandler) RegisterRunner(w http.ResponseWriter, r *http.Request, 
 	}
 }
 
+// ReportRunnerRepoPlacements operation middleware
+func (sh *strictHandler) ReportRunnerRepoPlacements(w http.ResponseWriter, r *http.Request, params ReportRunnerRepoPlacementsParams) {
+	var request ReportRunnerRepoPlacementsRequestObject
+
+	request.Params = params
+
+	var body ReportRunnerRepoPlacementsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReportRunnerRepoPlacements(ctx, request.(ReportRunnerRepoPlacementsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReportRunnerRepoPlacements")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReportRunnerRepoPlacementsResponseObject); ok {
+		if err := validResponse.VisitReportRunnerRepoPlacementsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ReportRunnerStatus operation middleware
 func (sh *strictHandler) ReportRunnerStatus(w http.ResponseWriter, r *http.Request, params ReportRunnerStatusParams) {
 	var request ReportRunnerStatusRequestObject
@@ -24879,6 +27484,68 @@ func (sh *strictHandler) RevokeRunner(w http.ResponseWriter, r *http.Request, ru
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RevokeRunnerResponseObject); ok {
 		if err := validResponse.VisitRevokeRunnerResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListRunnerRepoPlacements operation middleware
+func (sh *strictHandler) ListRunnerRepoPlacements(w http.ResponseWriter, r *http.Request, runnerId string, params ListRunnerRepoPlacementsParams) {
+	var request ListRunnerRepoPlacementsRequestObject
+
+	request.RunnerId = runnerId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListRunnerRepoPlacements(ctx, request.(ListRunnerRepoPlacementsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRunnerRepoPlacements")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRunnerRepoPlacementsResponseObject); ok {
+		if err := validResponse.VisitListRunnerRepoPlacementsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetRunnerRepoPlacement operation middleware
+func (sh *strictHandler) SetRunnerRepoPlacement(w http.ResponseWriter, r *http.Request, runnerId string, repoId string, params SetRunnerRepoPlacementParams) {
+	var request SetRunnerRepoPlacementRequestObject
+
+	request.RunnerId = runnerId
+	request.RepoId = repoId
+	request.Params = params
+
+	var body SetRunnerRepoPlacementJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetRunnerRepoPlacement(ctx, request.(SetRunnerRepoPlacementRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetRunnerRepoPlacement")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetRunnerRepoPlacementResponseObject); ok {
+		if err := validResponse.VisitSetRunnerRepoPlacementResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -25334,6 +28001,40 @@ func (sh *strictHandler) StartThreadSession(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(StartThreadSessionResponseObject); ok {
 		if err := validResponse.VisitStartThreadSessionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReportThreadSessionActedBeforeSaying operation middleware
+func (sh *strictHandler) ReportThreadSessionActedBeforeSaying(w http.ResponseWriter, r *http.Request, sessionId ThreadSessionId, params ReportThreadSessionActedBeforeSayingParams) {
+	var request ReportThreadSessionActedBeforeSayingRequestObject
+
+	request.SessionId = sessionId
+	request.Params = params
+
+	var body ReportThreadSessionActedBeforeSayingJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReportThreadSessionActedBeforeSaying(ctx, request.(ReportThreadSessionActedBeforeSayingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReportThreadSessionActedBeforeSaying")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReportThreadSessionActedBeforeSayingResponseObject); ok {
+		if err := validResponse.VisitReportThreadSessionActedBeforeSayingResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -25865,6 +28566,34 @@ func (sh *strictHandler) RequestWake(w http.ResponseWriter, r *http.Request, par
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RequestWakeResponseObject); ok {
 		if err := validResponse.VisitRequestWakeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReceiveGithubWebhook operation middleware
+func (sh *strictHandler) ReceiveGithubWebhook(w http.ResponseWriter, r *http.Request, params ReceiveGithubWebhookParams) {
+	var request ReceiveGithubWebhookRequestObject
+
+	request.Params = params
+
+	request.Body = r.Body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReceiveGithubWebhook(ctx, request.(ReceiveGithubWebhookRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReceiveGithubWebhook")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReceiveGithubWebhookResponseObject); ok {
+		if err := validResponse.VisitReceiveGithubWebhookResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

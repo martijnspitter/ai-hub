@@ -71,6 +71,46 @@ and `HUB_TRIGGER` for the loop guard (below).
   `<repo>`" in the thread (once per message; only the normalised remote, never a path), starts no session and marks the
   items done. Sub-agents work in the repo their lead does. Worktree clean-up runs per home, each from its own repo;
   worktree names carry a hash of the home's path, so homes never touch each other's.
+- **Where it works in each org repo (#603, [ADR-0013](../../../../../docs/adr/0013-repos-are-a-core-concept.md) amendment 2):**
+  the owner may choose a folder per runner and repo on the hub (`hub runner repos set <repo> --folder <path>`; `--automatic`
+  goes back). **Automatic** (the default) is everything above: the daemon's own homes. A **folder** is the owner's choice for
+  that repo: the one local path the hub keeps (ADR-0002 amendment 1), readable only by the owner and by this runner's daemon
+  (`list_runner_repo_placements` with its runner token), never in the inventory or in any log of the daemon.
+  - **Following, live:** the daemon reads its placements with its **status poll** (the first before the first turn, then with
+    every status report: every 30 seconds and when turns start or end), not from the event stream: a placement's events are
+    visible to the owner's person token only, which a runner token is not. A change applies within one interval, without a
+    restart, from the next wake on; a session already running keeps its folder.
+  - **Validating:** the folder must exist, be a git repo (`~` and `~/…` expand to the daemon's home), and have a remote that is
+    the org repo. The daemon reports `ok`, `not_found`, `not_a_repo` or `different_remote` (`report_runner_repo_placements`;
+    never the path; only changes) and the owner sees it in `hub runner repos`. Only an `ok` folder becomes a home: its remotes
+    go into the inventory like any home's; a wake for that repo uses it (a worktree per thread in work mode, as today).
+    One that isn't ok is not used: the repo falls back to the daemon's own homes, else the "no checkout" refusal above.
+  - **The environment wins:** a repo that a home named to this run (`--home`, `HUB_DAEMON_HOMES`, `--repos-dir`; not the working
+    directory the daemon falls back to when it is given none) is a checkout of keeps that home, whatever the hub prefers. The
+    daemon reports that placement as `environment`, without a path. The order for a repo is: a home named to this run,
+    then the owner's folder, then the working directory.
+  - Clearing or replacing the folder, or revoking the runner, redacts it from the hub's log and read model.
+  - **Automatic is a managed clone (#603):** a repo on the org's list whose placement is `automatic` and that none of the daemon's
+    homes (own, named to this run, or the owner's folder) is a checkout of is cloned at the first wake for it into
+    `<user cache>/ai-hub/repos/<host>/<owner>/<name>` and reused after that. The clone is `git clone` run as the person who runs the
+    daemon, with their environment (ssh agent and keys, credential helper): **https first, then ssh**; nothing goes through the hub, the
+    URL carries no credentials, git may not prompt, nothing of the hub's (`HUB_*`) is in its environment. A clone is never edited: work
+    sessions run in a worktree per thread of it (talk mode reads it), and it is **fetched before each turn** and fast-forwarded, so a new
+    worktree starts from the remote's current branch (offline: it works with what the clone has). A clone that fails (no access, no
+    network) is told in the thread (`Can't clone <owner>/<name> on this machine: <reason>`; the reason is git's own words with
+    control characters, URL credentials and local paths removed, and short), no session starts, the items are done and the next wake
+    tries again; a partial clone is never left behind. A repo whose placement is a folder that isn't ok is not cloned (the "no checkout"
+    refusal above).
+  - **Inventory and routing:** besides the repos it **has** (`repos`: every home's remotes, the managed clones included), the runner
+    reports the org repos it **can serve** (`can_serve`: those, and every one whose placement is automatic) and the **disk its managed
+    clones use** (`managed_clones_bytes`, measured at most every ten minutes). Remotes and a number, never a path. The hub's routing
+    (#291) prefers a runner that has the thread's repo, then one that can serve it, then whoever polls first, and a session may name a repo
+    the runner will clone. `hub runners` shows the disk, `hub runner repos` which repos are checked out and the total.
+  - **Clean-up:** a managed clone whose repo has left the org's list is deleted **seven days** after the daemon first sees it gone
+    (`Config.CloneGrace`; a note in the clone says since when, and adding the repo back clears it), and only when no worktree of it is
+    left: worktree clean-up (#258) removes the finished, merged ones, and unmerged or unpushed work keeps the clone. It is logged which
+    clone and why. Only folders under the clones' own root are ever deleted: a folder the owner chose, a `--home` folder or the working
+    directory never is.
 - **Repos (#139):** with one home, the daemon's sessions work in `--home`'s repo: its `origin` remote, normalised (else its first
   remote; none outside a git checkout). The daemon records it on the sessions it starts (`start_thread_session`
   `repo`, shown in `hub sessions` and the web cockpit) and gives it to woken sessions as `HUB_REPO`, which the hub CLI
@@ -108,7 +148,10 @@ For each item in the agent's inbox (`next_inbox_item`, a long-poll):
    minutes, renewed), so one process runs a session at a time; a session another process holds is never resumed: the
    thread is busy and its items wait.
 3. **Turn:** the recipe's command, in `--home`, with a prompt that **points at the thread** ("there's new activity in
-   hub thread msg_…; read it with `hub read`; only what you post with `hub` reaches people"), never the message text.
+   hub thread msg_…; read it with `hub read`"), never the message text, and then **the hub skill's core rules** (#607:
+   `Recipe.coreRules`, from `skills/hub/rules.md`, the text the stub and `hub skill` carry too; `core-rules.golden` pins it),
+   so a woken agent has them whether or not this machine has the stub. `hub daemon` warns once at start when the hub skill
+   stub is missing or stale here (`hub skill install`): woken sessions don't need it, interactive ones do.
    Exit code 0 is success; the session's own final output reaches nobody.
    **Mode (#171):** the daemon asks for talk mode, and for work mode when the message is the owner's own (or the
    agent's): talking to your own agent is using its harness directly (ADR-0029 amendment). Work mode (`Recipe.WorkStart`,
@@ -164,6 +207,26 @@ them as the lines pass (`usageScanner`) and keeps nothing else of the stream. Cl
 carries the cost and tokens (`talk` mode has no JSON output: no usage). A cost pi doesn't know (zero) is left out, never
 sent as zero. **Numbers only** (ADR-0012): the request has no field for text, and the daemon never logs the stream.
 `hub usage` reads it back. A failed or stopped turn reports what the harness said before it ended.
+
+## Say what you'll do before you act (#608)
+When a person's message asks the agent to do something, it first replies in the thread with what it understood and what it
+will do, then acts (a rule in `skills/hub/rules.md`, so in the hub skill's stub too). The daemon's prompts carry that rule
+**only for turns a person's message started** (`Prompt`, `WorkPrompt`; an item of an agent, an integration or a connector's
+wake, #424, gets `AgentPrompt` / `AgentWorkPrompt`): not a sub-agent's prompt (no person talks to it, ADR-0034 `brief`), not
+a lead woken because a sub-agent ended, not a reconnect or continue prompt (#572, #340). `skills.RulesInline()` leaves the
+rule out, `skills.PersonRulesInline()` has it; goldens: `testdata/core-rules.golden`, `testdata/core-rules-person.golden`.
+
+**The soft check.** Before such a turn the daemon notes how long the harness's transcript is (the files `hub session tail`
+reads); after it, it parses what the turn added with the same parsers (`internal/clients/transcript`, `ActedBeforeSaying`).
+If a **side-effecting call** comes before the first `hub reply` into that thread (its root or a message that woke the agent, or any message of it: the output of `hub reply` says which thread it replied in), it
+reports `report_thread_session_acted_before_saying` while it still holds the session. Side-effecting: `Edit`, `Write`,
+`MultiEdit`; a shell command that isn't on the explicit read-only list (`cat`, `ls`, `grep`, `rg`, `find` without
+`-delete`/`-exec`, `git status|log|diff|show|…`, `gh … view|list|checks|diff`, `hub read|inbox|memory|…`; a redirect to a
+file is a write); a `hub` write (`post`, `react`, `swarm start`, `handoff`, a reply elsewhere). Reading never counts, and a
+tool the list doesn't know doesn't either. **The request carries the fact and the tool's name** (`Edit`, `Bash`), never a
+command, a path or the plan (ADR-0012). A transcript that can't be found says nothing; a failed report is logged. Nothing
+blocks the turn: if the counts show agents still skip the rule, a hard two-phase turn becomes its own issue. The session
+shows `acted_before_saying` (turns) and `acted_before_saying_tool`; `hub sessions` prints it as a quiet note.
 
 ## Swarms: sub-agents (#175)
 A **swarm** is your agent and the **sub-agents** it runs on your machine ([GLOSSARY](../../../../../GLOSSARY.md)). The agent

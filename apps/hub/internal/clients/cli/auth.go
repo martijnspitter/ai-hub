@@ -18,7 +18,7 @@ import (
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
-func newLoginCmd(opts *options, stdout, stderr io.Writer) *cobra.Command {
+func newLoginCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
 	var (
 		email, name, tokenName string
 		withGoogle, noBrowser  bool
@@ -95,9 +95,7 @@ Dev login (hubs in dev mode that offer it: no Google configured, or HUB_DEV_LOGI
 			if opts.json {
 				return json.NewEncoder(stdout).Encode(tok.Me)
 			}
-			_, err = fmt.Fprintf(stdout, "Signed in to %s as %s (@%s).\nYour agent is %s (@%s): give it a token with hub agent token.\n",
-				server, tok.Me.User.DisplayName, tok.Me.User.Handle, tok.Me.Agent.DisplayName, tok.Me.Agent.Handle)
-			return err
+			return printSignedIn(opts, stdin, stdout, stderr, server, tok)
 		},
 	}
 	cmd.Flags().BoolVar(&withGoogle, "google", false, "sign in with Google even if the hub is in dev mode")
@@ -106,6 +104,16 @@ Dev login (hubs in dev mode that offer it: no Google configured, or HUB_DEV_LOGI
 	cmd.Flags().StringVar(&name, "name", "", "dev login: display name for a new account (default: git config user.name)")
 	cmd.Flags().StringVar(&tokenName, "token-name", "", "label for this token (default: hub CLI on <hostname>)")
 	return cmd
+}
+
+// printSignedIn says who is signed in, then offers the hub skill stub (#607) on a terminal.
+func printSignedIn(opts *options, stdin io.Reader, stdout, stderr io.Writer, server string, tok *client.TokenResponse) error {
+	_, err := fmt.Fprintf(stdout, "Signed in to %s as %s (@%s).\nYour agent is %s (@%s): give it a token with hub agent token.\n",
+		server, tok.Me.User.DisplayName, tok.Me.User.Handle, tok.Me.Agent.DisplayName, tok.Me.Agent.Handle)
+	if err == nil {
+		offerSkillStub(opts, stdin, stderr)
+	}
+	return err
 }
 
 // devLogin signs in with dev login (create_dev_token).
@@ -240,9 +248,11 @@ func newWhoamiCmd(opts *options, stdout io.Writer) *cobra.Command {
 			line := fmt.Sprintf("%s (@%s) on %s", me.User.DisplayName, me.User.Handle, s.server)
 			if me.ActingAs.Type == client.ActorTypeAgent {
 				line += fmt.Sprintf("\n  acting as %s (@%s), on behalf of %s", me.ActingAs.DisplayName, me.ActingAs.Handle, me.User.DisplayName)
+				line += mentionNameLine(me.Agent)
 			}
 			if me.ActingAs.Type != client.ActorTypeAgent && me.Agent.CustomName != nil {
 				line += fmt.Sprintf("\n  your agent %s (@%s), on behalf of %s", me.Agent.DisplayName, me.Agent.Handle, me.User.DisplayName)
+				line += mentionNameLine(me.Agent)
 			}
 			if me.Via != nil {
 				var via []string
@@ -265,6 +275,14 @@ func newWhoamiCmd(opts *options, stdout io.Writer) *cobra.Command {
 			return err
 		},
 	}
+}
+
+// mentionNameLine says what else mentions the agent (#610): the name its owner gave it, as a mention.
+func mentionNameLine(a client.Agent) string {
+	if a.MentionName == nil {
+		return ""
+	}
+	return fmt.Sprintf("\n  also mentioned as @%s", *a.MentionName)
 }
 
 // sessionLines says what a session token is limited to (ADR-0034 decision 9), from what the hub knows of the token:

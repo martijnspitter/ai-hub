@@ -46,6 +46,8 @@ const laptop: Runner = {
 	presenceChangedAt: "2026-12-01T10:00:00Z",
 	harnesses: [],
 	repos: [],
+	canServe: [],
+	managedClonesBytes: 0,
 	isolation: { name: "none", version: "" },
 	keepAwake: false,
 	keepingAwake: false,
@@ -62,6 +64,7 @@ const session: AgentSession = {
 	heldUntil: null,
 	repo: null,
 	note: null,
+	actedBeforeSaying: null,
 	createdAt: "2026-12-01T10:00:00Z",
 	updatedAt: "2026-12-01T10:01:00Z",
 };
@@ -116,6 +119,8 @@ describe("agent slice", () => {
 					repos: ["github.com/acme/web-app"],
 					isolation: "nono",
 					isolation_version: "0.83.0",
+					can_serve: ["github.com/acme/web-app", "github.com/acme/api"],
+					managed_clones_bytes: 482344960,
 				}),
 				event("runner.presence_changed", {
 					runner_id: "run_laptop",
@@ -132,6 +137,8 @@ describe("agent slice", () => {
 				presenceChangedAt: "2026-12-01T10:05:00Z",
 				harnesses: ["pi"],
 				repos: ["github.com/acme/web-app"],
+				canServe: ["github.com/acme/web-app", "github.com/acme/api"],
+				managedClonesBytes: 482344960,
 				isolation: { name: "nono", version: "0.83.0" },
 			},
 		});
@@ -281,6 +288,35 @@ describe("agent slice", () => {
 				}),
 			),
 		).toBeNull();
+	});
+
+	it("counts a turn that acted before saying what it would do, and keeps the last tool (#608)", () => {
+		const acted = (tool: string) =>
+			event("thread_session.acted_before_saying", {
+				session_id: "ses_1",
+				agent_id: "agt_anna",
+				thread_id: "msg_1",
+				tool,
+			});
+		const sessionAfter = (...events: HubEvent[]) =>
+			selectSessions(given(threadSessionsLoaded([session]), eventsReceived(events)))?.ses_1;
+		expect(sessionAfter()?.actedBeforeSaying).toBeNull();
+		expect(sessionAfter(acted("Edit"))?.actedBeforeSaying).toEqual({ turns: 1, tool: "Edit" });
+		expect(sessionAfter(acted("Edit"), acted("Bash"))?.actedBeforeSaying).toEqual({
+			turns: 2,
+			tool: "Bash",
+		});
+		// A hold or release keeps the count.
+		expect(
+			sessionAfter(
+				acted("Edit"),
+				event("thread_session.released", {
+					session_id: "ses_1",
+					agent_id: "agt_anna",
+					state: "idle",
+				}),
+			)?.actedBeforeSaying?.turns,
+		).toBe(1);
 	});
 
 	it("resets on sign-out", () => {

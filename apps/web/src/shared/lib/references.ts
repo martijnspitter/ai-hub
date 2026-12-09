@@ -55,6 +55,11 @@ function isOrdinal(before: string): boolean {
 	return word !== undefined && ordinalWords.has(word.toLowerCase());
 }
 
+/** The key of a pull request or issue, as `Reference.key` has it: lets state the hub knows by repo and number find the link. */
+export function itemKey(repo: string, id: string | number): string {
+	return `${repo.toLowerCase()}#${id}`;
+}
+
 function item(
 	kind: "pull" | "issue" | "either",
 	repo: string,
@@ -70,7 +75,7 @@ function item(
 		comment,
 		url: `${host}/${repo}/${path}/${id}${anchorPart}`,
 		label: `${repo}#${id}`,
-		key: `${repo.toLowerCase()}#${id}`,
+		key: itemKey(repo, id),
 	};
 }
 

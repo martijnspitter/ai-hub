@@ -58,21 +58,23 @@ type DeviceLogin struct {
 }
 
 type Runner struct {
-	ID                string
-	AgentID           string
-	UserID            string
-	Name              string
-	PublicKey         string
-	Presence          string
-	PresenceChangedAt time.Time
-	Harnesses         []string
-	Repos             []string
-	RegisteredAt      time.Time
-	RevokedAt         *time.Time
-	Isolation         string
-	IsolationVersion  string
-	KeepAwake         bool
-	KeepingAwake      bool
+	ID                 string
+	AgentID            string
+	UserID             string
+	Name               string
+	PublicKey          string
+	Presence           string
+	PresenceChangedAt  time.Time
+	Harnesses          []string
+	Repos              []string
+	RegisteredAt       time.Time
+	RevokedAt          *time.Time
+	Isolation          string
+	IsolationVersion   string
+	KeepAwake          bool
+	KeepingAwake       bool
+	CanServe           []string
+	ManagedClonesBytes int64
 }
 
 type User struct {
