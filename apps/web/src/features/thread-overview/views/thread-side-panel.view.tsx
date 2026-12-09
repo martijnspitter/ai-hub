@@ -14,6 +14,7 @@ import { ThreadOverviewView } from "./thread-overview.view";
  */
 export function ThreadSidePanelView({
 	threadId,
+	title,
 	threadPath,
 	myMessageIds,
 	open,
@@ -23,6 +24,8 @@ export function ThreadSidePanelView({
 	onDismiss,
 }: {
 	threadId: string;
+	/** The thread's title, for the Summary. */
+	title: string;
 	/** The thread's own path, for jumping to one of its messages. */
 	threadPath: string;
 	/** Ids of the messages I posted in it. */
@@ -50,10 +53,11 @@ export function ThreadSidePanelView({
 				title={translate("overview.title")}
 				closeLabel={translate("overview.close")}
 			>
-				<div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pb-6">
+				<div className="flex min-h-0 flex-1 flex-col px-4">
 					<ThreadOverviewView
 						layout="segments"
 						threadId={threadId}
+						title={title}
 						threadPath={threadPath}
 						myMessageIds={myMessageIds}
 						dismissPath={closeHref}
@@ -66,6 +70,7 @@ export function ThreadSidePanelView({
 		<SidePanel
 			aria-label={translate("overview.title")}
 			sheet
+			contained
 			className={cx(!open && "max-xl:hidden", hiddenWide && !open && "xl:hidden")}
 		>
 			{open && (
@@ -79,6 +84,7 @@ export function ThreadSidePanelView({
 			<ThreadOverviewView
 				layout="sections"
 				threadId={threadId}
+				title={title}
 				threadPath={threadPath}
 				myMessageIds={myMessageIds}
 				dismissPath={open ? closeHref : null}

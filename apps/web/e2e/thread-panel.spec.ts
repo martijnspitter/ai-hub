@@ -71,7 +71,7 @@ test("an empty thread says what is missing in each section, Summary included", a
 	await expect(panel(page).getByText("No pull requests or issues yet.")).toBeVisible();
 	await expect(panel(page).getByText("Nobody has written here yet.")).toBeVisible();
 	await expect(panel(page).getByText("Nothing has happened here yet.")).toBeVisible();
-	await expect(panel(page).getByText("An agent fills this in as the work moves.")).toBeVisible();
+	await expect(panel(page).getByText(/An agent fills this in as the work moves/)).toBeVisible();
 	await expect(panel(page).getByText(/No topics yet/)).toBeVisible();
 	// The old sections are gone, not kept beside the new ones.
 	await expect(panel(page).getByText("Session log")).toHaveCount(0);
@@ -421,7 +421,7 @@ for (const theme of themes) {
 	});
 }
 
-test("the Summary shows the Overview's fields: status, goal, decisions that jump, points with state and owner, steps, an unknown state as open (#548)", async ({
+test("the Summary says where the thread stands, and Decisions shows the Overview's decisions that jump, points with state and owner, steps, an unknown state as open (#548)", async ({
 	page,
 }) => {
 	await open(page, {
@@ -445,19 +445,21 @@ test("the Summary shows the Overview's fields: status, goal, decisions that jump
 			},
 		}),
 	});
+	// The Summary (#549) says where the thread stands; the card's decisions and points are the Decisions section.
 	const summary = panel(page).locator('[data-section="summary"]');
 	await expect(summary.getByText("Blocked")).toBeVisible();
 	await expect(summary.getByText("Show where the thread stands")).toBeVisible();
-	await expect(summary.getByText("In progress")).toBeVisible();
-	await expect(summary.getByText("Anna has it")).toBeVisible();
-	await expect(summary.getByText(/Updated .* by Anna's agent/)).toBeVisible();
-	await expect(summary.getByText("Open", { exact: true })).toBeVisible();
-	await expect(summary.getByText("Schema")).toBeVisible();
-	await expect(summary.getByText("An agent fills this in as the work moves.")).toHaveCount(0);
+	const decisions = panel(page).locator('[data-section="decisions"]');
+	await expect(decisions.getByText("In progress")).toBeVisible();
+	await expect(decisions.getByText("Anna has it")).toBeVisible();
+	await expect(decisions.getByText(/Updated .* by Anna's agent/)).toBeVisible();
+	await expect(decisions.getByText("Open", { exact: true })).toBeVisible();
+	await expect(decisions.getByText("Schema")).toBeVisible();
+	await expect(decisions.getByText("An agent fills this in as the work moves")).toHaveCount(0);
 
 	// Only the decision that names a message has a jump.
-	await expect(summary.getByRole("button", { name: "Show where it was decided" })).toHaveCount(1);
-	await summary.getByRole("button", { name: "Show where it was decided" }).click();
+	await expect(decisions.getByRole("button", { name: "Show where it was decided" })).toHaveCount(1);
+	await decisions.getByRole("button", { name: "Show where it was decided" }).click();
 	await expect(page).toHaveURL(/message=msg_root/);
 });
 
@@ -466,7 +468,7 @@ test("a thread.overview_updated event updates the Overview live, and its Activit
 }) => {
 	const overview = { current: overviewOf("msg_root") };
 	const { stream } = await open(page, overview);
-	await expect(panel(page).getByText("An agent fills this in as the work moves.")).toBeVisible();
+	await expect(panel(page).getByText(/An agent fills this in as the work moves/)).toBeVisible();
 
 	overview.current = overviewOf("msg_root", {
 		overview: {

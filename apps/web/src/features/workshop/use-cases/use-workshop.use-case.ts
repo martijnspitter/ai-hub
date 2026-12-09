@@ -226,6 +226,7 @@ export function useWorkshop() {
 			activityLimit: 20,
 			myMessageIds: new Set(["msg_a"]),
 			canAddSomeone: true,
+			title: translate("workshop.sample.thread"),
 			now: Date.parse(at),
 		};
 		const model = (
@@ -233,6 +234,33 @@ export function useWorkshop() {
 			load: "ready" | "loading" | "failed",
 			folded: string[] = [],
 		) => toThreadOverviewViewModel(overview, { ...context, folded, load });
+		// A long Progress: the section that scrolls inside while every other header stays on screen (#549).
+		const longTopics = Array.from({ length: 60 }, (_, i) => ({
+			kind: "step",
+			title: `${translate("workshop.sample.rowOne")} ${i + 1}`,
+			bucket: i < 20 ? "done" : i < 40 ? "in_progress" : "not_started",
+			state: "open",
+			who: [],
+			id: `step_${i}`,
+			messageId: null,
+		}));
+		const long: ThreadOverview = {
+			...full,
+			topics: {
+				counts: { total: 60, done: 20, inProgress: 20, notStarted: 20, stuck: 0, waiting: 0 },
+				items: longTopics,
+			},
+		};
+		const foldKeys = (...ids: string[]) => ids.map((id) => `overview.${id}`);
+		const allIds = [
+			"progress",
+			"decisions",
+			"agents",
+			"waiting",
+			"references",
+			"participants",
+			"activity",
+		];
 		return {
 			states: [
 				{ key: "full", label: translate("workshop.panel.full"), viewModel: model(full, "ready") },
@@ -258,6 +286,29 @@ export function useWorkshop() {
 				},
 			],
 			segments: model(full, "ready"),
+			// The "fixed head plus scrolling folds" pattern (#549) in its four states.
+			foldStack: [
+				{
+					key: "allFolded",
+					label: translate("workshop.foldStack.allFolded"),
+					viewModel: model(full, "ready", foldKeys(...allIds)),
+				},
+				{
+					key: "oneLong",
+					label: translate("workshop.foldStack.oneLong"),
+					viewModel: model(long, "ready", foldKeys(...allIds.slice(1))),
+				},
+				{
+					key: "several",
+					label: translate("workshop.foldStack.several"),
+					viewModel: model(long, "ready", foldKeys("decisions", "agents", "waiting", "references")),
+				},
+				{
+					key: "empty",
+					label: translate("workshop.foldStack.empty"),
+					viewModel: model(empty, "ready"),
+				},
+			],
 		};
 	}, []);
 	// The answer line (#387): an answer to a question, by reply, and to a deleted question.

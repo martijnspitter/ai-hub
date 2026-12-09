@@ -110,9 +110,10 @@ describe("toThreadOverviewViewModel", () => {
 
 		expect(vm.status).toBe("ready");
 		expect(vm.agents).toMatchObject({ rows: [], empty: "No agent is working on this thread." });
-		expect(vm.summary).toMatchObject({
+		expect(vm.decisions).toMatchObject({
 			card: null,
-			empty: "An agent fills this in as the work moves.",
+			empty:
+				"An agent fills this in as the work moves: decisions, what is still open and the steps.",
 		});
 		expect(vm.waiting.empty).toBe("Nothing is waiting on anyone.");
 		expect(vm.references.empty).toBe("No pull requests or issues yet.");
@@ -140,13 +141,22 @@ describe("toThreadOverviewViewModel", () => {
 		expect(vm.activity.rows).toHaveLength(1);
 		expect(vm.activity.showMore).toBe("Show more");
 		expect([
-			vm.summary.id,
+			vm.progress.id,
+			vm.decisions.id,
 			vm.agents.id,
 			vm.waiting.id,
 			vm.references.id,
 			vm.participants.id,
 			vm.activity.id,
-		]).toEqual(["summary", "agents", "waiting", "references", "participants", "activity"]);
+		]).toEqual([
+			"progress",
+			"decisions",
+			"agents",
+			"waiting",
+			"references",
+			"participants",
+			"activity",
+		]);
 	});
 
 	it("offers the terminal command only on my own agent's open session in the thread", () => {
@@ -344,7 +354,7 @@ describe("activityRow", () => {
 	});
 });
 
-describe("the Summary", () => {
+describe("the Decisions", () => {
 	const set = {
 		version: 4,
 		status: "blocked",
@@ -366,13 +376,11 @@ describe("the Summary", () => {
 		updatedBy: "Anna's agent",
 	};
 
-	it("shows the fields: status, goal, decisions with their jumps, points with state and owner, steps", () => {
-		const { summary } = toThreadOverviewViewModel({ ...empty, overview: set }, ctx);
+	it("shows decisions with their jumps, points with state and owner, and steps", () => {
+		const { decisions } = toThreadOverviewViewModel({ ...empty, overview: set }, ctx);
 
-		expect(summary.empty).toBeNull();
-		expect(summary.card).toEqual({
-			state: { label: "Blocked", tone: "danger" },
-			goal: "Show where the thread stands",
+		expect(decisions.empty).toBeNull();
+		expect(decisions.card).toEqual({
 			decisions: [
 				{ key: "0/Reuse the jump action", text: "Reuse the jump action", messageId: "msg_5" },
 				{ key: "1/No editor", text: "No editor", messageId: null },
@@ -405,30 +413,77 @@ describe("the Summary", () => {
 		});
 	});
 
-	it("keeps a status it doesn't know as its own word, and bare fields have no goal or lists", () => {
-		const { summary } = toThreadOverviewViewModel(
+	it("says what is missing when nothing was decided, left open or planned", () => {
+		const { decisions } = toThreadOverviewViewModel(
 			{
 				...empty,
-				overview: { ...set, status: "parked", goal: "", decisions: [], openPoints: [], steps: [] },
+				overview: { ...set, decisions: [], openPoints: [], steps: [] },
 			},
 			ctx,
 		);
 
-		expect(summary.card).toMatchObject({
-			state: { label: "parked", tone: "neutral" },
-			goal: null,
-			decisions: [],
-			openPoints: [],
-			steps: [],
+		expect(decisions.card).toBeNull();
+		expect(decisions.empty).not.toBeNull();
+	});
+});
+
+describe("the Summary (#549)", () => {
+	const working = { ...full.agents[0], state: "working" } as ThreadOverview["agents"][number];
+
+	it("says what is missing in each of its four items for a bare thread", () => {
+		const { summary } = toThreadOverviewViewModel(empty, ctx);
+
+		expect(summary.title).toEqual({ text: null, empty: "No title yet" });
+		expect(summary.agents).toMatchObject({
+			text: null,
+			empty: "No agents yet",
+			total: 0,
+			working: 0,
 		});
+		expect(summary.goal).toEqual({ text: null, empty: "No goal yet: the agent sets it" });
+		expect(summary.status).toMatchObject({ id: "idle", label: "Idle", icon: "idle" });
 	});
 
-	it("shows the status the facts derive even when nothing was set, and nothing for an idle thread", () => {
-		const running = { ...empty.overview, status: "running" };
-		const { summary } = toThreadOverviewViewModel({ ...empty, overview: running }, ctx);
+	it("shows the thread's title and goal, and how many agents there are and how many work", () => {
+		const idleAgent = { ...working, agentId: "agt_bob", state: "waiting" as const };
+		const { summary } = toThreadOverviewViewModel(
+			{
+				...empty,
+				agents: [working, idleAgent],
+				overview: { ...empty.overview, status: "running", goal: "Ship it" },
+			},
+			{ ...ctx, title: "Plan for #549" },
+		);
 
-		expect(summary.card).toMatchObject({ state: { label: "Running" }, updated: null });
-		expect(toThreadOverviewViewModel(empty, ctx).summary.card).toBeNull();
+		expect(summary.title.text).toBe("Plan for #549");
+		expect(summary.goal.text).toBe("Ship it");
+		expect(summary.agents).toMatchObject({ text: "2 agents · 1 working", total: 2, working: 1 });
+		expect(summary.status).toMatchObject({ id: "running", tone: "accent" });
+	});
+
+	it("says one agent in the singular", () => {
+		const { summary } = toThreadOverviewViewModel({ ...empty, agents: [working] }, ctx);
+
+		expect(summary.agents.text).toBe("1 agent · 1 working");
+	});
+
+	it("keeps a status it doesn't know as its own word", () => {
+		const { summary } = toThreadOverviewViewModel(
+			{ ...empty, overview: { ...empty.overview, status: "parked" } },
+			ctx,
+		);
+
+		expect(summary.status).toMatchObject({ id: "parked", label: "parked", tone: "neutral" });
+	});
+
+	it("gives every status an icon as well as a tone, so colour is never alone", () => {
+		const icons = ["running", "waiting", "blocked", "done", "idle"].map(
+			(status) =>
+				toThreadOverviewViewModel({ ...empty, overview: { ...empty.overview, status } }, ctx)
+					.summary.status.icon,
+		);
+
+		expect(new Set(icons).size).toBe(5);
 	});
 });
 

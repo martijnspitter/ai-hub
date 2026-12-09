@@ -11,6 +11,8 @@ export interface IUiPrefsAdapter {
 	toggleStar(spaceId: string): UiPrefs;
 	/** Folds the section, or opens it again; returns what is stored now. */
 	toggleSection(section: string): UiPrefs;
+	/** Folds all the sections, or opens them all when they are all folded already; returns what is stored now. */
+	toggleSections(sections: readonly string[]): UiPrefs;
 	/** Shows a channel's threads under it in the sidebar, or hides them; returns what is stored now. */
 	setUnfolded(spaceId: string, unfolded: boolean): UiPrefs;
 }
@@ -67,6 +69,12 @@ export function createUiPrefsAdapter(storage: IStorageAdapter): IUiPrefsAdapter 
 		toggleSection: (section) => {
 			const prefs = read();
 			return write({ ...prefs, folded: toggled(prefs.folded, section) });
+		},
+		toggleSections: (sections) => {
+			const prefs = read();
+			const allFolded = sections.every((section) => prefs.folded.includes(section));
+			const others = prefs.folded.filter((section) => !sections.includes(section));
+			return write({ ...prefs, folded: allFolded ? others : [...others, ...sections] });
 		},
 		setUnfolded: (spaceId, unfolded) => {
 			const prefs = read();

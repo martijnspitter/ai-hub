@@ -22,6 +22,8 @@ const CLOCK_TICK_MS = 5000;
 
 export interface ThreadOverviewProps {
 	readonly threadId: string;
+	/** The thread's title, for the Summary. */
+	readonly title: string;
 	/** The thread's own path: a jump to one of its messages is this path with `?message=`. */
 	readonly threadPath: string;
 	/** Ids of the messages I posted in the thread: they tell "your message is next" from someone else's. */
@@ -37,6 +39,7 @@ export interface ThreadOverviewProps {
  */
 export function useThreadOverview({
 	threadId,
+	title,
 	threadPath,
 	myMessageIds,
 	dismissPath,
@@ -83,6 +86,7 @@ export function useThreadOverview({
 		canAddSomeone: published.contexts.includes("composer"),
 		now,
 		threadId,
+		title,
 		tails,
 	});
 

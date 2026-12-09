@@ -154,6 +154,15 @@ Each pattern says what it is for, how it behaves, and what it is built from; the
 - **Overview column** (the "side panel" is only its layout measure): 288px (`--size-side-panel`), `panel` surface with a
   hairline on its left; sections with plain headings: status and goal, decisions, open points, progress, agents, waiting,
   links, people, activity. It is where later artifacts open. It never holds the only way to do something that a key can't.
+- **Fixed head plus scrolling folds** (#549, `shared/ui/fold-stack.tsx`; the Overview is its first use): a full-height
+  column. The **head** (the Overview's Summary: title, status badge with icon, agents and how many work, goal) never folds
+  and never scrolls away; each item says what is missing when it has no value. Below it, sections fold: a header is
+  `flex-none` and a button with `aria-expanded`; folded, a section is just its title, except one that offers a glance in its
+  header (Progress keeps its counts and bar). An open body is `min-h-0 overflow-y-auto` with a minimum height (120px, less
+  when many are open in a short panel), the open sections share the height in proportion to their content, and a header never
+  leaves the screen. The caller remembers the fold state (per person, per browser); `shift+o` (`overview.toggleSections`) folds
+  or opens every section. On a phone the head stays at the top of the sheet and the sections are segments whose body scrolls.
+  States in the workshop: all folded, one open with long content, several open, empty.
 - **Empty state**: one sentence that says what is empty and, when useful, what to do ("Inbox zero: nothing needs you.").
   Muted text in the page, no illustration, no button unless there is one obvious next step.
 - **Loading state**: keep the layout (no shift). Show the page frame at once; a muted "Loading…" in the place of the

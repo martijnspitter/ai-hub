@@ -562,7 +562,8 @@ export function WorkshopView() {
 						<Specimen key={state.key} label={state.label} panel>
 							<SidePanel
 								aria-label={`${translate("workshop.panel")} ${state.label}`}
-								className="border border-line"
+								className="h-[36rem] border border-line"
+								contained
 							>
 								<ThreadOverviewBodyView
 									viewModel={state.viewModel}
@@ -575,7 +576,8 @@ export function WorkshopView() {
 					<Specimen label={translate("workshop.panel.segments")} panel>
 						<SidePanel
 							aria-label={translate("workshop.panel.segments")}
-							className="border border-line"
+							className="h-[36rem] border border-line"
+							contained
 						>
 							<ThreadOverviewBodyView
 								viewModel={viewModel.panel.segments}
@@ -601,6 +603,24 @@ export function WorkshopView() {
 				id="workshop-drilldown"
 				className="flex max-w-6xl flex-col gap-8 p-6 pt-0 lg:p-8 lg:pt-0"
 			>
+				<Section id="ws-fold-stack" title={translate("workshop.foldStack")}>
+					{viewModel.panel.foldStack.map((state) => (
+						<Specimen key={state.key} label={state.label} panel>
+							<SidePanel
+								aria-label={`${translate("workshop.foldStack")} ${state.label}`}
+								className="h-[36rem] border border-line"
+								contained
+							>
+								<ThreadOverviewBodyView
+									viewModel={state.viewModel}
+									handlers={noOverviewHandlers}
+									layout="sections"
+								/>
+							</SidePanel>
+						</Specimen>
+					))}
+				</Section>
+
 				<Section id="ws-command-view" title={translate("workshop.commandView")}>
 					<Specimen wide label={translate("workshop.commandView.states")}>
 						<p className="text-ink-muted text-sm">

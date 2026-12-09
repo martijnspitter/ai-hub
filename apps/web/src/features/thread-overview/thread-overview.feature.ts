@@ -1,9 +1,11 @@
 import { HubApiClientToken } from "@/core/adapters/hub-api.adapter";
+import { UiPrefsAdapterToken } from "@/core/adapters/ui-prefs.adapter";
 import type { CommandBus } from "@/core/commands/command-bus";
 import { CommandBusToken } from "@/core/commands/command-bus";
 import type { Container } from "@/core/di/container";
 import { defineFeature } from "@/core/di/feature";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
+import { overviewActions } from "./actions/overview.action";
 import {
 	createThreadOverviewAdapter,
 	ThreadOverviewAdapterToken,
@@ -13,6 +15,10 @@ import {
 	createChangeActivityLimitHandler,
 } from "./commands/change-activity-limit.command";
 import { GetThreadOverviewCommand } from "./commands/get-thread-overview.command";
+import {
+	createToggleOverviewSectionsHandler,
+	ToggleOverviewSectionsCommand,
+} from "./commands/toggle-overview-sections.command";
 import {
 	ThreadOverviewService,
 	ThreadOverviewServiceToken,
@@ -36,11 +42,16 @@ function registerThreadOverviewFeature(container: Container, bus: CommandBus): v
 		GetThreadOverviewCommand.handler(container.resolve(ThreadOverviewAdapterToken)),
 	);
 	bus.register(ChangeActivityLimitCommand, createChangeActivityLimitHandler());
+	bus.register(
+		ToggleOverviewSectionsCommand,
+		createToggleOverviewSectionsHandler(container.resolve(UiPrefsAdapterToken)),
+	);
 }
 
 /** The feature, as `app/features.ts` lists it. */
 export const threadOverviewFeature = defineFeature({
 	name: "thread-overview",
+	actions: [...overviewActions],
 	reducers: { threadOverview: threadOverviewReducer },
 	eventTypes: threadOverviewEventTypes,
 	register: ({ container, bus }) => registerThreadOverviewFeature(container, bus),

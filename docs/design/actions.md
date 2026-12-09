@@ -131,6 +131,7 @@ link, with the values its command needs; it appears in the command centre only w
 | `handoff.choose` | Hand off a thread… |  |  |
 | `thread.close` | Close the thread (it is done) | `x` |  |
 | `thread.archive` | Archive the thread (put it away) | `shift+e` | `archive_thread` |
+| `overview.toggleSections` | Fold or open all sections of the Overview | `shift+o` | `toggle_overview_sections` |
 
 ## In the reply box
 

@@ -4,10 +4,12 @@ import { toActivityLines } from "@/features/activity";
 import type { SessionTailLookup } from "@/features/agent";
 import { initialsOf, unitOf } from "@/shared/lib/author-mark";
 import type { BadgeTone } from "@/shared/ui/badge";
+import type { IconName } from "@/shared/ui/icon";
 import {
 	ACTIVITY_MAX,
 	type ActivityEntry,
 	type ActivityRowViewModel,
+	type DecisionsViewModel,
 	type OverviewFields,
 	type OverviewPerson,
 	type OverviewReference,
@@ -42,14 +44,16 @@ export interface OverviewContext {
 	readonly canAddSomeone: boolean;
 	/** Milliseconds since the epoch, for a wake nobody picked up. */
 	readonly now: number;
+	/** The thread's title, for the Summary. */
+	readonly title?: string;
 	/** The thread, and which of your agent's sessions may copy their terminal command (#413). */
 	readonly threadId?: string;
 	readonly tails?: SessionTailLookup;
 }
 
 const titles: Record<OverviewSectionId, Parameters<typeof translate>[0]> = {
-	summary: "overview.summary",
 	progress: "overview.progress",
+	decisions: "overview.decisions",
 	agents: "overview.agents",
 	waiting: "overview.waiting",
 	references: "overview.references",
@@ -58,8 +62,8 @@ const titles: Record<OverviewSectionId, Parameters<typeof translate>[0]> = {
 };
 
 const empties: Record<OverviewSectionId, Parameters<typeof translate>[0]> = {
-	summary: "overview.summary.none",
 	progress: "overview.progress.none",
+	decisions: "overview.decisions.none",
 	agents: "overview.agents.none",
 	waiting: "overview.waiting.none",
 	references: "overview.references.none",
@@ -78,12 +82,15 @@ function section(id: OverviewSectionId, count: number, ctx: OverviewContext): Se
 	};
 }
 
-const statusStates: Record<string, { key: Parameters<typeof translate>[0]; tone: BadgeTone }> = {
-	running: { key: "overview.summary.state.running", tone: "accent" },
-	waiting: { key: "overview.summary.state.waiting", tone: "warning" },
-	blocked: { key: "overview.summary.state.blocked", tone: "danger" },
-	done: { key: "overview.summary.state.done", tone: "success" },
-	idle: { key: "overview.summary.state.idle", tone: "neutral" },
+const statusStates: Record<
+	string,
+	{ key: Parameters<typeof translate>[0]; tone: BadgeTone; icon: IconName }
+> = {
+	running: { key: "overview.summary.state.running", tone: "accent", icon: "running" },
+	waiting: { key: "overview.summary.state.waiting", tone: "warning", icon: "waiting" },
+	blocked: { key: "overview.summary.state.blocked", tone: "danger", icon: "blocked" },
+	done: { key: "overview.summary.state.done", tone: "success", icon: "done" },
+	idle: { key: "overview.summary.state.idle", tone: "neutral", icon: "idle" },
 };
 
 const stepStates: Record<string, { key: Parameters<typeof translate>[0]; tone: BadgeTone }> = {
@@ -101,17 +108,13 @@ const pointStates: Record<string, { key: Parameters<typeof translate>[0]; tone: 
 	stuck: { key: "overview.summary.point.stuck", tone: "danger" },
 };
 
-/** Whether anything is worth a Summary: something was set, or the facts say more than "idle". */
-const hasSummary = (o: OverviewFields): boolean => o.version > 0 || o.status !== "idle";
+/** How many decisions, open points and steps the Overview holds: the Decisions section's items. */
+const decisionCount = (o: OverviewFields): number =>
+	o.decisions.length + o.openPoints.length + o.steps.length;
 
-/** The Overview's fields as the Summary says them; a point state we don't know reads as open, a status as its own word. */
-function summaryCard(o: OverviewFields, now: number): SummaryViewModel {
-	const status = statusStates[o.status];
+/** The Overview's decisions, open points and steps; a point state we don't know reads as open. */
+function decisionsCard(o: OverviewFields, now: number): DecisionsViewModel {
 	return {
-		state: status
-			? { label: translate(status.key), tone: status.tone }
-			: { label: o.status, tone: "neutral" },
-		goal: o.goal === "" ? null : o.goal,
 		decisions: o.decisions.map((d, i) => ({
 			key: `${i}/${d.text}`,
 			text: d.text,
@@ -146,6 +149,35 @@ function summaryCard(o: OverviewFields, now: number): SummaryViewModel {
 						time: formatRelative(o.updatedAt, now),
 						name: o.updatedBy ?? "",
 					}),
+	};
+}
+
+/** The Summary's four items: each says what is missing when it has no value (#549). The status is the one the hub shows. */
+function summaryOf(overview: ThreadOverview | undefined, ctx: OverviewContext): SummaryViewModel {
+	const id = overview?.overview.status ?? "idle";
+	const known = statusStates[id];
+	const total = overview?.agents.length ?? 0;
+	const working =
+		overview?.agents.filter((a) => a.state === "working" || a.state === "starting").length ?? 0;
+	const agents =
+		total === 0
+			? null
+			: [
+					translate(total === 1 ? "overview.summary.agents.one" : "overview.summary.agents", {
+						count: total,
+					}),
+					translate("overview.summary.working", { count: working }),
+				].join(" · ");
+	return {
+		title: { text: ctx.title || null, empty: translate("overview.summary.title.none") },
+		status: {
+			id,
+			label: known ? translate(known.key) : id,
+			tone: known?.tone ?? "neutral",
+			icon: known?.icon ?? "idle",
+		},
+		agents: { text: agents, empty: translate("overview.summary.agents.none"), total, working },
+		goal: { text: overview?.overview.goal || null, empty: translate("overview.summary.goal.none") },
 	};
 }
 
@@ -376,12 +408,13 @@ export function toThreadOverviewViewModel(
 	const references = overview?.references.map(referenceRow) ?? [];
 	const participants = overview?.participants.map(personRow) ?? [];
 	const activity = overview?.activity.items.map(activityRow) ?? [];
+	const decisionTotal = overview ? decisionCount(overview.overview) : 0;
 	return {
 		canAddSomeone: ctx.canAddSomeone,
-		summary: {
-			...section("summary", overview && hasSummary(overview.overview) ? 1 : 0, ctx),
-			card:
-				overview && hasSummary(overview.overview) ? summaryCard(overview.overview, ctx.now) : null,
+		summary: summaryOf(overview, ctx),
+		decisions: {
+			...section("decisions", decisionTotal, ctx),
+			card: overview && decisionTotal > 0 ? decisionsCard(overview.overview, ctx.now) : null,
 		},
 		progress: {
 			...section("progress", overview?.topics.items.length ?? 0, ctx),
