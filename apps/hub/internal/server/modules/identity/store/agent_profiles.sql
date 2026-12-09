@@ -37,8 +37,12 @@ UPDATE agents SET display_name = $2 WHERE owner_user_id = $1 AND kind = 'persona
 
 -- name: TakenNames :many
 -- Every name an agent's name must not equal (ignoring case and accents, decided by the domain): people's display
--- names and handles, and the names and handles of the other agents.
+-- names and handles, and the handles and (live agents only) names of the other agents.
 SELECT display_name AS name FROM users
 UNION ALL SELECT handle FROM users
-UNION ALL SELECT display_name FROM agents WHERE id <> sqlc.arg(agent_id)::text
+UNION ALL SELECT display_name FROM agents WHERE id <> sqlc.arg(agent_id)::text AND deactivated_at IS NULL
 UNION ALL SELECT handle FROM agents WHERE id <> sqlc.arg(agent_id)::text;
+
+-- name: OtherCustomNames :many
+-- The names the other agents' owners gave them: their mention names are taken too (#610).
+SELECT custom_name FROM agents WHERE id <> $1 AND custom_name <> '' AND deactivated_at IS NULL;

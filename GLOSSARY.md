@@ -67,6 +67,9 @@ and accents) any person's name or handle, or another agent's. A **Person** chang
 agent's derived name follows, a name the owner gave it doesn't.
 _Avoid_: nickname, alias, username
 
+**Mention name**:
+What @-mentions an **Agent** besides its **Handle**: its own name in lowercase, accents removed, spaces as `-`; a **Handle** always wins.
+
 ## Places and conversation
 
 **Org**:

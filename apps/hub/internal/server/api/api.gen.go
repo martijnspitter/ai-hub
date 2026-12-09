@@ -1761,6 +1761,11 @@ type Agent struct {
 	Id   string    `json:"id"`
 	Kind AgentKind `json:"kind"`
 
+	// MentionName What `@`-mentions the agent besides its handle (#610): the custom name in lowercase, accents removed, spaces as
+	// `-` (`Ziggy Bot` is `@ziggy-bot`). Absent while the name is derived or leaves nothing a mention can carry
+	// (an emoji). A handle always wins over it; it follows a rename (messages keep who they mentioned).
+	MentionName *string `json:"mention_name,omitempty"`
+
 	// OwnerUserId The owner of a personal agent.
 	OwnerUserId *string `json:"owner_user_id,omitempty"`
 }
@@ -4378,7 +4383,8 @@ type SetAgentProfileRequest struct {
 
 	// Name A name for your agent (1 to 80 characters), e.g. `Ziggy`; `""` returns to the derived name. 409 `name_taken`
 	// when it equals (ignoring case and accents) a person's display name or handle, or another agent's name or
-	// handle: a named agent can't pass for anyone else.
+	// handle, or when its `mention_name` equals anyone's handle or another agent's `mention_name`: a named agent
+	// can't pass for anyone else, and `@name` names one agent.
 	Name *string `json:"name,omitempty"`
 
 	// PreferredRepo The repo new threads of your agent prefer to work in (#291): a normalised remote (`github.com/acme/web-app`,

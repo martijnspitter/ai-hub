@@ -228,3 +228,30 @@ func TestDirectoryResolvesHandlesAndUnits(t *testing.T) {
 		t.Fatalf("unknown actors are a unit of one: %v %v", unit, err)
 	}
 }
+
+func TestADeactivatedAgentsMentionNameDoesntResolveNorBlockALiveAgent(t *testing.T) {
+	ctx := context.Background()
+	svc, _ := setup(t)
+	anna, _ := svc.SignIn(ctx, dev("anna@acme.test", "Anna"))
+	bob, _ := svc.SignIn(ctx, dev("bob@acme.test", "Bob"))
+	ziggy := "Ziggy"
+	if _, err := svc.UpdateAgentProfile(ctx, person(bob), "k1", app.ProfileChange{Name: &ziggy}); err != nil {
+		t.Fatal(err)
+	}
+	if found, err := svc.ProfilesByHandle(ctx, []string{"ziggy"}); err != nil || len(found) != 1 {
+		t.Fatalf("live mention name: %v %+v", err, found)
+	}
+	if _, err := svc.DeactivateUser(ctx, person(anna), "", "bob"); err != nil {
+		t.Fatal(err)
+	}
+	if found, err := svc.ProfilesByHandle(ctx, []string{"ziggy"}); err != nil || len(found) != 0 {
+		t.Fatalf("a deactivated agent's mention name resolves: %v %+v", err, found)
+	}
+	if _, err := svc.UpdateAgentProfile(ctx, person(anna), "k2", app.ProfileChange{Name: &ziggy}); err != nil {
+		t.Fatalf("a deactivated agent's mention name blocks a live one: %v", err)
+	}
+	found, err := svc.ProfilesByHandle(ctx, []string{"ziggy"})
+	if err != nil || len(found) != 1 || found["ziggy"].Kind != string(auth.KindAgent) {
+		t.Fatalf("the live agent is unreachable: %v %+v", err, found)
+	}
+}
