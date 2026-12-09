@@ -231,8 +231,44 @@ idle or offline), harnesses and repos. Revoked runners are left out.`,
 			return err
 		},
 	}
-	cmd.AddCommand(revoke)
+	cmd.AddCommand(revoke, newRunnersKeepAwakeCmd(opts, stdin, stdout, stderr))
 	return cmd
+}
+
+func newRunnersKeepAwakeCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
+	return &cobra.Command{
+		Use:   "keep-awake <runner-id> on|off",
+		Short: "Keep a runner's computer awake while its daemon runs a turn (owner-only, off by default)",
+		Long: `Turn a runner's keep-awake setting on or off (#572). With it on, that machine's hub daemon holds an idle-sleep
+assertion only while at least one turn runs (macOS caffeinate, Linux systemd-inhibit) and releases it when none does;
+idle, the computer sleeps as usual. The daemon follows the setting within about 30 seconds; hub daemon --keep-awake
+overrides it for one run. It asks the operating system and promises no more: closing a laptop's lid can still sleep it.
+hub runners shows "keeping awake" while the assertion is held.`,
+		Args: cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			on, ok := map[string]bool{"on": true, "off": false}[args[1]]
+			if !ok {
+				return &exitError{code: ExitUsage, msg: "keep-awake is on or off, not " + args[1], hint: "hub runners keep-awake <runner-id> on"}
+			}
+			s, err := newSession(opts)
+			if err != nil {
+				return err
+			}
+			if err := confirmOwnerAction(opts, stdin, stderr, "hub runners keep-awake", "Turn keep-awake "+args[1]+" for runner "+args[0]+" on "+s.server+"?"); err != nil {
+				return err
+			}
+			resp, err := s.api.SetRunnerSettingsWithResponse(cmd.Context(), args[0], &client.SetRunnerSettingsParams{IdempotencyKey: newKey("")},
+				client.SetRunnerSettingsRequest{KeepAwake: &on})
+			if err = checkBody(s.server, resp, err); err != nil {
+				return err
+			}
+			if opts.json {
+				return encode(stdout, resp.JSON200)
+			}
+			_, err = fmt.Fprintf(stdout, "Keep-awake is %s for %s.\n", args[1], args[0])
+			return err
+		},
+	}
 }
 
 func renderRunners(w io.Writer, runners []client.Runner, this string) error {
@@ -241,20 +277,32 @@ func renderRunners(w io.Writer, runners []client.Runner, this string) error {
 		return err
 	}
 	tw := tabwriter.NewWriter(w, 0, 2, 2, ' ', 0)
-	_, _ = fmt.Fprintln(tw, "  ID\tNAME\tPRESENCE\tLAST SEEN\tHARNESSES\tISOLATION\tREPOS")
+	_, _ = fmt.Fprintln(tw, "  ID\tNAME\tPRESENCE\tAWAKE\tLAST SEEN\tHARNESSES\tISOLATION\tREPOS")
 	for _, r := range runners {
 		mark := " "
 		if r.Id == this {
 			mark = "*"
 		}
-		_, _ = fmt.Fprintf(tw, "%s %s\t%s\t%s\t%s\t%s\t%s\t%s\n", mark, r.Id, r.Name, r.Presence, when(r.LastSeenAt),
+		_, _ = fmt.Fprintf(tw, "%s %s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", mark, r.Id, r.Name, r.Presence, awakeLabel(r), when(r.LastSeenAt),
 			orDash(strings.Join(r.Harnesses, ", ")), isolationLabel(r.Isolation), orDash(strings.Join(r.Repos, ", ")))
 	}
 	if err := tw.Flush(); err != nil {
 		return err
 	}
-	_, err := fmt.Fprintln(w, "(* = this machine; revoke a runner with hub runners revoke <id>)")
+	_, err := fmt.Fprintln(w, "(* = this machine; AWAKE: keeping awake now, on = keeps the computer awake while a turn runs, - = off; hub runners keep-awake <id> on|off; revoke a runner with hub runners revoke <id>)")
 	return err
+}
+
+// awakeLabel is the runner's keep-awake state (#572): "keeping awake" while its daemon holds the idle-sleep assertion,
+// "on" when the setting is on and no turn runs, else "-".
+func awakeLabel(r client.Runner) string {
+	switch {
+	case r.KeepingAwake:
+		return "keeping awake"
+	case r.KeepAwake:
+		return "on"
+	}
+	return "-"
 }
 
 func orDash(s string) string {

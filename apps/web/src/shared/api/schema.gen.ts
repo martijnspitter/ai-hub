@@ -2474,6 +2474,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/runners/{runner_id}/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change a runner's settings
+         * @description Changes the fields you pass and keeps the rest; passing what is already there records nothing. `keep_awake`
+         *     (off by default) makes the runner's daemon keep its computer awake while it runs a turn: the daemon reads it
+         *     with each status report (report_runner_status answers with the runner) and follows changes within a status
+         *     interval; `hub daemon --keep-awake` overrides it for one run. Recorded as `runner.keep_awake_set`. Owner-only:
+         *     an agent token gets 403 `person_only`, so an agent can't decide how its owner's computer is used (ADR-0027).
+         *     Unknown or revoked runners, and other people's, are 404 `runner_not_found`.
+         */
+        post: operations["set_runner_settings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/runners/token": {
         parameters: {
             query?: never;
@@ -2514,7 +2539,7 @@ export interface paths {
          * @description The runner says it is connected (`idle`, or `working` while a turn runs) or stops (`offline`), and what it
          *     can run: its harnesses and its repos as normalised remotes (`github.com/acme/web-app`), never local paths
          *     (ADR-0013); 422 `invalid_repo` otherwise. Omitted inventory fields keep what was reported before. Only
-         *     changes are recorded (`runner.presence_changed`, `runner.inventory_reported`); report every 30 seconds:
+         *     changes are recorded (`runner.presence_changed`, `runner.inventory_reported`, `runner.keeping_awake_changed`); report every 30 seconds:
          *     a runner none of whose tokens was used for 90 seconds is marked offline. Only with a token from
          *     create_runner_token (403 `runner_token_required`). A report is idempotent by nature, so the hub doesn't
          *     keep its Idempotency-Key.
@@ -4502,6 +4527,18 @@ export interface components {
             isolation?: string;
             isolation_version?: string;
         };
+        /** @description The payload of `runner.keep_awake_set` (identity module): records that the owner turned a runner's keep-awake setting on or off. */
+        RunnerKeepAwakeSetPayload: {
+            runner_id: string;
+            agent_id: string;
+            keep_awake: boolean;
+        };
+        /** @description The payload of `runner.keeping_awake_changed` (identity module): records that a runner's daemon took or released its idle-sleep assertion (or went offline, which releases it). */
+        RunnerKeepingAwakeChangedPayload: {
+            runner_id: string;
+            agent_id: string;
+            keeping_awake: boolean;
+        };
         /** @description The payload of `runner.presence_changed` (identity module): records that a runner connected (idle or working), changed between them, or disconnected (offline). */
         RunnerPresenceChangedPayload: {
             runner_id: string;
@@ -4922,6 +4959,8 @@ export interface components {
             "reaction.removed"?: components["schemas"]["ReactionRemovedPayload"];
             "repo.discovered"?: components["schemas"]["RepoDiscoveredPayload"];
             "runner.inventory_reported"?: components["schemas"]["RunnerInventoryReportedPayload"];
+            "runner.keep_awake_set"?: components["schemas"]["RunnerKeepAwakeSetPayload"];
+            "runner.keeping_awake_changed"?: components["schemas"]["RunnerKeepingAwakeChangedPayload"];
             "runner.presence_changed"?: components["schemas"]["RunnerPresenceChangedPayload"];
             "runner.registered"?: components["schemas"]["RunnerRegisteredPayload"];
             "runner.revoked"?: components["schemas"]["RunnerRevokedPayload"];
@@ -5530,6 +5569,17 @@ export interface components {
             /** @description Its repos, as normalised remotes (`github.com/acme/web-app`); never local paths (ADR-0013). */
             repos: string[];
             isolation: components["schemas"]["RunnerIsolation"];
+            /**
+             * @description The owner's setting (set_runner_settings): keep this computer awake while its daemon runs a turn. Off by
+             *     default. The daemon reads it when it reports its status and follows changes; `hub daemon --keep-awake`
+             *     overrides it for one run.
+             */
+            keep_awake: boolean;
+            /**
+             * @description Whether the daemon holds an idle-sleep assertion now: only while a turn runs and `keep_awake` (or its
+             *     override) is on. False while the runner is offline.
+             */
+            keeping_awake: boolean;
             /** Format: date-time */
             registered_at: string;
             /**
@@ -5555,6 +5605,15 @@ export interface components {
             /** @description Its repos as normalised remotes. Omit to keep what it reported before. */
             repos?: string[];
             isolation?: components["schemas"]["RunnerIsolation"];
+            /** @description Whether the daemon holds an idle-sleep assertion now. Omit to keep what it reported before. */
+            keeping_awake?: boolean;
+        };
+        SetRunnerSettingsRequest: {
+            /**
+             * @description Keep this computer awake while the runner's daemon runs a turn. The machine sleeps as usual when idle.
+             *     Closing a laptop's lid can still sleep it: the daemon asks the operating system, which decides.
+             */
+            keep_awake?: boolean;
         };
         /**
          * @description The sandbox a runner wraps its sessions in (ADR-0029, #152): `none`, or `nono` or `srt` (process sandboxes).
@@ -11290,6 +11349,8 @@ export interface operations {
                      *             "name": "nono",
                      *             "version": "0.83.0"
                      *           },
+                     *           "keep_awake": true,
+                     *           "keeping_awake": true,
                      *           "registered_at": "2026-12-01T10:00:00Z",
                      *           "last_seen_at": "2026-12-01T10:31:00Z"
                      *         }
@@ -11347,6 +11408,8 @@ export interface operations {
                      *         "name": "none",
                      *         "version": ""
                      *       },
+                     *       "keep_awake": false,
+                     *       "keeping_awake": false,
                      *       "registered_at": "2026-12-01T10:00:00Z",
                      *       "last_seen_at": null
                      *     }
@@ -11375,6 +11438,76 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    set_runner_settings: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Runner id (`run_…`) from list_runners. */
+                runner_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "keep_awake": true
+                 *     }
+                 */
+                "application/json": components["schemas"]["SetRunnerSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description The runner, changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "run_01jd7k6n9fexbr5q2w8y3zt4hr",
+                     *       "agent_id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *       "name": "hub daemon on anna-mbp",
+                     *       "presence": "idle",
+                     *       "presence_changed_at": "2026-12-01T10:30:00Z",
+                     *       "harnesses": [
+                     *         "claude-code",
+                     *         "pi"
+                     *       ],
+                     *       "repos": [
+                     *         "github.com/acme/web-app"
+                     *       ],
+                     *       "isolation": {
+                     *         "name": "nono",
+                     *         "version": "0.83.0"
+                     *       },
+                     *       "keep_awake": true,
+                     *       "keeping_awake": false,
+                     *       "registered_at": "2026-12-01T10:00:00Z",
+                     *       "last_seen_at": "2026-12-01T10:31:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Runner"];
+                };
             };
             default: components["responses"]["Problem"];
         };
@@ -11449,7 +11582,8 @@ export interface operations {
                  *       "isolation": {
                  *         "name": "nono",
                  *         "version": "0.83.0"
-                 *       }
+                 *       },
+                 *       "keeping_awake": true
                  *     }
                  */
                 "application/json": components["schemas"]["RunnerStatusRequest"];
@@ -11480,6 +11614,8 @@ export interface operations {
                      *         "name": "nono",
                      *         "version": "0.83.0"
                      *       },
+                     *       "keep_awake": true,
+                     *       "keeping_awake": true,
                      *       "registered_at": "2026-12-01T10:00:00Z",
                      *       "last_seen_at": "2026-12-01T10:30:00Z"
                      *     }

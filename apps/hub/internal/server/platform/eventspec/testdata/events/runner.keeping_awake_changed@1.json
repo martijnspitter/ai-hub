@@ -1,0 +1,14 @@
+{
+  "type": "runner.keeping_awake_changed",
+  "version": 1,
+  "required": [
+    "agent_id",
+    "keeping_awake",
+    "runner_id"
+  ],
+  "example": {
+    "runner_id": "x",
+    "agent_id": "x",
+    "keeping_awake": true
+  }
+}

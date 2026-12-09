@@ -3,13 +3,20 @@ INSERT INTO runners (id, agent_id, user_id, name, public_key, presence, presence
 VALUES ($1, $2, $3, $4, $5, 'offline', $6, $6);
 
 -- name: SetRunnerPresence :exec
-UPDATE runners SET presence = $2, presence_changed_at = $3 WHERE id = $1;
+-- An offline runner holds no idle-sleep assertion.
+UPDATE runners SET presence = $2, presence_changed_at = $3, keeping_awake = keeping_awake AND $2 <> 'offline' WHERE id = $1;
+
+-- name: SetRunnerKeepAwake :exec
+UPDATE runners SET keep_awake = $2 WHERE id = $1;
+
+-- name: SetRunnerKeepingAwake :exec
+UPDATE runners SET keeping_awake = $2 WHERE id = $1;
 
 -- name: SetRunnerInventory :exec
 UPDATE runners SET harnesses = $2, repos = $3, isolation = $4, isolation_version = $5 WHERE id = $1;
 
 -- name: SetRunnerRevoked :exec
-UPDATE runners SET revoked_at = $2, presence = 'offline', presence_changed_at = $2 WHERE id = $1;
+UPDATE runners SET revoked_at = $2, presence = 'offline', presence_changed_at = $2, keeping_awake = false WHERE id = $1;
 
 -- name: RunnerByID :one
 SELECT * FROM runners WHERE id = $1;

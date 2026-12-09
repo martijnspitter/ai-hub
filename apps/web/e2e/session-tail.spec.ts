@@ -50,6 +50,8 @@ const laptop: Runner = {
 	harnesses: ["pi"],
 	repos: [],
 	isolation: { name: "none", version: "" },
+	keep_awake: false,
+	keeping_awake: false,
 	registered_at: "2026-12-01T10:00:00Z",
 	last_seen_at: "2026-12-01T10:31:00Z",
 };
