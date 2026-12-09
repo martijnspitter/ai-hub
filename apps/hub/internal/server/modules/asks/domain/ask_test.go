@@ -58,7 +58,7 @@ func answer(by, text string, at time.Time) func(Ask) ([]kernel.Event, error) {
 
 func TestNewAskValidate(t *testing.T) {
 	later := now.Add(time.Hour)
-	ok := NewAsk{ID: askID, Kind: KindApprove, Question: "  Merge #12?  ", AskedBy: annaAgent, AskedFor: []string{anna}, ExpiresAt: &later}
+	ok := NewAsk{ID: askID, Kind: KindApprove, Question: "  Merge #12?  ", AskedBy: bob, AskedFor: []string{anna}, ExpiresAt: &later}
 	got, err := ok.Validate(now)
 	if err != nil || got.Question != "Merge #12?" || len(got.Options) != 2 || got.Options[0] != AnswerApprove || got.Options[1] != AnswerDeny {
 		t.Fatalf("approve ask: %+v %v", got, err)

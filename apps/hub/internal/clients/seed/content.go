@@ -175,11 +175,20 @@ func (s *seeder) ask(c api, name string, req client.CreateAskRequest) client.Ask
 func (s *seeder) asks(web string) {
 	s.ask(s.bob.agent, "open", client.CreateAskRequest{
 		Kind: client.CreateAskKindApprove, For: []string{"anna"}, Question: "May I rebase #131 on main and force-push my branch?",
-		Consequence: ptr("Rewrites the history of bob/fix-flaky-checkout; nobody else works on it."),
+		Consequence:    ptr("Rewrites the history of bob/fix-flaky-checkout; nobody else works on it."),
+		Context:        ptr("`bob/fix-flaky-checkout` is two commits behind `main` and CI fails on a conflict in `checkout_test.go`.\n\n```mermaid\ngraph LR\n  main --> A[rebase] --> fix[bob/fix-flaky-checkout]\n```\n\n```sh\ngit rebase main && git push --force-with-lease\n```"),
+		Analyses:       &[]client.AskOptionAnalysis{{Option: "approve", Analysis: "**Pros:** a clean history and green CI. **Cons:** rewrites the branch. **Risk:** low, nobody else works on it. **Reversible:** yes, through the reflog."}},
+		Recommendation: ptr("Approve: the branch is mine alone and `--force-with-lease` refuses to overwrite anything unexpected."),
 	})
 	a := s.ask(s.anna.agent, "answered", client.CreateAskRequest{
 		Kind: client.CreateAskKindChoice, For: []string{"anna"}, Question: "The sync job has two fixes in flight. Which one first?",
 		Options: &[]string{"Retry backoff (#128)", "Resumable uploads (#129)"},
+		Context: ptr("Both fixes touch `internal/sync/upload.go`; whichever lands second has to rebase.\n\n```mermaid\ngraph LR\n  Upload --> Retry --> Done\n  Upload --> Resume --> Done\n```\n\n```go\nfor attempt := range maxAttempts { /* retry with backoff */ }\n```"),
+		Analyses: &[]client.AskOptionAnalysis{
+			{Option: "Retry backoff (#128)", Analysis: "**Pros:** small, fixes the flaky failures users see now. **Cons:** a long upload still restarts. **Effort:** a day."},
+			{Option: "Resumable uploads (#129)", Analysis: "**Pros:** fixes large uploads for good. **Cons:** a protocol change for the other teams. **Effort:** a week."},
+		},
+		Recommendation: ptr("Retry backoff first: it is a day of work and unblocks the flaky checkout tests."),
 	})
 	r, err := s.anna.api.AnswerAskWithResponse(s.ctx, a.Id, &client.AnswerAskParams{IdempotencyKey: key("ask-answer")},
 		client.AnswerAskRequest{Answer: "Retry backoff (#128)"})
