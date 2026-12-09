@@ -47,6 +47,7 @@ link, with the values its command needs; it appears in the command centre only w
 | `push.enable` | Turn on notifications when no tab is open |  | `add_push_subscription` |
 | `push.disable` | Turn off notifications when no tab is open |  | `remove_push_subscription` |
 | `onboarding.dismiss` | Hide the Get started checklist |  | `dismiss_onboarding` |
+| `settings.runner.placement` | Choose where my agent works in a repo |  |  |
 | `agents.filter` | Narrow the agents |  | `navigate` |
 | `profile.save` | Save my agent's profile |  | `set_agent_profile` |
 | `repos.add` | Add a repo to the org's list |  | `add_repo` |

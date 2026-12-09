@@ -1,6 +1,7 @@
 import { translate } from "@/core/i18n/translate";
 import { AuditLogView } from "@/features/audit";
 import { NotificationsToggleView, PushToggleView } from "@/features/notifications";
+import { PlacementsView } from "@/features/placements";
 import { AgentProfileEditorView } from "@/features/profiles";
 import { ReposSettingsView } from "@/features/repos";
 import { ServerInfoView } from "@/features/server-info";
@@ -33,6 +34,7 @@ export function SettingsSectionView({ tab }: { tab: string }) {
 				<>
 					<AgentProfileEditorView />
 					<SwarmSettingsView embedded />
+					<PlacementsView />
 					<AgentUsageView />
 				</>
 			)}

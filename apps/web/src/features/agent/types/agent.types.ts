@@ -18,6 +18,10 @@ export interface Runner {
 	readonly presenceChangedAt: string;
 	readonly harnesses: string[];
 	readonly repos: string[];
+	/** The org repos it can work in (#603): the ones it has and every one it clones at the first wake. */
+	readonly canServe: string[];
+	/** The disk its own clones use, in bytes (#603). */
+	readonly managedClonesBytes: number;
 	/** The sandbox it wraps sessions in (#152), with its version; `none` when it runs without. */
 	readonly isolation: { readonly name: "none" | "nono" | "srt"; readonly version: string };
 	/** The owner's setting (#572): keep this computer awake while the daemon runs a turn. Off by default. */

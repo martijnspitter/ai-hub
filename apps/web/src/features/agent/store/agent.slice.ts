@@ -132,19 +132,31 @@ const agentSlice = createSlice({
 								presenceChangedAt: at,
 								harnesses: [],
 								repos: [],
+								canServe: [],
+								managedClonesBytes: 0,
 								isolation: { name: "none", version: "" },
 								keepAwake: false,
 								keepingAwake: false,
 							};
 						}
 					} else if (isEventOfType(event, RUNNER_INVENTORY_REPORTED)) {
-						const { runner_id, harnesses, repos, isolation, isolation_version } = event.payload;
+						const {
+							runner_id,
+							harnesses,
+							repos,
+							isolation,
+							isolation_version,
+							can_serve,
+							managed_clones_bytes,
+						} = event.payload;
 						const runner = state.runners?.[runner_id];
 						if (state.runners && runner) {
 							state.runners[runner_id] = {
 								...runner,
 								harnesses: [...(harnesses ?? [])],
 								repos: [...(repos ?? [])],
+								canServe: [...(can_serve ?? [])],
+								managedClonesBytes: managed_clones_bytes ?? 0,
 								isolation: { name: isolationName(isolation), version: isolation_version ?? "" },
 							};
 						}

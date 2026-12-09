@@ -135,8 +135,13 @@ behind keeps working.
   clean-up #258 covers them; a folder the owner chose is never touched). `hub runners` shows the disk in use, `hub runner repos` which repos are
   checked out and the total.
 
+- **Where your agent works in the web (#618, web part of #603):** Settings → My agent → "Where your agent works": per runner of yours and
+  per org repo, **Automatic** or **This folder** (a path field, saved through `set_runner_repo_placement`), with the daemon's check next to
+  the field live from `runner.repo_placement_checked` (found, no such folder, not a git repo, a different repo; a pending line until the
+  daemon has looked), a read-only "set by the daemon's environment" row, whether the repo is checked out and the disk the managed clones
+  use. Only the owner's own page: the hub sends the folders to the owner's person token only.
+
 **Left:**
-- **Org repos, the rest of #603:** the web (the placements in the runner's page, #618).
 - **Runners:** repo preference for new threads is built (#291, #350): a thread's repo, else its channel's, else the
   agent's preferred repo picks the runner (`repo.discovered` landed earlier).
 - **One agent, several repos on one machine** (#518, done: the web sets a channel's repo and a new thread's repo, #522;

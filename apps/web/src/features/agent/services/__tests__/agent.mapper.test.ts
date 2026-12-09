@@ -29,6 +29,8 @@ describe("agent view models", () => {
 			presenceChangedAt: "2026-12-01T10:00:00Z",
 			harnesses: [],
 			repos: [],
+			canServe: [],
+			managedClonesBytes: 0,
 			isolation: { name: "none" as const, version: "" },
 			keepAwake: false,
 			keepingAwake: false,
