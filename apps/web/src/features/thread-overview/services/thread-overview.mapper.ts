@@ -397,10 +397,7 @@ export function toThreadOverviewViewModel(
 					text: line.text,
 					note: line.note,
 					queued: line.queued,
-					copyTail:
-						ctx.threadId !== undefined
-							? (ctx.tails?.ofThread(ctx.threadId, line.id) ?? null)
-							: null,
+					copyTail: ctx.threadId ? (ctx.tails?.ofThread(ctx.threadId, line.id) ?? null) : null,
 				}),
 			)
 		: [];

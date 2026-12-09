@@ -1,4 +1,5 @@
 import type { AgentActivity } from "@/features/activity";
+import type { SessionTail } from "@/features/agent";
 import type { BadgeTone } from "@/shared/ui/badge";
 import type { IconName } from "@/shared/ui/icon";
 
@@ -213,7 +214,7 @@ interface AgentRowViewModel {
 	readonly note: string | null;
 	readonly queued: string | null;
 	/** "Copy terminal command" (#413): only on your own agent's open session in this thread. */
-	readonly copyTail: { readonly sessionId: string; readonly runnerName: string | null } | null;
+	readonly copyTail: SessionTail | null;
 }
 
 export interface WaitingRowViewModel {

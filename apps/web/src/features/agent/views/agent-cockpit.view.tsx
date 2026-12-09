@@ -1,5 +1,6 @@
 import { translate } from "@/core/i18n/translate";
 import { RunnerCommandsView } from "@/features/onboarding";
+import { cx } from "@/shared/lib/cx";
 import { paths } from "@/shared/lib/paths";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -7,6 +8,7 @@ import { CommandLink } from "@/shared/ui/command-link";
 import { Selectable } from "@/shared/ui/selectable";
 import { Switch } from "@/shared/ui/switch";
 import { useAgentCockpit } from "../use-cases/use-agent-cockpit.use-case";
+import { ActedNoteView } from "./acted-note.view";
 import { AgentPresenceView } from "./agent-presence.view";
 
 /** My agent: its presence, the runners it runs on, its thread sessions and your thread grants. Only you see this (ADR-0006). */
@@ -116,6 +118,14 @@ export function AgentCockpitView() {
 				{viewModel.sessions.status === "ready" && viewModel.sessions.list.length === 0 && (
 					<p className="text-ink-muted">{translate("agent.sessions.empty")}</p>
 				)}
+				{viewModel.sessions.status === "ready" && viewModel.sessions.list.length > 0 && (
+					<p
+						className={cx("text-sm", !viewModel.sessions.acted.any && "text-ink-muted")}
+						data-testid="acted-count"
+					>
+						{viewModel.sessions.acted.text}
+					</p>
+				)}
 				<ul aria-label={translate("agent.sessions.title")} className="flex flex-col gap-2">
 					{viewModel.sessions.list.map((session) => (
 						<Selectable
@@ -149,6 +159,7 @@ export function AgentCockpitView() {
 									</Button>
 								</div>
 							)}
+							<ActedNoteView note={session.copyTail?.actedNote} />
 							{session.note && (
 								<p className="whitespace-pre-line text-sm" data-testid="session-note">
 									{session.note}

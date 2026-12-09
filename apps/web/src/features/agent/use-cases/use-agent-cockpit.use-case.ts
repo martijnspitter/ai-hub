@@ -18,6 +18,7 @@ import {
 	useWakeGrantsStaleRepository,
 } from "../repositories/use-cockpit.repository";
 import {
+	actedSummaryViewModel,
 	runnersViewModel,
 	sessionsViewModel,
 	toCockpitRows,
@@ -81,6 +82,7 @@ export function useAgentCockpit() {
 			sessions: {
 				status: sessions ? ("ready" as const) : sessionsLoad,
 				list: sessionList,
+				acted: actedSummaryViewModel(Object.values(sessions ?? {})),
 			},
 			grants: {
 				status: grants ? ("ready" as const) : grantsLoad,
