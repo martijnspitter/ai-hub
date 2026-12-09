@@ -36,7 +36,7 @@ const (
 )
 
 // checkContext normalizes the context of n (trimmed; analyses in the order of the options, spelled like them) and
-// checks its limits. When an agent asks, it also checks what the ask must carry (requireContext).
+// checks its limits.
 func (n NewAsk) checkContext() (NewAsk, error) {
 	n.Context, n.Recommendation, n.NoCodeReason = strings.TrimSpace(n.Context), strings.TrimSpace(n.Recommendation), strings.TrimSpace(n.NoCodeReason)
 	for _, l := range []struct {
@@ -57,9 +57,6 @@ func (n NewAsk) checkContext() (NewAsk, error) {
 		return NewAsk{}, err
 	}
 	n.Analyses = analyses
-	if strings.HasPrefix(n.AskedBy, agentPrefix) {
-		return n, n.requireContext()
-	}
 	return n, nil
 }
 
@@ -94,10 +91,15 @@ func (n NewAsk) normalizedAnalyses() ([]OptionAnalysis, error) {
 	return out, nil
 }
 
-// requireContext is what an agent must hand over when it asks a person: a context, an analysis of every option (of
+// RequireContext is what an agent must hand over when it asks a person: a context, an analysis of every option (of
 // an approve ask: of approving), a recommendation, and a diagram and a code block unless no_code_reason says why no
-// code is involved. The error names exactly what is missing.
-func (n NewAsk) requireContext() error {
+// code is involved. The error names exactly what is missing. People asking are not held to it. It runs on a
+// validated ask (ValidateShape), and the app calls it once the thread is found, so that a thread the asker can't see
+// is 404 before anything is said about the ask.
+func (n NewAsk) RequireContext() error {
+	if !strings.HasPrefix(n.AskedBy, agentPrefix) {
+		return nil
+	}
 	var missing []string
 	if n.Context == "" {
 		missing = append(missing, "the context: the situation, what is at stake, what you found, with links to the code, PRs and issues (context)")
@@ -190,7 +192,7 @@ func markdownFences(md string) []fence {
 			finish()
 		case cur != nil:
 			body = append(body, line)
-		case indented < 4 && w >= 3 && !(c == '`' && strings.Contains(trimmed[w:], "`")):
+		case indented < 4 && w >= 3 && (c != '`' || !strings.Contains(trimmed[w:], "`")):
 			char, width = c, w
 			info := strings.Fields(trimmed[w:])
 			cur = &fence{}

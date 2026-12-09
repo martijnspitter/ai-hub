@@ -193,7 +193,7 @@ func (s *Service) Create(ctx context.Context, a auth.Actor, idemKey string, in C
 		deadline := now.Add(in.ExpiresIn)
 		n.ExpiresAt = &deadline
 	}
-	if n, err = n.Validate(now); err != nil {
+	if n, err = n.ValidateShape(now); err != nil {
 		return AskView{}, err
 	}
 	mentions, err := s.Mentions(ctx, n.Question)
@@ -231,6 +231,10 @@ func (s *Service) Create(ctx context.Context, a auth.Actor, idemKey string, in C
 				placed, err = s.Threads.PostDirectAs(ctx, tx, a.ID, askedFor, spaceID, messageID, n.Question, mentions, hubCards)
 			}
 			if err != nil {
+				return eventstore.Decision[string]{}, err
+			}
+			// After the thread is found: a thread the asker can't see is 404 before anything is said about the ask.
+			if err := n.RequireContext(); err != nil {
 				return eventstore.Decision[string]{}, err
 			}
 			created := n.Created(placed.MessageID, placed.ThreadID, placed.SpaceID, nil)

@@ -9180,31 +9180,6 @@ export interface operations {
         };
         requestBody: {
             content: {
-                /**
-                 * @example {
-                 *       "kind": "choice",
-                 *       "question": "Which store do the asks use?",
-                 *       "for": [
-                 *         "anna"
-                 *       ],
-                 *       "options": [
-                 *         "Postgres",
-                 *         "SQLite"
-                 *       ],
-                 *       "context": "The asks need a read model. **Found:** the hub already runs Postgres (ADR-0015).\n\n```mermaid\ngraph LR; Event-->Projector-->Table\n```\n\n```sql\nCREATE TABLE asks (id text PRIMARY KEY);\n```\n",
-                 *       "analyses": [
-                 *         {
-                 *           "option": "Postgres",
-                 *           "analysis": "**Pros:** nothing new to run. **Cons:** none. **Reversible:** yes, a migration."
-                 *         },
-                 *         {
-                 *           "option": "SQLite",
-                 *           "analysis": "**Pros:** none here. **Cons:** a second datastore to back up and operate."
-                 *         }
-                 *       ],
-                 *       "recommendation": "Postgres: it is already the only datastore."
-                 *     }
-                 */
                 "application/json": components["schemas"]["CreateAskRequest"];
             };
         };

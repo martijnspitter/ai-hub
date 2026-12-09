@@ -201,9 +201,19 @@ type NewAsk struct {
 	NoCodeReason   string
 }
 
-// Validate checks an ask someone creates and returns it normalized: trimmed question, approve's fixed options.
-// Wake asks are the hub's (NewWakeAsk), never created directly.
+// Validate checks an ask someone creates and returns it normalized: trimmed question, approve's fixed options. It
+// includes what an agent must hand over when it asks a person (RequireContext). Wake asks are the hub's
+// (NewWakeAsk), never created directly.
 func (n NewAsk) Validate(now time.Time) (NewAsk, error) {
+	n, err := n.ValidateShape(now)
+	if err != nil {
+		return NewAsk{}, err
+	}
+	return n, n.RequireContext()
+}
+
+// ValidateShape is Validate without RequireContext: the ask is well-formed, its context within limits.
+func (n NewAsk) ValidateShape(now time.Time) (NewAsk, error) {
 	question, err := checkQuestion(n.Question)
 	if err != nil {
 		return NewAsk{}, err
