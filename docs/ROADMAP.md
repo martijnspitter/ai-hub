@@ -126,7 +126,7 @@ behind keeps working.
   "removed" for a repo an admin took off the list.
 
 **Left:**
-- **Org repos, the rest of #603:** the web (Settings → Hub → Repos, the picker and the composer chip use the list; the placements
+- **Org repos, the rest of #603:** the web (the placements
   in the runner's page, #618), managed clones, and the inventory of the org repos a runner can serve and has (Wants 3 and 4 of the
   issue, minus the server's suggestions).
 - **Runners:** repo preference for new threads is built (#291, #350): a thread's repo, else its channel's, else the
