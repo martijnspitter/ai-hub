@@ -44,7 +44,7 @@ README quickstart) but needs Docker and a checkout, and its path differs from th
 | 3 | Install `hub`: the `gh api … \| sh` line (private repo) or `curl … \| sh` | terminal | Needs `gh auth login` while the repo is private. `~/.local/bin` may not be on `PATH`. The web never shows this command. Version must match the hub (`hub info`); mismatch gives exit 12. |
 | 4 | `export HUB_SERVER=https://…` (+ shell profile) | terminal | Easy to forget; not persisted by `hub login`. |
 | 5 | `hub login` (device flow: code + URL, approve in browser) | terminal + browser | Works well. Token in keychain. |
-| 6 | Teach the agent the hub: `hub skill > ~/.claude/skills/hub/SKILL.md` | terminal | Harness-specific path the user must know. |
+| 6 | Teach the agent the hub: `hub skill install` (since #607; was `hub skill > ~/.claude/skills/hub/SKILL.md`) | terminal | Harness-specific path the user must know. |
 | 7 | `hub agent token --name agents --out …` (confirm at terminal) | terminal | Needed for agents *outside* the daemon; the daemon has its own path (step 8). Confusing which one you need. |
 | 8 | `hub daemon login` (once), you confirm at your terminal | terminal | Registers the machine as a **Runner** (ADR-0030). |
 | 9 | `cd <checkout>; hub daemon --harness pi\|claude-code` | terminal | A foreground process: close the terminal and the agent is offline. No service install. `--help` is a very long wall of text (isolation, tokens, permission modes). |

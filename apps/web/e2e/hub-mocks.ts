@@ -254,6 +254,66 @@ export async function mockRunners(page: Page, runners: readonly Runner[]) {
 	);
 }
 
+type RunnerRepoPlacement = components["schemas"]["RunnerRepoPlacement"];
+
+/**
+ * The owner's placements as a stateful hub (#618): `GET /v1/runners/{id}/repo-placements` answers `placements[runnerId]`
+ * (one per org repo, as the hub lists them) and `POST /v1/runners/{id}/repo-placements/{repo}` records what the page sent
+ * in `set` and answers with the placement it made, a new folder with its check reset. A spec says what the daemon
+ * does afterwards by publishing `runner.repo_placement_set` and `runner.repo_placement_checked`. `problem` makes the next
+ * POST fail with it (and clears itself).
+ */
+export async function mockRunnerPlacements(
+	page: Page,
+	placements: Record<string, RunnerRepoPlacement[]>,
+) {
+	const hub = {
+		placements,
+		set: [] as { runnerId: string; repoId: string; body: { mode: string; folder?: string } }[],
+		problem: null as Problem | null,
+	};
+	await page.route(
+		(url) => /^\/v1\/runners\/[^/]+\/repo-placements$/.test(url.pathname),
+		(route) => {
+			const runnerId = new URL(route.request().url()).pathname.split("/")[3] ?? "";
+			return route.fulfill({
+				json: { data: hub.placements[runnerId] ?? [], next_cursor: null },
+			});
+		},
+	);
+	await page.route(
+		(url) => /^\/v1\/runners\/[^/]+\/repo-placements\/[^/]+$/.test(url.pathname),
+		(route) => {
+			const [, , , runnerId = "", , repoId = ""] = new URL(route.request().url()).pathname.split(
+				"/",
+			);
+			const body = route.request().postDataJSON() as { mode: string; folder?: string };
+			hub.set.push({ runnerId, repoId, body });
+			const problem = hub.problem;
+			hub.problem = null;
+			if (problem) {
+				return route.fulfill({
+					status: problem.status,
+					contentType: "application/problem+json",
+					json: problem,
+				});
+			}
+			const known = hub.placements[runnerId]?.find((p) => p.repo_id === repoId);
+			return route.fulfill({
+				json: {
+					repo_id: repoId,
+					repo: known?.repo ?? "",
+					mode: body.mode === "folder" ? "folder" : "automatic",
+					folder: body.mode === "folder" ? (body.folder ?? null) : null,
+					check: null,
+					checked_at: null,
+				} satisfies RunnerRepoPlacement,
+			});
+		},
+	);
+	return hub;
+}
+
 /** Answers `GET /v1/thread-sessions` (list_thread_sessions). */
 export async function mockThreadSessions(page: Page, sessions: readonly ThreadSession[]) {
 	await page.route(
@@ -1490,6 +1550,15 @@ export async function mockGetMe(page: Page, me: () => HubBootstrap["me"]) {
 export async function mockQuietReads(page: Page) {
 	await mockEventStream(page);
 	await mockRunners(page, []);
+	// Settings → My agent lists the org's repos and, per runner, where it works in them (#618): none, unless a spec mocks them.
+	await page.route(
+		(url) => url.pathname === "/v1/repos",
+		(route) => route.fulfill({ json: { data: [], next_cursor: null } }),
+	);
+	await page.route(
+		(url) => /^\/v1\/runners\/[^/]+\/repo-placements$/.test(url.pathname),
+		(route) => route.fulfill({ json: { data: [], next_cursor: null } }),
+	);
 	await mockThreadSessions(page, []);
 	await mockWakeGrants(page);
 	await mockUsage(page);

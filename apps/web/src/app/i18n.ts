@@ -17,6 +17,7 @@ import { en as inbox } from "@/features/inbox/i18n/en";
 import { en as notices } from "@/features/notices/i18n/en";
 import { en as notifications } from "@/features/notifications/i18n/en";
 import { en as onboarding } from "@/features/onboarding/i18n/en";
+import { en as placements } from "@/features/placements/i18n/en";
 import { en as profiles } from "@/features/profiles/i18n/en";
 import { en as repos } from "@/features/repos/i18n/en";
 import { en as search } from "@/features/search/i18n/en";
@@ -51,6 +52,7 @@ export const translations = mergeTranslations(
 	notifications,
 	onboarding,
 	profiles,
+	placements,
 	repos,
 	search,
 	serverInfo,

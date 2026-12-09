@@ -47,6 +47,8 @@ export function createAgentAdapter(client: HubApiClient): IAgentAdapter {
 						presenceChangedAt: r.presence_changed_at,
 						harnesses: r.harnesses,
 						repos: r.repos,
+						canServe: r.can_serve,
+						managedClonesBytes: r.managed_clones_bytes,
 						isolation: { name: r.isolation.name, version: r.isolation.version ?? "" },
 						keepAwake: r.keep_awake,
 						keepingAwake: r.keeping_awake,

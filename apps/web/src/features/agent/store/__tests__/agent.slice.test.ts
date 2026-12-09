@@ -46,6 +46,8 @@ const laptop: Runner = {
 	presenceChangedAt: "2026-12-01T10:00:00Z",
 	harnesses: [],
 	repos: [],
+	canServe: [],
+	managedClonesBytes: 0,
 	isolation: { name: "none", version: "" },
 	keepAwake: false,
 	keepingAwake: false,
@@ -116,6 +118,8 @@ describe("agent slice", () => {
 					repos: ["github.com/acme/web-app"],
 					isolation: "nono",
 					isolation_version: "0.83.0",
+					can_serve: ["github.com/acme/web-app", "github.com/acme/api"],
+					managed_clones_bytes: 482344960,
 				}),
 				event("runner.presence_changed", {
 					runner_id: "run_laptop",
@@ -132,6 +136,8 @@ describe("agent slice", () => {
 				presenceChangedAt: "2026-12-01T10:05:00Z",
 				harnesses: ["pi"],
 				repos: ["github.com/acme/web-app"],
+				canServe: ["github.com/acme/web-app", "github.com/acme/api"],
+				managedClonesBytes: 482344960,
 				isolation: { name: "nono", version: "0.83.0" },
 			},
 		});

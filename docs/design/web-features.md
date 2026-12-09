@@ -110,6 +110,20 @@ viewer who isn't one); `composer.chooseRepo` ("Start in another repo…", `⌘�
 `⌘K`, only when a new thread starts in a channel, and the choice shows as a line above the editor. The draft's `repo`
 ("" follows the channel) is sent with `post_message` only when it differs. The thread header shows the repo short, remote as tooltip.
 
+## placements
+Settings → My agent → "Where your agent works" (#618, `PlacementsView`, under the swarm settings; the glossary's Placement, the UI never says
+the word). Per runner of yours (`useRunnersRepository` from `agent`, which now also keeps `can_serve` and `managed_clones_bytes`) and per org repo
+(`useOrgReposRepository` from `repos`): **Automatic** or **This folder** with a path field. Reads: `list_runners`, `list_repos`,
+`list_runner_repo_placements` (one per runner, the `placements` slice; a runner registered while the page is open is read too). Intent:
+`settings.runner.placement` (`set_runner_repo_placement`, person-only, no key): Save for a folder, and Automatic when a folder is saved;
+choosing Automatic with nothing saved, or This folder, only changes a draft (`change_placement_draft`, per view scope and row, dropped when
+the row's `runner.repo_placement_set` arrives). Nothing is predicted: `runner.repo_placement_set` (a new folder resets the check) and
+`runner.repo_placement_checked` (the daemon's report: ok, not_found, not_a_repo, different_remote, or environment, which makes the row
+read-only) change the slice; events of a runner not read are ignored, so another person's folder never lands. A saved folder shows
+"Waiting for the daemon…" until the check, "offline" wording when the runner is; a typed change hides the old check until saved. Each runner
+says the disk its clones use (`formatBytes`) and each row whether the repo is checked out, cloned at the first wake, or not available.
+Empty: no runner; no org repos (a link to Settings → Repos). Loading and error with Try again.
+
 ## asks
 How an ask looks to the person answering (#621, #609): `AskView` (answers, confirmation, note field `AskNoteFieldView`, and the context) on
 the inbox item, `AskContextView` and `toAskContextViewModel` shared with the `approval@1` card in `cards`. An agent's ask carries a
