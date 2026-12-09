@@ -95,6 +95,11 @@ export function ThreadView({
 						title={thread.repoHint}
 					>
 						{thread.repoLabel}
+						{thread.repoRemoved && (
+							<span data-testid="thread-repo-removed" className="ml-1 italic">
+								{translate("repos.removed")}
+							</span>
+						)}
 					</span>
 				)}
 				<NotifyMenuView

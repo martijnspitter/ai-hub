@@ -228,8 +228,11 @@ export function useChat(
 				title: toThreadTitle(thread.thread?.root ?? thread.messages[0]),
 				repo: thread.thread?.repo ?? "",
 				repoLabel: thread.thread?.repo ? shortRepo(thread.thread.repo) : "",
+				repoRemoved: thread.thread?.repoRemoved ?? false,
 				repoHint: thread.thread?.repo
-					? translate("thread.repo.hint", { repo: thread.thread.repo })
+					? translate(thread.thread.repoRemoved ? "repos.thread.removedHint" : "thread.repo.hint", {
+							repo: thread.thread.repo,
+						})
 					: "",
 				state: thread.thread?.state ?? "open",
 				stateLabel: (thread.thread && toStateLabel(thread.thread)) ?? "",
@@ -447,6 +450,7 @@ export function useChat(
 			channelId: channel?.id ?? "",
 			channelNotifyMode: channelNotify,
 			channelRepo: channel?.repo ?? "",
+			channelRepoRemoved: channel?.repoRemoved ?? false,
 			// Any member may set it (`set_channel_repo`); the hub says who is one.
 			canSetChannelRepo: channel?.isMember ?? false,
 			agentsCount: translate("chat.agents.count", { count: String(agents.length) }),

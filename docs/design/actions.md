@@ -49,6 +49,10 @@ link, with the values its command needs; it appears in the command centre only w
 | `onboarding.dismiss` | Hide the Get started checklist |  | `dismiss_onboarding` |
 | `agents.filter` | Narrow the agents |  | `navigate` |
 | `profile.save` | Save my agent's profile |  | `set_agent_profile` |
+| `repos.add` | Add a repo to the org's list |  | `add_repo` |
+| `repos.askRemove` | Remove a repo from the org's list… |  | `change_repo_removal` |
+| `repos.cancelRemove` | Keep the repo on the list |  | `change_repo_removal` |
+| `repos.remove` | Remove the repo from the org's list |  | `remove_repo` |
 | `search.open` | Search messages | `/` | `open_command_view` |
 | `search.goTo` | Go to search | `g /` | `open_command_view` |
 | `search.openResult` | Open the thread at the message |  | `navigate` |
@@ -62,6 +66,7 @@ link, with the values its command needs; it appears in the command centre only w
 | `settings.appearance` | Go to appearance settings | `g l` | `open_settings` |
 | `settings.notifications` | Go to notification settings | `g n` | `open_settings` |
 | `settings.agent` | Go to my agent's settings | `g e` | `open_settings` |
+| `settings.repos` | Go to the hub's repos | `g h` | `open_settings` |
 | `settings.about` | Go to the hub's about page | `g o` | `open_settings` |
 | `settings.audit` | Go to the hub's audit log | `g u` | `open_settings` |
 | `app.reload` | Reload the app |  | `reload_app` |

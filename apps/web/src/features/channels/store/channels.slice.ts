@@ -7,6 +7,8 @@ import {
 	CHANNEL_REPO_SET,
 	MEMBER_JOINED,
 	MEMBER_LEFT,
+	REPO_ADDED,
+	REPO_REMOVED,
 	SPACE_NOTIFY_SET,
 } from "./channel-events";
 import { channelsLoaded, channelThreadsLoaded } from "./snapshots";
@@ -27,15 +29,18 @@ const channelsSlice = createSlice({
 				state.meId = action.payload.me.acting_as.id;
 				channels.upsertMany(
 					state,
-					action.payload.channels.map(({ id, name, topic, member_count, repo, notify }) => ({
-						id,
-						name,
-						topic,
-						isMember: true,
-						memberCount: member_count,
-						...(repo ? { repo } : {}),
-						...(notify ? { notify: toNotifyMode(notify) } : {}),
-					})),
+					action.payload.channels.map(
+						({ id, name, topic, member_count, repo, repo_removed, notify }) => ({
+							id,
+							name,
+							topic,
+							isMember: true,
+							memberCount: member_count,
+							...(repo ? { repo } : {}),
+							...(repo && repo_removed ? { repoRemoved: true } : {}),
+							...(notify ? { notify: toNotifyMode(notify) } : {}),
+						}),
+					),
 				);
 			})
 			.addCase(channelsLoaded, (state, action) => {
@@ -61,11 +66,21 @@ const channelsSlice = createSlice({
 					} else if (isEventOfType(event, CHANNEL_REPO_SET)) {
 						const known = state.entities[event.payload.space_id];
 						if (known) {
-							const { repo: _old, ...rest } = known;
+							// The hub only lets a repo on the org's list be set: the new one is not a removed repo.
+							const { repo: _old, repoRemoved: _removed, ...rest } = known;
 							channels.setOne(state, {
 								...rest,
 								...(event.payload.repo ? { repo: event.payload.repo } : {}),
 							});
+						}
+					} else if (isEventOfType(event, REPO_REMOVED) || isEventOfType(event, REPO_ADDED)) {
+						// A repo an admin took off the org's list (or put back) changes how the channels that keep it read it (#617).
+						const removed = event.type === REPO_REMOVED;
+						for (const channel of Object.values(state.entities)) {
+							if (channel.repo === event.payload.remote && !!channel.repoRemoved !== removed) {
+								const { repoRemoved: _old, ...rest } = channel;
+								channels.setOne(state, removed ? { ...rest, repoRemoved: true } : rest);
+							}
 						}
 					} else if (isEventOfType(event, SPACE_NOTIFY_SET)) {
 						// Your own setting only: the stream may carry your agent's, which is separate (ADR-0027).
