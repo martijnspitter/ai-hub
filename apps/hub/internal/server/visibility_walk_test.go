@@ -85,7 +85,7 @@ func TestDirectConversationsAreInvisibleToOutsidersInEveryOperation(t *testing.T
 		t.Fatalf("add_reaction: %d %s", r.StatusCode(), r.Body)
 	}
 	ask, _ := bob.CreateAskWithResponse(ctx, &client.CreateAskParams{IdempotencyKey: key()},
-		client.CreateAskRequest{Kind: client.CreateAskKindApprove, Question: "May I drop the secret table", For: []string{"anna"}, ThreadId: ptr(root.JSON201.Id)})
+		completeAsk(client.CreateAskRequest{Kind: client.CreateAskKindApprove, Question: "May I drop the secret table", For: []string{"anna"}, ThreadId: ptr(root.JSON201.Id)}))
 	if ask.JSON201 == nil {
 		t.Fatalf("create_ask: %d %s", ask.StatusCode(), ask.Body)
 	}

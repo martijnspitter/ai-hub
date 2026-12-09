@@ -48,6 +48,10 @@ type Ask struct {
 	CancelReason        *string
 	AnswerNote          *string
 	AnswerMessageID     *string
+	Context             string
+	Analyses            []byte
+	Recommendation      string
+	NoCodeReason        string
 }
 
 type Handoff struct {

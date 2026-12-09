@@ -1,11 +1,12 @@
 -- name: InsertAsk :exec
 INSERT INTO asks (id, kind, state, question, options, asked_by, asked_for, message_id, thread_id, space_id, scope, expires_at,
                   wake_agent_id, wake_mode, wake_item_id, wake_thread_id, wake_trigger_author_id, created_at, seq,
-                  consequence, irreversible)
+                  consequence, irreversible, context, analyses, recommendation, no_code_reason)
 VALUES (sqlc.arg(id), sqlc.arg(kind), 'open', sqlc.arg(question), sqlc.arg(options)::text[], sqlc.arg(asked_by), sqlc.arg(asked_for)::text[],
         sqlc.arg(message_id), sqlc.arg(thread_id), sqlc.arg(space_id), sqlc.arg(scope), sqlc.narg(expires_at),
         sqlc.narg(wake_agent_id), sqlc.narg(wake_mode), sqlc.narg(wake_item_id), sqlc.narg(wake_thread_id), sqlc.narg(wake_trigger_author_id),
-        sqlc.arg(created_at), sqlc.arg(seq), sqlc.arg(consequence), sqlc.arg(irreversible));
+        sqlc.arg(created_at), sqlc.arg(seq), sqlc.arg(consequence), sqlc.arg(irreversible),
+        sqlc.arg(context), sqlc.arg(analyses)::jsonb, sqlc.arg(recommendation), sqlc.arg(no_code_reason));
 
 -- name: SetAskAnswered :exec
 UPDATE asks SET state = 'answered', answer = $2, answered_by = $3, answered_at = $4,
@@ -38,7 +39,8 @@ FOR UPDATE;
 
 -- name: BlankAskQuestion :exec
 -- The ask's question was deleted (#117): what it said goes, the ask stays.
-UPDATE asks SET question = '', options = '{}', consequence = '' WHERE message_id = $1;
+UPDATE asks SET question = '', options = '{}', consequence = '', context = '', analyses = '[]', recommendation = '',
+                no_code_reason = '' WHERE message_id = $1;
 
 -- name: AskByID :one
 SELECT * FROM asks WHERE id = $1;

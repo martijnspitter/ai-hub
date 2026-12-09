@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/jackc/pgx/v5"
 
@@ -62,6 +63,7 @@ func onAskCreated(ctx context.Context, q *Queries, e eventstore.Recorded, ev dom
 		// The ask is as visible as its question, which was posted in the same command with the same scope.
 		Scope: e.Scope, ExpiresAt: ev.ExpiresAt, CreatedAt: e.OccurredAt, Seq: e.Seq,
 		Consequence: ev.Consequence, Irreversible: ev.Irreversible,
+		Context: ev.Context, Analyses: analysesJSON(ev.Analyses), Recommendation: ev.Recommendation, NoCodeReason: ev.NoCodeReason,
 	}
 	if w := ev.Wake; w != nil {
 		params.WakeAgentID, params.WakeMode, params.WakeItemID = &w.AgentID, &w.Mode, &w.ItemID
@@ -96,6 +98,18 @@ func onMessageDeleted(ctx context.Context, q *Queries, e eventstore.Recorded, ev
 	}
 	// An ask's answer message was deleted (#406): the note it showed goes too.
 	return q.BlankAskAnswerNote(ctx, &ev.MessageID)
+}
+
+// analysesJSON is the stored form of an ask's analyses: a JSON array, [] without any.
+func analysesJSON(a []domain.OptionAnalysis) []byte {
+	if len(a) == 0 {
+		return []byte("[]")
+	}
+	raw, err := json.Marshal(a)
+	if err != nil { // plain strings: can't happen
+		return []byte("[]")
+	}
+	return raw
 }
 
 func nonEmpty(s string) *string {

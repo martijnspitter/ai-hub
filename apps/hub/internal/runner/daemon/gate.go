@@ -409,7 +409,17 @@ func (d *Daemon) askOwner(ctx context.Context, key, model string, until time.Tim
 	}
 	expires := int(min(max(until.Sub(now), time.Minute), 30*24*time.Hour).Seconds())
 	options := []string{"wait", "stop"}
-	req := client.CreateAskRequest{Kind: client.CreateAskKindChoice, Question: question, For: []string{me.JSON200.User.Handle}, Options: &options, ExpiresIn: &expires}
+	// The hub refuses an agent's ask for a person without its context (#609): this one is about a limit, no code.
+	req := client.CreateAskRequest{
+		Kind: client.CreateAskKindChoice, Question: question, For: []string{me.JSON200.User.Handle}, Options: &options, ExpiresIn: &expires,
+		Context: &question,
+		Analyses: &[]client.AskOptionAnalysis{
+			{Option: "wait", Analysis: "The agent's sessions carry on by themselves when the limit resets. Nothing is lost; work is late by the wait."},
+			{Option: "stop", Analysis: "The agent's swarms are stopped now. Sessions in them don't resume by themselves; start the work again when you want it."},
+		},
+		Recommendation: ptr("wait: the limit resets by itself and nothing is lost."),
+		NoCodeReason:   ptr("A usage-limit notice: no code is involved."),
+	}
 	resp, err := d.cfg.API.CreateAskWithResponse(ctx, &client.CreateAskParams{IdempotencyKey: "limit-" + uuid.NewString()}, req)
 	if err != nil || resp.JSON201 == nil {
 		if ctx.Err() == nil {

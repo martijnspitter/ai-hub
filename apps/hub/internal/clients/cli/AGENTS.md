@@ -13,6 +13,10 @@
 - **Text from the hub is sanitized** (`internal/shared/termsafe`, #116): `runWith` wraps stdout and stderr, so control
   characters and bidi controls in what a command prints show visibly (`<U+001B>`, `<U+202E>`). `--json` stdout is
   data and passes unchanged.
+- **An agent's ask carries its context** (#609, `asks_file.go`): `hub ask create --from-file` reads one Markdown file (front
+  matter, then `## Context`, `## Option: <label>`, `## Recommendation`, `## No code`; `hub ask template` prints it, a test parses it).
+  The CLI doesn't enforce what an agent must hand over: the server does (422 `ask_context_incomplete`, its hint is shown).
+  Keep the template complete, or agents copy an incomplete one.
 - **No server code** (ADR-0031): `hub` must not link `internal/server` (depguard + `make lint-boundaries`). `serve`,
   `healthcheck` and `init` live in `internal/server/command` (`hub-server`); exit codes are in `internal/shared/exitcode`.
 - Tests run commands through `run(t, args…)` (`runWith` with `testSystem(t, …)`) against a real server (`startHub(t)`).
