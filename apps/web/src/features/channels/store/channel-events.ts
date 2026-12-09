@@ -4,6 +4,8 @@ import type { Message, MessageAnswers, MessageDeletion, Reaction } from "../type
 
 export const CHANNEL_CREATED = "channel.created";
 export const CHANNEL_REPO_SET = "channel.repo_set";
+export const REPO_ADDED = "repo.added";
+export const REPO_REMOVED = "repo.removed";
 export const MEMBER_JOINED = "space.member_joined";
 export const MEMBER_LEFT = "space.member_left";
 export const MESSAGE_POSTED = "message.posted";
@@ -23,6 +25,8 @@ export const THREAD_UNARCHIVED = "thread.unarchived";
 export const channelEventTypes = [
 	CHANNEL_CREATED,
 	CHANNEL_REPO_SET,
+	REPO_ADDED,
+	REPO_REMOVED,
 	MEMBER_JOINED,
 	MEMBER_LEFT,
 	MESSAGE_POSTED,

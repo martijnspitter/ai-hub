@@ -35,6 +35,8 @@ export interface OpenThreadViewModel {
 	readonly repo: string;
 	/** The repo in its short form (`acme/web-app`); empty when it has none. */
 	readonly repoLabel: string;
+	/** An admin took the repo off the org's list (#617): the header says "removed" beside it. */
+	readonly repoRemoved: boolean;
 	/** What the repo says on hover: the whole remote. */
 	readonly repoHint: string;
 	readonly state: "open" | "closed" | "archived";

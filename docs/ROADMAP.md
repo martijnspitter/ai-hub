@@ -120,6 +120,11 @@ behind keeps working.
   follows changes with its status poll, validates, and works in the folder; `HUB_DAEMON_HOMES`/`--home` wins. `hub runner repos`
   and `hub runner repos set`.
 
+- **Org repos in the web (#617, web part of #603):** Settings → Hub → Repos (`g h`) lists the org's repos with who added them and when,
+  and what runners report that no admin added; admins add (a remote, or a suggestion in one click) and remove (a confirmation, references
+  are kept); `repo.added` and `repo.removed` update the list and the pickers live, and a channel's header tag and a thread's header say
+  "removed" for a repo an admin took off the list.
+
 **Left:**
 - **Org repos, the rest of #603:** the web (Settings → Hub → Repos, the picker and the composer chip use the list; the placements
   in the runner's page, #618), managed clones, and the inventory of the org repos a runner can serve and has (Wants 3 and 4 of the
