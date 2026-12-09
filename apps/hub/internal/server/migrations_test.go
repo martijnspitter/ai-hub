@@ -80,8 +80,13 @@ func TestMigrationsKeepTheDataOfEarlierReleases(t *testing.T) {
 			}
 			loaded := rowCounts(t, pool)
 
-			base, _ := startServerOn(t, true, databaseURL) // applies every later migration
+			// Apply every later migration here and count right after, before the server starts: a started server
+			// sweeps idempotency keys past their retention (the fixture's are old), which races a later count (#611).
+			if _, err := provider.Up(ctx); err != nil {
+				t.Fatalf("migrate to the latest version: %v", err)
+			}
 			migrated := rowCounts(t, pool)
+			base, _ := startServerOn(t, true, databaseURL) // finds the schema current
 			for table, n := range loaded {
 				if table != "goose_db_version" && migrated[table] < n {
 					t.Errorf("%s: %d rows before the migrations, %d after", table, n, migrated[table])
