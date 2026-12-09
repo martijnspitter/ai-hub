@@ -60,13 +60,14 @@ const sessionSlice = createSlice({
 									: state.me.acting_as,
 						};
 					} else if (rename.kind === "agent" && rename.agentId === agent.id) {
-						const { custom_name: _old, ...rest } = agent;
+						const { custom_name: _old, mention_name: _oldMention, ...rest } = agent;
 						state.me = {
 							...state.me,
 							agent: {
 								...rest,
 								display_name: rename.displayName,
 								...(rename.customName ? { custom_name: rename.customName } : {}),
+								...(rename.mentionName ? { mention_name: rename.mentionName } : {}),
 							},
 							acting_as:
 								state.me.acting_as.id === agent.id

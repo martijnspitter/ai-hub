@@ -10,7 +10,9 @@ import { cx } from "../lib/cx";
 import { splitMentions } from "../lib/mentions";
 import { referenceFromUrl, splitReferences } from "../lib/references";
 import { visualizationKind } from "../lib/visualizations";
+import { Avatar } from "./avatar";
 import { CodeBlock, type CodeBlockLabels } from "./code-block";
+import { useResolveMention } from "./mention-context";
 import { ReferenceLink, referenceText } from "./reference-link";
 import { Visualization, type VisualizationLabels } from "./visualization";
 
@@ -107,13 +109,41 @@ function textOf(node: HastNode): string {
 	return "children" in node && node.children ? node.children.map(textOf).join("") : "";
 }
 
+const chipClass =
+	"rounded-full bg-accent-soft px-1.5 py-0.5 font-medium text-accent-strong text-sm";
+
+/**
+ * A mention: the text as written, and for an agent its hexagon, its owner and, on hover, whose agent it is, whether it
+ * was written as the handle or as the mention name (ADR-0027: an agent never shows as a bare name).
+ */
+function MentionChip({ name, children, ...props }: ComponentProps<"span"> & { name: string }) {
+	const agent = useResolveMention()(name);
+	if (!agent) {
+		return (
+			<span {...props} className={chipClass}>
+				{children}
+			</span>
+		);
+	}
+	return (
+		<span
+			{...props}
+			title={agent.title}
+			className={cx(chipClass, "inline-flex items-center gap-1")}
+		>
+			<span className="flex [&>svg]:h-3.5 [&>svg]:w-3">
+				<Avatar shape="hexagon" />
+			</span>
+			<span>{children}</span>
+			{agent.byline && <span className="font-normal text-ink-muted">{agent.byline}</span>}
+		</span>
+	);
+}
+
 const components: Components = {
 	span: ({ node: _node, ...props }) =>
 		"data-mention" in props ? (
-			<span
-				{...props}
-				className="rounded-full bg-accent-soft px-1.5 py-0.5 font-medium text-accent-strong text-sm"
-			/>
+			<MentionChip {...props} name={String(props["data-mention"])} />
 		) : (
 			<span {...props} />
 		),

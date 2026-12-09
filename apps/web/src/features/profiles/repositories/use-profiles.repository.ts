@@ -4,6 +4,7 @@ import {
 	type ProfilesRootState,
 	selectAgentDirectory,
 	selectAgentProfile,
+	selectKnownProfiles,
 	selectMyAgentId,
 	selectProfileDraft,
 } from "../store/profiles.slice";
@@ -17,6 +18,11 @@ export function useAgentProfileRepository(agentId: string): AgentProfile | null 
 /** What is typed into the profile form of this view scope; null before anything was typed. */
 export function useProfileDraftRepository(scope: string): ProfileDraft | null {
 	return useSelector((state: ProfilesRootState) => selectProfileDraft(state, scope));
+}
+
+/** Every agent profile read so far, by agent id. */
+export function useKnownProfilesRepository(): Record<string, AgentProfile> {
+	return useSelector(selectKnownProfiles);
 }
 
 /** Your agent's id (null before bootstrap). */

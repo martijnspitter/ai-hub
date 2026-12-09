@@ -54,6 +54,9 @@ export function AgentProfileEditorView() {
 							<span className="text-ink-muted text-xs">{translate("profiles.nameHint")}</span>
 						)}
 					</label>
+					{viewModel.mentionLine && (
+						<p className="-mt-1 text-ink-muted text-sm">{viewModel.mentionLine}</p>
+					)}
 					<label className="flex flex-col gap-1 text-sm">
 						<span className="font-medium">{translate("profiles.description")}</span>
 						<Input

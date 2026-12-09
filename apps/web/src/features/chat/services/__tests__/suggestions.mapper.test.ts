@@ -18,4 +18,28 @@ describe("suggest", () => {
 		expect(suggest(people, "")).toHaveLength(4);
 		expect(suggest(people, "anna/agent")[0]?.label).toBe("Anna's agent");
 	});
+
+	const agents = [
+		{
+			handle: "anna/agent",
+			mentionName: "alfred",
+			name: "Alfred",
+			named: true,
+			ownerHandle: "anna",
+			ownerName: "Anna",
+		},
+	];
+
+	it("suggests a named agent by its mention name, with its owner", () => {
+		expect(suggest(people, "alf", agents)).toEqual([
+			{ handle: "alfred", label: "Alfred · Anna's agent" },
+		]);
+		expect(suggest(people, "ann", agents).map((s) => s.handle)).toEqual([
+			"anna",
+			"anna/agent",
+			"bob",
+			"bob/agent",
+		]);
+		expect(suggest(people, "anna/", agents)[0]?.label).toBe("Alfred · Anna's agent");
+	});
 });

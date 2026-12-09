@@ -68,6 +68,9 @@ type AgentProfileUpdated struct {
 	// owner's own name for it ("" = derived). Older events carry neither and leave the name alone.
 	DisplayName string `json:"display_name,omitempty"`
 	Name        string `json:"name,omitempty"`
+	// MentionName rides with DisplayName (#626): what the new name is mentioned as (MentionName(Name)); absent when the
+	// name is derived or leaves nothing a mention can carry. Older events don't have it.
+	MentionName string `json:"mention_name,omitempty"`
 }
 
 // EventType implements kernel.Event.
@@ -89,14 +92,14 @@ var (
 // nothing.
 func UpdateProfile(agentID string, current Profile, change ProfileChange) ([]kernel.Event, error) {
 	next := Profile{Description: current.Description, Expertise: current.Expertise, Tags: current.Tags, PreferredRepo: current.PreferredRepo, CustomName: current.CustomName}
-	displayName := ""
+	displayName, mentionName := "", ""
 	if change.Name != nil {
 		custom, display, err := nameOf(*change.Name, current.Owner.OwnerName, current.Owner.Taken)
 		if err != nil {
 			return nil, err
 		}
 		if custom != current.CustomName {
-			next.CustomName, displayName = custom, display
+			next.CustomName, displayName, mentionName = custom, display, MentionName(custom)
 		}
 	}
 	if change.Description != nil {
@@ -130,7 +133,7 @@ func UpdateProfile(agentID string, current Profile, change ProfileChange) ([]ker
 	if next.Tags == nil {
 		next.Tags = []string{}
 	}
-	return []kernel.Event{AgentProfileUpdated{AgentID: agentID, Description: next.Description, Expertise: next.Expertise, Tags: next.Tags, PreferredRepo: next.PreferredRepo, DisplayName: displayName, Name: next.CustomName}}, nil
+	return []kernel.Event{AgentProfileUpdated{AgentID: agentID, Description: next.Description, Expertise: next.Expertise, Tags: next.Tags, PreferredRepo: next.PreferredRepo, DisplayName: displayName, Name: next.CustomName, MentionName: mentionName}}, nil
 }
 
 func normaliseTags(in []string) ([]string, error) {

@@ -45,6 +45,12 @@ const profilesSlice = createSlice({
 				agents: action.payload.agents.map((profile) => profile.agentId),
 			};
 		},
+		/** Agents read for their mention names and owners (#626): known as profiles, without touching the directory view. */
+		agentsKnown(state, action: PayloadAction<AgentProfile[]>) {
+			for (const profile of action.payload) {
+				state.profiles[profile.agentId] = profile;
+			}
+		},
 		profileDraftChanged(state, action: PayloadAction<ProfileDraftChange>) {
 			const { scope, change } = action.payload;
 			state.drafts[scope] = { ...state.drafts[scope], ...change };
@@ -96,23 +102,25 @@ function renamedProfile(profile: AgentProfile, change: NameChange): AgentProfile
 		},
 		change,
 	);
-	const customName =
-		change.kind === "agent" && change.agentId === profile.agentId
-			? change.customName
-			: profile.customName;
+	const itself = change.kind === "agent" && change.agentId === profile.agentId;
+	const customName = itself ? change.customName : profile.customName;
+	const mentionName = itself ? change.mentionName : profile.mentionName;
 	if (actor.display_name === profile.name && actor.on_behalf_of?.display_name === owner?.name) {
-		return customName === profile.customName ? profile : { ...profile, customName };
+		return customName === profile.customName && mentionName === profile.mentionName
+			? profile
+			: { ...profile, customName, mentionName };
 	}
 	return {
 		...profile,
 		name: actor.display_name,
 		customName,
+		mentionName,
 		onBehalfOf:
 			owner && actor.on_behalf_of ? { ...owner, name: actor.on_behalf_of.display_name } : owner,
 	};
 }
 
-export const { agentProfileLoaded, agentDirectoryLoaded, profileDraftChanged } =
+export const { agentProfileLoaded, agentDirectoryLoaded, agentsKnown, profileDraftChanged } =
 	profilesSlice.actions;
 export const profilesReducer = profilesSlice.reducer;
 
@@ -124,6 +132,7 @@ export const selectAgentProfile = (state: ProfilesRootState, agentId: string) =>
 	state.profiles.profiles[agentId] ?? null;
 export const selectProfileDraft = (state: ProfilesRootState, scope: string) =>
 	state.profiles.drafts[scope] ?? null;
+export const selectKnownProfiles = (state: ProfilesRootState) => state.profiles.profiles;
 export const selectMyAgentId = (state: ProfilesRootState) => state.profiles.myAgentId;
 
 /** The directory as last read, as profiles in the order the hub sent them; null before the first read. */

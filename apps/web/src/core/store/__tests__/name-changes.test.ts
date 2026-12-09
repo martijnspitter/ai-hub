@@ -30,9 +30,16 @@ describe("nameChangeOf", () => {
 					agent_id: "agt_anna",
 					display_name: "Ziggy",
 					name: "Ziggy",
+					mention_name: "ziggy",
 				}),
 			),
-		).toEqual({ kind: "agent", agentId: "agt_anna", displayName: "Ziggy", customName: "Ziggy" });
+		).toEqual({
+			kind: "agent",
+			agentId: "agt_anna",
+			displayName: "Ziggy",
+			customName: "Ziggy",
+			mentionName: "ziggy",
+		});
 	});
 
 	it("ignores an agent profile change that leaves the name alone, and other events", () => {

@@ -195,7 +195,7 @@ test("@ autocomplete, mention chips, and Markdown that can't run scripts", async
 		),
 	);
 	const mention = chat(page).locator("[data-mention]");
-	await expect(mention).toHaveText("@bob/agent");
+	await expect(mention).toContainText("@bob/agent");
 	const hostile = chat(page).getByRole("article").last();
 	await expect(hostile.getByRole("link", { name: "docs" })).toHaveAttribute(
 		"href",

@@ -8293,6 +8293,9 @@ components:
           type: string
         name:
           type: string
+        mention_name:
+          type: string
+          description: With `display_name`, what the new name is mentioned as (`Agent.mention_name`); absent when the name is derived. Older events have none.
     AgentRegisteredPayload:
       description: "The payload of `agent.registered` (identity module): records a new agent identity."
       type: object
