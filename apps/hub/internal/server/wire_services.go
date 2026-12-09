@@ -11,6 +11,7 @@ import (
 	memoryapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/memory/app"
 	messagingapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/app"
 	onboardingapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/onboarding/app"
+	overviewapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/overview/app"
 	pushapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/push/app"
 	sessionsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/sessions/app"
 	swarmsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/swarms/app"
@@ -25,7 +26,7 @@ import (
 //	messaging ← sessions (mode of the session), inbox (seen seqs, notify modes)
 //	sessions  ← asks (what triggered a thread's turns)
 //
-// Order: identity, messaging, swarms, sessions, memory, push, onboarding, inbox, asks, activity. Messaging comes
+// Order: identity, messaging, swarms, sessions, memory, push, onboarding, inbox, asks, activity, overview. Messaging comes
 // before sessions and sessions before inbox and asks because those take them by value.
 func (d *deps) wireServices() {
 	d.wireIdentity()
@@ -41,6 +42,7 @@ func (d *deps) wireServices() {
 	d.wireInbox()
 	d.wireAsks()
 	d.activity = activityapp.New(d.pool, d.messaging, d.identity)
+	d.overview = overviewapp.New(d.events, d.pool, d.identity, overviewSources(d.messaging, d.activity, d.asks))
 }
 
 // A session token dies with its session (ADR-0034 decision 8): identity asks sessions on every request whether it
@@ -57,7 +59,7 @@ func (d *deps) wireIdentity() {
 
 // Messages say the mode of the session they are written from (#184): messaging asks sessions, built after it.
 func (d *deps) wireMessaging() {
-	d.messaging = messagingapp.New(d.events, d.pool, d.identity, d.identity, asksapp.TxAsks{}, messagingapp.WithLimits(asksapp.TxAsks{}), messagingapp.WithAskReplies(asksapp.TxAsks{}), messagingapp.WithOpenAsks(asksapp.TxAsks{}),
+	d.messaging = messagingapp.New(d.events, d.pool, d.identity, d.identity, asksapp.TxAsks{}, messagingapp.WithLimits(asksapp.TxAsks{}), messagingapp.WithAskReplies(asksapp.TxAsks{}), messagingapp.WithStatusCards(overviewapp.TxStatusCards{}), messagingapp.WithOpenAsks(asksapp.TxAsks{}),
 		messagingapp.WithKnownRepos(identityapp.TxRepos{}),
 		messagingapp.WithTxHandles(identityapp.TxActors{}), messagingapp.WithLogger(d.logger),
 		// What is open in a thread (#287): a live session, an open ask or handoff keeps it from closing by itself.

@@ -1,24 +1,18 @@
 package app
 
 import (
-	"encoding/json"
 	"testing"
 
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/overview/domain"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/cards"
 )
 
 func TestTopicsMapEverySourceToABucket(t *testing.T) {
-	card, _ := json.Marshal(cards.StatusV1{
-		Title: "t", State: "working",
-		OpenPoints: []cards.StatusV1OpenPoint{
-			{Text: "p1", State: "open"},
-			{Text: "p2", State: "in_progress", Owner: &cards.HandoffV1Actor{ID: "agt_anna", Handle: "anna/agent"}},
-			{Text: "p3", State: "done"},
-			{Text: "p4", State: "stuck"},
-		},
-		Steps: []cards.StatusV1Step{{Title: "s1", State: "pending"}, {Title: "s2", State: "working"}, {Title: "s3", State: "done"}, {Title: "s4", State: "blocked"}, {Title: "s5", State: "failed"}},
-	})
+	anna := auth.Profile{Kind: "agent", ID: "agt_anna", Handle: "anna/agent", DisplayName: "Anna's agent"}
+	sum := Summary{
+		OpenPoints: []OpenPoint{{Text: "p1", State: "open"}, {Text: "p2", State: "in_progress", Owner: &anna}, {Text: "p3", State: "done"}, {Text: "p4", State: "stuck"}},
+		Steps:      []domain.Step{{Title: "s1", State: "pending"}, {Title: "s2", State: "working"}, {Title: "s3", State: "done"}, {Title: "s4", State: "blocked"}, {Title: "s5", State: "failed"}},
+	}
 	asks := []Ask{
 		{ID: "ask_1", MessageID: "msg_a1", Question: "open?", State: "open", AskedFor: []auth.Profile{bob}},
 		{ID: "ask_2", Question: "answered", State: "answered"},
@@ -40,7 +34,7 @@ func TestTopicsMapEverySourceToABucket(t *testing.T) {
 		{Reference: Reference{Label: "a/b#4"}, State: "closed", MessageID: "msg_2"},
 		{Reference: Reference{Label: "a/b#5"}, State: StateUnknown, MessageID: "msg_3"},
 	}
-	got := DeriveTopics(&Status{MessageID: "msg_9", Data: card}, asks, hs, refs, []auth.Profile{{Kind: "agent", ID: "agt_anna", Handle: "anna/agent", DisplayName: "Anna's agent"}})
+	got := DeriveTopics(sum, "msg_9", asks, hs, refs, nil)
 	want := map[string]string{
 		"open_point p1": "not_started", "open_point p2": "in_progress", "open_point p3": "done", "open_point p4": "stuck",
 		"step s1": "not_started", "step s2": "in_progress", "step s3": "done", "step s4": "stuck", "step s5": "stuck",
@@ -71,18 +65,8 @@ func TestTopicsMapEverySourceToABucket(t *testing.T) {
 }
 
 func TestNoSourcesNoTopics(t *testing.T) {
-	got := DeriveTopics(nil, nil, nil, nil, nil)
+	got := DeriveTopics(Summary{}, "msg_9", nil, nil, nil, nil)
 	if got.Items == nil || len(got.Items) != 0 || got.Counts != (TopicCounts{}) {
 		t.Errorf("%+v", got)
-	}
-}
-
-func TestTopicsNeverShowACardsOwnerAsAnIdentity(t *testing.T) {
-	card, _ := json.Marshal(cards.StatusV1{Title: "t", State: "working", OpenPoints: []cards.StatusV1OpenPoint{
-		{Text: "unknown", State: "open", Owner: &cards.HandoffV1Actor{ID: "usr_x", Handle: "ceo", DisplayName: "The CEO"}},
-	}})
-	got := DeriveTopics(&Status{MessageID: "msg_9", Data: card}, nil, nil, nil, []auth.Profile{{Kind: "user", ID: "usr_y", Handle: "y"}})
-	if len(got.Items) != 1 || len(got.Items[0].Who) != 0 {
-		t.Fatalf("an unknown owner has no who: %+v", got.Items)
 	}
 }

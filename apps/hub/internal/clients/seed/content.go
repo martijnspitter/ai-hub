@@ -2,6 +2,7 @@ package seed
 
 import (
 	"net/http"
+	"strconv"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
@@ -58,8 +59,16 @@ func (s *seeder) factsCard(c client.FactsCardV1) client.CardInput {
 	return s.card("facts", func(d *client.CardInput_Data) error { return d.FromFactsCardV1(c) })
 }
 
-func (s *seeder) statusCard(c client.StatusCardV1) client.CardInput {
-	return s.card("status", func(d *client.CardInput_Data) error { return d.FromStatusCardV1(c) })
+// overview keeps a thread's Overview current as the agent c, once: a thread that has one already (an earlier run) is left as it is.
+func (s *seeder) overview(c api, thread, name string, body client.UpdateThreadOverviewRequest) {
+	cur, err := c.GetThreadOverviewWithResponse(s.ctx, thread, &client.GetThreadOverviewParams{ActivityLimit: new(int)})
+	s.check("get_thread_overview "+name, cur, err)
+	if cur.JSON200.Overview.Version > 0 {
+		return
+	}
+	r, err := c.UpdateThreadOverviewWithResponse(s.ctx, thread,
+		&client.UpdateThreadOverviewParams{IfMatch: `"` + strconv.Itoa(cur.JSON200.Overview.Version) + `"`, IdempotencyKey: key("overview-" + name)}, body)
+	s.check("update_thread_overview "+name, r, err)
 }
 
 func (s *seeder) linkCard(c client.LinkCardV1) client.CardInput {
@@ -88,12 +97,17 @@ func (s *seeder) retryThread(web string) client.Message {
 	s.reply(s.anna.api, t, "retry-2", "No, five *retries* after the first attempt. I'll say so in the doc comment.")
 	s.reply(s.carla.api, t, "retry-3", "Support has three customers waiting on this. Can it go out with Thursday's release?")
 	s.reply(s.anna.agent, t, "retry-4", "I read the sync job. The loop lives in `internal/sync/upload.go`; the `Retry-After` header is parsed but never used. Plan:\n\n"+
-		"1. Use the header as the floor of the delay.\n2. Add jitter so two workers don't retry in step.\n3. Test with a fake server that answers `503` twice.",
-		s.statusCard(client.StatusCardV1{Title: "#128 retry backoff", State: client.StatusCardV1StateWorking, Steps: &[]client.StatusCardV1Step{
-			{Title: "Read the sync job", State: client.StatusCardV1StepStateDone},
-			{Title: "Honour Retry-After", State: client.StatusCardV1StepStateWorking},
-			{Title: "Test with a fake 503 server", State: client.StatusCardV1StepStatePending},
-		}}))
+		"1. Use the header as the floor of the delay.\n2. Add jitter so two workers don't retry in step.\n3. Test with a fake server that answers `503` twice.")
+	goal := "Retry uploads with backoff, honouring Retry-After"
+	running := client.OverviewStatusRunning
+	s.overview(s.anna.agent, t, "retry", client.UpdateThreadOverviewRequest{
+		Status: &running, Goal: &goal,
+		Steps: &[]client.OverviewStep{
+			{Title: "Read the sync job", State: client.OverviewStepStateDone},
+			{Title: "Honour Retry-After", State: client.OverviewStepStateWorking},
+			{Title: "Test with a fake 503 server", State: client.OverviewStepStatePending},
+		},
+	})
 	s.reply(s.bob.api, t, "retry-5", "Jitter, yes. Please keep the cap configurable.")
 	return root
 }

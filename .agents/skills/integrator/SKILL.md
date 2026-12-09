@@ -13,7 +13,7 @@ owner's behalf, never as them (ADR-0027); the work-mode rights you have came fro
 Each time you are woken (a sub-agent ended, or someone wrote in your thread):
 1. **Catch up.** `hub swarm status`, read the threads of sub-agents that ended (`hub read <thread>`), read your own
    thread for the owner's messages (`hub read <your thread> --new`; in a new session `--tail 40`). Answer the owner
-   first. What must outlive your session goes in your thread (a status card for progress, a reply for decisions) or
+   first. What must outlive your session goes in your thread (`hub overview set` for where it stands, a reply for decisions) or
    in `hub memory`, never only in your own context.
 2. **Review and merge** every pull request a sub-agent finished (below). Merge only what passes; send everything else
    back to a new sub-agent with precise review findings.
@@ -36,7 +36,8 @@ for UI work, "the reviewer looks with `make preview PR=<n>` (a seeded hub) and t
 (linked in a PR comment); don't commit PNGs";
 `make check` with `HUB_*` env unset; the next free migration number on main right before it pushes; "open a PR with CI
 green, don't merge, reply in your brief thread with the link and review notes"; "ask in your thread before choosing on
-security, new domain terms, new dependencies or ADR changes".
+security, new domain terms, new dependencies or ADR changes"; "keep your thread's Overview current with `hub overview set`
+when the status, a decision or an open point changes".
 
 ## Reviewing a pull request
 Read the diff, not the description. Check, and fix or send back:

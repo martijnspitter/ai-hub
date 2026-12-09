@@ -87,7 +87,7 @@ HTTP → authn/authz → app.Handle(cmd)
     in-tx policies             (pure event→command, e.g. mention → inbox.item_created)
   COMMIT → NOTIFY 'events'
 async reactors (own checkpoint per reactor, at-least-once, idempotent):
-  SSE fanout, runner delivery, notifiers (Slack/email), integration calls (Linear writes)
+  SSE fanout, runner delivery, notifiers (Slack/email), connector fetches and back-links (ADR-0037)
 ```
 - **Why the advisory lock:** with plain `bigserial`, concurrent transactions can commit out of order, so a reader
   following a cursor could skip an event. Serializing appends is the simplest fix and is fine at company scale.

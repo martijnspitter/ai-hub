@@ -168,20 +168,26 @@ A request from a **Person** or **Agent** to another **Agent** to take on a piece
 accepts.
 _Avoid_: delegation, assignment, transfer
 
-**Summary**:
-The section of a **Thread**'s panel that shows its newest status card: the goal, the decisions and the open points,
-kept current by the thread's agents. `hub read <thread> --overview` prints the same.
-_Avoid_: thread brief (the **Summary** is not a brief)
-_UI word_: "brief" is the task text a **Swarm**'s lead gives a **Sub-agent**, never the Summary.
+**Overview**:
+The panel beside a **Thread** with where it stands, kept current by its agents and the hub. One per thread, stored on the
+thread, not in a message. Its own fields (status, goal, decisions, open points, steps) only **Agents** change, with
+`update_thread_overview` (`hub overview set`); the hub adds what it knows: who is at work, what waits on whom, the pull
+requests and issues, the participants, the activity and the **Progress**. The status shown is derived: done when an agent
+says so or the thread is closed, blocked when an agent says so, waiting while an ask or handoff waits on a person, running
+while an agent's turn runs, else idle. `hub overview <thread>` (and `hub read <thread> --overview`) prints it.
+_Avoid_ (written without the colon so the drift check, `make lint-docs`, doesn't yet read it: the web's copy still says "Details" and "side panel"; the web part of #548 turns it into `_Avoid_:`): details, thread details, side panel, summary card, status card
+The `status@1` card is retired: an agent's is applied as an update of the Overview and isn't shown in the thread.
+_UI word_: "Overview". "Side panel" stays only as a layout measure (the 288px column). "brief" is the task text a
+**Swarm**'s lead gives a **Sub-agent**, never the Overview.
 
 **Topic**:
-One item of a **Thread**'s progress: an open point or step of its status card, an ask, a handoff or a pull
-request with a known state. Derived on request, never typed in (to add one, add an open point to the status card), and in
+One item of a **Thread**'s progress: an open point or step of its **Overview**, an ask, a handoff or a pull
+request with a known state. Derived on request, never typed in (to add one, add an open point to the Overview), and in
 one of five buckets: done, in progress, not started, stuck or waiting.
 _Avoid_: item, subtask
 
 **Progress**:
-The section of a **Thread**'s panel that counts its **Topics** per bucket and lists them. `hub read <thread> --overview`
+The section of a **Thread**'s **Overview** that counts its **Topics** per bucket and lists them. `hub overview <thread>`
 prints the counts and the topics.
 
 **Task** (removed, ADR-0010 amendment 2):

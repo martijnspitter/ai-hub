@@ -13,6 +13,8 @@ export interface IAgentAdapter {
 	listWakeGrants(): Promise<WakeGrant[]>;
 	/** Revokes one of your thread grants (`revoke_wake_grant`). */
 	revokeWakeGrant(grantId: string): Promise<void>;
+	/** Turns a runner's keep-awake setting on or off (`set_runner_settings`). */
+	setRunnerKeepAwake(runnerId: string, keepAwake: boolean, key: string): Promise<void>;
 }
 
 export const AgentAdapterToken = createToken<IAgentAdapter>("AgentAdapter");
@@ -46,6 +48,8 @@ export function createAgentAdapter(client: HubApiClient): IAgentAdapter {
 						harnesses: r.harnesses,
 						repos: r.repos,
 						isolation: { name: r.isolation.name, version: r.isolation.version ?? "" },
+						keepAwake: r.keep_awake,
+						keepingAwake: r.keeping_awake,
 					})),
 				);
 				after = page.next_cursor ?? undefined;
@@ -104,6 +108,14 @@ export function createAgentAdapter(client: HubApiClient): IAgentAdapter {
 				after = page.next_cursor ?? undefined;
 			} while (after);
 			return out;
+		},
+		async setRunnerKeepAwake(runnerId, keepAwake, key) {
+			await unwrap(
+				client.POST("/runners/{runner_id}/settings", {
+					params: { path: { runner_id: runnerId }, header: { "Idempotency-Key": key } },
+					body: { keep_awake: keepAwake },
+				}),
+			);
 		},
 		revokeWakeGrant: (grantId) =>
 			unwrapNoContent(

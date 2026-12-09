@@ -20,6 +20,10 @@ export interface Runner {
 	readonly repos: string[];
 	/** The sandbox it wraps sessions in (#152), with its version; `none` when it runs without. */
 	readonly isolation: { readonly name: "none" | "nono" | "srt"; readonly version: string };
+	/** The owner's setting (#572): keep this computer awake while the daemon runs a turn. Off by default. */
+	readonly keepAwake: boolean;
+	/** The daemon holds an idle-sleep assertion now; going offline releases it. */
+	readonly keepingAwake: boolean;
 }
 
 export type SessionState = components["schemas"]["ThreadSessionState"];

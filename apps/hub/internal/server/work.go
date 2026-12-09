@@ -8,6 +8,7 @@ import (
 
 	asksapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/app"
 	messagingapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/app"
+	overviewapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/overview/app"
 	sessionsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/sessions/app"
 	sessionsdomain "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/sessions/domain"
 	workapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/work/app"
@@ -19,7 +20,7 @@ const workSessionPage = 200
 
 // workSources gives the work overview (#176) what it reads of the other modules: your agent's sessions, the asks and
 // handoffs of your unit, and what the threads say.
-func workSources(directory auth.Directory, sessions *sessionsapp.Service, asks *asksapp.Service, messaging *messagingapp.Service) workapp.Sources {
+func workSources(directory auth.Directory, sessions *sessionsapp.Service, asks *asksapp.Service, messaging *messagingapp.Service, overviews *overviewapp.Service) workapp.Sources {
 	actorOf := func(p auth.Profile) auth.Actor {
 		kind := auth.KindUser
 		if p.Kind == "agent" {
@@ -134,9 +135,18 @@ func workSources(directory auth.Directory, sessions *sessionsapp.Service, asks *
 			if err != nil {
 				return nil, err
 			}
+			// What the agents keep in a thread's Overview (#548) is its status; a status card posted before it is the fallback.
+			stated, err := overviews.StatusCards(ctx, ids)
+			if err != nil {
+				return nil, err
+			}
 			out := make(map[string]workapp.Thread, len(sums))
 			for id, s := range sums {
-				out[id] = workapp.Thread{Title: s.Title, ChannelID: s.ChannelID, ChannelName: s.ChannelName, Swarm: s.Kind == "swarm", Archived: s.Archived, Status: s.Status}
+				status := s.Status
+				if c, ok := stated[id]; ok {
+					status = &c
+				}
+				out[id] = workapp.Thread{Title: s.Title, ChannelID: s.ChannelID, ChannelName: s.ChannelName, Swarm: s.Kind == "swarm", Archived: s.Archived, Status: status}
 			}
 			return out, nil
 		},

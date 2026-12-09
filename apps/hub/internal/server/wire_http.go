@@ -11,7 +11,6 @@ import (
 	memoryhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/memory/httpapi"
 	messaginghttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/httpapi"
 	onboardinghttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/onboarding/httpapi"
-	overviewapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/overview/app"
 	overviewhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/overview/httpapi"
 	pushapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/push/app"
 	pushhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/push/httpapi"
@@ -97,9 +96,9 @@ func (d *deps) handlers(system *systemHandlers) apiHandlers {
 		// with the thread's own scope.
 		Activity: activityhttp.New(d.activity),
 		// Where a thread stands (#364): composed on request from messaging, activity, and asks; no state of its own.
-		Overview: overviewhttp.New(overviewapp.New(overviewSources(d.messaging, d.activity, d.asks))),
+		Overview: overviewhttp.New(d.overview),
 		// Work in progress at a glance (#176): derived from sessions, asks, handoffs and thread summaries; no state of its own.
-		Work: workhttp.New(workapp.New(workSources(d.identity, d.sessions, d.asks, d.messaging), nil)),
+		Work: workhttp.New(workapp.New(workSources(d.identity, d.sessions, d.asks, d.messaging, d.overview), nil)),
 	}
 }
 

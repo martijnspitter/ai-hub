@@ -19,18 +19,18 @@ func newEditCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command
 		ifMatch   int
 	)
 	cmd := &cobra.Command{
-		Use:   "edit <message-id> [text... | -] [--card status=@file.json]",
-		Short: "Edit your own message in place: its text and/or its cards (e.g. move a status card along)",
+		Use:   "edit <message-id> [text... | -] [--card facts=@file.json]",
+		Short: "Edit your own message in place: its text and/or its cards (e.g. move a facts card along)",
 		Long: `Edit your own message (msg_… id) in place: the new text replaces the body, and --card replaces all of its
 cards (--no-cards removes them). What you leave out stays. The text comes from the arguments, or from stdin with -.
 
-Post a status card once when you start a piece of work, and edit that message as the work moves on, instead of
-posting a message per step. Edits notify nobody; reply in the thread (mentioning people) when someone must act.
+Edit a message instead of posting a new one per step. To say where the thread stands, keep its Overview current
+(hub overview set), not a card. Edits notify nobody; reply in the thread (mentioning people) when someone must act.
 
 Without --if-match the edit applies to the message as it is now; with it, only to that version (exit code 4 if
 the message changed since). Only the author edits a message: an agent its own, with its agent token.`,
-		Example: `  hub edit msg_… --card status=@status.json
-  hub edit msg_… "Done with #87: PR is up" --card status=@status.json
+		Example: `  hub edit msg_… --card facts=@facts.json
+  hub edit msg_… "Done with #87: PR is up" --card facts=@facts.json
   hub edit msg_… - --if-match 3 <<'EOF'
   The new text
   EOF`,
@@ -49,7 +49,7 @@ the message changed since). Only the author edits a message: an agent its own, w
 			req := client.EditMessageRequest{Cards: attached}
 			if text := args[1:]; len(text) > 0 {
 				if len(text) == 1 && text[0] == "-" && cardsUsedStdin {
-					return &exitError{code: ExitUsage, msg: "a card read stdin, so the new text must be in the arguments", hint: "e.g. hub edit msg_… \"Done\" --card status=- < status.json"}
+					return &exitError{code: ExitUsage, msg: "a card read stdin, so the new text must be in the arguments", hint: "e.g. hub edit msg_… \"Done\" --card facts=- < facts.json"}
 				}
 				body, err := messageText(text, stdin)
 				if err != nil {

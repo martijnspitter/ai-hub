@@ -3,7 +3,10 @@ import { contextOf } from "@/core/actions/action";
 import { useListSelection } from "@/core/actions/use-list-selection";
 import { useInjected } from "@/core/di/use-injected";
 import { translate } from "@/core/i18n/translate";
-import { useLoadStatusRepository } from "@/core/repositories/use-request-status.repository";
+import {
+	useLoadStatusRepository,
+	useRequestStatusRepository,
+} from "@/core/repositories/use-request-status.repository";
 import { ActionServiceToken } from "@/core/services/action.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import {
@@ -42,6 +45,7 @@ export function useAgentCockpit() {
 	const grants = useWakeGrantsRepository();
 	const grantsStale = useWakeGrantsStaleRepository();
 	const grantsLoad = useLoadStatusRepository(scope, "grants");
+	const keepAwakeStatus = useRequestStatusRepository(scope, "keepAwake");
 	const loadRunners = () => void scopes.track(scope, "runners", () => service.loadRunners());
 	const loadSessions = () => void scopes.track(scope, "sessions", () => service.loadSessions());
 	const loadGrants = () => void scopes.track(scope, "grants", () => service.loadGrants());
@@ -69,6 +73,7 @@ export function useAgentCockpit() {
 			selectedId: list.selectedId,
 			agentId,
 			agentName: translate("agent.cockpit.yourAgent"),
+			keepAwakePending: keepAwakeStatus === "pending",
 			runners: {
 				status: runners ? ("ready" as const) : runnersLoad,
 				list: runnersViewModel(Object.values(runners ?? {})),
@@ -89,6 +94,14 @@ export function useAgentCockpit() {
 			onRetryGrants: loadGrants,
 			onCopyTail: (sessionId: string, runnerName: string) =>
 				void actions.runById("session.copyTailCommand", contextOf({ sessionId, runnerName })),
+			// The setting shows when `runner.keep_awake_set` arrives; a failure raises the hub's hint as a notice.
+			onKeepAwake: (runnerId: string, keepAwake: boolean) =>
+				void scopes.track(scope, "keepAwake", () =>
+					actions.request(
+						"settings.runner.keepAwake",
+						contextOf({ runnerId, keepAwake: String(keepAwake) }),
+					),
+				),
 			onRevokeGrant: (grantId: string) =>
 				void actions.runById("grant.revoke", contextOf({ grantId })),
 		},

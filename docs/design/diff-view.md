@@ -76,8 +76,8 @@ write. Two consequences:
   mentions ("with the connector, later") is, after #420's decision 5, **the agent's job with its own `gh`**; a hub-side
   "also post on GitHub" button would be a later, separate choice, not part of this work.
 - Visibility: the issue text says "never show more than the reader may see" (#268). #420's decision 3 **replaces** that rule:
-  whoever reads the thread sees its diffs, whatever their GitHub access (ADR-0007). This proposal follows #420. **Flag for the
-  owner:** if #420 is not accepted as written, this one point needs a second look (private-repo diffs are the sharpest case).
+  whoever reads the thread sees its diffs, whatever their GitHub access (ADR-0007). This proposal follows #420. ADR-0037 is accepted
+  as written (owner, Dec 9 2026), so this point stands.
 
 **Source B and the secret guard.** For A the CLI's user can fix a rejection. For B nobody can, and the content is not the
 agent's. So a hit on a connector diff **withholds that file** (shown as "withheld: a secret was detected", path and counts kept,
