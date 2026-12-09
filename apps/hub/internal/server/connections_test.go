@@ -99,7 +99,6 @@ type connectionsWorld struct {
 	github     *fakeGitHub
 	anna, bob  *client.ClientWithResponses
 	annasAgent *client.ClientWithResponses
-	annaToken  string
 }
 
 func newConnectionsWorld(t *testing.T, withMasterKey bool) *connectionsWorld {
