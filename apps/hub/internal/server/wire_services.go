@@ -117,6 +117,7 @@ func (d *deps) wireConnections() {
 	}
 	d.connections = connectionsapp.New(d.events, d.pool, d.identity, connectionsapp.Options{
 		Keyring: ring, GitHub: &connectionsapp.GitHubClient{BaseURL: d.cfg.Secrets.GitHubAPIURL}, Logger: d.logger,
-		Threads: d.messaging,
+		Linear:  &connectionsapp.LinearClient{URL: d.cfg.Secrets.LinearAPIURL},
+		Threads: d.messaging, Notices: messagingapp.TxThreads{}, Place: threadPlace(d.messaging),
 	})
 }

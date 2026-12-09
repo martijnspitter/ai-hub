@@ -60,6 +60,7 @@ type TxThreads interface {
 	ThreadRepos(ctx context.Context, tx pgx.Tx, threadIDs []string) (map[string]string, error)
 	ThreadsEndingWith(ctx context.Context, tx pgx.Tx, suffix string) ([]string, error)
 	PostNoticeWithCards(ctx context.Context, tx pgx.Tx, threadID, messageID, body string, mentions []string, hubCards []cards.Card) (messagingapp.Placed, error)
+	UpdateHubCard(ctx context.Context, tx pgx.Tx, messageID string, card cards.Card) ([]eventstore.NewEvent, error)
 }
 
 // Policy tells a thread's readers when an item it references changes (ADR-0037 decisions 2 and 3): a thread.linked_item_changed
@@ -82,16 +83,19 @@ func (p Policy) React(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]
 	if e.Type != domain.TypeEventReceived {
 		return nil, nil
 	}
+	var recv domain.EventReceived
+	if err := e.Decode(&recv); err != nil {
+		return nil, err
+	}
 	q := store.New(tx)
+	if recv.Source == domain.KindLinear {
+		return p.reactLinear(ctx, tx, q, e, recv)
+	}
 	row, err := q.ItemChangedBy(ctx, e.ID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, err
-	}
-	var recv domain.EventReceived
-	if err := e.Decode(&recv); err != nil {
 		return nil, err
 	}
 	threadIDs, err := p.threadsOf(ctx, tx, q, row)
@@ -161,6 +165,18 @@ func (p Policy) threadsOf(ctx context.Context, tx pgx.Tx, q *store.Queries, row 
 		}
 		ids = append(ids, byBranch...)
 	}
+	// A pull request whose branch or title holds a Linear key shows in the threads linked to that issue.
+	for _, key := range row.IssueKeys {
+		team, number, ok := references.SplitLinearKey(key)
+		if !ok {
+			continue
+		}
+		linked, err := q.ThreadsOfLinearKey(ctx, store.ThreadsOfLinearKeyParams{Team: team, Number: int64(number)})
+		if err != nil {
+			return nil, err
+		}
+		ids = append(ids, linked...)
+	}
 	slices.Sort(ids)
 	return slices.Compact(ids), nil
 }
@@ -178,16 +194,38 @@ type LinkedItem struct {
 	Withheld   []string
 	Fetched    bool // the state is from a fetch, not a delivery
 	ViaBranch  bool // linked by the thread's agent branch, not by a message
+	ViaIssue   bool // a pull request linked by the Linear issue its branch or title names
+
+	// A Linear issue's (#425): Provider is the connector, "github" or "linear"; Status the workflow status, Assignee and Priority;
+	// LinkedBy "message" (it holds the key) or "link" (a member linked it).
+	Provider string
+	Status   string
+	Assignee string
+	Priority string
+	LinkedBy string
 }
 
 // Key is the item's key, as references.Reference.Key.
-func (i LinkedItem) Key() string { return domain.ItemKey(i.Repository, i.Number) }
+func (i LinkedItem) Key() string {
+	if i.Provider == domain.KindLinear {
+		return "linear:" + domain.LinearKey(i.Repository, i.Number)
+	}
+	return domain.ItemKey(i.Repository, i.Number)
+}
 
 // Linked is the state of the items a thread references: keys are the keys of the references its messages make (the caller
 // knows them, with the thread's repo for bare #12), plus the pull request on the thread's agent branch. Who may read the
 // thread is the caller's to check: everyone who can sees these items, whatever their access on GitHub (ADR-0037 decision 3).
 func (s *Service) Linked(ctx context.Context, threadID string, keys []string) ([]LinkedItem, error) {
-	rows, err := s.q.ItemsOfKeysOrBranch(ctx, store.ItemsOfKeysOrBranchParams{Keys: keys, Branch: AgentBranch(threadID)})
+	issues, err := s.q.LinearKeysOfThread(ctx, threadID)
+	if err != nil {
+		return nil, err
+	}
+	issueKeys := make([]string, 0, len(issues))
+	for _, i := range issues {
+		issueKeys = append(issueKeys, i.IssueKey)
+	}
+	rows, err := s.q.ItemsOfKeysOrBranch(ctx, store.ItemsOfKeysOrBranchParams{Keys: keys, Branch: AgentBranch(threadID), IssueKeys: issueKeys})
 	if err != nil {
 		return nil, err
 	}
@@ -195,29 +233,60 @@ func (s *Service) Linked(ctx context.Context, threadID string, keys []string) ([
 	for i, r := range rows {
 		out[i] = LinkedItem{
 			Repository: r.Repo, Number: r.Number, Kind: r.Kind, Title: r.Title, State: r.State, Author: r.Author, URL: r.Url,
-			Reviewers: r.Reviewers, Withheld: r.Withheld, Fetched: r.Fetched,
+			Reviewers: r.Reviewers, Withheld: r.Withheld, Fetched: r.Fetched, Provider: domain.KindGitHub,
 		}
-		out[i].ViaBranch = !slices.Contains(keys, out[i].Key())
+		if !slices.Contains(keys, out[i].Key()) {
+			out[i].ViaBranch = r.HeadBranch != "" && r.HeadBranch == AgentBranch(threadID)
+			out[i].ViaIssue = !out[i].ViaBranch
+		}
+	}
+	return s.withLinear(ctx, out, issues, issueKeys)
+}
+
+// withLinear adds the Linear issues the thread is linked to (decision 10): those the hub knows, after the pull requests.
+func (s *Service) withLinear(ctx context.Context, out []LinkedItem, issues []store.LinearKeysOfThreadRow, issueKeys []string) ([]LinkedItem, error) {
+	if len(issueKeys) == 0 {
+		return out, nil
+	}
+	items, err := s.q.LinearItemsByKeys(ctx, issueKeys)
+	if err != nil {
+		return nil, err
+	}
+	for _, it := range items {
+		by := "message"
+		for _, i := range issues {
+			if i.IssueKey == it.IssueKey && i.Via == "link" {
+				by = "link" // a member's own link wins over a message's
+			}
+		}
+		out = append(out, LinkedItem{
+			Repository: it.TeamKey, Number: it.Number, Kind: domain.ItemIssue, Title: it.Title, State: it.State, URL: it.Url, Withheld: it.Withheld,
+			Fetched: it.Fetched, Provider: domain.KindLinear, Status: it.Status, Assignee: it.Assignee, Priority: it.Priority, LinkedBy: by,
+		})
 	}
 	return out, nil
 }
 
-// Liveness says whether the org has a GitHub connection, and whether deliveries arrive (one in the last LiveWindow). Without
+// Liveness says whether the org has a connection (GitHub or Linear), and whether deliveries arrive (one in the last LiveWindow). Without
 // a connection nothing is live and nothing is said (ADR-0037 decision 15).
 func (s *Service) Liveness(ctx context.Context) (connected, live bool, err error) {
-	if _, err := s.q.ActiveConnectionOfKind(ctx, domain.KindGitHub); errors.Is(err, pgx.ErrNoRows) {
-		return false, false, nil
-	} else if err != nil {
-		return false, false, err
+	for _, kind := range []string{domain.KindGitHub, domain.KindLinear} {
+		if _, err := s.q.ActiveConnectionOfKind(ctx, kind); errors.Is(err, pgx.ErrNoRows) {
+			continue
+		} else if err != nil {
+			return false, false, err
+		}
+		connected = true
+		at, err := s.q.LastDelivery(ctx, kind)
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return false, false, err
+		}
+		live = live || s.clock().Sub(at) < LiveWindow
 	}
-	at, err := s.q.LastDelivery(ctx)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return true, false, nil
-	}
-	if err != nil {
-		return false, false, err
-	}
-	return true, s.clock().Sub(at) < LiveWindow, nil
+	return connected, live, nil
 }
 
 func (s *Service) clock() time.Time {
@@ -239,12 +308,21 @@ type itemRef struct {
 // hub knows nothing of, and items that are open or draft (an ended one is told again by a delivery); a fetch that finds
 // what the hub knows records nothing. It returns how many items it recorded. Without a connection it does nothing.
 func (s *Service) Reconcile(ctx context.Context) (int, error) {
+	n, err := s.reconcileGitHub(ctx)
+	if err != nil {
+		return n, err
+	}
+	l, err := s.reconcileLinear(ctx)
+	return n + l, err
+}
+
+func (s *Service) reconcileGitHub(ctx context.Context) (int, error) {
 	if _, err := s.q.ActiveConnectionOfKind(ctx, domain.KindGitHub); errors.Is(err, pgx.ErrNoRows) {
 		return 0, nil
 	} else if err != nil {
 		return 0, err
 	}
-	at, err := s.q.LastDelivery(ctx)
+	at, err := s.q.LastDelivery(ctx, domain.KindGitHub)
 	if err == nil && s.webhookRecent > 0 && s.clock().Sub(at) < s.webhookRecent {
 		return 0, nil
 	}
@@ -421,7 +499,33 @@ func (f Fetcher) Handle(ctx context.Context, e eventstore.Recorded) error {
 			}
 		}
 	}
-	_, err = s.fetchItems(ctx, refs)
+	if _, err = s.fetchItems(ctx, refs); err != nil {
+		return err
+	}
+	return s.fetchUnknownLinear(ctx, m.MessageID)
+}
+
+// fetchUnknownLinear fetches the Linear issues a message holds the key of that the hub knows nothing of, when the org has a Linear
+// connection that covers their team (the key of a team it doesn't cover is plain text).
+func (s *Service) fetchUnknownLinear(ctx context.Context, messageID string) error {
+	conn, err := s.q.ActiveConnectionOfKind(ctx, domain.KindLinear)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	unknown, err := s.q.UnknownLinearOfMessage(ctx, messageID)
+	if err != nil {
+		return err
+	}
+	var refs []references.LinearRef
+	for _, u := range unknown {
+		if slices.Contains(conn.Teams, u.TeamKey) {
+			refs = append(refs, references.LinearRef{Team: u.TeamKey, Number: int(u.Number)})
+		}
+	}
+	_, err = s.fetchLinearRefs(ctx, conn, refs)
 	return err
 }
 

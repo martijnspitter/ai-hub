@@ -47,7 +47,11 @@ type Service struct {
 	admins Admins
 	keys   secretbox.Keyring
 	github GitHubAuth
+	linear LinearAPI
 	logger *slog.Logger
+
+	notices Notices
+	place   Place
 
 	threads       Threads
 	now           func() time.Time
@@ -61,6 +65,12 @@ type Options struct {
 	// GitHub verifies credentials against GitHub; the real client when nil.
 	GitHub GitHubAuth
 	Logger *slog.Logger
+	// Linear reads Linear with the org's API key; the real client when nil.
+	Linear LinearAPI
+	// Notices takes the hub's own entries out of threads (a deleted Linear comment's); without it a deletion removes nothing.
+	Notices Notices
+	// Place resolves a thread a member names, for linking it to a Linear issue; without it linking is refused.
+	Place Place
 	// Threads says which repo a thread has, for the bare #12 a message mentions; without it only named references are fetched.
 	Threads Threads
 	// Now is the clock; time.Now when nil.
@@ -77,6 +87,9 @@ func New(events *eventstore.Store, pool *pgxpool.Pool, admins Admins, o Options)
 	if o.GitHub == nil {
 		o.GitHub = &GitHubClient{}
 	}
+	if o.Linear == nil {
+		o.Linear = &LinearClient{}
+	}
 	if o.Logger == nil {
 		o.Logger = slog.New(slog.DiscardHandler)
 	}
@@ -84,7 +97,7 @@ func New(events *eventstore.Store, pool *pgxpool.Pool, admins Admins, o Options)
 		o.WebhookRecent = WebhookRecent
 	}
 	return &Service{
-		events: events, pool: pool, q: store.New(pool), admins: admins, keys: o.Keyring, github: o.GitHub, logger: o.Logger,
+		events: events, pool: pool, q: store.New(pool), admins: admins, keys: o.Keyring, github: o.GitHub, linear: o.Linear, logger: o.Logger, notices: o.Notices, place: o.Place,
 		threads: o.Threads, now: o.Now, webhookRecent: o.WebhookRecent,
 	}
 }

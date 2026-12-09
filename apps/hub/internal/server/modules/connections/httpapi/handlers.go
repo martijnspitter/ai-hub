@@ -1,4 +1,5 @@
-// Package httpapi implements the connection operations of the generated API (ADR-0016) and the GitHub webhook receiver.
+// Package httpapi implements the connection operations of the generated API (ADR-0016), the GitHub and Linear webhook receivers
+// and the linking of a thread to a Linear issue.
 package httpapi
 
 import (
@@ -53,17 +54,67 @@ func (h *Connections) CreateConnection(ctx context.Context, req api.CreateConnec
 	if err != nil {
 		return nil, err
 	}
-	if req.Body.Kind != domain.KindGitHub {
+	var c store.Connection
+	switch req.Body.Kind {
+	case domain.KindGitHub:
+		if req.Body.AppId == nil || req.Body.InstallationId == nil || req.Body.PrivateKey == nil {
+			return nil, domain.ErrInvalidApp
+		}
+		c, err = h.svc.CreateGitHub(ctx, a, req.Params.IdempotencyKey, app.GitHubSetup{
+			AppID: *req.Body.AppId, InstallationID: *req.Body.InstallationId,
+			PrivateKey: []byte(*req.Body.PrivateKey), WebhookSecret: []byte(req.Body.WebhookSecret),
+		})
+	case domain.KindLinear:
+		if req.Body.ApiKey == nil {
+			return nil, app.ErrInvalidAPIKey
+		}
+		c, err = h.svc.CreateLinear(ctx, a, req.Params.IdempotencyKey, app.LinearSetup{APIKey: []byte(*req.Body.ApiKey), WebhookSecret: []byte(req.Body.WebhookSecret)})
+	default:
 		return nil, domain.ErrInvalidKind
 	}
-	c, err := h.svc.CreateGitHub(ctx, a, req.Params.IdempotencyKey, app.GitHubSetup{
-		AppID: req.Body.AppId, InstallationID: req.Body.InstallationId,
-		PrivateKey: []byte(req.Body.PrivateKey), WebhookSecret: []byte(req.Body.WebhookSecret),
-	})
 	if err != nil {
 		return nil, err
 	}
 	return api.CreateConnection201JSONResponse(toConnection(c)), nil
+}
+
+// ReceiveLinearWebhook implements receive_linear_webhook: public, authenticated by the signature over the raw body.
+func (h *Connections) ReceiveLinearWebhook(ctx context.Context, req api.ReceiveLinearWebhookRequestObject) (api.ReceiveLinearWebhookResponseObject, error) {
+	p := req.Params
+	err := withWebhookBody(req.Body, func(body []byte) error {
+		return h.svc.ReceiveLinear(ctx, app.LinearDelivery{ID: valueOf(p.LinearDelivery), Event: valueOf(p.LinearEvent), Signature: valueOf(p.LinearSignature), Body: body})
+	})
+	return api.ReceiveLinearWebhook202Response{}, err
+}
+
+// LinkThreadIssue implements link_thread_issue.
+func (h *Connections) LinkThreadIssue(ctx context.Context, req api.LinkThreadIssueRequestObject) (api.LinkThreadIssueResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	l, err := h.svc.LinkThreadIssue(ctx, a, req.Params.IdempotencyKey, req.ThreadId, req.Body.Issue)
+	if err != nil {
+		return nil, err
+	}
+	return api.LinkThreadIssue200JSONResponse(toIssueLink(l)), nil
+}
+
+// UnlinkThreadIssue implements unlink_thread_issue.
+func (h *Connections) UnlinkThreadIssue(ctx context.Context, req api.UnlinkThreadIssueRequestObject) (api.UnlinkThreadIssueResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	l, err := h.svc.UnlinkThreadIssue(ctx, a, req.Params.IdempotencyKey, req.ThreadId, req.IssueKey)
+	if err != nil {
+		return nil, err
+	}
+	return api.UnlinkThreadIssue200JSONResponse(toIssueLink(l)), nil
+}
+
+func toIssueLink(l app.IssueLink) api.ThreadIssueLink {
+	return api.ThreadIssueLink{ThreadId: l.ThreadID, Issue: l.Issue, Linked: l.Linked}
 }
 
 // GetConnection implements get_connection.
@@ -94,32 +145,42 @@ func (h *Connections) RevokeConnection(ctx context.Context, req api.RevokeConnec
 
 // ReceiveGithubWebhook implements receive_github_webhook: public, authenticated by the signature over the raw body.
 func (h *Connections) ReceiveGithubWebhook(ctx context.Context, req api.ReceiveGithubWebhookRequestObject) (api.ReceiveGithubWebhookResponseObject, error) {
-	body, err := io.ReadAll(io.LimitReader(req.Body, app.MaxWebhookBody+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(body) > app.MaxWebhookBody {
-		return nil, app.ErrBodyTooLarge
-	}
-	d := app.GitHubDelivery{Body: body}
-	if v := req.Params.XGitHubDelivery; v != nil {
-		d.ID = *v
-	}
-	if v := req.Params.XGitHubEvent; v != nil {
-		d.Event = *v
-	}
-	if v := req.Params.XHubSignature256; v != nil {
-		d.Signature = *v
-	}
-	if err := h.svc.ReceiveGitHub(ctx, d); err != nil {
-		return nil, err
-	}
-	return api.ReceiveGithubWebhook202Response{}, nil
+	p := req.Params
+	err := withWebhookBody(req.Body, func(body []byte) error {
+		return h.svc.ReceiveGitHub(ctx, app.GitHubDelivery{ID: valueOf(p.XGitHubDelivery), Event: valueOf(p.XGitHubEvent), Signature: valueOf(p.XHubSignature256), Body: body})
+	})
+	return api.ReceiveGithubWebhook202Response{}, err
 }
 
 func toConnection(c store.Connection) api.Connection {
-	return api.Connection{
+	out := api.Connection{
 		Id: c.ID, Kind: c.Kind, Status: c.Status, AppId: c.AppID, InstallationId: c.InstallationID,
 		CreatedBy: c.CreatedBy, CreatedAt: c.CreatedAt, RevokedBy: c.RevokedBy, RevokedAt: c.RevokedAt,
 	}
+	if c.Workspace != "" {
+		out.Workspace = &c.Workspace
+		out.Teams = &c.Teams
+	}
+	return out
+}
+
+// withWebhookBody reads a delivery's raw body, at most app.MaxWebhookBody bytes (what an unauthenticated caller can make the hub
+// hold), and hands it to receive.
+func withWebhookBody(r io.Reader, receive func(body []byte) error) error {
+	body, err := io.ReadAll(io.LimitReader(r, app.MaxWebhookBody+1))
+	if err != nil {
+		return err
+	}
+	if len(body) > app.MaxWebhookBody {
+		return app.ErrBodyTooLarge
+	}
+	return receive(body)
+}
+
+// valueOf is a header's value, "" when the caller sent none.
+func valueOf(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
 }

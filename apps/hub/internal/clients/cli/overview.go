@@ -59,6 +59,9 @@ func renderOverview(w io.Writer, o client.ThreadOverview, now time.Time, limit i
 			if state == "unknown" {
 				state = "state unknown"
 			}
+			if r.Status != nil && *r.Status != "" { // a Linear issue: the team's own word for where it stands
+				state = *r.Status
+			}
 			title := ""
 			if r.Title != nil && *r.Title != "" {
 				title = " " + preview(*r.Title, 80)
@@ -66,7 +69,7 @@ func renderOverview(w io.Writer, o client.ThreadOverview, now time.Time, limit i
 			p.f("  %s %s%s%s\n", r.Label, state, title, liveNote(r))
 		}
 		if o.LiveEvents != nil && !*o.LiveEvents {
-			p.f("  (no live events: GitHub's webhook doesn't reach the hub, so these states are fetched every few minutes)\n")
+			p.f("  (no live events: the webhook of GitHub or Linear doesn't reach the hub, so these states are fetched every few minutes)\n")
 		}
 	}
 
@@ -217,6 +220,22 @@ func (p *printer) f(format string, a ...any) {
 // liveNote is who opened a reference and who was asked to review it, when the org's connection knows it (ADR-0037); it is
 // outside text, shown as data.
 func liveNote(r client.ThreadReference) string {
+	if r.Provider != nil && *r.Provider == "linear" { // an issue: who it is assigned to and how urgent
+		var parts []string
+		if r.Assignee != nil {
+			parts = append(parts, "assigned to "+*r.Assignee)
+		}
+		if r.Priority != nil && *r.Priority != "No priority" {
+			parts = append(parts, *r.Priority+" priority")
+		}
+		if r.Source != nil && *r.Source == client.ThreadReferenceSourceFetch {
+			parts = append(parts, "fetched")
+		}
+		if len(parts) == 0 {
+			return ""
+		}
+		return " (" + strings.Join(parts, ", ") + ")"
+	}
 	if r.Author == nil {
 		return ""
 	}

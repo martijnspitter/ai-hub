@@ -26,18 +26,14 @@ func overviewSources(messaging *messagingapp.Service, activity *activityapp.Serv
 				out[i] = overviewapp.LiveItem{
 					Key: it.Key(), Repo: it.Repository, Number: int(it.Number), Kind: it.Kind, Title: it.Title, State: it.State, Author: it.Author,
 					URL: it.URL, Reviewers: it.Reviewers, Withheld: it.Withheld, Fetched: it.Fetched, ViaBranch: it.ViaBranch,
+					Provider: it.Provider, Status: it.Status, Assignee: it.Assignee, Priority: it.Priority, LinkedBy: linkedBy(it),
 				}
 			}
 			return out, nil
 		},
 		LiveEvents: connections.Liveness,
 		// Whoever can read the thread may update its Overview (as for replying): a thread they can't is not found.
-		Place: func(ctx context.Context, a auth.Actor, ref string) (string, string, error) {
-			if _, err := messaging.ReadThread(ctx, a, ref, messagingapp.ThreadRead{Tail: 1}); err != nil {
-				return "", "", err
-			}
-			return messaging.ThreadScope(ctx, ref)
-		},
+		Place: threadPlace(messaging),
 		Thread: func(ctx context.Context, a auth.Actor, ref string, replies int) (overviewapp.Thread, error) {
 			p, err := messaging.ReadThread(ctx, a, ref, messagingapp.ThreadRead{Tail: replies})
 			if err != nil {
@@ -94,4 +90,27 @@ func overviewSources(messaging *messagingapp.Service, activity *activityapp.Serv
 			return out, nil
 		},
 	}
+}
+
+// threadPlace resolves a thread an actor names to its id and the scope of its events: for whoever may read it (a thread they
+// can't is not found). Updating its Overview and linking it to a Linear issue are for those who may reply.
+func threadPlace(messaging *messagingapp.Service) func(ctx context.Context, a auth.Actor, ref string) (string, string, error) {
+	return func(ctx context.Context, a auth.Actor, ref string) (string, string, error) {
+		if _, err := messaging.ReadThread(ctx, a, ref, messagingapp.ThreadRead{Tail: 1}); err != nil {
+			return "", "", err
+		}
+		return messaging.ThreadScope(ctx, ref)
+	}
+}
+
+// linkedBy says how a live item that no message of the thread names got into it: through its agent branch, through a Linear issue
+// its branch or title names, or, for a Linear issue, by a key in a message or by hand. Empty for one a message names.
+func linkedBy(it connectionsapp.LinkedItem) string {
+	switch {
+	case it.ViaBranch:
+		return overviewapp.LinkedByBranch
+	case it.ViaIssue:
+		return overviewapp.LinkedByIssue
+	}
+	return it.LinkedBy
 }

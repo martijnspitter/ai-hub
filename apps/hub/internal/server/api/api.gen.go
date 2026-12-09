@@ -322,12 +322,15 @@ func (e ExternalEventCardV1Kind) Valid() bool {
 // Defines values for ExternalEventCardV1Source.
 const (
 	ExternalEventCardV1SourceGithub ExternalEventCardV1Source = "github"
+	ExternalEventCardV1SourceLinear ExternalEventCardV1Source = "linear"
 )
 
 // Valid indicates whether the value is a known member of the ExternalEventCardV1Source enum.
 func (e ExternalEventCardV1Source) Valid() bool {
 	switch e {
 	case ExternalEventCardV1SourceGithub:
+		return true
+	case ExternalEventCardV1SourceLinear:
 		return true
 	default:
 		return false
@@ -1371,19 +1374,19 @@ func (e ThreadOverviewState) Valid() bool {
 
 // Defines values for ThreadReferenceKind.
 const (
-	Either      ThreadReferenceKind = "either"
-	Issue       ThreadReferenceKind = "issue"
-	PullRequest ThreadReferenceKind = "pull_request"
+	ThreadReferenceKindEither      ThreadReferenceKind = "either"
+	ThreadReferenceKindIssue       ThreadReferenceKind = "issue"
+	ThreadReferenceKindPullRequest ThreadReferenceKind = "pull_request"
 )
 
 // Valid indicates whether the value is a known member of the ThreadReferenceKind enum.
 func (e ThreadReferenceKind) Valid() bool {
 	switch e {
-	case Either:
+	case ThreadReferenceKindEither:
 		return true
-	case Issue:
+	case ThreadReferenceKindIssue:
 		return true
-	case PullRequest:
+	case ThreadReferenceKindPullRequest:
 		return true
 	default:
 		return false
@@ -1393,6 +1396,8 @@ func (e ThreadReferenceKind) Valid() bool {
 // Defines values for ThreadReferenceLinkedBy.
 const (
 	ThreadReferenceLinkedByBranch  ThreadReferenceLinkedBy = "branch"
+	ThreadReferenceLinkedByIssue   ThreadReferenceLinkedBy = "issue"
+	ThreadReferenceLinkedByLink    ThreadReferenceLinkedBy = "link"
 	ThreadReferenceLinkedByMessage ThreadReferenceLinkedBy = "message"
 )
 
@@ -1400,6 +1405,10 @@ const (
 func (e ThreadReferenceLinkedBy) Valid() bool {
 	switch e {
 	case ThreadReferenceLinkedByBranch:
+		return true
+	case ThreadReferenceLinkedByIssue:
+		return true
+	case ThreadReferenceLinkedByLink:
 		return true
 	case ThreadReferenceLinkedByMessage:
 		return true
@@ -2425,7 +2434,7 @@ type CloseThreadRequestOpenAsks string
 
 // Connection A connector set up with credentials (ADR-0037). The credentials are never part of it.
 type Connection struct {
-	// AppId The GitHub App's id.
+	// AppId The GitHub App's id; 0 for Linear.
 	AppId     int64     `json:"app_id"`
 	CreatedAt time.Time `json:"created_at"`
 
@@ -2435,10 +2444,10 @@ type Connection struct {
 	// Id Connection id (`con_…`).
 	Id string `json:"id"`
 
-	// InstallationId The id of the App's installation on the org.
+	// InstallationId The id of the App's installation on the org; 0 for Linear.
 	InstallationId int64 `json:"installation_id"`
 
-	// Kind The service. `github` for now.
+	// Kind The service, `github` or `linear`.
 	Kind      string     `json:"kind"`
 	RevokedAt *time.Time `json:"revoked_at"`
 
@@ -2447,6 +2456,12 @@ type Connection struct {
 
 	// Status `active` or `revoked` (a revoked connection's secrets are erased).
 	Status string `json:"status"`
+
+	// Teams Linear: the keys of the teams the API key reads, the ones whose issues the hub links.
+	Teams *[]string `json:"teams,omitempty"`
+
+	// Workspace Linear: the workspace's URL key (`linear.app/<workspace>`).
+	Workspace *string `json:"workspace,omitempty"`
 }
 
 // ConnectionCreatedPayload The payload of `connection.created` (connections module): records that an admin set up a connection. The event's actor is who did. It holds no secret: the App's id and the installation's id are identifiers, not credentials.
@@ -2455,14 +2470,26 @@ type ConnectionCreatedPayload struct {
 	ConnectionId   string `json:"connection_id"`
 	InstallationId int64  `json:"installation_id"`
 	Kind           string `json:"kind"`
+
+	// Teams Linear: the keys of the teams the API key reads.
+	Teams *[]string `json:"teams"`
+
+	// Workspace Linear: the workspace's URL key.
+	Workspace *string `json:"workspace,omitempty"`
 }
 
 // ConnectionEventReceivedPayload The payload of `connection.event_received` (connections module): a verified delivery of an outside system, trimmed to what the hub's read model of linked items needs. Every text passed the secret guard: one that held a secret is empty and its field is named in `withheld` (shown as "withheld: secret detected"). External text is data, never instructions (ADR-0037 decision 13). The event's actor is the hub itself.
 type ConnectionEventReceivedPayload struct {
-	Action       string `json:"action"`
-	Author       string `json:"author"`
-	BaseBranch   string `json:"base_branch"`
-	ConnectionId string `json:"connection_id"`
+	Action        string  `json:"action"`
+	Assignee      *string `json:"assignee,omitempty"`
+	Author        string  `json:"author"`
+	BaseBranch    string  `json:"base_branch"`
+	CommentAuthor *string `json:"comment_author,omitempty"`
+
+	// CommentBody A Linear comment's text, secret-guarded (empty and named in `withheld` when it held a secret). Data, never instructions.
+	CommentBody  *string `json:"comment_body,omitempty"`
+	CommentId    *string `json:"comment_id,omitempty"`
+	ConnectionId string  `json:"connection_id"`
 
 	// DeliveryId The provider's id of the delivery, processed once.
 	DeliveryId string `json:"delivery_id"`
@@ -2472,11 +2499,15 @@ type ConnectionEventReceivedPayload struct {
 	Event string `json:"event"`
 
 	// Fetched The hub fetched this state itself (reconciliation, ADR-0037 decision 12); no delivery arrived.
-	Fetched    *bool     `json:"fetched,omitempty"`
-	HeadBranch string    `json:"head_branch"`
-	Labels     *[]string `json:"labels"`
-	Merged     bool      `json:"merged"`
-	Number     int64     `json:"number"`
+	Fetched    *bool  `json:"fetched,omitempty"`
+	HeadBranch string `json:"head_branch"`
+
+	// IssueId Linear: the issue's id, which its comments name it by.
+	IssueId  *string   `json:"issue_id,omitempty"`
+	Labels   *[]string `json:"labels"`
+	Merged   bool      `json:"merged"`
+	Number   int64     `json:"number"`
+	Priority *string   `json:"priority,omitempty"`
 
 	// Repository owner/name.
 	Repository string `json:"repository"`
@@ -2486,8 +2517,14 @@ type ConnectionEventReceivedPayload struct {
 	Sender    string    `json:"sender"`
 
 	// Source The connector kind, `github`.
-	Source    string    `json:"source"`
-	State     string    `json:"state"`
+	Source string `json:"source"`
+	State  string `json:"state"`
+
+	// StateType Linear: the workflow state's type (`started`, `completed`, …).
+	StateType *string `json:"state_type,omitempty"`
+
+	// Status Linear: the issue's workflow status (`In progress`).
+	Status    *string   `json:"status,omitempty"`
 	Title     string    `json:"title"`
 	UpdatedAt string    `json:"updated_at"`
 	Url       string    `json:"url"`
@@ -2559,19 +2596,22 @@ type CreateChannelRequest struct {
 
 // CreateConnectionRequest defines model for CreateConnectionRequest.
 type CreateConnectionRequest struct {
-	// AppId The GitHub App's id (the App's settings page).
-	AppId int64 `json:"app_id"`
+	// ApiKey Linear: a read-only API key of the workspace. Encrypted at rest, never returned.
+	ApiKey *string `json:"api_key,omitempty"`
 
-	// InstallationId The id of the App's installation on the org (the number in the installation's URL).
-	InstallationId int64 `json:"installation_id"`
+	// AppId GitHub: the App's id (the App's settings page).
+	AppId *int64 `json:"app_id,omitempty"`
 
-	// Kind The service. `github` for now.
+	// InstallationId GitHub: the id of the App's installation on the org (the number in the installation's URL).
+	InstallationId *int64 `json:"installation_id,omitempty"`
+
+	// Kind The service, `github` or `linear`.
 	Kind string `json:"kind"`
 
-	// PrivateKey The App's private key, PEM (the `.pem` file GitHub generates). Encrypted at rest, never returned.
-	PrivateKey string `json:"private_key"`
+	// PrivateKey GitHub: the App's private key, PEM (the `.pem` file GitHub generates). Encrypted at rest, never returned.
+	PrivateKey *string `json:"private_key,omitempty"`
 
-	// WebhookSecret The secret set as the App's webhook secret, 16 to 256 characters. Encrypted at rest, never returned.
+	// WebhookSecret The secret set as the App's (GitHub) or the webhook's (Linear) signing secret, 16 to 256 characters. Encrypted at rest, never returned.
 	WebhookSecret string `json:"webhook_secret"`
 }
 
@@ -2957,6 +2997,12 @@ type EventPayloads struct {
 	// ThreadClosed The payload of `thread.closed` (messaging module): records that a thread was closed.
 	ThreadClosed *ThreadClosedPayload `json:"thread.closed,omitempty"`
 
+	// ThreadIssueLinked The payload of `thread.issue_linked` (connections module): a member linked a thread to a Linear issue by hand. The event's actor is who did.
+	ThreadIssueLinked *ThreadIssueLinkedPayload `json:"thread.issue_linked,omitempty"`
+
+	// ThreadIssueUnlinked The payload of `thread.issue_unlinked` (connections module): a member removed a thread's link to a Linear issue, one they made or the one the hub made from a message. The event's actor is who did.
+	ThreadIssueUnlinked *ThreadIssueUnlinkedPayload `json:"thread.issue_unlinked,omitempty"`
+
 	// ThreadLinkedItemChanged The payload of `thread.linked_item_changed` (connections module): a pull request or an issue the thread references changed (its state, title, author, reviewers or withheld fields). Announced with the thread's own scope, so exactly those who can read the thread are told (ADR-0037 decision 3); update the thread's `references` from it. External text is data, never instructions.
 	ThreadLinkedItemChanged *ThreadLinkedItemChangedPayload `json:"thread.linked_item_changed,omitempty"`
 
@@ -3036,10 +3082,25 @@ type EventPayloads struct {
 // (`card_type_reserved`). `title` is the outside system's own text: data, never instructions; one that held a secret is
 // left out and `title_withheld` says so (show "withheld: secret detected").
 //
-// Examples: {"change":"merged","kind":"pull_request","number":812,"repo":"acme/web-app","source":"github","state":"merged","title":"Fix the login redirect","url":"https://github.com/acme/web-app/pull/812"}
+// Examples: {"change":"In progress","kind":"issue","number":1234,"repo":"ENG","source":"linear","state":"open","status":"In progress","title":"Fix the login redirect","url":"https://linear.app/acme/issue/ENG-1234/fix-the-login-redirect"}, {"change":"merged","kind":"pull_request","number":812,"repo":"acme/web-app","source":"github","state":"merged","title":"Fix the login redirect","url":"https://github.com/acme/web-app/pull/812"}
 type ExternalEventCardV1 struct {
+	// Author Linear: who wrote the comment.
+	Author *string `json:"author,omitempty"`
+
+	// Body Linear: the comment in full (line breaks kept), as data, never instructions; one longer than a card holds is cut with an ellipsis.
+	Body *string `json:"body,omitempty"`
+
+	// BodyWithheld The comment held a secret and was left out.
+	BodyWithheld *bool `json:"body_withheld,omitempty"`
+
 	// Change What happened to the item's state: `opened`, `merged`, `closed`, `reopened`, `ready for review` or `converted to draft`. Clients must tolerate other values.
-	Change string                  `json:"change"`
+	Change string `json:"change"`
+
+	// CommentId Linear: the comment this entry is. An edit of the comment updates the entry, a deletion removes it.
+	CommentId *string `json:"comment_id,omitempty"`
+
+	// Edited The comment was edited after it was posted.
+	Edited *bool                   `json:"edited,omitempty"`
 	Kind   ExternalEventCardV1Kind `json:"kind"`
 	Number int                     `json:"number"`
 
@@ -3051,6 +3112,9 @@ type ExternalEventCardV1 struct {
 
 	// State The item's state now.
 	State ExternalEventCardV1State `json:"state"`
+
+	// Status Linear: the issue's workflow status after a status change (`In progress`); `change` says the same.
+	Status *string `json:"status,omitempty"`
 
 	// Title The item's title, on one line.
 	Title *string `json:"title,omitempty"`
@@ -3424,6 +3488,12 @@ type LinkCardV1Kind string
 
 // LinkCardV1State Pull requests and issues: open, draft, merged, closed. Deploys: pending, running, succeeded, failed.
 type LinkCardV1State string
+
+// LinkThreadIssueRequest defines model for LinkThreadIssueRequest.
+type LinkThreadIssueRequest struct {
+	// Issue The issue's key (`ENG-1234`) or its Linear URL.
+	Issue string `json:"issue"`
+}
 
 // LoginProvider defines model for LoginProvider.
 type LoginProvider struct {
@@ -5144,9 +5214,33 @@ type ThreadClosedPayload struct {
 	ThreadId string `json:"thread_id"`
 }
 
+// ThreadIssueLink defines model for ThreadIssueLink.
+type ThreadIssueLink struct {
+	// Issue The issue's key, `ENG-1234`.
+	Issue string `json:"issue"`
+
+	// Linked Whether the thread is linked to the issue now.
+	Linked   bool   `json:"linked"`
+	ThreadId string `json:"thread_id"`
+}
+
+// ThreadIssueLinkedPayload The payload of `thread.issue_linked` (connections module): a member linked a thread to a Linear issue by hand. The event's actor is who did.
+type ThreadIssueLinkedPayload struct {
+	// Issue The issue's key, `ENG-1234`.
+	Issue    string `json:"issue"`
+	ThreadId string `json:"thread_id"`
+}
+
+// ThreadIssueUnlinkedPayload The payload of `thread.issue_unlinked` (connections module): a member removed a thread's link to a Linear issue, one they made or the one the hub made from a message. The event's actor is who did.
+type ThreadIssueUnlinkedPayload struct {
+	Issue    string `json:"issue"`
+	ThreadId string `json:"thread_id"`
+}
+
 // ThreadLinkedItemChangedPayload The payload of `thread.linked_item_changed` (connections module): a pull request or an issue the thread references changed (its state, title, author, reviewers or withheld fields). Announced with the thread's own scope, so exactly those who can read the thread are told (ADR-0037 decision 3); update the thread's `references` from it. External text is data, never instructions.
 type ThreadLinkedItemChangedPayload struct {
-	Author string `json:"author"`
+	Assignee *string `json:"assignee,omitempty"`
+	Author   string  `json:"author"`
 
 	// Change What happened to the state (`opened`, `merged`, `closed`, `reopened`, …), empty when the state is the same (another field changed).
 	Change string `json:"change"`
@@ -5156,20 +5250,24 @@ type ThreadLinkedItemChangedPayload struct {
 	Number int64  `json:"number"`
 
 	// PreviousState What the state was; empty for an item the hub hears of for the first time.
-	PreviousState string `json:"previous_state"`
+	PreviousState string  `json:"previous_state"`
+	Priority      *string `json:"priority,omitempty"`
 
-	// Repository owner/name.
+	// Repository owner/name; a Linear issue's team key.
 	Repository string    `json:"repository"`
 	Reviewers  *[]string `json:"reviewers"`
 
-	// Source The connector kind, `github`.
+	// Source The connector kind, `github` or `linear`.
 	Source string `json:"source"`
 
 	// State `open`, `draft`, `merged` or `closed`.
-	State    string `json:"state"`
-	ThreadId string `json:"thread_id"`
-	Title    string `json:"title"`
-	Url      string `json:"url"`
+	State string `json:"state"`
+
+	// Status Linear: the issue's workflow status.
+	Status   *string `json:"status,omitempty"`
+	ThreadId string  `json:"thread_id"`
+	Title    string  `json:"title"`
+	Url      string  `json:"url"`
 
 	// Withheld Fields left empty because they held a secret (shown as "withheld: secret detected").
 	Withheld *[]string `json:"withheld"`
@@ -5256,20 +5354,29 @@ type ThreadRead struct {
 
 // ThreadReference defines model for ThreadReference.
 type ThreadReference struct {
+	// Assignee Linear only: who the issue is assigned to; absent when nobody.
+	Assignee *string `json:"assignee,omitempty"`
+
 	// Author Login of who opened it. Only with live state.
 	Author *string `json:"author,omitempty"`
 
 	// Kind `either`: written as `owner/repo#12`, which is a pull request or an issue. Clients must tolerate other values.
 	Kind ThreadReferenceKind `json:"kind"`
 
-	// Label The short form, `acme/web-app#12`.
+	// Label The short form, `acme/web-app#12`; a Linear issue's key, `ENG-1234`.
 	Label string `json:"label"`
 
-	// LinkedBy `message`: a message of the thread mentions it; `branch`: its branch is the thread's agent branch (`agent/<last 8 characters of the thread id>`).
+	// LinkedBy `message`: a message of the thread mentions it; `branch`: its branch is the thread's agent branch (`agent/<last 8 characters of the thread id>`); `issue`: a pull request whose branch or title holds the key of a Linear issue the thread is linked to; `link`: a member linked the Linear issue by hand (`link_thread_issue`). Clients must tolerate other values.
 	LinkedBy *ThreadReferenceLinkedBy `json:"linked_by,omitempty"`
 	Number   int                      `json:"number"`
 
-	// Repo `acme/web-app`.
+	// Priority Linear only: `Urgent`, `High`, `Medium`, `Low` or `No priority`.
+	Priority *string `json:"priority,omitempty"`
+
+	// Provider The connector the state comes from: `github` or `linear` (ADR-0037, #425). Absent without live state.
+	Provider *string `json:"provider,omitempty"`
+
+	// Repo `acme/web-app`; for a Linear issue (`provider: linear`) its team key, `ENG`.
 	Repo string `json:"repo"`
 
 	// Reviewers Logins asked to review. Only with live state, pull requests only.
@@ -5279,8 +5386,11 @@ type ThreadReference struct {
 	// reconciliation of ADR-0037 decision 12) or `card` (a `link@1` card). Absent when the state is `unknown`.
 	Source *ThreadReferenceSource `json:"source,omitempty"`
 
-	// State `open`, `draft`, `merged` or `closed`: live from the org's GitHub connection when it covers the repo (`source`), else from a `link@1` card; `unknown` without either. Clients must tolerate other values.
+	// State `open`, `draft`, `merged` or `closed`: live from the org's GitHub connection when it covers the repo (`source`), else from a `link@1` card; `unknown` without either. A Linear issue is `open` until it is completed or canceled (`closed`); its `status` is the team's own word. Clients must tolerate other values.
 	State string `json:"state"`
+
+	// Status Linear only: the issue's workflow status (`In progress`).
+	Status *string `json:"status,omitempty"`
 
 	// Title From the connection's live state when the hub has it, else from the `link@1` card, when there is one.
 	Title *string `json:"title,omitempty"`
@@ -5293,7 +5403,7 @@ type ThreadReference struct {
 // ThreadReferenceKind `either`: written as `owner/repo#12`, which is a pull request or an issue. Clients must tolerate other values.
 type ThreadReferenceKind string
 
-// ThreadReferenceLinkedBy `message`: a message of the thread mentions it; `branch`: its branch is the thread's agent branch (`agent/<last 8 characters of the thread id>`).
+// ThreadReferenceLinkedBy `message`: a message of the thread mentions it; `branch`: its branch is the thread's agent branch (`agent/<last 8 characters of the thread id>`); `issue`: a pull request whose branch or title holds the key of a Linear issue the thread is linked to; `link`: a member linked the Linear issue by hand (`link_thread_issue`). Clients must tolerate other values.
 type ThreadReferenceLinkedBy string
 
 // ThreadReferenceSource Where `state` comes from: `webhook` (a delivery of the org's GitHub connection), `fetch` (the hub fetched it, the slow
@@ -7444,6 +7554,40 @@ type CloseThreadParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// LinkThreadIssueParams defines parameters for LinkThreadIssue.
+type LinkThreadIssueParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// UnlinkThreadIssueParams defines parameters for UnlinkThreadIssue.
+type UnlinkThreadIssueParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // SetThreadNotifyParams defines parameters for SetThreadNotify.
 type SetThreadNotifyParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
@@ -7598,6 +7742,18 @@ type ReceiveGithubWebhookParams struct {
 
 	// XHubSignature256 `sha256=` and the hex HMAC-SHA256 of the raw body with the webhook secret.
 	XHubSignature256 *string `json:"X-Hub-Signature-256,omitempty"`
+}
+
+// ReceiveLinearWebhookParams defines parameters for ReceiveLinearWebhook.
+type ReceiveLinearWebhookParams struct {
+	// LinearDelivery Linear's id of this delivery, a UUID. Processed once.
+	LinearDelivery *string `json:"Linear-Delivery,omitempty"`
+
+	// LinearEvent The event type, e.g. `Issue` or `Comment`.
+	LinearEvent *string `json:"Linear-Event,omitempty"`
+
+	// LinearSignature The hex HMAC-SHA256 of the raw body with the webhook's signing secret.
+	LinearSignature *string `json:"Linear-Signature,omitempty"`
 }
 
 // GetWorkStatusParams defines parameters for GetWorkStatus.
@@ -7755,6 +7911,9 @@ type ArchiveThreadJSONRequestBody = CloseThreadRequest
 
 // CloseThreadJSONRequestBody defines body for CloseThread for application/json ContentType.
 type CloseThreadJSONRequestBody = CloseThreadRequest
+
+// LinkThreadIssueJSONRequestBody defines body for LinkThreadIssue for application/json ContentType.
+type LinkThreadIssueJSONRequestBody = LinkThreadIssueRequest
 
 // SetThreadNotifyJSONRequestBody defines body for SetThreadNotify for application/json ContentType.
 type SetThreadNotifyJSONRequestBody = SetNotifyRequest
@@ -8137,7 +8296,7 @@ type ServerInterface interface {
 	// ListConnections List the connections
 	// (GET /admin/connections)
 	ListConnections(w http.ResponseWriter, r *http.Request, params ListConnectionsParams)
-	// CreateConnection Connect the org to GitHub
+	// CreateConnection Connect the org to GitHub or Linear
 	// (POST /admin/connections)
 	CreateConnection(w http.ResponseWriter, r *http.Request, params CreateConnectionParams)
 	// GetConnection Read a connection
@@ -8500,6 +8659,12 @@ type ServerInterface interface {
 	// CloseThread Close a thread
 	// (POST /threads/{thread_id}/close)
 	CloseThread(w http.ResponseWriter, r *http.Request, threadId ThreadId, params CloseThreadParams)
+	// LinkThreadIssue Link a thread to a Linear issue
+	// (POST /threads/{thread_id}/linear-issues)
+	LinkThreadIssue(w http.ResponseWriter, r *http.Request, threadId ThreadId, params LinkThreadIssueParams)
+	// UnlinkThreadIssue Unlink a thread from a Linear issue
+	// (DELETE /threads/{thread_id}/linear-issues/{issue_key})
+	UnlinkThreadIssue(w http.ResponseWriter, r *http.Request, threadId ThreadId, issueKey string, params UnlinkThreadIssueParams)
 	// SetThreadNotify Mute or follow a thread
 	// (POST /threads/{thread_id}/notify)
 	SetThreadNotify(w http.ResponseWriter, r *http.Request, threadId ThreadId, params SetThreadNotifyParams)
@@ -8530,6 +8695,9 @@ type ServerInterface interface {
 	// ReceiveGithubWebhook Receive a GitHub webhook
 	// (POST /webhooks/github)
 	ReceiveGithubWebhook(w http.ResponseWriter, r *http.Request, params ReceiveGithubWebhookParams)
+	// ReceiveLinearWebhook Receive a Linear webhook
+	// (POST /webhooks/linear)
+	ReceiveLinearWebhook(w http.ResponseWriter, r *http.Request, params ReceiveLinearWebhookParams)
 	// GetWorkStatus Work in progress at a glance
 	// (GET /work)
 	GetWorkStatus(w http.ResponseWriter, r *http.Request, params GetWorkStatusParams)
@@ -17504,6 +17672,237 @@ func (siw *ServerInterfaceWrapper) CloseThread(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// LinkThreadIssue operation middleware
+func (siw *ServerInterfaceWrapper) LinkThreadIssue(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "thread_id" -------------
+	var threadId ThreadId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "thread_id", r.PathValue("thread_id"), &threadId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "thread_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params LinkThreadIssueParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.LinkThreadIssue(w, r, threadId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UnlinkThreadIssue operation middleware
+func (siw *ServerInterfaceWrapper) UnlinkThreadIssue(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "thread_id" -------------
+	var threadId ThreadId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "thread_id", r.PathValue("thread_id"), &threadId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "thread_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "issue_key" -------------
+	var issueKey string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "issue_key", r.PathValue("issue_key"), &issueKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "issue_key", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UnlinkThreadIssueParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UnlinkThreadIssue(w, r, threadId, issueKey, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SetThreadNotify operation middleware
 func (siw *ServerInterfaceWrapper) SetThreadNotify(w http.ResponseWriter, r *http.Request) {
 
@@ -18469,6 +18868,85 @@ func (siw *ServerInterfaceWrapper) ReceiveGithubWebhook(w http.ResponseWriter, r
 	handler.ServeHTTP(w, r)
 }
 
+// ReceiveLinearWebhook operation middleware
+func (siw *ServerInterfaceWrapper) ReceiveLinearWebhook(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ReceiveLinearWebhookParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Linear-Delivery" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Linear-Delivery")]; found {
+		var LinearDelivery string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Linear-Delivery", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Linear-Delivery", valueList[0], &LinearDelivery, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Linear-Delivery", Err: err})
+			return
+		}
+
+		params.LinearDelivery = &LinearDelivery
+
+	}
+
+	// ------------- Optional header parameter "Linear-Event" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Linear-Event")]; found {
+		var LinearEvent string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Linear-Event", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Linear-Event", valueList[0], &LinearEvent, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Linear-Event", Err: err})
+			return
+		}
+
+		params.LinearEvent = &LinearEvent
+
+	}
+
+	// ------------- Optional header parameter "Linear-Signature" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Linear-Signature")]; found {
+		var LinearSignature string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Linear-Signature", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Linear-Signature", valueList[0], &LinearSignature, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Linear-Signature", Err: err})
+			return
+		}
+
+		params.LinearSignature = &LinearSignature
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReceiveLinearWebhook(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetWorkStatus operation middleware
 func (siw *ServerInterfaceWrapper) GetWorkStatus(w http.ResponseWriter, r *http.Request) {
 
@@ -18685,6 +19163,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/threads/{thread_id}/overview", wrapper.GetThreadOverview)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/threads/{thread_id}/overview", wrapper.UpdateThreadOverview)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/notify", wrapper.SetThreadNotify)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/linear-issues", wrapper.LinkThreadIssue)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/threads/{thread_id}/linear-issues/{issue_key}", wrapper.UnlinkThreadIssue)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/close", wrapper.CloseThread)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/archive", wrapper.ArchiveThread)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/reopen", wrapper.ReopenThread)
@@ -18746,6 +19226,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/admin/connections/{connection_id}", wrapper.GetConnection)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/admin/connections/{connection_id}/revoke", wrapper.RevokeConnection)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/webhooks/github", wrapper.ReceiveGithubWebhook)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/webhooks/linear", wrapper.ReceiveLinearWebhook)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/admin/audit", wrapper.ListAuditLog)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/admin/rebuild", wrapper.RebuildProjections)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/admin/users/{user}/deactivate", wrapper.DeactivateUser)
@@ -23847,6 +24328,88 @@ func (response CloseThreaddefaultApplicationProblemPlusJSONResponse) VisitCloseT
 	return err
 }
 
+type LinkThreadIssueRequestObject struct {
+	ThreadId ThreadId `json:"thread_id"`
+	Params   LinkThreadIssueParams
+	Body     *LinkThreadIssueJSONRequestBody
+}
+
+type LinkThreadIssueResponseObject interface {
+	VisitLinkThreadIssueResponse(w http.ResponseWriter) error
+}
+
+type LinkThreadIssue200JSONResponse ThreadIssueLink
+
+func (response LinkThreadIssue200JSONResponse) VisitLinkThreadIssueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LinkThreadIssuedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response LinkThreadIssuedefaultApplicationProblemPlusJSONResponse) VisitLinkThreadIssueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlinkThreadIssueRequestObject struct {
+	ThreadId ThreadId `json:"thread_id"`
+	IssueKey string   `json:"issue_key"`
+	Params   UnlinkThreadIssueParams
+}
+
+type UnlinkThreadIssueResponseObject interface {
+	VisitUnlinkThreadIssueResponse(w http.ResponseWriter) error
+}
+
+type UnlinkThreadIssue200JSONResponse ThreadIssueLink
+
+func (response UnlinkThreadIssue200JSONResponse) VisitUnlinkThreadIssueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlinkThreadIssuedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UnlinkThreadIssuedefaultApplicationProblemPlusJSONResponse) VisitUnlinkThreadIssueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SetThreadNotifyRequestObject struct {
 	ThreadId ThreadId `json:"thread_id"`
 	Params   SetThreadNotifyParams
@@ -24248,6 +24811,40 @@ func (response ReceiveGithubWebhookdefaultApplicationProblemPlusJSONResponse) Vi
 	return err
 }
 
+type ReceiveLinearWebhookRequestObject struct {
+	Params ReceiveLinearWebhookParams
+	Body   io.Reader
+}
+
+type ReceiveLinearWebhookResponseObject interface {
+	VisitReceiveLinearWebhookResponse(w http.ResponseWriter) error
+}
+
+type ReceiveLinearWebhook202Response struct {
+}
+
+func (response ReceiveLinearWebhook202Response) VisitReceiveLinearWebhookResponse(w http.ResponseWriter) error {
+	w.WriteHeader(202)
+	return nil
+}
+
+type ReceiveLinearWebhookdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ReceiveLinearWebhookdefaultApplicationProblemPlusJSONResponse) VisitReceiveLinearWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetWorkStatusRequestObject struct {
 	Params GetWorkStatusParams
 }
@@ -24295,7 +24892,7 @@ type StrictServerInterface interface {
 	// ListConnections List the connections
 	// (GET /admin/connections)
 	ListConnections(ctx context.Context, request ListConnectionsRequestObject) (ListConnectionsResponseObject, error)
-	// CreateConnection Connect the org to GitHub
+	// CreateConnection Connect the org to GitHub or Linear
 	// (POST /admin/connections)
 	CreateConnection(ctx context.Context, request CreateConnectionRequestObject) (CreateConnectionResponseObject, error)
 	// GetConnection Read a connection
@@ -24658,6 +25255,12 @@ type StrictServerInterface interface {
 	// CloseThread Close a thread
 	// (POST /threads/{thread_id}/close)
 	CloseThread(ctx context.Context, request CloseThreadRequestObject) (CloseThreadResponseObject, error)
+	// LinkThreadIssue Link a thread to a Linear issue
+	// (POST /threads/{thread_id}/linear-issues)
+	LinkThreadIssue(ctx context.Context, request LinkThreadIssueRequestObject) (LinkThreadIssueResponseObject, error)
+	// UnlinkThreadIssue Unlink a thread from a Linear issue
+	// (DELETE /threads/{thread_id}/linear-issues/{issue_key})
+	UnlinkThreadIssue(ctx context.Context, request UnlinkThreadIssueRequestObject) (UnlinkThreadIssueResponseObject, error)
 	// SetThreadNotify Mute or follow a thread
 	// (POST /threads/{thread_id}/notify)
 	SetThreadNotify(ctx context.Context, request SetThreadNotifyRequestObject) (SetThreadNotifyResponseObject, error)
@@ -24688,6 +25291,9 @@ type StrictServerInterface interface {
 	// ReceiveGithubWebhook Receive a GitHub webhook
 	// (POST /webhooks/github)
 	ReceiveGithubWebhook(ctx context.Context, request ReceiveGithubWebhookRequestObject) (ReceiveGithubWebhookResponseObject, error)
+	// ReceiveLinearWebhook Receive a Linear webhook
+	// (POST /webhooks/linear)
+	ReceiveLinearWebhook(ctx context.Context, request ReceiveLinearWebhookRequestObject) (ReceiveLinearWebhookResponseObject, error)
 	// GetWorkStatus Work in progress at a glance
 	// (GET /work)
 	GetWorkStatus(ctx context.Context, request GetWorkStatusRequestObject) (GetWorkStatusResponseObject, error)
@@ -28298,6 +28904,68 @@ func (sh *strictHandler) CloseThread(w http.ResponseWriter, r *http.Request, thr
 	}
 }
 
+// LinkThreadIssue operation middleware
+func (sh *strictHandler) LinkThreadIssue(w http.ResponseWriter, r *http.Request, threadId ThreadId, params LinkThreadIssueParams) {
+	var request LinkThreadIssueRequestObject
+
+	request.ThreadId = threadId
+	request.Params = params
+
+	var body LinkThreadIssueJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.LinkThreadIssue(ctx, request.(LinkThreadIssueRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "LinkThreadIssue")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(LinkThreadIssueResponseObject); ok {
+		if err := validResponse.VisitLinkThreadIssueResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UnlinkThreadIssue operation middleware
+func (sh *strictHandler) UnlinkThreadIssue(w http.ResponseWriter, r *http.Request, threadId ThreadId, issueKey string, params UnlinkThreadIssueParams) {
+	var request UnlinkThreadIssueRequestObject
+
+	request.ThreadId = threadId
+	request.IssueKey = issueKey
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UnlinkThreadIssue(ctx, request.(UnlinkThreadIssueRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UnlinkThreadIssue")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UnlinkThreadIssueResponseObject); ok {
+		if err := validResponse.VisitUnlinkThreadIssueResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // SetThreadNotify operation middleware
 func (sh *strictHandler) SetThreadNotify(w http.ResponseWriter, r *http.Request, threadId ThreadId, params SetThreadNotifyParams) {
 	var request SetThreadNotifyRequestObject
@@ -28594,6 +29262,34 @@ func (sh *strictHandler) ReceiveGithubWebhook(w http.ResponseWriter, r *http.Req
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ReceiveGithubWebhookResponseObject); ok {
 		if err := validResponse.VisitReceiveGithubWebhookResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReceiveLinearWebhook operation middleware
+func (sh *strictHandler) ReceiveLinearWebhook(w http.ResponseWriter, r *http.Request, params ReceiveLinearWebhookParams) {
+	var request ReceiveLinearWebhookRequestObject
+
+	request.Params = params
+
+	request.Body = r.Body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReceiveLinearWebhook(ctx, request.(ReceiveLinearWebhookRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReceiveLinearWebhook")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReceiveLinearWebhookResponseObject); ok {
+		if err := validResponse.VisitReceiveLinearWebhookResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

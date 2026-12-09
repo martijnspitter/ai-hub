@@ -12,10 +12,12 @@ import (
 
 // Event types.
 const (
-	TypeConnectionCreated = domain.TypeConnectionCreated // connection.created
-	TypeConnectionRevoked = domain.TypeConnectionRevoked // connection.revoked
-	TypeEventReceived     = domain.TypeEventReceived     // connection.event_received
-	TypeLinkedItemChanged = domain.TypeLinkedItemChanged // thread.linked_item_changed
+	TypeConnectionCreated   = domain.TypeConnectionCreated   // connection.created
+	TypeConnectionRevoked   = domain.TypeConnectionRevoked   // connection.revoked
+	TypeEventReceived       = domain.TypeEventReceived       // connection.event_received
+	TypeLinkedItemChanged   = domain.TypeLinkedItemChanged   // thread.linked_item_changed
+	TypeThreadIssueLinked   = domain.TypeThreadIssueLinked   // thread.issue_linked
+	TypeThreadIssueUnlinked = domain.TypeThreadIssueUnlinked // thread.issue_unlinked
 )
 
 // Payloads.
@@ -28,6 +30,10 @@ type (
 	EventReceived = domain.EventReceived
 	// LinkedItemChanged is thread.linked_item_changed: a pull request or an issue a thread references changed, announced to the thread's readers.
 	LinkedItemChanged = domain.LinkedItemChanged
+	// ThreadIssueLinked is thread.issue_linked: a member linked a thread to a Linear issue by hand.
+	ThreadIssueLinked = domain.ThreadIssueLinked
+	// ThreadIssueUnlinked is thread.issue_unlinked: a member removed a thread's link to a Linear issue.
+	ThreadIssueUnlinked = domain.ThreadIssueUnlinked
 )
 
 // All has one zero value of every event this module emits, in a stable order.
@@ -36,4 +42,6 @@ var All = []kernel.Event{
 	ConnectionRevoked{},
 	EventReceived{},
 	LinkedItemChanged{},
+	ThreadIssueLinked{},
+	ThreadIssueUnlinked{},
 }

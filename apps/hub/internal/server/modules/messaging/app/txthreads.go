@@ -2,11 +2,15 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/domain"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/store"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/cards"
 )
 
 // TxThreads answers questions about spaces and threads through a transaction, for in-transaction policies (the
@@ -54,4 +58,34 @@ func (TxThreads) ThreadRepos(ctx context.Context, tx pgx.Tx, threadIDs []string)
 // last 8 characters of its id (agent/<suffix>), so a pull request on that branch belongs to it (ADR-0037 decision 10).
 func (TxThreads) ThreadsEndingWith(ctx context.Context, tx pgx.Tx, suffix string) ([]string, error) {
 	return store.New(tx).ThreadsEndingWith(ctx, suffix)
+}
+
+// DeleteNotice deletes one of the hub's own entries in a thread (a Linear comment's, ADR-0037 decision 2) through another module's
+// command transaction, as the hub itself: the events, and the redactions that blank what it said in the log (as DeleteMessage does
+// for a person's message). A message that is gone, or already deleted, gets none.
+func (TxThreads) DeleteNotice(ctx context.Context, tx pgx.Tx, messageID string) ([]eventstore.NewEvent, []eventstore.Redaction, error) {
+	q := store.New(tx)
+	locked, err := q.LockMessage(ctx, messageID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil, nil
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	sp, err := q.SpaceByID(ctx, locked.SpaceID)
+	if err != nil {
+		return nil, nil, err
+	}
+	var attached []cards.Card
+	if err := json.Unmarshal(locked.Cards, &attached); err != nil {
+		return nil, nil, err
+	}
+	events, err := domain.DeleteMessage(domain.Message{
+		Exists: true, ID: locked.ID, ThreadID: locked.ThreadID, SpaceID: locked.SpaceID, AuthorID: locked.AuthorID,
+		Deleted: locked.DeletedAt != nil, Version: int(locked.Version), Body: locked.Body, Mentions: locked.Mentions, Cards: attached,
+	}, domain.Deleter{ActorID: eventstore.SystemActor}, nil)
+	if err != nil || len(events) == 0 {
+		return nil, nil, err
+	}
+	return toEvents(scopeOf(sp), events), contentRedactions(locked), nil
 }

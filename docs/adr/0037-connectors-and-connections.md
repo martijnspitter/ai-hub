@@ -1,6 +1,6 @@
 # ADR-0037: Connectors and connections: the hub knows, agents act (read-only plus webhooks)
 
-- **Status:** Accepted (owner, Dec 9 2026; #420)
+- **Status:** Accepted (owner, Dec 9 2026; #420); amendment 1 accepted (owner, Dec 9 2026; #425): Linear may connect with a read-only API key
 - **Date:** 2026-12-09
 - **Design ids:** —
 - **Relates to:** ADR-0002, ADR-0006, ADR-0007, ADR-0009, ADR-0010, ADR-0012, ADR-0013, ADR-0015, ADR-0016, ADR-0029, ADR-0032, ADR-0036; shapes #423, #424, #425, #364, #267, #268, #283; leaves room for #428 (extensions)
@@ -129,3 +129,14 @@ Made with this ADR, each as an amendment section in the amended ADR: ADR-0010 (d
 - The agents keep their own credentials and their own writes; the hub never grows a second path to GitHub or Linear.
 - The hub must be reachable for webhooks to deliver (decision 12).
 - ADR-0036 point 8 (visibility of connector diffs of private repos) follows decision 3.
+
+## Amendment 1 (2026-12-09, Accepted by the owner, #425): Linear's credential
+Decision 8 names "Linear's OAuth tokens". The first Linear connector (#425, PR #640) connects with a **read-only Linear API key**
+instead, which an admin supplies from a file or standard input; the owner chose it (Dec 9 2026, ask in the hub) because it needs no
+public callback or token refresh and the hub runs on a laptop for now. Read decision 8 as "Linear's API key or OAuth tokens":
+- the key is sealed, kept out of events, logs and responses, and erased on revoke, exactly as the GitHub App's key;
+- it is **read-only** (decisions 1 and 14 unchanged) and belongs to the person who created it, so `deploy/README.md` advises a
+  service account; it reads what that account can read;
+- an OAuth app (actor = application, tied to the workspace rather than a person) remains the target and comes as its own issue,
+  behind the same connection, without changing anything else here.
+

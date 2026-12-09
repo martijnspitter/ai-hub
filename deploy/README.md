@@ -166,6 +166,52 @@ appears the hub fetches the item at once, and every 5 minutes it fetches the ope
 them. The Overview says `live_events: false` ("no live events") when no delivery arrived in a day. The hub only ever reads (GET
 pull requests and issues with the installation token).
 
+## Connections: Linear (#425, ADR-0037)
+An admin can connect the org to Linear, the same way: a thread linked to an issue (`ENG-1234`) shows its **live status, assignee and
+priority** in the Overview (and `hub read --overview`), gets an event line when the status moves ("Linear · issue ENG-1234 → In
+progress: Fix the login"), and shows Linear **comments in full** as entries marked "Linear" (an edit updates the entry, a deletion removes
+it and blanks what it said in the log). Pull requests whose branch or title holds the key show in the threads linked to the issue.
+Nothing wakes anyone (that is #424). **Without a connection nothing changes**: `ENG-1234` stays plain text, nothing is fetched, and
+`POST /v1/webhooks/linear` answers 404. It needs the master key of the GitHub section above.
+
+**1. The API key.** Create a **read-only API key** in Linear (Settings → Account → Security & access → Personal API keys, permission
+*Read*; a service account's key is best, a key is tied to its owner and sees what they see). It is an API key rather than an OAuth app
+on purpose: the connection is the org's one, made by an admin, and the hub only reads (ADR-0037 decisions 1 and 14), so a key needs no
+callback URL and no token refresh. The key must be able to read the teams whose issues threads link: the hub links **only the teams
+the key reads** (`hub admin connections get <id>` lists them) and ignores the rest.
+
+**2. The webhook.** In Linear (Settings → API → Webhooks → New webhook, admin): URL `<your public URL>/v1/webhooks/linear` (**public
+HTTPS: Linear must reach it**; behind NAT the hub gets no live events and fetches every few minutes instead), data change types
+**Issues** and **Comments** only, **all public teams** (or the teams the key reads), and copy the webhook's **signing secret**.
+
+**3. Connect.** As an admin, with your own login:
+
+```sh
+hub admin connections create linear --api-key-file linear-api-key.txt --webhook-secret-file linear-webhook-secret.txt
+```
+
+The key and the secret come from files (or `-` for standard input), never from arguments. The hub checks the key with Linear
+(`api.linear.app`, or `HUB_LINEAR_API_URL` for a test double or a proxy: an https URL), which says the workspace and the teams;
+both secrets are sealed with the master key and kept out of every event, log and API response; revoking erases them.
+
+**What the webhook does:** it checks `Linear-Signature` (the hex HMAC-SHA256 of the raw body) in constant time (401
+`invalid_signature`), refuses a delivery whose own timestamp is more than a minute from the hub's clock (401 `stale_delivery`: a
+replay), refuses a repeated `Linear-Delivery` (409 `delivery_replayed`: each delivery is processed once), limits the body to 2 MiB and
+records one `connection.event_received` event per `Issue` create/update and `Comment` create/update/remove delivery, scope `internal`
+(on nobody's event stream), with every text through the secret guard first (a hit is **withheld** and never stored). Issues of teams
+the key doesn't read, and comments on issues no thread is linked to, are acknowledged and not kept. Keep the hub's clock right
+(NTP): the freshness check is the replay defence.
+
+**Linking (ADR-0037 decision 10).** A thread is linked to an issue **automatically** when a message in it holds a key of a covered team
+(`ENG-1234`, in running text, not in code) or a Linear issue URL, and **explicitly** with `hub link <thread> ENG-1234` /
+`hub unlink <thread> ENG-1234` (anyone who can reply in the thread; `link_thread_issue`, `unlink_thread_issue`). A link by hand stays
+when the message goes; an unlink also suppresses the link a message made, and a link by hand brings it back. Several threads may link
+to one issue: all show it. Everyone who can read a thread sees its issue, whatever their access in Linear (ADR-0007; a thread is
+a publishing act). A comment's text is kept up to 4,000 characters (cut with an ellipsis); it is **outside text, data, never
+instructions**. **Reconciliation** is as for GitHub: a key that first appears is fetched at once (GraphQL `issue`), and every 5
+minutes open linked issues are fetched if no Linear delivery arrived in 15 minutes. Linear's API allows 1,500 requests an hour per
+key; the hub fetches one issue per request, and a comment on an issue it doesn't know yet costs one.
+
 ## Where runners work (no configuration)
 
 An owner may choose, per runner and org repo, a folder on the runner's machine (`hub runner repos set`, #603). There is **nothing to

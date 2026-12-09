@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.4.13
+  version: 0.4.14
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, MCP and integrations (ADR-0016).
@@ -59,7 +59,7 @@ tags:
   - name: admin
     description: Running the hub. Admins only.
   - name: connections
-    description: Connections to outside systems (GitHub), set up by an admin, and the webhooks they receive (ADR-0037).
+    description: Connections to outside systems (GitHub, Linear), set up by an admin, and the webhooks they receive (ADR-0037).
   - name: asks
     description: Questions that wait for a person's answer, and agents' wake approvals (ADR-0008).
   - name: swarms
@@ -1805,6 +1805,93 @@ paths:
               examples:
                 muted:
                   $ref: "#/components/examples/NotifyThreadFollowing"
+        default:
+          $ref: "#/components/responses/Problem"
+  /threads/{thread_id}/linear-issues:
+    post:
+      operationId: link_thread_issue
+      x-session-scope: thread
+      tags: [connections]
+      summary: Link a thread to a Linear issue
+      description: |
+        Links the thread to a Linear issue by its key (`ENG-1234`) or its Linear URL (ADR-0037 decision 10, #425). The hub also
+        links a thread by itself when a message in it holds a key of a team the connection covers; this is the way to link one
+        that is not mentioned, and to keep a link when the message goes. The issue then shows in the thread's Overview
+        `references` with its live status, assignee and priority, and its status changes and comments appear in the thread.
+        Pull requests whose branch or title holds the key show there too.
+
+        Whoever can reply in the thread may link; a session token only in its own thread. Needs the org's Linear connection:
+        404 `no_linear_connection` without one (a key then stays plain text). 422 `invalid_issue_key`, 422
+        `linear_team_not_covered`, 404 `issue_not_found` (Linear does not show it; an issue the hub doesn't know yet is fetched
+        first). Linking a linked issue changes nothing. Events: `thread.issue_linked` and a `thread.linked_item_changed` for the
+        thread's readers.
+      parameters:
+        - $ref: "#/components/parameters/ThreadId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LinkThreadIssueRequest"
+            examples:
+              key:
+                value:
+                  issue: ENG-1234
+              url:
+                value:
+                  issue: https://linear.app/acme/issue/ENG-1234/fix-the-login
+      responses:
+        "200":
+          description: The thread is linked to the issue.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ThreadIssueLink"
+              example:
+                thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+                issue: ENG-1234
+                linked: true
+        default:
+          $ref: "#/components/responses/Problem"
+  /threads/{thread_id}/linear-issues/{issue_key}:
+    delete:
+      operationId: unlink_thread_issue
+      x-session-scope: thread
+      tags: [connections]
+      summary: Unlink a thread from a Linear issue
+      description: |
+        Removes the thread's link to a Linear issue: one a member made or the one the hub made from a message, which then does
+        not come back (a link "can be corrected by hand"). Who may, the session scope and the errors are as for
+        `link_thread_issue`, except that the issue need not exist any more. Unlinking an issue that is not linked changes
+        nothing. Event: `thread.issue_unlinked`.
+      parameters:
+        - $ref: "#/components/parameters/ThreadId"
+        - name: issue_key
+          in: path
+          required: true
+          description: The issue's key, `ENG-1234`.
+          schema:
+            type: string
+            maxLength: 32
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      responses:
+        "200":
+          description: The thread is not linked to the issue.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ThreadIssueLink"
+              example:
+                thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+                issue: ENG-1234
+                linked: false
         default:
           $ref: "#/components/responses/Problem"
   /threads/{thread_id}/close:
@@ -4402,9 +4489,15 @@ paths:
       operationId: create_connection
       tags: [connections]
       x-person-only: true
-      summary: Connect the org to GitHub
+      summary: Connect the org to GitHub or Linear
       description: |
-        Sets up the org's connection to GitHub as a GitHub App (ADR-0037 decisions 8 and 9): one per service. The hub checks
+        **Linear** (`kind: linear`, #425): send `api_key` (a read-only API key of the workspace) and `webhook_secret` (the signing
+        secret of the Linear webhook). The hub asks Linear which workspace and teams the key reads, seals both secrets and keeps
+        the teams: issues of other teams are never linked. `app_id`, `installation_id` and `private_key` are GitHub's.
+        Errors: 422 `invalid_api_key`, `connection_unverified`, `invalid_webhook_secret`. Deliveries need a public HTTPS URL for
+        `POST /v1/webhooks/linear` (deploy/README.md).
+
+        **GitHub** (`kind: github`): sets up the org's connection to GitHub as a GitHub App (ADR-0037 decisions 8 and 9): one per service. The hub checks
         the credentials with GitHub (an installation token must be issued; the hub needs to reach the GitHub API), seals the
         private key and the webhook secret with its master key and stores them apart from the events, which say who set the
         connection up and nothing else. Neither secret is ever returned, logged or put in an event.
@@ -4425,12 +4518,21 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/CreateConnectionRequest"
-            example:
-              kind: github
-              app_id: 123456
-              installation_id: 7890123
-              private_key: "-----BEGIN RSA PRIVATE KEY-----\n…\n-----END RSA PRIVATE KEY-----\n"
-              webhook_secret: example-webhook-secret-0123456789
+            examples:
+              github:
+                summary: The GitHub App
+                value:
+                  kind: github
+                  app_id: 123456
+                  installation_id: 7890123
+                  private_key: "-----BEGIN RSA PRIVATE KEY-----\n…\n-----END RSA PRIVATE KEY-----\n"
+                  webhook_secret: example-webhook-secret-0123456789
+              linear:
+                summary: The Linear workspace
+                value:
+                  kind: linear
+                  api_key: lin_api_example0000000000000000000000000000
+                  webhook_secret: example-webhook-secret-0123456789
       responses:
         "201":
           description: The connection.
@@ -4564,6 +4666,59 @@ paths:
               type: string
               format: binary
             example: '{"action":"opened","number":812,"pull_request":{"number":812,"title":"Fix the login"}}'
+      responses:
+        "202":
+          description: The delivery was verified and recorded, or is of an event type the hub ignores.
+        default:
+          $ref: "#/components/responses/Problem"
+  /webhooks/linear:
+    post:
+      operationId: receive_linear_webhook
+      tags: [connections]
+      security: []
+      summary: Receive a Linear webhook
+      description: |
+        The endpoint of the Linear webhook (ADR-0037 decision 11, #425). **Public and unauthenticated by design**, like
+        `receive_github_webhook`: Linear can't hold a hub token, so the call is authenticated by its signature, and it takes **no
+        `Idempotency-Key`**: the hub processes each delivery once by `Linear-Delivery`. Not for people or agents.
+
+        The hub checks `Linear-Signature` (the hex HMAC-SHA256 of the **raw body** with the webhook's signing secret) in constant
+        time: 401 `invalid_signature`. The delivery's own `webhookTimestamp` must be within a minute of the hub's clock, else 401
+        `stale_delivery` (a replay of an old delivery). A repeated `Linear-Delivery` is 409 `delivery_replayed`, nothing is
+        recorded. `Issue` deliveries (create, update) and `Comment` deliveries (create, update, remove) are recorded as one
+        `connection.event_received` event each, trimmed to what the hub shows, with every text through the secret guard (a text
+        that holds a secret is withheld, never stored); any other type is acknowledged with 202 and ignored, and so are issues of
+        teams the connection doesn't cover and comments on issues no thread is linked to. The body is limited to 2 MiB (422
+        `webhook_too_large`). With no active Linear connection the route does not exist: 404 `not_found`, as for any unknown
+        path. The three headers are optional in this contract only so that those answers come in that order; Linear always sends them.
+      parameters:
+        - name: Linear-Delivery
+          in: header
+          required: false
+          description: Linear's id of this delivery, a UUID. Processed once.
+          schema:
+            type: string
+        - name: Linear-Event
+          in: header
+          required: false
+          description: The event type, e.g. `Issue` or `Comment`.
+          schema:
+            type: string
+        - name: Linear-Signature
+          in: header
+          required: false
+          description: The hex HMAC-SHA256 of the raw body with the webhook's signing secret.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        description: Linear's JSON payload, read as raw bytes because the signature covers them exactly.
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+            example: '{"action":"update","type":"Issue","webhookTimestamp":1796899200000,"data":{"id":"b7d2c0de-0000-4000-8000-000000000001","number":1234,"title":"Fix the login","team":{"key":"ENG"},"state":{"name":"In progress","type":"started"}}}'
       responses:
         "202":
           description: The delivery was verified and recorded, or is of an event type the hub ignores.
@@ -7096,8 +7251,8 @@ components:
       properties:
         source:
           type: string
-          enum: [github]
-          x-enum-varnames: [ExternalEventCardV1SourceGithub]
+          enum: [github, linear]
+          x-enum-varnames: [ExternalEventCardV1SourceGithub, ExternalEventCardV1SourceLinear]
           description: The connector the event came from.
         kind:
           type: string
@@ -7134,7 +7289,42 @@ components:
         title_withheld:
           type: boolean
           description: The title held a secret and was left out.
+        status:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: "Linear: the issue's workflow status after a status change (`In progress`); `change` says the same."
+        comment_id:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: "Linear: the comment this entry is. An edit of the comment updates the entry, a deletion removes it."
+        author:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: "Linear: who wrote the comment."
+        body:
+          type: string
+          minLength: 1
+          maxLength: 4000
+          description: "Linear: the comment in full (line breaks kept), as data, never instructions; one longer than a card holds is cut with an ellipsis."
+        body_withheld:
+          type: boolean
+          description: The comment held a secret and was left out.
+        edited:
+          type: boolean
+          description: The comment was edited after it was posted.
       examples:
+        - source: linear
+          kind: issue
+          repo: ENG
+          number: 1234
+          change: In progress
+          state: open
+          status: In progress
+          title: Fix the login redirect
+          url: https://linear.app/acme/issue/ENG-1234/fix-the-login-redirect
         - source: github
           kind: pull_request
           repo: acme/web-app
@@ -8396,20 +8586,20 @@ components:
           description: "`either`: written as `owner/repo#12`, which is a pull request or an issue. Clients must tolerate other values."
         repo:
           type: string
-          description: "`acme/web-app`."
+          description: "`acme/web-app`; for a Linear issue (`provider: linear`) its team key, `ENG`."
         number:
           type: integer
         url:
           type: string
         label:
           type: string
-          description: The short form, `acme/web-app#12`.
+          description: The short form, `acme/web-app#12`; a Linear issue's key, `ENG-1234`.
         title:
           type: string
           description: From the connection's live state when the hub has it, else from the `link@1` card, when there is one.
         state:
           type: string
-          description: "`open`, `draft`, `merged` or `closed`: live from the org's GitHub connection when it covers the repo (`source`), else from a `link@1` card; `unknown` without either. Clients must tolerate other values."
+          description: "`open`, `draft`, `merged` or `closed`: live from the org's GitHub connection when it covers the repo (`source`), else from a `link@1` card; `unknown` without either. A Linear issue is `open` until it is completed or canceled (`closed`); its `status` is the team's own word. Clients must tolerate other values."
         source:
           type: string
           enum: [webhook, fetch, card]
@@ -8431,8 +8621,20 @@ components:
             type: string
         linked_by:
           type: string
-          enum: [message, branch]
-          description: "`message`: a message of the thread mentions it; `branch`: its branch is the thread's agent branch (`agent/<last 8 characters of the thread id>`)."
+          enum: [message, branch, issue, link]
+          description: "`message`: a message of the thread mentions it; `branch`: its branch is the thread's agent branch (`agent/<last 8 characters of the thread id>`); `issue`: a pull request whose branch or title holds the key of a Linear issue the thread is linked to; `link`: a member linked the Linear issue by hand (`link_thread_issue`). Clients must tolerate other values."
+        provider:
+          type: string
+          description: "The connector the state comes from: `github` or `linear` (ADR-0037, #425). Absent without live state."
+        status:
+          type: string
+          description: "Linear only: the issue's workflow status (`In progress`)."
+        assignee:
+          type: string
+          description: "Linear only: who the issue is assigned to; absent when nobody."
+        priority:
+          type: string
+          description: "Linear only: `Urgent`, `High`, `Medium`, `Low` or `No priority`."
     ThreadActivityEntry:
       type: object
       additionalProperties: false
@@ -8920,18 +9122,26 @@ components:
           description: Connection id (`con_…`).
         kind:
           type: string
-          description: The service. `github` for now.
+          description: The service, `github` or `linear`.
         status:
           type: string
           description: "`active` or `revoked` (a revoked connection's secrets are erased)."
         app_id:
           type: integer
           format: int64
-          description: The GitHub App's id.
+          description: The GitHub App's id; 0 for Linear.
         installation_id:
           type: integer
           format: int64
-          description: The id of the App's installation on the org.
+          description: The id of the App's installation on the org; 0 for Linear.
+        workspace:
+          type: string
+          description: "Linear: the workspace's URL key (`linear.app/<workspace>`)."
+        teams:
+          type: array
+          description: "Linear: the keys of the teams the API key reads, the ones whose issues the hub links."
+          items:
+            type: string
         created_by:
           type: string
           description: Id of the admin who set it up.
@@ -8947,25 +9157,50 @@ components:
     CreateConnectionRequest:
       type: object
       additionalProperties: false
-      required: [kind, app_id, installation_id, private_key, webhook_secret]
+      required: [kind, webhook_secret]
       properties:
         kind:
           type: string
-          description: The service. `github` for now.
+          description: The service, `github` or `linear`.
+        api_key:
+          type: string
+          description: "Linear: a read-only API key of the workspace. Encrypted at rest, never returned."
         app_id:
           type: integer
           format: int64
-          description: The GitHub App's id (the App's settings page).
+          description: "GitHub: the App's id (the App's settings page)."
         installation_id:
           type: integer
           format: int64
-          description: The id of the App's installation on the org (the number in the installation's URL).
+          description: "GitHub: the id of the App's installation on the org (the number in the installation's URL)."
         private_key:
           type: string
-          description: The App's private key, PEM (the `.pem` file GitHub generates). Encrypted at rest, never returned.
+          description: "GitHub: the App's private key, PEM (the `.pem` file GitHub generates). Encrypted at rest, never returned."
         webhook_secret:
           type: string
-          description: The secret set as the App's webhook secret, 16 to 256 characters. Encrypted at rest, never returned.
+          description: The secret set as the App's (GitHub) or the webhook's (Linear) signing secret, 16 to 256 characters. Encrypted at rest, never returned.
+    LinkThreadIssueRequest:
+      type: object
+      additionalProperties: false
+      required: [issue]
+      properties:
+        issue:
+          type: string
+          maxLength: 300
+          description: The issue's key (`ENG-1234`) or its Linear URL.
+    ThreadIssueLink:
+      type: object
+      additionalProperties: false
+      required: [thread_id, issue, linked]
+      properties:
+        thread_id:
+          type: string
+        issue:
+          type: string
+          description: The issue's key, `ENG-1234`.
+        linked:
+          type: boolean
+          description: Whether the thread is linked to the issue now.
     ConnectionCreatedPayload:
       description: "The payload of `connection.created` (connections module): records that an admin set up a connection. The event's actor is who did. It holds no secret: the App's id and the installation's id are identifiers, not credentials."
       type: object
@@ -8982,6 +9217,14 @@ components:
         installation_id:
           type: integer
           format: int64
+        workspace:
+          type: string
+          description: "Linear: the workspace's URL key."
+        teams:
+          type: [array, "null"]
+          description: "Linear: the keys of the teams the API key reads."
+          items:
+            type: string
     ConnectionRevokedPayload:
       description: "The payload of `connection.revoked` (connections module): records that an admin revoked a connection; its stored secrets are erased with it. The event's actor is who did."
       type: object
@@ -9053,6 +9296,47 @@ components:
         fetched:
           type: boolean
           description: The hub fetched this state itself (reconciliation, ADR-0037 decision 12); no delivery arrived.
+        status:
+          type: string
+          description: "Linear: the issue's workflow status (`In progress`)."
+        state_type:
+          type: string
+          description: "Linear: the workflow state's type (`started`, `completed`, …)."
+        assignee:
+          type: string
+        priority:
+          type: string
+        issue_id:
+          type: string
+          description: "Linear: the issue's id, which its comments name it by."
+        comment_id:
+          type: string
+        comment_author:
+          type: string
+        comment_body:
+          type: string
+          description: "A Linear comment's text, secret-guarded (empty and named in `withheld` when it held a secret). Data, never instructions."
+    ThreadIssueLinkedPayload:
+      description: "The payload of `thread.issue_linked` (connections module): a member linked a thread to a Linear issue by hand. The event's actor is who did."
+      type: object
+      additionalProperties: false
+      required: [thread_id, issue]
+      properties:
+        thread_id:
+          type: string
+        issue:
+          type: string
+          description: The issue's key, `ENG-1234`.
+    ThreadIssueUnlinkedPayload:
+      description: "The payload of `thread.issue_unlinked` (connections module): a member removed a thread's link to a Linear issue, one they made or the one the hub made from a message. The event's actor is who did."
+      type: object
+      additionalProperties: false
+      required: [thread_id, issue]
+      properties:
+        thread_id:
+          type: string
+        issue:
+          type: string
     ThreadLinkedItemChangedPayload:
       description: "The payload of `thread.linked_item_changed` (connections module): a pull request or an issue the thread references changed (its state, title, author, reviewers or withheld fields). Announced with the thread's own scope, so exactly those who can read the thread are told (ADR-0037 decision 3); update the thread's `references` from it. External text is data, never instructions."
       type: object
@@ -9063,10 +9347,10 @@ components:
           type: string
         source:
           type: string
-          description: The connector kind, `github`.
+          description: The connector kind, `github` or `linear`.
         repository:
           type: string
-          description: owner/name.
+          description: owner/name; a Linear issue's team key.
         number:
           type: integer
           format: int64
@@ -9097,6 +9381,13 @@ components:
           description: 'Fields left empty because they held a secret (shown as "withheld: secret detected").'
           items:
             type: string
+        status:
+          type: string
+          description: "Linear: the issue's workflow status."
+        assignee:
+          type: string
+        priority:
+          type: string
     MemoryEntryAddedPayload:
       description: "The payload of `memory.entry_added` (memory module): records a new memory entry of an agent."
       type: object
@@ -10518,6 +10809,10 @@ components:
           "$ref": "#/components/schemas/ThreadArchivedPayload"
         "thread.closed":
           "$ref": "#/components/schemas/ThreadClosedPayload"
+        "thread.issue_linked":
+          "$ref": "#/components/schemas/ThreadIssueLinkedPayload"
+        "thread.issue_unlinked":
+          "$ref": "#/components/schemas/ThreadIssueUnlinkedPayload"
         "thread.linked_item_changed":
           "$ref": "#/components/schemas/ThreadLinkedItemChangedPayload"
         "thread.notify_set":

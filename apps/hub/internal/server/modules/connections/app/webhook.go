@@ -75,6 +75,19 @@ func (s *Service) ReceiveGitHub(ctx context.Context, d GitHubDelivery) error {
 // record appends a received event for the connection once: under the append lock, a delivery id seen before is refused
 // (ErrDeliveryReplayed). Its scope is internal (newEvents).
 func (s *Service) record(ctx context.Context, connectionID, operation string, received domain.EventReceived) error {
+	return s.recordWith(ctx, connectionID, operation, received, nil)
+}
+
+// extraEvents are further events the same command records with the delivery, and the redactions that go with them.
+type extraEvents func(ctx context.Context, tx pgx.Tx) ([]eventstore.NewEvent, []eventstore.Redaction, error)
+
+// Notices takes the hub's own entries out of threads, through another module's command transaction (messaging's).
+type Notices interface {
+	// DeleteNotice deletes one of the hub's own entries and returns the events and the redactions that blank what it said.
+	DeleteNotice(ctx context.Context, tx pgx.Tx, messageID string) ([]eventstore.NewEvent, []eventstore.Redaction, error)
+}
+
+func (s *Service) recordWith(ctx context.Context, connectionID, operation string, received domain.EventReceived, extra extraEvents) error {
 	_, err := eventstore.Execute(ctx, s.events, eventstore.Command{ActorID: eventstore.SystemActor, Operation: operation},
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[struct{}], error) {
 			if err := eventstore.LockAppends(ctx, tx); err != nil {
@@ -94,7 +107,16 @@ func (s *Service) record(ctx context.Context, connectionID, operation string, re
 			if err != nil {
 				return eventstore.Decision[struct{}]{}, err
 			}
-			return eventstore.Decision[struct{}]{Events: newEvents(connectionID, events)}, nil
+			out := newEvents(connectionID, events)
+			var redactions []eventstore.Redaction
+			if extra != nil {
+				more, red, err := extra(ctx, tx)
+				if err != nil {
+					return eventstore.Decision[struct{}]{}, err
+				}
+				out, redactions = append(out, more...), red
+			}
+			return eventstore.Decision[struct{}]{Events: out, Redactions: redactions}, nil
 		})
 	return err
 }

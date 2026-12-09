@@ -18,6 +18,8 @@ type Connection struct {
 	CreatedAt      time.Time
 	RevokedBy      *string
 	RevokedAt      *time.Time
+	Workspace      string
+	Teams          []string
 }
 
 type GithubItem struct {
@@ -37,5 +39,27 @@ type GithubItem struct {
 	UpdatedAt         time.Time
 	LastEventID       string
 	PreviousState     string
+	Changed           bool
+	IssueKeys         []string
+}
+
+type LinearItem struct {
+	IssueKey          string
+	TeamKey           string
+	Number            int64
+	IssueID           string
+	Title             string
+	State             string
+	Status            string
+	StateType         string
+	Assignee          string
+	Priority          string
+	Url               string
+	Withheld          []string
+	Fetched           bool
+	ProviderUpdatedAt *time.Time
+	UpdatedAt         time.Time
+	LastEventID       string
+	PreviousStatus    string
 	Changed           bool
 }

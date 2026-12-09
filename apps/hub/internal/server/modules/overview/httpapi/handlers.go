@@ -72,23 +72,7 @@ func (h *Overview) GetThreadOverview(ctx context.Context, req api.GetThreadOverv
 		out.WaitingOn[i] = api.ThreadWaitingOn{Kind: api.ThreadWaitingOnKind(w.Kind), Id: w.ID, Title: w.Title, State: w.State, Who: actors(w.Who), Since: w.Since}
 	}
 	for i, r := range o.References {
-		out.References[i] = api.ThreadReference{Kind: api.ThreadReferenceKind(r.Kind), Repo: r.Repo, Number: r.Number, Url: r.URL, Label: r.Label, State: r.State}
-		if r.Title != "" {
-			title := r.Title
-			out.References[i].Title = &title
-		}
-		if r.Source != "" {
-			src := api.ThreadReferenceSource(r.Source)
-			out.References[i].Source = &src
-		}
-		if r.LinkedBy != "" {
-			by := api.ThreadReferenceLinkedBy(r.LinkedBy)
-			out.References[i].LinkedBy = &by
-		}
-		if r.Source == app.SourceWebhook || r.Source == app.SourceFetch {
-			author, reviewers, withheld := r.Author, orEmpty(r.Reviewers), orEmpty(r.Withheld)
-			out.References[i].Author, out.References[i].Reviewers, out.References[i].Withheld = &author, &reviewers, &withheld
-		}
+		out.References[i] = toReference(r)
 	}
 	out.LiveEvents = o.LiveEvents
 	for i, p := range o.Participants {
@@ -251,4 +235,39 @@ func orEmpty(l []string) []string {
 		return []string{}
 	}
 	return l
+}
+
+// optional is a pointer to s, or nil for "": a field the reference only has with live state.
+func optional(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+// toReference is a pull request or an issue of the thread, with the live state the org's connection knows of it.
+func toReference(r app.LinkedItem) api.ThreadReference {
+	out := api.ThreadReference{Kind: api.ThreadReferenceKind(r.Kind), Repo: r.Repo, Number: r.Number, Url: r.URL, Label: r.Label, State: r.State}
+	if r.Title != "" {
+		title := r.Title
+		out.Title = &title
+	}
+	if r.Source != "" {
+		src := api.ThreadReferenceSource(r.Source)
+		out.Source = &src
+	}
+	if r.LinkedBy != "" {
+		by := api.ThreadReferenceLinkedBy(r.LinkedBy)
+		out.LinkedBy = &by
+	}
+	if r.Source == app.SourceWebhook || r.Source == app.SourceFetch {
+		author, reviewers, withheld := r.Author, orEmpty(r.Reviewers), orEmpty(r.Withheld)
+		out.Author, out.Reviewers, out.Withheld = &author, &reviewers, &withheld
+		if r.Provider == "linear" {
+			out.Author, out.Reviewers = nil, nil // an issue has neither
+		}
+	}
+	out.Provider = optional(r.Provider)
+	out.Status, out.Assignee, out.Priority = optional(r.Status), optional(r.Assignee), optional(r.Priority)
+	return out
 }

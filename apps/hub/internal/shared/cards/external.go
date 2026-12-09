@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"unicode"
 )
 
 // ExternalEventV1 is the data of an external_event@1 card (schema ExternalEventCardV1): a change of a pull request or an
@@ -21,11 +22,21 @@ type ExternalEventV1 struct {
 	URL    string `json:"url,omitempty"`
 	// TitleWithheld is set when the title held a secret and was left out ("withheld: secret detected").
 	TitleWithheld bool `json:"title_withheld,omitempty"`
+
+	// Linear's (#425). Status is the issue's workflow status after a status change ("In progress"; Change says the same). A
+	// comment has its Author, its Body in full (up to the limit, cut with an ellipsis), its CommentID (so an edit updates this
+	// entry and a deletion removes it) and Edited once it was edited; BodyWithheld says the text held a secret.
+	Status       string `json:"status,omitempty"`
+	CommentID    string `json:"comment_id,omitempty"`
+	Author       string `json:"author,omitempty"`
+	Body         string `json:"body,omitempty"`
+	BodyWithheld bool   `json:"body_withheld,omitempty"`
+	Edited       bool   `json:"edited,omitempty"`
 }
 
 // Sources, kinds and states of external_event@1, as in the schema.
 var (
-	externalSources = []string{"github"}
+	externalSources = []string{"github", "linear"}
 	externalKinds   = []string{"pull_request", "issue"}
 	externalStates  = []string{"open", "draft", "merged", "closed"}
 )
@@ -36,12 +47,21 @@ const (
 	externalMaxURL    = 500
 	externalMaxRepo   = 200
 	externalMaxChange = 50
+	externalMaxName   = 255
+	externalMaxBody   = 4000
 )
 
 // Card is the card to attach.
 func (e ExternalEventV1) Card() (Card, error) {
 	e.Title = oneLine(e.Title, externalMaxTitle)
+	e.Body = multiLine(e.Body)
 	data, err := json.Marshal(e)
+	// A comment is kept in full until it no longer fits a card (MaxDataBytes of JSON): then it is cut, with an ellipsis.
+	for err == nil && len(data) > MaxDataBytes && len([]rune(e.Body)) > 1 {
+		r := []rune(strings.TrimSuffix(e.Body, "…"))
+		e.Body = string(r[:len(r)*3/4]) + "…"
+		data, err = json.Marshal(e)
+	}
 	if err != nil {
 		return Card{}, err
 	}
@@ -49,7 +69,8 @@ func (e ExternalEventV1) Card() (Card, error) {
 }
 
 func checkExternalEventV1(c *checker, data any) {
-	obj, ok := c.object(data, []string{"source", "kind", "repo", "number", "change", "state"}, "title", "url", "title_withheld")
+	obj, ok := c.object(data, []string{"source", "kind", "repo", "number", "change", "state"}, "title", "url", "title_withheld",
+		"status", "comment_id", "author", "body", "body_withheld", "edited")
 	if !ok {
 		return
 	}
@@ -58,10 +79,16 @@ func checkExternalEventV1(c *checker, data any) {
 			c.at(key, func(c *checker) { c.oneOf(v, allowed) })
 		}
 	}
-	for key, max := range map[string]int{"repo": externalMaxRepo, "change": externalMaxChange, "title": externalMaxTitle} {
+	for key, max := range map[string]int{
+		"repo": externalMaxRepo, "change": externalMaxChange, "title": externalMaxTitle,
+		"status": externalMaxChange, "comment_id": externalMaxName, "author": externalMaxName,
+	} {
 		if v, ok := obj[key]; ok {
 			c.at(key, func(c *checker) { c.text(v, 1, max) })
 		}
+	}
+	if v, ok := obj["body"]; ok {
+		c.at("body", func(c *checker) { c.lines(v, 1, externalMaxBody) })
 	}
 	if u, ok := obj["url"]; ok {
 		c.at("url", func(c *checker) { c.webURL(u, externalMaxURL) })
@@ -74,12 +101,14 @@ func checkExternalEventV1(c *checker, data any) {
 			}
 		})
 	}
-	if w, ok := obj["title_withheld"]; ok {
-		c.at("title_withheld", func(c *checker) {
-			if _, ok := w.(bool); !ok {
-				c.fail("invalid_type", "must be true or false")
-			}
-		})
+	for _, key := range []string{"title_withheld", "body_withheld", "edited"} {
+		if w, ok := obj[key]; ok {
+			c.at(key, func(c *checker) {
+				if _, ok := w.(bool); !ok {
+					c.fail("invalid_type", "must be true or false")
+				}
+			})
+		}
 	}
 }
 
@@ -96,6 +125,9 @@ func externalEventV1Text(data []byte) (string, error) {
 	if e.Kind == "pull_request" {
 		what = "pull request"
 	}
+	if e.Source == "linear" {
+		return linearEventText(e), nil
+	}
 	line := fmt.Sprintf("%s · %s %s#%d %s", strings.ToUpper(e.Source[:1])+e.Source[1:], what, e.Repo, e.Number, e.Change)
 	switch {
 	case e.Title != "":
@@ -107,4 +139,54 @@ func externalEventV1Text(data []byte) (string, error) {
 		line += "\n  " + e.URL
 	}
 	return line, nil
+}
+
+// linearEventText renders a Linear entry: a status change on one line, a comment with its text in full beneath its heading.
+//
+//	Linear · issue ENG-1234 → In progress: Fix the login
+//	Linear · Bob commented on ENG-1234 (edited):
+//	  the comment, as written
+func linearEventText(e ExternalEventV1) string {
+	id := fmt.Sprintf("%s-%d", e.Repo, e.Number)
+	if e.CommentID == "" {
+		line := fmt.Sprintf("Linear · issue %s → %s", id, e.Change)
+		switch {
+		case e.Title != "":
+			line += ": " + e.Title
+		case e.TitleWithheld:
+			line += ": withheld: secret detected"
+		}
+		if e.URL != "" {
+			line += "\n  " + e.URL
+		}
+		return line
+	}
+	head := "Linear · comment on " + id
+	if e.Author != "" {
+		head = fmt.Sprintf("Linear · %s commented on %s", e.Author, id)
+	}
+	if e.Edited {
+		head += " (edited)"
+	}
+	switch {
+	case e.BodyWithheld:
+		return head + ":\n  withheld: secret detected"
+	case e.Body != "":
+		return head + ":\n  " + strings.ReplaceAll(e.Body, "\n", "\n  ")
+	}
+	return head
+}
+
+// multiLine is a comment's text as the card keeps it: line breaks and tabs stay, other control and bidi control characters go.
+func multiLine(s string) string {
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	return strings.Map(func(r rune) rune {
+		if r == '\n' || r == '\t' {
+			return r
+		}
+		if isControl(r) || unicode.Is(unicode.Bidi_Control, r) {
+			return -1
+		}
+		return r
+	}, s)
 }

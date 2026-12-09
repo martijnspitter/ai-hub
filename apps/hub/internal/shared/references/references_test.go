@@ -1,6 +1,7 @@
 package references
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 )
@@ -50,5 +51,32 @@ func TestMentionsSplitsNamedFromBareReferences(t *testing.T) {
 	}
 	if !slices.Equal(bare, []int{7}) {
 		t.Errorf("bare %v", bare)
+	}
+}
+
+func TestLinearKeysAndURLs(t *testing.T) {
+	t.Parallel()
+	got := Linear("Fix ENG-1234 (see https://linear.app/acme/issue/web-77/the-slug), not eng-5, UTF-8 or `ENG-9`.\n```\nENG-10\n```")
+	var keys []string
+	for _, r := range got {
+		keys = append(keys, r.Identifier())
+	}
+	// UTF-8 looks like a key: whether the team is covered is the caller's call.
+	if want := "[ENG-1234 WEB-77 UTF-8]"; fmt.Sprint(keys) != want {
+		t.Fatalf("got %v, want %s", keys, want)
+	}
+	if got := Linear("see https://example.com/ENG-1 and acme/ENG-2 and ENG-3-x and xENG-4"); len(got) != 0 {
+		t.Fatalf("not keys: %v", got)
+	}
+}
+
+func TestLinearKeysInABranchOrATitle(t *testing.T) {
+	t.Parallel()
+	got := LinearInBranchOrTitle("martijn/eng-1234-fix-login", "ENG-1234: Fix the login, also web-9")
+	if fmt.Sprint(got) != "[eng-1234 web-9]" {
+		t.Fatalf("got %v", got)
+	}
+	if got := LinearInBranchOrTitle("agent/abcd1234", "no key"); len(got) != 0 {
+		t.Fatalf("got %v", got)
 	}
 }

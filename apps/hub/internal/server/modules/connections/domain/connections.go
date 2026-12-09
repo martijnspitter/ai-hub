@@ -15,8 +15,11 @@ const (
 	TypeEventReceived     = "connection.event_received"
 )
 
-// Connector kinds. Linear joins with #425.
-const KindGitHub = "github"
+// Connector kinds.
+const (
+	KindGitHub = "github"
+	KindLinear = "linear"
+)
 
 // Statuses of a connection.
 const (
@@ -31,6 +34,10 @@ type ConnectionCreated struct {
 	Kind           string `json:"kind"`
 	AppID          int64  `json:"app_id"`
 	InstallationID int64  `json:"installation_id"`
+	// Workspace and Teams are a Linear connection's: the workspace's url key (linear.app/<workspace>) and the keys of the
+	// teams the API key can read, which the hub links issues of. Empty for GitHub.
+	Workspace string   `json:"workspace,omitempty"`
+	Teams     []string `json:"teams,omitempty"`
 }
 
 // EventType implements kernel.Event.
@@ -51,11 +58,11 @@ func (ConnectionRevoked) EventType() string { return TypeConnectionRevoked }
 // secret is empty here and its field is named in Withheld. The event's actor is the hub itself.
 type EventReceived struct {
 	ConnectionID string   `json:"connection_id"`
-	Source       string   `json:"source"`      // the connector kind: "github"
+	Source       string   `json:"source"`      // the connector kind: "github" or "linear"
 	DeliveryID   string   `json:"delivery_id"` // the provider's id of the delivery, processed once
-	Event        string   `json:"event"`       // the provider's event type: "pull_request" or "issues"
+	Event        string   `json:"event"`       // the provider's event type: "pull_request" or "issues"; Linear's "Issue" or "Comment"
 	Action       string   `json:"action"`      // opened, closed, synchronize, edited, …
-	Repository   string   `json:"repository"`  // owner/name
+	Repository   string   `json:"repository"`  // owner/name; a Linear issue's team key
 	Number       int64    `json:"number"`
 	Title        string   `json:"title"`
 	State        string   `json:"state"` // open or closed
@@ -71,6 +78,17 @@ type EventReceived struct {
 	UpdatedAt    string   `json:"updated_at"`
 	Withheld     []string `json:"withheld"`          // fields left empty because they held a secret ("withheld: secret detected")
 	Fetched      bool     `json:"fetched,omitempty"` // the hub fetched this state itself (reconciliation, ADR-0037 decision 12); no delivery
+
+	// Linear's (#425): an issue's workflow status ("In progress"), its type, assignee and priority; its id; a comment's id,
+	// author and text (in full, secret-guarded). Empty for GitHub.
+	Status        string `json:"status,omitempty"`
+	StateType     string `json:"state_type,omitempty"`
+	Assignee      string `json:"assignee,omitempty"`
+	Priority      string `json:"priority,omitempty"`
+	IssueID       string `json:"issue_id,omitempty"`
+	CommentID     string `json:"comment_id,omitempty"`
+	CommentAuthor string `json:"comment_author,omitempty"`
+	CommentBody   string `json:"comment_body,omitempty"`
 }
 
 // EventType implements kernel.Event.
@@ -90,7 +108,7 @@ func (c Connection) Active() bool { return c.Exists && c.Status == StatusActive 
 // Errors.
 var (
 	ErrInvalidKind = kernel.Invalid("invalid_connection_kind", "no connector of that kind",
-		"Connectors: github. (Linear follows.)")
+		"Connectors: github, linear.")
 	ErrInvalidApp = kernel.Invalid("invalid_github_app", "the GitHub App id and the installation id are positive numbers",
 		"Find the App id on the App's settings page and the installation id in the URL of the installation (github.com/organizations/<org>/settings/installations/<id>).")
 	ErrConnectionExists = kernel.Conflict("connection_exists", "this hub already has a connection of that kind",
@@ -98,7 +116,9 @@ var (
 	ErrConnectionNotFound = kernel.NotFound("connection_not_found", "no such connection",
 		"List them with hub admin connections list.")
 	ErrDeliveryReplayed = kernel.Conflict("delivery_replayed", "this delivery was received already",
-		"Nothing to do: each delivery is processed once. A new event has a new X-GitHub-Delivery id.")
+		"Nothing to do: each delivery is processed once. A new event has a new delivery id.")
+	ErrInvalidLinear = kernel.Invalid("invalid_linear_connection", "a Linear connection needs an API key and a webhook secret",
+		"Create a read-only API key in Linear (Settings → Account → Security & access) and the webhook with its signing secret (deploy/README.md).")
 )
 
 // Create sets up a connection when the hub has no active one of that kind.
@@ -113,6 +133,18 @@ func Create(id, kind string, appID, installationID int64, kindIsActive bool) ([]
 		return nil, ErrConnectionExists
 	}
 	return []kernel.Event{ConnectionCreated{ConnectionID: id, Kind: kind, AppID: appID, InstallationID: installationID}}, nil
+}
+
+// CreateLinear sets up the Linear connection when the hub has no active one: workspace and teams are what Linear said the API
+// key reads, checked by the app before.
+func CreateLinear(id, workspace string, teams []string, kindIsActive bool) ([]kernel.Event, error) {
+	if workspace == "" || len(teams) == 0 {
+		return nil, ErrInvalidLinear
+	}
+	if kindIsActive {
+		return nil, ErrConnectionExists
+	}
+	return []kernel.Event{ConnectionCreated{ConnectionID: id, Kind: KindLinear, Workspace: workspace, Teams: teams}}, nil
 }
 
 // Revoke ends a connection. Revoking a revoked one records nothing.

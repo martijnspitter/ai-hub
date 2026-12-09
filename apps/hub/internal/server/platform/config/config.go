@@ -49,6 +49,8 @@ type Secrets struct {
 	// GitHubAPIURL is the GitHub API the hub calls as the org's GitHub App (HUB_GITHUB_API_URL): https://api.github.com when
 	// empty; a GitHub Enterprise Server hub sets its own (https://github.acme.test/api/v3).
 	GitHubAPIURL string `yaml:"github_api_url"`
+	// LinearAPIURL is the Linear GraphQL endpoint the hub reads with the org's API key (HUB_LINEAR_API_URL): Linear's own when empty.
+	LinearAPIURL string `yaml:"linear_api_url"`
 }
 
 // Keys reads the master keys: none when neither is set. The error never contains key material.
@@ -270,6 +272,7 @@ func applyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 		"HUB_GOOGLE_ISSUER":               &cfg.Auth.Google.Issuer,
 
 		"HUB_GITHUB_API_URL":  &cfg.Secrets.GitHubAPIURL,
+		"HUB_LINEAR_API_URL":  &cfg.Secrets.LinearAPIURL,
 		"HUB_MASTER_KEY":      &cfg.Secrets.MasterKey,
 		"HUB_MASTER_KEY_FILE": &cfg.Secrets.MasterKeyFile,
 
@@ -512,6 +515,11 @@ func (s Secrets) problems() []string {
 	if u := s.GitHubAPIURL; u != "" {
 		if pu, err := url.Parse(u); err != nil || pu.Host == "" || pu.User != nil || (pu.Scheme != "https" && (pu.Scheme != "http" || !isLoopback(pu.Hostname()))) {
 			p = append(p, "HUB_GITHUB_API_URL must be an https URL without credentials, e.g. https://github.acme.test/api/v3")
+		}
+	}
+	if u := s.LinearAPIURL; u != "" {
+		if pu, err := url.Parse(u); err != nil || pu.Host == "" || pu.User != nil || (pu.Scheme != "https" && (pu.Scheme != "http" || !isLoopback(pu.Hostname()))) {
+			p = append(p, "HUB_LINEAR_API_URL must be an https URL without credentials, e.g. https://linear.acme.test/graphql")
 		}
 	}
 	if s.MasterKey != "" && s.MasterKeyFile != "" {

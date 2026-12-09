@@ -245,6 +245,33 @@ func (c *checker) text(v any, minLen, maxLen int) (string, bool) {
 	return s, true
 }
 
+// lines is text for a string that may span lines (a comment): line breaks and tabs are allowed, other control characters are not.
+func (c *checker) lines(v any, minLen, maxLen int) {
+	s, ok := v.(string)
+	if !ok {
+		c.fail("wrong_type", "must be a string")
+		return
+	}
+	n := 0
+	for _, r := range s {
+		n++
+		if r != '\n' && r != '\t' && isControl(r) {
+			c.fail("control_character", "contains a control character (other than a line break or a tab)")
+			return
+		}
+		if unicode.Is(unicode.Bidi_Control, r) {
+			c.fail("bidi_control", fmt.Sprintf("contains a bidi control character (U+%04X), which makes text display differently from how it reads", r))
+			return
+		}
+	}
+	switch {
+	case n < minLen:
+		c.fail("too_short", fmt.Sprintf("must have at least %d characters", minLen))
+	case n > maxLen:
+		c.fail("too_long", fmt.Sprintf("must have at most %d characters", maxLen))
+	}
+}
+
 // array checks that v is an array of minItems to maxItems elements.
 func (c *checker) array(v any, minItems, maxItems int) ([]any, bool) {
 	a, ok := v.([]any)
