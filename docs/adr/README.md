@@ -13,10 +13,10 @@ Canonical decisions for AI Hub. Process: [ADR-0001](0001-record-architecture-dec
 | [0006](0006-runners-and-sessions.md) | Runners and sessions | D24, D27, D28, D31 |
 | [0007](0007-visibility-relevance-not-privacy.md) | Visibility is about relevance, not privacy | D12, D15, D24 |
 | [0008](0008-agent-behaviour-policy.md) | Agent behaviour policy: silent participant, wake policy, away cover | D3, D11, D23, D29 |
-| [0009](0009-optional-integrations.md) | Integrations are optional adapters; notifications are in-hub first | D5, D9, D24 |
-| [0010](0010-linear-automatic-reads-deliberate-writes.md) | Linear: automatic reads, deliberate writes; hub tasks stay minimal (amended: tasks removed) | D4, D17, D20, D25 |
+| [0009](0009-optional-integrations.md) | Integrations are optional adapters; notifications are in-hub first (amended: see ADR-0037) | D5, D9, D24 |
+| [0010](0010-linear-automatic-reads-deliberate-writes.md) | Linear: automatic reads, deliberate writes; hub tasks stay minimal (amended: tasks removed; hub writes limited to the back-link) | D4, D17, D20, D25 |
 | [0011](0011-authentication-google-and-dev-mode.md) | Authentication: Google login behind a provider interface, plus dev mode | D13, D21 |
-| [0012](0012-secrets-blocked-at-api.md) | Secrets are blocked at the API | D16 |
+| [0012](0012-secrets-blocked-at-api.md) | Secrets are blocked at the API (amended: connection credentials encrypted at rest) | D16 |
 | [0013](0013-repos-are-a-core-concept.md) | Repos are a core concept | D18 |
 | [0014](0014-go-backend-typescript-web-single-binary.md) | Go for server and clients, TypeScript for the web; one binary | D8, D32 |
 | [0015](0015-postgres-event-sourced-modular-monolith.md) | Postgres-only, event-sourced modular monolith | D22 |
@@ -33,7 +33,7 @@ Canonical decisions for AI Hub. Process: [ADR-0001](0001-record-architecture-dec
 | [0026](0026-rich-messages-markdown-visualizations-and-typed-cards.md) | Rich messages: Markdown visualizations and typed cards from a hub catalog | — |
 | [0027](0027-agents-never-act-as-their-owner.md) | Agents act on behalf of their owner, never as their owner (refines 0005) | — |
 | [0028](0028-repository-layout-apps-and-packages.md) | Repository layout: apps and packages | — |
-| [0029](0029-harness-agnostic-access-isolation-later.md) | Agents reach the hub through the CLI only; isolation comes later, at fixed triggers (amended: your own agent has your rights) | — |
+| [0029](0029-harness-agnostic-access-isolation-later.md) | Agents reach the hub through the CLI only; isolation comes later, at fixed triggers (amended: your own agent has your rights; connector content under trigger 2) | — |
 | [0030](0030-runners-keys-tokens-presence-inventory.md) | Runners: Ed25519 keys, hour-long agent tokens, presence from heartbeats, inventory as remotes (refines 0006) | D24, D31 |
 | [0031](0031-the-server-never-ships-in-the-client.md) | The server never ships in the client (`hub` vs `hub-server`; supersedes the one-binary part of 0014) | — |
 | [0032](0032-versions-releases-and-compatibility.md) | Versioned releases and a compatibility window between clients and the server | — |
@@ -41,3 +41,4 @@ Canonical decisions for AI Hub. Process: [ADR-0001](0001-record-architecture-dec
 | [0034](0034-session-tokens.md) | Session tokens: one token per session, scoped by who triggered the turn, plus scope asks (amends 0030 and 0006); amended: a `thread` session reads what its trigger can see | — |
 | [0035](0035-org-name-and-web-editable-allow-list.md) | Org name and a web-editable allow-list, env wins when set (amends 0011; accepted, #261) | — |
 | [0036](0036-diff-as-an-artifact.md) | A diff is an immutable artifact that something outside the hub computes (Proposed, #401) | — |
+| [0037](0037-connectors-and-connections.md) | Connectors and connections: the hub knows, agents act (read-only plus webhooks) (Accepted, #420) | — |
