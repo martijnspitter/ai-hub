@@ -33,8 +33,8 @@ func TestWaitingTurnsGoLeadsFirstWhenTheConnectionIsBack(t *testing.T) {
 	}, time.Millisecond)
 	d.connectionLost("test")
 
-	var mu sync.Mutex
-	var order []int
+	var order []int // the order connWait released the turns, recorded under the connection's lock (not the order they resume)
+	d.conn.released = func(class int) { order = append(order, class) }
 	var wg sync.WaitGroup
 	waiting := make(chan int, classes)
 	for _, class := range []int{classOther, classSubAgent, classLead} { // the worst order: the lead arrives last
@@ -45,24 +45,20 @@ func TestWaitingTurnsGoLeadsFirstWhenTheConnectionIsBack(t *testing.T) {
 				t.Error(err)
 				return
 			}
-			mu.Lock()
-			order = append(order, class)
-			mu.Unlock()
-			if class == classLead {
-				time.Sleep(20 * time.Millisecond) // the lead is still on its way when the others look: they must not pass it
-			}
 		}()
 		<-waiting
 	}
 	time.Sleep(20 * time.Millisecond)
-	mu.Lock()
+	d.conn.mu.Lock()
 	if len(order) != 0 {
 		t.Fatalf("turns went while the hub was unreachable: %v", order)
 	}
-	mu.Unlock()
+	d.conn.mu.Unlock()
 
 	up.Store(true)
 	wg.Wait()
+	d.conn.mu.Lock()
+	defer d.conn.mu.Unlock()
 	if len(order) != 3 || order[0] != classLead || order[1] != classSubAgent || order[2] != classOther {
 		t.Fatalf("order %v, want lead, sub-agent, other", order)
 	}
