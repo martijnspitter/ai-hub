@@ -2,6 +2,8 @@ export const RUNNER_REGISTERED = "runner.registered";
 export const RUNNER_PRESENCE_CHANGED = "runner.presence_changed";
 export const RUNNER_INVENTORY_REPORTED = "runner.inventory_reported";
 export const RUNNER_REVOKED = "runner.revoked";
+export const RUNNER_KEEP_AWAKE_SET = "runner.keep_awake_set";
+export const RUNNER_KEEPING_AWAKE_CHANGED = "runner.keeping_awake_changed";
 export const THREAD_SESSION_STARTED = "thread_session.started";
 export const THREAD_SESSION_HELD = "thread_session.held";
 export const THREAD_SESSION_RELEASED = "thread_session.released";
@@ -14,6 +16,8 @@ export const agentEventTypes = [
 	RUNNER_PRESENCE_CHANGED,
 	RUNNER_INVENTORY_REPORTED,
 	RUNNER_REVOKED,
+	RUNNER_KEEP_AWAKE_SET,
+	RUNNER_KEEPING_AWAKE_CHANGED,
 	THREAD_SESSION_STARTED,
 	THREAD_SESSION_HELD,
 	THREAD_SESSION_RELEASED,

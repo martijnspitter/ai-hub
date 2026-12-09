@@ -26,6 +26,8 @@ const runner: Runner = {
 	harnesses: [],
 	repos: [],
 	isolation: { name: "none", version: "" },
+	keepAwake: false,
+	keepingAwake: false,
 };
 
 describe("sessionTailCommand", () => {

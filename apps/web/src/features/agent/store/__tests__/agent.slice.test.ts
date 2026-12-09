@@ -47,6 +47,8 @@ const laptop: Runner = {
 	harnesses: [],
 	repos: [],
 	isolation: { name: "none", version: "" },
+	keepAwake: false,
+	keepingAwake: false,
 };
 const session: AgentSession = {
 	id: "ses_1",
@@ -133,6 +135,67 @@ describe("agent slice", () => {
 				isolation: { name: "nono", version: "0.83.0" },
 			},
 		});
+	});
+
+	it("projects keep_awake_set and keeping_awake_changed, and going offline clears keeping awake", () => {
+		const on = [
+			runnersLoaded([{ ...laptop, presence: "working" }]),
+			eventsReceived([
+				event("runner.keep_awake_set", {
+					runner_id: "run_laptop",
+					agent_id: "agt_anna",
+					keep_awake: true,
+				}),
+				event("runner.keeping_awake_changed", {
+					runner_id: "run_laptop",
+					agent_id: "agt_anna",
+					keeping_awake: true,
+				}),
+			]),
+		];
+		expect(selectRunners(given(...on))?.run_laptop).toMatchObject({
+			keepAwake: true,
+			keepingAwake: true,
+		});
+		const offline = given(
+			...on,
+			eventsReceived([
+				event("runner.presence_changed", {
+					runner_id: "run_laptop",
+					agent_id: "agt_anna",
+					presence: "offline",
+				}),
+			]),
+		);
+		expect(selectRunners(offline)?.run_laptop).toMatchObject({
+			keepAwake: true,
+			keepingAwake: false,
+		});
+		const released = given(
+			...on,
+			eventsReceived([
+				event("runner.keeping_awake_changed", {
+					runner_id: "run_laptop",
+					agent_id: "agt_anna",
+					keeping_awake: false,
+				}),
+			]),
+		);
+		expect(selectRunners(released)?.run_laptop?.keepingAwake).toBe(false);
+	});
+
+	it("a registered runner starts with keep-awake off", () => {
+		const state = given(
+			runnersLoaded([]),
+			eventsReceived([
+				event("runner.registered", {
+					runner_id: "run_desk",
+					agent_id: "agt_anna",
+					name: "desktop",
+				}),
+			]),
+		);
+		expect(selectRunners(state)?.run_desk).toMatchObject({ keepAwake: false, keepingAwake: false });
 	});
 
 	it("keeps a newer runner state than an older snapshot", () => {

@@ -94,12 +94,13 @@ behind keeps working.
   model, a probe on reopen, the same session resumed with a prompt to carry on, the session `waiting` with
   `resume_after` in its note (a restart keeps waiting), one owner ask per pause (`stop` beyond the window stops the
   swarms). Pacing and a fallback model are not built (the owner decides).
-- lost connections and keeping the computer awake, server and daemon (#572; the Settings toggle is a web issue): a turn
+- lost connections and keeping the computer awake, server and daemon (#572, #597): a turn
   cut off by the network (a network error from the harness, the hub not answering, the machine's sleep seen as a clock
   jump) is paused like a usage limit, not failed: `paused: connection lost`, probes of the hub (`get_server_info`) with backoff, the same
   session resumed leads first. The runner has a keep-awake setting (`set_runner_settings`, `hub runners keep-awake`, off
   by default; `hub daemon --keep-awake` overrides it) and the daemon holds an idle-sleep assertion only while a harness
-  runs; `hub runners` shows "keeping awake";
+  runs; `hub runners` and the runner line of the cockpit show "keeping awake", and the cockpit has the switch per runner
+  (`settings.runner.keepAwake`);
 - see what a headless turn did (#400): `hub session tail ses_… [--follow] [--full] [--json]` renders the harness's own
   transcript on the runner machine (pi, Claude Code, isolated sessions too); nothing leaves the machine. The web only
   copies the command (#413): "Copy terminal command" (`session.copyTailCommand`, `c`) on the session lines of your own
