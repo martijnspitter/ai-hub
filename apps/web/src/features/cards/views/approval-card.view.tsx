@@ -1,8 +1,8 @@
 import type { ComponentProps } from "react";
+import { AskContextView, type AskContextViewModel, AskNoteFieldView } from "@/features/asks";
 import { cx } from "@/shared/lib/cx";
 import { Badge, type BadgeTone } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
-import { AskNoteFieldView } from "./ask-note-field.view";
 
 interface ApprovalCardOption {
 	readonly answer: string;
@@ -43,7 +43,10 @@ export interface ApprovalCardProps extends Omit<ComponentProps<"section">, "titl
 		readonly text: string;
 		readonly maxLength: number;
 	} | null;
+	/** What the asker handed over (#621); null when it handed over nothing. */
+	readonly askContext: AskContextViewModel | null;
 	readonly labels: ApprovalCardLabels;
+	readonly onToggleContext: () => void;
 	readonly onAnswer: (answer: string, confirm: boolean) => void;
 	readonly onConfirm: () => void;
 	readonly onCancel: () => void;
@@ -64,7 +67,9 @@ export function ApprovalCardView({
 	status,
 	confirming,
 	note,
+	askContext,
 	labels,
+	onToggleContext,
 	onAnswer,
 	onConfirm,
 	onCancel,
@@ -73,20 +78,10 @@ export function ApprovalCardView({
 	className,
 	...props
 }: ApprovalCardProps) {
-	return (
-		<section
-			data-card="approval@1"
-			className={cx(
-				"flex flex-col gap-1.5 rounded-panel border border-line bg-surface-sunken px-3 py-2 text-sm",
-				className,
-			)}
-			{...props}
-		>
-			<header className="flex flex-wrap items-center gap-2">
-				<Badge tone={tone}>{state}</Badge>
-				<span className="font-medium">{asked}</span>
-			</header>
-			{consequence && <p className="break-words">{consequence}</p>}
+	// With the context open as a sheet the answers are pinned in it, not in the card behind.
+	const inSheet = askContext?.expanded === true && askContext.sheet;
+	const answerBlock = (
+		<>
 			{confirming ? (
 				<div
 					role="alertdialog"
@@ -123,6 +118,31 @@ export function ApprovalCardView({
 			{note?.open && !confirming && (
 				<AskNoteFieldView text={note.text} maxLength={note.maxLength} onChange={onChangeNote} />
 			)}
+		</>
+	);
+	return (
+		<section
+			data-card="approval@1"
+			className={cx(
+				"flex flex-col gap-1.5 rounded-panel border border-line bg-surface-sunken px-3 py-2 text-sm",
+				className,
+			)}
+			{...props}
+		>
+			<header className="flex flex-wrap items-center gap-2">
+				<Badge tone={tone}>{state}</Badge>
+				<span className="font-medium">{asked}</span>
+			</header>
+			{consequence && <p className="break-words">{consequence}</p>}
+			{askContext && (
+				<AskContextView
+					context={askContext}
+					heading={asked}
+					answers={answerBlock}
+					onToggle={onToggleContext}
+				/>
+			)}
+			{!inSheet && answerBlock}
 			<p className="text-ink-muted text-xs">{status}</p>
 		</section>
 	);

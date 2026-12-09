@@ -4045,6 +4045,12 @@ type Runner struct {
 	// AgentId The agent it runs sessions for.
 	AgentId string `json:"agent_id"`
 
+	// CanServe The org's repos it **can** work in (#603): the ones it has, and every one whose placement is `automatic`, which
+	// it clones at the first wake. A folder the owner chose that isn't fine doesn't count. Remotes only. Routing
+	// (#291) prefers a runner that has the thread's repo, then one that can serve it. Empty from a daemon that
+	// predates this field.
+	CanServe []string `json:"can_serve"`
+
 	// Harnesses The harnesses it can run, e.g. `claude-code`, `pi`.
 	Harnesses []string `json:"harnesses"`
 
@@ -4067,6 +4073,10 @@ type Runner struct {
 	// LastSeenAt When it last used one of its tokens; null if never.
 	LastSeenAt *time.Time `json:"last_seen_at"`
 
+	// ManagedClonesBytes The disk the clones the runner made itself use, in bytes (#603). Measured by the daemon at most every ten
+	// minutes. 0 when it has none or predates this field.
+	ManagedClonesBytes int64 `json:"managed_clones_bytes"`
+
 	// Name e.g. "hub daemon on anna-mbp".
 	Name string `json:"name"`
 
@@ -4075,20 +4085,27 @@ type Runner struct {
 	PresenceChangedAt time.Time      `json:"presence_changed_at"`
 	RegisteredAt      time.Time      `json:"registered_at"`
 
-	// Repos Its repos, as normalised remotes (`github.com/acme/web-app`); never local paths (ADR-0013).
+	// Repos The repos it **has** checked out (a folder of its own, one the owner chose, or a clone it made), as normalised
+	// remotes (`github.com/acme/web-app`); never local paths (ADR-0013).
 	Repos []string `json:"repos"`
 }
 
 // RunnerInventoryReportedPayload The payload of `runner.inventory_reported` (identity module): records what a runner can run: its harnesses, repos and isolation.
 type RunnerInventoryReportedPayload struct {
-	AgentId   string    `json:"agent_id"`
+	AgentId string `json:"agent_id"`
+
+	// CanServe The org repos the runner can work in (#603): the ones it has and those it clones at the first wake. Absent before #603.
+	CanServe  *[]string `json:"can_serve"`
 	Harnesses *[]string `json:"harnesses"`
 
 	// Isolation `none`, `nono` or `srt`; absent before #152. Clients tolerate other values.
-	Isolation        *string   `json:"isolation,omitempty"`
-	IsolationVersion *string   `json:"isolation_version,omitempty"`
-	Repos            *[]string `json:"repos"`
-	RunnerId         string    `json:"runner_id"`
+	Isolation        *string `json:"isolation,omitempty"`
+	IsolationVersion *string `json:"isolation_version,omitempty"`
+
+	// ManagedClonesBytes The disk the runner's own clones use, in bytes (#603). Absent before #603.
+	ManagedClonesBytes *int64    `json:"managed_clones_bytes,omitempty"`
+	Repos              *[]string `json:"repos"`
+	RunnerId           string    `json:"runner_id"`
 }
 
 // RunnerIsolation The sandbox a runner wraps its sessions in (ADR-0029, #152): `none`, or `nono` or `srt` (process sandboxes).
@@ -4191,6 +4208,10 @@ type RunnerRevokedPayload struct {
 
 // RunnerStatusRequest defines model for RunnerStatusRequest.
 type RunnerStatusRequest struct {
+	// CanServe The repos it can work in (#603): the ones it has and every org repo whose placement is `automatic`, as
+	// normalised remotes. Omit to keep what it reported before. Unlike `repos`, these don't make the hub discover repos.
+	CanServe *[]string `json:"can_serve,omitempty"`
+
 	// Harnesses The harnesses it can run. Omit to keep what it reported before.
 	Harnesses *[]string `json:"harnesses,omitempty"`
 
@@ -4201,10 +4222,13 @@ type RunnerStatusRequest struct {
 	// KeepingAwake Whether the daemon holds an idle-sleep assertion now. Omit to keep what it reported before.
 	KeepingAwake *bool `json:"keeping_awake,omitempty"`
 
+	// ManagedClonesBytes The disk its own clones use, in bytes (#603). Omit to keep what it reported before.
+	ManagedClonesBytes *int64 `json:"managed_clones_bytes,omitempty"`
+
 	// Presence `working`: connected, running a turn. `idle`: connected. `offline`: not connected.
 	Presence RunnerPresence `json:"presence"`
 
-	// Repos Its repos as normalised remotes. Omit to keep what it reported before.
+	// Repos The repos it has checked out, as normalised remotes. Omit to keep what it reported before.
 	Repos *[]string `json:"repos,omitempty"`
 }
 

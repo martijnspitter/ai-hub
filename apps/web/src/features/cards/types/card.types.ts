@@ -1,3 +1,4 @@
+import type { AskContextViewModel, AskDetails } from "@/features/asks";
 import type { BadgeTone } from "@/shared/ui/badge";
 
 /** One labelled value of a facts card; `link` is an http(s) URL or null. */
@@ -77,6 +78,8 @@ export interface ApprovalCardViewModel {
 	readonly confirming: string | null;
 	/** "Add a note" (#406): offered to you on an open choice or approve ask only; null otherwise. */
 	readonly note: ApprovalNoteViewModel | null;
+	/** What the asker handed over to decide it (#609, #621); null for asks that carry nothing (people's asks). */
+	readonly askContext: AskContextViewModel | null;
 }
 
 interface ApprovalNoteViewModel {
@@ -101,6 +104,8 @@ export interface ApprovalHandlers {
 	readonly onChangeNote: (askId: string, text: string) => void;
 	readonly onConfirmAnswer: () => void;
 	readonly onCancelAnswer: () => void;
+	/** Opens or closes the context of an ask (#621): `expanded` is how it is now. */
+	readonly onToggleContext: (askId: string, expanded: boolean) => void;
 }
 
 /** What drawing cards needs beyond their data: who is looking, and an answer waiting for confirmation. */
@@ -111,6 +116,12 @@ export interface CardContext {
 	readonly pending: Readonly<Record<string, string>>;
 	/** The notes being written for asks (#406), by ask. */
 	readonly notes: Readonly<Record<string, { readonly open: boolean; readonly text: string }>>;
+	/** What agents handed over with asks (#609), by ask; an ask without an entry carries nothing. */
+	readonly details: Readonly<Record<string, AskDetails>>;
+	/** The asks whose context is open (#621), by ask. */
+	readonly expanded: Readonly<Record<string, true>>;
+	/** A narrow screen: an open context is a sheet. */
+	readonly narrow: boolean;
 }
 
 /** One step of a handoff card: where the handoff has been and is. */

@@ -1,9 +1,11 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"path/filepath"
+	"slices"
 	"strings"
 	"text/tabwriter"
 
@@ -56,7 +58,7 @@ agents or inventories.`,
 				}
 				return encode(stdout, all)
 			}
-			return printPlacements(stdout, all)
+			return printPlacements(stdout, all, runnerOf(cmd.Context(), s, id))
 		},
 	}
 	cmd.PersistentFlags().StringVar(&runner, "runner", "", "the runner (run_…, from hub runners); default: this machine's")
@@ -160,6 +162,20 @@ func placementLabel(p client.RunnerRepoPlacement) string {
 	return "automatic"
 }
 
+// checkedOutLabel is whether the runner has a checkout of the repo now: "yes", or "on its first wake" for an automatic
+// repo it can serve (it clones it then, #603), else "-".
+func checkedOutLabel(r *client.Runner, repo string) string {
+	switch {
+	case r == nil:
+		return "?"
+	case slices.Contains(r.Repos, repo):
+		return "yes"
+	case slices.Contains(r.CanServe, repo):
+		return "on its first wake"
+	}
+	return "-"
+}
+
 func checkLabel(p client.RunnerRepoPlacement) string {
 	if p.Check == nil {
 		if p.Mode == client.RepoPlacementFolder {
@@ -182,18 +198,57 @@ func checkLabel(p client.RunnerRepoPlacement) string {
 	return string(*p.Check)
 }
 
-func printPlacements(w io.Writer, placements []client.RunnerRepoPlacement) error {
+// runnerOf is the runner with the id, nil when it can't be read: the placements list is still worth printing.
+func runnerOf(ctx context.Context, s *session, id string) *client.Runner {
+	all, err := listAll(func(after *string) ([]client.Runner, *string, error) {
+		resp, err := s.api.ListRunnersWithResponse(ctx, &client.ListRunnersParams{After: after, Limit: intp(200)})
+		if err = checkBody(s.server, resp, err); err != nil {
+			return nil, nil, err
+		}
+		return resp.JSON200.Data, resp.JSON200.NextCursor, nil
+	})
+	if err != nil {
+		return nil
+	}
+	for _, r := range all {
+		if r.Id == id {
+			return &r
+		}
+	}
+	return nil
+}
+
+// humanBytes is a size for people: 462 MB, 1.2 GB (powers of 1000, as disks are sold).
+func humanBytes(n int64) string {
+	const unit = 1000
+	if n < unit {
+		return fmt.Sprintf("%d B", n)
+	}
+	div, exp := int64(unit), 0
+	for m := n / unit; m >= unit; m /= unit {
+		div *= unit
+		exp++
+	}
+	return fmt.Sprintf("%.1f %cB", float64(n)/float64(div), "kMGTPE"[exp])
+}
+
+func printPlacements(w io.Writer, placements []client.RunnerRepoPlacement, runner *client.Runner) error {
 	if len(placements) == 0 {
 		_, err := fmt.Fprintln(w, "No repos on the org's list yet. An admin adds one with hub admin repos add <remote>.")
 		return err
 	}
 	tw := tabwriter.NewWriter(w, 0, 2, 2, ' ', 0)
-	_, _ = fmt.Fprintln(tw, "REPO\tWORKS IN\tCHECK")
+	_, _ = fmt.Fprintln(tw, "REPO\tWORKS IN\tCHECK\tCHECKED OUT")
 	for _, p := range placements {
-		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\n", p.Repo, placementLabel(p), checkLabel(p))
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", p.Repo, placementLabel(p), checkLabel(p), checkedOutLabel(runner, p.Repo))
 	}
 	if err := tw.Flush(); err != nil {
 		return err
+	}
+	if runner != nil {
+		if _, err := fmt.Fprintf(w, "Disk used by the clones this runner made itself: %s\n", humanBytes(runner.ManagedClonesBytes)); err != nil {
+			return err
+		}
 	}
 	_, err := fmt.Fprintln(w, "(hub runner repos set <repo> --folder <path> | --automatic)")
 	return err

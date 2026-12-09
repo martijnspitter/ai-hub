@@ -47,8 +47,9 @@ func (d *Daemon) report(ctx context.Context, presence client.RunnerPresence) {
 		checks = d.syncPlacements(ctx) // the owner's folders first: the inventory below names the repos they are checkouts of
 	}
 	harnesses, repos := append([]string{}, d.cfg.Runner.Harnesses...), d.inventoryRepos()
+	canServe, managed := d.canServe(), d.managedBytes()
 	resp, err := d.cfg.API.ReportRunnerStatusWithResponse(ctx, &client.ReportRunnerStatusParams{IdempotencyKey: "status-" + uuid.NewString()},
-		client.RunnerStatusRequest{Presence: presence, Harnesses: &harnesses, Repos: &repos, Isolation: d.isolationReport(), KeepingAwake: ptr(d.keepingAwake())})
+		client.RunnerStatusRequest{Presence: presence, Harnesses: &harnesses, Repos: &repos, CanServe: &canServe, ManagedClonesBytes: &managed, Isolation: d.isolationReport(), KeepingAwake: ptr(d.keepingAwake())})
 	if err == nil && resp.JSON200 == nil {
 		err = problemError("report_runner_status", resp.StatusCode(), resp.ApplicationproblemJSONDefault)
 	}

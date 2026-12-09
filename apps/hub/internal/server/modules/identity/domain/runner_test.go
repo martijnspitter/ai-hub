@@ -18,6 +18,7 @@ func applyRunner(r Runner, e kernel.Event) Runner {
 		r.Presence = ev.Presence
 	case RunnerInventoryReported:
 		r.Harnesses, r.Repos, r.Isolation, r.IsolationVersion = ev.Harnesses, ev.Repos, ev.Isolation, ev.IsolationVersion
+		r.CanServe, r.ManagedBytes = ev.CanServe, ev.ManagedClonesBytes
 	case RunnerRevoked:
 		r.Revoked, r.Presence, r.KeepingAwake = true, PresenceOffline, false
 	case RunnerKeepAwakeSet:
@@ -211,4 +212,25 @@ func TestAReportRecordsWhenTheDaemonStartsAndStopsKeepingAwake(t *testing.T) {
 		RunnerPresenceChanged{RunnerID: "run_1", AgentID: "agt_anna", Presence: PresenceOffline}, releasing)
 	kerneltest.Given(t, Runner{}, applyRunner, registered, connected, working, taking).When(func(r Runner) ([]kernel.Event, error) { return MarkOffline(r), nil }).Then(
 		RunnerPresenceChanged{RunnerID: "run_1", AgentID: "agt_anna", Presence: PresenceOffline}, releasing)
+}
+
+// #603: what a runner can serve and the disk its clones use are part of its inventory, recorded when they change.
+func TestReportStatusRecordsWhatARunnerCanServeAndItsCloneSize(t *testing.T) {
+	repos := []string{"github.com/acme/api", "github.com/acme/web-app"}
+	bytes := int64(482344960)
+	inv := Inventory{Repos: repos[1:], CanServe: []string{repos[1], repos[0], repos[1]}, ManagedBytes: &bytes}
+	reported := RunnerInventoryReported{RunnerID: "run_1", AgentID: "agt_anna", Harnesses: []string{}, Repos: repos[1:], CanServe: repos, ManagedClonesBytes: bytes}
+	known := repos
+	kerneltest.Given(t, Runner{}, applyRunner, registered).When(reportKnowing(known, PresenceIdle, inv)).Then(reported, connected)
+	// Nothing changed: a heartbeat. A smaller number is a change; an omitted field keeps what it was.
+	kerneltest.Given(t, Runner{}, applyRunner, registered, reported, connected).When(reportKnowing(known, PresenceIdle, inv)).ThenNothing()
+	kerneltest.Given(t, Runner{}, applyRunner, registered, reported, connected).When(reportKnowing(known, PresenceIdle, Inventory{})).ThenNothing()
+	less := int64(1000)
+	smaller := reported
+	smaller.ManagedClonesBytes = less
+	kerneltest.Given(t, Runner{}, applyRunner, registered, reported, connected).When(reportKnowing(known, PresenceIdle, Inventory{ManagedBytes: &less})).Then(smaller)
+	// What it can serve doesn't make the hub discover repos, and must be remotes.
+	kerneltest.Given(t, Runner{}, applyRunner, registered).When(report(PresenceIdle, Inventory{CanServe: []string{"/Users/anna/src/api"}})).ThenError("invalid_repo")
+	negative := int64(-1)
+	kerneltest.Given(t, Runner{}, applyRunner, registered).When(report(PresenceIdle, Inventory{ManagedBytes: &negative})).ThenError("invalid_repo")
 }

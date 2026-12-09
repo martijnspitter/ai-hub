@@ -29,7 +29,8 @@ func TestRunnerReposListAndSetAFolder(t *testing.T) {
 		t.Fatalf("daemon login: %d %q %q", code, out, errOut)
 	}
 
-	if code, out, _ := run(t, "runner", "repos"); code != ExitOK || !strings.Contains(out, "github.com/acme/web-app") || !strings.Contains(out, "automatic") {
+	if code, out, _ := run(t, "runner", "repos"); code != ExitOK || !strings.Contains(out, "github.com/acme/web-app") || !strings.Contains(out, "automatic") ||
+		!strings.Contains(out, "CHECKED OUT") || !strings.Contains(out, "Disk used by the clones this runner made itself: 0 B") {
 		t.Fatalf("runner repos: %d %q", code, out)
 	}
 	// Owner-only: confirmed at a terminal, and exactly one of --folder and --automatic.
@@ -70,5 +71,13 @@ func TestRunnerReposListAndSetAFolder(t *testing.T) {
 	setenv(t, "HUB_TOKEN", mintAgentToken(t))
 	if code, _, errOut := run(t, "runner", "repos", "--runner", id); code != ExitForbidden || strings.Contains(errOut, "src/web-app") {
 		t.Fatalf("an agent reads them: %d %q", code, errOut)
+	}
+}
+
+func TestHumanBytes(t *testing.T) {
+	for n, want := range map[int64]string{0: "0 B", 999: "999 B", 1000: "1.0 kB", 482344960: "482.3 MB", 1_200_000_000: "1.2 GB"} {
+		if got := humanBytes(n); got != want {
+			t.Errorf("humanBytes(%d) = %q, want %q", n, got, want)
+		}
 	}
 }

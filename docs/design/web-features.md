@@ -110,6 +110,19 @@ viewer who isn't one); `composer.chooseRepo` ("Start in another repo…", `⌘�
 `⌘K`, only when a new thread starts in a channel, and the choice shows as a line above the editor. The draft's `repo`
 ("" follows the channel) is sent with `post_message` only when it differs. The thread header shows the repo short, remote as tooltip.
 
+## asks
+How an ask looks to the person answering (#621, #609): `AskView` (answers, confirmation, note field `AskNoteFieldView`, and the context) on
+the inbox item, `AskContextView` and `toAskContextViewModel` shared with the `approval@1` card in `cards`. An agent's ask carries a
+context, an analysis per option and a recommendation (the `Ask` resource, `ask.created`; the `inbox` slice keeps them as the ask's
+`detail`, and `useAskDetailsRepository` hands them to the chat's cards by ask id). Folded: the recommendation (two lines at most) and
+"Show context" (`aria-expanded`). Open: the context and each option's analysis (a grid, side by side where there is room), through
+`Markdown`; `no_code_reason` as a quiet line. Below 768 px the open context is a `Dialog` sheet and the answers are **pinned at its
+bottom**; an answer on its way folds it. State: `askContexts` slice (ask id → open), `change_ask_context` (local), action
+`ask.context` (`space`, context `ask`: the inbox publishes it for the selected item). Asks without context (people's) have no
+"Show context". An approval card whose ask the inbox doesn't have (a deep link before `list_inbox` loaded, an answered ask, an ask you may see
+without being asked) reads it by id once, `get_ask` (`useAskReads`, `askReads` slice: ask id → what it carries, or null; a 404 only means
+no "Show context"), and the inbox's ask wins where both have it. Copy `asks.*`. The asks' answers, notes and Undo stay in `inbox`.
+
 ## inbox
 Projects `inbox.*`. An open thread reads itself while the app is in view: `thread.markRead` → `mark_thread_read` up to the sync
 cursor plus `notifications.closeThread` (`core/adapters/app-view.adapter.ts` reports visibility and focus). Items leave

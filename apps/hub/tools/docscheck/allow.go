@@ -55,6 +55,7 @@ var allowedTerms = map[string]string{
 	"comment":  "a Reference kind (a GitHub comment)",
 	"watch":    "ordinary English verb on a button",
 	"notes":    "sample text ('Release notes')",
+	"context":  "an Ask carries its context (GLOSSARY Ask, #609); the Avoid is for what an Agent remembers (Agent memory)",
 	"model":    "the LLM model a harness runs; the glossary Avoid is for the Harness term",
 }
 var avoidAllowed = map[string]string{}

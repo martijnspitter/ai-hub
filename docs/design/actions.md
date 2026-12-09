@@ -109,6 +109,16 @@ link, with the values its command needs; it appears in the command centre only w
 |---|---|---|---|
 | `session.copyTailCommand` | Copy terminal command | `c` | `copy_session_tail` |
 
+## On the selected ask
+
+| Action | What it does | Keys | Command |
+|---|---|---|---|
+| `ask.context` | Show or hide the context of the selected ask | `space` |  |
+| `ask.answer` | Answer an ask |  | `queue_answer_ask` |
+| `ask.note` | Add a note to the answer of the selected ask | `n` |  |
+| `ask.approve` | Approve the selected ask | `a` |  |
+| `ask.deny` | Deny the selected ask | `d` |  |
+
 ## In a channel's threads
 
 | Action | What it does | Keys | Command |
@@ -156,15 +166,6 @@ link, with the values its command needs; it appears in the command centre only w
 |---|---|---|---|
 | `message.toggleAnswer` | Answer the ask with this reply, or reply without answering | `mod+alt+a` | `change_draft` |
 
-## On the selected ask
-
-| Action | What it does | Keys | Command |
-|---|---|---|---|
-| `ask.answer` | Answer an ask |  | `queue_answer_ask` |
-| `ask.note` | Add a note to the answer of the selected ask | `n` |  |
-| `ask.approve` | Approve the selected ask | `a` |  |
-| `ask.deny` | Deny the selected ask | `d` |  |
-
 ## While an answer can be undone
 
 | Action | What it does | Keys | Command |
@@ -205,6 +206,11 @@ link, with the values its command needs; it appears in the command centre only w
 | `list.first` | Select the first item in the list | `g g` | `change_selection` |
 | `list.last` | Select the last item in the list | `shift+g` | `change_selection` |
 | `list.open` | Open the selected item | `enter` | `navigate` |
+
+## On a list item with a preview
+
+| Action | What it does | Keys | Command |
+|---|---|---|---|
 | `list.preview` | Preview the selected item | `space` | `navigate` |
 
 ## With a row of the sidebar selected
