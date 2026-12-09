@@ -1,5 +1,6 @@
 import type { AgentActivity } from "@/features/activity";
 import type { SessionTail } from "@/features/agent";
+import type { OverviewReference, ReferenceRowViewModel } from "@/features/references";
 import type { BadgeTone } from "@/shared/ui/badge";
 import type { IconName } from "@/shared/ui/icon";
 
@@ -24,17 +25,6 @@ export interface WaitingOn {
 	readonly who: readonly OverviewPerson[];
 	/** RFC 3339. */
 	readonly since: string;
-}
-
-/** A pull request or issue the thread mentions or links. `state` is `unknown` when no card said. */
-export interface OverviewReference {
-	readonly kind: string;
-	readonly repo: string;
-	readonly number: number;
-	readonly url: string;
-	readonly label: string;
-	readonly title: string | null;
-	readonly state: string;
 }
 
 /** One entry of the thread's activity, newest first. */
@@ -116,6 +106,8 @@ export interface ThreadOverview {
 	readonly agents: readonly AgentActivity[];
 	readonly waitingOn: readonly WaitingOn[];
 	readonly references: readonly OverviewReference[];
+	/** Only with an active GitHub connection: whether deliveries arrived lately; `false` shows "No live events" (#636). */
+	readonly liveEvents: boolean | null;
 	readonly participants: readonly OverviewPerson[];
 	/** The Overview's own fields and the status shown (the deprecated `status` card is no longer read). */
 	readonly overview: OverviewFields;
@@ -225,15 +217,6 @@ export interface WaitingRowViewModel {
 	readonly meta: string;
 }
 
-export interface ReferenceRowViewModel {
-	readonly key: string;
-	readonly label: string;
-	readonly title: string | null;
-	readonly url: string;
-	readonly kindLabel: string;
-	readonly state: { readonly label: string; readonly tone: BadgeTone };
-}
-
 /** A participant: round with initials for a person, a hexagon with an `Agent` badge for an agent. */
 export interface PersonRowViewModel {
 	readonly key: string;
@@ -297,7 +280,11 @@ export interface ThreadOverviewViewModel {
 	readonly progress: SectionViewModel & { readonly progress: ProgressViewModel | null };
 	readonly agents: SectionViewModel & { readonly rows: readonly AgentRowViewModel[] };
 	readonly waiting: SectionViewModel & { readonly rows: readonly WaitingRowViewModel[] };
-	readonly references: SectionViewModel & { readonly rows: readonly ReferenceRowViewModel[] };
+	readonly references: SectionViewModel & {
+		readonly rows: readonly ReferenceRowViewModel[];
+		/** "No live events" (quiet); null otherwise. */
+		readonly note: string | null;
+	};
 	readonly participants: SectionViewModel & { readonly rows: readonly PersonRowViewModel[] };
 	readonly activity: SectionViewModel & {
 		readonly rows: readonly ActivityRowViewModel[];

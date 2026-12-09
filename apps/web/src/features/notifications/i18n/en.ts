@@ -1,5 +1,17 @@
 // English copy of the notifications feature. Merged into the app bundle in app/i18n.ts.
 export const en = {
+	"notify.thread": "this thread",
+	"notify.trigger": "Notifications for {name}: {mode}",
+	"notify.mode.normal": "normal",
+	"notify.mode.muted": "muted",
+	"notify.mode.following": "following",
+	"notify.hint.normal": "Replies in threads you posted in, direct messages, mentions and asks.",
+	"notify.hint.muted": "Only asks and mentions reach you.",
+	"notify.hint.following": "Every message reaches your inbox.",
+	"notify.mute": "Mute {name}",
+	"notify.unmute": "Unmute {name}",
+	"notify.follow": "Follow {name}",
+	"notify.unfollow": "Unfollow {name}",
 	"notifications.unsupported": "This browser doesn't support notifications.",
 
 	"notifications.title": "Notifications",

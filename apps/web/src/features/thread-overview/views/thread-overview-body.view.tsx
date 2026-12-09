@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 import { translate } from "@/core/i18n/translate";
 import { ActedNoteView } from "@/features/agent";
+import { ReferencesBodyView } from "@/features/references";
 import { cx } from "@/shared/lib/cx";
 import { paths } from "@/shared/lib/paths";
-import { referenceFromUrl } from "@/shared/lib/references";
 import { Avatar } from "@/shared/ui/avatar";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -11,7 +11,6 @@ import { CommandLink } from "@/shared/ui/command-link";
 import { FoldStack } from "@/shared/ui/fold-stack";
 import { Icon } from "@/shared/ui/icon";
 import { IconButton } from "@/shared/ui/icon-button";
-import { ReferenceLink } from "@/shared/ui/reference-link";
 import { SegmentedBar } from "@/shared/ui/segmented-bar";
 import { Tabs } from "@/shared/ui/tabs";
 import type {
@@ -31,9 +30,6 @@ export interface OverviewHandlers {
 	readonly onHide?: (() => void) | undefined;
 }
 
-// On a phone every control is at least 44px tall (docs/design/04 §10a).
-const linkClass =
-	"truncate text-accent-strong hover:underline max-md:inline-flex max-md:min-h-11 max-md:items-center";
 const emptyClass = "text-ink-muted text-sm";
 
 /**
@@ -359,40 +355,9 @@ function WaitingBody({ viewModel }: { viewModel: ThreadOverviewViewModel }) {
 	);
 }
 
-/** A pull request or issue: through the app's link action when its URL says so, else a plain link. */
-function ReferenceItemLink({ url, text }: { url: string; text: string }) {
-	const reference = referenceFromUrl(url);
-	if (reference) {
-		return <ReferenceLink reference={reference} text={text} className={linkClass} />;
-	}
-	return (
-		<a href={url} target="_blank" rel="noreferrer noopener" className={linkClass}>
-			{text}
-		</a>
-	);
-}
-
 function ReferencesBody({ viewModel }: { viewModel: ThreadOverviewViewModel }) {
-	const { rows, empty } = viewModel.references;
-	if (empty) {
-		return <p className={emptyClass}>{empty}</p>;
-	}
-	return (
-		<ul className="flex flex-col gap-2">
-			{rows.map((row) => (
-				<li key={row.key} className="flex flex-col text-sm">
-					<span className="flex items-center gap-2">
-						<ReferenceItemLink url={row.url} text={row.label} />
-						<Badge tone={row.state.tone}>{row.state.label}</Badge>
-					</span>
-					<span className="text-ink-muted text-xs">
-						{row.kindLabel}
-						{row.title && ` · ${row.title}`}
-					</span>
-				</li>
-			))}
-		</ul>
-	);
+	const { rows, empty, note } = viewModel.references;
+	return <ReferencesBodyView rows={rows} empty={empty} note={note} />;
 }
 
 function ParticipantsBody({
