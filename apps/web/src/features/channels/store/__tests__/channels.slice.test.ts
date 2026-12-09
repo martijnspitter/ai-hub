@@ -57,6 +57,7 @@ const bootstrap: HubBootstrap = {
 	],
 	seq: 42,
 	inbox_pending: 0,
+	connected_services: [],
 };
 
 describe("channels slice", () => {

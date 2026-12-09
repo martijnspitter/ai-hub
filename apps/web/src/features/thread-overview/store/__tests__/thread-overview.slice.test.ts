@@ -143,6 +143,10 @@ describe("thread overview slice", () => {
 			reviewers: [],
 			withheld: [],
 			linkedBy: "message",
+			provider: null,
+			status: null,
+			assignee: null,
+			priority: null,
 		};
 		const changed = (over: Record<string, unknown> = {}) =>
 			event(1, "thread.linked_item_changed", {
@@ -176,6 +180,7 @@ describe("thread overview slice", () => {
 					source: "webhook",
 					author: "anna",
 					reviewers: ["bob"],
+					provider: "github",
 				},
 			]);
 			expect(selectOverviewRevision(root(s), "msg_1")).toBe(0);
@@ -206,6 +211,22 @@ describe("thread overview slice", () => {
 			});
 			const other = threadOverviewReducer(init, eventsReceived([changed()]));
 			expect(selectThreadOverview(root(other), "msg_1")).toBeUndefined();
+		});
+
+		it("drops a Linear issue that was unlinked (thread.issue_unlinked, #643), with no read", () => {
+			const issue = { ...reference, label: "ENG-1234", provider: "linear" };
+			const withIssue = threadOverviewReducer(
+				init,
+				threadOverviewLoaded({ ...overview, references: [reference, issue] }),
+			);
+			const s = threadOverviewReducer(
+				withIssue,
+				eventsReceived([
+					event(2, "thread.issue_unlinked", { thread_id: "msg_1", issue: "ENG-1234" }),
+				]),
+			);
+			expect(selectThreadOverview(root(s), "msg_1")?.references).toEqual([reference]);
+			expect(selectOverviewRevision(root(s), "msg_1")).toBe(0);
 		});
 	});
 });

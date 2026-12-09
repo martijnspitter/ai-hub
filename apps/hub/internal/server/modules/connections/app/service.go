@@ -245,6 +245,16 @@ func (s *Service) Get(ctx context.Context, a auth.Actor, id string) (store.Conne
 	return c, err
 }
 
+// ConnectedServices is the kinds of the active connections, sorted: what any signed-in caller may know about what the
+// org has connected (never an id or a secret). Never nil, so it encodes as [].
+func (s *Service) ConnectedServices(ctx context.Context) ([]string, error) {
+	kinds, err := s.q.ActiveConnectionKinds(ctx)
+	if kinds == nil {
+		kinds = []string{}
+	}
+	return kinds, err
+}
+
 // List returns the connections, newest first, one page after the cursor: admin only.
 func (s *Service) List(ctx context.Context, a auth.Actor, after string, limit int) ([]store.Connection, string, error) {
 	if err := s.admins.RequireAdmin(ctx, a); err != nil {

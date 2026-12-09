@@ -25,6 +25,7 @@ const bootstrap: HubBootstrap = {
 	channels: [],
 	seq: 0,
 	inbox_pending: 0,
+	connected_services: [],
 };
 
 let seq = 0;

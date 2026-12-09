@@ -1,7 +1,7 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import { eventsReceived, isEventOfType } from "@/core/store/events";
 import { signedOut } from "@/core/store/session";
-import { withLinkedItemChange } from "@/features/references";
+import { withLinkedItemChange, withoutLinkedIssue } from "@/features/references";
 import { ACTIVITY_PAGE, type ThreadOverview } from "../types/overview.types";
 import { overviewRelevantTypes } from "./thread-overview-events";
 
@@ -43,11 +43,14 @@ const threadOverviewSlice = createSlice({
 			.addCase(signedOut, () => initialState)
 			.addCase(eventsReceived, (state, action) => {
 				for (const event of action.payload) {
-					if (isEventOfType(event, "thread.linked_item_changed")) {
-						// Applied in place, no read follows (#636); a panel never read gets it with that read.
+					const linked = isEventOfType(event, "thread.linked_item_changed");
+					if (linked || isEventOfType(event, "thread.issue_unlinked")) {
+						// Applied in place, no read follows (#636, #643); a panel never read gets it with that read.
 						const overview = state.byThread[event.payload.thread_id];
 						if (overview) {
-							const references = withLinkedItemChange(overview.references, event.payload);
+							const references = linked
+								? withLinkedItemChange(overview.references, event.payload)
+								: withoutLinkedIssue(overview.references, event.payload.issue);
 							state.byThread[overview.threadId] = {
 								...overview,
 								references,

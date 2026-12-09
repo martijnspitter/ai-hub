@@ -53,6 +53,6 @@ export const threadOverviewFeature = defineFeature({
 	name: "thread-overview",
 	actions: [...overviewActions],
 	reducers: { threadOverview: threadOverviewReducer },
-	eventTypes: [...threadOverviewEventTypes, "thread.linked_item_changed"],
+	eventTypes: [...threadOverviewEventTypes, "thread.linked_item_changed", "thread.issue_unlinked"],
 	register: ({ container, bus }) => registerThreadOverviewFeature(container, bus),
 });

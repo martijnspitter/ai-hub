@@ -6,6 +6,8 @@ const event: CardViewModel = {
 	kind: "external_event@1",
 	key: "0",
 	source: "GitHub",
+	icon: "pullRequest",
+	comment: null,
 	line: "GitHub · Pull request acme/web-app#1 merged",
 	state: { label: "Merged", tone: "accent" },
 	title: null,

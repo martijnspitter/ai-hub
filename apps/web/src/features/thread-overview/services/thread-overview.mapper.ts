@@ -393,6 +393,7 @@ export function toThreadOverviewViewModel(
 		references: {
 			...section("references", references.length, ctx),
 			rows: references,
+			threadId: overview?.threadId ?? "",
 			note: overview?.liveEvents === false ? translate("overview.references.noLiveEvents") : null,
 		},
 		participants: { ...section("participants", participants.length, ctx), rows: participants },

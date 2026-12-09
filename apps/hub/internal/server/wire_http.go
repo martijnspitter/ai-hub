@@ -71,7 +71,7 @@ func (d *deps) handlers(system *systemHandlers) apiHandlers {
 	// (scope owner:<id>, ADR-0027).
 	var visibility auth.Visibility = anyScope(d.messaging.CanSeeScope, d.inbox.CanSeeScope, d.asks.CanSeeScope)
 	stream := &eventHandlers{
-		events: d.events, wake: d.wake, identity: d.identity, messaging: d.messaging, inbox: d.inbox, visibility: visibility, logger: d.logger,
+		events: d.events, wake: d.wake, identity: d.identity, messaging: d.messaging, inbox: d.inbox, connected: d.connections, visibility: visibility, logger: d.logger,
 		onStream: func(n int) { d.obs.streams.Add(float64(n)) },
 	}
 	asksHandlers := askshttp.New(d.asks)

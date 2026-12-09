@@ -3,6 +3,7 @@ import { contextOf } from "@/core/actions/action";
 import { useInjected } from "@/core/di/use-injected";
 import { useAppInViewRepository } from "@/core/repositories/use-app-in-view.repository";
 import { useSelectionRepository } from "@/core/repositories/use-selection.repository";
+import { useServiceConnectedRepository } from "@/core/repositories/use-service-connected.repository";
 import { useSyncCursorRepository } from "@/core/repositories/use-sync-cursor.repository";
 import { ActionServiceToken } from "@/core/services/action.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
@@ -38,6 +39,7 @@ export function useThreadActions(
 	const scope = useId();
 	const inView = useAppInViewRepository();
 	const cursor = useSyncCursorRepository();
+	const linear = useServiceConnectedRepository("linear");
 	const unread = useUnreadThreadsRepository()[threadId] ?? 0;
 	const reactScope = messageReactScope(threadId);
 	const messageId = useSelectionRepository(messageFocusScope(threadId)) ?? "";
@@ -50,6 +52,8 @@ export function useThreadActions(
 			messageId,
 			reactScope,
 			threadNotify: notify,
+			// The org has connected Linear: only then the thread offers to link an issue (ADR-0037 decision 15).
+			...(linear ? { linearConnected: "true" } : {}),
 			// A handoff is made in a channel's thread: the agent asked can't read a direct conversation.
 			...(inChannel ? { threadInChannel: "true" } : {}),
 			closePath,
@@ -69,6 +73,7 @@ export function useThreadActions(
 		messageId,
 		reactScope,
 		notify,
+		linear,
 		inChannel,
 		closePath,
 		panelPath,

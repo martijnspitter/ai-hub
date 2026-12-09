@@ -143,6 +143,7 @@ export const bootstrapExample: HubBootstrap = {
 	channels: [],
 	seq: 0,
 	inbox_pending: 0,
+	connected_services: [],
 };
 
 const unauthenticated: Problem = {

@@ -20,7 +20,15 @@ export function LinkOpenContextProvider({
 
 /** The state of the pull requests and issues a thread's hub knows, by `itemKey`, in words (#636). */
 export type ReferenceStates = Readonly<
-	Record<string, { readonly label: string; readonly tone: BadgeTone }>
+	Record<
+		string,
+		{
+			readonly label: string;
+			readonly tone: BadgeTone;
+			/** A Linear issue's page (#643): a key in a message links there. Only an http(s) URL. */
+			readonly url?: string;
+		}
+	>
 >;
 
 const ReferenceStatesContext = createContext<ReferenceStates | null>(null);
@@ -34,6 +42,11 @@ export function ReferenceStatesProvider({
 	children: ReactNode;
 }) {
 	return <ReferenceStatesContext value={states}>{children}</ReferenceStatesContext>;
+}
+
+/** The thread's known pull requests and issues, by `itemKey` (Linear issues by `linearItemKey`); empty outside a thread. */
+export function useReferenceStates(): ReferenceStates {
+	return use(ReferenceStatesContext) ?? {};
 }
 
 /** The state of the pull request or issue a link points at, as a small pill; nothing when it isn't known. */
@@ -76,9 +89,11 @@ export function ReferenceLink({
 			data-reference={reference.key}
 			className={className}
 			onClick={(event) => {
-				// Modified clicks stay the browser's (it opens a tab anyway).
+				// Modified clicks stay the browser's (it opens a tab anyway), and so does a Linear issue: the app opens
+				// GitHub pages only.
 				if (
 					!open ||
+					reference.kind === "linear" ||
 					event.defaultPrevented ||
 					event.button !== 0 ||
 					event.metaKey ||

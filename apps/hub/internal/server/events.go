@@ -39,9 +39,15 @@ type eventHandlers struct {
 	identity   *identityapp.Service
 	messaging  *messagingapp.Service
 	inbox      *inboxapp.Service
+	connected  connectedServices
 	visibility auth.Visibility // decides non-org scopes; nil means they are never delivered
 	logger     *slog.Logger
 	onStream   func(delta int) // +1 when a stream opens, -1 when it ends (metrics); optional
+}
+
+// connectedServices says which kinds of connection the org has (the connections service).
+type connectedServices interface {
+	ConnectedServices(ctx context.Context) ([]string, error)
 }
 
 var errInvalidLastEventID = kernel.Invalid("invalid_last_event_id", "Last-Event-ID is not an event seq",
@@ -74,7 +80,11 @@ func (h *eventHandlers) GetBootstrap(ctx context.Context, _ api.GetBootstrapRequ
 	if err != nil {
 		return nil, err
 	}
-	return api.GetBootstrap200JSONResponse{Me: identityhttp.ToMe(me, a), Channels: channels, Seq: seq, InboxPending: pending}, nil
+	connected, err := h.connected.ConnectedServices(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return api.GetBootstrap200JSONResponse{Me: identityhttp.ToMe(me, a), Channels: channels, Seq: seq, InboxPending: pending, ConnectedServices: connected}, nil
 }
 
 // StreamEvents implements stream_events. The generated text/event-stream response copies an io.Reader and only

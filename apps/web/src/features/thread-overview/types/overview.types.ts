@@ -282,6 +282,8 @@ export interface ThreadOverviewViewModel {
 	readonly waiting: SectionViewModel & { readonly rows: readonly WaitingRowViewModel[] };
 	readonly references: SectionViewModel & {
 		readonly rows: readonly ReferenceRowViewModel[];
+		/** The thread, for "Unlink" on a Linear issue. */
+		readonly threadId: string;
 		/** "No live events" (quiet); null otherwise. */
 		readonly note: string | null;
 	};

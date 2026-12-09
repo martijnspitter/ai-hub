@@ -17,6 +17,9 @@ SELECT * FROM connections WHERE id = $1;
 -- name: ActiveConnectionOfKind :one
 SELECT * FROM connections WHERE kind = $1 AND status = 'active';
 
+-- name: ActiveConnectionKinds :many
+SELECT kind FROM connections WHERE status = 'active' ORDER BY kind;
+
 -- name: ListConnections :many
 -- Newest first; revoked ones stay in the list as a record of what was set up.
 SELECT * FROM connections WHERE id < sqlc.arg(before)::text OR sqlc.arg(before)::text = '' ORDER BY id DESC LIMIT sqlc.arg(max_rows);

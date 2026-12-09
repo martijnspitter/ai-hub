@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LinkedItemChanged, OverviewReference } from "../../types/reference.types";
-import { withLinkedItemChange } from "../linked-item.mapper";
+import { withLinkedItemChange, withoutLinkedIssue } from "../linked-item.mapper";
 
 const open: OverviewReference = {
 	kind: "pull_request",
@@ -15,6 +15,10 @@ const open: OverviewReference = {
 	reviewers: [],
 	withheld: [],
 	linkedBy: "message",
+	provider: null,
+	status: null,
+	assignee: null,
+	priority: null,
 };
 
 const changed = (over: Partial<LinkedItemChanged> = {}): LinkedItemChanged => ({
@@ -44,8 +48,69 @@ describe("withLinkedItemChange", () => {
 				source: "webhook",
 				author: "anna",
 				reviewers: ["bob"],
+				provider: "github",
 			},
 		]);
+	});
+
+	describe("a Linear issue (#643)", () => {
+		const issue: OverviewReference = {
+			...open,
+			kind: "issue",
+			repo: "ENG",
+			number: 1234,
+			url: "https://linear.app/acme/issue/ENG-1234/fix",
+			label: "ENG-1234",
+			title: "Fix the login",
+			state: "open",
+			provider: "linear",
+			status: "Todo",
+			assignee: "anna",
+			priority: "High",
+			linkedBy: "link",
+		};
+		const linear = (over: Partial<LinkedItemChanged> = {}) =>
+			changed({
+				source: "linear",
+				repository: "ENG",
+				number: 1234,
+				kind: "issue",
+				title: "Fix the login",
+				state: "open",
+				previous_state: "Todo",
+				change: "In progress",
+				status: "In progress",
+				assignee: "bob",
+				priority: "Urgent",
+				url: issue.url,
+				author: "",
+				reviewers: [],
+				...over,
+			});
+
+		it("takes the new status, assignee and priority, and keeps how it was linked", () => {
+			expect(withLinkedItemChange([issue], linear())).toEqual([
+				{
+					...issue,
+					status: "In progress",
+					assignee: "bob",
+					priority: "Urgent",
+					source: "webhook",
+					reviewers: [],
+				},
+			]);
+		});
+
+		it("adds an issue the Overview doesn't have yet, labelled by its key", () => {
+			expect(withLinkedItemChange([], linear())).toMatchObject([
+				{ label: "ENG-1234", provider: "linear", status: "In progress", kind: "issue" },
+			]);
+		});
+
+		it("is removed when it is unlinked, whatever the case of the key, and nothing else is", () => {
+			expect(withoutLinkedIssue([open, issue], "eng-1234")).toEqual([open]);
+			expect(withoutLinkedIssue([open], "ENG-1234")).toEqual([open]);
+		});
 	});
 
 	it("leaves the other items as they are", () => {

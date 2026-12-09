@@ -3,6 +3,7 @@ import { referenceFromUrl } from "@/shared/lib/references";
 import { Badge } from "@/shared/ui/badge";
 import { ReferenceLink } from "@/shared/ui/reference-link";
 import type { ReferenceRowViewModel } from "../types/reference.types";
+import { useReferenceActions } from "../use-cases/use-reference-actions.use-case";
 
 // On a phone every control is at least 44px tall (docs/design/04 §10a).
 const linkClass =
@@ -21,16 +22,38 @@ function ReferenceItemLink({ url, text }: { url: string; text: string }) {
 	);
 }
 
+/** "Unlink" on a Linear issue (#643): the thread stops following it. The hub decides who may. */
+function UnlinkButton({ threadId, issue }: { threadId: string; issue: string }) {
+	const { linearConnected, onUnlink } = useReferenceActions(threadId);
+	if (!linearConnected) {
+		return null;
+	}
+	return (
+		<button
+			type="button"
+			aria-label={translate("overview.references.unlinkLabel", { item: issue })}
+			title={translate("overview.references.unlink.hint", { item: issue })}
+			onClick={() => onUnlink(issue)}
+			className="ml-auto shrink-0 rounded-control px-2 py-0.5 text-ink-muted text-xs hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-focus max-md:min-h-11"
+		>
+			{translate("overview.references.unlink")}
+		</button>
+	);
+}
+
 /**
  * The Overview's "Pull requests and issues" (#364, #636): each with its state pill, kind and title, who opened it and
  * who was asked to review, how it was linked, and "withheld: secret detected" where a field held a secret. `note` is
- * the quiet "No live events".
+ * the quiet "No live events". A Linear issue shows its status as the pill, who it is assigned to and its priority,
+ * and can be unlinked from `threadId` (#643).
  */
 export function ReferencesBodyView({
+	threadId,
 	rows,
 	empty,
 	note,
 }: {
+	threadId: string;
 	rows: readonly ReferenceRowViewModel[];
 	empty: string | null;
 	note: string | null;
@@ -46,11 +69,13 @@ export function ReferencesBodyView({
 						<span className="flex items-center gap-2">
 							<ReferenceItemLink url={row.url} text={row.label} />
 							<Badge tone={row.state.tone}>{row.state.label}</Badge>
+							{row.linearKey && <UnlinkButton threadId={threadId} issue={row.linearKey} />}
 						</span>
 						<span className="text-ink-muted text-xs">
 							{row.kindLabel}
 							{row.title && ` · ${row.title}`}
 						</span>
+						{row.linearFacts && <span className="text-ink-muted text-xs">{row.linearFacts}</span>}
 						{row.people && <span className="text-ink-muted text-xs">{row.people}</span>}
 						{row.linkedBy && <span className="text-ink-muted text-xs">{row.linkedBy}</span>}
 						{row.withheld && <span className="text-warning text-xs">{row.withheld}</span>}

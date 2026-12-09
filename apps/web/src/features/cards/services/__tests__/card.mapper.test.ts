@@ -474,6 +474,8 @@ describe("toCardViewModels", () => {
 					kind: "external_event@1",
 					key: "0",
 					source: "GitHub",
+					icon: "pullRequest",
+					comment: null,
 					line: "GitHub · Pull request acme/web-app#812 merged",
 					state: { label: "Merged", tone: "accent" },
 					title: "Fix the login redirect",
@@ -497,6 +499,71 @@ describe("toCardViewModels", () => {
 			expect(draw({ url: "javascript:alert(1)" })).toMatchObject([{ url: null }]);
 			expect(draw({ source: "gitlab" })).toEqual([]);
 			expect(draw({ state: "queued" })).toEqual([]);
+		});
+
+		describe("from Linear (#643)", () => {
+			const linear = {
+				source: "linear",
+				kind: "issue",
+				repo: "ENG",
+				number: 1234,
+				change: "In progress",
+				status: "In progress",
+				state: "open",
+				title: "Fix the login redirect",
+				url: "https://linear.app/acme/issue/ENG-1234/fix-the-login-redirect",
+			};
+
+			it("draws a status change with the team's own word as its pill", () => {
+				expect(draw(linear)).toEqual([
+					{
+						kind: "external_event@1",
+						key: "0",
+						source: "Linear",
+						icon: "issue",
+						line: "Linear · ENG-1234 → In progress",
+						state: { label: "In progress", tone: "accent" },
+						comment: null,
+						title: "Fix the login redirect",
+						withheld: null,
+						url: linear.url,
+					},
+				]);
+				expect(draw({ ...linear, change: "Done", status: "Done", state: "closed" })).toMatchObject([
+					{ line: "Linear · ENG-1234 → Done", state: { label: "Done", tone: "neutral" } },
+				]);
+			});
+
+			it("draws a comment with its author and its text in full, and no pill", () => {
+				expect(
+					draw({
+						...linear,
+						change: "commented",
+						status: undefined,
+						comment_id: "c1",
+						author: "anna",
+						body: "Looks good.\nShip it.",
+						edited: true,
+					}),
+				).toMatchObject([
+					{
+						line: "Linear · anna commented on ENG-1234",
+						state: null,
+						comment: { body: "Looks good.\nShip it.", withheld: null, edited: "(edited)" },
+					},
+				]);
+			});
+
+			it("says a comment that held a secret was withheld, never what it held", () => {
+				expect(
+					draw({ ...linear, change: "commented", comment_id: "c1", body_withheld: true }),
+				).toMatchObject([
+					{
+						line: "Linear · comment on ENG-1234",
+						comment: { body: null, withheld: "withheld: secret detected", edited: null },
+					},
+				]);
+			});
 		});
 	});
 });

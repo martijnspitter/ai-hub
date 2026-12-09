@@ -2301,6 +2301,14 @@ type Bootstrap struct {
 	// Channels The channels you are a member of, by name.
 	Channels []Channel `json:"channels"`
 
+	// ConnectedServices The kinds of the org's active connections (ADR-0037), sorted, e.g. `["github", "linear"]`; empty on a hub with none.
+	// A client shows nothing of a service the org has not connected. The same for a person and an agent, never a secret or an id.
+	// It changes with `connection.created` and `connection.revoked` (org scope): the kind is in their payloads.
+	//
+	//
+	// Examples: ["github","linear"]
+	ConnectedServices []string `json:"connected_services"`
+
 	// InboxPending How many of your inbox items (as you act now) are pending.
 	InboxPending int `json:"inbox_pending"`
 	Me           Me  `json:"me"`

@@ -33,6 +33,8 @@ export const en = {
 	"commandCentre.view.channels": "Channels",
 	"commandCentre.view.handoffAgent": "Hand off to",
 	"commandCentre.view.closeConfirm": "Open questions",
+	"commandCentre.view.linkIssue": "Link a Linear issue",
+	"commandCentre.view.createThreadFromIssue": "Thread from a Linear issue",
 	"commandCentre.view.sessionsToStop": "Stop a session",
 	"commandCentre.view.subAgentsToStop": "Stop a sub-agent",
 	"commandCentre.view.grants": "Revoke a grant",

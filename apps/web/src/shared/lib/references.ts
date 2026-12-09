@@ -3,7 +3,7 @@
 // allow-listed host, never from the raw text.
 
 /** What a reference points at. A short `acme/web-app#12` is "either": a pull request or an issue, GitHub redirects. */
-type ReferenceKind = "pull" | "issue" | "either" | "commit";
+type ReferenceKind = "pull" | "issue" | "either" | "commit" | "linear";
 
 export interface Reference {
 	readonly kind: ReferenceKind;
@@ -27,6 +27,11 @@ export type ReferenceSegment =
 	| { readonly kind: "reference"; readonly text: string; readonly reference: Reference };
 
 export interface ReferenceOptions {
+	/**
+	 * The Linear issues the thread's hub knows, by `linearItemKey`, with the issue's page (ADR-0037, #643). A key in the text
+	 * (`ENG-1234`) is a reference only when it is one of these: with no connection it stays text.
+	 */
+	readonly linear?: ReadonlyMap<string, string> | undefined;
 	/** The thread's repo as `github.com/acme/web-app` (ADR-0013) or `acme/web-app`: what a bare `#12` means. */
 	readonly repo?: string | null | undefined;
 }
@@ -37,12 +42,16 @@ const repoName = "[A-Za-z0-9._-]+";
 const number = "[1-9][0-9]{0,8}";
 const anchor = "#(?:issuecomment-|discussion_r|pullrequestreview-)[0-9]+";
 
-// Groups: 1 owner, 2 repo, 3 pull|issues, 4 number, 5 anchor | 6 owner, 7 repo, 8 sha | 9 owner, 10 repo, 11 number | 12 number.
+// A Linear issue key: the team's key and the issue's number. Only the ones a thread knows become links (`options.linear`).
+const linearKeyPattern = "[A-Z][A-Z0-9]{1,9}-[1-9][0-9]{0,8}";
+
+// Groups: 1 owner, 2 repo, 3 pull|issues, 4 number, 5 anchor, 6 sha | 7 owner, 8 repo, 9 number | 10 number | 11 Linear key.
 const reference = new RegExp(
 	[
 		`(?<![\\w@/.-])https?://(?:www\\.)?github\\.com/(${owner})/(${repoName})/(?:(pull|issues)/(${number})(${anchor})?|commit/([0-9a-f]{7,40}))(?![\\w/-])`,
 		`(?<![\\w@/.:-])(${owner})/(${repoName})#(${number})(?![\\w-])`,
 		`(?<![\\w&@/.#:-])#(${number})(?![\\w-])`,
+		`(?<![\\w@/.#:-])(${linearKeyPattern})(?![\\w-])`,
 	].join("|"),
 	"gi",
 );
@@ -58,6 +67,24 @@ function isOrdinal(before: string): boolean {
 /** The key of a pull request or issue, as `Reference.key` has it: lets state the hub knows by repo and number find the link. */
 export function itemKey(repo: string, id: string | number): string {
 	return `${repo.toLowerCase()}#${id}`;
+}
+
+/** The key of a Linear issue (`ENG-1234`, in any case), as `Reference.key` and the thread's known issues have it. */
+export function linearItemKey(key: string): string {
+	return `linear:${key.toUpperCase()}`;
+}
+
+/** The reference a link the markdown plugin made for a Linear issue is (`data-linear` holds its `linearItemKey`). */
+export function linearReference(url: string, key: unknown): Reference | null {
+	return typeof key === "string" && key.startsWith("linear:")
+		? linearIssue(key.slice("linear:".length), url)
+		: null;
+}
+
+function linearIssue(written: string, url: string): Reference {
+	const label = written.toUpperCase();
+	const [team = "", id = ""] = label.split("-");
+	return { kind: "linear", repo: team, id, comment: false, url, label, key: linearItemKey(label) };
 }
 
 function item(
@@ -130,6 +157,9 @@ export function splitReferences(text: string, options: ReferenceOptions = {}): R
 			found = item("either", `${match[7]}/${match[8]}`, match[9], false);
 		} else if (match[10] !== undefined && threadRepo && !isOrdinal(text.slice(0, start))) {
 			found = item("either", threadRepo, match[10], false);
+		} else if (match[11] !== undefined) {
+			const url = options.linear?.get(linearItemKey(match[11]));
+			found = url ? linearIssue(match[11], url) : null;
 		}
 		if (!found) {
 			continue;

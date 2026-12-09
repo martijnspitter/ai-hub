@@ -161,3 +161,33 @@ describe("githubRepo", () => {
 		expect(githubRepo(undefined)).toBeNull();
 	});
 });
+
+describe("splitReferences: Linear keys (#643)", () => {
+	const linear = new Map([["linear:ENG-1234", "https://linear.app/acme/issue/ENG-1234/fix"]]);
+	const links = (text: string, known: ReadonlyMap<string, string> | undefined = linear) =>
+		splitReferences(text, { linear: known })
+			.filter((segment) => segment.kind === "reference")
+			.map((segment) => (segment.kind === "reference" ? segment.reference : null));
+
+	it("links a key the thread knows, in any case, to the issue's page", () => {
+		expect(links("See ENG-1234, and eng-1234.")).toMatchObject([
+			{
+				kind: "linear",
+				label: "ENG-1234",
+				key: "linear:ENG-1234",
+				url: linear.get("linear:ENG-1234"),
+			},
+			{ kind: "linear", label: "ENG-1234" },
+		]);
+	});
+
+	it("leaves a key the thread doesn't know, and every key with no connection, as text", () => {
+		expect(links("ENG-77 is another")).toEqual([]);
+		expect(splitReferences("ENG-1234")).toEqual([{ kind: "text", text: "ENG-1234" }]);
+		expect(links("ENG-1234", new Map())).toEqual([]);
+	});
+
+	it("is not a key inside a word, a path or a longer number", () => {
+		expect(links("xENG-1234 a/ENG-1234 ENG-12345 ENG-1234x")).toEqual([]);
+	});
+});

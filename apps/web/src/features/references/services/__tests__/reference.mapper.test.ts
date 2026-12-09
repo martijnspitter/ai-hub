@@ -15,6 +15,10 @@ const ref: OverviewReference = {
 	reviewers: [],
 	withheld: [],
 	linkedBy: null,
+	provider: null,
+	status: null,
+	assignee: null,
+	priority: null,
 };
 
 describe("referenceRow", () => {
@@ -57,6 +61,10 @@ describe("referenceRow", () => {
 			author: "anna",
 			reviewers: ["bob", "carol"],
 			linkedBy: "branch",
+			provider: null,
+			status: null,
+			assignee: null,
+			priority: null,
 		};
 
 		it("says who opened it, who was asked to review and how it was linked", () => {

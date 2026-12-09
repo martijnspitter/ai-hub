@@ -19,8 +19,14 @@ export interface OverviewReference {
 	readonly reviewers: readonly string[];
 	/** Fields left out because they held a secret (`title`, `author`…). */
 	readonly withheld: readonly string[];
-	/** `message` or `branch`; null when the hub doesn't say. */
+	/** `message`, `branch`, `issue` or `link`; null when the hub doesn't say. */
 	readonly linkedBy: string | null;
+	/** `github` or `linear` (ADR-0037); null without live state. */
+	readonly provider: string | null;
+	/** Linear only: the team's own word for the issue's status ("In progress"), who it is assigned to, its priority. */
+	readonly status: string | null;
+	readonly assignee: string | null;
+	readonly priority: string | null;
 }
 
 export interface ReferenceRowViewModel {
@@ -30,10 +36,14 @@ export interface ReferenceRowViewModel {
 	readonly url: string;
 	readonly kindLabel: string;
 	readonly state: { readonly label: string; readonly tone: BadgeTone };
+	/** A Linear issue: its key (`ENG-1234`), which the thread links or unlinks by; null for a pull request or GitHub issue. */
+	readonly linearKey: string | null;
 	/** "Opened by anna · Review asked of bob, carol"; null without live state. */
 	readonly people: string | null;
 	/** "Linked in a message" / "Linked by its branch"; null when the hub doesn't say. */
 	readonly linkedBy: string | null;
+	/** "Assigned to anna · High priority"; null for anything but a Linear issue that says either. */
+	readonly linearFacts: string | null;
 	/** "withheld: secret detected" when the hub left a field out; null otherwise. */
 	readonly withheld: string | null;
 }
