@@ -70,5 +70,7 @@ export const referencesFeature = defineFeature({
 	name: "references",
 	actions: [...referencesActions],
 	commandViews: [linkIssueCommandView, createThreadCommandView],
+	// The core `services` slice shows Linear only while the org has it connected (ADR-0037 decision 15).
+	eventTypes: ["connection.created", "connection.revoked"],
 	register: registerReferencesFeature,
 });

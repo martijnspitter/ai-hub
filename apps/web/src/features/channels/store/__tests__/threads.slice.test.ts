@@ -384,6 +384,7 @@ describe("threads slice", () => {
 			channels: [],
 			seq: 1,
 			inbox_pending: 0,
+			connected_services: [],
 		} as unknown as HubBootstrap);
 		const notifySet = (actorId: string, threadId: string, mode: string): HubEvent => {
 			seq++;

@@ -5889,6 +5889,16 @@ export interface components {
             seq: number;
             /** @description How many of your inbox items (as you act now) are pending. */
             inbox_pending: number;
+            /**
+             * @description The kinds of the org's active connections (ADR-0037), sorted, e.g. `["github", "linear"]`; empty on a hub with none.
+             *     A client shows nothing of a service the org has not connected. The same for a person and an agent, never a secret or an id.
+             *     It changes with `connection.created` and `connection.revoked` (org scope): the kind is in their payloads.
+             * @example [
+             *       "github",
+             *       "linear"
+             *     ]
+             */
+            connected_services: string[];
         };
         /**
          * @description Why the item is in your inbox: the message is a question that waits for your answer (`ask`, see the item's
@@ -9649,7 +9659,11 @@ export interface operations {
                      *         }
                      *       ],
                      *       "seq": 42,
-                     *       "inbox_pending": 1
+                     *       "inbox_pending": 1,
+                     *       "connected_services": [
+                     *         "github",
+                     *         "linear"
+                     *       ]
                      *     }
                      */
                     "application/json": components["schemas"]["Bootstrap"];

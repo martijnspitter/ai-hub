@@ -6,6 +6,7 @@ import type { components } from "../src/shared/api/schema.gen";
 import { expect, type Page, test } from "./fixtures";
 import {
 	annasAgent,
+	bootstrapExample,
 	channel,
 	hubEvent,
 	message,
@@ -88,10 +89,11 @@ async function open(
 	overview: Overview,
 	messages = [root],
 	path = "/channels/dev/threads/msg_root",
+	connected = ["linear"],
 ) {
 	const stream = await mockLiveEventStream(page);
 	await mockServerInfo(page);
-	await mockSession(page);
+	await mockSession(page, { ...bootstrapExample, connected_services: connected });
 	await mockChannels(page, [dev]);
 	const last = messages.at(-1)?.created_at ?? root.created_at;
 	const t = thread(root, messages.length - 1, last);
@@ -223,6 +225,77 @@ test("linking from ⌘K: a pasted key or URL is one row, `↵` links it and the 
 	);
 	// Live: no new read of the Overview.
 	expect(reads.length).toBe(before);
+});
+
+test("with no Linear connection nothing of it is offered: no header button, no ⌘K entries, no Unlink", async ({
+	page,
+}) => {
+	await open(
+		page,
+		overviewOf("msg_root", { references: [issue()], live_events: true }),
+		[root],
+		"/channels/dev/threads/msg_root",
+		["github"],
+	);
+
+	await expect(panel(page).getByTestId("reference-row")).toHaveCount(1);
+	await expect(page.getByRole("button", { name: "Link a Linear issue" })).toHaveCount(0);
+	await expect(panel(page).getByRole("button", { name: /Unlink/ })).toHaveCount(0);
+	await openPalette(page);
+	await page.keyboard.type("linear");
+	await expect(palette(page).getByRole("option", { name: /Linear issue/ })).toHaveCount(0);
+});
+
+test("with no Linear connection a channel has no ⌘K entry to start a thread from an issue", async ({
+	page,
+}) => {
+	await open(page, overviewOf("msg_root"), [root], "/channels/dev", []);
+
+	await expect(
+		page.getByRole("navigation", { name: "Conversations" }).getByRole("link", { name: "#dev" }),
+	).toBeVisible();
+	await openPalette(page);
+	await page.keyboard.type("linear");
+	await expect(palette(page).getByRole("option", { name: /Linear issue/ })).toHaveCount(0);
+});
+
+test("with a Linear connection both are offered, and a connection made or revoked shows live", async ({
+	page,
+}) => {
+	const { stream } = await open(
+		page,
+		overviewOf("msg_root", { live_events: true }),
+		[root],
+		"/channels/dev/threads/msg_root",
+		[],
+	);
+	const button = page.getByRole("button", { name: "Link a Linear issue" });
+	await expect(messages(page).getByRole("article")).toContainText("Picking up ENG-1234");
+	await expect(button).toHaveCount(0);
+
+	stream.publish(
+		hubEvent(1, "connection.created", "connection:con_1", {
+			connection_id: "con_1",
+			kind: "linear",
+			app_id: 0,
+			installation_id: 0,
+			workspace: "acme",
+			teams: ["ENG"],
+		}),
+	);
+	await expect(button).toBeVisible();
+	await openPalette(page);
+	await page.keyboard.type("link a linear");
+	await expect(palette(page).getByRole("option", { name: /Link a Linear issue/ })).toBeVisible();
+	await page.keyboard.press("Escape");
+
+	stream.publish(
+		hubEvent(2, "connection.revoked", "connection:con_1", {
+			connection_id: "con_1",
+			kind: "linear",
+		}),
+	);
+	await expect(button).toHaveCount(0);
 });
 
 test("the thread's header has the same action: a button that opens the command centre in the link view", async ({

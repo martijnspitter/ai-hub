@@ -33,7 +33,10 @@ describe("toLinearIssueViewData", () => {
 	});
 
 	it("has one row for the issue, that runs the link action on the thread", () => {
-		const data = toLinearIssueViewData("eng-1234", "link", { threadId: "msg_1" });
+		const data = toLinearIssueViewData("eng-1234", "link", {
+			threadId: "msg_1",
+			linearConnected: "true",
+		});
 		expect(data.items).toEqual([
 			expect.objectContaining({
 				id: "ENG-1234",
@@ -41,7 +44,7 @@ describe("toLinearIssueViewData", () => {
 				actions: {
 					primary: {
 						actionId: "references.link",
-						data: { threadId: "msg_1", issue: "ENG-1234" },
+						data: { threadId: "msg_1", linearConnected: "true", issue: "ENG-1234" },
 						label: "linear.link.row",
 					},
 				},
@@ -53,10 +56,11 @@ describe("toLinearIssueViewData", () => {
 		const [item] = toLinearIssueViewData("ENG-9", "create", {
 			channelId: "chn_1",
 			channelName: "dev",
+			linearConnected: "true",
 		}).items;
 		expect(item?.actions.primary).toMatchObject({
 			actionId: "references.createThread",
-			data: { channelId: "chn_1", channelName: "dev", issue: "ENG-9" },
+			data: { channelId: "chn_1", channelName: "dev", linearConnected: "true", issue: "ENG-9" },
 		});
 	});
 
@@ -66,5 +70,10 @@ describe("toLinearIssueViewData", () => {
 			items: [],
 		});
 		expect(toLinearIssueViewData("ENG-1", "link", {})).toEqual({ state: "ready", items: [] });
+		// Linear is not connected: nothing to offer.
+		expect(toLinearIssueViewData("ENG-1", "link", { threadId: "msg_1" })).toEqual({
+			state: "ready",
+			items: [],
+		});
 	});
 });

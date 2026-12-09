@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.4.15
+  version: 0.4.16
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, MCP and integrations (ADR-0016).
@@ -2710,6 +2710,7 @@ paths:
                     is_member: true
                 seq: 42
                 inbox_pending: 1
+                connected_services: [github, linear]
         default:
           $ref: "#/components/responses/Problem"
   /events:
@@ -10927,7 +10928,7 @@ components:
     Bootstrap:
       type: object
       additionalProperties: false
-      required: [me, channels, seq, inbox_pending]
+      required: [me, channels, seq, inbox_pending, connected_services]
       properties:
         me:
           $ref: "#/components/schemas/Me"
@@ -10943,6 +10944,15 @@ components:
         inbox_pending:
           type: integer
           description: How many of your inbox items (as you act now) are pending.
+        connected_services:
+          type: array
+          description: |
+            The kinds of the org's active connections (ADR-0037), sorted, e.g. `["github", "linear"]`; empty on a hub with none.
+            A client shows nothing of a service the org has not connected. The same for a person and an agent, never a secret or an id.
+            It changes with `connection.created` and `connection.revoked` (org scope): the kind is in their payloads.
+          items:
+            type: string
+          examples: [["github", "linear"]]
     InboxItemKind:
       type: string
       enum: [mention, dm, reply, ask, follow, confused]

@@ -25,6 +25,7 @@ const bootstrapExample: HubBootstrap = {
 	channels: [],
 	seq: 42,
 	inbox_pending: 0,
+	connected_services: [],
 };
 
 describe("session slice", () => {

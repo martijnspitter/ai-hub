@@ -34,20 +34,20 @@ const intents = {
 		actionId: "references.link",
 		label: "linear.link.row",
 		hint: "linear.link.row.hint",
-		context: ["threadId"],
+		context: ["threadId", "linearConnected"],
 	},
 	create: {
 		actionId: "references.createThread",
 		label: "linear.create.row",
 		hint: "linear.create.row.hint",
-		context: ["channelId", "channelName"],
+		context: ["channelId", "channelName", "linearConnected"],
 	},
 } as const;
 
 /**
  * The command centre's rows for what was typed into a Linear view (#643): one row for the issue the text names, run
  * with `↵`; none when it names no issue; the idle help while nothing is typed. `published` is what the view behind the
- * command centre published (the thread's id, the channel's id and name): the action works on those.
+ * command centre published (the thread's id, the channel's id and name, and `linearConnected`): the action works on those.
  */
 export function toLinearIssueViewData(
 	query: string,

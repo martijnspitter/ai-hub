@@ -25,6 +25,7 @@ const asAnna = bootstrapReceived({
 	channels: [],
 	seq: 1,
 	inbox_pending: 0,
+	connected_services: [],
 } as unknown as HubBootstrap);
 
 function thread(id: string, at: string, channelId = "spc_dev"): ThreadSummary {

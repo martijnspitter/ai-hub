@@ -10,6 +10,30 @@ import (
 	"time"
 )
 
+const activeConnectionKinds = `-- name: ActiveConnectionKinds :many
+SELECT kind FROM connections WHERE status = 'active' ORDER BY kind
+`
+
+func (q *Queries) ActiveConnectionKinds(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, activeConnectionKinds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var kind string
+		if err := rows.Scan(&kind); err != nil {
+			return nil, err
+		}
+		items = append(items, kind)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const activeConnectionOfKind = `-- name: ActiveConnectionOfKind :one
 SELECT id, kind, status, app_id, installation_id, created_by, created_at, revoked_by, revoked_at, workspace, teams FROM connections WHERE kind = $1 AND status = 'active'
 `

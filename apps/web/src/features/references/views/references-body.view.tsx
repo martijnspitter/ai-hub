@@ -24,7 +24,10 @@ function ReferenceItemLink({ url, text }: { url: string; text: string }) {
 
 /** "Unlink" on a Linear issue (#643): the thread stops following it. The hub decides who may. */
 function UnlinkButton({ threadId, issue }: { threadId: string; issue: string }) {
-	const { onUnlink } = useReferenceActions(threadId);
+	const { linearConnected, onUnlink } = useReferenceActions(threadId);
+	if (!linearConnected) {
+		return null;
+	}
 	return (
 		<button
 			type="button"

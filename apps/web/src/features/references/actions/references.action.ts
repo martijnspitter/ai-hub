@@ -7,7 +7,8 @@ import { UnlinkThreadIssueCommand } from "../commands/unlink-thread-issue.comman
 
 /**
  * Linear issues in a thread (#643, ADR-0037 decision 10). The chat publishes `threadId` while a thread is open and a
- * channel's thread list `channelId`.
+ * channel's thread list `channelId`. Every one of them needs `linearConnected`, which the chat (and the Overview) publish only
+ * when the org has connected Linear: a hub without it shows nothing of Linear (ADR-0037 decision 15).
  *
  * - `references.chooseLink` ("Link a Linear issue…", the thread's header and `⌘K`) opens the command centre in
  *   `references.linkIssue`, where a pasted key or URL is one row; `↵` runs `references.link` (`threadId`, `issue`).
@@ -21,14 +22,16 @@ export const referencesActions = [
 		label: "actions.references.chooseLink",
 		where: "thread",
 		command: ({ data }) =>
-			data.threadId ? OpenCommandViewCommand({ view: "references.linkIssue" }) : null,
+			data.threadId && data.linearConnected
+				? OpenCommandViewCommand({ view: "references.linkIssue" })
+				: null,
 	}),
 	defineAction({
 		id: "references.link",
 		label: "actions.references.link",
 		where: "global",
 		command: ({ data }) =>
-			data.threadId && data.issue
+			data.threadId && data.issue && data.linearConnected
 				? LinkThreadIssueCommand({ threadId: data.threadId, issue: data.issue })
 				: null,
 	}),
@@ -37,7 +40,7 @@ export const referencesActions = [
 		label: "actions.references.unlink",
 		where: "global",
 		command: ({ data }) =>
-			data.threadId && data.issue
+			data.threadId && data.issue && data.linearConnected
 				? UnlinkThreadIssueCommand({ threadId: data.threadId, issue: data.issue })
 				: null,
 	}),
@@ -46,7 +49,7 @@ export const referencesActions = [
 		label: "actions.references.chooseCreateThread",
 		where: "channel",
 		command: ({ data }) =>
-			data.channelId && data.channelName
+			data.channelId && data.channelName && data.linearConnected
 				? OpenCommandViewCommand({ view: "references.createThread" })
 				: null,
 	}),
@@ -55,7 +58,7 @@ export const referencesActions = [
 		label: "actions.references.createThread",
 		where: "global",
 		command: ({ data }) =>
-			data.channelId && data.channelName && data.issue
+			data.channelId && data.channelName && data.issue && data.linearConnected
 				? withThenOpen(
 						CreateThreadFromIssueCommand({
 							channelId: data.channelId,
