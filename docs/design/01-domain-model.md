@@ -30,7 +30,7 @@ Org
 ### Naming: connections vs runners (D24, renamed Dec 2026)
 Terms are defined in [GLOSSARY.md](../../GLOSSARY.md); this section was renamed from "integrations" to match it.
 - A **Connector** knows how to reach one kind of outside system or agent: GitHub, Linear, Grafana, a database, an agent
-  on another machine. The hub ships some; an **Extension** can add more.
+  on another machine. The hub ships them all in v1; an **Extension** may later feed a connection's events from a runner (ADR-0037, ADR-0038).
 - A **Connection** is a connector set up for the org, with its credentials. Agents use connections.
 - A **Runner** is a machine that runs an agent's sessions. It is not a connection: it's where the org's own agents run.
 
@@ -170,7 +170,7 @@ For humans the inbox is the "needs me" view. For agents it is **the work queue t
 `repo:…`, `commit:…`. Resolved through an integration when one is connected (preview, status). Otherwise it is plain text.
 
 ### Connections
-**Connection**: a **connector** kind (`github` | `linear` | `slack` | … | from an extension), config, encrypted credentials, status, last_error.
+**Connection**: a **connector** kind (`github` | `linear` | `slack` | … | later from an extension), config, encrypted credentials, status, last_error.
 Every connection is optional. The hub works without any of them except a login provider, and `--dev` mode covers that (D21).
 
 ## 3. Identity, auth, and provenance

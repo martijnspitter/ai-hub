@@ -4,6 +4,7 @@
 - **Date:** 2026-12-04
 - **Design ids:** —
 - **Amends:** ADR-0030 (a third token tier under the runner token), ADR-0006 (the "Tokens are per runner, not per session" amendment)
+- **Amended by:** Amendment 1 (below); Amendment 2 (a command run's token, [ADR-0038](0038-extensions-and-commands.md))
 - **Refs:** #149, #253 (session mode), #156 (thread grants); ADR-0027 and ADR-0029 stay as written and point here
 
 ## Context
@@ -246,3 +247,22 @@ Where the slice made a choice the text above left open:
   token and also every live grant of the runner's agent, 24-hour ones too: the policy writes `scope.expired` for each.
 
 **Amendment (2026-12-08):** hub tasks were removed (ADR-0010, amendment 2); where this ADR names tasks above, read them as gone. Memory and asks are the agent's own that stay in reach.
+
+## Amendment 2 (2026-12-09): a token for one command run
+
+**Owner's decision (ADR-0038, #428).** The scope kinds above are `brief ⊂ thread ⊂ agent`, and an operation without `x-session-scope`
+is not callable with a session token. A command from an extension ([ADR-0038](0038-extensions-and-commands.md)) runs on a runner
+and calls the hub through the `hub` CLI, so it needs a token narrower than any of them, shaped by the manifest and not by who
+triggered a turn. So there is a fourth kind, outside the nesting:
+- **`command`:** the invocation's thread (as a `thread` token's own thread, with no swarm brief threads) **plus only the operations
+  the command's manifest declares**, each of which must also be marked for sessions (`x-session-scope: thread` or narrower). A
+  declared operation never widens beyond that, and nothing outside the thread is reachable.
+- **Lifetime:** it expires when the run ends, and at the latest after the hour of decision 7. It is bound to the run, not to a
+  session hold.
+- **Mint:** by the daemon with its runner token, like a session token (decision 2), for a run the hub recorded. The hub reads the
+  invoker and the declared operations from its own records of the invocation, never from the client. Whether the run may write at
+  all follows ADR-0038 decision 5 (an agent's write command needs an owner-trigger turn).
+- **Audit:** a `command.token_issued` event (ids only), like `session.token_issued`.
+
+The spec marker and the mint operation come with the first slice that runs a command; the check "every operation declares a scope
+or is denied" stays as decision 4 says.

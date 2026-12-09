@@ -4,7 +4,7 @@
 - **Date:** 2026-12-03
 - **Design ids:** D24, D31
 - **Refines:** ADR-0006 (runners and sessions), which says only that a runner connects "with its own keypair"
-- **Amended by:** [ADR-0034](0034-session-tokens.md) (a third token tier: session tokens under the runner token)
+- **Amended by:** [ADR-0034](0034-session-tokens.md) (a third token tier: session tokens under the runner token); Amendment 1 below ([ADR-0038](0038-extensions-and-commands.md), installed extensions in the inventory)
 
 ## Context
 A runner (`hub daemon`) runs its owner's agent unattended on a machine that may sleep, move or be lost. It needs
@@ -52,3 +52,12 @@ session) and what they can run, without learning anything about the machine's fi
 - Every session a runner starts uses the runner's token (ADR-0006, amended): `via` names the runner, not the session.
   Per-session tokens scoped to the thread, preferring a runner whose inventory has a new thread's repo, and
   `repo.discovered` from inventories are #149.
+
+## Amendment 1 (2026-12-09): the inventory lists installed extensions
+
+**Owner's decision (ADR-0038, #428).** Next to its harnesses and repos (decision 5), a runner reports the **extensions installed on
+it**: for each, the id, the version, the pinned ref (a commit) and the **declared catalog** of its commands (ids, names, argument
+forms, `effects`), as the `hub` binary parsed it from the manifest. Never local paths, and never the code or the prompt text. A
+change is recorded in `runner.inventory_reported` like any other. The hub uses it to offer commands in `⌘K` and to route a run to a
+runner that has the extension. The limits of decision 5 (short names, a cap per list, 422 on anything else) apply, and the numbers
+come with the slice.

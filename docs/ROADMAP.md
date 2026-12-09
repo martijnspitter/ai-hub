@@ -174,12 +174,14 @@ says the grip is back.
 - **Channels linked to repos:** a channel links to zero or more repos; a repo can belong to several channels.
 - **Connections:** the org sets up connectors (GitHub, Linear, Grafana, a database, an agent on another
   machine) once, and agents use them. Remote agents join this way, to take work handed off or to serve a channel or repo.
-- **Extensions:** teams add connectors and commands as code, installed from git.
+- **Extensions:** teams add commands as code, installed from git (ADR-0038, accepted).
   - A command is offered to a team or the org and, for now, anyone may run it (ADR-0017: teams don't gate). Each
     command can later say who may run it, so the design keeps room for that.
-  - Proposed shape, after herdr: a manifest plus commands in any language; the `hub` CLI is the extension API; the hub
-    server never runs extension code, runners or connections do *(needs an ADR; start it early, because previews and
-    the assistant depend on connectors)*.
+  - Shape, after herdr: a manifest (`hub-extension.toml`) plus commands in any language; the `hub` CLI is the extension API;
+    the hub server never runs extension code, runners do. v1 brings commands only, in two kinds: script commands (an argv on
+    your own runner) and prompt commands (Markdown your own agent runs). Output is data (a message or a card), never web
+    code. No marketplace; each person installs on their own runner. Connectors, link handlers, event hooks and a service
+    runner come later, each after the commands.
 - **Personal connections:** a person connects their own Linear or GitHub, so their agent can use it on their behalf.
 - Slack notifications.
 
