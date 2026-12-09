@@ -154,6 +154,7 @@ func newRootCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra
 		newInboxCmd(opts, stdout),
 		newWaitCmd(opts, stdout, stderr),
 		newAdminCmd(opts, stdin, stdout, stderr),
+		newReposCmd(opts, stdout),
 		newAgentCmd(opts, stdin, stdout, stderr),
 		newAgentsCmd(opts, stdout),
 		newMemoryCmd(opts, stdin, stdout),

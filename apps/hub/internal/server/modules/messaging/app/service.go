@@ -27,6 +27,7 @@ type Service struct {
 	copies      ContentCopies
 	sessions    SessionModes // nil: no write has a known session mode
 	repos       KnownRepos
+	repoStates  RepoStates
 	txHandles   TxHandles
 	logger      *slog.Logger
 	askReplies  AskReplies         // nil: replies never touch asks
@@ -117,7 +118,7 @@ type SessionModes interface {
 // WithSessionModes records the mode of the session an agent replies from in the message's provenance (via.mode).
 func WithSessionModes(m SessionModes) Option { return func(s *Service) { s.sessions = m } }
 
-// KnownRepos tells whether the hub knows a repo (a normalised remote some runner reported, ADR-0013). The identity
+// KnownRepos tells whether a repo (a normalised remote) is on the org's list (ADR-0013, #603). The identity
 // module implements it (identityapp.TxRepos); it is read in the command's transaction.
 type KnownRepos interface {
 	KnownRepo(ctx context.Context, tx pgx.Tx, repo string) (bool, error)
@@ -136,10 +137,34 @@ func WithTxHandles(h TxHandles) Option { return func(s *Service) { s.txHandles =
 // WithLogger sets where the service reports what it can't return to its caller (default: nowhere).
 func WithLogger(l *slog.Logger) Option { return func(s *Service) { s.logger = l } }
 
-// WithKnownRepos makes channels and threads accept only repos the hub knows; without it only the form is checked.
+// RepoStates tells which repos a channel or thread points at are no longer on the org's list (removed, #603): they
+// keep the reference and read as removed. The identity module implements it.
+type RepoStates interface {
+	// NotOrgRepos returns the repos among these (normalised remotes) that are not on the org's list now.
+	NotOrgRepos(ctx context.Context, repos []string) (map[string]bool, error)
+}
+
+// WithRepoStates makes channel and thread views say when their repo is not on the org's list any more.
+func WithRepoStates(r RepoStates) Option { return func(s *Service) { s.repoStates = r } }
+
+// notOrgRepos is RepoStates.NotOrgRepos for the non-empty repos of a view page; nil without a RepoStates.
+func (s *Service) notOrgRepos(ctx context.Context, repos []string) (map[string]bool, error) {
+	var set []string
+	for _, r := range repos {
+		if r != "" {
+			set = append(set, r)
+		}
+	}
+	if s.repoStates == nil || len(set) == 0 {
+		return nil, nil
+	}
+	return s.repoStates.NotOrgRepos(ctx, set)
+}
+
+// WithKnownRepos makes channels and threads accept only repos on the org's list; without it only the form is checked.
 func WithKnownRepos(r KnownRepos) Option { return func(s *Service) { s.repos = r } }
 
-// checkRepo is domain.CheckRepo, and the repo must be one the hub knows (#291): 422 unknown_repo otherwise.
+// checkRepo is domain.CheckRepo, and the repo must be on the org's list (#291, #603): 422 unknown_repo otherwise.
 func (s *Service) checkRepo(ctx context.Context, tx pgx.Tx, repo string) (string, error) {
 	repo, err := domain.CheckRepo(repo)
 	if err != nil || repo == "" || s.repos == nil {
@@ -189,6 +214,8 @@ type ChannelView struct {
 	IsMember    bool
 	CreatedBy   auth.Profile
 	Notify      string // the caller's own mute or follow setting (#295); empty when views carry none
+	// RepoRemoved: the channel's repo is not on the org's list any more (#603); the channel keeps it.
+	RepoRemoved bool
 }
 
 // MessageView is a message with its author and mentions resolved.
@@ -219,6 +246,8 @@ type ThreadView struct {
 	// NothingOpen is the derived suggestion to close (#287): the thread is open and nothing is open in it (domain.NothingOpen).
 	NothingOpen bool
 	Notify      string // the caller's own setting for the thread (#295); empty when views carry none
+	// RepoRemoved: the thread's repo is not on the org's list any more (#603); the thread keeps it.
+	RepoRemoved bool
 }
 
 // DirectView is a direct conversation with its participants resolved.

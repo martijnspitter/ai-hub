@@ -97,3 +97,50 @@ INSERT INTO repos (id, remote, discovered_at, discovered_by_agent_id) VALUES ($1
 -- name: KnownRepos :many
 -- Which of these remotes the hub already has a repo for.
 SELECT remote FROM repos WHERE remote = ANY(sqlc.arg(remotes)::text[]) ORDER BY remote;
+
+-- name: ActiveOrgRepos :many
+-- Which of these remotes are on the org's list now (added, not removed).
+SELECT remote FROM repos WHERE remote = ANY(sqlc.arg(remotes)::text[]) AND added_at IS NOT NULL AND removed_at IS NULL ORDER BY remote;
+
+-- name: OrgRepoByRemote :one
+-- The repo with this remote, whatever its state (a suggestion, on the list, removed), for the decision to add or remove.
+SELECT id, (added_at IS NOT NULL AND removed_at IS NULL)::boolean AS active FROM repos WHERE remote = $1;
+
+-- name: AddOrgRepo :exec
+-- On the org's list: a new row, or the row of a suggestion or of a removed repo (same id, same remote).
+INSERT INTO repos (id, remote, name, default_branch, added_at, added_by_user_id)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (remote) DO UPDATE
+SET name = EXCLUDED.name, default_branch = EXCLUDED.default_branch, added_at = EXCLUDED.added_at,
+    added_by_user_id = EXCLUDED.added_by_user_id, removed_at = NULL;
+
+-- name: RemoveOrgRepo :exec
+UPDATE repos SET removed_at = $2 WHERE remote = $1 AND added_at IS NOT NULL;
+
+-- name: ListOrgRepos :many
+-- The org's repos, oldest first; removed ones only when asked for.
+SELECT id, remote, name, default_branch, added_at, added_by_user_id, removed_at
+FROM repos
+WHERE added_at IS NOT NULL AND (sqlc.arg(include_removed)::boolean OR removed_at IS NULL) AND id > sqlc.arg(after)::text
+ORDER BY id
+LIMIT sqlc.arg(max_rows);
+
+-- name: ListRepoSuggestions :many
+-- Repos that runners report and that aren't on the org's list, with the agents whose runners report them. Only runners
+-- that aren't revoked, of agents that aren't deactivated: the same agents list_agents shows, with the repos it shows.
+SELECT rr.repo::text AS remote, array_agg(DISTINCT r.agent_id ORDER BY r.agent_id)::text[] AS agent_ids
+FROM runners r
+JOIN agents a ON a.id = r.agent_id AND a.deactivated_at IS NULL
+CROSS JOIN LATERAL unnest(r.repos) AS rr(repo)
+WHERE r.revoked_at IS NULL
+  AND rr.repo > sqlc.arg(after)::text
+  AND NOT EXISTS (SELECT 1 FROM repos o WHERE o.remote = rr.repo AND o.added_at IS NOT NULL AND o.removed_at IS NULL)
+GROUP BY rr.repo
+ORDER BY rr.repo
+LIMIT sqlc.arg(max_rows);
+
+-- name: OrgRepoByRef :one
+-- A repo on the org's list now or removed, by id or by remote.
+SELECT id, remote, name, default_branch, added_at, added_by_user_id, removed_at
+FROM repos
+WHERE added_at IS NOT NULL AND (id = sqlc.arg(ref)::text OR remote = sqlc.arg(ref)::text);

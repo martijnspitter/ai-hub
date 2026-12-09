@@ -407,13 +407,21 @@ func toChannel(v app.ChannelView) api.Channel {
 	c := api.Channel{
 		Id: v.Space.ID, Name: str(v.Space.Name), Topic: v.Space.Topic, CreatedBy: toActor(v.CreatedBy),
 		CreatedAt: v.Space.CreatedAt, LastActivityAt: v.Space.LastActivityAt, MemberCount: v.MemberCount, IsMember: v.IsMember,
-		Repo: optional(v.Space.Repo),
+		Repo: optional(v.Space.Repo), RepoRemoved: removedFlag(v.RepoRemoved),
 	}
 	if v.Notify != "" {
 		mode := api.ChannelNotify(v.Notify)
 		c.Notify = &mode
 	}
 	return c
+}
+
+// removedFlag is the `repo_removed` field: present only when true.
+func removedFlag(removed bool) *bool {
+	if !removed {
+		return nil
+	}
+	return &removed
 }
 
 // optional is a pointer to s, or nil when it is empty: the API omits what isn't set.
@@ -646,7 +654,7 @@ func versionOf(ifMatch string) (int, error) {
 func toThread(v app.ThreadView) api.Thread {
 	t := api.Thread{
 		Id: v.Thread.ID, Kind: api.ThreadKind(v.Kind), ChannelId: v.Thread.SpaceID, ChannelName: v.ChannelName, Root: toMessage(v.Root),
-		ReplyCount: int(v.Thread.ReplyCount), LastActivityAt: v.Thread.LastActivityAt, Repo: optional(v.Thread.Repo),
+		ReplyCount: int(v.Thread.ReplyCount), LastActivityAt: v.Thread.LastActivityAt, Repo: optional(v.Thread.Repo), RepoRemoved: removedFlag(v.RepoRemoved),
 		State: api.ThreadState(v.Thread.State), ClosedAt: v.Thread.ClosedAt, ArchivedAt: v.Thread.ArchivedAt, NothingOpen: v.NothingOpen,
 	}
 	if v.Notify != "" {

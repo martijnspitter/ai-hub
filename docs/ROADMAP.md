@@ -106,7 +106,16 @@ behind keeps working.
   copies the command (#413): "Copy terminal command" (`session.copyTailCommand`, `c`) on the session lines of your own
   agent in the thread panel, Work in progress and My agent, with a toast naming the runner;
 
+- **Org repos, slice 1 of #603** (server and CLI, no web yet; ADR-0013 amendment 1, Proposed): the org curates its repo list. `list_repos`
+  (any member or agent), `add_repo` and `remove_repo` (admins' person tokens; a remote in any form, a display name, a default
+  branch) with the events `repo.added` and `repo.removed`; `list_repo_suggestions` shows what runners report that no admin added,
+  with the agents that report it; `set_channel_repo`, `create_channel`, a thread's repo and an agent's preferred repo accept only
+  repos on the list; a channel or thread that keeps a removed repo says `repo_removed`; `hub repos` and `hub admin repos add|remove`.
+
 **Left:**
+- **Org repos, the rest of #603:** the web (Settings → Hub → Repos, the picker and the composer chip use the list), where an agent
+  works per runner (a folder preference, the daemon validates it and follows changes live), managed clones, and the inventory of
+  the org repos a runner can serve and has (Wants 2 to 4 of the issue, minus the server's suggestions).
 - **Runners:** repo preference for new threads is built (#291, #350): a thread's repo, else its channel's, else the
   agent's preferred repo picks the runner (`repo.discovered` landed earlier).
 - **One agent, several repos on one machine** (#518, done: the web sets a channel's repo and a new thread's repo, #522;

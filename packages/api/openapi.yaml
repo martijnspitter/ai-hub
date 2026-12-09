@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.4.5
+  version: 0.4.6
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, MCP and integrations (ADR-0016).
@@ -689,6 +689,100 @@ paths:
                 next_cursor: null
         default:
           $ref: "#/components/responses/Problem"
+  /repos:
+    get:
+      operationId: list_repos
+      x-session-scope: agent
+      tags: [identity]
+      summary: List the org's repos
+      description: |
+        The repos the organisation curates (#603, ADR-0013), oldest first: what channels, threads and the repo cascade
+        pick from. A repo is its normalised remote (`github.com/acme/web-app`), never a local path. Removed repos are left
+        out unless `include_removed` is set; they carry `removed_at`. What runners report and the org never added
+        is not in this list: see list_repo_suggestions. Any member, and their agents, may read it.
+      parameters:
+        - $ref: "#/components/parameters/After"
+        - $ref: "#/components/parameters/Limit"
+        - name: include_removed
+          in: query
+          required: false
+          description: Also list the repos an admin removed (they have `removed_at`).
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: A page of repos.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/OrgRepo"
+                  next_cursor:
+                    $ref: "#/components/schemas/NextCursor"
+              example:
+                data:
+                  - id: repo_01jd7k6n9fexbr5q2w8y3zt4hm
+                    remote: github.com/acme/web-app
+                    name: Web app
+                    default_branch: main
+                    added_by: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                    added_at: "2026-12-01T10:00:00Z"
+                next_cursor: null
+        default:
+          $ref: "#/components/responses/Problem"
+  /repos/suggestions:
+    get:
+      operationId: list_repo_suggestions
+      x-session-scope: agent
+      tags: [identity]
+      summary: List repos that runners report and the org hasn't added
+      description: |
+        The remotes the runners of the org's agents report (report_runner_status) that are not on the org's list, with
+        the agents that report them (#603), by remote. It shows what list_agents already shows (an active agent and the
+        repos its runners report), never a runner, a machine or a local path (ADR-0013, ADR-0030). A repo an admin
+        adds (add_repo) stops being a suggestion; one an admin removes is one again while a runner still reports it.
+        Any member, and their agents, may read it.
+      parameters:
+        - $ref: "#/components/parameters/After"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of suggestions.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/RepoSuggestion"
+                  next_cursor:
+                    $ref: "#/components/schemas/NextCursor"
+              example:
+                data:
+                  - remote: github.com/acme/api
+                    reported_by:
+                      - type: agent
+                        id: agt_01jd7k6n9fexbr5q2w8y3zt4hm
+                        handle: anna/agent
+                        display_name: Anna's agent
+                        on_behalf_of:
+                          type: user
+                          id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                          handle: anna
+                          display_name: Anna
+                next_cursor: null
+        default:
+          $ref: "#/components/responses/Problem"
   /agents:
     get:
       operationId: list_agents
@@ -931,7 +1025,7 @@ paths:
       summary: Set a channel's repo
       description: |
         Sets (or with `""` clears) the channel's repo (#291). Any member may, not only its creator; a non-member gets
-        403 `not_channel_member`. The repo is a normalised remote the hub knows (422 `invalid_repo`, 422 `unknown_repo`).
+        403 `not_channel_member`. The repo is a normalised remote on the org's list (list_repos; 422 `invalid_repo`, 422 `unknown_repo` for one that isn't, also one runners report that no admin added, #603).
         Threads started later in the channel without a repo of their own follow it; setting what it already is records
         nothing.
       parameters:
@@ -4515,6 +4609,89 @@ paths:
         default:
           $ref: "#/components/responses/Problem"
 
+  /admin/repos:
+    post:
+      operationId: add_repo
+      tags: [admin]
+      x-person-only: true
+      summary: Add a repo to the org's list
+      description: |
+        Puts a repo on the organisation's list (#603, ADR-0013): `repo.added`, live on the event stream. `remote` is
+        read in any form the hub normalises (`github.com/acme/web-app`, `https://github.com/acme/web-app.git`,
+        `git@github.com:acme/web-app.git`) and stored as `host/owner/name`; a local path is 422 `invalid_repo`.
+        `name` defaults to the last segment of the remote, `default_branch` to `main`. A repo that is already on the
+        list is 409 `repo_already_added`. Adding a repo that was removed brings it back with its id. It stops being a
+        suggestion (list_repo_suggestions).
+        Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddRepoRequest"
+            example:
+              remote: git@github.com:acme/web-app.git
+              name: Web app
+              default_branch: main
+      responses:
+        "201":
+          description: The repo, and the seq of the event this call wrote.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrgRepoChanged"
+              example:
+                id: repo_01jd7k6n9fexbr5q2w8y3zt4hm
+                remote: github.com/acme/web-app
+                name: Web app
+                default_branch: main
+                added_by: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                added_at: "2026-12-01T10:00:00Z"
+                seq: 1843
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/repos/{repo}:
+    delete:
+      operationId: remove_repo
+      tags: [admin]
+      x-person-only: true
+      summary: Remove a repo from the org's list
+      description: |
+        Takes a repo off the organisation's list (#603): `repo.removed`, live on the event stream. Channels and threads
+        that point at it keep it: they read `repo_removed: true` (a field, not an error), and the repo can't be picked
+        for anything new until an admin adds it again. A repo that isn't on the list is 404 `repo_not_found`.
+        Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+      parameters:
+        - name: repo
+          in: path
+          required: true
+          description: The repo's id (`repo_…`) from list_repos. (A remote has slashes, so the CLI looks the id up.)
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The repo, removed, and the seq of the event this call wrote.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrgRepoChanged"
+              example:
+                id: repo_01jd7k6n9fexbr5q2w8y3zt4hm
+                remote: github.com/acme/web-app
+                name: Web app
+                default_branch: main
+                added_by: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                added_at: "2026-12-01T10:00:00Z"
+                removed_at: "2026-12-03T09:00:00Z"
+                seq: 1900
+        default:
+          $ref: "#/components/responses/Problem"
+
   /thread-sessions:
     get:
       operationId: list_thread_sessions
@@ -5539,6 +5716,11 @@ components:
           description: |
             The channel's repo (#291), a normalised remote; the middle step of the repo cascade for the threads started in
             it. Absent when it has none. Change it with set_channel_repo.
+        repo_removed:
+          type: boolean
+          description: |
+            True when `repo` is no longer on the org's list (an admin removed it, remove_repo, #603): the channel keeps it
+            and reads it as removed. Absent otherwise.
         notify:
           type: string
           enum: [normal, muted, following]
@@ -5692,6 +5874,9 @@ components:
           description: |
             The repo the thread works in (#291), a normalised remote, set by its first message and never changed. Absent
             when it has none: the channel's repo, then the agent's preferred repo, decide instead.
+        repo_removed:
+          type: boolean
+          description: True when `repo` is no longer on the org's list (remove_repo, #603): the thread keeps it. Absent otherwise.
         state:
           type: string
           enum: [open, closed, archived]
@@ -5778,7 +5963,7 @@ components:
         repo:
           type: string
           maxLength: 200
-          description: The channel's repo (#291), optional. A normalised remote the hub knows; see set_channel_repo.
+          description: The channel's repo (#291), optional. A normalised remote on the org's list (list_repos); see set_channel_repo.
     SetChannelRepoRequest:
       type: object
       additionalProperties: false
@@ -5787,7 +5972,7 @@ components:
         repo:
           type: string
           maxLength: 200
-          description: A normalised remote the hub knows (`github.com/acme/web-app`); `""` clears the channel's repo.
+          description: A normalised remote on the org's list (`github.com/acme/web-app`); `""` clears the channel's repo.
     DirectConversation:
       type: object
       additionalProperties: false
@@ -5842,7 +6027,7 @@ components:
           type: string
           maxLength: 200
           description: |
-            The repo the thread works in (#291), optional: a normalised remote the hub knows. It starts the thread's
+            The repo the thread works in (#291), optional: a normalised remote on the org's list. It starts the thread's
             cascade (thread, channel, the agent's preferred repo) that decides which of the agent's runners takes the
             thread's session, and never changes.
     ReplyToThreadRequest:
@@ -6564,7 +6749,7 @@ components:
         preferred_repo:
           type: string
           description: |
-            The repo the owner prefers their agent's new threads to work in (#291), a normalised remote the hub knows.
+            The repo the owner prefers their agent's new threads to work in (#291), a normalised remote on the org's list.
             The last step of the repo cascade: thread, then channel, then this. Absent when the owner set none.
     SetAgentProfileRequest:
       type: object
@@ -6594,8 +6779,8 @@ components:
           maxLength: 200
           description: |
             The repo new threads of your agent prefer to work in (#291): a normalised remote (`github.com/acme/web-app`,
-            never a local path) of a repo the hub knows (one a runner reported); `""` clears it. 422 `invalid_repo` for
-            anything else than a remote, 422 `unknown_repo` for one no runner reported.
+            never a local path) of a repo on the org's list; `""` clears it. 422 `invalid_repo` for
+            anything else than a remote, 422 `unknown_repo` for one that is not on the org's list (list_repos).
     PushConfig:
       type: object
       description: Whether the hub sends Web Push, and the public key a browser subscribes with.
@@ -8416,6 +8601,101 @@ components:
           type: string
         emoji:
           type: string
+    OrgRepo:
+      type: object
+      description: "A repo on the organisation's list (glossary: Repo, #603)."
+      required: [id, remote, name, default_branch, added_at]
+      properties:
+        id:
+          type: string
+          description: "`repo_…`."
+        remote:
+          type: string
+          description: The normalised remote (`github.com/acme/web-app`), never a local path (ADR-0013).
+        name:
+          type: string
+          description: The display name an admin gave it.
+        default_branch:
+          type: string
+        added_by:
+          type: string
+          description: The admin who added it (`usr_…`).
+        added_at:
+          type: string
+          format: date-time
+        removed_at:
+          type: string
+          format: date-time
+          description: When an admin removed it; absent while it is on the list.
+    OrgRepoChanged:
+      allOf:
+        - $ref: "#/components/schemas/OrgRepo"
+        - type: object
+          required: [seq]
+          properties:
+            seq:
+              type: integer
+              format: int64
+              description: Seq of the event this call wrote.
+    RepoSuggestion:
+      type: object
+      description: A repo that runners report and the org's list doesn't have (list_repo_suggestions).
+      additionalProperties: false
+      required: [remote, reported_by]
+      properties:
+        remote:
+          type: string
+          description: The normalised remote.
+        reported_by:
+          type: array
+          description: The active agents whose runners report it, in id order.
+          items:
+            $ref: "#/components/schemas/Actor"
+    AddRepoRequest:
+      type: object
+      additionalProperties: false
+      required: [remote]
+      properties:
+        remote:
+          type: string
+          maxLength: 300
+          description: A git remote in any form the hub normalises (`github.com/acme/web-app`, an https or ssh URL, scp-like `git@host:owner/name`).
+        name:
+          type: string
+          maxLength: 100
+          description: Display name; defaults to the last segment of the remote.
+        default_branch:
+          type: string
+          maxLength: 100
+          description: Defaults to `main`.
+    RepoAddedPayload:
+      description: "The payload of `repo.added` (identity module): an admin put a repo on the org's list (#603)."
+      type: object
+      additionalProperties: false
+      required: [repo_id, remote, name, default_branch, added_by]
+      properties:
+        repo_id:
+          type: string
+        remote:
+          type: string
+        name:
+          type: string
+        default_branch:
+          type: string
+        added_by:
+          type: string
+    RepoRemovedPayload:
+      description: "The payload of `repo.removed` (identity module): an admin took a repo off the org's list (#603)."
+      type: object
+      additionalProperties: false
+      required: [repo_id, remote, removed_by]
+      properties:
+        repo_id:
+          type: string
+        remote:
+          type: string
+        removed_by:
+          type: string
     RepoDiscoveredPayload:
       description: "The payload of `repo.discovered` (identity module): records that the hub saw a repo for the first time, in a runner's inventory (ADR-0013)."
       type: object
@@ -9307,8 +9587,12 @@ components:
           "$ref": "#/components/schemas/ReactionAddedPayload"
         "reaction.removed":
           "$ref": "#/components/schemas/ReactionRemovedPayload"
+        "repo.added":
+          "$ref": "#/components/schemas/RepoAddedPayload"
         "repo.discovered":
           "$ref": "#/components/schemas/RepoDiscoveredPayload"
+        "repo.removed":
+          "$ref": "#/components/schemas/RepoRemovedPayload"
         "runner.inventory_reported":
           "$ref": "#/components/schemas/RunnerInventoryReportedPayload"
         "runner.keep_awake_set":

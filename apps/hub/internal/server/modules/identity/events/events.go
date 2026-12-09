@@ -17,6 +17,8 @@ const (
 	TypeLoginLinked             = domain.TypeLoginLinked             // user.login_linked
 	TypeOrgAllowListChanged     = domain.TypeOrgAllowListChanged     // org.allow_list_changed
 	TypeOrgNamed                = domain.TypeOrgNamed                // org.named
+	TypeRepoAdded               = domain.TypeRepoAdded               // repo.added
+	TypeRepoRemoved             = domain.TypeRepoRemoved             // repo.removed
 	TypeRepoDiscovered          = domain.TypeRepoDiscovered          // repo.discovered
 	TypeRunnerInventoryReported = domain.TypeRunnerInventoryReported // runner.inventory_reported
 	TypeRunnerKeepAwakeSet      = domain.TypeRunnerKeepAwakeSet      // runner.keep_awake_set
@@ -46,6 +48,10 @@ type (
 	OrgAllowListChanged = domain.OrgAllowListChanged
 	// OrgNamed is org.named: records that an admin named the Org.
 	OrgNamed = domain.OrgNamed
+	// RepoAdded is repo.added: an admin put a repo on the org's list (#603).
+	RepoAdded = domain.RepoAdded
+	// RepoRemoved is repo.removed: an admin took a repo off the org's list.
+	RepoRemoved = domain.RepoRemoved
 	// RepoDiscovered is repo.discovered: records that the hub saw a repo for the first time, in a runner's inventory (ADR-0013).
 	RepoDiscovered = domain.RepoDiscovered
 	// RunnerInventoryReported is runner.inventory_reported: records what a runner can run.
@@ -85,7 +91,9 @@ var All = []kernel.Event{
 	LoginLinked{},
 	OrgAllowListChanged{},
 	OrgNamed{},
+	RepoAdded{},
 	RepoDiscovered{},
+	RepoRemoved{},
 	RunnerInventoryReported{},
 	RunnerKeepAwakeSet{},
 	RunnerKeepingAwakeChanged{},

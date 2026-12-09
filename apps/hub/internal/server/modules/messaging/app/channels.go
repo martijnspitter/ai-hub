@@ -15,6 +15,9 @@ import (
 )
 
 func (s *Service) notifyChannels(ctx context.Context, a auth.Actor, views []ChannelView) error {
+	if err := s.markRemovedChannelRepos(ctx, views); err != nil {
+		return err
+	}
 	ids := make([]string, len(views))
 	for i, v := range views {
 		ids[i] = v.Space.ID
@@ -27,6 +30,18 @@ func (s *Service) notifyChannels(ctx context.Context, a auth.Actor, views []Chan
 		views[i].Notify = modes[views[i].Space.ID]
 	}
 	return nil
+}
+
+func (s *Service) markRemovedChannelRepos(ctx context.Context, views []ChannelView) error {
+	repos := make([]string, len(views))
+	for i, v := range views {
+		repos[i] = v.Space.Repo
+	}
+	gone, err := s.notOrgRepos(ctx, repos)
+	for i := range views {
+		views[i].RepoRemoved = gone[views[i].Space.Repo]
+	}
+	return err
 }
 
 // resolveChannel finds a channel by id (spc_…) or name.

@@ -14,9 +14,9 @@ import (
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
 
-// ErrUnknownRepo is a repo no runner has reported: a preferred repo is one the hub knows (#291).
-var ErrUnknownRepo = kernel.Invalid("unknown_repo", "the hub doesn't know this repo",
-	"A repo is known once a runner reports it in its inventory (hub daemon reports its --workdir's remotes).")
+// ErrUnknownRepo is a repo that isn't on the org's list: a preferred repo is one of the org's repos (#291, #603).
+var ErrUnknownRepo = kernel.Invalid("unknown_repo", "this repo is not on the org's list",
+	"Pick one from `hub repos`; an admin adds one with `hub admin repos add <remote>` (repos that runners report are only suggestions until then).")
 
 // AgentProfile is an agent's profile as everyone sees it (#172): what its owner wrote, who it acts for, and the
 // repos its runners report.
@@ -68,7 +68,7 @@ func (s *Service) UpdateAgentProfile(ctx context.Context, a auth.Actor, idemKey 
 		// A preferred repo that changes must be one the hub knows (a runner reported it, #291); clearing it needs none.
 		for _, e := range events {
 			if p, ok := e.(domain.AgentProfileUpdated); ok && p.PreferredRepo != "" && p.PreferredRepo != agent.PreferredRepo {
-				if known, err := store.New(tx).KnownRepos(ctx, []string{p.PreferredRepo}); err != nil {
+				if known, err := store.New(tx).ActiveOrgRepos(ctx, []string{p.PreferredRepo}); err != nil {
 					return eventstore.Decision[string]{}, err
 				} else if len(known) == 0 {
 					return eventstore.Decision[string]{}, ErrUnknownRepo
