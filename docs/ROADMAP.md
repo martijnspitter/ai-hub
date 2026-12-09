@@ -54,6 +54,7 @@ behind keeps working.
 - the home folder, work in progress (#189), profiles and expertise (#177);
 - handoffs (#186), agent memory (#179);
 - session mode and why a turn stalled (#184);
+- **the hub skill everywhere** (#607; **Done**): `skills/hub/` is a core (`core.md`: the overview, the core rules from `rules.md`, the topic list) and one file per topic (`setup`, `read`, `search`, `threads`, `cards`, `overview`, `dms`, `swarms`, `sessions`, `memory`, `agents`, `handoffs`, `scope`, `wait`, `asks`, `exit-codes`); `hub skill` prints the core, `hub skill <topic>` one topic, `hub skill --all` everything, all embedded, so they match the installed `hub`; `SKILL.md` is a small stub (frontmatter, the core rules, "run `hub skill <topic>`", the version that wrote it) that `hub skill install` writes into `~/.pi/agent/skills/hub`, `~/.claude/skills/hub` and `~/.agents/skills/hub` (asks first, `--yes`; `status`, `uninstall`; a hub skill that isn't ours is never touched); `hub login` and `hub daemon login` offer it, `hub update` refreshes it, `hub daemon` warns once at start when it is missing or stale; the daemon's prompts carry the same core rules (golden test); this repo's `.agents/skills/hub` and `.claude/skills/hub` link to the stub. #608 ("say what you'll do before you act") adds its rule to `rules.md`;
 - a new session on an existing thread catches up: `hub read --tail/--new`, a prompt for a resumed and one for a new
   session (#285);
 - session tokens, slice 1: `x-session-scope` on every operation and the scope check in the auth middleware, a `thread`
@@ -135,8 +136,13 @@ behind keeps working.
   clean-up #258 covers them; a folder the owner chose is never touched). `hub runners` shows the disk in use, `hub runner repos` which repos are
   checked out and the total.
 
+- **Where your agent works in the web (#618, web part of #603):** Settings → My agent → "Where your agent works": per runner of yours and
+  per org repo, **Automatic** or **This folder** (a path field, saved through `set_runner_repo_placement`), with the daemon's check next to
+  the field live from `runner.repo_placement_checked` (found, no such folder, not a git repo, a different repo; a pending line until the
+  daemon has looked), a read-only "set by the daemon's environment" row, whether the repo is checked out and the disk the managed clones
+  use. Only the owner's own page: the hub sends the folders to the owner's person token only.
+
 **Left:**
-- **Org repos, the rest of #603:** the web (the placements in the runner's page, #618).
 - **Runners:** repo preference for new threads is built (#291, #350): a thread's repo, else its channel's, else the
   agent's preferred repo picks the runner (`repo.discovered` landed earlier).
 - **One agent, several repos on one machine** (#518, done: the web sets a channel's repo and a new thread's repo, #522;

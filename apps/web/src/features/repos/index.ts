@@ -3,6 +3,9 @@
 // header's repo tag, the composer's options menu and the line above the editor. The actions that open the pickers and run
 // their choice live with the channel and the composer.
 export { reposFeature } from "./repos.feature";
+export { useOrgReposRepository } from "./repositories/use-repos.repository";
+export { ReposServiceToken } from "./services/repos.service";
+export type { OrgRepo } from "./types/repos.types";
 export { ChannelRepoTagView } from "./views/channel-repo-tag.view";
 export { ComposerRepoLineView } from "./views/composer-repo-line.view";
 export { ComposerRepoMenuView } from "./views/composer-repo-menu.view";
