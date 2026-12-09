@@ -50,6 +50,9 @@ link, with the values its command needs; it appears in the command centre only w
 | `settings.runner.placement` | Choose where my agent works in a repo |  |  |
 | `agents.filter` | Narrow the agents |  | `navigate` |
 | `profile.save` | Save my agent's profile |  | `set_agent_profile` |
+| `references.link` | Link a Linear issue to the thread |  | `link_thread_issue` |
+| `references.unlink` | Unlink a Linear issue from the thread |  | `unlink_thread_issue` |
+| `references.createThread` | Start a thread from a Linear issue |  | `create_thread_from_issue` |
 | `repos.add` | Add a repo to the org's list |  | `add_repo` |
 | `repos.askRemove` | Remove a repo from the org's list… |  | `change_repo_removal` |
 | `repos.cancelRemove` | Keep the repo on the list |  | `change_repo_removal` |
@@ -128,6 +131,7 @@ link, with the values its command needs; it appears in the command centre only w
 | `channel.hideThreads` | Hide the channel's threads in the sidebar | `arrowleft` | `show_channel_threads` |
 | `channel.chooseRepo` | Set the channel's repo… |  | `open_command_view` |
 | `channel.toggleArchived` | Show or hide a channel's archived threads |  | `navigate` |
+| `references.chooseCreateThread` | Start a thread from a Linear issue… |  | `open_command_view` |
 
 ## In a thread
 
@@ -145,6 +149,7 @@ link, with the values its command needs; it appears in the command centre only w
 | `thread.overview` | Show or hide the Overview | `]` | `toggle_section` |
 | `thread.toggleList` | Hide or show the thread list | `[` | `toggle_thread_list` |
 | `handoff.choose` | Hand off a thread… |  |  |
+| `references.chooseLink` | Link a Linear issue… |  | `open_command_view` |
 | `thread.close` | Close the thread (it is done) | `x` |  |
 | `thread.archive` | Archive the thread (put it away) | `shift+e` | `archive_thread` |
 | `overview.toggleSections` | Fold or open all sections of the Overview | `shift+o` | `toggle_overview_sections` |

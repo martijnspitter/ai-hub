@@ -4,6 +4,7 @@ import type { ApprovalHandlers } from "@/features/cards";
 import { EventRunView } from "@/features/cards";
 import { HandoffRequestView } from "@/features/handoffs";
 import { NotifyMenuView } from "@/features/notifications";
+import { LinkIssueButtonView } from "@/features/references";
 import {
 	ThreadCloseConfirmationView,
 	ThreadLifecycleButtonsView,
@@ -109,6 +110,7 @@ export function ThreadView({
 					onToggleMute={onToggleMute}
 					onToggleFollow={onToggleFollow}
 				/>
+				<LinkIssueButtonView threadId={thread.id} />
 				{target?.kind === "channel" && <HandoffRequestView key={thread.id} threadId={thread.id} />}
 				{thread.state !== "open" && (
 					<Button

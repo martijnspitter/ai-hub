@@ -166,10 +166,20 @@ interface ExternalEventCardViewModel {
 	readonly key: string;
 	/** "GitHub". */
 	readonly source: string;
-	/** "GitHub · Pull request acme/web-app#812 merged". */
+	/** The glyph before the line: a pull request's, or an issue's (Linear). */
+	readonly icon: "pullRequest" | "issue";
+	/** "GitHub · Pull request acme/web-app#812 merged"; "Linear · ENG-1234 → In progress"; "Linear · anna commented on ENG-1234". */
 	readonly line: string;
-	/** The state now, as a pill. */
-	readonly state: { readonly label: string; readonly tone: BadgeTone };
+	/** The state now, as a pill; a Linear status change says the team's own word for it. Null for a Linear comment. */
+	readonly state: { readonly label: string; readonly tone: BadgeTone } | null;
+	/** A Linear comment (#643): its text in full, as data, and what to say about it; null for any other entry. */
+	readonly comment: {
+		/** Null when the comment held a secret (`withheld` says so) or had no text. */
+		readonly body: string | null;
+		readonly withheld: string | null;
+		/** "edited": the comment changed after it was posted; null otherwise. */
+		readonly edited: string | null;
+	} | null;
 	/** The item's title; null when it held a secret (`titleWithheld`) or the card has none. */
 	readonly title: string | null;
 	/** "withheld: secret detected" in place of the title; null otherwise. */

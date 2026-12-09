@@ -3,7 +3,8 @@
 
 export { toOverviewReference } from "./adapters/reference.adapter";
 export { referencesFeature } from "./references.feature";
-export { withLinkedItemChange } from "./services/linked-item.mapper";
+export { withLinkedItemChange, withoutLinkedIssue } from "./services/linked-item.mapper";
 export { referenceRow, toReferenceStates } from "./services/reference.mapper";
 export type { OverviewReference, ReferenceRowViewModel } from "./types/reference.types";
+export { LinkIssueButtonView } from "./views/link-issue-button.view";
 export { ReferencesBodyView } from "./views/references-body.view";

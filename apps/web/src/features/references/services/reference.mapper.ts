@@ -1,5 +1,6 @@
 import { translate } from "@/core/i18n/translate";
-import { itemKey } from "@/shared/lib/references";
+import { isWebLink } from "@/shared/lib/guards";
+import { itemKey, linearItemKey } from "@/shared/lib/references";
 import type { BadgeTone } from "@/shared/ui/badge";
 import type { ReferenceStates } from "@/shared/ui/reference-link";
 import type { OverviewReference, ReferenceRowViewModel } from "../types/reference.types";
@@ -20,12 +21,48 @@ const referenceStates: Record<string, { key: Parameters<typeof translate>[0]; to
 const linkedByKeys: Record<string, Parameters<typeof translate>[0]> = {
 	message: "overview.references.linkedBy.message",
 	branch: "overview.references.linkedBy.branch",
+	issue: "overview.references.linkedBy.issue",
+	link: "overview.references.linkedBy.link",
 };
+
+const isLinear = (item: OverviewReference) => item.provider === "linear";
 
 /** A state in words and tone; null for `unknown` and for a state a newer hub adds. */
 function stateOf(state: string): { readonly label: string; readonly tone: BadgeTone } | null {
 	const known = referenceStates[state];
 	return known ? { label: translate(known.key), tone: known.tone } : null;
+}
+
+/**
+ * A Linear issue's state is the team's own word for its status ("In progress"); the pill's tone says whether it is
+ * still open or completed or canceled (ADR-0037, #643). A hub that sends no status gets the plain state.
+ */
+function linearStateOf(
+	item: OverviewReference,
+): { readonly label: string; readonly tone: BadgeTone } | null {
+	if (item.state !== "open" && item.state !== "closed") {
+		return null;
+	}
+	const tone: BadgeTone = item.state === "open" ? "accent" : "neutral";
+	return { label: item.status || (stateOf(item.state)?.label ?? ""), tone };
+}
+
+const stateOfItem = (item: OverviewReference) =>
+	isLinear(item) ? linearStateOf(item) : stateOf(item.state);
+
+/** "Assigned to anna · High priority": only what the issue says. */
+function linearFactsOf(item: OverviewReference): string | null {
+	if (!isLinear(item)) {
+		return null;
+	}
+	const parts = [
+		item.assignee && translate("overview.references.assignee", { name: item.assignee }),
+		item.priority &&
+			(item.priority === "No priority"
+				? translate("overview.references.priority.none")
+				: translate("overview.references.priority", { priority: item.priority })),
+	].filter((part): part is string => typeof part === "string" && part !== "");
+	return parts.length > 0 ? parts.join(translate("overview.references.separator")) : null;
 }
 
 /** "Opened by anna · Review asked of bob, carol": only what the live state says. */
@@ -44,7 +81,7 @@ function peopleOf(item: OverviewReference): string | null {
  * says "withheld: secret detected" (never what it held).
  */
 export function referenceRow(item: OverviewReference): ReferenceRowViewModel {
-	const kind = referenceKinds[item.kind];
+	const kind = isLinear(item) ? "overview.references.kind.linear" : referenceKinds[item.kind];
 	const linkedBy = item.linkedBy ? linkedByKeys[item.linkedBy] : undefined;
 	return {
 		key: item.url,
@@ -52,11 +89,13 @@ export function referenceRow(item: OverviewReference): ReferenceRowViewModel {
 		title: item.title,
 		url: item.url,
 		kindLabel: kind ? translate(kind) : translate("overview.references.kind.either"),
-		state: stateOf(item.state) ?? {
+		linearKey: isLinear(item) ? item.label : null,
+		state: stateOfItem(item) ?? {
 			label: translate("overview.references.state.unknown"),
 			tone: "neutral",
 		},
 		people: peopleOf(item),
+		linearFacts: linearFactsOf(item),
 		linkedBy: linkedBy ? translate(linkedBy) : null,
 		withheld: item.withheld.length > 0 ? translate("overview.references.withheld") : null,
 	};
@@ -67,10 +106,15 @@ export function referenceRow(item: OverviewReference): ReferenceRowViewModel {
  * messages. A reference whose state is unknown has none.
  */
 export function toReferenceStates(references: readonly OverviewReference[]): ReferenceStates {
-	const out: Record<string, { readonly label: string; readonly tone: BadgeTone }> = {};
+	const out: Record<string, ReferenceStates[string]> = {};
 	for (const item of references) {
-		const state = stateOf(item.state);
-		if (state) {
+		const state = stateOfItem(item);
+		if (!state) {
+			continue;
+		}
+		if (isLinear(item)) {
+			out[linearItemKey(item.label)] = isWebLink(item.url) ? { ...state, url: item.url } : state;
+		} else {
 			out[itemKey(item.repo, item.number)] = state;
 		}
 	}

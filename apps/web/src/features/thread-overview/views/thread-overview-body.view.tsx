@@ -356,8 +356,8 @@ function WaitingBody({ viewModel }: { viewModel: ThreadOverviewViewModel }) {
 }
 
 function ReferencesBody({ viewModel }: { viewModel: ThreadOverviewViewModel }) {
-	const { rows, empty, note } = viewModel.references;
-	return <ReferencesBodyView rows={rows} empty={empty} note={note} />;
+	const { rows, empty, note, threadId } = viewModel.references;
+	return <ReferencesBodyView threadId={threadId} rows={rows} empty={empty} note={note} />;
 }
 
 function ParticipantsBody({

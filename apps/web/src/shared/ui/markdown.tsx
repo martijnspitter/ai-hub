@@ -7,13 +7,20 @@ import rehypeSanitize from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
 import { fenceLanguage } from "../lib/code-languages";
 import { cx } from "../lib/cx";
+import { isWebLink } from "../lib/guards";
 import { splitMentions } from "../lib/mentions";
-import { referenceFromUrl, splitReferences } from "../lib/references";
+import { linearReference, referenceFromUrl, splitReferences } from "../lib/references";
 import { visualizationKind } from "../lib/visualizations";
 import { Avatar } from "./avatar";
 import { CodeBlock, type CodeBlockLabels } from "./code-block";
 import { useResolveMention } from "./mention-context";
-import { ReferenceLink, ReferenceStatePill, referenceText } from "./reference-link";
+import {
+	ReferenceLink,
+	ReferenceStatePill,
+	type ReferenceStates,
+	referenceText,
+	useReferenceStates,
+} from "./reference-link";
 import { Visualization, type VisualizationLabels } from "./visualization";
 
 /** Translated copy for what a body draws: diagrams and charts, and code blocks. */
@@ -71,7 +78,11 @@ function rehypeMentions() {
  * sanitizing, so only it (and the autolinker, which the `a` component below checks) creates those. Never inside code
  * or an existing link. The href is rebuilt from the parsed parts when drawn, not taken from the text.
  */
-function rehypeReferences(repo: string | null | undefined, labels: MarkdownLabels) {
+function rehypeReferences(
+	repo: string | null | undefined,
+	linear: ReadonlyMap<string, string>,
+	labels: MarkdownLabels,
+) {
 	const visit = (node: HastNode) => {
 		if (!("children" in node) || !node.children) {
 			return;
@@ -84,13 +95,19 @@ function rehypeReferences(repo: string | null | undefined, labels: MarkdownLabel
 				visit(child);
 				return [child];
 			}
-			return splitReferences((child as HastText).value, { repo }).map((segment) =>
+			return splitReferences((child as HastText).value, { repo, linear }).map((segment) =>
 				segment.kind === "text"
 					? { type: "text", value: segment.text }
 					: {
 							type: "element",
 							tagName: "a",
-							properties: { href: segment.reference.url, dataReference: "" },
+							properties: {
+								href: segment.reference.url,
+								dataReference: "",
+								...(segment.reference.kind === "linear"
+									? { dataLinear: segment.reference.key }
+									: {}),
+							},
 							children: [
 								{ type: "text", value: referenceText(segment.reference, labels.commentOn) },
 							],
@@ -187,7 +204,11 @@ function componentsWithBlocks(labels: MarkdownLabels): Components {
 		a: ({ node: _node, children, ...props }) => {
 			// A reference the plugin made, or a bare pull request URL the autolinker made: the short form, opened through
 			// the app. A link with its own text stays as written.
-			const reference = props.href ? referenceFromUrl(props.href) : null;
+			const reference = props.href
+				? "data-linear" in props
+					? linearReference(props.href, props["data-linear"])
+					: referenceFromUrl(props.href)
+				: null;
 			const bare = typeof children === "string" && children === props.href;
 			if (reference && ("data-reference" in props || bare)) {
 				return (
@@ -247,12 +268,25 @@ export interface MarkdownProps extends Omit<ComponentProps<"div">, "children"> {
 	readonly repo?: string | null;
 }
 
+/** The Linear issues of the thread the hub knows (#643): `linearItemKey` → the issue's page. */
+function linearIssuesOf(states: ReferenceStates): ReadonlyMap<string, string> {
+	const out = new Map<string, string>();
+	for (const [key, state] of Object.entries(states)) {
+		if (key.startsWith("linear:") && state.url && isWebLink(state.url)) {
+			out.set(key, state.url);
+		}
+	}
+	return out;
+}
+
 /** A message body: sanitized Markdown with mention chips, diagrams and charts. */
 export function Markdown({ body, labels, repo, className, ...props }: MarkdownProps) {
 	// Stable while the labels are (markdownLabels() gives the same object every time): a new `pre` component would
 	// redraw every diagram and code block on each render.
 	const withBlocks = useMemo(() => componentsWithBlocks(labels), [labels]);
-	const references = useMemo(() => rehypeReferences(repo, labels), [repo, labels]);
+	const states = useReferenceStates();
+	const linear = useMemo(() => linearIssuesOf(states), [states]);
+	const references = useMemo(() => rehypeReferences(repo, linear, labels), [repo, linear, labels]);
 	return (
 		<div className={cx("flex flex-col gap-2 break-words", className)} {...props}>
 			<ReactMarkdown

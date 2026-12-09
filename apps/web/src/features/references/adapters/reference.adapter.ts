@@ -18,5 +18,9 @@ export function toOverviewReference(
 		reviewers: r.reviewers ?? [],
 		withheld: r.withheld ?? [],
 		linkedBy: r.linked_by ?? null,
+		provider: r.provider ?? null,
+		status: r.status ?? null,
+		assignee: r.assignee ?? null,
+		priority: r.priority ?? null,
 	};
 }

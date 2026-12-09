@@ -22,7 +22,13 @@ export function useChannelActions(
 	const togglePath = archived ? paths.channel(channel) : paths.channelArchived(channel);
 
 	useEffect(() => {
-		void actions.publish(scope, ["channel"], { togglePath, channelId, channelNotify, channelRepo });
-	}, [actions, scope, togglePath, channelId, channelNotify, channelRepo]);
+		void actions.publish(scope, ["channel"], {
+			togglePath,
+			channelId,
+			channelName: channel,
+			channelNotify,
+			channelRepo,
+		});
+	}, [actions, scope, togglePath, channelId, channel, channelNotify, channelRepo]);
 	useEffect(() => () => void scopes.end(scope), [scopes, scope]);
 }
