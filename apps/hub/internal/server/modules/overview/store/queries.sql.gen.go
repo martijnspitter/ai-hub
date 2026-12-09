@@ -120,6 +120,16 @@ func (q *Queries) LockOverview(ctx context.Context, threadID string) (ThreadOver
 	return i, err
 }
 
+const lockThreadOverview = `-- name: LockThreadOverview :exec
+SELECT pg_advisory_xact_lock(hashtext('overview:' || $1::text))
+`
+
+// Serialises the changes to a thread's Overview on the thread itself: the first update has no row to lock.
+func (q *Queries) LockThreadOverview(ctx context.Context, threadID string) error {
+	_, err := q.db.Exec(ctx, lockThreadOverview, threadID)
+	return err
+}
+
 const overviewsOf = `-- name: OverviewsOf :many
 SELECT thread_id, version, status, goal, decisions, open_points, steps, updated_at, updated_by FROM thread_overviews WHERE thread_id = ANY($1::text[])
 `

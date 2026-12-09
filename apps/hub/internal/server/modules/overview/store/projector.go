@@ -104,6 +104,11 @@ func legacyCards(ctx context.Context, q *Queries, e eventstore.Recorded, threadI
 	return nil
 }
 
+// LockThread serialises the changes to the Overview of a thread until the transaction ends, the first one too.
+func LockThread(ctx context.Context, q *Queries, threadID string) error {
+	return q.LockThreadOverview(ctx, threadID)
+}
+
 // Current is the stored Overview of a thread; Version 0 when it has none.
 func Current(ctx context.Context, q *Queries, threadID string) (domain.Overview, error) {
 	row, err := q.GetOverview(ctx, threadID)

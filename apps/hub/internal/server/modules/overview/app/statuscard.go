@@ -77,10 +77,11 @@ type TxStatusCards struct{}
 // Apply reads the Overview of the thread through tx and returns the events that apply each card in turn, authored by
 // the card's agent like the message that carries it (the same transaction). A card that changes nothing records nothing.
 func (TxStatusCards) Apply(ctx context.Context, tx pgx.Tx, actorID, threadID, scope string, cs []cards.Card) ([]eventstore.NewEvent, error) {
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, "overview:"+threadID); err != nil {
+	q := store.New(tx)
+	if err := store.LockThread(ctx, q, threadID); err != nil {
 		return nil, err
 	}
-	cur, err := store.Current(ctx, store.New(tx), threadID)
+	cur, err := store.Current(ctx, q, threadID)
 	if err != nil {
 		return nil, err
 	}

@@ -306,10 +306,11 @@ func (s *Service) Update(ctx context.Context, a auth.Actor, idemKey string, u Up
 	cmd := a.Command("update_thread_overview", idemKey, eventstore.HashRequest(threadID, u.IfMatch, u.Change))
 	_, err = eventstore.Execute(ctx, s.events, cmd, func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
 		// The first update of a thread has no row to lock: serialise on the thread instead.
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, "overview:"+threadID); err != nil {
+		q := store.New(tx)
+		if err := store.LockThread(ctx, q, threadID); err != nil {
 			return eventstore.Decision[string]{}, err
 		}
-		cur, err := store.Current(ctx, store.New(tx), threadID)
+		cur, err := store.Current(ctx, q, threadID)
 		if err != nil {
 			return eventstore.Decision[string]{}, err
 		}

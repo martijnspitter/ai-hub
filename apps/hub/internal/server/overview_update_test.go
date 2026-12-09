@@ -116,13 +116,17 @@ func TestAnAgentUpdatesTheOverviewAndAPersonIsRefused(t *testing.T) {
 	if o.Status == nil || o.Status.Card.State != client.StatusCardV1StateBlocked || o.Status.Card.Title != goal {
 		t.Fatalf("legacy status: %+v", o.Status)
 	}
-	// Someone who can't read a thread is told it doesn't exist, person or agent.
-	dm, _ := signIn(t, base, "carol@acme.test", "Carol", false)
+	// Someone who can't read a thread is told it doesn't exist, and nothing is recorded: Anna and Bob's direct
+	// conversation is a real thread Carol can't read.
 	carolsAgent, _ := signIn(t, base, "carol@acme.test", "Carol", true)
-	if r := updateOverview(t, carolsAgent, "msg_01jd7k6n9fexbr5q2w8y3zt4hq", `"0"`, client.UpdateThreadOverviewRequest{Goal: &goal}); r.StatusCode() != http.StatusNotFound {
-		t.Fatalf("unknown thread: %d %s", r.StatusCode(), r.Body)
+	dmThread := dmItem(t, anna, "bob", bob, "Just between us").MessageId
+	before := overviewOf(t, annasAgent, dmThread).Overview.Version
+	if r := updateOverview(t, carolsAgent, dmThread, `"0"`, client.UpdateThreadOverviewRequest{Goal: &goal}); r.StatusCode() != http.StatusNotFound {
+		t.Fatalf("a thread Carol can't read: %d %s", r.StatusCode(), r.Body)
 	}
-	_ = dm
+	if after := overviewOf(t, annasAgent, dmThread).Overview; after.Version != before || after.Goal != "" {
+		t.Fatalf("a refused update recorded something: %+v", after)
+	}
 }
 
 // TestTheStatusShownFollowsTheFactsAndTheAgentsJudgments covers the status precedence end to end: an open ask is
