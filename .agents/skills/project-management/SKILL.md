@@ -83,8 +83,8 @@ In the pull request that completes it (preferred; otherwise a follow-up PR right
 
    | You changed… | Update… |
    |---|---|
-   | an API operation, event, error code or convention | `packages/api/openapi.yaml` first (`make gen`); `packages/api/AGENTS.md` if a convention moved; `skills/hub/SKILL.md` if agents see it |
-   | a `hub` command or flag, an exit code, a CLI env variable | `skills/hub/SKILL.md` (agents' only manual), `apps/hub/internal/clients/cli/AGENTS.md` for invariants, the README if it is a setup step |
+   | an API operation, event, error code or convention | `packages/api/openapi.yaml` first (`make gen`); `packages/api/AGENTS.md` if a convention moved; the matching topic in `skills/hub/topics/` if agents see it |
+   | a `hub` command or flag, an exit code, a CLI env variable | the matching topic in `skills/hub/topics/` (agents' only manual; `skills/hub/rules.md` for a core rule), `apps/hub/internal/clients/cli/AGENTS.md` for invariants, the README if it is a setup step |
    | the daemon, a harness recipe, a `HUB_DAEMON_*` setting | `apps/hub/internal/runner/daemon/README.md`; the README's quickstart if the first run changes |
    | a module, the write path, projectors, reactors, depguard rules | `apps/hub/internal/server/modules/AGENTS.md` or `.../platform/eventstore/AGENTS.md`; `docs/design/01-domain-model.md` if the model moved |
    | the web's layers, i18n, design system, routes or actions | `apps/web/AGENTS.md`, `docs/design/05-information-architecture.md` (every route), `docs/design/04-design-language.md`; `make gen-actions` rewrites `docs/design/actions.md` |

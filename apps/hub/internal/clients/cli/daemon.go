@@ -181,6 +181,7 @@ hub runners shows "keeping awake" while the assertion is held.`,
 			if opts.json {
 				handler = slog.NewJSONHandler(stderr, nil)
 			}
+			warnSkillStub(opts, stderr)
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
 			d := daemon.New(daemon.Config{

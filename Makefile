@@ -39,8 +39,9 @@ web-add: ## Add web dependencies: make web-add PKG="name …" (DEV=1 for devDepe
 # depends on assets.
 assets: ## Copy the files the hub embeds (spec, hub skill) into apps/hub (cheap: copies only)
 	cp $(API_SPEC) $(HUB_DIR)/internal/shared/apispec/openapi.yaml
+	rm -rf $(HUB_DIR)/internal/clients/skills/hub
 	mkdir -p $(HUB_DIR)/internal/clients/skills/hub
-	cp skills/hub/SKILL.md $(HUB_DIR)/internal/clients/skills/hub/SKILL.md
+	cp -R skills/hub/. $(HUB_DIR)/internal/clients/skills/hub/
 
 # What CI's required jobs run, minus what needs a PR or a browser: the roadmap check (needs PR_BODY), e2e (make e2e)
 # and the docker image (make docker). gen-check runs last: it rewrites the generated files, then fails on drift.

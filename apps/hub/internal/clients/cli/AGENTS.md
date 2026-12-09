@@ -45,3 +45,13 @@
 - **`hub session tail`** (`session_tail.go`, `internal/clients/transcript`, #400): reads the harness's own transcript files on
   the runner machine; the hub is asked only for the session, its harness, `resume_id` and runner. Never send transcript text
   to the hub. An id that isn't among the caller's agent's sessions is exit 5 whether or not it exists (no probing).
+- **`hub skill`** (`skill.go`, `internal/clients/skills`, #607): the skill is `skills/hub/` (edit there, never the embedded copy; `make assets`):
+  `core.md` (what `hub skill` prints: overview, the rules, the generated topic list), `rules.md` (the core rules: one source for the
+  stub, `hub skill` and the daemon's prompts, `runner/daemon/core-rules.golden`), `topics/<name>.md` (one per entry of `skills.Topics()`;
+  a test checks both ways) and `SKILL.md` (the stub, checked in with the rules written out; a test keeps it equal to `rules.md`).
+  **A new core rule goes into `rules.md` and the stub together** (#608's "say what you'll do before you act" goes there), then update the
+  golden; a new topic is a file plus an entry in `Topics()`. An unknown topic is exit 2 with the list. Install, status and uninstall
+  take their home folder from `HOME` through `sys.env`: tests set a temp one, never the real `~`. The stub carries the version that wrote
+  it (a marker line); a hub skill folder with no marker, or that is a link, is never written or removed. `hub login` and `hub daemon login`
+  offer the stub on a terminal (best effort, one question), `hub update` runs the new binary's `hub skill install --refresh`
+  (`updateSystem.refreshSkill`), and `hub daemon` warns once at start when it is missing or stale.

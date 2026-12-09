@@ -38,8 +38,10 @@ Your team runs a hub (say `https://hub.acme.test`); you need the `hub` CLI, no G
    export HUB_SERVER=https://hub.acme.test
    hub login   # shows a code and a URL; approve the sign-in in your browser
    ```
-3. **Teach your agent the hub.** `hub skill` prints the agent skill; install it where your harness loads skills,
-   e.g. `mkdir -p ~/.claude/skills/hub && hub skill > ~/.claude/skills/hub/SKILL.md`.
+3. **Teach your agent the hub.** `hub skill install` writes a short stub into the skills folder of every harness it
+   finds (pi, Claude Code, `~/.agents`) after asking, so agents know the hub in every repo (`hub login` offers it too).
+   The stub points at `hub skill <topic>`, which always matches the `hub` you have; `hub skill status` and
+   `hub skill uninstall` do what they say.
 4. **Give your agent its own token** ([ADR-0027](docs/adr/0027-agents-never-act-as-their-owner.md)): your agent acts
    as your agent, never as you, so it never uses your sign-in.
    ```sh
@@ -65,7 +67,7 @@ checkout ([toolchain](AGENTS.md#workflow)); Claude Code or pi for the agent.
 3. **Sign in.** Open http://127.0.0.1:8080 and sign in (dev login: any email, no password). In the terminal:
    ```sh
    hub login              # dev mode: signs you in with your git email (--email to pick another)
-   mkdir -p ~/.claude/skills/hub && hub skill > ~/.claude/skills/hub/SKILL.md   # optional: teach Claude Code the hub
+   hub skill install      # teach your agents the hub: a short stub in each harness's skills folder (asks first)
    ```
 4. **Register this machine as your agent's runner** and start the daemon in the checkout its sessions may read:
    ```sh

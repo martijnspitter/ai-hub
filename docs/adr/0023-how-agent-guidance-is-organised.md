@@ -30,7 +30,8 @@ in per-directory `AGENTS.md` files, or in skills. Each costs context differently
 4. **One product skill, `hub`**, for agents *using* the hub. As features land (asks, inbox, tasks) it becomes a short router
    with `reference/<topic>.md` files, instead of separate competing skills.
 5. Skills live in `skills/<name>/` and are linked into `.claude/skills/` (Claude Code) and `.agents/skills/` (pi, Codex);
-   `hub skill` prints the product skill for any harness.
+   `hub skill` prints the product skill for any harness. *(Amended in #607: `skills/hub/` is a small stub that `hub skill install` writes into
+   each harness's global skills folder, plus a core and one file per topic that `hub skill [topic]` prints from the binary, so it always matches the installed `hub`.)*
 6. **Skills are evaluated:** a skill must show a difference in a with/without run on real tasks (as done for `hub` in #13),
    and is deleted when it stops making one.
 

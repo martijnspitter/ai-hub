@@ -1,0 +1,174 @@
+package skills
+
+import (
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestEveryTopicHasAFileAndTheOtherWayRound(t *testing.T) {
+	t.Parallel()
+	listed := map[string]bool{}
+	for _, tp := range Topics() {
+		listed[tp.Name] = true
+		text, ok := TopicText(tp.Name)
+		if !ok || !strings.HasPrefix(text, "## ") {
+			t.Errorf("topic %q: ok=%v, text should start with its heading", tp.Name, ok)
+		}
+		if strings.TrimSpace(tp.Summary) == "" {
+			t.Errorf("topic %q has no summary", tp.Name)
+		}
+	}
+	entries, err := fs.ReadDir(files, "hub/topics")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if name := strings.TrimSuffix(e.Name(), ".md"); !listed[name] {
+			t.Errorf("hub/topics/%s is not in Topics()", e.Name())
+		}
+	}
+	if len(entries) != len(listed) {
+		t.Errorf("%d topic files, %d topics", len(entries), len(listed))
+	}
+	if _, ok := TopicText("nope"); ok {
+		t.Error("an unknown topic was found")
+	}
+}
+
+func TestCoreHasTheRulesAndTheTopicList(t *testing.T) {
+	t.Parallel()
+	core := Core()
+	if strings.Contains(core, "<!--") {
+		t.Errorf("core has an unreplaced placeholder:\n%s", core)
+	}
+	if !strings.Contains(core, strings.TrimSpace(Rules())) {
+		t.Error("core lacks the rules")
+	}
+	for _, tp := range Topics() {
+		if !strings.Contains(core, "`hub skill "+tp.Name+"`") {
+			t.Errorf("core doesn't list %q", tp.Name)
+		}
+	}
+	if n := strings.Count(core, "\n"); n > 60 {
+		t.Errorf("core is %d lines: it is what every session loads, keep it small", n)
+	}
+}
+
+// TestStubCarriesTheSameRules: the stub in skills/hub/SKILL.md is the one the ai-hub repo loads, so it is checked in with
+// the rules written out; this keeps it the same as rules.md, which the CLI and the daemon's prompts read.
+func TestStubCarriesTheSameRules(t *testing.T) {
+	t.Parallel()
+	stub := string(Stub("dev"))
+	if !strings.Contains(stub, strings.TrimSpace(Rules())) {
+		t.Error("skills/hub/SKILL.md doesn't contain skills/hub/rules.md verbatim: update the stub")
+	}
+	if !strings.HasPrefix(stub, "---\nname: hub\ndescription: ") {
+		t.Error("the stub needs frontmatter with a name and a description")
+	}
+	if n := strings.Count(stub, "\n"); n > 60 {
+		t.Errorf("the stub is %d lines: it should stay a few dozen", n)
+	}
+	if v, ok := StubVersion(string(Stub("v1.2.3"))); !ok || v != "v1.2.3" {
+		t.Errorf("StubVersion = %q, %v", v, ok)
+	}
+	if _, ok := StubVersion("# some other skill"); ok {
+		t.Error("a file without the marker counted as ours")
+	}
+}
+
+func TestRulesInlineIsOneLineWithEveryBullet(t *testing.T) {
+	t.Parallel()
+	inline := RulesInline()
+	if strings.Contains(inline, "\n") {
+		t.Errorf("not one line: %q", inline)
+	}
+	bullets := strings.Count(Rules(), "\n- ")
+	if !strings.Contains(inline, "Check `hub inbox`") || !strings.Contains(inline, "never your owner") || bullets < 5 {
+		t.Errorf("inline rules look wrong (%d bullets): %q", bullets+1, inline)
+	}
+}
+
+func TestInstallStatusUninstall(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	for _, loc := range Inspect(home, "v1") {
+		if loc.State != NotFound {
+			t.Errorf("%s in an empty home: %s", loc.Harness.Name, loc.State)
+		}
+	}
+	// pi and Claude Code are there; the agents folder isn't. Claude Code already has a hub skill of someone else's.
+	mustMkdir(t, filepath.Join(home, ".pi", "agent"))
+	mustMkdir(t, filepath.Join(home, ".claude", "skills", "hub"))
+	mustWrite(t, filepath.Join(home, ".claude", "skills", "hub", "SKILL.md"), "my own hub skill\n")
+	locs := Inspect(home, "v1")
+	if locs[0].State != Missing || locs[1].State != NotOurs || locs[2].State != NotFound {
+		t.Fatalf("states: %v %v %v", locs[0].State, locs[1].State, locs[2].State)
+	}
+	for _, loc := range locs {
+		if _, err := Install(loc, "v1"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if b, _ := os.ReadFile(filepath.Join(home, ".claude", "skills", "hub", "SKILL.md")); string(b) != "my own hub skill\n" {
+		t.Errorf("someone else's skill was changed: %q", b)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".agents")); err == nil {
+		t.Error("a harness folder that wasn't there was created")
+	}
+	locs = Inspect(home, "v1")
+	if locs[0].State != Current || locs[0].Version != "v1" {
+		t.Fatalf("after install: %+v", locs[0])
+	}
+	if locs = Inspect(home, "v2"); locs[0].State != Stale || locs[0].Version != "v1" {
+		t.Fatalf("a newer hub: %+v", locs[0])
+	}
+	if done, err := Uninstall(locs[1]); done || err != nil {
+		t.Errorf("uninstall of what isn't ours: %v %v", done, err)
+	}
+	if done, err := Uninstall(locs[0]); !done || err != nil {
+		t.Fatalf("uninstall: %v %v", done, err)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".pi", "agent", "skills", "hub")); err == nil {
+		t.Error("the stub's folder is still there")
+	}
+	if got := Inspect(home, "v1")[0].State; got != Missing {
+		t.Errorf("after uninstall: %s", got)
+	}
+}
+
+func TestALinkedFolderIsNeverWrittenThrough(t *testing.T) {
+	t.Parallel()
+	home, target := t.TempDir(), t.TempDir()
+	mustWrite(t, filepath.Join(target, "SKILL.md"), string(Stub("dev")))
+	mustMkdir(t, filepath.Join(home, ".agents", "skills"))
+	if err := os.Symlink(target, filepath.Join(home, ".agents", "skills", "hub")); err != nil {
+		t.Fatal(err)
+	}
+	loc := Inspect(home, "v1")[2]
+	if loc.State != NotOurs {
+		t.Fatalf("state = %s", loc.State)
+	}
+	if done, _ := Install(loc, "v1"); done {
+		t.Error("installed through a link")
+	}
+	if b, _ := os.ReadFile(filepath.Join(target, "SKILL.md")); string(b) != string(Stub("dev")) {
+		t.Error("the link's target changed")
+	}
+}
+
+func mustMkdir(t *testing.T, dir string) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func mustWrite(t *testing.T, path, text string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
