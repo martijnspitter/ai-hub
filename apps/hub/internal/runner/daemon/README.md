@@ -71,6 +71,46 @@ and `HUB_TRIGGER` for the loop guard (below).
   `<repo>`" in the thread (once per message; only the normalised remote, never a path), starts no session and marks the
   items done. Sub-agents work in the repo their lead does. Worktree clean-up runs per home, each from its own repo;
   worktree names carry a hash of the home's path, so homes never touch each other's.
+- **Where it works in each org repo (#603, [ADR-0013](../../../../../docs/adr/0013-repos-are-a-core-concept.md) amendment 2):**
+  the owner may choose a folder per runner and repo on the hub (`hub runner repos set <repo> --folder <path>`; `--automatic`
+  goes back). **Automatic** (the default) is everything above: the daemon's own homes. A **folder** is the owner's choice for
+  that repo: the one local path the hub keeps (ADR-0002 amendment 1), readable only by the owner and by this runner's daemon
+  (`list_runner_repo_placements` with its runner token), never in the inventory or in any log of the daemon.
+  - **Following, live:** the daemon reads its placements with its **status poll** (the first before the first turn, then with
+    every status report: every 30 seconds and when turns start or end), not from the event stream: a placement's events are
+    visible to the owner's person token only, which a runner token is not. A change applies within one interval, without a
+    restart, from the next wake on; a session already running keeps its folder.
+  - **Validating:** the folder must exist, be a git repo (`~` and `~/…` expand to the daemon's home), and have a remote that is
+    the org repo. The daemon reports `ok`, `not_found`, `not_a_repo` or `different_remote` (`report_runner_repo_placements`;
+    never the path; only changes) and the owner sees it in `hub runner repos`. Only an `ok` folder becomes a home: its remotes
+    go into the inventory like any home's; a wake for that repo uses it (a worktree per thread in work mode, as today).
+    One that isn't ok is not used: the repo falls back to the daemon's own homes, else the "no checkout" refusal above.
+  - **The environment wins:** a repo that a home named to this run (`--home`, `HUB_DAEMON_HOMES`, `--repos-dir`; not the working
+    directory the daemon falls back to when it is given none) is a checkout of keeps that home, whatever the hub prefers. The
+    daemon reports that placement as `environment`, without a path. The order for a repo is: a home named to this run,
+    then the owner's folder, then the working directory.
+  - Clearing or replacing the folder, or revoking the runner, redacts it from the hub's log and read model.
+  - **Automatic is a managed clone (#603):** a repo on the org's list whose placement is `automatic` and that none of the daemon's
+    homes (own, named to this run, or the owner's folder) is a checkout of is cloned at the first wake for it into
+    `<user cache>/ai-hub/repos/<host>/<owner>/<name>` and reused after that. The clone is `git clone` run as the person who runs the
+    daemon, with their environment (ssh agent and keys, credential helper): **https first, then ssh**; nothing goes through the hub, the
+    URL carries no credentials, git may not prompt, nothing of the hub's (`HUB_*`) is in its environment. A clone is never edited: work
+    sessions run in a worktree per thread of it (talk mode reads it), and it is **fetched before each turn** and fast-forwarded, so a new
+    worktree starts from the remote's current branch (offline: it works with what the clone has). A clone that fails (no access, no
+    network) is told in the thread (`Can't clone <owner>/<name> on this machine: <reason>`; the reason is git's own words with
+    control characters, URL credentials and local paths removed, and short), no session starts, the items are done and the next wake
+    tries again; a partial clone is never left behind. A repo whose placement is a folder that isn't ok is not cloned (the "no checkout"
+    refusal above).
+  - **Inventory and routing:** besides the repos it **has** (`repos`: every home's remotes, the managed clones included), the runner
+    reports the org repos it **can serve** (`can_serve`: those, and every one whose placement is automatic) and the **disk its managed
+    clones use** (`managed_clones_bytes`, measured at most every ten minutes). Remotes and a number, never a path. The hub's routing
+    (#291) prefers a runner that has the thread's repo, then one that can serve it, then whoever polls first, and a session may name a repo
+    the runner will clone. `hub runners` shows the disk, `hub runner repos` which repos are checked out and the total.
+  - **Clean-up:** a managed clone whose repo has left the org's list is deleted **seven days** after the daemon first sees it gone
+    (`Config.CloneGrace`; a note in the clone says since when, and adding the repo back clears it), and only when no worktree of it is
+    left: worktree clean-up (#258) removes the finished, merged ones, and unmerged or unpushed work keeps the clone. It is logged which
+    clone and why. Only folders under the clones' own root are ever deleted: a folder the owner chose, a `--home` folder or the working
+    directory never is.
 - **Repos (#139):** with one home, the daemon's sessions work in `--home`'s repo: its `origin` remote, normalised (else its first
   remote; none outside a git checkout). The daemon records it on the sessions it starts (`start_thread_session`
   `repo`, shown in `hub sessions` and the web cockpit) and gives it to woken sessions as `HUB_REPO`, which the hub CLI

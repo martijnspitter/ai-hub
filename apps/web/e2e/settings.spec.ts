@@ -115,22 +115,27 @@ test("a deep link works, /settings and /agent/settings lead to their sections", 
 	await expect(page.getByRole("heading", { level: 1, name: "No such setting" })).toBeVisible();
 });
 
-test("a member doesn't see the Hub group or its contents", async ({ page }) => {
+test("a member sees only Repos of the Hub group, and none of its admin contents", async ({
+	page,
+}) => {
 	await mockSession(page, member);
 	await page.goto("/settings/profile");
 	await expect(settingsNav(page).getByRole("link", { name: "Appearance" })).toBeVisible();
-	await expect(settingsNav(page).getByRole("heading", { name: "Hub" })).toHaveCount(0);
+	await expect(settingsNav(page).getByRole("heading", { name: "Hub" })).toBeVisible();
+	await expect(settingsNav(page).getByRole("link", { name: "Repos" })).toBeVisible();
 	await expect(settingsNav(page).getByRole("link", { name: "About" })).toHaveCount(0);
+	await expect(settingsNav(page).getByRole("link", { name: "Audit log" })).toHaveCount(0);
 
 	await page.goto("/settings/about");
 	await expect(page.getByText("Only admins of this hub can see this.")).toBeVisible();
 	await expect(page.getByRole("region", { name: "This hub" })).toHaveCount(0);
 });
 
-test("an admin sees the Hub group", async ({ page }) => {
+test("an admin sees the whole Hub group", async ({ page }) => {
 	await mockSession(page);
 	await page.goto("/settings/profile");
 	await expect(settingsNav(page).getByRole("heading", { name: "Hub" })).toBeVisible();
+	await expect(settingsNav(page).getByRole("link", { name: "Repos" })).toBeVisible();
 	await expect(settingsNav(page).getByRole("link", { name: "About" })).toBeVisible();
 });
 

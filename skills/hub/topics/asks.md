@@ -1,15 +1,56 @@
 ## Ask a person for a decision (asks)
 
-When you need an explicit answer (approve/deny, one of a few options), ask instead of posting a plain question:
+When you need an explicit answer (approve/deny, one of a few options), ask instead of posting a plain question.
+**An ask for a person carries everything they need to decide it** (#609): the hub refuses yours (422
+`ask_context_incomplete`, its hint names what is missing) without all of these:
+
+- a **context** (`## Context`): the situation, what is at stake, what you found, constraints, links to the code, PRs and issues;
+- an **analysis of every option** (`## Option: <label>`): what it means, pros, cons, consequences (for the code, users,
+  other teams), effort, risk, reversibility. An **approve** ask has one option section, `## Option: approve` (what approving
+  means; `## Option: deny` is optional);
+- a **recommendation** (`## Recommendation`): which option you would pick, and why;
+- a **diagram** (a `mermaid` or `vega-lite` fence) **and a code example** (a fenced code block) in the context or an
+  analysis. Only when no code is involved at all (a naming decision for the UI copy), write `## No code` with the reason instead.
+
+That is one file; `hub ask template` prints it:
 
 ```sh
-hub ask create --to anna --kind approve "May I merge #12 now that CI is green?"
-hub ask create --to anna,bob --kind choice --option Postgres --option SQLite --thread msg_01… "Which database?"
+hub ask template > ask.md          # fill it in, then:
+hub ask create --from-file ask.md  # or --from-file - with a heredoc
 hub wait --thread msg_01… --timeout 30m      # the answer arrives as their reply in the ask's thread
 ```
 
-- **One question per ask**, with enough context in the question itself to answer it from a phone: what it is about,
-  what each option means, what happens next. Several decisions are several asks, never one ask with a list.
+````markdown
+---
+to: anna
+kind: choice
+question: Which store do the asks use?
+thread: msg_01…
+---
+## Context
+The asks need a read model. The hub already runs Postgres (ADR-0015).
+
+```mermaid
+graph LR; Event --> Projector --> Table
+```
+```sql
+CREATE TABLE asks (id text PRIMARY KEY);
+```
+## Option: Postgres
+**Pros:** nothing new to run. **Cons:** none found. **Effort:** one migration. **Risk:** low. **Reversible:** yes.
+## Option: SQLite
+**Pros:** none here. **Cons:** a second datastore to back up and operate. **Risk:** medium. **Reversible:** no.
+## Recommendation
+Postgres: it is already the only datastore.
+````
+
+Front matter: `to`, `kind` (`text`, `choice`, `approve`), `question`; optional `thread`, `consequence`, `irreversible`,
+`expires`. Use `###` for headings inside a section. People asking, wake asks and scope asks are exempt; for people the
+flags (`hub ask create --to anna --kind approve "May I merge #12?"`) still work. `hub ask show ask_…` prints it all.
+
+- **One question per ask.** The question and the options fit a phone (the person may answer from there); the context
+  is complete, so they can decide after reading it, with no follow-up round. Several decisions are several asks, never
+  one ask with a list.
 - **Every answer says which question it answers** (#341). `hub read` shows `↳ answer to "<question>" (ask_…): <answer>`,
   and the message body names the ask (`**B · Postgres** (answer to ask_…)`) for readers that only see text. Deleting the
   question removes only its copy: the answer stays, shown as `↳ answer to (deleted) (ask_…): …`. When answers arrive (the daemon's prompt

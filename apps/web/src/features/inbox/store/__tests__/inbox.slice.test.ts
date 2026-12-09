@@ -142,6 +142,38 @@ describe("inbox slice", () => {
 		).toEqual(["inb_4", "inb_5"]);
 	});
 
+	it("keeps what an agent handed over with an ask (#609), and nothing for an ask without any", () => {
+		let state = inboxReducer(undefined, bootstrapReceived(bootstrap));
+		state = inboxReducer(
+			state,
+			eventsReceived([
+				event("ask.created", {
+					ask_id: "ask_1",
+					kind: "choice",
+					options: ["A", "B"],
+					message_id: "msg_q",
+					space_id: "spc_dm",
+					context: "Two ways to migrate.",
+					analyses: [
+						{ option: "A", analysis: "Fast." },
+						{ option: "B", analysis: "Safe." },
+					],
+					recommendation: "A, it is reversible.",
+					no_code_reason: "a naming decision",
+				}),
+			]),
+		);
+		expect(selectInboxAsk(root(state), "msg_q")?.detail).toEqual({
+			context: "Two ways to migrate.",
+			analyses: [
+				{ option: "A", analysis: "Fast." },
+				{ option: "B", analysis: "Safe." },
+			],
+			recommendation: "A, it is reversible.",
+			noCodeReason: "a naming decision",
+		});
+	});
+
 	it("projects the asks it can see; seeing an ask doesn't mark its item done", () => {
 		let state = inboxReducer(undefined, bootstrapReceived(bootstrap));
 		state = inboxReducer(state, inboxLoaded([]));
@@ -172,6 +204,7 @@ describe("inbox slice", () => {
 			options: ["approve", "deny"],
 			messageId: "msg_q",
 			irreversible: false,
+			detail: null,
 		});
 		expect(selectInboxItems(root(state)).map((it) => it.kind)).toEqual(["ask"]);
 		expect(selectInboxItemIdsBySpace(root(state))).toEqual({});

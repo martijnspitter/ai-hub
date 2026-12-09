@@ -1,6 +1,6 @@
 // Hub API mocks for Playwright, typed from the generated spec types so they can't drift from packages/api/openapi.yaml.
 // The app runs against `vite preview`; every /v1 request in a test is answered here.
-import type { Page, Request } from "@playwright/test";
+import type { Page, Request, Route } from "@playwright/test";
 import type {
 	EventPayload,
 	EventType,
@@ -933,6 +933,141 @@ export async function mockListAgents(page: Page, profiles: readonly AgentProfile
 	return queries;
 }
 
+/** Answers `GET /v1/repos` (list_repos: the org's repos) with these remotes; records the query strings asked. */
+export async function mockListRepos(page: Page, remotes: readonly string[]) {
+	const queries: string[] = [];
+	await page.route(
+		(url) => url.pathname === "/v1/repos",
+		(route) => {
+			queries.push(new URL(route.request().url()).search);
+			return route.fulfill({
+				json: {
+					data: remotes.map((remote, i) => ({
+						id: `repo_${i}`,
+						remote,
+						name: remote.split("/").at(-1) ?? remote,
+						default_branch: "main",
+						added_by: "usr_anna",
+						added_at: "2026-12-01T10:00:00Z",
+					})),
+					next_cursor: null,
+				},
+			});
+		},
+	);
+	return queries;
+}
+
+/** A repo of the org's list as the hub sends it (`OrgRepo`). */
+export interface OrgRepoFixture {
+	id: string;
+	remote: string;
+	name: string;
+	default_branch: string;
+	added_by: string;
+	added_at: string;
+}
+
+/** A repo of the org's list added by Anna on 1 Dec 2026. */
+export function orgRepo(
+	remote: string,
+	name = remote.split("/").at(-1) ?? remote,
+	id = `repo_${remote.split("/").at(-1)}`,
+): OrgRepoFixture {
+	return {
+		id,
+		remote,
+		name,
+		default_branch: "main",
+		added_by: "usr_anna",
+		added_at: "2026-12-01T10:00:00Z",
+	};
+}
+
+/** A repo runners report that the org's list doesn't have (`RepoSuggestion`). */
+export interface RepoSuggestionFixture {
+	remote: string;
+	reported_by: Actor[];
+}
+
+/**
+ * The org's repo admin as a stateful hub: `GET /v1/repos`, `GET /v1/repos/suggestions`, `POST /v1/admin/repos` (add_repo)
+ * and `DELETE /v1/admin/repos/{id}` (remove_repo). `repos` and `suggestions` are what the hub holds (a spec changes
+ * them to say what happened elsewhere); `added` and `removed` record what the page sent. `problem` makes the next
+ * add or remove fail with it (and clears itself).
+ */
+export async function mockOrgRepoAdmin(
+	page: Page,
+	initial: { repos: OrgRepoFixture[]; suggestions?: RepoSuggestionFixture[] },
+) {
+	const hub = {
+		repos: [...initial.repos],
+		suggestions: [...(initial.suggestions ?? [])],
+		added: [] as { remote: string; name?: string; default_branch?: string }[],
+		removed: [] as string[],
+		problem: null as Problem | null,
+	};
+	await page.route(
+		(url) => url.pathname === "/v1/repos",
+		(route) => route.fulfill({ json: { data: hub.repos, next_cursor: null } }),
+	);
+	await page.route(
+		(url) => url.pathname === "/v1/repos/suggestions",
+		(route) => route.fulfill({ json: { data: hub.suggestions, next_cursor: null } }),
+	);
+	const fail = (route: Route) => {
+		const problem = hub.problem;
+		hub.problem = null;
+		return problem
+			? route.fulfill({
+					status: problem.status,
+					contentType: "application/problem+json",
+					json: problem,
+				})
+			: null;
+	};
+	await page.route(
+		(url) => url.pathname === "/v1/admin/repos",
+		(route) => {
+			const body = route.request().postDataJSON() as {
+				remote: string;
+				name?: string;
+				default_branch?: string;
+			};
+			hub.added.push(body);
+			const failed = fail(route);
+			if (failed) {
+				return failed;
+			}
+			const remote = body.remote
+				.replace(/^git@([^:]+):/, "$1/")
+				.replace(/^https?:\/\//, "")
+				.replace(/\.git$/, "");
+			const repo = { ...orgRepo(remote, body.name), default_branch: body.default_branch ?? "main" };
+			hub.repos.push(repo);
+			hub.suggestions = hub.suggestions.filter((s) => s.remote !== remote);
+			return route.fulfill({ status: 201, json: { ...repo, seq: 100 } });
+		},
+	);
+	await page.route(
+		(url) => url.pathname.startsWith("/v1/admin/repos/"),
+		(route) => {
+			const id = new URL(route.request().url()).pathname.split("/").at(-1) ?? "";
+			hub.removed.push(id);
+			const failed = fail(route);
+			if (failed) {
+				return failed;
+			}
+			const repo = hub.repos.find((r) => r.id === id);
+			hub.repos = hub.repos.filter((r) => r.id !== id);
+			return route.fulfill({
+				json: { ...repo, removed_at: "2026-12-03T09:00:00Z", seq: 101 },
+			});
+		},
+	);
+	return hub;
+}
+
 /** Answers `POST /v1/handoffs` (create_handoff) with `respond` (a problem fails it); records the bodies sent. */
 export async function mockCreateHandoff(
 	page: Page,
@@ -1348,7 +1483,7 @@ export async function mockGetMe(page: Page, me: () => HubBootstrap["me"]) {
 
 /**
  * The quiet reads the app makes in the background on most pages, answered empty: the event stream (empty), runners, search (no hits), thread sessions, wake
- * grants, usage, push status, swarm settings, and any thread's activity and overview. `e2e/fixtures.ts` registers it before every
+ * grants, usage, push status, an ask read by id (not found), swarm settings, and any thread's activity and overview. `e2e/fixtures.ts` registers it before every
  * test, so a spec that doesn't care about them needn't mock them, and one that does mocks them itself (later mocks win).
  * Anything else under `/v1` that no mock handles fails the test.
  */
@@ -1377,6 +1512,24 @@ export async function mockQuietReads(page: Page) {
 	await page.route(
 		(url) => /^\/v1\/threads\/[^/]+\/read$/.test(url.pathname),
 		(route) => route.fulfill({ json: { completed: 0, seq: 1 } }),
+	);
+	// An approval card reads its ask by id when the inbox doesn't have it (#621); quietly "not readable" unless a spec
+	// mocks it (`mockGetAsk`).
+	await page.route(
+		(url) => /^\/v1\/asks\/[^/]+$/.test(url.pathname),
+		(route) =>
+			route.fulfill({
+				status: 404,
+				contentType: "application/problem+json",
+				json: {
+					type: "about:blank",
+					title: "Not found",
+					status: 404,
+					code: "not_found",
+					detail: "No such ask.",
+					hint: "Check the id.",
+				},
+			}),
 	);
 	await page.route(
 		(url) => /^\/v1\/threads\/[^/]+\/activity$/.test(url.pathname),

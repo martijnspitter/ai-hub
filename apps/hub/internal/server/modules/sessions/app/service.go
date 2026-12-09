@@ -34,6 +34,8 @@ type ThreadRoot func(ctx context.Context, a auth.Actor, ref string) (string, err
 type Runners interface {
 	// RunnerRepos are the repos a runner reported (normalised remotes).
 	RunnerRepos(ctx context.Context, runnerID string) ([]string, error)
+	// RunnerServes are the org repos a runner can work in (#603): the ones it has and those it clones at the first wake.
+	RunnerServes(ctx context.Context, runnerID string) ([]string, error)
 	// ConnectedRunners are the agent's runners that aren't revoked or offline.
 	ConnectedRunners(ctx context.Context, agentID string) ([]string, error)
 }
@@ -192,11 +194,43 @@ type RepoCascade struct {
 // WithRepoCascade lets ThreadsForOtherRunners route new threads by their repo.
 func WithRepoCascade(c RepoCascade) Option { return func(s *Service) { s.cascade = c } }
 
+// repoSets are the org repos a runner has checked out and those it can serve (clones at the first wake, #603).
+type repoSets struct{ has, serves []string }
+
+// rank is how well the runner suits a thread of the repo: 2 for one that has a checkout of it, 1 for one that can serve
+// it (placement automatic), 0 otherwise (#603, #291).
+func (r repoSets) rank(repo string) int {
+	switch {
+	case slices.Contains(r.has, repo):
+		return 2
+	case slices.Contains(r.serves, repo):
+		return 1
+	}
+	return 0
+}
+
+func (s *Service) runnerRepoSets(ctx context.Context, runnerID string) (repoSets, error) {
+	has, err := s.runners.RunnerRepos(ctx, runnerID)
+	if err != nil {
+		return repoSets{}, err
+	}
+	serves, err := s.runners.RunnerServes(ctx, runnerID)
+	return repoSets{has: has, serves: serves}, err
+}
+
+// runnerAccepts is whether a session of the runner may name the repo: one it has, or one it can serve (it clones it at
+// the first wake, so the hub hears of it only after the session started).
+func (s *Service) runnerAccepts(ctx context.Context, runnerID, repo string) (bool, error) {
+	sets, err := s.runnerRepoSets(ctx, runnerID)
+	return sets.rank(repo) > 0, err
+}
+
 // ThreadsForOtherRunners lists, of the agent's threads in threadIDs, those a connected runner other than runnerID
-// should take because it has the thread's repo and runnerID doesn't (#291): the inbox skips them for runnerID's
-// next_inbox_item. A thread's repo is the first that is set of its own, its channel's and the agent's preferred repo;
+// should take because it suits the thread's repo better than runnerID does (#291, #603): one that has a checkout of it
+// beats one that can serve it (placement automatic: it clones it at the first wake), which beats one that can't. The
+// inbox skips them for runnerID's next_inbox_item. A thread's repo is the first that is set of its own, its channel's and the agent's preferred repo;
 // only the agent's own runners are looked at, so nothing of another person's runners or repos matters. Threads with no
-// repo, a repo no other connected runner has, or a repo runnerID has are anyone's (whoever polls first), and so is a
+// repo, or a repo no other connected runner suits better, are anyone's (whoever polls first), and so is a
 // thread that has an open session: that is routed to the runner that holds it (ThreadsOfOtherRunners).
 func (s *Service) ThreadsForOtherRunners(ctx context.Context, agentID, runnerID string, threadIDs []string) ([]string, error) {
 	if len(threadIDs) == 0 || s.cascade.ThreadRepos == nil {
@@ -210,20 +244,17 @@ func (s *Service) ThreadsForOtherRunners(ctx context.Context, agentID, runnerID 
 	if len(others) == 0 {
 		return nil, nil
 	}
-	mine, err := s.runners.RunnerRepos(ctx, runnerID)
+	mine, err := s.runnerRepoSets(ctx, runnerID)
 	if err != nil {
 		return nil, err
 	}
-	var othersRepos []string
+	var otherSets []repoSets
 	for _, id := range others {
-		repos, err := s.runners.RunnerRepos(ctx, id)
+		sets, err := s.runnerRepoSets(ctx, id)
 		if err != nil {
 			return nil, err
 		}
-		othersRepos = append(othersRepos, repos...)
-	}
-	if len(othersRepos) == 0 {
-		return nil, nil
+		otherSets = append(otherSets, sets)
 	}
 	open, err := s.q.ThreadsWithOpenSession(ctx, store.ThreadsWithOpenSessionParams{AgentID: agentID, ThreadIds: threadIDs})
 	if err != nil {
@@ -249,7 +280,7 @@ func (s *Service) ThreadsForOtherRunners(ctx context.Context, agentID, runnerID 
 			preferredKnown = true
 			repo = preferred
 		}
-		if repo != "" && !slices.Contains(mine, repo) && slices.Contains(othersRepos, repo) {
+		if repo != "" && slices.ContainsFunc(otherSets, func(o repoSets) bool { return o.rank(repo) > mine.rank(repo) }) {
 			skip = append(skip, id)
 		}
 	}
@@ -279,11 +310,9 @@ func (s *Service) Start(ctx context.Context, a auth.Actor, idemKey string, in St
 		return SessionView{}, err
 	}
 	if in.Repo != "" && a.RunnerID != "" {
-		repos, err := s.runners.RunnerRepos(ctx, a.RunnerID)
-		if err != nil {
+		if ok, err := s.runnerAccepts(ctx, a.RunnerID, in.Repo); err != nil {
 			return SessionView{}, err
-		}
-		if !slices.Contains(repos, in.Repo) {
+		} else if !ok {
 			return SessionView{}, errRepoNotReported
 		}
 	}

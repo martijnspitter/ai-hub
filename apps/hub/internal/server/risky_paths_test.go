@@ -148,7 +148,7 @@ func TestASessionTokenOutsideItsThreadIsRefusedByEveryOperationThatTakesAnId(t *
 	creds := client.Credentials{Token: w.sessionTokenValue(t, "thread", w.woke.ThreadId, w.carolMe.User.Id)}
 
 	ask, _ := w.annasAgent.CreateAskWithResponse(ctx, &client.CreateAskParams{IdempotencyKey: key()},
-		client.CreateAskRequest{Kind: client.CreateAskKindApprove, Question: "May I merge?", For: []string{"anna"}, ThreadId: ptr(w.elsewhere.ThreadId)})
+		completeAsk(client.CreateAskRequest{Kind: client.CreateAskKindApprove, Question: "May I merge?", For: []string{"anna"}, ThreadId: ptr(w.elsewhere.ThreadId)}))
 	if ask.JSON201 == nil {
 		t.Fatalf("create_ask: %d %s", ask.StatusCode(), ask.Body)
 	}

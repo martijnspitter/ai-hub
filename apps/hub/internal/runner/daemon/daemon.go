@@ -43,8 +43,14 @@ type Config struct {
 	SandboxRoot      string // the sandboxed harnesses' own homes; default <user cache dir>/ai-hub/sandbox
 	// WorktreeRoot is where work sessions' worktrees live; default <user cache dir>/ai-hub/worktrees.
 	WorktreeRoot string
-	Env          []string // the environment woken sessions inherit (os.Environ()); hub credentials are replaced
-	Holder       string   // this process's name on the hub's session holds; default hub-daemon@<host>/<pid>-<random>
+	// ReposRoot is where the clones the daemon makes itself live (#603); default <user cache dir>/ai-hub/repos. CloneGrace
+	// is how long a clone of a repo that left the org's list stays before it is deleted (default 7 days). CloneURLs, for
+	// tests only, gives the URLs to clone a repo from (default: https, then ssh).
+	ReposRoot  string
+	CloneGrace time.Duration
+	CloneURLs  func(repo string) []string
+	Env        []string // the environment woken sessions inherit (os.Environ()); hub credentials are replaced
+	Holder     string   // this process's name on the hub's session holds; default hub-daemon@<host>/<pid>-<random>
 
 	Model         string        // the model the agent's own turns run on (#175); "" for the harness's default
 	SubAgentModel string        // the model its sub-agents run on; "" for the harness's default
@@ -235,10 +241,12 @@ type Daemon struct {
 	paused map[string]string // session id → why it waits (guarded by mu): its hold is renewed as waiting with this note
 	root   context.Context   // Run's context, for what outlives a turn (guarded by mu)
 
-	conn   connState    // the connection every turn waits on while it is lost (#572)
-	awake  awakeState   // keeping the computer awake while a harness runs (#572)
-	clock  clockSample  // the last reading of the wall and monotonic clocks
-	sleeps atomic.Int64 // times the machine slept since the daemon started
+	conn    connState      // the connection every turn waits on while it is lost (#572)
+	awake   awakeState     // keeping the computer awake while a harness runs (#572)
+	placed  placementState // the folders the owner chose on the hub for this runner (#603), with their own lock
+	managed managedState   // the clones the daemon made itself for automatic placements (#603), with their own lock
+	clock   clockSample    // the last reading of the wall and monotonic clocks
+	sleeps  atomic.Int64   // times the machine slept since the daemon started
 
 	tokenDirOnce sync.Once // the directory of the sessions' token files, made at the first one
 	tokenDir     string
@@ -740,60 +748,6 @@ func (d *Daemon) signalStatus() {
 	case d.turnsChanged <- struct{}{}:
 	default:
 	}
-}
-
-// presence is the runner's presence now: working while a turn runs, else idle.
-func (d *Daemon) presence() client.RunnerPresence {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if d.turns > 0 {
-		return client.RunnerPresenceWorking
-	}
-	return client.RunnerPresenceIdle
-}
-
-// reportStatus reports the runner's presence and inventory every StatusEvery and whenever turns start or end, until
-// ctx is cancelled; then it reports offline. Run reports the first time.
-func (d *Daemon) reportStatus(ctx context.Context) {
-	tick := time.NewTicker(d.cfg.StatusEvery)
-	defer tick.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-			defer cancel()
-			d.report(stopCtx, client.RunnerPresenceOffline)
-			return
-		case <-tick.C:
-		case <-d.turnsChanged:
-		}
-		d.report(ctx, d.presence())
-	}
-}
-
-func (d *Daemon) report(ctx context.Context, presence client.RunnerPresence) {
-	harnesses, repos := append([]string{}, d.cfg.Runner.Harnesses...), d.inventoryRepos()
-	resp, err := d.cfg.API.ReportRunnerStatusWithResponse(ctx, &client.ReportRunnerStatusParams{IdempotencyKey: "status-" + uuid.NewString()},
-		client.RunnerStatusRequest{Presence: presence, Harnesses: &harnesses, Repos: &repos, Isolation: d.isolationReport(), KeepingAwake: ptr(d.keepingAwake())})
-	if err == nil && resp.JSON200 == nil {
-		err = problemError("report_runner_status", resp.StatusCode(), resp.ApplicationproblemJSONDefault)
-	}
-	if err == nil && presence != client.RunnerPresenceOffline {
-		d.setKeepAwake(resp.JSON200.KeepAwake) // the owner's setting, read on start and followed with every report
-	}
-	if err != nil && ctx.Err() == nil {
-		d.log.WarnContext(ctx, "couldn't report the runner's status", "presence", presence, "error", err)
-	}
-}
-
-// isolationReport is the isolation the runner reports with its inventory.
-func (d *Daemon) isolationReport() *client.RunnerIsolation {
-	name := d.cfg.Isolation
-	if name == "" {
-		name = IsolationNone
-	}
-	version := d.cfg.IsolationVersion
-	return &client.RunnerIsolation{Name: client.RunnerIsolationName(name), Version: &version}
 }
 
 func ptr[T any](v T) *T { return &v }

@@ -1,0 +1,14 @@
+{
+  "type": "repo.removed",
+  "version": 1,
+  "required": [
+    "remote",
+    "removed_by",
+    "repo_id"
+  ],
+  "example": {
+    "repo_id": "x",
+    "remote": "x",
+    "removed_by": "x"
+  }
+}

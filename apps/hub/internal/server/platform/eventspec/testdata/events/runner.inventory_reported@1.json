@@ -17,6 +17,10 @@
       "x"
     ],
     "isolation": "x",
-    "isolation_version": "x"
+    "isolation_version": "x",
+    "can_serve": [
+      "x"
+    ],
+    "managed_clones_bytes": 1
   }
 }

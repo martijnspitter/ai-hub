@@ -147,6 +147,7 @@ hub runners shows "keeping awake" while the assertion is held.`,
 				return err
 			}
 			dirs, err := daemonHomeDirs(opts.sys.env, homeArgs, cmd.Flags().Changed("home") || workdir != "", reposDir)
+			explicitHomes := len(homeArgs) > 0 || opts.sys.env("HUB_DAEMON_HOMES") != "" || opts.sys.env("HUB_DAEMON_HOME") != "" || reposDir != "" // named to this run, not the working directory fallback
 			if err != nil {
 				return err
 			}
@@ -165,7 +166,7 @@ hub runners shows "keeping awake" while the assertion is held.`,
 			homes := make([]daemon.Home, 0, len(dirs))
 			var repos []string
 			for _, dir := range dirs {
-				h := daemon.Home{Dir: dir, Repos: workdirRepos(cmd.Context(), dir)}
+				h := daemon.Home{Dir: dir, Repos: workdirRepos(cmd.Context(), dir), Explicit: explicitHomes}
 				homes = append(homes, h)
 				for _, r := range h.Repos {
 					if !slices.Contains(repos, r) {

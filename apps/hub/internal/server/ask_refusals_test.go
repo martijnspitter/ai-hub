@@ -18,7 +18,7 @@ func TestOnlyAPersonTheAskIsForAnswersIt(t *testing.T) {
 	bobsAgent, _ := signIn(t, base, "bob@acme.test", "Bob", true)
 
 	text, err := bob.CreateAskWithResponse(t.Context(), &client.CreateAskParams{IdempotencyKey: key()},
-		client.CreateAskRequest{Kind: client.CreateAskKindText, Question: "Lunch?", For: []string{"anna"}})
+		completeAsk(client.CreateAskRequest{Kind: client.CreateAskKindText, Question: "Lunch?", For: []string{"anna"}}))
 	if err != nil || text.JSON201 == nil {
 		t.Fatalf("create_ask: %v %s", err, text.Body)
 	}

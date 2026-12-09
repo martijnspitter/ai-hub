@@ -1,3 +1,4 @@
+import type { AskDetails } from "@/features/asks";
 import type { Message } from "@/features/channels";
 
 export type InboxItemKind = "mention" | "dm" | "reply" | "ask" | "follow" | "confused";
@@ -15,7 +16,10 @@ export interface InboxAsk {
 	readonly messageId: string;
 	/** Answering it (other than deny) can't be undone: it is confirmed first (#90). */
 	readonly irreversible: boolean;
+	/** What an agent handed over to decide it (#609); null when it handed over nothing (a person's ask). */
+	readonly detail: AskDetails | null;
 }
+
 /** An open text ask for you in a thread: replying there answers it (#271). */
 export interface ThreadTextAsk {
 	readonly askId: string;

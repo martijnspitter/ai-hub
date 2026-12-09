@@ -101,6 +101,18 @@ config file. Keep it with your other secrets; if you rotate it, people's browser
   http. Signing out removes that browser's subscription. The app's service worker is `/push-sw.js`, served by the hub
   with the web app; put no cache or proxy rule in front of it that rewrites it.
 
+## Where runners work (no configuration)
+
+An owner may choose, per runner and org repo, a folder on the runner's machine (`hub runner repos set`, #603). There is **nothing to
+configure on the server**: the folders are kept in Postgres, readable only by that owner and that runner's daemon, and redacted
+when cleared, replaced or the runner is revoked (ADR-0002 amendment 1). Operators: the folder is the one local path in the
+database; a backup taken before a redaction still holds it (see the redaction caveat in the event store's guide).
+
+A repo on the org's list whose placement is `automatic` (the default) is **cloned by the runner's daemon on its machine**, at the first
+wake for it, with that person's own git credentials: the hub never sees a credential, a path or a clone (ADR-0006, nothing runs on
+the hub). The hub only keeps what the runner reports, in its inventory: the repos it has, the repos it can serve (remotes) and the
+disk its own clones use (a number of bytes). Routing prefers a runner that has a repo, then one that can serve it. Nothing to configure.
+
 ## Observability
 
 **Request log.** One structured line per request on stderr (JSON outside dev mode): `method`, `path`, `status`,

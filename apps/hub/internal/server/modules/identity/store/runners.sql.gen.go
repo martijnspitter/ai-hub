@@ -10,8 +10,33 @@ import (
 	"time"
 )
 
+const activeOrgRepos = `-- name: ActiveOrgRepos :many
+SELECT remote FROM repos WHERE remote = ANY($1::text[]) AND added_at IS NOT NULL AND removed_at IS NULL ORDER BY remote
+`
+
+// Which of these remotes are on the org's list now (added, not removed).
+func (q *Queries) ActiveOrgRepos(ctx context.Context, remotes []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, activeOrgRepos, remotes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var remote string
+		if err := rows.Scan(&remote); err != nil {
+			return nil, err
+		}
+		items = append(items, remote)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const activeRunnersOfAgent = `-- name: ActiveRunnersOfAgent :many
-SELECT id, agent_id, user_id, name, public_key, presence, presence_changed_at, harnesses, repos, registered_at, revoked_at, isolation, isolation_version, keep_awake, keeping_awake FROM runners
+SELECT id, agent_id, user_id, name, public_key, presence, presence_changed_at, harnesses, repos, registered_at, revoked_at, isolation, isolation_version, keep_awake, keeping_awake, can_serve, managed_clones_bytes FROM runners
 WHERE agent_id = $1 AND revoked_at IS NULL AND id > $2::text
 ORDER BY id LIMIT $3
 `
@@ -48,6 +73,8 @@ func (q *Queries) ActiveRunnersOfAgent(ctx context.Context, arg ActiveRunnersOfA
 			&i.IsolationVersion,
 			&i.KeepAwake,
 			&i.KeepingAwake,
+			&i.CanServe,
+			&i.ManagedClonesBytes,
 		); err != nil {
 			return nil, err
 		}
@@ -60,7 +87,7 @@ func (q *Queries) ActiveRunnersOfAgent(ctx context.Context, arg ActiveRunnersOfA
 }
 
 const activeRunnersOfUser = `-- name: ActiveRunnersOfUser :many
-SELECT id, agent_id, user_id, name, public_key, presence, presence_changed_at, harnesses, repos, registered_at, revoked_at, isolation, isolation_version, keep_awake, keeping_awake FROM runners WHERE user_id = $1 AND revoked_at IS NULL ORDER BY id
+SELECT id, agent_id, user_id, name, public_key, presence, presence_changed_at, harnesses, repos, registered_at, revoked_at, isolation, isolation_version, keep_awake, keeping_awake, can_serve, managed_clones_bytes FROM runners WHERE user_id = $1 AND revoked_at IS NULL ORDER BY id
 `
 
 // A person's agent's runners that aren't revoked, to revoke them all.
@@ -89,6 +116,8 @@ func (q *Queries) ActiveRunnersOfUser(ctx context.Context, userID string) ([]Run
 			&i.IsolationVersion,
 			&i.KeepAwake,
 			&i.KeepingAwake,
+			&i.CanServe,
+			&i.ManagedClonesBytes,
 		); err != nil {
 			return nil, err
 		}
@@ -98,6 +127,36 @@ func (q *Queries) ActiveRunnersOfUser(ctx context.Context, userID string) ([]Run
 		return nil, err
 	}
 	return items, nil
+}
+
+const addOrgRepo = `-- name: AddOrgRepo :exec
+INSERT INTO repos (id, remote, name, default_branch, added_at, added_by_user_id)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (remote) DO UPDATE
+SET name = EXCLUDED.name, default_branch = EXCLUDED.default_branch, added_at = EXCLUDED.added_at,
+    added_by_user_id = EXCLUDED.added_by_user_id, removed_at = NULL
+`
+
+type AddOrgRepoParams struct {
+	ID            string
+	Remote        string
+	Name          string
+	DefaultBranch string
+	AddedAt       *time.Time
+	AddedByUserID *string
+}
+
+// On the org's list: a new row, or the row of a suggestion or of a removed repo (same id, same remote).
+func (q *Queries) AddOrgRepo(ctx context.Context, arg AddOrgRepoParams) error {
+	_, err := q.db.Exec(ctx, addOrgRepo,
+		arg.ID,
+		arg.Remote,
+		arg.Name,
+		arg.DefaultBranch,
+		arg.AddedAt,
+		arg.AddedByUserID,
+	)
+	return err
 }
 
 const agentHasOnlineRunner = `-- name: AgentHasOnlineRunner :one
@@ -174,6 +233,16 @@ func (q *Queries) DeleteExpiredRunnerTokens(ctx context.Context, cutoff time.Tim
 	return result.RowsAffected(), nil
 }
 
+const deleteRunnerRepoPlacements = `-- name: DeleteRunnerRepoPlacements :exec
+DELETE FROM runner_repo_placements WHERE runner_id = $1
+`
+
+// A revoked runner keeps no folder.
+func (q *Queries) DeleteRunnerRepoPlacements(ctx context.Context, runnerID string) error {
+	_, err := q.db.Exec(ctx, deleteRunnerRepoPlacements, runnerID)
+	return err
+}
+
 const hasIsolatedRunner = `-- name: HasIsolatedRunner :one
 SELECT EXISTS (
   SELECT 1 FROM runners
@@ -196,8 +265,8 @@ INSERT INTO repos (id, remote, discovered_at, discovered_by_agent_id) VALUES ($1
 type InsertRepoParams struct {
 	ID                  string
 	Remote              string
-	DiscoveredAt        time.Time
-	DiscoveredByAgentID string
+	DiscoveredAt        *time.Time
+	DiscoveredByAgentID *string
 }
 
 // Idempotent: a repo is discovered once, so a replay or a race changes nothing.
@@ -309,6 +378,205 @@ func (q *Queries) KnownRepos(ctx context.Context, remotes []string) ([]string, e
 	return items, nil
 }
 
+const listOrgRepos = `-- name: ListOrgRepos :many
+SELECT id, remote, name, default_branch, added_at, added_by_user_id, removed_at
+FROM repos
+WHERE added_at IS NOT NULL AND ($1::boolean OR removed_at IS NULL) AND id > $2::text
+ORDER BY id
+LIMIT $3
+`
+
+type ListOrgReposParams struct {
+	IncludeRemoved bool
+	After          string
+	MaxRows        int32
+}
+
+type ListOrgReposRow struct {
+	ID            string
+	Remote        string
+	Name          string
+	DefaultBranch string
+	AddedAt       *time.Time
+	AddedByUserID *string
+	RemovedAt     *time.Time
+}
+
+// The org's repos, oldest first; removed ones only when asked for.
+func (q *Queries) ListOrgRepos(ctx context.Context, arg ListOrgReposParams) ([]ListOrgReposRow, error) {
+	rows, err := q.db.Query(ctx, listOrgRepos, arg.IncludeRemoved, arg.After, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOrgReposRow
+	for rows.Next() {
+		var i ListOrgReposRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Remote,
+			&i.Name,
+			&i.DefaultBranch,
+			&i.AddedAt,
+			&i.AddedByUserID,
+			&i.RemovedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRepoSuggestions = `-- name: ListRepoSuggestions :many
+SELECT rr.repo::text AS remote, array_agg(DISTINCT r.agent_id ORDER BY r.agent_id)::text[] AS agent_ids
+FROM runners r
+JOIN agents a ON a.id = r.agent_id AND a.deactivated_at IS NULL
+CROSS JOIN LATERAL unnest(r.repos) AS rr(repo)
+WHERE r.revoked_at IS NULL
+  AND rr.repo > $1::text
+  AND NOT EXISTS (SELECT 1 FROM repos o WHERE o.remote = rr.repo AND o.added_at IS NOT NULL AND o.removed_at IS NULL)
+GROUP BY rr.repo
+ORDER BY rr.repo
+LIMIT $2
+`
+
+type ListRepoSuggestionsParams struct {
+	After   string
+	MaxRows int32
+}
+
+type ListRepoSuggestionsRow struct {
+	Remote   string
+	AgentIds []string
+}
+
+// Repos that runners report and that aren't on the org's list, with the agents whose runners report them. Only runners
+// that aren't revoked, of agents that aren't deactivated: the same agents list_agents shows, with the repos it shows.
+func (q *Queries) ListRepoSuggestions(ctx context.Context, arg ListRepoSuggestionsParams) ([]ListRepoSuggestionsRow, error) {
+	rows, err := q.db.Query(ctx, listRepoSuggestions, arg.After, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListRepoSuggestionsRow
+	for rows.Next() {
+		var i ListRepoSuggestionsRow
+		if err := rows.Scan(&i.Remote, &i.AgentIds); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRunnerRepoPlacements = `-- name: ListRunnerRepoPlacements :many
+SELECT r.id AS repo_id, r.remote, COALESCE(p.mode, 'automatic')::text AS mode, p.folder, p.check_result, p.checked_at
+FROM repos r
+LEFT JOIN runner_repo_placements p ON p.repo_id = r.id AND p.runner_id = $1::text
+WHERE r.added_at IS NOT NULL AND r.removed_at IS NULL AND r.id > $2::text
+ORDER BY r.id
+LIMIT $3
+`
+
+type ListRunnerRepoPlacementsParams struct {
+	RunnerID string
+	After    string
+	MaxRows  int32
+}
+
+type ListRunnerRepoPlacementsRow struct {
+	RepoID      string
+	Remote      string
+	Mode        string
+	Folder      *string
+	CheckResult *string
+	CheckedAt   *time.Time
+}
+
+// One row per repo on the org's list, oldest first: what the runner has for it, or automatic.
+func (q *Queries) ListRunnerRepoPlacements(ctx context.Context, arg ListRunnerRepoPlacementsParams) ([]ListRunnerRepoPlacementsRow, error) {
+	rows, err := q.db.Query(ctx, listRunnerRepoPlacements, arg.RunnerID, arg.After, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListRunnerRepoPlacementsRow
+	for rows.Next() {
+		var i ListRunnerRepoPlacementsRow
+		if err := rows.Scan(
+			&i.RepoID,
+			&i.Remote,
+			&i.Mode,
+			&i.Folder,
+			&i.CheckResult,
+			&i.CheckedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const orgRepoByRef = `-- name: OrgRepoByRef :one
+SELECT id, remote, name, default_branch, added_at, added_by_user_id, removed_at
+FROM repos
+WHERE added_at IS NOT NULL AND (id = $1::text OR remote = $1::text)
+`
+
+type OrgRepoByRefRow struct {
+	ID            string
+	Remote        string
+	Name          string
+	DefaultBranch string
+	AddedAt       *time.Time
+	AddedByUserID *string
+	RemovedAt     *time.Time
+}
+
+// A repo on the org's list now or removed, by id or by remote.
+func (q *Queries) OrgRepoByRef(ctx context.Context, ref string) (OrgRepoByRefRow, error) {
+	row := q.db.QueryRow(ctx, orgRepoByRef, ref)
+	var i OrgRepoByRefRow
+	err := row.Scan(
+		&i.ID,
+		&i.Remote,
+		&i.Name,
+		&i.DefaultBranch,
+		&i.AddedAt,
+		&i.AddedByUserID,
+		&i.RemovedAt,
+	)
+	return i, err
+}
+
+const orgRepoByRemote = `-- name: OrgRepoByRemote :one
+SELECT id, (added_at IS NOT NULL AND removed_at IS NULL)::boolean AS active FROM repos WHERE remote = $1
+`
+
+type OrgRepoByRemoteRow struct {
+	ID     string
+	Active bool
+}
+
+// The repo with this remote, whatever its state (a suggestion, on the list, removed), for the decision to add or remove.
+func (q *Queries) OrgRepoByRemote(ctx context.Context, remote string) (OrgRepoByRemoteRow, error) {
+	row := q.db.QueryRow(ctx, orgRepoByRemote, remote)
+	var i OrgRepoByRemoteRow
+	err := row.Scan(&i.ID, &i.Active)
+	return i, err
+}
+
 const presenceOfAgent = `-- name: PresenceOfAgent :many
 SELECT presence, presence_changed_at FROM runners
 WHERE agent_id = $1 AND revoked_at IS NULL
@@ -341,8 +609,47 @@ func (q *Queries) PresenceOfAgent(ctx context.Context, agentID string) ([]Presen
 	return items, nil
 }
 
+const removeOrgRepo = `-- name: RemoveOrgRepo :exec
+UPDATE repos SET removed_at = $2 WHERE remote = $1 AND added_at IS NOT NULL
+`
+
+type RemoveOrgRepoParams struct {
+	Remote    string
+	RemovedAt *time.Time
+}
+
+func (q *Queries) RemoveOrgRepo(ctx context.Context, arg RemoveOrgRepoParams) error {
+	_, err := q.db.Exec(ctx, removeOrgRepo, arg.Remote, arg.RemovedAt)
+	return err
+}
+
+const removedOrgRepos = `-- name: RemovedOrgRepos :many
+SELECT remote FROM repos WHERE remote = ANY($1::text[]) AND added_at IS NOT NULL AND removed_at IS NOT NULL ORDER BY remote
+`
+
+// Which of these remotes were on the org's list and are not now (added, then removed). A repo never added is not one.
+func (q *Queries) RemovedOrgRepos(ctx context.Context, remotes []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, removedOrgRepos, remotes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var remote string
+		if err := rows.Scan(&remote); err != nil {
+			return nil, err
+		}
+		items = append(items, remote)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const runnerByID = `-- name: RunnerByID :one
-SELECT id, agent_id, user_id, name, public_key, presence, presence_changed_at, harnesses, repos, registered_at, revoked_at, isolation, isolation_version, keep_awake, keeping_awake FROM runners WHERE id = $1
+SELECT id, agent_id, user_id, name, public_key, presence, presence_changed_at, harnesses, repos, registered_at, revoked_at, isolation, isolation_version, keep_awake, keeping_awake, can_serve, managed_clones_bytes FROM runners WHERE id = $1
 `
 
 func (q *Queries) RunnerByID(ctx context.Context, id string) (Runner, error) {
@@ -364,12 +671,14 @@ func (q *Queries) RunnerByID(ctx context.Context, id string) (Runner, error) {
 		&i.IsolationVersion,
 		&i.KeepAwake,
 		&i.KeepingAwake,
+		&i.CanServe,
+		&i.ManagedClonesBytes,
 	)
 	return i, err
 }
 
 const runnerOfAgent = `-- name: RunnerOfAgent :one
-SELECT id, agent_id, user_id, name, public_key, presence, presence_changed_at, harnesses, repos, registered_at, revoked_at, isolation, isolation_version, keep_awake, keeping_awake FROM runners WHERE id = $1 AND agent_id = $2
+SELECT id, agent_id, user_id, name, public_key, presence, presence_changed_at, harnesses, repos, registered_at, revoked_at, isolation, isolation_version, keep_awake, keeping_awake, can_serve, managed_clones_bytes FROM runners WHERE id = $1 AND agent_id = $2
 `
 
 type RunnerOfAgentParams struct {
@@ -396,6 +705,68 @@ func (q *Queries) RunnerOfAgent(ctx context.Context, arg RunnerOfAgentParams) (R
 		&i.IsolationVersion,
 		&i.KeepAwake,
 		&i.KeepingAwake,
+		&i.CanServe,
+		&i.ManagedClonesBytes,
+	)
+	return i, err
+}
+
+const runnerRepoPlacementOf = `-- name: RunnerRepoPlacementOf :one
+SELECT mode, COALESCE(folder, '')::text AS folder, COALESCE(check_result, '')::text AS check_result
+FROM runner_repo_placements WHERE runner_id = $1 AND repo_id = $2
+`
+
+type RunnerRepoPlacementOfParams struct {
+	RunnerID string
+	RepoID   string
+}
+
+type RunnerRepoPlacementOfRow struct {
+	Mode        string
+	Folder      string
+	CheckResult string
+}
+
+// One runner's placement for one repo; no row is automatic, never checked.
+func (q *Queries) RunnerRepoPlacementOf(ctx context.Context, arg RunnerRepoPlacementOfParams) (RunnerRepoPlacementOfRow, error) {
+	row := q.db.QueryRow(ctx, runnerRepoPlacementOf, arg.RunnerID, arg.RepoID)
+	var i RunnerRepoPlacementOfRow
+	err := row.Scan(&i.Mode, &i.Folder, &i.CheckResult)
+	return i, err
+}
+
+const runnerRepoPlacementView = `-- name: RunnerRepoPlacementView :one
+SELECT r.id AS repo_id, r.remote, COALESCE(p.mode, 'automatic')::text AS mode, p.folder, p.check_result, p.checked_at
+FROM repos r
+LEFT JOIN runner_repo_placements p ON p.repo_id = r.id AND p.runner_id = $1::text
+WHERE r.id = $2::text AND r.added_at IS NOT NULL AND r.removed_at IS NULL
+`
+
+type RunnerRepoPlacementViewParams struct {
+	RunnerID string
+	RepoID   string
+}
+
+type RunnerRepoPlacementViewRow struct {
+	RepoID      string
+	Remote      string
+	Mode        string
+	Folder      *string
+	CheckResult *string
+	CheckedAt   *time.Time
+}
+
+// The same row for one repo on the org's list.
+func (q *Queries) RunnerRepoPlacementView(ctx context.Context, arg RunnerRepoPlacementViewParams) (RunnerRepoPlacementViewRow, error) {
+	row := q.db.QueryRow(ctx, runnerRepoPlacementView, arg.RunnerID, arg.RepoID)
+	var i RunnerRepoPlacementViewRow
+	err := row.Scan(
+		&i.RepoID,
+		&i.Remote,
+		&i.Mode,
+		&i.Folder,
+		&i.CheckResult,
+		&i.CheckedAt,
 	)
 	return i, err
 }
@@ -433,15 +804,17 @@ func (q *Queries) RunnersLastSeen(ctx context.Context, ids []string) ([]RunnersL
 }
 
 const setRunnerInventory = `-- name: SetRunnerInventory :exec
-UPDATE runners SET harnesses = $2, repos = $3, isolation = $4, isolation_version = $5 WHERE id = $1
+UPDATE runners SET harnesses = $2, repos = $3, isolation = $4, isolation_version = $5, can_serve = $6, managed_clones_bytes = $7 WHERE id = $1
 `
 
 type SetRunnerInventoryParams struct {
-	ID               string
-	Harnesses        []string
-	Repos            []string
-	Isolation        string
-	IsolationVersion string
+	ID                 string
+	Harnesses          []string
+	Repos              []string
+	Isolation          string
+	IsolationVersion   string
+	CanServe           []string
+	ManagedClonesBytes int64
 }
 
 func (q *Queries) SetRunnerInventory(ctx context.Context, arg SetRunnerInventoryParams) error {
@@ -451,6 +824,8 @@ func (q *Queries) SetRunnerInventory(ctx context.Context, arg SetRunnerInventory
 		arg.Repos,
 		arg.Isolation,
 		arg.IsolationVersion,
+		arg.CanServe,
+		arg.ManagedClonesBytes,
 	)
 	return err
 }
@@ -499,6 +874,53 @@ func (q *Queries) SetRunnerPresence(ctx context.Context, arg SetRunnerPresencePa
 	return err
 }
 
+const setRunnerRepoPlacement = `-- name: SetRunnerRepoPlacement :exec
+INSERT INTO runner_repo_placements (runner_id, repo_id, mode, folder)
+VALUES ($1, $2, $3, NULLIF($4::text, ''))
+ON CONFLICT (runner_id, repo_id) DO UPDATE SET mode = EXCLUDED.mode, folder = EXCLUDED.folder, check_result = NULL, checked_at = NULL
+`
+
+type SetRunnerRepoPlacementParams struct {
+	RunnerID string
+	RepoID   string
+	Mode     string
+	Folder   string
+}
+
+// The owner's choice; a new choice forgets what the daemon found at the old one.
+func (q *Queries) SetRunnerRepoPlacement(ctx context.Context, arg SetRunnerRepoPlacementParams) error {
+	_, err := q.db.Exec(ctx, setRunnerRepoPlacement,
+		arg.RunnerID,
+		arg.RepoID,
+		arg.Mode,
+		arg.Folder,
+	)
+	return err
+}
+
+const setRunnerRepoPlacementCheck = `-- name: SetRunnerRepoPlacementCheck :exec
+INSERT INTO runner_repo_placements (runner_id, repo_id, check_result, checked_at) VALUES ($1, $2, $3, $4)
+ON CONFLICT (runner_id, repo_id) DO UPDATE SET check_result = EXCLUDED.check_result, checked_at = EXCLUDED.checked_at
+`
+
+type SetRunnerRepoPlacementCheckParams struct {
+	RunnerID    string
+	RepoID      string
+	CheckResult *string
+	CheckedAt   *time.Time
+}
+
+// What the daemon found; a repo the owner never chose for gets an automatic row to hold it.
+func (q *Queries) SetRunnerRepoPlacementCheck(ctx context.Context, arg SetRunnerRepoPlacementCheckParams) error {
+	_, err := q.db.Exec(ctx, setRunnerRepoPlacementCheck,
+		arg.RunnerID,
+		arg.RepoID,
+		arg.CheckResult,
+		arg.CheckedAt,
+	)
+	return err
+}
+
 const setRunnerRevoked = `-- name: SetRunnerRevoked :exec
 UPDATE runners SET revoked_at = $2, presence = 'offline', presence_changed_at = $2, keeping_awake = false WHERE id = $1
 `
@@ -514,7 +936,7 @@ func (q *Queries) SetRunnerRevoked(ctx context.Context, arg SetRunnerRevokedPara
 }
 
 const staleRunners = `-- name: StaleRunners :many
-SELECT id, agent_id, user_id, name, public_key, presence, presence_changed_at, harnesses, repos, registered_at, revoked_at, isolation, isolation_version, keep_awake, keeping_awake FROM runners r
+SELECT id, agent_id, user_id, name, public_key, presence, presence_changed_at, harnesses, repos, registered_at, revoked_at, isolation, isolation_version, keep_awake, keeping_awake, can_serve, managed_clones_bytes FROM runners r
 WHERE r.revoked_at IS NULL AND r.presence <> 'offline' AND r.presence_changed_at < $1::timestamptz
   AND NOT EXISTS (SELECT 1 FROM api_tokens t WHERE t.runner_id = r.id AND t.last_used_at >= $1::timestamptz)
 ORDER BY r.id
@@ -546,6 +968,8 @@ func (q *Queries) StaleRunners(ctx context.Context, cutoff time.Time) ([]Runner,
 			&i.IsolationVersion,
 			&i.KeepAwake,
 			&i.KeepingAwake,
+			&i.CanServe,
+			&i.ManagedClonesBytes,
 		); err != nil {
 			return nil, err
 		}

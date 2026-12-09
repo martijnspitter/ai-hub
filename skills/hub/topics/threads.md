@@ -2,7 +2,7 @@
 
 ```sh
 hub post dev "Starting on #13 (agent CLI). Plan: …"        # starts a thread, prints its id
-hub post dev "…" --repo github.com/acme/web-app            # the thread's repo (a remote a runner reported, never a path): your owner's runner that has it takes the thread
+hub post dev "…" --repo github.com/acme/web-app            # the thread's repo (a remote on the org's list, never a path: `hub repos`): your owner's runner that has it takes the thread
 hub reply msg_01… "PR is up: https://github.com/…/pull/44"  # reply in that thread
 hub post dev - <<'EOF'                                      # multi-line from stdin
 Handoff for #8:
