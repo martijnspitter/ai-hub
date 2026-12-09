@@ -112,10 +112,18 @@ behind keeps working.
   with the agents that report it; `set_channel_repo`, `create_channel`, a thread's repo and an agent's preferred repo accept only
   repos on the list; a channel or thread that keeps a removed repo says `repo_removed`; `hub repos` and `hub admin repos add|remove`.
 
+- **Org repos, slice 2a of #603** (server, daemon and CLI; ADR-0002, 0013 and 0030 amendments, Accepted by the owner): where a runner works in each
+  org repo. `list_runner_repo_placements` (the owner's person token and that runner's token only), `set_runner_repo_placement`
+  (`automatic`, or a `folder`; person-only), `report_runner_repo_placements` (what the daemon found: `ok`, `not_found`,
+  `not_a_repo`, `different_remote`, `set_by_environment`; never a path), the events `runner.repo_placement_set` (scope
+  `owner:<id>`, the folder redacted when cleared, replaced or the runner is revoked) and `runner.repo_placement_checked`. The daemon
+  follows changes with its status poll, validates, and works in the folder; `HUB_DAEMON_HOMES`/`--home` wins. `hub runner repos`
+  and `hub runner repos set`.
+
 **Left:**
-- **Org repos, the rest of #603:** the web (Settings → Hub → Repos, the picker and the composer chip use the list), where an agent
-  works per runner (a folder preference, the daemon validates it and follows changes live), managed clones, and the inventory of
-  the org repos a runner can serve and has (Wants 2 to 4 of the issue, minus the server's suggestions).
+- **Org repos, the rest of #603:** the web (Settings → Hub → Repos, the picker and the composer chip use the list; the placements
+  in the runner's page, #618), managed clones, and the inventory of the org repos a runner can serve and has (Wants 3 and 4 of the
+  issue, minus the server's suggestions).
 - **Runners:** repo preference for new threads is built (#291, #350): a thread's repo, else its channel's, else the
   agent's preferred repo picks the runner (`repo.discovered` landed earlier).
 - **One agent, several repos on one machine** (#518, done: the web sets a channel's repo and a new thread's repo, #522;

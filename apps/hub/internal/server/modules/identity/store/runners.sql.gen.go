@@ -229,6 +229,16 @@ func (q *Queries) DeleteExpiredRunnerTokens(ctx context.Context, cutoff time.Tim
 	return result.RowsAffected(), nil
 }
 
+const deleteRunnerRepoPlacements = `-- name: DeleteRunnerRepoPlacements :exec
+DELETE FROM runner_repo_placements WHERE runner_id = $1
+`
+
+// A revoked runner keeps no folder.
+func (q *Queries) DeleteRunnerRepoPlacements(ctx context.Context, runnerID string) error {
+	_, err := q.db.Exec(ctx, deleteRunnerRepoPlacements, runnerID)
+	return err
+}
+
 const hasIsolatedRunner = `-- name: HasIsolatedRunner :one
 SELECT EXISTS (
   SELECT 1 FROM runners
@@ -462,6 +472,58 @@ func (q *Queries) ListRepoSuggestions(ctx context.Context, arg ListRepoSuggestio
 	return items, nil
 }
 
+const listRunnerRepoPlacements = `-- name: ListRunnerRepoPlacements :many
+SELECT r.id AS repo_id, r.remote, COALESCE(p.mode, 'automatic')::text AS mode, p.folder, p.check_result, p.checked_at
+FROM repos r
+LEFT JOIN runner_repo_placements p ON p.repo_id = r.id AND p.runner_id = $1::text
+WHERE r.added_at IS NOT NULL AND r.removed_at IS NULL AND r.id > $2::text
+ORDER BY r.id
+LIMIT $3
+`
+
+type ListRunnerRepoPlacementsParams struct {
+	RunnerID string
+	After    string
+	MaxRows  int32
+}
+
+type ListRunnerRepoPlacementsRow struct {
+	RepoID      string
+	Remote      string
+	Mode        string
+	Folder      *string
+	CheckResult *string
+	CheckedAt   *time.Time
+}
+
+// One row per repo on the org's list, oldest first: what the runner has for it, or automatic.
+func (q *Queries) ListRunnerRepoPlacements(ctx context.Context, arg ListRunnerRepoPlacementsParams) ([]ListRunnerRepoPlacementsRow, error) {
+	rows, err := q.db.Query(ctx, listRunnerRepoPlacements, arg.RunnerID, arg.After, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListRunnerRepoPlacementsRow
+	for rows.Next() {
+		var i ListRunnerRepoPlacementsRow
+		if err := rows.Scan(
+			&i.RepoID,
+			&i.Remote,
+			&i.Mode,
+			&i.Folder,
+			&i.CheckResult,
+			&i.CheckedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const orgRepoByRef = `-- name: OrgRepoByRef :one
 SELECT id, remote, name, default_branch, added_at, added_by_user_id, removed_at
 FROM repos
@@ -641,6 +703,66 @@ func (q *Queries) RunnerOfAgent(ctx context.Context, arg RunnerOfAgentParams) (R
 	return i, err
 }
 
+const runnerRepoPlacementOf = `-- name: RunnerRepoPlacementOf :one
+SELECT mode, COALESCE(folder, '')::text AS folder, COALESCE(check_result, '')::text AS check_result
+FROM runner_repo_placements WHERE runner_id = $1 AND repo_id = $2
+`
+
+type RunnerRepoPlacementOfParams struct {
+	RunnerID string
+	RepoID   string
+}
+
+type RunnerRepoPlacementOfRow struct {
+	Mode        string
+	Folder      string
+	CheckResult string
+}
+
+// One runner's placement for one repo; no row is automatic, never checked.
+func (q *Queries) RunnerRepoPlacementOf(ctx context.Context, arg RunnerRepoPlacementOfParams) (RunnerRepoPlacementOfRow, error) {
+	row := q.db.QueryRow(ctx, runnerRepoPlacementOf, arg.RunnerID, arg.RepoID)
+	var i RunnerRepoPlacementOfRow
+	err := row.Scan(&i.Mode, &i.Folder, &i.CheckResult)
+	return i, err
+}
+
+const runnerRepoPlacementView = `-- name: RunnerRepoPlacementView :one
+SELECT r.id AS repo_id, r.remote, COALESCE(p.mode, 'automatic')::text AS mode, p.folder, p.check_result, p.checked_at
+FROM repos r
+LEFT JOIN runner_repo_placements p ON p.repo_id = r.id AND p.runner_id = $1::text
+WHERE r.id = $2::text AND r.added_at IS NOT NULL AND r.removed_at IS NULL
+`
+
+type RunnerRepoPlacementViewParams struct {
+	RunnerID string
+	RepoID   string
+}
+
+type RunnerRepoPlacementViewRow struct {
+	RepoID      string
+	Remote      string
+	Mode        string
+	Folder      *string
+	CheckResult *string
+	CheckedAt   *time.Time
+}
+
+// The same row for one repo on the org's list.
+func (q *Queries) RunnerRepoPlacementView(ctx context.Context, arg RunnerRepoPlacementViewParams) (RunnerRepoPlacementViewRow, error) {
+	row := q.db.QueryRow(ctx, runnerRepoPlacementView, arg.RunnerID, arg.RepoID)
+	var i RunnerRepoPlacementViewRow
+	err := row.Scan(
+		&i.RepoID,
+		&i.Remote,
+		&i.Mode,
+		&i.Folder,
+		&i.CheckResult,
+		&i.CheckedAt,
+	)
+	return i, err
+}
+
 const runnersLastSeen = `-- name: RunnersLastSeen :many
 SELECT runner_id::text AS runner_id, max(last_used_at)::timestamptz AS last_seen_at FROM api_tokens
 WHERE runner_id = ANY($1::text[]) AND last_used_at IS NOT NULL
@@ -737,6 +859,53 @@ type SetRunnerPresenceParams struct {
 // An offline runner holds no idle-sleep assertion.
 func (q *Queries) SetRunnerPresence(ctx context.Context, arg SetRunnerPresenceParams) error {
 	_, err := q.db.Exec(ctx, setRunnerPresence, arg.ID, arg.Presence, arg.PresenceChangedAt)
+	return err
+}
+
+const setRunnerRepoPlacement = `-- name: SetRunnerRepoPlacement :exec
+INSERT INTO runner_repo_placements (runner_id, repo_id, mode, folder)
+VALUES ($1, $2, $3, NULLIF($4::text, ''))
+ON CONFLICT (runner_id, repo_id) DO UPDATE SET mode = EXCLUDED.mode, folder = EXCLUDED.folder, check_result = NULL, checked_at = NULL
+`
+
+type SetRunnerRepoPlacementParams struct {
+	RunnerID string
+	RepoID   string
+	Mode     string
+	Folder   string
+}
+
+// The owner's choice; a new choice forgets what the daemon found at the old one.
+func (q *Queries) SetRunnerRepoPlacement(ctx context.Context, arg SetRunnerRepoPlacementParams) error {
+	_, err := q.db.Exec(ctx, setRunnerRepoPlacement,
+		arg.RunnerID,
+		arg.RepoID,
+		arg.Mode,
+		arg.Folder,
+	)
+	return err
+}
+
+const setRunnerRepoPlacementCheck = `-- name: SetRunnerRepoPlacementCheck :exec
+INSERT INTO runner_repo_placements (runner_id, repo_id, check_result, checked_at) VALUES ($1, $2, $3, $4)
+ON CONFLICT (runner_id, repo_id) DO UPDATE SET check_result = EXCLUDED.check_result, checked_at = EXCLUDED.checked_at
+`
+
+type SetRunnerRepoPlacementCheckParams struct {
+	RunnerID    string
+	RepoID      string
+	CheckResult *string
+	CheckedAt   *time.Time
+}
+
+// What the daemon found; a repo the owner never chose for gets an automatic row to hold it.
+func (q *Queries) SetRunnerRepoPlacementCheck(ctx context.Context, arg SetRunnerRepoPlacementCheckParams) error {
+	_, err := q.db.Exec(ctx, setRunnerRepoPlacementCheck,
+		arg.RunnerID,
+		arg.RepoID,
+		arg.CheckResult,
+		arg.CheckedAt,
+	)
 	return err
 }
 

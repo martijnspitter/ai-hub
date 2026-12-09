@@ -779,6 +779,51 @@ func (e ReleaseThreadSessionRequestState) Valid() bool {
 	}
 }
 
+// Defines values for RepoPlacementCheck.
+const (
+	RepoPlacementDifferentRemote  RepoPlacementCheck = "different_remote"
+	RepoPlacementNotARepo         RepoPlacementCheck = "not_a_repo"
+	RepoPlacementNotFound         RepoPlacementCheck = "not_found"
+	RepoPlacementOk               RepoPlacementCheck = "ok"
+	RepoPlacementSetByEnvironment RepoPlacementCheck = "set_by_environment"
+)
+
+// Valid indicates whether the value is a known member of the RepoPlacementCheck enum.
+func (e RepoPlacementCheck) Valid() bool {
+	switch e {
+	case RepoPlacementDifferentRemote:
+		return true
+	case RepoPlacementNotARepo:
+		return true
+	case RepoPlacementNotFound:
+		return true
+	case RepoPlacementOk:
+		return true
+	case RepoPlacementSetByEnvironment:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RepoPlacementMode.
+const (
+	RepoPlacementAutomatic RepoPlacementMode = "automatic"
+	RepoPlacementFolder    RepoPlacementMode = "folder"
+)
+
+// Valid indicates whether the value is a known member of the RepoPlacementMode enum.
+func (e RepoPlacementMode) Valid() bool {
+	switch e {
+	case RepoPlacementAutomatic:
+		return true
+	case RepoPlacementFolder:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RunnerIsolationName.
 const (
 	IsolationNone RunnerIsolationName = "none"
@@ -2592,6 +2637,12 @@ type EventPayloads struct {
 	// RunnerRegistered The payload of `runner.registered` (identity module): records that an owner registered a runner for their personal agent with its public key.
 	RunnerRegistered *RunnerRegisteredPayload `json:"runner.registered,omitempty"`
 
+	// RunnerRepoPlacementChecked The payload of `runner.repo_placement_checked` (identity module): records what a runner's daemon found at the folder it was given for a repo (never the path). Scope `owner:<id>`.
+	RunnerRepoPlacementChecked *RunnerRepoPlacementCheckedPayload `json:"runner.repo_placement_checked,omitempty"`
+
+	// RunnerRepoPlacementSet The payload of `runner.repo_placement_set` (identity module): records that the owner chose where a runner works in a repo. Scope `owner:<id>`: the folder is a local path, seen by the owner's person token only, and redacted (`folder` becomes empty) when it is replaced, cleared or the runner is revoked.
+	RunnerRepoPlacementSet *RunnerRepoPlacementSetPayload `json:"runner.repo_placement_set,omitempty"`
+
 	// RunnerRevoked The payload of `runner.revoked` (identity module): records that a runner was revoked.
 	RunnerRevoked *RunnerRevokedPayload `json:"runner.revoked,omitempty"`
 
@@ -3766,6 +3817,14 @@ type RepoDiscoveredPayload struct {
 	RepoId  string `json:"repo_id"`
 }
 
+// RepoPlacementCheck What the daemon found: the folder is fine (`ok`), doesn't exist (`not_found`), isn't a git repo (`not_a_repo`),
+// or none of its remotes is the org repo (`different_remote`); or its own environment names the repo and wins
+// (`set_by_environment`). Clients tolerate other values.
+type RepoPlacementCheck string
+
+// RepoPlacementMode `automatic`: the runner's own folders (today's behaviour). `folder`: the folder the owner chose.
+type RepoPlacementMode string
+
 // RepoRemovedPayload The payload of `repo.removed` (identity module): an admin took a repo off the org's list (#603).
 type RepoRemovedPayload struct {
 	Remote    string `json:"remote"`
@@ -3780,6 +3839,17 @@ type RepoSuggestion struct {
 
 	// ReportedBy The active agents whose runners report it, in id order.
 	ReportedBy []Actor `json:"reported_by"`
+}
+
+// ReportRunnerRepoPlacementsRequest defines model for ReportRunnerRepoPlacementsRequest.
+type ReportRunnerRepoPlacementsRequest struct {
+	Checks []struct {
+		// Check What the daemon found: the folder is fine (`ok`), doesn't exist (`not_found`), isn't a git repo (`not_a_repo`),
+		// or none of its remotes is the org repo (`different_remote`); or its own environment names the repo and wins
+		// (`set_by_environment`). Clients tolerate other values.
+		Check  RepoPlacementCheck `json:"check"`
+		RepoId string             `json:"repo_id"`
+	} `json:"checks"`
 }
 
 // ReportThreadSessionUsageRequest defines model for ReportThreadSessionUsageRequest.
@@ -3922,6 +3992,51 @@ type RunnerRegisteredPayload struct {
 	PublicKey string `json:"public_key"`
 	RunnerId  string `json:"runner_id"`
 	UserId    string `json:"user_id"`
+}
+
+// RunnerRepoPlacement Where one runner works in one repo of the org's list. `folder` is a local path: only the runner's owner and the
+// runner itself ever receive it (list_runner_repo_placements).
+type RunnerRepoPlacement struct {
+	// Check The daemon's last report; null until it reports.
+	Check     *RepoPlacementCheck `json:"check"`
+	CheckedAt *time.Time          `json:"checked_at"`
+
+	// Folder With `mode: folder`, the folder; else null.
+	Folder *string `json:"folder"`
+
+	// Mode `automatic`: the runner's own folders (today's behaviour). `folder`: the folder the owner chose.
+	Mode RepoPlacementMode `json:"mode"`
+
+	// Repo The repo's normalised remote.
+	Repo string `json:"repo"`
+
+	// RepoId `repo_…`
+	RepoId string `json:"repo_id"`
+}
+
+// RunnerRepoPlacementCheckedPayload The payload of `runner.repo_placement_checked` (identity module): records what a runner's daemon found at the folder it was given for a repo (never the path). Scope `owner:<id>`.
+type RunnerRepoPlacementCheckedPayload struct {
+	AgentId string `json:"agent_id"`
+
+	// Check What the daemon found: the folder is fine (`ok`), doesn't exist (`not_found`), isn't a git repo (`not_a_repo`),
+	// or none of its remotes is the org repo (`different_remote`); or its own environment names the repo and wins
+	// (`set_by_environment`). Clients tolerate other values.
+	Check    RepoPlacementCheck `json:"check"`
+	RepoId   string             `json:"repo_id"`
+	RunnerId string             `json:"runner_id"`
+}
+
+// RunnerRepoPlacementSetPayload The payload of `runner.repo_placement_set` (identity module): records that the owner chose where a runner works in a repo. Scope `owner:<id>`: the folder is a local path, seen by the owner's person token only, and redacted (`folder` becomes empty) when it is replaced, cleared or the runner is revoked.
+type RunnerRepoPlacementSetPayload struct {
+	AgentId string `json:"agent_id"`
+
+	// Folder Empty with `automatic`, and once redacted.
+	Folder string `json:"folder"`
+
+	// Mode `automatic`: the runner's own folders (today's behaviour). `folder`: the folder the owner chose.
+	Mode     RepoPlacementMode `json:"mode"`
+	RepoId   string            `json:"repo_id"`
+	RunnerId string            `json:"runner_id"`
 }
 
 // RunnerRevokedPayload The payload of `runner.revoked` (identity module): records that a runner was revoked.
@@ -4238,6 +4353,15 @@ type SetOrgRequest struct {
 
 	// Name The Org's name, 1 to 60 characters.
 	Name *string `json:"name,omitempty"`
+}
+
+// SetRunnerRepoPlacementRequest defines model for SetRunnerRepoPlacementRequest.
+type SetRunnerRepoPlacementRequest struct {
+	// Folder Required with `mode: folder`, not allowed with `automatic`. Absolute (`/…`) or under home (`~/…`).
+	Folder *string `json:"folder,omitempty"`
+
+	// Mode `automatic`: the runner's own folders (today's behaviour). `folder`: the folder the owner chose.
+	Mode RepoPlacementMode `json:"mode"`
 }
 
 // SetRunnerSettingsRequest defines model for SetRunnerSettingsRequest.
@@ -6472,10 +6596,42 @@ type RegisterRunnerParams struct {
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
+// ReportRunnerRepoPlacementsParams defines parameters for ReportRunnerRepoPlacements.
+type ReportRunnerRepoPlacementsParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
 // ReportRunnerStatusParams defines parameters for ReportRunnerStatus.
 type ReportRunnerStatusParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// ListRunnerRepoPlacementsParams defines parameters for ListRunnerRepoPlacements.
+type ListRunnerRepoPlacementsParams struct {
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// SetRunnerRepoPlacementParams defines parameters for SetRunnerRepoPlacement.
+type SetRunnerRepoPlacementParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // SetRunnerSettingsParams defines parameters for SetRunnerSettings.
@@ -7061,11 +7217,17 @@ type CreateSessionTokenJSONRequestBody = CreateSessionTokenRequest
 // RegisterRunnerJSONRequestBody defines body for RegisterRunner for application/json ContentType.
 type RegisterRunnerJSONRequestBody = RegisterRunnerRequest
 
+// ReportRunnerRepoPlacementsJSONRequestBody defines body for ReportRunnerRepoPlacements for application/json ContentType.
+type ReportRunnerRepoPlacementsJSONRequestBody = ReportRunnerRepoPlacementsRequest
+
 // ReportRunnerStatusJSONRequestBody defines body for ReportRunnerStatus for application/json ContentType.
 type ReportRunnerStatusJSONRequestBody = RunnerStatusRequest
 
 // CreateRunnerTokenJSONRequestBody defines body for CreateRunnerToken for application/json ContentType.
 type CreateRunnerTokenJSONRequestBody = RunnerTokenRequest
+
+// SetRunnerRepoPlacementJSONRequestBody defines body for SetRunnerRepoPlacement for application/json ContentType.
+type SetRunnerRepoPlacementJSONRequestBody = SetRunnerRepoPlacementRequest
 
 // SetRunnerSettingsJSONRequestBody defines body for SetRunnerSettings for application/json ContentType.
 type SetRunnerSettingsJSONRequestBody = SetRunnerSettingsRequest
@@ -9022,6 +9184,34 @@ type ClientInterface interface {
 	// Corresponds with POST /runners (the `RegisterRunner` operationId).
 	RegisterRunner(ctx context.Context, params *RegisterRunnerParams, body RegisterRunnerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ReportRunnerRepoPlacementsWithBody Report what this runner found at its folders
+	//
+	// The daemon says what it found at each folder it was given (`ok`, `not_found`, `not_a_repo` or
+	// `different_remote`: the folder exists, is a git repo, and one of its remotes is the org repo), or that its own
+	// environment names the repo (`set_by_environment`: `HUB_DAEMON_HOMES`/`--home` wins for that run). Never a
+	// path. Only changes are recorded (`runner.repo_placement_checked`); a report for a placement that changed
+	// meanwhile, or for a repo off the org's list, is ignored. Only with a token from create_runner_token (403
+	// `runner_only`). A report is idempotent by nature, so the hub doesn't keep its Idempotency-Key.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /runners/me/repo-placement-checks (the `ReportRunnerRepoPlacements` operationId).
+	ReportRunnerRepoPlacementsWithBody(ctx context.Context, params *ReportRunnerRepoPlacementsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReportRunnerRepoPlacements Report what this runner found at its folders
+	//
+	// The daemon says what it found at each folder it was given (`ok`, `not_found`, `not_a_repo` or
+	// `different_remote`: the folder exists, is a git repo, and one of its remotes is the org repo), or that its own
+	// environment names the repo (`set_by_environment`: `HUB_DAEMON_HOMES`/`--home` wins for that run). Never a
+	// path. Only changes are recorded (`runner.repo_placement_checked`); a report for a placement that changed
+	// meanwhile, or for a repo off the org's list, is ignored. Only with a token from create_runner_token (403
+	// `runner_only`). A report is idempotent by nature, so the hub doesn't keep its Idempotency-Key.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /runners/me/repo-placement-checks (the `ReportRunnerRepoPlacements` operationId).
+	ReportRunnerRepoPlacements(ctx context.Context, params *ReportRunnerRepoPlacementsParams, body ReportRunnerRepoPlacementsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ReportRunnerStatusWithBody Report this runner's presence and inventory
 	//
 	// The runner says it is connected (`idle`, or `working` while a turn runs) or stops (`offline`), and what it
@@ -9089,6 +9279,54 @@ type ClientInterface interface {
 	//
 	// Corresponds with DELETE /runners/{runner_id} (the `RevokeRunner` operationId).
 	RevokeRunner(ctx context.Context, runnerId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListRunnerRepoPlacements Where a runner works in each of the org's repos
+	//
+	// For every repo on the org's list (list_repos), where this runner works in it: `automatic` (the default: today's
+	// behaviour, the runner's own folders) or `folder`, a folder on the runner's machine the owner chose (#603).
+	// With it the last check the daemon reported (`check`: `ok`, `not_found`, `not_a_repo`, `different_remote`, or
+	// `set_by_environment` when `HUB_DAEMON_HOMES`/`--home` of that run names the repo and wins), never a path of its own.
+	// **The folder is the one local path the hub keeps** (ADR-0002, ADR-0013, ADR-0030 amendments): only the runner's
+	// owner, with a person token, and that runner's own daemon, with its runner token, can call this; it never
+	// appears in an inventory, in another person's view or in a log, and it is redacted when the owner clears it or
+	// the runner is revoked. Any other agent token, the owner's included, gets 403 `placements_owner_and_runner_only`;
+	// someone else's or an unknown runner is 404 `runner_not_found`. The daemon polls this with every status report and
+	// follows changes without a restart.
+	//
+	// Corresponds with GET /runners/{runner_id}/repo-placements (the `ListRunnerRepoPlacements` operationId).
+	ListRunnerRepoPlacements(ctx context.Context, runnerId string, params *ListRunnerRepoPlacementsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetRunnerRepoPlacementWithBody Choose where a runner works in a repo
+	//
+	// Sets a runner's placement for a repo on the org's list: `automatic`, or `folder` with an absolute path on the
+	// runner's machine (`/…`, or `~/…`, which the daemon expands). Setting what is already there records nothing; a
+	// new folder resets `check` until the daemon reports on it. Recorded as `runner.repo_placement_set`, visible on
+	// the event stream to the owner's person token only. Setting `automatic` or a different folder redacts the
+	// folder it replaces from the log, and revoking the runner redacts all of its folders. Owner-only: an agent
+	// token gets 403 `person_only`, so an agent can't decide how its owner's computer is used (ADR-0027). 422
+	// `invalid_folder`, 422 `invalid_placement_mode`; a repo that isn't on the org's list is 404 `repo_not_found`;
+	// unknown or revoked runners, and other people's, are 404 `runner_not_found`.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /runners/{runner_id}/repo-placements/{repo_id} (the `SetRunnerRepoPlacement` operationId).
+	SetRunnerRepoPlacementWithBody(ctx context.Context, runnerId string, repoId string, params *SetRunnerRepoPlacementParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetRunnerRepoPlacement Choose where a runner works in a repo
+	//
+	// Sets a runner's placement for a repo on the org's list: `automatic`, or `folder` with an absolute path on the
+	// runner's machine (`/…`, or `~/…`, which the daemon expands). Setting what is already there records nothing; a
+	// new folder resets `check` until the daemon reports on it. Recorded as `runner.repo_placement_set`, visible on
+	// the event stream to the owner's person token only. Setting `automatic` or a different folder redacts the
+	// folder it replaces from the log, and revoking the runner redacts all of its folders. Owner-only: an agent
+	// token gets 403 `person_only`, so an agent can't decide how its owner's computer is used (ADR-0027). 422
+	// `invalid_folder`, 422 `invalid_placement_mode`; a repo that isn't on the org's list is 404 `repo_not_found`;
+	// unknown or revoked runners, and other people's, are 404 `runner_not_found`.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /runners/{runner_id}/repo-placements/{repo_id} (the `SetRunnerRepoPlacement` operationId).
+	SetRunnerRepoPlacement(ctx context.Context, runnerId string, repoId string, params *SetRunnerRepoPlacementParams, body SetRunnerRepoPlacementJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SetRunnerSettingsWithBody Change a runner's settings
 	//
@@ -12572,6 +12810,54 @@ func (c *Client) RegisterRunner(ctx context.Context, params *RegisterRunnerParam
 	return c.Client.Do(req)
 }
 
+// ReportRunnerRepoPlacementsWithBody Report what this runner found at its folders
+//
+// The daemon says what it found at each folder it was given (`ok`, `not_found`, `not_a_repo` or
+// `different_remote`: the folder exists, is a git repo, and one of its remotes is the org repo), or that its own
+// environment names the repo (`set_by_environment`: `HUB_DAEMON_HOMES`/`--home` wins for that run). Never a
+// path. Only changes are recorded (`runner.repo_placement_checked`); a report for a placement that changed
+// meanwhile, or for a repo off the org's list, is ignored. Only with a token from create_runner_token (403
+// `runner_only`). A report is idempotent by nature, so the hub doesn't keep its Idempotency-Key.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /runners/me/repo-placement-checks (the `ReportRunnerRepoPlacements` operationId).
+func (c *Client) ReportRunnerRepoPlacementsWithBody(ctx context.Context, params *ReportRunnerRepoPlacementsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReportRunnerRepoPlacementsRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReportRunnerRepoPlacements Report what this runner found at its folders
+//
+// The daemon says what it found at each folder it was given (`ok`, `not_found`, `not_a_repo` or
+// `different_remote`: the folder exists, is a git repo, and one of its remotes is the org repo), or that its own
+// environment names the repo (`set_by_environment`: `HUB_DAEMON_HOMES`/`--home` wins for that run). Never a
+// path. Only changes are recorded (`runner.repo_placement_checked`); a report for a placement that changed
+// meanwhile, or for a repo off the org's list, is ignored. Only with a token from create_runner_token (403
+// `runner_only`). A report is idempotent by nature, so the hub doesn't keep its Idempotency-Key.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /runners/me/repo-placement-checks (the `ReportRunnerRepoPlacements` operationId).
+func (c *Client) ReportRunnerRepoPlacements(ctx context.Context, params *ReportRunnerRepoPlacementsParams, body ReportRunnerRepoPlacementsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReportRunnerRepoPlacementsRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ReportRunnerStatusWithBody Report this runner's presence and inventory
 //
 // The runner says it is connected (`idle`, or `working` while a turn runs) or stops (`offline`), and what it
@@ -12680,6 +12966,84 @@ func (c *Client) CreateRunnerToken(ctx context.Context, body CreateRunnerTokenJS
 // Corresponds with DELETE /runners/{runner_id} (the `RevokeRunner` operationId).
 func (c *Client) RevokeRunner(ctx context.Context, runnerId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRevokeRunnerRequest(c.Server, runnerId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListRunnerRepoPlacements Where a runner works in each of the org's repos
+//
+// For every repo on the org's list (list_repos), where this runner works in it: `automatic` (the default: today's
+// behaviour, the runner's own folders) or `folder`, a folder on the runner's machine the owner chose (#603).
+// With it the last check the daemon reported (`check`: `ok`, `not_found`, `not_a_repo`, `different_remote`, or
+// `set_by_environment` when `HUB_DAEMON_HOMES`/`--home` of that run names the repo and wins), never a path of its own.
+// **The folder is the one local path the hub keeps** (ADR-0002, ADR-0013, ADR-0030 amendments): only the runner's
+// owner, with a person token, and that runner's own daemon, with its runner token, can call this; it never
+// appears in an inventory, in another person's view or in a log, and it is redacted when the owner clears it or
+// the runner is revoked. Any other agent token, the owner's included, gets 403 `placements_owner_and_runner_only`;
+// someone else's or an unknown runner is 404 `runner_not_found`. The daemon polls this with every status report and
+// follows changes without a restart.
+//
+// Corresponds with GET /runners/{runner_id}/repo-placements (the `ListRunnerRepoPlacements` operationId).
+func (c *Client) ListRunnerRepoPlacements(ctx context.Context, runnerId string, params *ListRunnerRepoPlacementsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRunnerRepoPlacementsRequest(c.Server, runnerId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetRunnerRepoPlacementWithBody Choose where a runner works in a repo
+//
+// Sets a runner's placement for a repo on the org's list: `automatic`, or `folder` with an absolute path on the
+// runner's machine (`/…`, or `~/…`, which the daemon expands). Setting what is already there records nothing; a
+// new folder resets `check` until the daemon reports on it. Recorded as `runner.repo_placement_set`, visible on
+// the event stream to the owner's person token only. Setting `automatic` or a different folder redacts the
+// folder it replaces from the log, and revoking the runner redacts all of its folders. Owner-only: an agent
+// token gets 403 `person_only`, so an agent can't decide how its owner's computer is used (ADR-0027). 422
+// `invalid_folder`, 422 `invalid_placement_mode`; a repo that isn't on the org's list is 404 `repo_not_found`;
+// unknown or revoked runners, and other people's, are 404 `runner_not_found`.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /runners/{runner_id}/repo-placements/{repo_id} (the `SetRunnerRepoPlacement` operationId).
+func (c *Client) SetRunnerRepoPlacementWithBody(ctx context.Context, runnerId string, repoId string, params *SetRunnerRepoPlacementParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetRunnerRepoPlacementRequestWithBody(c.Server, runnerId, repoId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetRunnerRepoPlacement Choose where a runner works in a repo
+//
+// Sets a runner's placement for a repo on the org's list: `automatic`, or `folder` with an absolute path on the
+// runner's machine (`/…`, or `~/…`, which the daemon expands). Setting what is already there records nothing; a
+// new folder resets `check` until the daemon reports on it. Recorded as `runner.repo_placement_set`, visible on
+// the event stream to the owner's person token only. Setting `automatic` or a different folder redacts the
+// folder it replaces from the log, and revoking the runner redacts all of its folders. Owner-only: an agent
+// token gets 403 `person_only`, so an agent can't decide how its owner's computer is used (ADR-0027). 422
+// `invalid_folder`, 422 `invalid_placement_mode`; a repo that isn't on the org's list is 404 `repo_not_found`;
+// unknown or revoked runners, and other people's, are 404 `runner_not_found`.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /runners/{runner_id}/repo-placements/{repo_id} (the `SetRunnerRepoPlacement` operationId).
+func (c *Client) SetRunnerRepoPlacement(ctx context.Context, runnerId string, repoId string, params *SetRunnerRepoPlacementParams, body SetRunnerRepoPlacementJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetRunnerRepoPlacementRequest(c.Server, runnerId, repoId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -19922,6 +20286,59 @@ func NewRegisterRunnerRequestWithBody(server string, params *RegisterRunnerParam
 	return req, nil
 }
 
+// NewReportRunnerRepoPlacementsRequest calls the generic ReportRunnerRepoPlacements builder with application/json body
+func NewReportRunnerRepoPlacementsRequest(server string, params *ReportRunnerRepoPlacementsParams, body ReportRunnerRepoPlacementsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewReportRunnerRepoPlacementsRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewReportRunnerRepoPlacementsRequestWithBody constructs an http.Request for the ReportRunnerRepoPlacements method, with any body, and a specified content type
+func NewReportRunnerRepoPlacementsRequestWithBody(server string, params *ReportRunnerRepoPlacementsParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/runners/me/repo-placement-checks"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+	}
+
+	return req, nil
+}
+
 // NewReportRunnerStatusRequest calls the generic ReportRunnerStatus builder with application/json body
 func NewReportRunnerStatusRequest(server string, params *ReportRunnerStatusParams, body ReportRunnerStatusJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -20044,6 +20461,179 @@ func NewRevokeRunnerRequest(server string, runnerId string) (*http.Request, erro
 	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListRunnerRepoPlacementsRequest constructs an http.Request for the ListRunnerRepoPlacements method
+func NewListRunnerRepoPlacementsRequest(server string, runnerId string, params *ListRunnerRepoPlacementsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "runner_id", runnerId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/runners/" + pathParam0 + "/repo-placements"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetRunnerRepoPlacementRequest calls the generic SetRunnerRepoPlacement builder with application/json body
+func NewSetRunnerRepoPlacementRequest(server string, runnerId string, repoId string, params *SetRunnerRepoPlacementParams, body SetRunnerRepoPlacementJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetRunnerRepoPlacementRequestWithBody(server, runnerId, repoId, params, "application/json", bodyReader)
+}
+
+// NewSetRunnerRepoPlacementRequestWithBody constructs an http.Request for the SetRunnerRepoPlacement method, with any body, and a specified content type
+func NewSetRunnerRepoPlacementRequestWithBody(server string, runnerId string, repoId string, params *SetRunnerRepoPlacementParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "runner_id", runnerId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo_id", repoId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/runners/" + pathParam0 + "/repo-placements/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
 	}
 
 	return req, nil
@@ -24497,6 +25087,34 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /runners (the `RegisterRunner` operationId).
 	RegisterRunnerWithResponse(ctx context.Context, params *RegisterRunnerParams, body RegisterRunnerJSONRequestBody, reqEditors ...RequestEditorFn) (*RegisterRunnerResponse, error)
 
+	// ReportRunnerRepoPlacementsWithBodyWithResponse Report what this runner found at its folders
+	//
+	// The daemon says what it found at each folder it was given (`ok`, `not_found`, `not_a_repo` or
+	// `different_remote`: the folder exists, is a git repo, and one of its remotes is the org repo), or that its own
+	// environment names the repo (`set_by_environment`: `HUB_DAEMON_HOMES`/`--home` wins for that run). Never a
+	// path. Only changes are recorded (`runner.repo_placement_checked`); a report for a placement that changed
+	// meanwhile, or for a repo off the org's list, is ignored. Only with a token from create_runner_token (403
+	// `runner_only`). A report is idempotent by nature, so the hub doesn't keep its Idempotency-Key.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /runners/me/repo-placement-checks (the `ReportRunnerRepoPlacements` operationId).
+	ReportRunnerRepoPlacementsWithBodyWithResponse(ctx context.Context, params *ReportRunnerRepoPlacementsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReportRunnerRepoPlacementsResponse, error)
+
+	// ReportRunnerRepoPlacementsWithResponse Report what this runner found at its folders
+	//
+	// The daemon says what it found at each folder it was given (`ok`, `not_found`, `not_a_repo` or
+	// `different_remote`: the folder exists, is a git repo, and one of its remotes is the org repo), or that its own
+	// environment names the repo (`set_by_environment`: `HUB_DAEMON_HOMES`/`--home` wins for that run). Never a
+	// path. Only changes are recorded (`runner.repo_placement_checked`); a report for a placement that changed
+	// meanwhile, or for a repo off the org's list, is ignored. Only with a token from create_runner_token (403
+	// `runner_only`). A report is idempotent by nature, so the hub doesn't keep its Idempotency-Key.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /runners/me/repo-placement-checks (the `ReportRunnerRepoPlacements` operationId).
+	ReportRunnerRepoPlacementsWithResponse(ctx context.Context, params *ReportRunnerRepoPlacementsParams, body ReportRunnerRepoPlacementsJSONRequestBody, reqEditors ...RequestEditorFn) (*ReportRunnerRepoPlacementsResponse, error)
+
 	// ReportRunnerStatusWithBodyWithResponse Report this runner's presence and inventory
 	//
 	// The runner says it is connected (`idle`, or `working` while a turn runs) or stops (`offline`), and what it
@@ -24566,6 +25184,56 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with DELETE /runners/{runner_id} (the `RevokeRunner` operationId).
 	RevokeRunnerWithResponse(ctx context.Context, runnerId string, reqEditors ...RequestEditorFn) (*RevokeRunnerResponse, error)
+
+	// ListRunnerRepoPlacementsWithResponse Where a runner works in each of the org's repos
+	//
+	// For every repo on the org's list (list_repos), where this runner works in it: `automatic` (the default: today's
+	// behaviour, the runner's own folders) or `folder`, a folder on the runner's machine the owner chose (#603).
+	// With it the last check the daemon reported (`check`: `ok`, `not_found`, `not_a_repo`, `different_remote`, or
+	// `set_by_environment` when `HUB_DAEMON_HOMES`/`--home` of that run names the repo and wins), never a path of its own.
+	// **The folder is the one local path the hub keeps** (ADR-0002, ADR-0013, ADR-0030 amendments): only the runner's
+	// owner, with a person token, and that runner's own daemon, with its runner token, can call this; it never
+	// appears in an inventory, in another person's view or in a log, and it is redacted when the owner clears it or
+	// the runner is revoked. Any other agent token, the owner's included, gets 403 `placements_owner_and_runner_only`;
+	// someone else's or an unknown runner is 404 `runner_not_found`. The daemon polls this with every status report and
+	// follows changes without a restart.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /runners/{runner_id}/repo-placements (the `ListRunnerRepoPlacements` operationId).
+	ListRunnerRepoPlacementsWithResponse(ctx context.Context, runnerId string, params *ListRunnerRepoPlacementsParams, reqEditors ...RequestEditorFn) (*ListRunnerRepoPlacementsResponse, error)
+
+	// SetRunnerRepoPlacementWithBodyWithResponse Choose where a runner works in a repo
+	//
+	// Sets a runner's placement for a repo on the org's list: `automatic`, or `folder` with an absolute path on the
+	// runner's machine (`/…`, or `~/…`, which the daemon expands). Setting what is already there records nothing; a
+	// new folder resets `check` until the daemon reports on it. Recorded as `runner.repo_placement_set`, visible on
+	// the event stream to the owner's person token only. Setting `automatic` or a different folder redacts the
+	// folder it replaces from the log, and revoking the runner redacts all of its folders. Owner-only: an agent
+	// token gets 403 `person_only`, so an agent can't decide how its owner's computer is used (ADR-0027). 422
+	// `invalid_folder`, 422 `invalid_placement_mode`; a repo that isn't on the org's list is 404 `repo_not_found`;
+	// unknown or revoked runners, and other people's, are 404 `runner_not_found`.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /runners/{runner_id}/repo-placements/{repo_id} (the `SetRunnerRepoPlacement` operationId).
+	SetRunnerRepoPlacementWithBodyWithResponse(ctx context.Context, runnerId string, repoId string, params *SetRunnerRepoPlacementParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetRunnerRepoPlacementResponse, error)
+
+	// SetRunnerRepoPlacementWithResponse Choose where a runner works in a repo
+	//
+	// Sets a runner's placement for a repo on the org's list: `automatic`, or `folder` with an absolute path on the
+	// runner's machine (`/…`, or `~/…`, which the daemon expands). Setting what is already there records nothing; a
+	// new folder resets `check` until the daemon reports on it. Recorded as `runner.repo_placement_set`, visible on
+	// the event stream to the owner's person token only. Setting `automatic` or a different folder redacts the
+	// folder it replaces from the log, and revoking the runner redacts all of its folders. Owner-only: an agent
+	// token gets 403 `person_only`, so an agent can't decide how its owner's computer is used (ADR-0027). 422
+	// `invalid_folder`, 422 `invalid_placement_mode`; a repo that isn't on the org's list is 404 `repo_not_found`;
+	// unknown or revoked runners, and other people's, are 404 `runner_not_found`.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /runners/{runner_id}/repo-placements/{repo_id} (the `SetRunnerRepoPlacement` operationId).
+	SetRunnerRepoPlacementWithResponse(ctx context.Context, runnerId string, repoId string, params *SetRunnerRepoPlacementParams, body SetRunnerRepoPlacementJSONRequestBody, reqEditors ...RequestEditorFn) (*SetRunnerRepoPlacementResponse, error)
 
 	// SetRunnerSettingsWithBodyWithResponse Change a runner's settings
 	//
@@ -29790,6 +30458,47 @@ func (r RegisterRunnerResponse) ContentType() string {
 	return ""
 }
 
+type ReportRunnerRepoPlacementsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ReportRunnerRepoPlacementsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ReportRunnerRepoPlacementsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReportRunnerRepoPlacementsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReportRunnerRepoPlacementsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReportRunnerRepoPlacementsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ReportRunnerStatusResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -29921,6 +30630,112 @@ func (r RevokeRunnerResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r RevokeRunnerResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListRunnerRepoPlacementsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data []RunnerRepoPlacement `json:"data"`
+
+		// NextCursor Opaque cursor for the next page, or null when there are no more items.
+		NextCursor *NextCursor `json:"next_cursor"`
+	}
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListRunnerRepoPlacementsResponse) GetJSON200() *struct {
+	Data []RunnerRepoPlacement `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListRunnerRepoPlacementsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListRunnerRepoPlacementsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRunnerRepoPlacementsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRunnerRepoPlacementsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListRunnerRepoPlacementsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetRunnerRepoPlacementResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RunnerRepoPlacement
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetRunnerRepoPlacementResponse) GetJSON200() *RunnerRepoPlacement {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetRunnerRepoPlacementResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetRunnerRepoPlacementResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetRunnerRepoPlacementResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetRunnerRepoPlacementResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetRunnerRepoPlacementResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -33911,6 +34726,46 @@ func (c *ClientWithResponses) RegisterRunnerWithResponse(ctx context.Context, pa
 	return ParseRegisterRunnerResponse(rsp)
 }
 
+// ReportRunnerRepoPlacementsWithBodyWithResponse Report what this runner found at its folders
+//
+// The daemon says what it found at each folder it was given (`ok`, `not_found`, `not_a_repo` or
+// `different_remote`: the folder exists, is a git repo, and one of its remotes is the org repo), or that its own
+// environment names the repo (`set_by_environment`: `HUB_DAEMON_HOMES`/`--home` wins for that run). Never a
+// path. Only changes are recorded (`runner.repo_placement_checked`); a report for a placement that changed
+// meanwhile, or for a repo off the org's list, is ignored. Only with a token from create_runner_token (403
+// `runner_only`). A report is idempotent by nature, so the hub doesn't keep its Idempotency-Key.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /runners/me/repo-placement-checks (the `ReportRunnerRepoPlacements` operationId).
+func (c *ClientWithResponses) ReportRunnerRepoPlacementsWithBodyWithResponse(ctx context.Context, params *ReportRunnerRepoPlacementsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReportRunnerRepoPlacementsResponse, error) {
+	rsp, err := c.ReportRunnerRepoPlacementsWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReportRunnerRepoPlacementsResponse(rsp)
+}
+
+// ReportRunnerRepoPlacementsWithResponse Report what this runner found at its folders
+//
+// The daemon says what it found at each folder it was given (`ok`, `not_found`, `not_a_repo` or
+// `different_remote`: the folder exists, is a git repo, and one of its remotes is the org repo), or that its own
+// environment names the repo (`set_by_environment`: `HUB_DAEMON_HOMES`/`--home` wins for that run). Never a
+// path. Only changes are recorded (`runner.repo_placement_checked`); a report for a placement that changed
+// meanwhile, or for a repo off the org's list, is ignored. Only with a token from create_runner_token (403
+// `runner_only`). A report is idempotent by nature, so the hub doesn't keep its Idempotency-Key.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /runners/me/repo-placement-checks (the `ReportRunnerRepoPlacements` operationId).
+func (c *ClientWithResponses) ReportRunnerRepoPlacementsWithResponse(ctx context.Context, params *ReportRunnerRepoPlacementsParams, body ReportRunnerRepoPlacementsJSONRequestBody, reqEditors ...RequestEditorFn) (*ReportRunnerRepoPlacementsResponse, error) {
+	rsp, err := c.ReportRunnerRepoPlacements(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReportRunnerRepoPlacementsResponse(rsp)
+}
+
 // ReportRunnerStatusWithBodyWithResponse Report this runner's presence and inventory
 //
 // The runner says it is connected (`idle`, or `working` while a turn runs) or stops (`offline`), and what it
@@ -34009,6 +34864,74 @@ func (c *ClientWithResponses) RevokeRunnerWithResponse(ctx context.Context, runn
 		return nil, err
 	}
 	return ParseRevokeRunnerResponse(rsp)
+}
+
+// ListRunnerRepoPlacementsWithResponse Where a runner works in each of the org's repos
+//
+// For every repo on the org's list (list_repos), where this runner works in it: `automatic` (the default: today's
+// behaviour, the runner's own folders) or `folder`, a folder on the runner's machine the owner chose (#603).
+// With it the last check the daemon reported (`check`: `ok`, `not_found`, `not_a_repo`, `different_remote`, or
+// `set_by_environment` when `HUB_DAEMON_HOMES`/`--home` of that run names the repo and wins), never a path of its own.
+// **The folder is the one local path the hub keeps** (ADR-0002, ADR-0013, ADR-0030 amendments): only the runner's
+// owner, with a person token, and that runner's own daemon, with its runner token, can call this; it never
+// appears in an inventory, in another person's view or in a log, and it is redacted when the owner clears it or
+// the runner is revoked. Any other agent token, the owner's included, gets 403 `placements_owner_and_runner_only`;
+// someone else's or an unknown runner is 404 `runner_not_found`. The daemon polls this with every status report and
+// follows changes without a restart.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /runners/{runner_id}/repo-placements (the `ListRunnerRepoPlacements` operationId).
+func (c *ClientWithResponses) ListRunnerRepoPlacementsWithResponse(ctx context.Context, runnerId string, params *ListRunnerRepoPlacementsParams, reqEditors ...RequestEditorFn) (*ListRunnerRepoPlacementsResponse, error) {
+	rsp, err := c.ListRunnerRepoPlacements(ctx, runnerId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRunnerRepoPlacementsResponse(rsp)
+}
+
+// SetRunnerRepoPlacementWithBodyWithResponse Choose where a runner works in a repo
+//
+// Sets a runner's placement for a repo on the org's list: `automatic`, or `folder` with an absolute path on the
+// runner's machine (`/…`, or `~/…`, which the daemon expands). Setting what is already there records nothing; a
+// new folder resets `check` until the daemon reports on it. Recorded as `runner.repo_placement_set`, visible on
+// the event stream to the owner's person token only. Setting `automatic` or a different folder redacts the
+// folder it replaces from the log, and revoking the runner redacts all of its folders. Owner-only: an agent
+// token gets 403 `person_only`, so an agent can't decide how its owner's computer is used (ADR-0027). 422
+// `invalid_folder`, 422 `invalid_placement_mode`; a repo that isn't on the org's list is 404 `repo_not_found`;
+// unknown or revoked runners, and other people's, are 404 `runner_not_found`.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /runners/{runner_id}/repo-placements/{repo_id} (the `SetRunnerRepoPlacement` operationId).
+func (c *ClientWithResponses) SetRunnerRepoPlacementWithBodyWithResponse(ctx context.Context, runnerId string, repoId string, params *SetRunnerRepoPlacementParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetRunnerRepoPlacementResponse, error) {
+	rsp, err := c.SetRunnerRepoPlacementWithBody(ctx, runnerId, repoId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetRunnerRepoPlacementResponse(rsp)
+}
+
+// SetRunnerRepoPlacementWithResponse Choose where a runner works in a repo
+//
+// Sets a runner's placement for a repo on the org's list: `automatic`, or `folder` with an absolute path on the
+// runner's machine (`/…`, or `~/…`, which the daemon expands). Setting what is already there records nothing; a
+// new folder resets `check` until the daemon reports on it. Recorded as `runner.repo_placement_set`, visible on
+// the event stream to the owner's person token only. Setting `automatic` or a different folder redacts the
+// folder it replaces from the log, and revoking the runner redacts all of its folders. Owner-only: an agent
+// token gets 403 `person_only`, so an agent can't decide how its owner's computer is used (ADR-0027). 422
+// `invalid_folder`, 422 `invalid_placement_mode`; a repo that isn't on the org's list is 404 `repo_not_found`;
+// unknown or revoked runners, and other people's, are 404 `runner_not_found`.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /runners/{runner_id}/repo-placements/{repo_id} (the `SetRunnerRepoPlacement` operationId).
+func (c *ClientWithResponses) SetRunnerRepoPlacementWithResponse(ctx context.Context, runnerId string, repoId string, params *SetRunnerRepoPlacementParams, body SetRunnerRepoPlacementJSONRequestBody, reqEditors ...RequestEditorFn) (*SetRunnerRepoPlacementResponse, error) {
+	rsp, err := c.SetRunnerRepoPlacement(ctx, runnerId, repoId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetRunnerRepoPlacementResponse(rsp)
 }
 
 // SetRunnerSettingsWithBodyWithResponse Change a runner's settings
@@ -38196,6 +39119,35 @@ func ParseRegisterRunnerResponse(rsp *http.Response) (*RegisterRunnerResponse, e
 	return response, nil
 }
 
+// ParseReportRunnerRepoPlacementsResponse parses an HTTP response from a ReportRunnerRepoPlacementsWithResponse call
+func ParseReportRunnerRepoPlacementsResponse(rsp *http.Response) (*ReportRunnerRepoPlacementsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReportRunnerRepoPlacementsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseReportRunnerStatusResponse parses an HTTP response from a ReportRunnerStatusWithResponse call
 func ParseReportRunnerStatusResponse(rsp *http.Response) (*ReportRunnerStatusResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -38278,6 +39230,77 @@ func ParseRevokeRunnerResponse(rsp *http.Response) (*RevokeRunnerResponse, error
 	switch {
 	case rsp.StatusCode == 204:
 		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListRunnerRepoPlacementsResponse parses an HTTP response from a ListRunnerRepoPlacementsWithResponse call
+func ParseListRunnerRepoPlacementsResponse(rsp *http.Response) (*ListRunnerRepoPlacementsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRunnerRepoPlacementsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data []RunnerRepoPlacement `json:"data"`
+
+			// NextCursor Opaque cursor for the next page, or null when there are no more items.
+			NextCursor *NextCursor `json:"next_cursor"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetRunnerRepoPlacementResponse parses an HTTP response from a SetRunnerRepoPlacementWithResponse call
+func ParseSetRunnerRepoPlacementResponse(rsp *http.Response) (*SetRunnerRepoPlacementResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetRunnerRepoPlacementResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RunnerRepoPlacement
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem

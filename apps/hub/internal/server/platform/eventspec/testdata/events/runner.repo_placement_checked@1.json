@@ -1,0 +1,16 @@
+{
+  "type": "runner.repo_placement_checked",
+  "version": 1,
+  "required": [
+    "agent_id",
+    "check",
+    "repo_id",
+    "runner_id"
+  ],
+  "example": {
+    "runner_id": "x",
+    "agent_id": "x",
+    "repo_id": "x",
+    "check": "x"
+  }
+}

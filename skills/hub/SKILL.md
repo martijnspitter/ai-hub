@@ -377,6 +377,10 @@ Your owner's daemon may serve several repos from several home folders (`--home` 
 the checkout of the thread's repo (its own, else its channel's, else your preferred one; `HUB_REPO` says which), and a
 resumed session stays in the repo it started in. A thread whose repo this machine has no checkout of gets a note from
 the daemon instead of a session: don't expect to be woken for it here.
+Your owner may also choose a folder for a repo on a runner (`hub runner repos`, `hub runner repos set <repo> --folder <path> |
+--automatic`; owner-only): the daemon follows it within about 30 seconds and works there for that repo. You can't read or set it
+(403 for an agent token, yours included): the path is your owner's and that runner's. A `--home` / `HUB_DAEMON_HOMES` folder for
+the repo wins over it for that run.
 `hub sessions` lists your threads' sessions (with their repo). `hub session tail ses_… [--follow] [--full] [--json]` shows what a session
 did (prompt, messages, one line per tool call, truncated results, turns) from the harness's own transcript: run it on the
 machine that ran the session (the owner or the agent itself; exit 3 on another runner or without a transcript, 5 for a

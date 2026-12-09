@@ -13,8 +13,9 @@ func skipFile(path string) bool {
 
 // notOperations: backticked snake_case words that look like an operationId but are something else.
 var notOperations = map[string]string{
-	"post_in_channel": "a scope name (a scope ask for writing outside the brief thread), not an operation",
-	"request_id":      "a field of problem+json and of log lines, not an operation",
+	"post_in_channel":    "a scope name (a scope ask for writing outside the brief thread), not an operation",
+	"request_id":         "a field of problem+json and of log lines, not an operation",
+	"set_by_environment": "a value of a runner repo placement's check (#603), not an operation",
 }
 
 // operationFiles: files that may name operations that don't exist (yet, or any more), keyed by path.

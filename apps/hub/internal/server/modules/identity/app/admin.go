@@ -121,7 +121,7 @@ func (s *Service) managePerson(ctx context.Context, a auth.Actor, cmd eventstore
 		if err != nil {
 			return eventstore.Decision[string]{}, err
 		}
-		return eventstore.Decision[string]{Events: identityEvents(events), Result: p.ID}, nil
+		return eventstore.Decision[string]{Events: identityEvents(events), Redactions: revokedRunnerRedactions(events), Result: p.ID}, nil
 	})
 	if err != nil {
 		return store.User{}, err

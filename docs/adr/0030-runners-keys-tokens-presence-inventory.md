@@ -4,7 +4,7 @@
 - **Date:** 2026-12-03
 - **Design ids:** D24, D31
 - **Refines:** ADR-0006 (runners and sessions), which says only that a runner connects "with its own keypair"
-- **Amended by:** [ADR-0034](0034-session-tokens.md) (a third token tier: session tokens under the runner token); Amendment 1 below ([ADR-0038](0038-extensions-and-commands.md), installed extensions in the inventory)
+- **Amended by:** [ADR-0034](0034-session-tokens.md) (a third token tier: session tokens under the runner token); Amendment 1 below ([ADR-0038](0038-extensions-and-commands.md), installed extensions in the inventory); Amendment 2 below (a runner's folder preference for a repo, Accepted (owner, 2026-12-09, #603))
 
 ## Context
 A runner (`hub daemon`) runs its owner's agent unattended on a machine that may sleep, move or be lost. It needs
@@ -61,3 +61,19 @@ forms, `effects`), as the `hub` binary parsed it from the manifest. Never local 
 change is recorded in `runner.inventory_reported` like any other. The hub uses it to offer commands in `⌘K` and to route a run to a
 runner that has the extension. The limits of decision 5 (short names, a cap per list, 422 on anything else) apply, and the numbers
 come with the slice.
+
+## Amendment 2 (2026-12-09, Accepted (owner, 2026-12-09, #603)): a runner's folder preference is the one path the hub keeps
+
+**Owner's decision (#603, option A).** Where decision 5 says the inventory is remotes and "never local paths", the **inventory
+stays exactly that**. What changes is that, **next to** the inventory, the hub keeps one thing per runner and org repo: the
+owner's folder preference (ADR-0013 amendment 2, ADR-0002 amendment 1).
+
+- It is read only by the runner's owner and that runner's daemon (`list_runner_repo_placements`, with a person token or that
+  runner's token; any other token is refused, an agent token of the owner's own agent too, and session tokens never reach it).
+- It is **not** part of `report_runner_status` or of `runner.inventory_reported`, and the daemon's reports about it carry
+  results (`ok`, `not_found`, `not_a_repo`, `different_remote`, `set_by_environment`) and never the path.
+- It is **redacted** from the read model and the event payload when the runner is revoked (by its owner, by a deactivation or by
+  an admin revoking all credentials) or the owner clears or replaces it.
+- The daemon follows it with its status poll (every 30 seconds and when turns start or end), because its events are scoped to
+  the owner's person token and a runner token never sees them on the stream.
+

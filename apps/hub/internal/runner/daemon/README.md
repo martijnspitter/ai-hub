@@ -71,6 +71,25 @@ and `HUB_TRIGGER` for the loop guard (below).
   `<repo>`" in the thread (once per message; only the normalised remote, never a path), starts no session and marks the
   items done. Sub-agents work in the repo their lead does. Worktree clean-up runs per home, each from its own repo;
   worktree names carry a hash of the home's path, so homes never touch each other's.
+- **Where it works in each org repo (#603, [ADR-0013](../../../../../docs/adr/0013-repos-are-a-core-concept.md) amendment 2):**
+  the owner may choose a folder per runner and repo on the hub (`hub runner repos set <repo> --folder <path>`; `--automatic`
+  goes back). **Automatic** (the default) is everything above: the daemon's own homes. A **folder** is the owner's choice for
+  that repo: the one local path the hub keeps (ADR-0002 amendment 1), readable only by the owner and by this runner's daemon
+  (`list_runner_repo_placements` with its runner token), never in the inventory or in any log of the daemon.
+  - **Following, live:** the daemon reads its placements with its **status poll** (the first before the first turn, then with
+    every status report: every 30 seconds and when turns start or end), not from the event stream: a placement's events are
+    visible to the owner's person token only, which a runner token is not. A change applies within one interval, without a
+    restart, from the next wake on; a session already running keeps its folder.
+  - **Validating:** the folder must exist, be a git repo (`~` and `~/…` expand to the daemon's home), and have a remote that is
+    the org repo. The daemon reports `ok`, `not_found`, `not_a_repo` or `different_remote` (`report_runner_repo_placements`;
+    never the path; only changes) and the owner sees it in `hub runner repos`. Only an `ok` folder becomes a home: its remotes
+    go into the inventory like any home's; a wake for that repo uses it (a worktree per thread in work mode, as today).
+    One that isn't ok is not used: the repo falls back to the daemon's own homes, else the "no checkout" refusal above.
+  - **The environment wins:** a repo that a home named to this run (`--home`, `HUB_DAEMON_HOMES`, `--repos-dir`; not the working
+    directory the daemon falls back to when it is given none) is a checkout of keeps that home, whatever the hub prefers. The
+    daemon reports that placement as `set_by_environment`, without a path. The order for a repo is: a home named to this run,
+    then the owner's folder, then the working directory.
+  - Clearing or replacing the folder, or revoking the runner, redacts it from the hub's log and read model.
 - **Repos (#139):** with one home, the daemon's sessions work in `--home`'s repo: its `origin` remote, normalised (else its first
   remote; none outside a git checkout). The daemon records it on the sessions it starts (`start_thread_session`
   `repo`, shown in `hub sessions` and the web cockpit) and gives it to woken sessions as `HUB_REPO`, which the hub CLI
