@@ -209,6 +209,8 @@ func TestOverviewShowsTheLiveStateOfAReferenceAndSaysWhenThereAreNoLiveEvents(t 
 			{Kind: "pull_request", Label: "acme/web-app#812", State: "open", Title: &title, Source: &source, Author: &author, Reviewers: &reviewers},
 			{Kind: "issue", Label: "acme/web-app#7", State: "closed", Source: &fetched, Author: &author, Reviewers: &none},
 			{Kind: "either", Label: "acme/web-app#9", State: "unknown"},
+			{Kind: "pull_request", Label: "acme/web-app#813", State: "open", Source: &source, Author: &author, Ci: &client.ThreadReferenceCI{State: "failed", Done: 5, Total: 5, Failed: 2}},
+			{Kind: "pull_request", Label: "acme/web-app#814", State: "open", Source: &source, Author: &author, Ci: &client.ThreadReferenceCI{State: "running", Done: 3, Total: 5}},
 			{Kind: "issue", Label: "ENG-1234", State: "open", Title: &title, Source: &source, Provider: &linear, Status: &status, Assignee: &assignee, Priority: &priority},
 		},
 	}
@@ -220,6 +222,8 @@ func TestOverviewShowsTheLiveStateOfAReferenceAndSaysWhenThereAreNoLiveEvents(t 
 		"  acme/web-app#812 open Fix the login (by anna, review asked of bob)\n",
 		"  acme/web-app#7 closed (by anna, fetched)\n",
 		"  acme/web-app#9 state unknown\n",
+		"  acme/web-app#813 open (by anna, CI failed 2 of 5)\n",
+		"  acme/web-app#814 open (by anna, CI running 3/5)\n",
 		"  ENG-1234 In progress Fix the login (assigned to Anna, High priority)\n",
 		"(no live events: the webhook of GitHub or Linear doesn't reach the hub",
 	} {

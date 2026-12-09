@@ -39,10 +39,10 @@ SELECT count(*) FROM connection_secrets WHERE connection_id = $1;
 -- The state of an item as a delivery or a fetch says it. An older delivery (by GitHub's own clock) never overwrites a newer
 -- one: then nothing changes, and the policy that announces changes sees no change. changed says whether anything shown
 -- differs, previous_state what the state was (empty for an item the hub hears of for the first time).
-INSERT INTO github_items (repo_key, number, repo, kind, title, state, author, reviewers, url, head_branch, withheld, fetched,
+INSERT INTO github_items (repo_key, number, repo, kind, title, state, author, reviewers, url, head_branch, head_sha, withheld, fetched,
                           provider_updated_at, updated_at, last_event_id, previous_state, changed, issue_keys)
 VALUES (sqlc.arg(repo_key), sqlc.arg(number), sqlc.arg(repo), sqlc.arg(kind), sqlc.arg(title), sqlc.arg(state), sqlc.arg(author),
-        sqlc.arg(reviewers)::text[], sqlc.arg(url), sqlc.arg(head_branch), sqlc.arg(withheld)::text[], sqlc.arg(fetched),
+        sqlc.arg(reviewers)::text[], sqlc.arg(url), sqlc.arg(head_branch), sqlc.arg(head_sha), sqlc.arg(withheld)::text[], sqlc.arg(fetched),
         sqlc.narg(provider_updated_at), sqlc.arg(updated_at), sqlc.arg(last_event_id), '', true, sqlc.arg(issue_keys)::text[])
 ON CONFLICT (repo_key, number) DO UPDATE SET
     repo = EXCLUDED.repo,
@@ -53,6 +53,7 @@ ON CONFLICT (repo_key, number) DO UPDATE SET
     reviewers = EXCLUDED.reviewers,
     url = EXCLUDED.url,
     head_branch = CASE WHEN EXCLUDED.head_branch = '' THEN github_items.head_branch ELSE EXCLUDED.head_branch END,
+    head_sha = CASE WHEN EXCLUDED.head_sha = '' THEN github_items.head_sha ELSE EXCLUDED.head_sha END,
     issue_keys = EXCLUDED.issue_keys,
     withheld = EXCLUDED.withheld,
     fetched = EXCLUDED.fetched,
@@ -231,3 +232,45 @@ LIMIT sqlc.arg(max_rows);
 SELECT upper(split_part(r.repo_key, ':', 2))::text AS team_key, r.number::bigint AS number FROM thread_references r
 LEFT JOIN linear_items i ON i.issue_key = lower(split_part(r.repo_key, ':', 2)) || '-' || r.number::text
 WHERE r.message_id = $1 AND r.repo_key LIKE 'linear:%' AND i.issue_key IS NULL;
+
+-- name: UpsertCheck :exec
+-- One check suite or run of a commit as a delivery or a fetch says it (#424).
+INSERT INTO github_checks (repo_key, head_sha, check_key, kind, name, status, conclusion, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+ON CONFLICT (repo_key, head_sha, check_key) DO UPDATE SET
+    kind = EXCLUDED.kind, name = EXCLUDED.name, status = EXCLUDED.status, conclusion = EXCLUDED.conclusion, updated_at = EXCLUDED.updated_at;
+
+-- name: DeleteChecksOfCommit :exec
+-- A fetch lists all the checks of a commit: what it doesn't list is gone.
+DELETE FROM github_checks WHERE repo_key = $1 AND head_sha = $2;
+
+-- name: ChecksOfCommit :many
+SELECT * FROM github_checks WHERE repo_key = $1 AND head_sha = $2 ORDER BY check_key;
+
+-- name: ChecksOfItems :many
+-- The checks of the head commits of the items "repo_key#number" (#424).
+SELECT i.repo_key, i.number, c.kind, c.status, c.conclusion, c.check_key, c.name
+FROM github_items i JOIN github_checks c ON c.repo_key = i.repo_key AND c.head_sha = i.head_sha
+WHERE i.head_sha <> '' AND i.repo_key || '#' || i.number::text = ANY(sqlc.arg(keys)::text[])
+ORDER BY i.repo_key, i.number, c.check_key;
+
+-- name: OpenPullRequestsOfCommit :many
+-- The open pull requests whose head is the commit: what its checks are about.
+SELECT * FROM github_items WHERE repo_key = $1 AND head_sha = $2 AND kind = 'pull_request' AND state IN ('open', 'draft') ORDER BY number;
+
+-- name: InsertCIFinished :execrows
+-- A finished CI of a commit, once per verdict: no row inserted means it was announced (or seen) already. event_id is empty for a
+-- CI the hub learned of long after it ended, which is no news.
+INSERT INTO github_ci_finished (repo_key, head_sha, outcome, event_id, done, total, failed)
+VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING;
+
+-- name: CIFinishedBy :one
+SELECT * FROM github_ci_finished WHERE event_id = $1;
+
+-- name: MessagesReferencing :many
+-- The messages that mention an item by name, and where.
+SELECT DISTINCT thread_id, message_id FROM thread_references WHERE repo_key = $1 AND number = $2 AND repo_key <> '';
+
+-- name: BareMessagesReferencing :many
+-- The messages that mention #number without a repo: the caller keeps those whose thread's repo is the item's.
+SELECT DISTINCT thread_id, message_id FROM thread_references WHERE repo_key = '' AND number = $1;

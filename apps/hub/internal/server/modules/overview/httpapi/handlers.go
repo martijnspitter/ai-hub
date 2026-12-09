@@ -269,5 +269,8 @@ func toReference(r app.LinkedItem) api.ThreadReference {
 	}
 	out.Provider = optional(r.Provider)
 	out.Status, out.Assignee, out.Priority = optional(r.Status), optional(r.Assignee), optional(r.Priority)
+	if r.CI.State != "" {
+		out.Ci = &api.ThreadReferenceCI{State: r.CI.State, Done: r.CI.Done, Total: r.CI.Total, Failed: r.CI.Failed}
+	}
 	return out
 }

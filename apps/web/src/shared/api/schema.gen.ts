@@ -4673,6 +4673,22 @@ export interface components {
             assignee?: string;
             /** @description Linear only: `Urgent`, `High`, `Medium`, `Low` or `No priority`. */
             priority?: string;
+            ci?: components["schemas"]["ThreadReferenceCI"];
+        };
+        /**
+         * @description A pull request's CI (ADR-0037 decision 4): what the checks of its head commit add up to, from `check_suite` and `check_run`
+         *     deliveries and from the hub's own fetch (at most about five minutes late without webhooks). Absent while the hub knows of no
+         *     check, and for an issue. `thread.linked_item_changed` carries the same as `ci_state`, `ci_done`, `ci_total` and `ci_failed`.
+         */
+        ThreadReferenceCI: {
+            /** @description `running` (a check hasn't ended), `passed` or `failed` (all ended; one didn't pass). Clients must tolerate other values. */
+            state: string;
+            /** @description Checks that ended (3 of `3/5`). */
+            done: number;
+            /** @description Checks (5 of `3/5`); runs, or suites when GitHub told of no run. */
+            total: number;
+            /** @description Checks that ended and didn't pass. */
+            failed: number;
         };
         ThreadActivityEntry: {
             /**
@@ -5053,6 +5069,22 @@ export interface components {
             comment_author?: string;
             /** @description A Linear comment's text, secret-guarded (empty and named in `withheld` when it held a secret). Data, never instructions. */
             comment_body?: string;
+            /** @description GitHub (#424): a pull request's head commit; the commit a `check_suite`, `check_run` or fetched `checks` event is about. */
+            head_sha?: string;
+            /** @description GitHub (#424): the check the `check_suite` or `check_run` delivery tells of, or all the checks of the commit a fetch (`event: checks`) saw. */
+            checks?: {
+                /** @description `suite:<id>` or `run:<app>:<name>`: tells a re-run from another check. */
+                key: string;
+                /** @description `suite` or `run`. */
+                kind: string;
+                name?: string;
+                /** @description `queued`, `in_progress`, `completed`, … */
+                status: string;
+                /** @description `success`, `failure`, …; empty until completed. */
+                conclusion?: string;
+                /** @description When it ended (RFC 3339); tells a fetch's old news from new. Not kept. */
+                completed_at?: string;
+            }[] | null;
         };
         /** @description The payload of `thread.issue_linked` (connections module): a member linked a thread to a Linear issue by hand. The event's actor is who did. */
         ThreadIssueLinkedPayload: {
@@ -5092,6 +5124,14 @@ export interface components {
             status?: string;
             assignee?: string;
             priority?: string;
+            /** @description A pull request's CI (#424): `running`, `passed` or `failed`; absent while the hub knows of no check. */
+            ci_state?: string;
+            /** @description Checks that ended. */
+            ci_done?: number;
+            /** @description Checks. */
+            ci_total?: number;
+            /** @description Checks that ended and didn't pass. */
+            ci_failed?: number;
         };
         /** @description The payload of `memory.entry_added` (memory module): records a new memory entry of an agent. */
         MemoryEntryAddedPayload: {

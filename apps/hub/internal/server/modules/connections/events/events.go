@@ -20,6 +20,10 @@ const (
 	TypeThreadIssueUnlinked = domain.TypeThreadIssueUnlinked // thread.issue_unlinked
 )
 
+// CIChanges are the changes (of an external_event@1 card) that tell a pull request's CI finished: the hub's own entries whose
+// mention may wake the agent whose pull request it is (#424).
+var CIChanges = []string{domain.CIChange(domain.CI{State: domain.CIFailed}), domain.CIChange(domain.CI{State: domain.CIPassed})}
+
 // Payloads.
 type (
 	// ConnectionCreated is connection.created: an admin set up a connection (no secret in it).

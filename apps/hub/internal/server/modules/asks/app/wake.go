@@ -11,6 +11,8 @@ import (
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/domain"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/store"
+	connectionsevents "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/connections/events"
+	inboxapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/inbox/app"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
@@ -200,7 +202,7 @@ func (w waker) decide(ctx context.Context, tx pgx.Tx, agentID, itemID, mode stri
 			return nil, "", err
 		}
 		events = append(events, placed.Events...)
-	} else if outcome.Decision == domain.WakeDeny && r.Trigger.AuthorID != eventstore.SystemActor {
+	} else if outcome.Decision == domain.WakeDeny && r.Trigger.AuthorID != eventstore.SystemActor && !r.Trigger.ByHub {
 		body := deniedNotice(author, agent, policyDenied(agent, outcome.Reason, mode))
 		placed, err := w.threads.PostNotice(ctx, tx, r.Trigger.ThreadID, kernel.NewID("msg"), body, []string{r.Trigger.AuthorID})
 		if err != nil {
@@ -308,10 +310,33 @@ func (w waker) trigger(ctx context.Context, tx pgx.Tx, itemID string) (domain.Tr
 	if err != nil || !ok {
 		return domain.Trigger{}, err
 	}
+	byHub := false
+	if author == eventstore.SystemActor {
+		if author, byHub, err = w.hubTrigger(ctx, tx, item); err != nil {
+			return domain.Trigger{}, err
+		}
+	}
 	return domain.Trigger{
 		Exists: true, ItemID: item.ID, RecipientID: item.RecipientID, MessageID: item.MessageID, ThreadID: item.ThreadID,
-		SpaceID: item.SpaceID, AuthorID: author,
+		SpaceID: item.SpaceID, AuthorID: author, ByHub: byHub,
 	}, nil
+}
+
+// hubTrigger decides who triggers the agent's turn for an entry of the hub (ADR-0034, #424). A finished CI on the agent's own
+// pull request follows the thread's own trigger: whoever triggered the agent's latest approved turn in the thread (the owner's
+// own turn gives an owner-trigger turn, someone else's keeps the policy that applies to them), so CI never widens what the thread
+// was allowed (ADR-0029). Every other entry of the hub stays the hub's, as before. The agent has no approved turn in the thread:
+// the hub's.
+func (w waker) hubTrigger(ctx context.Context, tx pgx.Tx, item inboxapp.ItemRef) (author string, byHub bool, err error) {
+	ci, err := w.threads.HasCardChange(ctx, tx, item.MessageID, "external_event", connectionsevents.CIChanges)
+	if err != nil || !ci {
+		return eventstore.SystemActor, false, err
+	}
+	rows, err := store.New(tx).ApprovedWakesOfThread(ctx, store.ApprovedWakesOfThreadParams{AgentID: item.RecipientID, ThreadID: item.ThreadID})
+	if err != nil || len(rows) == 0 {
+		return eventstore.SystemActor, false, err
+	}
+	return rows[0].TriggerAuthorID, true, nil
 }
 
 // profiles looks profiles up through tx and fills gaps (e.g. a deleted actor) with the bare id, as resolve does.

@@ -45,6 +45,36 @@ func (q *Queries) ActiveLinearTeams(ctx context.Context) ([]string, error) {
 	return teams, err
 }
 
+const bareMessagesReferencing = `-- name: BareMessagesReferencing :many
+SELECT DISTINCT thread_id, message_id FROM thread_references WHERE repo_key = '' AND number = $1
+`
+
+type BareMessagesReferencingRow struct {
+	ThreadID  string
+	MessageID string
+}
+
+// The messages that mention #number without a repo: the caller keeps those whose thread's repo is the item's.
+func (q *Queries) BareMessagesReferencing(ctx context.Context, number int64) ([]BareMessagesReferencingRow, error) {
+	rows, err := q.db.Query(ctx, bareMessagesReferencing, number)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BareMessagesReferencingRow
+	for rows.Next() {
+		var i BareMessagesReferencingRow
+		if err := rows.Scan(&i.ThreadID, &i.MessageID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const bareReferenceThreads = `-- name: BareReferenceThreads :many
 SELECT DISTINCT thread_id FROM thread_references WHERE repo_key = '' AND number = $1
 `
@@ -100,6 +130,109 @@ func (q *Queries) BareReferencesOfMessage(ctx context.Context, messageID string)
 	return items, nil
 }
 
+const cIFinishedBy = `-- name: CIFinishedBy :one
+SELECT repo_key, head_sha, outcome, event_id, done, total, failed FROM github_ci_finished WHERE event_id = $1
+`
+
+func (q *Queries) CIFinishedBy(ctx context.Context, eventID string) (GithubCiFinished, error) {
+	row := q.db.QueryRow(ctx, cIFinishedBy, eventID)
+	var i GithubCiFinished
+	err := row.Scan(
+		&i.RepoKey,
+		&i.HeadSha,
+		&i.Outcome,
+		&i.EventID,
+		&i.Done,
+		&i.Total,
+		&i.Failed,
+	)
+	return i, err
+}
+
+const checksOfCommit = `-- name: ChecksOfCommit :many
+SELECT repo_key, head_sha, check_key, kind, name, status, conclusion, updated_at FROM github_checks WHERE repo_key = $1 AND head_sha = $2 ORDER BY check_key
+`
+
+type ChecksOfCommitParams struct {
+	RepoKey string
+	HeadSha string
+}
+
+func (q *Queries) ChecksOfCommit(ctx context.Context, arg ChecksOfCommitParams) ([]GithubCheck, error) {
+	rows, err := q.db.Query(ctx, checksOfCommit, arg.RepoKey, arg.HeadSha)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GithubCheck
+	for rows.Next() {
+		var i GithubCheck
+		if err := rows.Scan(
+			&i.RepoKey,
+			&i.HeadSha,
+			&i.CheckKey,
+			&i.Kind,
+			&i.Name,
+			&i.Status,
+			&i.Conclusion,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const checksOfItems = `-- name: ChecksOfItems :many
+SELECT i.repo_key, i.number, c.kind, c.status, c.conclusion, c.check_key, c.name
+FROM github_items i JOIN github_checks c ON c.repo_key = i.repo_key AND c.head_sha = i.head_sha
+WHERE i.head_sha <> '' AND i.repo_key || '#' || i.number::text = ANY($1::text[])
+ORDER BY i.repo_key, i.number, c.check_key
+`
+
+type ChecksOfItemsRow struct {
+	RepoKey    string
+	Number     int64
+	Kind       string
+	Status     string
+	Conclusion string
+	CheckKey   string
+	Name       string
+}
+
+// The checks of the head commits of the items "repo_key#number" (#424).
+func (q *Queries) ChecksOfItems(ctx context.Context, keys []string) ([]ChecksOfItemsRow, error) {
+	rows, err := q.db.Query(ctx, checksOfItems, keys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ChecksOfItemsRow
+	for rows.Next() {
+		var i ChecksOfItemsRow
+		if err := rows.Scan(
+			&i.RepoKey,
+			&i.Number,
+			&i.Kind,
+			&i.Status,
+			&i.Conclusion,
+			&i.CheckKey,
+			&i.Name,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const connectionByID = `-- name: ConnectionByID :one
 SELECT id, kind, status, app_id, installation_id, created_by, created_at, revoked_by, revoked_at, workspace, teams FROM connections WHERE id = $1
 `
@@ -132,6 +265,21 @@ func (q *Queries) CountSecrets(ctx context.Context, connectionID string) (int64,
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const deleteChecksOfCommit = `-- name: DeleteChecksOfCommit :exec
+DELETE FROM github_checks WHERE repo_key = $1 AND head_sha = $2
+`
+
+type DeleteChecksOfCommitParams struct {
+	RepoKey string
+	HeadSha string
+}
+
+// A fetch lists all the checks of a commit: what it doesn't list is gone.
+func (q *Queries) DeleteChecksOfCommit(ctx context.Context, arg DeleteChecksOfCommitParams) error {
+	_, err := q.db.Exec(ctx, deleteChecksOfCommit, arg.RepoKey, arg.HeadSha)
+	return err
 }
 
 const deleteLinearCommentsOfMessage = `-- name: DeleteLinearCommentsOfMessage :exec
@@ -192,6 +340,39 @@ func (q *Queries) GetSecret(ctx context.Context, arg GetSecretParams) (GetSecret
 	var i GetSecretRow
 	err := row.Scan(&i.KeyID, &i.WrappedKey, &i.Ciphertext)
 	return i, err
+}
+
+const insertCIFinished = `-- name: InsertCIFinished :execrows
+INSERT INTO github_ci_finished (repo_key, head_sha, outcome, event_id, done, total, failed)
+VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING
+`
+
+type InsertCIFinishedParams struct {
+	RepoKey string
+	HeadSha string
+	Outcome string
+	EventID string
+	Done    int64
+	Total   int64
+	Failed  int64
+}
+
+// A finished CI of a commit, once per verdict: no row inserted means it was announced (or seen) already. event_id is empty for a
+// CI the hub learned of long after it ended, which is no news.
+func (q *Queries) InsertCIFinished(ctx context.Context, arg InsertCIFinishedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertCIFinished,
+		arg.RepoKey,
+		arg.HeadSha,
+		arg.Outcome,
+		arg.EventID,
+		arg.Done,
+		arg.Total,
+		arg.Failed,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const insertConnection = `-- name: InsertConnection :exec
@@ -284,7 +465,7 @@ func (q *Queries) InsertThreadReference(ctx context.Context, arg InsertThreadRef
 }
 
 const itemByKey = `-- name: ItemByKey :one
-SELECT repo_key, number, repo, kind, title, state, author, reviewers, url, head_branch, withheld, fetched, provider_updated_at, updated_at, last_event_id, previous_state, changed, issue_keys FROM github_items WHERE repo_key = $1 AND number = $2
+SELECT repo_key, number, repo, kind, title, state, author, reviewers, url, head_branch, withheld, fetched, provider_updated_at, updated_at, last_event_id, previous_state, changed, issue_keys, head_sha FROM github_items WHERE repo_key = $1 AND number = $2
 `
 
 type ItemByKeyParams struct {
@@ -314,12 +495,13 @@ func (q *Queries) ItemByKey(ctx context.Context, arg ItemByKeyParams) (GithubIte
 		&i.PreviousState,
 		&i.Changed,
 		&i.IssueKeys,
+		&i.HeadSha,
 	)
 	return i, err
 }
 
 const itemChangedBy = `-- name: ItemChangedBy :one
-SELECT repo_key, number, repo, kind, title, state, author, reviewers, url, head_branch, withheld, fetched, provider_updated_at, updated_at, last_event_id, previous_state, changed, issue_keys FROM github_items WHERE last_event_id = $1 AND changed
+SELECT repo_key, number, repo, kind, title, state, author, reviewers, url, head_branch, withheld, fetched, provider_updated_at, updated_at, last_event_id, previous_state, changed, issue_keys, head_sha FROM github_items WHERE last_event_id = $1 AND changed
 `
 
 // The item the event changed, when it changed something shown.
@@ -345,12 +527,13 @@ func (q *Queries) ItemChangedBy(ctx context.Context, lastEventID string) (Github
 		&i.PreviousState,
 		&i.Changed,
 		&i.IssueKeys,
+		&i.HeadSha,
 	)
 	return i, err
 }
 
 const itemsOfKeysOrBranch = `-- name: ItemsOfKeysOrBranch :many
-SELECT repo_key, number, repo, kind, title, state, author, reviewers, url, head_branch, withheld, fetched, provider_updated_at, updated_at, last_event_id, previous_state, changed, issue_keys FROM github_items
+SELECT repo_key, number, repo, kind, title, state, author, reviewers, url, head_branch, withheld, fetched, provider_updated_at, updated_at, last_event_id, previous_state, changed, issue_keys, head_sha FROM github_items
 WHERE repo_key || '#' || number::text = ANY($1::text[])
    OR ($2::text <> '' AND head_branch = $2::text)
    OR issue_keys && $3::text[]
@@ -393,6 +576,7 @@ func (q *Queries) ItemsOfKeysOrBranch(ctx context.Context, arg ItemsOfKeysOrBran
 			&i.PreviousState,
 			&i.Changed,
 			&i.IssueKeys,
+			&i.HeadSha,
 		); err != nil {
 			return nil, err
 		}
@@ -702,6 +886,91 @@ func (q *Queries) ListConnections(ctx context.Context, arg ListConnectionsParams
 	return items, nil
 }
 
+const messagesReferencing = `-- name: MessagesReferencing :many
+SELECT DISTINCT thread_id, message_id FROM thread_references WHERE repo_key = $1 AND number = $2 AND repo_key <> ''
+`
+
+type MessagesReferencingParams struct {
+	RepoKey string
+	Number  int64
+}
+
+type MessagesReferencingRow struct {
+	ThreadID  string
+	MessageID string
+}
+
+// The messages that mention an item by name, and where.
+func (q *Queries) MessagesReferencing(ctx context.Context, arg MessagesReferencingParams) ([]MessagesReferencingRow, error) {
+	rows, err := q.db.Query(ctx, messagesReferencing, arg.RepoKey, arg.Number)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MessagesReferencingRow
+	for rows.Next() {
+		var i MessagesReferencingRow
+		if err := rows.Scan(&i.ThreadID, &i.MessageID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const openPullRequestsOfCommit = `-- name: OpenPullRequestsOfCommit :many
+SELECT repo_key, number, repo, kind, title, state, author, reviewers, url, head_branch, withheld, fetched, provider_updated_at, updated_at, last_event_id, previous_state, changed, issue_keys, head_sha FROM github_items WHERE repo_key = $1 AND head_sha = $2 AND kind = 'pull_request' AND state IN ('open', 'draft') ORDER BY number
+`
+
+type OpenPullRequestsOfCommitParams struct {
+	RepoKey string
+	HeadSha string
+}
+
+// The open pull requests whose head is the commit: what its checks are about.
+func (q *Queries) OpenPullRequestsOfCommit(ctx context.Context, arg OpenPullRequestsOfCommitParams) ([]GithubItem, error) {
+	rows, err := q.db.Query(ctx, openPullRequestsOfCommit, arg.RepoKey, arg.HeadSha)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GithubItem
+	for rows.Next() {
+		var i GithubItem
+		if err := rows.Scan(
+			&i.RepoKey,
+			&i.Number,
+			&i.Repo,
+			&i.Kind,
+			&i.Title,
+			&i.State,
+			&i.Author,
+			&i.Reviewers,
+			&i.Url,
+			&i.HeadBranch,
+			&i.Withheld,
+			&i.Fetched,
+			&i.ProviderUpdatedAt,
+			&i.UpdatedAt,
+			&i.LastEventID,
+			&i.PreviousState,
+			&i.Changed,
+			&i.IssueKeys,
+			&i.HeadSha,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const putSecret = `-- name: PutSecret :exec
 INSERT INTO connection_secrets (connection_id, name, key_id, wrapped_key, ciphertext)
 VALUES ($1, $2, $3, $4, $5)
@@ -969,12 +1238,45 @@ func (q *Queries) UnknownLinearOfMessage(ctx context.Context, messageID string) 
 	return items, nil
 }
 
+const upsertCheck = `-- name: UpsertCheck :exec
+INSERT INTO github_checks (repo_key, head_sha, check_key, kind, name, status, conclusion, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+ON CONFLICT (repo_key, head_sha, check_key) DO UPDATE SET
+    kind = EXCLUDED.kind, name = EXCLUDED.name, status = EXCLUDED.status, conclusion = EXCLUDED.conclusion, updated_at = EXCLUDED.updated_at
+`
+
+type UpsertCheckParams struct {
+	RepoKey    string
+	HeadSha    string
+	CheckKey   string
+	Kind       string
+	Name       string
+	Status     string
+	Conclusion string
+	UpdatedAt  time.Time
+}
+
+// One check suite or run of a commit as a delivery or a fetch says it (#424).
+func (q *Queries) UpsertCheck(ctx context.Context, arg UpsertCheckParams) error {
+	_, err := q.db.Exec(ctx, upsertCheck,
+		arg.RepoKey,
+		arg.HeadSha,
+		arg.CheckKey,
+		arg.Kind,
+		arg.Name,
+		arg.Status,
+		arg.Conclusion,
+		arg.UpdatedAt,
+	)
+	return err
+}
+
 const upsertItem = `-- name: UpsertItem :exec
-INSERT INTO github_items (repo_key, number, repo, kind, title, state, author, reviewers, url, head_branch, withheld, fetched,
+INSERT INTO github_items (repo_key, number, repo, kind, title, state, author, reviewers, url, head_branch, head_sha, withheld, fetched,
                           provider_updated_at, updated_at, last_event_id, previous_state, changed, issue_keys)
 VALUES ($1, $2, $3, $4, $5, $6, $7,
-        $8::text[], $9, $10, $11::text[], $12,
-        $13, $14, $15, '', true, $16::text[])
+        $8::text[], $9, $10, $11, $12::text[], $13,
+        $14, $15, $16, '', true, $17::text[])
 ON CONFLICT (repo_key, number) DO UPDATE SET
     repo = EXCLUDED.repo,
     kind = EXCLUDED.kind,
@@ -984,6 +1286,7 @@ ON CONFLICT (repo_key, number) DO UPDATE SET
     reviewers = EXCLUDED.reviewers,
     url = EXCLUDED.url,
     head_branch = CASE WHEN EXCLUDED.head_branch = '' THEN github_items.head_branch ELSE EXCLUDED.head_branch END,
+    head_sha = CASE WHEN EXCLUDED.head_sha = '' THEN github_items.head_sha ELSE EXCLUDED.head_sha END,
     issue_keys = EXCLUDED.issue_keys,
     withheld = EXCLUDED.withheld,
     fetched = EXCLUDED.fetched,
@@ -1008,6 +1311,7 @@ type UpsertItemParams struct {
 	Reviewers         []string
 	Url               string
 	HeadBranch        string
+	HeadSha           string
 	Withheld          []string
 	Fetched           bool
 	ProviderUpdatedAt *time.Time
@@ -1031,6 +1335,7 @@ func (q *Queries) UpsertItem(ctx context.Context, arg UpsertItemParams) error {
 		arg.Reviewers,
 		arg.Url,
 		arg.HeadBranch,
+		arg.HeadSha,
 		arg.Withheld,
 		arg.Fetched,
 		arg.ProviderUpdatedAt,

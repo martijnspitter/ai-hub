@@ -861,6 +861,27 @@ func (q *Queries) MessageByID(ctx context.Context, id string) (Message, error) {
 	return i, err
 }
 
+const messageHasCardChange = `-- name: MessageHasCardChange :one
+SELECT EXISTS (
+    SELECT 1 FROM messages m, jsonb_array_elements(m.cards) c
+    WHERE m.id = $1 AND c->>'type' = $2::text AND c->'data'->>'change' = ANY($3::text[])
+)::bool
+`
+
+type MessageHasCardChangeParams struct {
+	MessageID string
+	CardType  string
+	Changes   []string
+}
+
+// Whether the message carries a card of the type whose data's change is one of changes (#424: the hub's CI entries).
+func (q *Queries) MessageHasCardChange(ctx context.Context, arg MessageHasCardChangeParams) (bool, error) {
+	row := q.db.QueryRow(ctx, messageHasCardChange, arg.MessageID, arg.CardType, arg.Changes)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const messageSeqsInThread = `-- name: MessageSeqsInThread :many
 SELECT id, seq FROM messages WHERE thread_id = $1
 `
@@ -1715,4 +1736,30 @@ type UpdateMessageCardsParams struct {
 func (q *Queries) UpdateMessageCards(ctx context.Context, arg UpdateMessageCardsParams) error {
 	_, err := q.db.Exec(ctx, updateMessageCards, arg.Cards, arg.Version, arg.ID)
 	return err
+}
+
+const workAgentsOfThread = `-- name: WorkAgentsOfThread :many
+SELECT DISTINCT author_id::text FROM messages
+WHERE thread_id = $1 AND author_id LIKE 'agt%' AND via->>'mode' = 'work' AND deleted_at IS NULL
+`
+
+// The agents that posted in the thread from a work-mode session (#424): the ones whose branch agent/<thread> it is.
+func (q *Queries) WorkAgentsOfThread(ctx context.Context, threadID string) ([]string, error) {
+	rows, err := q.db.Query(ctx, workAgentsOfThread, threadID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var author_id string
+		if err := rows.Scan(&author_id); err != nil {
+			return nil, err
+		}
+		items = append(items, author_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
