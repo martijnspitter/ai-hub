@@ -143,7 +143,7 @@ link, with the values its command needs; it appears in the command centre only w
 
 | Action | What it does | Keys | Command |
 |---|---|---|---|
-| `composer.chooseRepo` | Choose the repo of the new thread… | `mod+shift+g` | `open_command_view` |
+| `composer.chooseRepo` | Start in another repo… | `mod+shift+g` | `open_command_view` |
 
 ## When a reply answers an ask
 

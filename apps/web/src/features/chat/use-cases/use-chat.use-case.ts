@@ -168,7 +168,7 @@ export function useChat(
 	switch (space.kind) {
 		case "channel":
 			title = translate("channels.name", { name: space.channel });
-			subtitle = [channel?.topic, channel?.repo].filter(Boolean).join(" · ");
+			subtitle = channel?.topic ?? "";
 			break;
 		case "direct":
 			title = conversation
@@ -442,6 +442,9 @@ export function useChat(
 			channelId: channel?.id ?? "",
 			channelNotifyMode: channelNotify,
 			channelRepo: channel?.repo ?? "",
+			// Any member may set it (`set_channel_repo`); the hub says who is one.
+			canSetChannelRepo: channel?.isMember ?? false,
+			agentsCount: translate("chat.agents.count", { count: String(agents.length) }),
 			channelMenuLabel: channel
 				? translate("channel.menu.label", {
 						name: translate("channels.name", { name: channel.name }),

@@ -1677,6 +1677,18 @@ type AddReactionRequest struct {
 	Emoji ReactionEmoji `json:"emoji"`
 }
 
+// AddRepoRequest defines model for AddRepoRequest.
+type AddRepoRequest struct {
+	// DefaultBranch Defaults to `main`.
+	DefaultBranch *string `json:"default_branch,omitempty"`
+
+	// Name Display name; defaults to the last segment of the remote.
+	Name *string `json:"name,omitempty"`
+
+	// Remote A git remote in any form the hub normalises (`github.com/acme/web-app`, an https or ssh URL, scp-like `git@host:owner/name`).
+	Remote string `json:"remote"`
+}
+
 // AddSubAgentRequest defines model for AddSubAgentRequest.
 type AddSubAgentRequest struct {
 	// Brief What this sub-agent works on. It starts a thread in the swarm channel.
@@ -1806,7 +1818,7 @@ type AgentProfile struct {
 	// OnBehalfOf Personal agents only, the person the agent acts for.
 	OnBehalfOf *Actor `json:"on_behalf_of,omitempty"`
 
-	// PreferredRepo The repo the owner prefers their agent's new threads to work in (#291), a normalised remote the hub knows.
+	// PreferredRepo The repo the owner prefers their agent's new threads to work in (#291), a normalised remote on the org's list.
 	// The last step of the repo cascade: thread, then channel, then this. Absent when the owner set none.
 	PreferredRepo *string `json:"preferred_repo,omitempty"`
 
@@ -2206,8 +2218,12 @@ type Channel struct {
 
 	// Repo The channel's repo (#291), a normalised remote; the middle step of the repo cascade for the threads started in
 	// it. Absent when it has none. Change it with set_channel_repo.
-	Repo  *string `json:"repo,omitempty"`
-	Topic string  `json:"topic"`
+	Repo *string `json:"repo,omitempty"`
+
+	// RepoRemoved True when the org had `repo` on its list and an admin removed it (remove_repo, #603): the channel keeps it
+	// and reads it as removed. Absent otherwise, also for a repo the org never added.
+	RepoRemoved *bool  `json:"repo_removed,omitempty"`
+	Topic       string `json:"topic"`
 }
 
 // ChannelNotify `normal`: replies in threads you posted in, direct messages, mentions and asks. `muted`: only asks and mentions.
@@ -2310,7 +2326,7 @@ type CreateAskRequestKind string
 type CreateChannelRequest struct {
 	Name string `json:"name"`
 
-	// Repo The channel's repo (#291), optional. A normalised remote the hub knows; see set_channel_repo.
+	// Repo The channel's repo (#291), optional. A normalised remote on the org's list (list_repos); see set_channel_repo.
 	Repo  *string `json:"repo,omitempty"`
 	Topic *string `json:"topic,omitempty"`
 }
@@ -2595,8 +2611,14 @@ type EventPayloads struct {
 	// ReactionRemoved The payload of `reaction.removed` (messaging module): records that the event's actor took their reaction back.
 	ReactionRemoved *ReactionRemovedPayload `json:"reaction.removed,omitempty"`
 
+	// RepoAdded The payload of `repo.added` (identity module): an admin put a repo on the org's list (#603).
+	RepoAdded *RepoAddedPayload `json:"repo.added,omitempty"`
+
 	// RepoDiscovered The payload of `repo.discovered` (identity module): records that the hub saw a repo for the first time, in a runner's inventory (ADR-0013).
 	RepoDiscovered *RepoDiscoveredPayload `json:"repo.discovered,omitempty"`
+
+	// RepoRemoved The payload of `repo.removed` (identity module): an admin took a repo off the org's list (#603).
+	RepoRemoved *RepoRemovedPayload `json:"repo.removed,omitempty"`
 
 	// RunnerInventoryReported The payload of `runner.inventory_reported` (identity module): records what a runner can run: its harnesses, repos and isolation.
 	RunnerInventoryReported *RunnerInventoryReportedPayload `json:"runner.inventory_reported,omitempty"`
@@ -3442,6 +3464,51 @@ type OrgNamedPayload struct {
 	Name string `json:"name"`
 }
 
+// OrgRepo A repo on the organisation's list (glossary: Repo, #603).
+type OrgRepo struct {
+	AddedAt time.Time `json:"added_at"`
+
+	// AddedBy The admin who added it (`usr_…`).
+	AddedBy       *string `json:"added_by,omitempty"`
+	DefaultBranch string  `json:"default_branch"`
+
+	// Id `repo_…`.
+	Id string `json:"id"`
+
+	// Name The display name an admin gave it.
+	Name string `json:"name"`
+
+	// Remote The normalised remote (`github.com/acme/web-app`), never a local path (ADR-0013).
+	Remote string `json:"remote"`
+
+	// RemovedAt When an admin removed it; absent while it is on the list.
+	RemovedAt *time.Time `json:"removed_at,omitempty"`
+}
+
+// OrgRepoChanged defines model for OrgRepoChanged.
+type OrgRepoChanged struct {
+	AddedAt time.Time `json:"added_at"`
+
+	// AddedBy The admin who added it (`usr_…`).
+	AddedBy       *string `json:"added_by,omitempty"`
+	DefaultBranch string  `json:"default_branch"`
+
+	// Id `repo_…`.
+	Id string `json:"id"`
+
+	// Name The display name an admin gave it.
+	Name string `json:"name"`
+
+	// Remote The normalised remote (`github.com/acme/web-app`), never a local path (ADR-0013).
+	Remote string `json:"remote"`
+
+	// RemovedAt When an admin removed it; absent while it is on the list.
+	RemovedAt *time.Time `json:"removed_at,omitempty"`
+
+	// Seq Seq of the event this call wrote.
+	Seq int64 `json:"seq"`
+}
+
 // OrgSettings defines model for OrgSettings.
 type OrgSettings struct {
 	// AllowListSource Where a setting's value comes from: `env` (the server's environment, read-only here), `database` (an admin set it)
@@ -3566,7 +3633,7 @@ type PostMessageRequest struct {
 	// Cards Typed cards from the hub's catalog (ADR-0026), shown below the body.
 	Cards *[]CardInput `json:"cards,omitempty"`
 
-	// Repo The repo the thread works in (#291), optional: a normalised remote the hub knows. It starts the thread's
+	// Repo The repo the thread works in (#291), optional: a normalised remote on the org's list. It starts the thread's
 	// cascade (thread, channel, the agent's preferred repo) that decides which of the agent's runners takes the
 	// thread's session, and never changes.
 	Repo *string `json:"repo,omitempty"`
@@ -3726,11 +3793,36 @@ type ReplyToThreadRequest struct {
 	Cards *[]CardInput `json:"cards,omitempty"`
 }
 
+// RepoAddedPayload The payload of `repo.added` (identity module): an admin put a repo on the org's list (#603).
+type RepoAddedPayload struct {
+	AddedBy       string `json:"added_by"`
+	DefaultBranch string `json:"default_branch"`
+	Name          string `json:"name"`
+	Remote        string `json:"remote"`
+	RepoId        string `json:"repo_id"`
+}
+
 // RepoDiscoveredPayload The payload of `repo.discovered` (identity module): records that the hub saw a repo for the first time, in a runner's inventory (ADR-0013).
 type RepoDiscoveredPayload struct {
 	AgentId string `json:"agent_id"`
 	Remote  string `json:"remote"`
 	RepoId  string `json:"repo_id"`
+}
+
+// RepoRemovedPayload The payload of `repo.removed` (identity module): an admin took a repo off the org's list (#603).
+type RepoRemovedPayload struct {
+	Remote    string `json:"remote"`
+	RemovedBy string `json:"removed_by"`
+	RepoId    string `json:"repo_id"`
+}
+
+// RepoSuggestion A repo that runners report and the org's list doesn't have (list_repo_suggestions).
+type RepoSuggestion struct {
+	// Remote The normalised remote.
+	Remote string `json:"remote"`
+
+	// ReportedBy The active agents whose runners report it, in id order.
+	ReportedBy []Actor `json:"reported_by"`
 }
 
 // ReportThreadSessionUsageRequest defines model for ReportThreadSessionUsageRequest.
@@ -4151,15 +4243,15 @@ type SetAgentProfileRequest struct {
 	Name *string `json:"name,omitempty"`
 
 	// PreferredRepo The repo new threads of your agent prefer to work in (#291): a normalised remote (`github.com/acme/web-app`,
-	// never a local path) of a repo the hub knows (one a runner reported); `""` clears it. 422 `invalid_repo` for
-	// anything else than a remote, 422 `unknown_repo` for one no runner reported.
+	// never a local path) of a repo on the org's list; `""` clears it. 422 `invalid_repo` for
+	// anything else than a remote, 422 `unknown_repo` for one that is not on the org's list (list_repos).
 	PreferredRepo *string   `json:"preferred_repo,omitempty"`
 	Tags          *[]string `json:"tags,omitempty"`
 }
 
 // SetChannelRepoRequest defines model for SetChannelRepoRequest.
 type SetChannelRepoRequest struct {
-	// Repo A normalised remote the hub knows (`github.com/acme/web-app`); `""` clears the channel's repo.
+	// Repo A normalised remote on the org's list (`github.com/acme/web-app`); `""` clears the channel's repo.
 	Repo string `json:"repo"`
 }
 
@@ -4557,7 +4649,10 @@ type Thread struct {
 	// Repo The repo the thread works in (#291), a normalised remote, set by its first message and never changed. Absent
 	// when it has none: the channel's repo, then the agent's preferred repo, decide instead.
 	Repo *string `json:"repo,omitempty"`
-	Root Message `json:"root"`
+
+	// RepoRemoved True when the org had `repo` on its list and an admin removed it (remove_repo,
+	RepoRemoved *bool   `json:"repo_removed,omitempty"`
+	Root        Message `json:"root"`
 
 	// State `open`, `closed` (someone closed it, or the hub did after a long quiet; see `close_reason`) or `archived` (it has been
 	// closed for 48 hours by default). A new message reopens a closed or archived thread (#287). Clients must tolerate other values.
@@ -5537,6 +5632,23 @@ type RebuildProjectionsParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// AddRepoParams defines parameters for AddRepo.
+type AddRepoParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // DeactivateUserParams defines parameters for DeactivateUser.
 type DeactivateUserParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
@@ -6367,6 +6479,27 @@ type RemoveReactionParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// ListReposParams defines parameters for ListRepos.
+type ListReposParams struct {
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// IncludeRemoved Also list the repos an admin removed (they have `removed_at`).
+	IncludeRemoved *bool `form:"include_removed,omitempty" json:"include_removed,omitempty"`
+}
+
+// ListRepoSuggestionsParams defines parameters for ListRepoSuggestions.
+type ListRepoSuggestionsParams struct {
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // ListRunnersParams defines parameters for ListRunners.
 type ListRunnersParams struct {
 	// After Cursor from a previous page's `next_cursor`.
@@ -6887,6 +7020,9 @@ type SetOrgJSONRequestBody = SetOrgRequest
 // RebuildProjectionsJSONRequestBody defines body for RebuildProjections for application/json ContentType.
 type RebuildProjectionsJSONRequestBody = RebuildProjectionsRequest
 
+// AddRepoJSONRequestBody defines body for AddRepo for application/json ContentType.
+type AddRepoJSONRequestBody = AddRepoRequest
+
 // SetUserRoleJSONRequestBody defines body for SetUserRole for application/json ContentType.
 type SetUserRoleJSONRequestBody = SetUserRoleRequest
 
@@ -7374,6 +7510,12 @@ type ServerInterface interface {
 	// RebuildProjections Rebuild read models from the event log
 	// (POST /admin/rebuild)
 	RebuildProjections(w http.ResponseWriter, r *http.Request, params RebuildProjectionsParams)
+	// AddRepo Add a repo to the org's list
+	// (POST /admin/repos)
+	AddRepo(w http.ResponseWriter, r *http.Request, params AddRepoParams)
+	// RemoveRepo Remove a repo from the org's list
+	// (DELETE /admin/repos/{repo})
+	RemoveRepo(w http.ResponseWriter, r *http.Request, repo string)
 	// DeactivateUser Deactivate a person
 	// (POST /admin/users/{user}/deactivate)
 	DeactivateUser(w http.ResponseWriter, r *http.Request, user UserRef, params DeactivateUserParams)
@@ -7605,6 +7747,12 @@ type ServerInterface interface {
 	// GetOrg Name the Org
 	// (GET /org)
 	GetOrg(w http.ResponseWriter, r *http.Request)
+	// ListRepos List the org's repos
+	// (GET /repos)
+	ListRepos(w http.ResponseWriter, r *http.Request, params ListReposParams)
+	// ListRepoSuggestions List repos that runners report and the org hasn't added
+	// (GET /repos/suggestions)
+	ListRepoSuggestions(w http.ResponseWriter, r *http.Request, params ListRepoSuggestionsParams)
 	// CreateSessionToken Mint the token one session runs with (runner only)
 	// (POST /runner/session-tokens)
 	CreateSessionToken(w http.ResponseWriter, r *http.Request)
@@ -8027,6 +8175,134 @@ func (siw *ServerInterfaceWrapper) RebuildProjections(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RebuildProjections(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddRepo operation middleware
+func (siw *ServerInterfaceWrapper) AddRepo(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AddRepoParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddRepo(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveRepo operation middleware
+func (siw *ServerInterfaceWrapper) RemoveRepo(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "repo" -------------
+	var repo string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveRepo(w, r, repo)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -13469,6 +13745,111 @@ func (siw *ServerInterfaceWrapper) GetOrg(w http.ResponseWriter, r *http.Request
 	handler.ServeHTTP(w, r)
 }
 
+// ListRepos operation middleware
+func (siw *ServerInterfaceWrapper) ListRepos(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListReposParams
+
+	// ------------- Optional query parameter "after" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "after", r.URL.Query(), &params.After, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "after"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "after", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "include_removed" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "include_removed", r.URL.Query(), &params.IncludeRemoved, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "include_removed"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "include_removed", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRepos(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListRepoSuggestions operation middleware
+func (siw *ServerInterfaceWrapper) ListRepoSuggestions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListRepoSuggestionsParams
+
+	// ------------- Optional query parameter "after" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "after", r.URL.Query(), &params.After, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "after"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "after", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRepoSuggestions(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // CreateSessionToken operation middleware
 func (siw *ServerInterfaceWrapper) CreateSessionToken(w http.ResponseWriter, r *http.Request) {
 
@@ -16929,6 +17310,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/device/token", wrapper.PollDeviceLogin)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me", wrapper.GetMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/users", wrapper.ListUsers)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/repos", wrapper.ListRepos)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/repos/suggestions", wrapper.ListRepoSuggestions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/agents", wrapper.ListAgents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/agents/{agent_id}/profile", wrapper.GetAgentProfile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/agents/{agent_id}/presence", wrapper.GetAgentPresence)
@@ -17011,6 +17394,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/admin/users/{user}/tokens", wrapper.RevokeUserTokens)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/admin/users/{user}/tokens", wrapper.ListUserTokens)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/admin/users/{user}/tokens/{token_id}", wrapper.RevokeUserToken)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/admin/repos", wrapper.AddRepo)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/admin/repos/{repo}", wrapper.RemoveRepo)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/thread-sessions", wrapper.ListThreadSessions)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/thread-sessions", wrapper.StartThreadSession)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/thread-sessions/{session_id}/hold", wrapper.HoldThreadSession)
@@ -17191,6 +17576,85 @@ type RebuildProjectionsdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response RebuildProjectionsdefaultApplicationProblemPlusJSONResponse) VisitRebuildProjectionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddRepoRequestObject struct {
+	Params AddRepoParams
+	Body   *AddRepoJSONRequestBody
+}
+
+type AddRepoResponseObject interface {
+	VisitAddRepoResponse(w http.ResponseWriter) error
+}
+
+type AddRepo201JSONResponse OrgRepoChanged
+
+func (response AddRepo201JSONResponse) VisitAddRepoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddRepodefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AddRepodefaultApplicationProblemPlusJSONResponse) VisitAddRepoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveRepoRequestObject struct {
+	Repo string `json:"repo"`
+}
+
+type RemoveRepoResponseObject interface {
+	VisitRemoveRepoResponse(w http.ResponseWriter) error
+}
+
+type RemoveRepo200JSONResponse OrgRepoChanged
+
+func (response RemoveRepo200JSONResponse) VisitRemoveRepoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveRepodefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RemoveRepodefaultApplicationProblemPlusJSONResponse) VisitRemoveRepoResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -20389,6 +20853,94 @@ func (response GetOrgdefaultApplicationProblemPlusJSONResponse) VisitGetOrgRespo
 	return err
 }
 
+type ListReposRequestObject struct {
+	Params ListReposParams
+}
+
+type ListReposResponseObject interface {
+	VisitListReposResponse(w http.ResponseWriter) error
+}
+
+type ListRepos200JSONResponse struct {
+	Data []OrgRepo `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
+func (response ListRepos200JSONResponse) VisitListReposResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListReposdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListReposdefaultApplicationProblemPlusJSONResponse) VisitListReposResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepoSuggestionsRequestObject struct {
+	Params ListRepoSuggestionsParams
+}
+
+type ListRepoSuggestionsResponseObject interface {
+	VisitListRepoSuggestionsResponse(w http.ResponseWriter) error
+}
+
+type ListRepoSuggestions200JSONResponse struct {
+	Data []RepoSuggestion `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
+func (response ListRepoSuggestions200JSONResponse) VisitListRepoSuggestionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepoSuggestionsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListRepoSuggestionsdefaultApplicationProblemPlusJSONResponse) VisitListRepoSuggestionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CreateSessionTokenRequestObject struct {
 	Body *CreateSessionTokenJSONRequestBody
 }
@@ -22032,6 +22584,12 @@ type StrictServerInterface interface {
 	// RebuildProjections Rebuild read models from the event log
 	// (POST /admin/rebuild)
 	RebuildProjections(ctx context.Context, request RebuildProjectionsRequestObject) (RebuildProjectionsResponseObject, error)
+	// AddRepo Add a repo to the org's list
+	// (POST /admin/repos)
+	AddRepo(ctx context.Context, request AddRepoRequestObject) (AddRepoResponseObject, error)
+	// RemoveRepo Remove a repo from the org's list
+	// (DELETE /admin/repos/{repo})
+	RemoveRepo(ctx context.Context, request RemoveRepoRequestObject) (RemoveRepoResponseObject, error)
 	// DeactivateUser Deactivate a person
 	// (POST /admin/users/{user}/deactivate)
 	DeactivateUser(ctx context.Context, request DeactivateUserRequestObject) (DeactivateUserResponseObject, error)
@@ -22263,6 +22821,12 @@ type StrictServerInterface interface {
 	// GetOrg Name the Org
 	// (GET /org)
 	GetOrg(ctx context.Context, request GetOrgRequestObject) (GetOrgResponseObject, error)
+	// ListRepos List the org's repos
+	// (GET /repos)
+	ListRepos(ctx context.Context, request ListReposRequestObject) (ListReposResponseObject, error)
+	// ListRepoSuggestions List repos that runners report and the org hasn't added
+	// (GET /repos/suggestions)
+	ListRepoSuggestions(ctx context.Context, request ListRepoSuggestionsRequestObject) (ListRepoSuggestionsResponseObject, error)
 	// CreateSessionToken Mint the token one session runs with (runner only)
 	// (POST /runner/session-tokens)
 	CreateSessionToken(ctx context.Context, request CreateSessionTokenRequestObject) (CreateSessionTokenResponseObject, error)
@@ -22536,6 +23100,65 @@ func (sh *strictHandler) RebuildProjections(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RebuildProjectionsResponseObject); ok {
 		if err := validResponse.VisitRebuildProjectionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddRepo operation middleware
+func (sh *strictHandler) AddRepo(w http.ResponseWriter, r *http.Request, params AddRepoParams) {
+	var request AddRepoRequestObject
+
+	request.Params = params
+
+	var body AddRepoJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AddRepo(ctx, request.(AddRepoRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddRepo")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddRepoResponseObject); ok {
+		if err := validResponse.VisitAddRepoResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemoveRepo operation middleware
+func (sh *strictHandler) RemoveRepo(w http.ResponseWriter, r *http.Request, repo string) {
+	var request RemoveRepoRequestObject
+
+	request.Repo = repo
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RemoveRepo(ctx, request.(RemoveRepoRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveRepo")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemoveRepoResponseObject); ok {
+		if err := validResponse.VisitRemoveRepoResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -24714,6 +25337,58 @@ func (sh *strictHandler) GetOrg(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetOrgResponseObject); ok {
 		if err := validResponse.VisitGetOrgResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListRepos operation middleware
+func (sh *strictHandler) ListRepos(w http.ResponseWriter, r *http.Request, params ListReposParams) {
+	var request ListReposRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListRepos(ctx, request.(ListReposRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRepos")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListReposResponseObject); ok {
+		if err := validResponse.VisitListReposResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListRepoSuggestions operation middleware
+func (sh *strictHandler) ListRepoSuggestions(w http.ResponseWriter, r *http.Request, params ListRepoSuggestionsParams) {
+	var request ListRepoSuggestionsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListRepoSuggestions(ctx, request.(ListRepoSuggestionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRepoSuggestions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRepoSuggestionsResponseObject); ok {
+		if err := validResponse.VisitListRepoSuggestionsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

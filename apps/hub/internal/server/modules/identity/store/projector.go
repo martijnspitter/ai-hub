@@ -36,6 +36,8 @@ func NewProjector() Projector {
 	eventstore.On(r, domain.TypeRunnerPresenceChanged, onRunnerPresenceChanged)
 	eventstore.On(r, domain.TypeRunnerInventoryReported, onRunnerInventoryReported)
 	eventstore.On(r, domain.TypeRepoDiscovered, onRepoDiscovered)
+	eventstore.On(r, domain.TypeRepoAdded, onRepoAdded)
+	eventstore.On(r, domain.TypeRepoRemoved, onRepoRemoved)
 	eventstore.On(r, domain.TypeRunnerRevoked, onRunnerRevoked)
 	eventstore.On(r, domain.TypeRunnerKeepAwakeSet, onRunnerKeepAwakeSet)
 	eventstore.On(r, domain.TypeRunnerKeepingAwake, onRunnerKeepingAwakeChanged)
@@ -138,7 +140,17 @@ func onRunnerInventoryReported(ctx context.Context, q *Queries, e eventstore.Rec
 }
 
 func onRepoDiscovered(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.RepoDiscovered) error {
-	return q.InsertRepo(ctx, InsertRepoParams{ID: ev.RepoID, Remote: ev.Remote, DiscoveredAt: e.OccurredAt, DiscoveredByAgentID: ev.AgentID})
+	return q.InsertRepo(ctx, InsertRepoParams{ID: ev.RepoID, Remote: ev.Remote, DiscoveredAt: &e.OccurredAt, DiscoveredByAgentID: &ev.AgentID})
+}
+
+func onRepoAdded(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.RepoAdded) error {
+	return q.AddOrgRepo(ctx, AddOrgRepoParams{
+		ID: ev.RepoID, Remote: ev.Remote, Name: ev.Name, DefaultBranch: ev.DefaultBranch, AddedAt: &e.OccurredAt, AddedByUserID: &ev.AddedBy,
+	})
+}
+
+func onRepoRemoved(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.RepoRemoved) error {
+	return q.RemoveOrgRepo(ctx, RemoveOrgRepoParams{Remote: ev.Remote, RemovedAt: &e.OccurredAt})
 }
 
 func onRunnerKeepAwakeSet(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.RunnerKeepAwakeSet) error {

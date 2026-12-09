@@ -8,7 +8,7 @@ interface ReposState {
 
 const initialState: ReposState = { known: null };
 
-// The known repos are not event-sourced (the hub has no repo list of its own), so the response is stored.
+// The org's repos are read, not event-sourced here, so the response is stored.
 const reposSlice = createSlice({
 	name: "repos",
 	initialState,

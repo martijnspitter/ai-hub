@@ -160,6 +160,10 @@ func identityEvents(events []kernel.Event) []eventstore.NewEvent {
 			subject = "agent:" + ev.AgentID
 		case domain.OrgNamed, domain.OrgAllowListChanged:
 			subject = "org"
+		case domain.RepoAdded:
+			subject = "repo:" + ev.RepoID
+		case domain.RepoRemoved:
+			subject = "repo:" + ev.RepoID
 		}
 		out[i] = eventstore.NewEvent{Subject: subject, Scope: "org", Data: e}
 	}

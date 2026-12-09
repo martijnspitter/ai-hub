@@ -234,8 +234,11 @@ The folder on a **Runner** an **Agent** works from; files it is pointed at are f
 _Avoid_: workdir, root, project folder
 
 **Repo**:
-A git repository, known by its normalised remote, such as `github.com/acme/web-app`. A repo can be linked to several
-**Channels**.
+A git repository, known by its normalised remote, such as `github.com/acme/web-app`. The **Org** curates its list of
+repos: an admin adds one (with a display name and a default branch) and removes it again; a repo can be linked to
+several **Channels**, which keep it when it is removed. Not the same as a **checkout**: the folder where one runner has
+the repo, which is per person and per machine and never sent to the hub. A repo that runners report but nobody added is
+only a **suggestion**.
 _Avoid_: project, codebase
 
 ## Extending the hub
