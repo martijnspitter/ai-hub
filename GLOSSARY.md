@@ -241,6 +241,9 @@ the repo, which is per person and per machine and never sent to the hub. A repo 
 only a **suggestion**.
 _Avoid_: project, codebase
 
+**Placement**:
+Where one **Runner** works in one org **Repo**: `automatic`, or a folder its owner chose (stored on the hub, seen only by the owner and that runner; ADR-0013 amendment 2). The UI words stay "Where your agent works".
+
 ## Extending the hub
 
 **Connector**:

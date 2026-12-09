@@ -71,7 +71,7 @@ owner's folder preference (ADR-0013 amendment 2, ADR-0002 amendment 1).
 - It is read only by the runner's owner and that runner's daemon (`list_runner_repo_placements`, with a person token or that
   runner's token; any other token is refused, an agent token of the owner's own agent too, and session tokens never reach it).
 - It is **not** part of `report_runner_status` or of `runner.inventory_reported`, and the daemon's reports about it carry
-  results (`ok`, `not_found`, `not_a_repo`, `different_remote`, `set_by_environment`) and never the path.
+  results (`ok`, `not_found`, `not_a_repo`, `different_remote`, `environment`) and never the path.
 - It is **redacted** from the read model and the event payload when the runner is revoked (by its owner, by a deactivation or by
   an admin revoking all credentials) or the owner clears or replaces it.
 - The daemon follows it with its status poll (every 30 seconds and when turns start or end), because its events are scoped to

@@ -176,7 +176,7 @@ func checkLabel(p client.RunnerRepoPlacement) string {
 		return "not a git repo"
 	case client.RepoPlacementDifferentRemote:
 		return "a different remote"
-	case client.RepoPlacementSetByEnvironment:
+	case client.RepoPlacementEnvironment:
 		return "set by environment"
 	}
 	return string(*p.Check)

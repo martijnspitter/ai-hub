@@ -781,11 +781,11 @@ func (e ReleaseThreadSessionRequestState) Valid() bool {
 
 // Defines values for RepoPlacementCheck.
 const (
-	RepoPlacementDifferentRemote  RepoPlacementCheck = "different_remote"
-	RepoPlacementNotARepo         RepoPlacementCheck = "not_a_repo"
-	RepoPlacementNotFound         RepoPlacementCheck = "not_found"
-	RepoPlacementOk               RepoPlacementCheck = "ok"
-	RepoPlacementSetByEnvironment RepoPlacementCheck = "set_by_environment"
+	RepoPlacementDifferentRemote RepoPlacementCheck = "different_remote"
+	RepoPlacementEnvironment     RepoPlacementCheck = "environment"
+	RepoPlacementNotARepo        RepoPlacementCheck = "not_a_repo"
+	RepoPlacementNotFound        RepoPlacementCheck = "not_found"
+	RepoPlacementOk              RepoPlacementCheck = "ok"
 )
 
 // Valid indicates whether the value is a known member of the RepoPlacementCheck enum.
@@ -793,13 +793,13 @@ func (e RepoPlacementCheck) Valid() bool {
 	switch e {
 	case RepoPlacementDifferentRemote:
 		return true
+	case RepoPlacementEnvironment:
+		return true
 	case RepoPlacementNotARepo:
 		return true
 	case RepoPlacementNotFound:
 		return true
 	case RepoPlacementOk:
-		return true
-	case RepoPlacementSetByEnvironment:
 		return true
 	default:
 		return false
@@ -3860,7 +3860,7 @@ type RepoDiscoveredPayload struct {
 
 // RepoPlacementCheck What the daemon found: the folder is fine (`ok`), doesn't exist (`not_found`), isn't a git repo (`not_a_repo`),
 // or none of its remotes is the org repo (`different_remote`); or its own environment names the repo and wins
-// (`set_by_environment`). Clients tolerate other values.
+// (`environment`). Clients tolerate other values.
 type RepoPlacementCheck string
 
 // RepoPlacementMode `automatic`: the runner's own folders (today's behaviour). `folder`: the folder the owner chose.
@@ -3887,7 +3887,7 @@ type ReportRunnerRepoPlacementsRequest struct {
 	Checks []struct {
 		// Check What the daemon found: the folder is fine (`ok`), doesn't exist (`not_found`), isn't a git repo (`not_a_repo`),
 		// or none of its remotes is the org repo (`different_remote`); or its own environment names the repo and wins
-		// (`set_by_environment`). Clients tolerate other values.
+		// (`environment`). Clients tolerate other values.
 		Check  RepoPlacementCheck `json:"check"`
 		RepoId string             `json:"repo_id"`
 	} `json:"checks"`
@@ -4061,7 +4061,7 @@ type RunnerRepoPlacementCheckedPayload struct {
 
 	// Check What the daemon found: the folder is fine (`ok`), doesn't exist (`not_found`), isn't a git repo (`not_a_repo`),
 	// or none of its remotes is the org repo (`different_remote`); or its own environment names the repo and wins
-	// (`set_by_environment`). Clients tolerate other values.
+	// (`environment`). Clients tolerate other values.
 	Check    RepoPlacementCheck `json:"check"`
 	RepoId   string             `json:"repo_id"`
 	RunnerId string             `json:"runner_id"`
@@ -9247,7 +9247,7 @@ type ClientInterface interface {
 	//
 	// The daemon says what it found at each folder it was given (`ok`, `not_found`, `not_a_repo` or
 	// `different_remote`: the folder exists, is a git repo, and one of its remotes is the org repo), or that its own
-	// environment names the repo (`set_by_environment`: `HUB_DAEMON_HOMES`/`--home` wins for that run). Never a
+	// environment names the repo (`environment`: `HUB_DAEMON_HOMES`/`--home` wins for that run). Never a
 	// path. Only changes are recorded (`runner.repo_placement_checked`); a report for a placement that changed
 	// meanwhile, or for a repo off the org's list, is ignored. Only with a token from create_runner_token (403
 	// `runner_only`). A report is idempotent by nature, so the hub doesn't keep its Idempotency-Key.
@@ -9261,7 +9261,7 @@ type ClientInterface interface {
 	//
 	// The daemon says what it found at each folder it was given (`ok`, `not_found`, `not_a_repo` or
 	// `different_remote`: the folder exists, is a git repo, and one of its remotes is the org repo), or that its own
-	// environment names the repo (`set_by_environment`: `HUB_DAEMON_HOMES`/`--home` wins for that run). Never a
+	// environment names the repo (`environment`: `HUB_DAEMON_HOMES`/`--home` wins for that run). Never a
 	// path. Only changes are recorded (`runner.repo_placement_checked`); a report for a placement that changed
 	// meanwhile, or for a repo off the org's list, is ignored. Only with a token from create_runner_token (403
 	// `runner_only`). A report is idempotent by nature, so the hub doesn't keep its Idempotency-Key.
@@ -9344,7 +9344,7 @@ type ClientInterface interface {
 	// For every repo on the org's list (list_repos), where this runner works in it: `automatic` (the default: today's
 	// behaviour, the runner's own folders) or `folder`, a folder on the runner's machine the owner chose (#603).
 	// With it the last check the daemon reported (`check`: `ok`, `not_found`, `not_a_repo`, `different_remote`, or
-	// `set_by_environment` when `HUB_DAEMON_HOMES`/`--home` of that run names the repo and wins), never a path of its own.
+	// `environment` when `HUB_DAEMON_HOMES`/`--home` of that run names the repo and wins), never a path of its own.
 	// **The folder is the one local path the hub keeps** (ADR-0002, ADR-0013, ADR-0030 amendments): only the runner's
 	// owner, with a person token, and that runner's own daemon, with its runner token, can call this; it never
 	// appears in an inventory, in another person's view or in a log, and it is redacted when the owner clears it or
@@ -12891,7 +12891,7 @@ func (c *Client) RegisterRunner(ctx context.Context, params *RegisterRunnerParam
 //
 // The daemon says what it found at each folder it was given (`ok`, `not_found`, `not_a_repo` or
 // `different_remote`: the folder exists, is a git repo, and one of its remotes is the org repo), or that its own
-// environment names the repo (`set_by_environment`: `HUB_DAEMON_HOMES`/`--home` wins for that run). Never a
+// environment names the repo (`environment`: `HUB_DAEMON_HOMES`/`--home` wins for that run). Never a
 // path. Only changes are recorded (`runner.repo_placement_checked`); a report for a placement that changed
 // meanwhile, or for a repo off the org's list, is ignored. Only with a token from create_runner_token (403
 // `runner_only`). A report is idempotent by nature, so the hub doesn't keep its Idempotency-Key.
@@ -12915,7 +12915,7 @@ func (c *Client) ReportRunnerRepoPlacementsWithBody(ctx context.Context, params 
 //
 // The daemon says what it found at each folder it was given (`ok`, `not_found`, `not_a_repo` or
 // `different_remote`: the folder exists, is a git repo, and one of its remotes is the org repo), or that its own
-// environment names the repo (`set_by_environment`: `HUB_DAEMON_HOMES`/`--home` wins for that run). Never a
+// environment names the repo (`environment`: `HUB_DAEMON_HOMES`/`--home` wins for that run). Never a
 // path. Only changes are recorded (`runner.repo_placement_checked`); a report for a placement that changed
 // meanwhile, or for a repo off the org's list, is ignored. Only with a token from create_runner_token (403
 // `runner_only`). A report is idempotent by nature, so the hub doesn't keep its Idempotency-Key.
@@ -13058,7 +13058,7 @@ func (c *Client) RevokeRunner(ctx context.Context, runnerId string, reqEditors .
 // For every repo on the org's list (list_repos), where this runner works in it: `automatic` (the default: today's
 // behaviour, the runner's own folders) or `folder`, a folder on the runner's machine the owner chose (#603).
 // With it the last check the daemon reported (`check`: `ok`, `not_found`, `not_a_repo`, `different_remote`, or
-// `set_by_environment` when `HUB_DAEMON_HOMES`/`--home` of that run names the repo and wins), never a path of its own.
+// `environment` when `HUB_DAEMON_HOMES`/`--home` of that run names the repo and wins), never a path of its own.
 // **The folder is the one local path the hub keeps** (ADR-0002, ADR-0013, ADR-0030 amendments): only the runner's
 // owner, with a person token, and that runner's own daemon, with its runner token, can call this; it never
 // appears in an inventory, in another person's view or in a log, and it is redacted when the owner clears it or
@@ -25186,7 +25186,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// The daemon says what it found at each folder it was given (`ok`, `not_found`, `not_a_repo` or
 	// `different_remote`: the folder exists, is a git repo, and one of its remotes is the org repo), or that its own
-	// environment names the repo (`set_by_environment`: `HUB_DAEMON_HOMES`/`--home` wins for that run). Never a
+	// environment names the repo (`environment`: `HUB_DAEMON_HOMES`/`--home` wins for that run). Never a
 	// path. Only changes are recorded (`runner.repo_placement_checked`); a report for a placement that changed
 	// meanwhile, or for a repo off the org's list, is ignored. Only with a token from create_runner_token (403
 	// `runner_only`). A report is idempotent by nature, so the hub doesn't keep its Idempotency-Key.
@@ -25200,7 +25200,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// The daemon says what it found at each folder it was given (`ok`, `not_found`, `not_a_repo` or
 	// `different_remote`: the folder exists, is a git repo, and one of its remotes is the org repo), or that its own
-	// environment names the repo (`set_by_environment`: `HUB_DAEMON_HOMES`/`--home` wins for that run). Never a
+	// environment names the repo (`environment`: `HUB_DAEMON_HOMES`/`--home` wins for that run). Never a
 	// path. Only changes are recorded (`runner.repo_placement_checked`); a report for a placement that changed
 	// meanwhile, or for a repo off the org's list, is ignored. Only with a token from create_runner_token (403
 	// `runner_only`). A report is idempotent by nature, so the hub doesn't keep its Idempotency-Key.
@@ -25285,7 +25285,7 @@ type ClientWithResponsesInterface interface {
 	// For every repo on the org's list (list_repos), where this runner works in it: `automatic` (the default: today's
 	// behaviour, the runner's own folders) or `folder`, a folder on the runner's machine the owner chose (#603).
 	// With it the last check the daemon reported (`check`: `ok`, `not_found`, `not_a_repo`, `different_remote`, or
-	// `set_by_environment` when `HUB_DAEMON_HOMES`/`--home` of that run names the repo and wins), never a path of its own.
+	// `environment` when `HUB_DAEMON_HOMES`/`--home` of that run names the repo and wins), never a path of its own.
 	// **The folder is the one local path the hub keeps** (ADR-0002, ADR-0013, ADR-0030 amendments): only the runner's
 	// owner, with a person token, and that runner's own daemon, with its runner token, can call this; it never
 	// appears in an inventory, in another person's view or in a log, and it is redacted when the owner clears it or
@@ -34843,7 +34843,7 @@ func (c *ClientWithResponses) RegisterRunnerWithResponse(ctx context.Context, pa
 //
 // The daemon says what it found at each folder it was given (`ok`, `not_found`, `not_a_repo` or
 // `different_remote`: the folder exists, is a git repo, and one of its remotes is the org repo), or that its own
-// environment names the repo (`set_by_environment`: `HUB_DAEMON_HOMES`/`--home` wins for that run). Never a
+// environment names the repo (`environment`: `HUB_DAEMON_HOMES`/`--home` wins for that run). Never a
 // path. Only changes are recorded (`runner.repo_placement_checked`); a report for a placement that changed
 // meanwhile, or for a repo off the org's list, is ignored. Only with a token from create_runner_token (403
 // `runner_only`). A report is idempotent by nature, so the hub doesn't keep its Idempotency-Key.
@@ -34863,7 +34863,7 @@ func (c *ClientWithResponses) ReportRunnerRepoPlacementsWithBodyWithResponse(ctx
 //
 // The daemon says what it found at each folder it was given (`ok`, `not_found`, `not_a_repo` or
 // `different_remote`: the folder exists, is a git repo, and one of its remotes is the org repo), or that its own
-// environment names the repo (`set_by_environment`: `HUB_DAEMON_HOMES`/`--home` wins for that run). Never a
+// environment names the repo (`environment`: `HUB_DAEMON_HOMES`/`--home` wins for that run). Never a
 // path. Only changes are recorded (`runner.repo_placement_checked`); a report for a placement that changed
 // meanwhile, or for a repo off the org's list, is ignored. Only with a token from create_runner_token (403
 // `runner_only`). A report is idempotent by nature, so the hub doesn't keep its Idempotency-Key.
@@ -34984,7 +34984,7 @@ func (c *ClientWithResponses) RevokeRunnerWithResponse(ctx context.Context, runn
 // For every repo on the org's list (list_repos), where this runner works in it: `automatic` (the default: today's
 // behaviour, the runner's own folders) or `folder`, a folder on the runner's machine the owner chose (#603).
 // With it the last check the daemon reported (`check`: `ok`, `not_found`, `not_a_repo`, `different_remote`, or
-// `set_by_environment` when `HUB_DAEMON_HOMES`/`--home` of that run names the repo and wins), never a path of its own.
+// `environment` when `HUB_DAEMON_HOMES`/`--home` of that run names the repo and wins), never a path of its own.
 // **The folder is the one local path the hub keeps** (ADR-0002, ADR-0013, ADR-0030 amendments): only the runner's
 // owner, with a person token, and that runner's own daemon, with its runner token, can call this; it never
 // appears in an inventory, in another person's view or in a log, and it is redacted when the owner clears it or

@@ -53,7 +53,7 @@ func TestSetRepoPlacementRefusals(t *testing.T) {
 
 func TestCheckRepoPlacement(t *testing.T) {
 	folder := Placement{Mode: PlacementFolder, Folder: "/a"}
-	for _, check := range []string{CheckOK, CheckNotFound, CheckNotARepo, CheckDifferentRemote, CheckSetByEnvironment} {
+	for _, check := range []string{CheckOK, CheckNotFound, CheckNotARepo, CheckDifferentRemote, CheckEnvironment} {
 		kerneltest.Given(t, placementRunner, applyRunner).When(checkPlacement(true, folder, check)).
 			Then(RunnerRepoPlacementChecked{RunnerID: "run_1", AgentID: "agt_anna", RepoID: "repo_1", Check: check})
 	}
@@ -61,8 +61,8 @@ func TestCheckRepoPlacement(t *testing.T) {
 }
 
 func TestCheckRepoPlacementOfAnAutomaticPlacementOnlyKnowsTheEnvironment(t *testing.T) {
-	kerneltest.Given(t, placementRunner, applyRunner).When(checkPlacement(true, Placement{}, CheckSetByEnvironment)).
-		Then(RunnerRepoPlacementChecked{RunnerID: "run_1", AgentID: "agt_anna", RepoID: "repo_1", Check: CheckSetByEnvironment})
+	kerneltest.Given(t, placementRunner, applyRunner).When(checkPlacement(true, Placement{}, CheckEnvironment)).
+		Then(RunnerRepoPlacementChecked{RunnerID: "run_1", AgentID: "agt_anna", RepoID: "repo_1", Check: CheckEnvironment})
 	// the owner went back to automatic while the daemon was looking at the folder: a stale report
 	kerneltest.Given(t, placementRunner, applyRunner).When(checkPlacement(true, Placement{}, CheckNotFound)).ThenNothing()
 	kerneltest.Given(t, placementRunner, applyRunner).When(checkPlacement(false, Placement{Mode: PlacementFolder}, CheckOK)).ThenNothing()

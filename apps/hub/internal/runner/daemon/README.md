@@ -87,7 +87,7 @@ and `HUB_TRIGGER` for the loop guard (below).
     One that isn't ok is not used: the repo falls back to the daemon's own homes, else the "no checkout" refusal above.
   - **The environment wins:** a repo that a home named to this run (`--home`, `HUB_DAEMON_HOMES`, `--repos-dir`; not the working
     directory the daemon falls back to when it is given none) is a checkout of keeps that home, whatever the hub prefers. The
-    daemon reports that placement as `set_by_environment`, without a path. The order for a repo is: a home named to this run,
+    daemon reports that placement as `environment`, without a path. The order for a repo is: a home named to this run,
     then the owner's folder, then the working directory.
   - Clearing or replacing the folder, or revoking the runner, redacts it from the hub's log and read model.
 - **Repos (#139):** with one home, the daemon's sessions work in `--home`'s repo: its `origin` remote, normalised (else its first

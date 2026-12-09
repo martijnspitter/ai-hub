@@ -193,10 +193,10 @@ func TestARunnersFolderIsReadByItsOwnerAndItsDaemonOnly(t *testing.T) {
 	if r := listPlacements(t, anna, runner.Id); r.JSON200 == nil || r.JSON200.Data[1].Check != nil {
 		t.Fatalf("a stale check was recorded: %s", r.Body)
 	}
-	reportPlacement(t, runnerAPI, api, client.RepoPlacementSetByEnvironment)
-	if r := listPlacements(t, anna, runner.Id); r.JSON200 == nil || r.JSON200.Data[1].Check == nil || *r.JSON200.Data[1].Check != client.RepoPlacementSetByEnvironment ||
+	reportPlacement(t, runnerAPI, api, client.RepoPlacementEnvironment)
+	if r := listPlacements(t, anna, runner.Id); r.JSON200 == nil || r.JSON200.Data[1].Check == nil || *r.JSON200.Data[1].Check != client.RepoPlacementEnvironment ||
 		r.JSON200.Data[1].Mode != client.RepoPlacementAutomatic {
-		t.Fatalf("set_by_environment: %s", r.Body)
+		t.Fatalf("environment: %s", r.Body)
 	}
 
 	// A different folder forgets the check, and the replaced folder leaves the log.

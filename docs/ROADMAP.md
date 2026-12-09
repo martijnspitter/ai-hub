@@ -115,7 +115,7 @@ behind keeps working.
 - **Org repos, slice 2a of #603** (server, daemon and CLI; ADR-0002, 0013 and 0030 amendments, Accepted by the owner): where a runner works in each
   org repo. `list_runner_repo_placements` (the owner's person token and that runner's token only), `set_runner_repo_placement`
   (`automatic`, or a `folder`; person-only), `report_runner_repo_placements` (what the daemon found: `ok`, `not_found`,
-  `not_a_repo`, `different_remote`, `set_by_environment`; never a path), the events `runner.repo_placement_set` (scope
+  `not_a_repo`, `different_remote`, `environment`; never a path), the events `runner.repo_placement_set` (scope
   `owner:<id>`, the folder redacted when cleared, replaced or the runner is revoked) and `runner.repo_placement_checked`. The daemon
   follows changes with its status poll, validates, and works in the folder; `HUB_DAEMON_HOMES`/`--home` wins. `hub runner repos`
   and `hub runner repos set`.

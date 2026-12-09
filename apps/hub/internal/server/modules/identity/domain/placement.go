@@ -28,11 +28,11 @@ const (
 
 // Checks: what the daemon found at a folder, or that its environment names the repo.
 const (
-	CheckOK               = "ok"
-	CheckNotFound         = "not_found"
-	CheckNotARepo         = "not_a_repo"
-	CheckDifferentRemote  = "different_remote"
-	CheckSetByEnvironment = "set_by_environment"
+	CheckOK              = "ok"
+	CheckNotFound        = "not_found"
+	CheckNotARepo        = "not_a_repo"
+	CheckDifferentRemote = "different_remote"
+	CheckEnvironment     = "environment"
 )
 
 // MaxFolderLength is the longest folder a placement may name.
@@ -75,7 +75,7 @@ var (
 		"Give the folder on the runner's machine, e.g. /Users/anna/src/acme/web-app or ~/src/acme/web-app.")
 	errInvalidPlacementMode = kernel.Invalid("invalid_placement_mode", "a placement is automatic, or folder with the folder's path",
 		"Use mode automatic without a folder, or mode folder with the folder.")
-	errInvalidCheck = kernel.Invalid("invalid_placement_check", "a check is ok, not_found, not_a_repo, different_remote or set_by_environment",
+	errInvalidCheck = kernel.Invalid("invalid_placement_check", "a check is ok, not_found, not_a_repo, different_remote or environment",
 		"Report what you found at the folder, never its path.")
 )
 
@@ -135,11 +135,11 @@ func CheckRepoPlacement(r Runner, repoID string, repoActive bool, cur Placement,
 		return nil, ErrRunnerNotFound
 	}
 	switch check {
-	case CheckOK, CheckNotFound, CheckNotARepo, CheckDifferentRemote, CheckSetByEnvironment:
+	case CheckOK, CheckNotFound, CheckNotARepo, CheckDifferentRemote, CheckEnvironment:
 	default:
 		return nil, errInvalidCheck
 	}
-	if !repoActive || cur.Check == check || (cur.mode() != PlacementFolder && check != CheckSetByEnvironment) {
+	if !repoActive || cur.Check == check || (cur.mode() != PlacementFolder && check != CheckEnvironment) {
 		return nil, nil
 	}
 	return []kernel.Event{RunnerRepoPlacementChecked{RunnerID: r.ID, AgentID: r.AgentID, RepoID: repoID, Check: check}}, nil

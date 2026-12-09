@@ -27,7 +27,7 @@ import (
 // first turn.
 //
 // **The environment wins:** a repo that a home from --home / HUB_DAEMON_HOMES / --repos-dir (Home.Explicit) is a
-// checkout of keeps that home for this run, whatever the hub prefers; the placement is reported `set_by_environment`.
+// checkout of keeps that home for this run, whatever the hub prefers; the placement is reported `environment`.
 // `automatic` is today's behaviour: the daemon's own homes. Reports carry a result, never a path.
 
 // placementState is what the hub's placements made of this daemon: homes it works in, with their own lock.
@@ -113,7 +113,7 @@ type placementCheck struct{ repoID, check string }
 // placementResult is what the daemon says about one placement ("" for nothing to say) and the home it makes.
 func (d *Daemon) placementResult(ctx context.Context, p client.RunnerRepoPlacement) (check string, home *Home) {
 	if d.explicitHomeFor(p.Repo) {
-		return CheckSetByEnvironment, nil
+		return CheckEnvironment, nil
 	}
 	if p.Mode != client.RepoPlacementFolder || p.Folder == nil {
 		return "", nil
@@ -148,11 +148,11 @@ func (d *Daemon) reportChecks(ctx context.Context, checks []placementCheck) {
 
 // What the daemon found at a folder (the values report_runner_repo_placements takes).
 const (
-	CheckOK               = "ok"
-	CheckNotFound         = "not_found"
-	CheckNotARepo         = "not_a_repo"
-	CheckDifferentRemote  = "different_remote"
-	CheckSetByEnvironment = "set_by_environment"
+	CheckOK              = "ok"
+	CheckNotFound        = "not_found"
+	CheckNotARepo        = "not_a_repo"
+	CheckDifferentRemote = "different_remote"
+	CheckEnvironment     = "environment"
 )
 
 // ValidateFolder checks the folder the owner chose for repo: it exists, is a git repo, and one of its remotes is

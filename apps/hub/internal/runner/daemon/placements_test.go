@@ -174,7 +174,7 @@ func TestTheEnvironmentWinsOverTheHubsPreference(t *testing.T) {
 	h.set(t, repoAPI, client.RepoPlacementFolder, other)
 	run(t, h.cfg)
 
-	h.waitCheck(t, repoAPI, client.RepoPlacementSetByEnvironment)
+	h.waitCheck(t, repoAPI, client.RepoPlacementEnvironment)
 	if p := h.placement(t, repoAPI); p.Mode != client.RepoPlacementFolder || p.Folder == nil || *p.Folder != other {
 		t.Fatalf("the owner's choice stays what it was: %+v", p)
 	}

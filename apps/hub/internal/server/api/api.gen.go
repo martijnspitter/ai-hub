@@ -783,11 +783,11 @@ func (e ReleaseThreadSessionRequestState) Valid() bool {
 
 // Defines values for RepoPlacementCheck.
 const (
-	RepoPlacementDifferentRemote  RepoPlacementCheck = "different_remote"
-	RepoPlacementNotARepo         RepoPlacementCheck = "not_a_repo"
-	RepoPlacementNotFound         RepoPlacementCheck = "not_found"
-	RepoPlacementOk               RepoPlacementCheck = "ok"
-	RepoPlacementSetByEnvironment RepoPlacementCheck = "set_by_environment"
+	RepoPlacementDifferentRemote RepoPlacementCheck = "different_remote"
+	RepoPlacementEnvironment     RepoPlacementCheck = "environment"
+	RepoPlacementNotARepo        RepoPlacementCheck = "not_a_repo"
+	RepoPlacementNotFound        RepoPlacementCheck = "not_found"
+	RepoPlacementOk              RepoPlacementCheck = "ok"
 )
 
 // Valid indicates whether the value is a known member of the RepoPlacementCheck enum.
@@ -795,13 +795,13 @@ func (e RepoPlacementCheck) Valid() bool {
 	switch e {
 	case RepoPlacementDifferentRemote:
 		return true
+	case RepoPlacementEnvironment:
+		return true
 	case RepoPlacementNotARepo:
 		return true
 	case RepoPlacementNotFound:
 		return true
 	case RepoPlacementOk:
-		return true
-	case RepoPlacementSetByEnvironment:
 		return true
 	default:
 		return false
@@ -3862,7 +3862,7 @@ type RepoDiscoveredPayload struct {
 
 // RepoPlacementCheck What the daemon found: the folder is fine (`ok`), doesn't exist (`not_found`), isn't a git repo (`not_a_repo`),
 // or none of its remotes is the org repo (`different_remote`); or its own environment names the repo and wins
-// (`set_by_environment`). Clients tolerate other values.
+// (`environment`). Clients tolerate other values.
 type RepoPlacementCheck string
 
 // RepoPlacementMode `automatic`: the runner's own folders (today's behaviour). `folder`: the folder the owner chose.
@@ -3889,7 +3889,7 @@ type ReportRunnerRepoPlacementsRequest struct {
 	Checks []struct {
 		// Check What the daemon found: the folder is fine (`ok`), doesn't exist (`not_found`), isn't a git repo (`not_a_repo`),
 		// or none of its remotes is the org repo (`different_remote`); or its own environment names the repo and wins
-		// (`set_by_environment`). Clients tolerate other values.
+		// (`environment`). Clients tolerate other values.
 		Check  RepoPlacementCheck `json:"check"`
 		RepoId string             `json:"repo_id"`
 	} `json:"checks"`
@@ -4063,7 +4063,7 @@ type RunnerRepoPlacementCheckedPayload struct {
 
 	// Check What the daemon found: the folder is fine (`ok`), doesn't exist (`not_found`), isn't a git repo (`not_a_repo`),
 	// or none of its remotes is the org repo (`different_remote`); or its own environment names the repo and wins
-	// (`set_by_environment`). Clients tolerate other values.
+	// (`environment`). Clients tolerate other values.
 	Check    RepoPlacementCheck `json:"check"`
 	RepoId   string             `json:"repo_id"`
 	RunnerId string             `json:"runner_id"`

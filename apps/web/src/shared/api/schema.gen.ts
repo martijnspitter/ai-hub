@@ -2616,7 +2616,7 @@ export interface paths {
          * @description For every repo on the org's list (list_repos), where this runner works in it: `automatic` (the default: today's
          *     behaviour, the runner's own folders) or `folder`, a folder on the runner's machine the owner chose (#603).
          *     With it the last check the daemon reported (`check`: `ok`, `not_found`, `not_a_repo`, `different_remote`, or
-         *     `set_by_environment` when `HUB_DAEMON_HOMES`/`--home` of that run names the repo and wins), never a path of its own.
+         *     `environment` when `HUB_DAEMON_HOMES`/`--home` of that run names the repo and wins), never a path of its own.
          *     **The folder is the one local path the hub keeps** (ADR-0002, ADR-0013, ADR-0030 amendments): only the runner's
          *     owner, with a person token, and that runner's own daemon, with its runner token, can call this; it never
          *     appears in an inventory, in another person's view or in a log, and it is redacted when the owner clears it or
@@ -2673,7 +2673,7 @@ export interface paths {
          * Report what this runner found at its folders
          * @description The daemon says what it found at each folder it was given (`ok`, `not_found`, `not_a_repo` or
          *     `different_remote`: the folder exists, is a git repo, and one of its remotes is the org repo), or that its own
-         *     environment names the repo (`set_by_environment`: `HUB_DAEMON_HOMES`/`--home` wins for that run). Never a
+         *     environment names the repo (`environment`: `HUB_DAEMON_HOMES`/`--home` wins for that run). Never a
          *     path. Only changes are recorded (`runner.repo_placement_checked`); a report for a placement that changed
          *     meanwhile, or for a repo off the org's list, is ignored. Only with a token from create_runner_token (403
          *     `runner_only`). A report is idempotent by nature, so the hub doesn't keep its Idempotency-Key.
@@ -4787,10 +4787,10 @@ export interface components {
         /**
          * @description What the daemon found: the folder is fine (`ok`), doesn't exist (`not_found`), isn't a git repo (`not_a_repo`),
          *     or none of its remotes is the org repo (`different_remote`); or its own environment names the repo and wins
-         *     (`set_by_environment`). Clients tolerate other values.
+         *     (`environment`). Clients tolerate other values.
          * @enum {string}
          */
-        RepoPlacementCheck: "ok" | "not_found" | "not_a_repo" | "different_remote" | "set_by_environment";
+        RepoPlacementCheck: "ok" | "not_found" | "not_a_repo" | "different_remote" | "environment";
         /**
          * @description Where one runner works in one repo of the org's list. `folder` is a local path: only the runner's owner and the
          *     runner itself ever receive it (list_runner_repo_placements).

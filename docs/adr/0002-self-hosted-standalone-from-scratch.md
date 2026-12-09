@@ -36,4 +36,4 @@ The exception is narrow:
 - It is **redacted** (removed from the read model and from the event's payload, ADR-0015) when the owner clears it or replaces
   it, and when the runner is revoked.
 - The daemon reports back what it found at the folder (`ok`, `not_found`, `not_a_repo`, `different_remote`,
-  `set_by_environment`), never the path.
+  `environment`), never the path.

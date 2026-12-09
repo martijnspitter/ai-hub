@@ -55,7 +55,7 @@ record the first time a runner reports one, read this instead:
   all their credentials) redacts all of its folders and deletes its placements.
 - **The daemon validates and reports:** it checks the folder exists, is a git repo and has a remote that is the org repo, and
   reports `ok`, `not_found`, `not_a_repo` or `different_remote`, never the path. A folder named to the daemon by its own
-  environment (`HUB_DAEMON_HOMES`, `--home`) beats the hub's preference for that run, reported as `set_by_environment`.
+  environment (`HUB_DAEMON_HOMES`, `--home`) beats the hub's preference for that run, reported as `environment`.
 - **The daemon follows changes live** with its status poll (the stream can't carry them to a runner token, by design), without
   a restart.
 - Managed clones and the inventory's "can serve / has" are a later slice of #603; this amendment does not change them.
