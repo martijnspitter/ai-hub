@@ -77,7 +77,7 @@ column on `messages` (`search`, config `hub_search`), so edits, deletes and rebu
 - **A webhook is a public operation** (`security: []`, no `Idempotency-Key`: the provider sends none; each delivery is
   processed once by its id instead, `connection_deliveries`). The body is read raw (`application/octet-stream` in the spec, so
   the generated handler hands over the bytes) and verified with an HMAC in constant time *before* anything is parsed. A new
-  provider (Linear) adds its own receiver the same way and records the same `connection.event_received`, never a second path.
+  provider (Linear does) adds its own receiver the same way and records the same `connection.event_received`, never a second path.
 - **External text is data, and is guarded before it is stored** (`domain.ParseGitHub`: a text with a secret is left empty and
   its field named in `withheld`; lengths are bounded; control characters dropped). Add a field to the payload, and it goes through
   the same `withholder`.
@@ -105,3 +105,17 @@ column on `messages` (`search`, config `hub_search`), so edits, deletes and rebu
   the log doesn't grow with polling. Reconcile holds back while a delivery arrived within `WebhookRecent`; `live_events` in the
   Overview is false when none arrived within `LiveWindow`. Titles pass the same secret guard. Tests: `internal/server/linked_items_test.go`
   (fake GitHub with `setItem`; `ReconcileLinkedItems` in `export_test.go`). A hub that upgrades replays the log into these read models once at its first start (`linked_items_backfill`, `backfillLinkedItems`). The Fetcher reactor has a checkpoint that moves while the hub runs: `readModels` in the tests leaves `reactor_checkpoints` out.
+- **Linear (#425; `app/linear.go`, `linearapi.go`, `linearpolicy.go`, `domain/linear.go`).** Same path, no second one: a verified delivery
+  or a fetch (GraphQL `issue(id:)`, stdlib JSON, behind `LinearAPI`; tests use `fakeLinear`, `config.Secrets.LinearAPIURL`) is one
+  `connection.event_received` with `source: linear`; `onLinearReceived` keeps `linear_items`; the policy's `reactLinear` announces
+  `thread.linked_item_changed` and posts an `external_event@1` line when the *status* changes. A Linear key in a message is indexed
+  in `thread_references` as `repo_key = "linear:eng"` (every `[A-Z]{2,}-n` is indexed; the read side filters to the teams the active
+  connection covers, `connections.teams`, so a connection set up later still finds them and `UTF-8` shows nowhere). A thread's issues
+  are `thread_references` ∪ `thread_issue_links` (the member's hand: `thread.issue_linked/unlinked`, unlink suppresses) in
+  `LinearKeysOfThread`/`ThreadsOfLinearKey`. A pull request holding the key (`github_items.issue_keys`, from branch and title) shows in
+  those threads (`LinkedBy: issue`). **Comments** are entries (`external_event@1` with a `comment_id`, `linear_comments` maps comment →
+  message per thread); an edit is `UpdateHubCard`, a removal is deleted *in the delivery's own command* (`recordLinear` +
+  `messaging.TxThreads.DeleteNotice`) because only a command can carry the redactions that blank the text in the log, including the
+  earlier deliveries' `comment_body` (a redaction is recorded by a later event, so it skips the removing delivery itself). Webhook:
+  HMAC hex in constant time, then the body's `webhookTimestamp` within a minute, then once per delivery id. Comments of issues no thread
+  is linked to are not recorded. `Place` (messaging's, as for the Overview's update) says who may link or unlink.

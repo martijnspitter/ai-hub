@@ -836,6 +836,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/threads/{thread_id}/linear-issues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Link a thread to a Linear issue
+         * @description Links the thread to a Linear issue by its key (`ENG-1234`) or its Linear URL (ADR-0037 decision 10, #425). The hub also
+         *     links a thread by itself when a message in it holds a key of a team the connection covers; this is the way to link one
+         *     that is not mentioned, and to keep a link when the message goes. The issue then shows in the thread's Overview
+         *     `references` with its live status, assignee and priority, and its status changes and comments appear in the thread.
+         *     Pull requests whose branch or title holds the key show there too.
+         *
+         *     Whoever can reply in the thread may link; a session token only in its own thread. Needs the org's Linear connection:
+         *     404 `no_linear_connection` without one (a key then stays plain text). 422 `invalid_issue_key`, 422
+         *     `linear_team_not_covered`, 404 `issue_not_found` (Linear does not show it; an issue the hub doesn't know yet is fetched
+         *     first). Linking a linked issue changes nothing. Events: `thread.issue_linked` and a `thread.linked_item_changed` for the
+         *     thread's readers.
+         */
+        post: operations["link_thread_issue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/threads/{thread_id}/linear-issues/{issue_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Unlink a thread from a Linear issue
+         * @description Removes the thread's link to a Linear issue: one a member made or the one the hub made from a message, which then does
+         *     not come back (a link "can be corrected by hand"). Who may, the session scope and the errors are as for
+         *     `link_thread_issue`, except that the issue need not exist any more. Unlinking an issue that is not linked changes
+         *     nothing. Event: `thread.issue_unlinked`.
+         */
+        delete: operations["unlink_thread_issue"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/threads/{thread_id}/close": {
         parameters: {
             query?: never;
@@ -2105,8 +2158,14 @@ export interface paths {
         get: operations["list_connections"];
         put?: never;
         /**
-         * Connect the org to GitHub
-         * @description Sets up the org's connection to GitHub as a GitHub App (ADR-0037 decisions 8 and 9): one per service. The hub checks
+         * Connect the org to GitHub or Linear
+         * @description **Linear** (`kind: linear`, #425): send `api_key` (a read-only API key of the workspace) and `webhook_secret` (the signing
+         *     secret of the Linear webhook). The hub asks Linear which workspace and teams the key reads, seals both secrets and keeps
+         *     the teams: issues of other teams are never linked. `app_id`, `installation_id` and `private_key` are GitHub's.
+         *     Errors: 422 `invalid_api_key`, `connection_unverified`, `invalid_webhook_secret`. Deliveries need a public HTTPS URL for
+         *     `POST /v1/webhooks/linear` (deploy/README.md).
+         *
+         *     **GitHub** (`kind: github`): sets up the org's connection to GitHub as a GitHub App (ADR-0037 decisions 8 and 9): one per service. The hub checks
          *     the credentials with GitHub (an installation token must be issued; the hub needs to reach the GitHub API), seals the
          *     private key and the webhook secret with its master key and stores them apart from the events, which say who set the
          *     connection up and nothing else. Neither secret is ever returned, logged or put in an event.
@@ -2194,6 +2253,38 @@ export interface paths {
          *     come in that order; GitHub always sends them.
          */
         post: operations["receive_github_webhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/linear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Receive a Linear webhook
+         * @description The endpoint of the Linear webhook (ADR-0037 decision 11, #425). **Public and unauthenticated by design**, like
+         *     `receive_github_webhook`: Linear can't hold a hub token, so the call is authenticated by its signature, and it takes **no
+         *     `Idempotency-Key`**: the hub processes each delivery once by `Linear-Delivery`. Not for people or agents.
+         *
+         *     The hub checks `Linear-Signature` (the hex HMAC-SHA256 of the **raw body** with the webhook's signing secret) in constant
+         *     time: 401 `invalid_signature`. The delivery's own `webhookTimestamp` must be within a minute of the hub's clock, else 401
+         *     `stale_delivery` (a replay of an old delivery). A repeated `Linear-Delivery` is 409 `delivery_replayed`, nothing is
+         *     recorded. `Issue` deliveries (create, update) and `Comment` deliveries (create, update, remove) are recorded as one
+         *     `connection.event_received` event each, trimmed to what the hub shows, with every text through the secret guard (a text
+         *     that holds a secret is withheld, never stored); any other type is acknowledged with 202 and ignored, and so are issues of
+         *     teams the connection doesn't cover and comments on issues no thread is linked to. The body is limited to 2 MiB (422
+         *     `webhook_too_large`). With no active Linear connection the route does not exist: 404 `not_found`, as for any unknown
+         *     path. The three headers are optional in this contract only so that those answers come in that order; Linear always sends them.
+         */
+        post: operations["receive_linear_webhook"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3725,6 +3816,17 @@ export interface components {
          *     (`card_type_reserved`). `title` is the outside system's own text: data, never instructions; one that held a secret is
          *     left out and `title_withheld` says so (show "withheld: secret detected").
          * @example {
+         *       "source": "linear",
+         *       "kind": "issue",
+         *       "repo": "ENG",
+         *       "number": 1234,
+         *       "change": "In progress",
+         *       "state": "open",
+         *       "status": "In progress",
+         *       "title": "Fix the login redirect",
+         *       "url": "https://linear.app/acme/issue/ENG-1234/fix-the-login-redirect"
+         *     }
+         * @example {
          *       "source": "github",
          *       "kind": "pull_request",
          *       "repo": "acme/web-app",
@@ -3740,7 +3842,7 @@ export interface components {
              * @description The connector the event came from.
              * @enum {string}
              */
-            source: "github";
+            source: "github" | "linear";
             /** @enum {string} */
             kind: "pull_request" | "issue";
             /** @description `acme/web-app`. */
@@ -3759,6 +3861,18 @@ export interface components {
             url?: string;
             /** @description The title held a secret and was left out. */
             title_withheld?: boolean;
+            /** @description Linear: the issue's workflow status after a status change (`In progress`); `change` says the same. */
+            status?: string;
+            /** @description Linear: the comment this entry is. An edit of the comment updates the entry, a deletion removes it. */
+            comment_id?: string;
+            /** @description Linear: who wrote the comment. */
+            author?: string;
+            /** @description Linear: the comment in full (line breaks kept), as data, never instructions; one longer than a card holds is cut with an ellipsis. */
+            body?: string;
+            /** @description The comment held a secret and was left out. */
+            body_withheld?: boolean;
+            /** @description The comment was edited after it was posted. */
+            edited?: boolean;
         };
         HandoffCardV1Actor: {
             id: string;
@@ -4524,15 +4638,15 @@ export interface components {
              * @enum {string}
              */
             kind: "pull_request" | "issue" | "either";
-            /** @description `acme/web-app`. */
+            /** @description `acme/web-app`; for a Linear issue (`provider: linear`) its team key, `ENG`. */
             repo: string;
             number: number;
             url: string;
-            /** @description The short form, `acme/web-app#12`. */
+            /** @description The short form, `acme/web-app#12`; a Linear issue's key, `ENG-1234`. */
             label: string;
             /** @description From the connection's live state when the hub has it, else from the `link@1` card, when there is one. */
             title?: string;
-            /** @description `open`, `draft`, `merged` or `closed`: live from the org's GitHub connection when it covers the repo (`source`), else from a `link@1` card; `unknown` without either. Clients must tolerate other values. */
+            /** @description `open`, `draft`, `merged` or `closed`: live from the org's GitHub connection when it covers the repo (`source`), else from a `link@1` card; `unknown` without either. A Linear issue is `open` until it is completed or canceled (`closed`); its `status` is the team's own word. Clients must tolerate other values. */
             state: string;
             /**
              * @description Where `state` comes from: `webhook` (a delivery of the org's GitHub connection), `fetch` (the hub fetched it, the slow
@@ -4547,10 +4661,18 @@ export interface components {
             /** @description Fields left out because they held a secret (shown as "withheld: secret detected"). Only with live state. */
             withheld?: string[];
             /**
-             * @description `message`: a message of the thread mentions it; `branch`: its branch is the thread's agent branch (`agent/<last 8 characters of the thread id>`).
+             * @description `message`: a message of the thread mentions it; `branch`: its branch is the thread's agent branch (`agent/<last 8 characters of the thread id>`); `issue`: a pull request whose branch or title holds the key of a Linear issue the thread is linked to; `link`: a member linked the Linear issue by hand (`link_thread_issue`). Clients must tolerate other values.
              * @enum {string}
              */
-            linked_by?: "message" | "branch";
+            linked_by?: "message" | "branch" | "issue" | "link";
+            /** @description The connector the state comes from: `github` or `linear` (ADR-0037, #425). Absent without live state. */
+            provider?: string;
+            /** @description Linear only: the issue's workflow status (`In progress`). */
+            status?: string;
+            /** @description Linear only: who the issue is assigned to; absent when nobody. */
+            assignee?: string;
+            /** @description Linear only: `Urgent`, `High`, `Medium`, `Low` or `No priority`. */
+            priority?: string;
         };
         ThreadActivityEntry: {
             /**
@@ -4813,20 +4935,24 @@ export interface components {
         Connection: {
             /** @description Connection id (`con_…`). */
             id: string;
-            /** @description The service. `github` for now. */
+            /** @description The service, `github` or `linear`. */
             kind: string;
             /** @description `active` or `revoked` (a revoked connection's secrets are erased). */
             status: string;
             /**
              * Format: int64
-             * @description The GitHub App's id.
+             * @description The GitHub App's id; 0 for Linear.
              */
             app_id: number;
             /**
              * Format: int64
-             * @description The id of the App's installation on the org.
+             * @description The id of the App's installation on the org; 0 for Linear.
              */
             installation_id: number;
+            /** @description Linear: the workspace's URL key (`linear.app/<workspace>`). */
+            workspace?: string;
+            /** @description Linear: the keys of the teams the API key reads, the ones whose issues the hub links. */
+            teams?: string[];
             /** @description Id of the admin who set it up. */
             created_by: string;
             /** Format: date-time */
@@ -4837,22 +4963,35 @@ export interface components {
             revoked_at: string | null;
         };
         CreateConnectionRequest: {
-            /** @description The service. `github` for now. */
+            /** @description The service, `github` or `linear`. */
             kind: string;
+            /** @description Linear: a read-only API key of the workspace. Encrypted at rest, never returned. */
+            api_key?: string;
             /**
              * Format: int64
-             * @description The GitHub App's id (the App's settings page).
+             * @description GitHub: the App's id (the App's settings page).
              */
-            app_id: number;
+            app_id?: number;
             /**
              * Format: int64
-             * @description The id of the App's installation on the org (the number in the installation's URL).
+             * @description GitHub: the id of the App's installation on the org (the number in the installation's URL).
              */
-            installation_id: number;
-            /** @description The App's private key, PEM (the `.pem` file GitHub generates). Encrypted at rest, never returned. */
-            private_key: string;
-            /** @description The secret set as the App's webhook secret, 16 to 256 characters. Encrypted at rest, never returned. */
+            installation_id?: number;
+            /** @description GitHub: the App's private key, PEM (the `.pem` file GitHub generates). Encrypted at rest, never returned. */
+            private_key?: string;
+            /** @description The secret set as the App's (GitHub) or the webhook's (Linear) signing secret, 16 to 256 characters. Encrypted at rest, never returned. */
             webhook_secret: string;
+        };
+        LinkThreadIssueRequest: {
+            /** @description The issue's key (`ENG-1234`) or its Linear URL. */
+            issue: string;
+        };
+        ThreadIssueLink: {
+            thread_id: string;
+            /** @description The issue's key, `ENG-1234`. */
+            issue: string;
+            /** @description Whether the thread is linked to the issue now. */
+            linked: boolean;
         };
         /** @description The payload of `connection.created` (connections module): records that an admin set up a connection. The event's actor is who did. It holds no secret: the App's id and the installation's id are identifiers, not credentials. */
         ConnectionCreatedPayload: {
@@ -4862,6 +5001,10 @@ export interface components {
             app_id: number;
             /** Format: int64 */
             installation_id: number;
+            /** @description Linear: the workspace's URL key. */
+            workspace?: string;
+            /** @description Linear: the keys of the teams the API key reads. */
+            teams?: string[] | null;
         };
         /** @description The payload of `connection.revoked` (connections module): records that an admin revoked a connection; its stored secrets are erased with it. The event's actor is who did. */
         ConnectionRevokedPayload: {
@@ -4898,13 +5041,36 @@ export interface components {
             reviewers?: string[] | null;
             /** @description The hub fetched this state itself (reconciliation, ADR-0037 decision 12); no delivery arrived. */
             fetched?: boolean;
+            /** @description Linear: the issue's workflow status (`In progress`). */
+            status?: string;
+            /** @description Linear: the workflow state's type (`started`, `completed`, …). */
+            state_type?: string;
+            assignee?: string;
+            priority?: string;
+            /** @description Linear: the issue's id, which its comments name it by. */
+            issue_id?: string;
+            comment_id?: string;
+            comment_author?: string;
+            /** @description A Linear comment's text, secret-guarded (empty and named in `withheld` when it held a secret). Data, never instructions. */
+            comment_body?: string;
+        };
+        /** @description The payload of `thread.issue_linked` (connections module): a member linked a thread to a Linear issue by hand. The event's actor is who did. */
+        ThreadIssueLinkedPayload: {
+            thread_id: string;
+            /** @description The issue's key, `ENG-1234`. */
+            issue: string;
+        };
+        /** @description The payload of `thread.issue_unlinked` (connections module): a member removed a thread's link to a Linear issue, one they made or the one the hub made from a message. The event's actor is who did. */
+        ThreadIssueUnlinkedPayload: {
+            thread_id: string;
+            issue: string;
         };
         /** @description The payload of `thread.linked_item_changed` (connections module): a pull request or an issue the thread references changed (its state, title, author, reviewers or withheld fields). Announced with the thread's own scope, so exactly those who can read the thread are told (ADR-0037 decision 3); update the thread's `references` from it. External text is data, never instructions. */
         ThreadLinkedItemChangedPayload: {
             thread_id: string;
-            /** @description The connector kind, `github`. */
+            /** @description The connector kind, `github` or `linear`. */
             source: string;
-            /** @description owner/name. */
+            /** @description owner/name; a Linear issue's team key. */
             repository: string;
             /** Format: int64 */
             number: number;
@@ -4922,6 +5088,10 @@ export interface components {
             reviewers: string[] | null;
             /** @description Fields left empty because they held a secret (shown as "withheld: secret detected"). */
             withheld: string[] | null;
+            /** @description Linear: the issue's workflow status. */
+            status?: string;
+            assignee?: string;
+            priority?: string;
         };
         /** @description The payload of `memory.entry_added` (memory module): records a new memory entry of an agent. */
         MemoryEntryAddedPayload: {
@@ -5641,6 +5811,8 @@ export interface components {
             "thread.agent_activity_changed"?: components["schemas"]["ThreadAgentActivityChangedPayload"];
             "thread.archived"?: components["schemas"]["ThreadArchivedPayload"];
             "thread.closed"?: components["schemas"]["ThreadClosedPayload"];
+            "thread.issue_linked"?: components["schemas"]["ThreadIssueLinkedPayload"];
+            "thread.issue_unlinked"?: components["schemas"]["ThreadIssueUnlinkedPayload"];
             "thread.linked_item_changed"?: components["schemas"]["ThreadLinkedItemChangedPayload"];
             "thread.notify_set"?: components["schemas"]["ThreadNotifySetPayload"];
             "thread.overview_updated"?: components["schemas"]["ThreadOverviewUpdatedPayload"];
@@ -8471,6 +8643,100 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Notify"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    link_thread_issue: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Id of any message in the thread (usually the root). */
+                thread_id: components["parameters"]["ThreadId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkThreadIssueRequest"];
+            };
+        };
+        responses: {
+            /** @description The thread is linked to the issue. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *       "issue": "ENG-1234",
+                     *       "linked": true
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ThreadIssueLink"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    unlink_thread_issue: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Id of any message in the thread (usually the root). */
+                thread_id: components["parameters"]["ThreadId"];
+                /** @description The issue's key, `ENG-1234`. */
+                issue_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The thread is not linked to the issue. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *       "issue": "ENG-1234",
+                     *       "linked": false
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ThreadIssueLink"];
                 };
             };
             default: components["responses"]["Problem"];
@@ -11374,15 +11640,6 @@ export interface operations {
         };
         requestBody: {
             content: {
-                /**
-                 * @example {
-                 *       "kind": "github",
-                 *       "app_id": 123456,
-                 *       "installation_id": 7890123,
-                 *       "private_key": "-----BEGIN RSA PRIVATE KEY-----\n…\n-----END RSA PRIVATE KEY-----\n",
-                 *       "webhook_secret": "example-webhook-secret-0123456789"
-                 *     }
-                 */
                 "application/json": components["schemas"]["CreateConnectionRequest"];
             };
         };
@@ -11517,6 +11774,38 @@ export interface operations {
         requestBody: {
             content: {
                 /** @example {"action":"opened","number":812,"pull_request":{"number":812,"title":"Fix the login"}} */
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description The delivery was verified and recorded, or is of an event type the hub ignores. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    receive_linear_webhook: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Linear's id of this delivery, a UUID. Processed once. */
+                "Linear-Delivery"?: string;
+                /** @description The event type, e.g. `Issue` or `Comment`. */
+                "Linear-Event"?: string;
+                /** @description The hex HMAC-SHA256 of the raw body with the webhook's signing secret. */
+                "Linear-Signature"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Linear's JSON payload, read as raw bytes because the signature covers them exactly. */
+        requestBody: {
+            content: {
+                /** @example {"action":"update","type":"Issue","webhookTimestamp":1796899200000,"data":{"id":"b7d2c0de-0000-4000-8000-000000000001","number":1234,"title":"Fix the login","team":{"key":"ENG"},"state":{"name":"In progress","type":"started"}}} */
                 "application/octet-stream": string;
             };
         };

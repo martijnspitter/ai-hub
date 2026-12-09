@@ -116,6 +116,15 @@ type LiveItem struct {
 	Withheld  []string
 	Fetched   bool // the state is from a fetch, not a delivery
 	ViaBranch bool // linked by the thread's agent branch, not by a message
+
+	// Linear's (#425): Provider is "github" or "linear" (the key of a Linear issue is "linear:eng-1234"); Status, Assignee and
+	// Priority are the issue's. LinkedBy says how an item that no message names got into the thread: LinkedByBranch,
+	// LinkedByIssue, or for a Linear issue LinkedByMessage (its key is in one) or LinkedByLink (a member linked it).
+	Provider string
+	Status   string
+	Assignee string
+	Priority string
+	LinkedBy string
 }
 
 // Sources of a reference's state.
@@ -129,6 +138,8 @@ const (
 const (
 	LinkedByMessage = "message"
 	LinkedByBranch  = "branch"
+	LinkedByIssue   = "issue" // a pull request whose branch or title names a Linear issue the thread is linked to
+	LinkedByLink    = "link"  // a Linear issue a member linked by hand
 )
 
 // Reference states a reference has without a link@1 card for it.
@@ -149,6 +160,12 @@ type LinkedItem struct {
 	Author    string
 	Reviewers []string
 	Withheld  []string
+
+	// Linear's (#425): Provider is the connector of the live state ("github" or "linear"); Status, Assignee and Priority the issue's.
+	Provider string
+	Status   string
+	Assignee string
+	Priority string
 }
 
 // Waiting is something the thread waits on.
@@ -536,11 +553,18 @@ func withLiveState(refs []LinkedItem, live []LiveItem) []LinkedItem {
 		out = append(out, applyLive(r, l))
 	}
 	for _, l := range live {
-		if _, left := byKey[l.Key]; !left || !l.ViaBranch {
+		if _, left := byKey[l.Key]; !left || l.LinkedBy == "" && !l.ViaBranch {
 			continue
 		}
-		r := Reference{Kind: l.Kind, Repo: l.Repo, Number: l.Number, URL: l.URL, Label: l.Repo + "#" + strconv.Itoa(l.Number), Key: l.Key}
-		out = append(out, applyLive(LinkedItem{Reference: r, LinkedBy: LinkedByBranch}, l))
+		label, by := l.Repo+"#"+strconv.Itoa(l.Number), l.LinkedBy
+		if l.Provider == "linear" {
+			label = l.Repo + "-" + strconv.Itoa(l.Number)
+		}
+		if by == "" {
+			by = LinkedByBranch
+		}
+		r := Reference{Kind: l.Kind, Repo: l.Repo, Number: l.Number, URL: l.URL, Label: label, Key: l.Key}
+		out = append(out, applyLive(LinkedItem{Reference: r, LinkedBy: by}, l))
 	}
 	return out
 }
@@ -553,6 +577,7 @@ func applyLive(r LinkedItem, l LiveItem) LinkedItem {
 	if l.URL != "" {
 		r.URL = l.URL
 	}
+	r.Provider, r.Status, r.Assignee, r.Priority = l.Provider, l.Status, l.Assignee, l.Priority
 	r.Source = SourceWebhook
 	if l.Fetched {
 		r.Source = SourceFetch

@@ -1,6 +1,6 @@
 -- name: InsertConnection :exec
-INSERT INTO connections (id, kind, status, app_id, installation_id, created_by, created_at)
-VALUES ($1, $2, 'active', $3, $4, $5, $6);
+INSERT INTO connections (id, kind, status, app_id, installation_id, created_by, created_at, workspace, teams)
+VALUES ($1, $2, 'active', $3, $4, $5, $6, sqlc.arg(workspace), sqlc.arg(teams)::text[]);
 
 -- name: RevokeConnection :exec
 UPDATE connections SET status = 'revoked', revoked_by = $2, revoked_at = $3 WHERE id = $1;
@@ -40,10 +40,10 @@ SELECT count(*) FROM connection_secrets WHERE connection_id = $1;
 -- one: then nothing changes, and the policy that announces changes sees no change. changed says whether anything shown
 -- differs, previous_state what the state was (empty for an item the hub hears of for the first time).
 INSERT INTO github_items (repo_key, number, repo, kind, title, state, author, reviewers, url, head_branch, withheld, fetched,
-                          provider_updated_at, updated_at, last_event_id, previous_state, changed)
+                          provider_updated_at, updated_at, last_event_id, previous_state, changed, issue_keys)
 VALUES (sqlc.arg(repo_key), sqlc.arg(number), sqlc.arg(repo), sqlc.arg(kind), sqlc.arg(title), sqlc.arg(state), sqlc.arg(author),
         sqlc.arg(reviewers)::text[], sqlc.arg(url), sqlc.arg(head_branch), sqlc.arg(withheld)::text[], sqlc.arg(fetched),
-        sqlc.narg(provider_updated_at), sqlc.arg(updated_at), sqlc.arg(last_event_id), '', true)
+        sqlc.narg(provider_updated_at), sqlc.arg(updated_at), sqlc.arg(last_event_id), '', true, sqlc.arg(issue_keys)::text[])
 ON CONFLICT (repo_key, number) DO UPDATE SET
     repo = EXCLUDED.repo,
     kind = EXCLUDED.kind,
@@ -53,6 +53,7 @@ ON CONFLICT (repo_key, number) DO UPDATE SET
     reviewers = EXCLUDED.reviewers,
     url = EXCLUDED.url,
     head_branch = CASE WHEN EXCLUDED.head_branch = '' THEN github_items.head_branch ELSE EXCLUDED.head_branch END,
+    issue_keys = EXCLUDED.issue_keys,
     withheld = EXCLUDED.withheld,
     fetched = EXCLUDED.fetched,
     provider_updated_at = COALESCE(EXCLUDED.provider_updated_at, github_items.provider_updated_at),
@@ -72,10 +73,12 @@ SELECT * FROM github_items WHERE last_event_id = $1 AND changed;
 SELECT * FROM github_items WHERE repo_key = $1 AND number = $2;
 
 -- name: ItemsOfKeysOrBranch :many
--- Items by "repo_key#number" and the pull request on a thread's agent branch (empty branch: none).
+-- Items by "repo_key#number", the pull request on a thread's agent branch (empty branch: none) and the pull requests whose
+-- branch or title holds a Linear key the thread is linked to.
 SELECT * FROM github_items
 WHERE repo_key || '#' || number::text = ANY(sqlc.arg(keys)::text[])
    OR (sqlc.arg(branch)::text <> '' AND head_branch = sqlc.arg(branch)::text)
+   OR issue_keys && sqlc.arg(issue_keys)::text[]
 ORDER BY repo_key, number;
 
 -- name: ThreadsReferencing :many
@@ -101,7 +104,7 @@ DELETE FROM thread_references WHERE message_id = $1;
 -- learned it, for reconciliation. Items that ended (merged or closed) are only checked when the hub knows nothing of them:
 -- a webhook says when they change again, and a missed reopening is rare.
 SELECT r.repo_key, r.number, COALESCE(i.state, '') AS state, COALESCE(i.kind, '') AS kind, COALESCE(i.repo, '') AS repo
-FROM (SELECT DISTINCT repo_key, number FROM thread_references WHERE repo_key <> '') r
+FROM (SELECT DISTINCT repo_key, number FROM thread_references WHERE repo_key <> '' AND repo_key NOT LIKE 'linear:%') r
 LEFT JOIN github_items i ON i.repo_key = r.repo_key AND i.number = r.number
 WHERE i.repo_key IS NULL OR i.state IN ('open', 'draft')
 ORDER BY r.repo_key, r.number
@@ -111,8 +114,120 @@ LIMIT sqlc.arg(max_rows);
 -- The items a message mentions by name that the hub knows nothing of yet.
 SELECT r.repo_key, r.number FROM thread_references r
 LEFT JOIN github_items i ON i.repo_key = r.repo_key AND i.number = r.number
-WHERE r.message_id = $1 AND r.repo_key <> '' AND i.repo_key IS NULL;
+WHERE r.message_id = $1 AND r.repo_key <> '' AND r.repo_key NOT LIKE 'linear:%' AND i.repo_key IS NULL;
 
 -- name: LastDelivery :one
--- When the newest delivery arrived (a webhook, not a fetch); no row without one.
-SELECT received_at FROM connection_deliveries WHERE NOT fetched ORDER BY received_at DESC LIMIT 1;
+-- When the newest delivery of a connector arrived (a webhook, not a fetch); no row without one.
+SELECT d.received_at FROM connection_deliveries d JOIN connections c ON c.id = d.connection_id
+WHERE NOT d.fetched AND c.kind = $1 ORDER BY d.received_at DESC LIMIT 1;
+
+-- name: UpsertLinearItem :exec
+-- The state of an issue as a delivery or a fetch says it; an older delivery (Linear's own clock) never overwrites a newer one,
+-- as for github_items.
+INSERT INTO linear_items (issue_key, team_key, number, issue_id, title, state, status, state_type, assignee, priority, url, withheld,
+                          fetched, provider_updated_at, updated_at, last_event_id, previous_status, changed)
+VALUES (sqlc.arg(issue_key), sqlc.arg(team_key), sqlc.arg(number), sqlc.arg(issue_id), sqlc.arg(title), sqlc.arg(state), sqlc.arg(status),
+        sqlc.arg(state_type), sqlc.arg(assignee), sqlc.arg(priority), sqlc.arg(url), sqlc.arg(withheld)::text[], sqlc.arg(fetched),
+        sqlc.narg(provider_updated_at), sqlc.arg(updated_at), sqlc.arg(last_event_id), '', true)
+ON CONFLICT (issue_key) DO UPDATE SET
+    team_key = EXCLUDED.team_key,
+    issue_id = EXCLUDED.issue_id,
+    title = EXCLUDED.title,
+    state = EXCLUDED.state,
+    status = EXCLUDED.status,
+    state_type = EXCLUDED.state_type,
+    assignee = EXCLUDED.assignee,
+    priority = EXCLUDED.priority,
+    url = EXCLUDED.url,
+    withheld = EXCLUDED.withheld,
+    fetched = EXCLUDED.fetched,
+    provider_updated_at = COALESCE(EXCLUDED.provider_updated_at, linear_items.provider_updated_at),
+    updated_at = EXCLUDED.updated_at,
+    last_event_id = EXCLUDED.last_event_id,
+    previous_status = linear_items.status,
+    changed = (linear_items.state, linear_items.status, linear_items.title, linear_items.assignee, linear_items.priority, linear_items.url, linear_items.withheld)
+              IS DISTINCT FROM (EXCLUDED.state, EXCLUDED.status, EXCLUDED.title, EXCLUDED.assignee, EXCLUDED.priority, EXCLUDED.url, EXCLUDED.withheld)
+WHERE linear_items.provider_updated_at IS NULL OR EXCLUDED.provider_updated_at IS NULL
+   OR EXCLUDED.provider_updated_at >= linear_items.provider_updated_at;
+
+-- name: LinearItemChangedBy :one
+SELECT * FROM linear_items WHERE last_event_id = $1 AND changed;
+
+-- name: LinearItemByKey :one
+SELECT * FROM linear_items WHERE issue_key = $1;
+
+-- name: LinearItemByIssueID :one
+SELECT * FROM linear_items WHERE issue_id = $1;
+
+-- name: LinearItemsByKeys :many
+SELECT * FROM linear_items WHERE issue_key = ANY(sqlc.arg(keys)::text[]) ORDER BY issue_key;
+
+-- name: LinearKeysOfThread :many
+-- The Linear issues a thread is linked to, with how: "link" (a member linked it) or "message" (a message holds its key), for
+-- the teams the active Linear connection covers; a link a member removed (linked = false) is not one.
+SELECT c.issue_key::text AS issue_key, c.via::text AS via FROM (
+    SELECT lower(split_part(r.repo_key, ':', 2)) || '-' || r.number::text AS issue_key, 'message' AS via
+    FROM thread_references r WHERE r.thread_id = sqlc.arg(thread_id) AND r.repo_key LIKE 'linear:%'
+    UNION ALL
+    SELECT l.issue_key, 'link' AS via FROM thread_issue_links l WHERE l.thread_id = sqlc.arg(thread_id) AND l.linked
+) c
+WHERE NOT EXISTS (SELECT 1 FROM thread_issue_links u WHERE u.thread_id = sqlc.arg(thread_id) AND u.issue_key = c.issue_key AND NOT u.linked)
+  AND EXISTS (SELECT 1 FROM connections k, unnest(k.teams) t
+              WHERE k.kind = 'linear' AND k.status = 'active' AND lower(t) = regexp_replace(c.issue_key, '-[0-9]+$', ''))
+ORDER BY 1, 2;
+
+-- name: ThreadsOfLinearKey :many
+-- The threads linked to an issue (a message holds its key, or a member linked it), minus those where a member removed the link,
+-- when the active Linear connection covers the issue's team.
+SELECT DISTINCT c.thread_id::text AS thread_id FROM (
+    SELECT r.thread_id FROM thread_references r WHERE r.repo_key = 'linear:' || lower(sqlc.arg(team)::text) AND r.number = sqlc.arg(number)::bigint
+    UNION ALL
+    SELECT l.thread_id FROM thread_issue_links l WHERE l.issue_key = lower(sqlc.arg(team)::text) || '-' || sqlc.arg(number)::bigint::text AND l.linked
+) c
+WHERE NOT EXISTS (SELECT 1 FROM thread_issue_links u WHERE u.thread_id = c.thread_id
+                  AND u.issue_key = lower(sqlc.arg(team)::text) || '-' || sqlc.arg(number)::bigint::text AND NOT u.linked)
+  AND EXISTS (SELECT 1 FROM connections k, unnest(k.teams) t WHERE k.kind = 'linear' AND k.status = 'active' AND lower(t) = lower(sqlc.arg(team)::text));
+
+-- name: ThreadIssueLinkOf :one
+SELECT linked FROM thread_issue_links WHERE thread_id = $1 AND issue_key = $2;
+
+-- name: ThreadMentionsLinear :one
+SELECT EXISTS (SELECT 1 FROM thread_references WHERE thread_id = sqlc.arg(thread_id) AND repo_key = 'linear:' || lower(sqlc.arg(team)::text) AND number = sqlc.arg(number)::bigint);
+
+-- name: PutThreadIssueLink :exec
+INSERT INTO thread_issue_links (thread_id, issue_key, linked) VALUES ($1, $2, $3)
+ON CONFLICT (thread_id, issue_key) DO UPDATE SET linked = EXCLUDED.linked;
+
+-- name: ActiveLinearTeams :one
+-- The teams of the active Linear connection (no row without one).
+SELECT teams FROM connections WHERE kind = 'linear' AND status = 'active';
+
+-- name: LinearCommentMessages :many
+-- The hub's entries for a comment, one per thread.
+SELECT thread_id, message_id FROM linear_comments WHERE comment_id = $1;
+
+-- name: InsertLinearComment :exec
+INSERT INTO linear_comments (comment_id, thread_id, message_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING;
+
+-- name: DeleteLinearCommentsOfMessage :exec
+DELETE FROM linear_comments WHERE message_id = $1;
+
+-- name: LinearItemsToFetch :many
+-- Every issue some thread is linked to (a message holds its key, or a member linked it) in a team the connection covers, that
+-- the hub knows nothing of or that is open, for reconciliation. A closed one is told again by a delivery.
+SELECT r.team_key::text AS team_key, r.number::bigint AS number FROM (
+    SELECT DISTINCT upper(split_part(repo_key, ':', 2)) AS team_key, number FROM thread_references WHERE repo_key LIKE 'linear:%'
+    UNION
+    SELECT upper(regexp_replace(issue_key, '-[0-9]+$', '')), substring(issue_key from '[0-9]+$')::bigint FROM thread_issue_links WHERE linked
+) r
+LEFT JOIN linear_items i ON i.issue_key = lower(r.team_key) || '-' || r.number::text
+WHERE (i.issue_key IS NULL OR i.state = 'open')
+  AND EXISTS (SELECT 1 FROM connections k, unnest(k.teams) t WHERE k.kind = 'linear' AND k.status = 'active' AND lower(t) = lower(r.team_key))
+ORDER BY 1, 2
+LIMIT sqlc.arg(max_rows);
+
+-- name: UnknownLinearOfMessage :many
+-- The Linear keys a message holds that the hub knows nothing of yet.
+SELECT upper(split_part(r.repo_key, ':', 2))::text AS team_key, r.number::bigint AS number FROM thread_references r
+LEFT JOIN linear_items i ON i.issue_key = lower(split_part(r.repo_key, ':', 2)) || '-' || r.number::text
+WHERE r.message_id = $1 AND r.repo_key LIKE 'linear:%' AND i.issue_key IS NULL;

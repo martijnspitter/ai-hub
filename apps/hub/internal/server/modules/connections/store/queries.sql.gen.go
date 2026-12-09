@@ -11,7 +11,7 @@ import (
 )
 
 const activeConnectionOfKind = `-- name: ActiveConnectionOfKind :one
-SELECT id, kind, status, app_id, installation_id, created_by, created_at, revoked_by, revoked_at FROM connections WHERE kind = $1 AND status = 'active'
+SELECT id, kind, status, app_id, installation_id, created_by, created_at, revoked_by, revoked_at, workspace, teams FROM connections WHERE kind = $1 AND status = 'active'
 `
 
 func (q *Queries) ActiveConnectionOfKind(ctx context.Context, kind string) (Connection, error) {
@@ -27,8 +27,22 @@ func (q *Queries) ActiveConnectionOfKind(ctx context.Context, kind string) (Conn
 		&i.CreatedAt,
 		&i.RevokedBy,
 		&i.RevokedAt,
+		&i.Workspace,
+		&i.Teams,
 	)
 	return i, err
+}
+
+const activeLinearTeams = `-- name: ActiveLinearTeams :one
+SELECT teams FROM connections WHERE kind = 'linear' AND status = 'active'
+`
+
+// The teams of the active Linear connection (no row without one).
+func (q *Queries) ActiveLinearTeams(ctx context.Context) ([]string, error) {
+	row := q.db.QueryRow(ctx, activeLinearTeams)
+	var teams []string
+	err := row.Scan(&teams)
+	return teams, err
 }
 
 const bareReferenceThreads = `-- name: BareReferenceThreads :many
@@ -87,7 +101,7 @@ func (q *Queries) BareReferencesOfMessage(ctx context.Context, messageID string)
 }
 
 const connectionByID = `-- name: ConnectionByID :one
-SELECT id, kind, status, app_id, installation_id, created_by, created_at, revoked_by, revoked_at FROM connections WHERE id = $1
+SELECT id, kind, status, app_id, installation_id, created_by, created_at, revoked_by, revoked_at, workspace, teams FROM connections WHERE id = $1
 `
 
 func (q *Queries) ConnectionByID(ctx context.Context, id string) (Connection, error) {
@@ -103,6 +117,8 @@ func (q *Queries) ConnectionByID(ctx context.Context, id string) (Connection, er
 		&i.CreatedAt,
 		&i.RevokedBy,
 		&i.RevokedAt,
+		&i.Workspace,
+		&i.Teams,
 	)
 	return i, err
 }
@@ -116,6 +132,15 @@ func (q *Queries) CountSecrets(ctx context.Context, connectionID string) (int64,
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const deleteLinearCommentsOfMessage = `-- name: DeleteLinearCommentsOfMessage :exec
+DELETE FROM linear_comments WHERE message_id = $1
+`
+
+func (q *Queries) DeleteLinearCommentsOfMessage(ctx context.Context, messageID string) error {
+	_, err := q.db.Exec(ctx, deleteLinearCommentsOfMessage, messageID)
+	return err
 }
 
 const deleteMessageReferences = `-- name: DeleteMessageReferences :exec
@@ -170,8 +195,8 @@ func (q *Queries) GetSecret(ctx context.Context, arg GetSecretParams) (GetSecret
 }
 
 const insertConnection = `-- name: InsertConnection :exec
-INSERT INTO connections (id, kind, status, app_id, installation_id, created_by, created_at)
-VALUES ($1, $2, 'active', $3, $4, $5, $6)
+INSERT INTO connections (id, kind, status, app_id, installation_id, created_by, created_at, workspace, teams)
+VALUES ($1, $2, 'active', $3, $4, $5, $6, $7, $8::text[])
 `
 
 type InsertConnectionParams struct {
@@ -181,6 +206,8 @@ type InsertConnectionParams struct {
 	InstallationID int64
 	CreatedBy      string
 	CreatedAt      time.Time
+	Workspace      string
+	Teams          []string
 }
 
 func (q *Queries) InsertConnection(ctx context.Context, arg InsertConnectionParams) error {
@@ -191,6 +218,8 @@ func (q *Queries) InsertConnection(ctx context.Context, arg InsertConnectionPara
 		arg.InstallationID,
 		arg.CreatedBy,
 		arg.CreatedAt,
+		arg.Workspace,
+		arg.Teams,
 	)
 	return err
 }
@@ -218,6 +247,21 @@ func (q *Queries) InsertDelivery(ctx context.Context, arg InsertDeliveryParams) 
 	return err
 }
 
+const insertLinearComment = `-- name: InsertLinearComment :exec
+INSERT INTO linear_comments (comment_id, thread_id, message_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING
+`
+
+type InsertLinearCommentParams struct {
+	CommentID string
+	ThreadID  string
+	MessageID string
+}
+
+func (q *Queries) InsertLinearComment(ctx context.Context, arg InsertLinearCommentParams) error {
+	_, err := q.db.Exec(ctx, insertLinearComment, arg.CommentID, arg.ThreadID, arg.MessageID)
+	return err
+}
+
 const insertThreadReference = `-- name: InsertThreadReference :exec
 INSERT INTO thread_references (thread_id, message_id, repo_key, number) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING
 `
@@ -240,7 +284,7 @@ func (q *Queries) InsertThreadReference(ctx context.Context, arg InsertThreadRef
 }
 
 const itemByKey = `-- name: ItemByKey :one
-SELECT repo_key, number, repo, kind, title, state, author, reviewers, url, head_branch, withheld, fetched, provider_updated_at, updated_at, last_event_id, previous_state, changed FROM github_items WHERE repo_key = $1 AND number = $2
+SELECT repo_key, number, repo, kind, title, state, author, reviewers, url, head_branch, withheld, fetched, provider_updated_at, updated_at, last_event_id, previous_state, changed, issue_keys FROM github_items WHERE repo_key = $1 AND number = $2
 `
 
 type ItemByKeyParams struct {
@@ -269,12 +313,13 @@ func (q *Queries) ItemByKey(ctx context.Context, arg ItemByKeyParams) (GithubIte
 		&i.LastEventID,
 		&i.PreviousState,
 		&i.Changed,
+		&i.IssueKeys,
 	)
 	return i, err
 }
 
 const itemChangedBy = `-- name: ItemChangedBy :one
-SELECT repo_key, number, repo, kind, title, state, author, reviewers, url, head_branch, withheld, fetched, provider_updated_at, updated_at, last_event_id, previous_state, changed FROM github_items WHERE last_event_id = $1 AND changed
+SELECT repo_key, number, repo, kind, title, state, author, reviewers, url, head_branch, withheld, fetched, provider_updated_at, updated_at, last_event_id, previous_state, changed, issue_keys FROM github_items WHERE last_event_id = $1 AND changed
 `
 
 // The item the event changed, when it changed something shown.
@@ -299,25 +344,29 @@ func (q *Queries) ItemChangedBy(ctx context.Context, lastEventID string) (Github
 		&i.LastEventID,
 		&i.PreviousState,
 		&i.Changed,
+		&i.IssueKeys,
 	)
 	return i, err
 }
 
 const itemsOfKeysOrBranch = `-- name: ItemsOfKeysOrBranch :many
-SELECT repo_key, number, repo, kind, title, state, author, reviewers, url, head_branch, withheld, fetched, provider_updated_at, updated_at, last_event_id, previous_state, changed FROM github_items
+SELECT repo_key, number, repo, kind, title, state, author, reviewers, url, head_branch, withheld, fetched, provider_updated_at, updated_at, last_event_id, previous_state, changed, issue_keys FROM github_items
 WHERE repo_key || '#' || number::text = ANY($1::text[])
    OR ($2::text <> '' AND head_branch = $2::text)
+   OR issue_keys && $3::text[]
 ORDER BY repo_key, number
 `
 
 type ItemsOfKeysOrBranchParams struct {
-	Keys   []string
-	Branch string
+	Keys      []string
+	Branch    string
+	IssueKeys []string
 }
 
-// Items by "repo_key#number" and the pull request on a thread's agent branch (empty branch: none).
+// Items by "repo_key#number", the pull request on a thread's agent branch (empty branch: none) and the pull requests whose
+// branch or title holds a Linear key the thread is linked to.
 func (q *Queries) ItemsOfKeysOrBranch(ctx context.Context, arg ItemsOfKeysOrBranchParams) ([]GithubItem, error) {
-	rows, err := q.db.Query(ctx, itemsOfKeysOrBranch, arg.Keys, arg.Branch)
+	rows, err := q.db.Query(ctx, itemsOfKeysOrBranch, arg.Keys, arg.Branch, arg.IssueKeys)
 	if err != nil {
 		return nil, err
 	}
@@ -343,6 +392,7 @@ func (q *Queries) ItemsOfKeysOrBranch(ctx context.Context, arg ItemsOfKeysOrBran
 			&i.LastEventID,
 			&i.PreviousState,
 			&i.Changed,
+			&i.IssueKeys,
 		); err != nil {
 			return nil, err
 		}
@@ -355,19 +405,263 @@ func (q *Queries) ItemsOfKeysOrBranch(ctx context.Context, arg ItemsOfKeysOrBran
 }
 
 const lastDelivery = `-- name: LastDelivery :one
-SELECT received_at FROM connection_deliveries WHERE NOT fetched ORDER BY received_at DESC LIMIT 1
+SELECT d.received_at FROM connection_deliveries d JOIN connections c ON c.id = d.connection_id
+WHERE NOT d.fetched AND c.kind = $1 ORDER BY d.received_at DESC LIMIT 1
 `
 
-// When the newest delivery arrived (a webhook, not a fetch); no row without one.
-func (q *Queries) LastDelivery(ctx context.Context) (time.Time, error) {
-	row := q.db.QueryRow(ctx, lastDelivery)
+// When the newest delivery of a connector arrived (a webhook, not a fetch); no row without one.
+func (q *Queries) LastDelivery(ctx context.Context, kind string) (time.Time, error) {
+	row := q.db.QueryRow(ctx, lastDelivery, kind)
 	var received_at time.Time
 	err := row.Scan(&received_at)
 	return received_at, err
 }
 
+const linearCommentMessages = `-- name: LinearCommentMessages :many
+SELECT thread_id, message_id FROM linear_comments WHERE comment_id = $1
+`
+
+type LinearCommentMessagesRow struct {
+	ThreadID  string
+	MessageID string
+}
+
+// The hub's entries for a comment, one per thread.
+func (q *Queries) LinearCommentMessages(ctx context.Context, commentID string) ([]LinearCommentMessagesRow, error) {
+	rows, err := q.db.Query(ctx, linearCommentMessages, commentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LinearCommentMessagesRow
+	for rows.Next() {
+		var i LinearCommentMessagesRow
+		if err := rows.Scan(&i.ThreadID, &i.MessageID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const linearItemByIssueID = `-- name: LinearItemByIssueID :one
+SELECT issue_key, team_key, number, issue_id, title, state, status, state_type, assignee, priority, url, withheld, fetched, provider_updated_at, updated_at, last_event_id, previous_status, changed FROM linear_items WHERE issue_id = $1
+`
+
+func (q *Queries) LinearItemByIssueID(ctx context.Context, issueID string) (LinearItem, error) {
+	row := q.db.QueryRow(ctx, linearItemByIssueID, issueID)
+	var i LinearItem
+	err := row.Scan(
+		&i.IssueKey,
+		&i.TeamKey,
+		&i.Number,
+		&i.IssueID,
+		&i.Title,
+		&i.State,
+		&i.Status,
+		&i.StateType,
+		&i.Assignee,
+		&i.Priority,
+		&i.Url,
+		&i.Withheld,
+		&i.Fetched,
+		&i.ProviderUpdatedAt,
+		&i.UpdatedAt,
+		&i.LastEventID,
+		&i.PreviousStatus,
+		&i.Changed,
+	)
+	return i, err
+}
+
+const linearItemByKey = `-- name: LinearItemByKey :one
+SELECT issue_key, team_key, number, issue_id, title, state, status, state_type, assignee, priority, url, withheld, fetched, provider_updated_at, updated_at, last_event_id, previous_status, changed FROM linear_items WHERE issue_key = $1
+`
+
+func (q *Queries) LinearItemByKey(ctx context.Context, issueKey string) (LinearItem, error) {
+	row := q.db.QueryRow(ctx, linearItemByKey, issueKey)
+	var i LinearItem
+	err := row.Scan(
+		&i.IssueKey,
+		&i.TeamKey,
+		&i.Number,
+		&i.IssueID,
+		&i.Title,
+		&i.State,
+		&i.Status,
+		&i.StateType,
+		&i.Assignee,
+		&i.Priority,
+		&i.Url,
+		&i.Withheld,
+		&i.Fetched,
+		&i.ProviderUpdatedAt,
+		&i.UpdatedAt,
+		&i.LastEventID,
+		&i.PreviousStatus,
+		&i.Changed,
+	)
+	return i, err
+}
+
+const linearItemChangedBy = `-- name: LinearItemChangedBy :one
+SELECT issue_key, team_key, number, issue_id, title, state, status, state_type, assignee, priority, url, withheld, fetched, provider_updated_at, updated_at, last_event_id, previous_status, changed FROM linear_items WHERE last_event_id = $1 AND changed
+`
+
+func (q *Queries) LinearItemChangedBy(ctx context.Context, lastEventID string) (LinearItem, error) {
+	row := q.db.QueryRow(ctx, linearItemChangedBy, lastEventID)
+	var i LinearItem
+	err := row.Scan(
+		&i.IssueKey,
+		&i.TeamKey,
+		&i.Number,
+		&i.IssueID,
+		&i.Title,
+		&i.State,
+		&i.Status,
+		&i.StateType,
+		&i.Assignee,
+		&i.Priority,
+		&i.Url,
+		&i.Withheld,
+		&i.Fetched,
+		&i.ProviderUpdatedAt,
+		&i.UpdatedAt,
+		&i.LastEventID,
+		&i.PreviousStatus,
+		&i.Changed,
+	)
+	return i, err
+}
+
+const linearItemsByKeys = `-- name: LinearItemsByKeys :many
+SELECT issue_key, team_key, number, issue_id, title, state, status, state_type, assignee, priority, url, withheld, fetched, provider_updated_at, updated_at, last_event_id, previous_status, changed FROM linear_items WHERE issue_key = ANY($1::text[]) ORDER BY issue_key
+`
+
+func (q *Queries) LinearItemsByKeys(ctx context.Context, keys []string) ([]LinearItem, error) {
+	rows, err := q.db.Query(ctx, linearItemsByKeys, keys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LinearItem
+	for rows.Next() {
+		var i LinearItem
+		if err := rows.Scan(
+			&i.IssueKey,
+			&i.TeamKey,
+			&i.Number,
+			&i.IssueID,
+			&i.Title,
+			&i.State,
+			&i.Status,
+			&i.StateType,
+			&i.Assignee,
+			&i.Priority,
+			&i.Url,
+			&i.Withheld,
+			&i.Fetched,
+			&i.ProviderUpdatedAt,
+			&i.UpdatedAt,
+			&i.LastEventID,
+			&i.PreviousStatus,
+			&i.Changed,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const linearItemsToFetch = `-- name: LinearItemsToFetch :many
+SELECT r.team_key::text AS team_key, r.number::bigint AS number FROM (
+    SELECT DISTINCT upper(split_part(repo_key, ':', 2)) AS team_key, number FROM thread_references WHERE repo_key LIKE 'linear:%'
+    UNION
+    SELECT upper(regexp_replace(issue_key, '-[0-9]+$', '')), substring(issue_key from '[0-9]+$')::bigint FROM thread_issue_links WHERE linked
+) r
+LEFT JOIN linear_items i ON i.issue_key = lower(r.team_key) || '-' || r.number::text
+WHERE (i.issue_key IS NULL OR i.state = 'open')
+  AND EXISTS (SELECT 1 FROM connections k, unnest(k.teams) t WHERE k.kind = 'linear' AND k.status = 'active' AND lower(t) = lower(r.team_key))
+ORDER BY 1, 2
+LIMIT $1
+`
+
+type LinearItemsToFetchRow struct {
+	TeamKey string
+	Number  int64
+}
+
+// Every issue some thread is linked to (a message holds its key, or a member linked it) in a team the connection covers, that
+// the hub knows nothing of or that is open, for reconciliation. A closed one is told again by a delivery.
+func (q *Queries) LinearItemsToFetch(ctx context.Context, maxRows int32) ([]LinearItemsToFetchRow, error) {
+	rows, err := q.db.Query(ctx, linearItemsToFetch, maxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LinearItemsToFetchRow
+	for rows.Next() {
+		var i LinearItemsToFetchRow
+		if err := rows.Scan(&i.TeamKey, &i.Number); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const linearKeysOfThread = `-- name: LinearKeysOfThread :many
+SELECT c.issue_key::text AS issue_key, c.via::text AS via FROM (
+    SELECT lower(split_part(r.repo_key, ':', 2)) || '-' || r.number::text AS issue_key, 'message' AS via
+    FROM thread_references r WHERE r.thread_id = $1 AND r.repo_key LIKE 'linear:%'
+    UNION ALL
+    SELECT l.issue_key, 'link' AS via FROM thread_issue_links l WHERE l.thread_id = $1 AND l.linked
+) c
+WHERE NOT EXISTS (SELECT 1 FROM thread_issue_links u WHERE u.thread_id = $1 AND u.issue_key = c.issue_key AND NOT u.linked)
+  AND EXISTS (SELECT 1 FROM connections k, unnest(k.teams) t
+              WHERE k.kind = 'linear' AND k.status = 'active' AND lower(t) = regexp_replace(c.issue_key, '-[0-9]+$', ''))
+ORDER BY 1, 2
+`
+
+type LinearKeysOfThreadRow struct {
+	IssueKey string
+	Via      string
+}
+
+// The Linear issues a thread is linked to, with how: "link" (a member linked it) or "message" (a message holds its key), for
+// the teams the active Linear connection covers; a link a member removed (linked = false) is not one.
+func (q *Queries) LinearKeysOfThread(ctx context.Context, threadID string) ([]LinearKeysOfThreadRow, error) {
+	rows, err := q.db.Query(ctx, linearKeysOfThread, threadID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LinearKeysOfThreadRow
+	for rows.Next() {
+		var i LinearKeysOfThreadRow
+		if err := rows.Scan(&i.IssueKey, &i.Via); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listConnections = `-- name: ListConnections :many
-SELECT id, kind, status, app_id, installation_id, created_by, created_at, revoked_by, revoked_at FROM connections WHERE id < $1::text OR $1::text = '' ORDER BY id DESC LIMIT $2
+SELECT id, kind, status, app_id, installation_id, created_by, created_at, revoked_by, revoked_at, workspace, teams FROM connections WHERE id < $1::text OR $1::text = '' ORDER BY id DESC LIMIT $2
 `
 
 type ListConnectionsParams struct {
@@ -395,6 +689,8 @@ func (q *Queries) ListConnections(ctx context.Context, arg ListConnectionsParams
 			&i.CreatedAt,
 			&i.RevokedBy,
 			&i.RevokedAt,
+			&i.Workspace,
+			&i.Teams,
 		); err != nil {
 			return nil, err
 		}
@@ -431,9 +727,25 @@ func (q *Queries) PutSecret(ctx context.Context, arg PutSecretParams) error {
 	return err
 }
 
+const putThreadIssueLink = `-- name: PutThreadIssueLink :exec
+INSERT INTO thread_issue_links (thread_id, issue_key, linked) VALUES ($1, $2, $3)
+ON CONFLICT (thread_id, issue_key) DO UPDATE SET linked = EXCLUDED.linked
+`
+
+type PutThreadIssueLinkParams struct {
+	ThreadID string
+	IssueKey string
+	Linked   bool
+}
+
+func (q *Queries) PutThreadIssueLink(ctx context.Context, arg PutThreadIssueLinkParams) error {
+	_, err := q.db.Exec(ctx, putThreadIssueLink, arg.ThreadID, arg.IssueKey, arg.Linked)
+	return err
+}
+
 const referencedItemsToFetch = `-- name: ReferencedItemsToFetch :many
 SELECT r.repo_key, r.number, COALESCE(i.state, '') AS state, COALESCE(i.kind, '') AS kind, COALESCE(i.repo, '') AS repo
-FROM (SELECT DISTINCT repo_key, number FROM thread_references WHERE repo_key <> '') r
+FROM (SELECT DISTINCT repo_key, number FROM thread_references WHERE repo_key <> '' AND repo_key NOT LIKE 'linear:%') r
 LEFT JOIN github_items i ON i.repo_key = r.repo_key AND i.number = r.number
 WHERE i.repo_key IS NULL OR i.state IN ('open', 'draft')
 ORDER BY r.repo_key, r.number
@@ -492,6 +804,77 @@ func (q *Queries) RevokeConnection(ctx context.Context, arg RevokeConnectionPara
 	return err
 }
 
+const threadIssueLinkOf = `-- name: ThreadIssueLinkOf :one
+SELECT linked FROM thread_issue_links WHERE thread_id = $1 AND issue_key = $2
+`
+
+type ThreadIssueLinkOfParams struct {
+	ThreadID string
+	IssueKey string
+}
+
+func (q *Queries) ThreadIssueLinkOf(ctx context.Context, arg ThreadIssueLinkOfParams) (bool, error) {
+	row := q.db.QueryRow(ctx, threadIssueLinkOf, arg.ThreadID, arg.IssueKey)
+	var linked bool
+	err := row.Scan(&linked)
+	return linked, err
+}
+
+const threadMentionsLinear = `-- name: ThreadMentionsLinear :one
+SELECT EXISTS (SELECT 1 FROM thread_references WHERE thread_id = $1 AND repo_key = 'linear:' || lower($2::text) AND number = $3::bigint)
+`
+
+type ThreadMentionsLinearParams struct {
+	ThreadID string
+	Team     string
+	Number   int64
+}
+
+func (q *Queries) ThreadMentionsLinear(ctx context.Context, arg ThreadMentionsLinearParams) (bool, error) {
+	row := q.db.QueryRow(ctx, threadMentionsLinear, arg.ThreadID, arg.Team, arg.Number)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const threadsOfLinearKey = `-- name: ThreadsOfLinearKey :many
+SELECT DISTINCT c.thread_id::text AS thread_id FROM (
+    SELECT r.thread_id FROM thread_references r WHERE r.repo_key = 'linear:' || lower($1::text) AND r.number = $2::bigint
+    UNION ALL
+    SELECT l.thread_id FROM thread_issue_links l WHERE l.issue_key = lower($1::text) || '-' || $2::bigint::text AND l.linked
+) c
+WHERE NOT EXISTS (SELECT 1 FROM thread_issue_links u WHERE u.thread_id = c.thread_id
+                  AND u.issue_key = lower($1::text) || '-' || $2::bigint::text AND NOT u.linked)
+  AND EXISTS (SELECT 1 FROM connections k, unnest(k.teams) t WHERE k.kind = 'linear' AND k.status = 'active' AND lower(t) = lower($1::text))
+`
+
+type ThreadsOfLinearKeyParams struct {
+	Team   string
+	Number int64
+}
+
+// The threads linked to an issue (a message holds its key, or a member linked it), minus those where a member removed the link,
+// when the active Linear connection covers the issue's team.
+func (q *Queries) ThreadsOfLinearKey(ctx context.Context, arg ThreadsOfLinearKeyParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, threadsOfLinearKey, arg.Team, arg.Number)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var thread_id string
+		if err := rows.Scan(&thread_id); err != nil {
+			return nil, err
+		}
+		items = append(items, thread_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const threadsReferencing = `-- name: ThreadsReferencing :many
 SELECT DISTINCT thread_id FROM thread_references WHERE repo_key = $1 AND number = $2 AND repo_key <> ''
 `
@@ -525,7 +908,7 @@ func (q *Queries) ThreadsReferencing(ctx context.Context, arg ThreadsReferencing
 const unknownItemsOfMessage = `-- name: UnknownItemsOfMessage :many
 SELECT r.repo_key, r.number FROM thread_references r
 LEFT JOIN github_items i ON i.repo_key = r.repo_key AND i.number = r.number
-WHERE r.message_id = $1 AND r.repo_key <> '' AND i.repo_key IS NULL
+WHERE r.message_id = $1 AND r.repo_key <> '' AND r.repo_key NOT LIKE 'linear:%' AND i.repo_key IS NULL
 `
 
 type UnknownItemsOfMessageRow struct {
@@ -554,12 +937,44 @@ func (q *Queries) UnknownItemsOfMessage(ctx context.Context, messageID string) (
 	return items, nil
 }
 
+const unknownLinearOfMessage = `-- name: UnknownLinearOfMessage :many
+SELECT upper(split_part(r.repo_key, ':', 2))::text AS team_key, r.number::bigint AS number FROM thread_references r
+LEFT JOIN linear_items i ON i.issue_key = lower(split_part(r.repo_key, ':', 2)) || '-' || r.number::text
+WHERE r.message_id = $1 AND r.repo_key LIKE 'linear:%' AND i.issue_key IS NULL
+`
+
+type UnknownLinearOfMessageRow struct {
+	TeamKey string
+	Number  int64
+}
+
+// The Linear keys a message holds that the hub knows nothing of yet.
+func (q *Queries) UnknownLinearOfMessage(ctx context.Context, messageID string) ([]UnknownLinearOfMessageRow, error) {
+	rows, err := q.db.Query(ctx, unknownLinearOfMessage, messageID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UnknownLinearOfMessageRow
+	for rows.Next() {
+		var i UnknownLinearOfMessageRow
+		if err := rows.Scan(&i.TeamKey, &i.Number); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const upsertItem = `-- name: UpsertItem :exec
 INSERT INTO github_items (repo_key, number, repo, kind, title, state, author, reviewers, url, head_branch, withheld, fetched,
-                          provider_updated_at, updated_at, last_event_id, previous_state, changed)
+                          provider_updated_at, updated_at, last_event_id, previous_state, changed, issue_keys)
 VALUES ($1, $2, $3, $4, $5, $6, $7,
         $8::text[], $9, $10, $11::text[], $12,
-        $13, $14, $15, '', true)
+        $13, $14, $15, '', true, $16::text[])
 ON CONFLICT (repo_key, number) DO UPDATE SET
     repo = EXCLUDED.repo,
     kind = EXCLUDED.kind,
@@ -569,6 +984,7 @@ ON CONFLICT (repo_key, number) DO UPDATE SET
     reviewers = EXCLUDED.reviewers,
     url = EXCLUDED.url,
     head_branch = CASE WHEN EXCLUDED.head_branch = '' THEN github_items.head_branch ELSE EXCLUDED.head_branch END,
+    issue_keys = EXCLUDED.issue_keys,
     withheld = EXCLUDED.withheld,
     fetched = EXCLUDED.fetched,
     provider_updated_at = COALESCE(EXCLUDED.provider_updated_at, github_items.provider_updated_at),
@@ -597,6 +1013,7 @@ type UpsertItemParams struct {
 	ProviderUpdatedAt *time.Time
 	UpdatedAt         time.Time
 	LastEventID       string
+	IssueKeys         []string
 }
 
 // The state of an item as a delivery or a fetch says it. An older delivery (by GitHub's own clock) never overwrites a newer
@@ -614,6 +1031,78 @@ func (q *Queries) UpsertItem(ctx context.Context, arg UpsertItemParams) error {
 		arg.Reviewers,
 		arg.Url,
 		arg.HeadBranch,
+		arg.Withheld,
+		arg.Fetched,
+		arg.ProviderUpdatedAt,
+		arg.UpdatedAt,
+		arg.LastEventID,
+		arg.IssueKeys,
+	)
+	return err
+}
+
+const upsertLinearItem = `-- name: UpsertLinearItem :exec
+INSERT INTO linear_items (issue_key, team_key, number, issue_id, title, state, status, state_type, assignee, priority, url, withheld,
+                          fetched, provider_updated_at, updated_at, last_event_id, previous_status, changed)
+VALUES ($1, $2, $3, $4, $5, $6, $7,
+        $8, $9, $10, $11, $12::text[], $13,
+        $14, $15, $16, '', true)
+ON CONFLICT (issue_key) DO UPDATE SET
+    team_key = EXCLUDED.team_key,
+    issue_id = EXCLUDED.issue_id,
+    title = EXCLUDED.title,
+    state = EXCLUDED.state,
+    status = EXCLUDED.status,
+    state_type = EXCLUDED.state_type,
+    assignee = EXCLUDED.assignee,
+    priority = EXCLUDED.priority,
+    url = EXCLUDED.url,
+    withheld = EXCLUDED.withheld,
+    fetched = EXCLUDED.fetched,
+    provider_updated_at = COALESCE(EXCLUDED.provider_updated_at, linear_items.provider_updated_at),
+    updated_at = EXCLUDED.updated_at,
+    last_event_id = EXCLUDED.last_event_id,
+    previous_status = linear_items.status,
+    changed = (linear_items.state, linear_items.status, linear_items.title, linear_items.assignee, linear_items.priority, linear_items.url, linear_items.withheld)
+              IS DISTINCT FROM (EXCLUDED.state, EXCLUDED.status, EXCLUDED.title, EXCLUDED.assignee, EXCLUDED.priority, EXCLUDED.url, EXCLUDED.withheld)
+WHERE linear_items.provider_updated_at IS NULL OR EXCLUDED.provider_updated_at IS NULL
+   OR EXCLUDED.provider_updated_at >= linear_items.provider_updated_at
+`
+
+type UpsertLinearItemParams struct {
+	IssueKey          string
+	TeamKey           string
+	Number            int64
+	IssueID           string
+	Title             string
+	State             string
+	Status            string
+	StateType         string
+	Assignee          string
+	Priority          string
+	Url               string
+	Withheld          []string
+	Fetched           bool
+	ProviderUpdatedAt *time.Time
+	UpdatedAt         time.Time
+	LastEventID       string
+}
+
+// The state of an issue as a delivery or a fetch says it; an older delivery (Linear's own clock) never overwrites a newer one,
+// as for github_items.
+func (q *Queries) UpsertLinearItem(ctx context.Context, arg UpsertLinearItemParams) error {
+	_, err := q.db.Exec(ctx, upsertLinearItem,
+		arg.IssueKey,
+		arg.TeamKey,
+		arg.Number,
+		arg.IssueID,
+		arg.Title,
+		arg.State,
+		arg.Status,
+		arg.StateType,
+		arg.Assignee,
+		arg.Priority,
+		arg.Url,
 		arg.Withheld,
 		arg.Fetched,
 		arg.ProviderUpdatedAt,

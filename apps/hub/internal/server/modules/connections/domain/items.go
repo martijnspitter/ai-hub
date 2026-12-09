@@ -71,7 +71,7 @@ func (e EventReceived) ProviderTime() time.Time {
 // ("opened", "merged", …), empty when the state is the same.
 type LinkedItemChanged struct {
 	ThreadID      string   `json:"thread_id"`
-	Source        string   `json:"source"` // the connector kind: "github"
+	Source        string   `json:"source"` // the connector kind: "github" or "linear"
 	Repository    string   `json:"repository"`
 	Number        int64    `json:"number"`
 	Kind          string   `json:"kind"`
@@ -83,6 +83,10 @@ type LinkedItemChanged struct {
 	Author        string   `json:"author"`
 	Reviewers     []string `json:"reviewers"`
 	Withheld      []string `json:"withheld"`
+	// A Linear issue's workflow status, assignee and priority (#425); empty for GitHub.
+	Status   string `json:"status,omitempty"`
+	Assignee string `json:"assignee,omitempty"`
+	Priority string `json:"priority,omitempty"`
 }
 
 // EventType implements kernel.Event.

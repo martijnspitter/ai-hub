@@ -12,17 +12,17 @@ import (
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
-// Connections (ADR-0037, #423): an admin connects the org to GitHub with a GitHub App. Owner-only like the other admin
+// Connections (ADR-0037, #423, #425): an admin connects the org to GitHub with a GitHub App and to Linear with an API key. Owner-only like the other admin
 // changes (confirmed on a terminal). The App's private key and webhook secret come from a file or from stdin, never from
 // argv or the environment, where they would end up in shell history and process listings.
 
 func newAdminConnectionsCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "connections",
-		Short: "Connect the org to GitHub, and look at or revoke the connection (admins)",
+		Short: "Connect the org to GitHub or Linear, and look at or revoke a connection (admins)",
 		Long: `The org's connections to outside systems (ADR-0037). With none, the hub fetches nothing and answers no webhook.
-There is one connection per service; setting up GitHub needs a GitHub App with read-only permissions (deploy/README.md says which)
-and a hub with a master key (HUB_MASTER_KEY, hub-server init generates it).`,
+There is one connection per service; setting up GitHub needs a GitHub App with read-only permissions, Linear a read-only API key and a
+webhook (deploy/README.md says which), and a hub with a master key (HUB_MASTER_KEY, hub-server init generates it).`,
 	}
 	cmd.AddCommand(newConnectionsListCmd(opts, stdout), newConnectionsGetCmd(opts, stdout),
 		newConnectionsCreateCmd(opts, stdin, stdout, stderr), newConnectionsRevokeCmd(opts, stdin, stdout, stderr))
@@ -57,13 +57,17 @@ func newConnectionsListCmd(opts *options, stdout io.Writer) *cobra.Command {
 				return encode(stdout, rows)
 			}
 			if len(rows) == 0 {
-				_, err = fmt.Fprintln(stdout, "No connections: the hub fetches nothing from outside. Set one up with hub admin connections create github.")
+				_, err = fmt.Fprintln(stdout, "No connections: the hub fetches nothing from outside. Set one up with hub admin connections create github|linear.")
 				return err
 			}
 			tw := tabwriter.NewWriter(stdout, 0, 2, 2, ' ', 0)
-			_, _ = fmt.Fprintln(tw, "ID\tKIND\tSTATUS\tAPP\tINSTALLATION\tSET UP")
+			_, _ = fmt.Fprintln(tw, "ID\tKIND\tSTATUS\tAPP / WORKSPACE\tINSTALLATION / TEAMS\tSET UP")
 			for _, c := range rows {
-				_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%d\t%d\t%s\n", c.Id, c.Kind, c.Status, c.AppId, c.InstallationId, when(&c.CreatedAt))
+				what, detail := fmt.Sprint(c.AppId), fmt.Sprint(c.InstallationId)
+				if c.Workspace != nil {
+					what, detail = *c.Workspace, strings.Join(derefList(c.Teams), ",")
+				}
+				_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", c.Id, c.Kind, c.Status, what, detail, when(&c.CreatedAt))
 			}
 			return tw.Flush()
 		},
@@ -94,21 +98,30 @@ func newConnectionsCreateCmd(opts *options, stdin io.Reader, stdout, stderr io.W
 		key                               string
 		appID, installationID             int64
 		privateKeyFile, webhookSecretFile string
+		apiKeyFile                        string
 	)
 	create := &cobra.Command{
-		Use:   "create github --app-id <id> --installation-id <id> --private-key-file <file|-> --webhook-secret-file <file|->",
-		Short: "Connect the org to GitHub through its GitHub App",
-		Long: `Connect the org to GitHub through a GitHub App: its id, the id of its installation on the org, the App's private key (the
+		Use:   "create <github|linear> …",
+		Short: "Connect the org to GitHub (its GitHub App) or to Linear (a read-only API key)",
+		Long: `Connect the org to Linear: hub admin connections create linear --api-key-file <file|-> --webhook-secret-file <file|->. The key is a
+read-only API key of the workspace (best one of a service account), the secret the signing secret of the Linear webhook that points at
+<hub>/v1/webhooks/linear. The hub checks the key with Linear, which says the workspace and the teams it reads (the teams whose issues the
+hub links), and encrypts both secrets with its master key.
+
+Connect the org to GitHub through a GitHub App: its id, the id of its installation on the org, the App's private key (the
 .pem file GitHub generated) and the webhook secret you set in the App. The hub checks them with GitHub, encrypts the key and the
 secret with its master key and never shows them again.
 
 The key and the secret are read from files, or from standard input with "-" (for one of them: after the confirmation, paste it and
 end with Ctrl-D). They are never arguments or environment variables.`,
-		Example: "  hub admin connections create github --app-id 123456 --installation-id 7890123 \\\n    --private-key-file acme-hub.private-key.pem --webhook-secret-file webhook-secret.txt",
+		Example: "  hub admin connections create github --app-id 123456 --installation-id 7890123 \\\n    --private-key-file acme-hub.private-key.pem --webhook-secret-file webhook-secret.txt\n  hub admin connections create linear --api-key-file linear-api-key.txt --webhook-secret-file linear-webhook-secret.txt",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if args[0] == "linear" {
+				return createLinear(cmd, opts, stdin, stdout, stderr, apiKeyFile, webhookSecretFile, key)
+			}
 			if args[0] != "github" {
-				return &exitError{code: ExitUsage, msg: fmt.Sprintf("no connector %q", args[0]), hint: "Connectors: github."}
+				return &exitError{code: ExitUsage, msg: fmt.Sprintf("no connector %q", args[0]), hint: "Connectors: github, linear."}
 			}
 			switch {
 			case appID <= 0 || installationID <= 0:
@@ -134,7 +147,7 @@ end with Ctrl-D). They are never arguments or environment variables.`,
 				return err
 			}
 			r, err := s.api.CreateConnectionWithResponse(cmd.Context(), &client.CreateConnectionParams{IdempotencyKey: newKey(key)}, client.CreateConnectionRequest{
-				Kind: "github", AppId: appID, InstallationId: installationID, PrivateKey: privateKey, WebhookSecret: strings.TrimSpace(webhookSecret),
+				Kind: "github", AppId: &appID, InstallationId: &installationID, PrivateKey: &privateKey, WebhookSecret: strings.TrimSpace(webhookSecret),
 			})
 			if err = checkBody(s.server, r, err); err != nil {
 				return err
@@ -146,8 +159,41 @@ end with Ctrl-D). They are never arguments or environment variables.`,
 	create.Flags().Int64Var(&installationID, "installation-id", 0, "the id of the App's installation on the org")
 	create.Flags().StringVar(&privateKeyFile, "private-key-file", "", `file with the App's private key (PEM), or "-" for standard input`)
 	create.Flags().StringVar(&webhookSecretFile, "webhook-secret-file", "", `file with the webhook secret, or "-" for standard input`)
+	create.Flags().StringVar(&apiKeyFile, "api-key-file", "", `Linear: file with the read-only API key, or "-" for standard input`)
 	create.Flags().StringVar(&key, "idempotency-key", "", "reuse a key to retry a write safely")
 	return create
+}
+
+func createLinear(cmd *cobra.Command, opts *options, stdin io.Reader, stdout, stderr io.Writer, apiKeyFile, webhookSecretFile, idemKey string) error {
+	switch {
+	case apiKeyFile == "" || webhookSecretFile == "":
+		return &exitError{code: ExitUsage, msg: "--api-key-file and --webhook-secret-file are required", hint: `Name a file for each, or "-" for one of them to read it from standard input.`}
+	case apiKeyFile == "-" && webhookSecretFile == "-":
+		return &exitError{code: ExitUsage, msg: `only one of the two can be read from standard input ("-")`, hint: "Put the other in a file."}
+	}
+	s, err := newSession(opts)
+	if err != nil {
+		return err
+	}
+	if err := confirmOwnerAction(opts, stdin, stderr, "hub admin connections create", "Connect "+s.server+" to Linear (read-only)?"); err != nil {
+		return err
+	}
+	apiKey, err := readSecret(stdin, apiKeyFile)
+	if err != nil {
+		return err
+	}
+	webhookSecret, err := readSecret(stdin, webhookSecretFile)
+	if err != nil {
+		return err
+	}
+	apiKey = strings.TrimSpace(apiKey)
+	r, err := s.api.CreateConnectionWithResponse(cmd.Context(), &client.CreateConnectionParams{IdempotencyKey: newKey(idemKey)}, client.CreateConnectionRequest{
+		Kind: "linear", ApiKey: &apiKey, WebhookSecret: strings.TrimSpace(webhookSecret),
+	})
+	if err = checkBody(s.server, r, err); err != nil {
+		return err
+	}
+	return printConnection(stdout, opts.json, *r.JSON201, "connected "+s.server+" to Linear")
 }
 
 func newConnectionsRevokeCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
@@ -186,6 +232,10 @@ func printConnection(w io.Writer, asJSON bool, c client.Connection, verb string)
 			return err
 		}
 	}
+	if c.Workspace != nil {
+		_, err := fmt.Fprintf(w, "%s  %s  %s  workspace %s  teams %s  set up %s\n", c.Id, c.Kind, c.Status, *c.Workspace, strings.Join(derefList(c.Teams), ","), when(&c.CreatedAt))
+		return err
+	}
 	_, err := fmt.Fprintf(w, "%s  %s  %s  app %d  installation %d  set up %s\n", c.Id, c.Kind, c.Status, c.AppId, c.InstallationId, when(&c.CreatedAt))
 	return err
 }
@@ -206,4 +256,11 @@ func readSecret(stdin io.Reader, source string) (string, error) {
 		return "", &exitError{code: ExitUsage, msg: source + " is empty"}
 	}
 	return string(raw), nil
+}
+
+func derefList(l *[]string) []string {
+	if l == nil {
+		return nil
+	}
+	return *l
 }

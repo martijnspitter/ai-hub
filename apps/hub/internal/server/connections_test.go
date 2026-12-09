@@ -128,16 +128,18 @@ type connectionsWorld struct {
 	base       string
 	pool       *pgxpool.Pool
 	github     *fakeGitHub
+	linear     *fakeLinear
 	anna, bob  *client.ClientWithResponses
 	annasAgent *client.ClientWithResponses
 }
 
 func newConnectionsWorld(t *testing.T, withMasterKey bool) *connectionsWorld {
 	t.Helper()
-	w := &connectionsWorld{github: newFakeGitHub(t)}
+	w := &connectionsWorld{github: newFakeGitHub(t), linear: newFakeLinear(t)}
 	databaseURL := testpg.Database(t)
 	w.base, _ = startServerOptions(t, true, databaseURL, func(c *config.Config) {
 		c.Secrets.GitHubAPIURL = w.github.URL
+		c.Secrets.LinearAPIURL = w.linear.URL
 		if withMasterKey {
 			k, err := secretbox.Generate("k1")
 			if err != nil {
@@ -156,7 +158,7 @@ func newConnectionsWorld(t *testing.T, withMasterKey bool) *connectionsWorld {
 func (w *connectionsWorld) setup(t *testing.T, c *client.ClientWithResponses) *client.CreateConnectionResponse {
 	t.Helper()
 	r, err := c.CreateConnectionWithResponse(context.Background(), &client.CreateConnectionParams{IdempotencyKey: key()}, client.CreateConnectionRequest{
-		Kind: "github", AppId: testAppID, InstallationId: testInstallationID, PrivateKey: w.github.pem, WebhookSecret: testWebhookSecret,
+		Kind: "github", AppId: ptr(int64(testAppID)), InstallationId: ptr(int64(testInstallationID)), PrivateKey: &w.github.pem, WebhookSecret: testWebhookSecret,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -375,11 +377,11 @@ func TestACreateThatGitHubRefusesStoresNothing(t *testing.T) {
 	other, _ := rsa.GenerateKey(rand.Reader, 2048)
 	wrongKey := string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(other)}))
 	cases := map[string]client.CreateConnectionRequest{
-		"a key GitHub doesn't know": {Kind: "github", AppId: testAppID, InstallationId: testInstallationID, PrivateKey: wrongKey, WebhookSecret: testWebhookSecret},
-		"not a PEM key":             {Kind: "github", AppId: testAppID, InstallationId: testInstallationID, PrivateKey: "nonsense", WebhookSecret: testWebhookSecret},
-		"a short webhook secret":    {Kind: "github", AppId: testAppID, InstallationId: testInstallationID, PrivateKey: w.github.pem, WebhookSecret: "short"},
-		"another App":               {Kind: "github", AppId: 1, InstallationId: testInstallationID, PrivateKey: w.github.pem, WebhookSecret: testWebhookSecret},
-		"an unknown kind":           {Kind: "gitlab", AppId: testAppID, InstallationId: testInstallationID, PrivateKey: w.github.pem, WebhookSecret: testWebhookSecret},
+		"a key GitHub doesn't know": {Kind: "github", AppId: ptr(int64(testAppID)), InstallationId: ptr(int64(testInstallationID)), PrivateKey: &wrongKey, WebhookSecret: testWebhookSecret},
+		"not a PEM key":             {Kind: "github", AppId: ptr(int64(testAppID)), InstallationId: ptr(int64(testInstallationID)), PrivateKey: ptr("nonsense"), WebhookSecret: testWebhookSecret},
+		"a short webhook secret":    {Kind: "github", AppId: ptr(int64(testAppID)), InstallationId: ptr(int64(testInstallationID)), PrivateKey: &w.github.pem, WebhookSecret: "short"},
+		"another App":               {Kind: "github", AppId: ptr(int64(1)), InstallationId: ptr(int64(testInstallationID)), PrivateKey: &w.github.pem, WebhookSecret: testWebhookSecret},
+		"an unknown kind":           {Kind: "gitlab", AppId: ptr(int64(testAppID)), InstallationId: ptr(int64(testInstallationID)), PrivateKey: &w.github.pem, WebhookSecret: testWebhookSecret},
 	}
 	want := map[string]string{
 		"a key GitHub doesn't know": "connection_unverified", "not a PEM key": "invalid_private_key", "a short webhook secret": "invalid_webhook_secret",
@@ -560,7 +562,7 @@ func TestARetriedSetUpReplaysTheFirstAndLeavesNoSecondSetOfSecrets(t *testing.T)
 	k := key()
 	create := func() *client.CreateConnectionResponse {
 		r, err := w.anna.CreateConnectionWithResponse(ctx, &client.CreateConnectionParams{IdempotencyKey: k}, client.CreateConnectionRequest{
-			Kind: "github", AppId: testAppID, InstallationId: testInstallationID, PrivateKey: w.github.pem, WebhookSecret: testWebhookSecret,
+			Kind: "github", AppId: ptr(int64(testAppID)), InstallationId: ptr(int64(testInstallationID)), PrivateKey: &w.github.pem, WebhookSecret: testWebhookSecret,
 		})
 		if err != nil {
 			t.Fatal(err)

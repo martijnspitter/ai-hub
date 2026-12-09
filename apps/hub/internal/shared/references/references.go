@@ -178,3 +178,108 @@ func OfURL(url string) (Reference, bool) {
 	}
 	return refs[0], true
 }
+
+// LinearRef is a Linear issue a text mentions (ADR-0037 decision 10, #425): its key, `ENG-1234`, or its URL.
+type LinearRef struct {
+	Team   string // ENG, upper case
+	Number int    // 1234
+}
+
+// Key is the issue's key, lower case: eng-1234.
+func (r LinearRef) Key() string { return strings.ToLower(r.Team) + "-" + strconv.Itoa(r.Number) }
+
+// Identifier is the issue's key as Linear writes it: ENG-1234.
+func (r LinearRef) Identifier() string { return r.Team + "-" + strconv.Itoa(r.Number) }
+
+// RepoKey is how thread_references keeps the team: "linear:eng", apart from GitHub's `owner/name`.
+func (r LinearRef) RepoKey() string { return LinearRepoKey(r.Team) }
+
+// LinearRepoKey is the repo key of a Linear team's issues in the references' index.
+func LinearRepoKey(team string) string { return "linear:" + strings.ToLower(team) }
+
+const (
+	linearTeam   = `[A-Z][A-Z0-9]{1,9}`
+	linearNumber = `[1-9][0-9]{0,8}`
+)
+
+// Groups: 1 team, 2 number (a Linear URL) | 3 team, 4 number (a bare key). Keys are upper case, as Linear writes them
+// (a lower case word with a number is no issue); a URL's key is read in either case.
+var linearRE = regexp.MustCompile(strings.Join([]string{
+	`https?://(?:www\.)?linear\.app/[A-Za-z0-9_-]+/issue/((?i:` + linearTeam + `))-(` + linearNumber + `)`,
+	`(` + linearTeam + `)-(` + linearNumber + `)`,
+}, "|"))
+
+// Linear returns the Linear issues a text mentions, once each, in order: a key (`ENG-1234`) or a Linear issue URL. Code is
+// skipped. Whether the key belongs to a team the org's connection covers is for the caller to decide: `UTF-8` and `SHA-256`
+// look like keys too.
+func Linear(markdown string) []LinearRef {
+	text := withoutCode(markdown)
+	seen := map[string]bool{}
+	var out []LinearRef
+	for _, m := range linearRE.FindAllStringSubmatchIndex(text, -1) {
+		g := func(i int) string {
+			if m[2*i] < 0 {
+				return ""
+			}
+			return text[m[2*i]:m[2*i+1]]
+		}
+		var ref LinearRef
+		if g(1) != "" { // a URL: its own boundaries
+			n, _ := strconv.Atoi(g(2))
+			ref = LinearRef{Team: strings.ToUpper(g(1)), Number: n}
+		} else {
+			if !boundary(text, m[0], m[1], "@/.:-#", "-") {
+				continue
+			}
+			n, _ := strconv.Atoi(g(4))
+			ref = LinearRef{Team: g(3), Number: n}
+		}
+		if !seen[ref.Key()] {
+			seen[ref.Key()] = true
+			out = append(out, ref)
+		}
+	}
+	return out
+}
+
+var branchKeyRE = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])([a-z][a-z0-9]{1,9})-(` + linearNumber + `)(?:$|[^0-9])`)
+
+// LinearInBranchOrTitle returns the issue keys (lower case) a pull request's branch name or title holds: `martijn/eng-1234-fix`,
+// "ENG-1234: fix the login". A candidate only: the caller keeps the keys of teams the connection covers.
+func LinearInBranchOrTitle(texts ...string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, t := range texts {
+		rest := t
+		for {
+			m := branchKeyRE.FindStringSubmatchIndex(rest)
+			if m == nil {
+				break
+			}
+			key := strings.ToLower(rest[m[2]:m[3]]) + "-" + rest[m[4]:m[5]]
+			if !seen[key] {
+				seen[key] = true
+				out = append(out, key)
+			}
+			rest = rest[m[5]:] // the number's end: the next key may start right after it
+		}
+	}
+	return out
+}
+
+// SplitLinearKey splits a key, `eng-1234` or `ENG-1234`, into its team (upper case) and number.
+func SplitLinearKey(key string) (team string, number int, ok bool) {
+	i := strings.LastIndexByte(key, '-')
+	if i <= 0 {
+		return "", 0, false
+	}
+	team = strings.ToUpper(key[:i])
+	if !regexp.MustCompile(`^` + linearTeam + `$`).MatchString(team) {
+		return "", 0, false
+	}
+	n, err := strconv.Atoi(key[i+1:])
+	if err != nil || n < 1 || n > 999999999 {
+		return "", 0, false
+	}
+	return team, n, true
+}

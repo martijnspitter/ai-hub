@@ -35,6 +35,8 @@ func NewProjector() Projector {
 	eventstore.On(r, domain.TypeConnectionCreated, onCreated)
 	eventstore.On(r, domain.TypeConnectionRevoked, onRevoked)
 	eventstore.On(r, domain.TypeEventReceived, onReceived)
+	eventstore.On(r, domain.TypeThreadIssueLinked, onIssueLinked)
+	eventstore.On(r, domain.TypeThreadIssueUnlinked, onIssueUnlinked)
 	eventstore.On(r, messagingevents.TypeMessagePosted, onMessagePosted)
 	eventstore.On(r, messagingevents.TypeMessageEdited, onMessageEdited)
 	eventstore.On(r, messagingevents.TypeMessageDeleted, onMessageDeleted)
@@ -49,6 +51,7 @@ func (p Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded
 func onCreated(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.ConnectionCreated) error {
 	return q.InsertConnection(ctx, InsertConnectionParams{
 		ID: ev.ConnectionID, Kind: ev.Kind, AppID: ev.AppID, InstallationID: ev.InstallationID, CreatedBy: e.ActorID, CreatedAt: e.OccurredAt,
+		Workspace: ev.Workspace, Teams: orEmpty(ev.Teams),
 	})
 }
 
@@ -71,11 +74,43 @@ func onReceived(ctx context.Context, q *Queries, e eventstore.Recorded, ev domai
 	if t := ev.ProviderTime(); !t.IsZero() {
 		provider = &t
 	}
+	if ev.Source == domain.KindLinear {
+		return onLinearReceived(ctx, q, e, ev, provider)
+	}
 	return q.UpsertItem(ctx, UpsertItemParams{
 		RepoKey: strings.ToLower(ev.Repository), Number: ev.Number, Repo: ev.Repository, Kind: domain.ItemKind(ev.Event), Title: ev.Title, State: ev.StateOf(),
 		Author: ev.Author, Reviewers: orEmpty(ev.Reviewers), Url: ev.URL, HeadBranch: ev.HeadBranch, Withheld: orEmpty(ev.Withheld), Fetched: ev.Fetched,
 		ProviderUpdatedAt: provider, UpdatedAt: e.OccurredAt, LastEventID: e.ID,
+		IssueKeys: orEmpty(references.LinearInBranchOrTitle(ev.HeadBranch, ev.Title)),
 	})
+}
+
+// onLinearReceived keeps the state of a Linear issue; a comment's entry is kept by the projection of its own message.
+func onLinearReceived(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.EventReceived, provider *time.Time) error {
+	if ev.Event != domain.LinearIssue || ev.Action == domain.LinearRemove {
+		return nil
+	}
+	return q.UpsertLinearItem(ctx, UpsertLinearItemParams{
+		IssueKey: domain.LinearKey(ev.Repository, ev.Number), TeamKey: ev.Repository, Number: ev.Number, IssueID: ev.IssueID, Title: ev.Title,
+		State: ev.State, Status: ev.Status, StateType: ev.StateType, Assignee: ev.Assignee, Priority: ev.Priority, Url: ev.URL,
+		Withheld: orEmpty(ev.Withheld), Fetched: ev.Fetched, ProviderUpdatedAt: provider, UpdatedAt: e.OccurredAt, LastEventID: e.ID,
+	})
+}
+
+func onIssueLinked(ctx context.Context, q *Queries, _ eventstore.Recorded, ev domain.ThreadIssueLinked) error {
+	return putLink(ctx, q, ev.ThreadID, ev.Issue, true)
+}
+
+func onIssueUnlinked(ctx context.Context, q *Queries, _ eventstore.Recorded, ev domain.ThreadIssueUnlinked) error {
+	return putLink(ctx, q, ev.ThreadID, ev.Issue, false)
+}
+
+func putLink(ctx context.Context, q *Queries, threadID, issue string, linked bool) error {
+	team, number, ok := references.SplitLinearKey(issue)
+	if !ok {
+		return nil
+	}
+	return q.PutThreadIssueLink(ctx, PutThreadIssueLinkParams{ThreadID: threadID, IssueKey: domain.LinearKey(team, int64(number)), Linked: linked})
 }
 
 func orEmpty(l []string) []string {
@@ -87,9 +122,26 @@ func orEmpty(l []string) []string {
 
 func onMessagePosted(ctx context.Context, q *Queries, _ eventstore.Recorded, ev messagingevents.MessagePosted) error {
 	if ev.AuthorID == eventstore.SystemActor { // the hub's own entries (event lines) mention items too; they link nothing
-		return nil
+		return indexComment(ctx, q, ev)
 	}
 	return indexReferences(ctx, q, ev.ThreadID, ev.MessageID, ev.Body, ev.Cards)
+}
+
+// indexComment remembers which entry of the thread is a Linear comment, so that an edit updates it and a deletion removes it.
+func indexComment(ctx context.Context, q *Queries, ev messagingevents.MessagePosted) error {
+	for _, c := range ev.Cards {
+		if c.Key() != "external_event@1" {
+			continue
+		}
+		var card cards.ExternalEventV1
+		if json.Unmarshal(c.Data, &card) != nil || card.Source != domain.KindLinear || card.CommentID == "" {
+			continue
+		}
+		if err := q.InsertLinearComment(ctx, InsertLinearCommentParams{CommentID: card.CommentID, ThreadID: ev.ThreadID, MessageID: ev.MessageID}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func onMessageEdited(ctx context.Context, q *Queries, _ eventstore.Recorded, ev messagingevents.MessageEdited) error {
@@ -100,18 +152,26 @@ func onMessageEdited(ctx context.Context, q *Queries, _ eventstore.Recorded, ev 
 }
 
 func onMessageDeleted(ctx context.Context, q *Queries, _ eventstore.Recorded, ev messagingevents.MessageDeleted) error {
+	if err := q.DeleteLinearCommentsOfMessage(ctx, ev.MessageID); err != nil {
+		return err
+	}
 	return q.DeleteMessageReferences(ctx, ev.MessageID)
 }
 
 // indexReferences records the pull requests and issues a message mentions, in its body and in its link@1 cards.
 func indexReferences(ctx context.Context, q *Queries, threadID, messageID, body string, attached []cards.Card) error {
 	named, bare := references.Mentions(body)
+	linear := references.Linear(body)
 	for _, c := range attached {
 		if c.Key() != "link@1" {
 			continue
 		}
 		var l cards.LinkV1
-		if json.Unmarshal(c.Data, &l) != nil || l.Kind != "pull_request" && l.Kind != "issue" {
+		if json.Unmarshal(c.Data, &l) != nil {
+			continue
+		}
+		linear = append(linear, references.Linear(l.URL)...)
+		if l.Kind != "pull_request" && l.Kind != "issue" {
 			continue
 		}
 		if r, ok := references.OfURL(l.URL); ok {
@@ -122,6 +182,13 @@ func indexReferences(ctx context.Context, q *Queries, threadID, messageID, body 
 	}
 	for _, r := range named {
 		if err := q.InsertThreadReference(ctx, InsertThreadReferenceParams{ThreadID: threadID, MessageID: messageID, RepoKey: strings.ToLower(r.Repo), Number: int64(r.Number)}); err != nil {
+			return err
+		}
+	}
+	// A Linear key counts for a team the connection covers, whenever that is asked: an index of every key keeps a link that a
+	// connection set up later still finds, and shows nothing without one.
+	for _, r := range linear {
+		if err := q.InsertThreadReference(ctx, InsertThreadReferenceParams{ThreadID: threadID, MessageID: messageID, RepoKey: r.RepoKey(), Number: int64(r.Number)}); err != nil {
 			return err
 		}
 	}
@@ -139,7 +206,7 @@ func (Projector) Reset(ctx context.Context, tx pgx.Tx) error {
 	if err != nil {
 		return err
 	}
-	for _, table := range []string{"connection_deliveries", "github_items", "thread_references"} {
+	for _, table := range []string{"connection_deliveries", "github_items", "thread_references", "linear_items", "linear_comments", "thread_issue_links"} {
 		if _, err = tx.Exec(ctx, `DELETE FROM `+table); err != nil {
 			return err
 		}

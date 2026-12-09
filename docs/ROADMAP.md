@@ -201,8 +201,8 @@ says the grip is back.
   - then reviews and comments in the thread, issue-key coupling, the back-link, repo channels, and `@agent` from pull
     request comments (ADR-0013).
 - **Linear** (epic #422):
-  - the connection, linking a thread to an issue, live status (#425);
-  - then comments in full, "who works on this issue", the back-link. The hub moves no status itself (ADR-0010).
+  - the connection, linking a thread to an issue, live status (#425, done except the web part: the org's Linear connection (API key and webhook secret, sealed), the verified webhook, linking by key, URL or `hub link`, a pull request's branch or title key, live status in the Overview, event lines for status changes, comments in full with edits and deletions, and reconciliation);
+  - then "who works on this issue" and the back-link. The hub moves no status itself (ADR-0010).
 - **Then the pilot:** the shared instance (#29, M2) with a second team, once the GitHub and Linear core works.
 - **Your agent as your assistant:** "what matters most today", "notable code changes", "reviews waiting for me",
   built on GitHub, Linear and agent memory. **It starts with hub data only:** "While you were away" (#299).
