@@ -1,6 +1,6 @@
-// A channel's repo and a new thread's repo in the web (#522, #518): "Repo…" in the channel header's menu and in ⌘K opens
+// A channel's repo and a new thread's repo in the web (#522, #518, #604): the repo tag in the channel header, "Repo…" in its menu and in ⌘K open
 // the `repos.channel` view of the command centre (the repos the hub knows, the channel's marked, "No repo") and runs
-// `set_channel_repo`; the composer's chip starts a thread in another repo (`repo` on `post_message`, then it resets);
+// `set_channel_repo`; "Start in another repo…" in the composer's menu starts a thread in another repo (`repo` on `post_message`, then it resets);
 // the thread header shows the thread's repo.
 
 import type { components } from "../src/shared/api/schema.gen";
@@ -100,6 +100,7 @@ const box = (page: Page) =>
 	palette(page).getByRole("combobox", { name: "Search actions, places and messages" });
 const rows = (page: Page) => palette(page).getByRole("listbox").getByRole("option");
 const header = (page: Page) => page.getByRole("region", { name: "#dev" });
+const tag = (page: Page) => header(page).getByTestId("channel-repo-tag");
 
 test.beforeEach(async ({ page }) => {
 	await mockServerInfo(page);
@@ -120,7 +121,7 @@ test.describe("a channel's repo", () => {
 	}) => {
 		await mockLiveEventStream(page);
 		await page.goto("/channels/dev");
-		await expect(header(page).getByText(/Building the hub with the hub/)).toContainText(webApp);
+		await expect(tag(page)).toHaveText("acme/web-app");
 		await header(page).getByRole("button", { name: "Channel #dev" }).click();
 		await page.getByRole("menuitem", { name: "Repo…" }).click();
 
@@ -153,9 +154,7 @@ test.describe("a channel's repo", () => {
 				set_by: "usr_anna",
 			}),
 		);
-		await expect(header(page).getByText(/Building the hub with the hub/)).toContainText(
-			"github.com/acme/docs",
-		);
+		await expect(tag(page)).toHaveText("acme/docs");
 	});
 
 	test("⌘K in a channel has the action; No repo clears it", async ({ page }) => {
@@ -179,7 +178,7 @@ test.describe("a channel's repo", () => {
 				set_by: "usr_anna",
 			}),
 		);
-		await expect(header(page).getByText(/Building the hub with the hub/)).not.toContainText(webApp);
+		await expect(tag(page)).toHaveText("No repo · Set repo");
 	});
 
 	test("an unknown repo shows the hub's hint", async ({ page }) => {
@@ -224,19 +223,30 @@ test.describe("a new thread's repo", () => {
 		await mockLiveEventStream(page);
 	});
 
-	const chip = (page: Page) => page.getByRole("button", { name: /^Repo: / });
+	const line = (page: Page) => page.getByTestId("composer-repo-line");
 	const composer = (page: Page) => page.getByRole("combobox", { name: "Message #dev" });
+	const options = (page: Page) => page.getByRole("button", { name: "Message options" });
+	const startElsewhere = (page: Page) =>
+		page.getByRole("menuitem", { name: "Start in another repo…" });
 
-	test("the chip defaults to the channel's repo; another repo is sent with post_message, then it resets", async ({
+	test("no repo chip beside Send; the composer's menu starts a thread in another repo, shown above the editor, then it resets", async ({
 		page,
 	}) => {
 		const posted = await mockPost(page, "/v1/channels/spc_dev/messages", (body) =>
 			message("msg_new", "msg_new", anna, body.body, "2026-12-01T11:00:00Z"),
 		);
 		await page.goto("/channels/dev");
-		await expect(chip(page)).toHaveText("Repo: acme/web-app");
+		await expect(composer(page)).toBeVisible();
+		await expect(page.getByRole("button", { name: /^Repo: / })).toHaveCount(0);
+		await expect(line(page)).toHaveCount(0);
+		// The options sit at the editor's side, not beside Send.
+		const send = await page.getByRole("button", { name: "Send" }).boundingBox();
+		const menu = await options(page).boundingBox();
+		expect((menu?.x ?? 0) + (menu?.width ?? 0)).toBeLessThanOrEqual(send?.x ?? 0);
+		expect((await composer(page).boundingBox())?.x ?? 0).toBeGreaterThan(menu?.x ?? 0);
 
-		await chip(page).click();
+		await options(page).click();
+		await startElsewhere(page).click();
 		await expect(palette(page).getByText("Repo of the new thread", { exact: true })).toBeVisible();
 		// A thread's repo can't be "none": the channel's own stays the default.
 		await expect(rows(page)).toHaveText([
@@ -247,7 +257,12 @@ test.describe("a new thread's repo", () => {
 		await page.keyboard.type("api");
 		await page.keyboard.press("Enter");
 		await expect(palette(page)).toBeHidden();
-		await expect(chip(page)).toHaveText("Repo: acme/api");
+		await expect(line(page)).toContainText("This thread will work in acme/api");
+		// The line is above the editor.
+		const lineBox = await line(page).boundingBox();
+		expect((lineBox?.y ?? 0) + (lineBox?.height ?? 0)).toBeLessThanOrEqual(
+			(await composer(page).boundingBox())?.y ?? 0,
+		);
 
 		await composer(page).fill("Look at the invoices endpoint");
 		await composer(page).press("Enter");
@@ -256,12 +271,34 @@ test.describe("a new thread's repo", () => {
 			body: "Look at the invoices endpoint",
 			repo: api,
 		});
-		await expect(chip(page)).toHaveText("Repo: acme/web-app");
+		await expect(line(page)).toHaveCount(0);
 
 		await composer(page).fill("And the next one");
 		await composer(page).press("Enter");
 		await expect.poll(() => posted.length).toBe(2);
 		expect(posted[1]?.postDataJSON()).toEqual({ body: "And the next one" });
+	});
+
+	test("Change on the line opens the same view", async ({ page }) => {
+		await page.goto("/channels/dev");
+		await options(page).click();
+		await startElsewhere(page).click();
+		await rows(page).filter({ hasText: "acme/docs" }).click();
+		await expect(line(page)).toContainText("acme/docs");
+		await line(page).getByRole("button", { name: "Change" }).click();
+		await expect(palette(page).getByText("Repo of the new thread", { exact: true })).toBeVisible();
+	});
+
+	test("⌘K has the action while the composer is on screen", async ({ page }) => {
+		await page.goto("/channels/dev");
+		await expect(composer(page)).toBeVisible();
+		await page.keyboard.press("ControlOrMeta+k");
+		await page.keyboard.type("another repo");
+		await palette(page)
+			.getByRole("option", { name: /Start in another repo…/ })
+			.first()
+			.click();
+		await expect(palette(page).getByText("Repo of the new thread", { exact: true })).toBeVisible();
 	});
 
 	test("the keybinding opens the same view from the composer", async ({ page }) => {
@@ -271,10 +308,10 @@ test.describe("a new thread's repo", () => {
 		await expect(palette(page).getByText("Repo of the new thread", { exact: true })).toBeVisible();
 	});
 
-	test("a reply has no chip", async ({ page }) => {
+	test("a reply has no repo options", async ({ page }) => {
 		await page.goto("/channels/dev/threads/msg_root");
 		await expect(page.getByRole("region", { name: "Thread" })).toBeVisible();
-		await expect(chip(page)).toHaveCount(0);
+		await expect(options(page)).toHaveCount(0);
 	});
 
 	test("the thread header shows the thread's repo in short form, the whole remote on hover", async ({
@@ -287,24 +324,26 @@ test.describe("a new thread's repo", () => {
 	});
 
 	for (const theme of ["light", "dark", "high-contrast"] as const) {
-		test(`the chip and the view read in ${theme}`, async ({ page }) => {
+		test(`the header tag and the line read in ${theme}`, async ({ page }) => {
 			await page.goto("/channels/dev");
-			await chip(page).click();
-			await expect(rows(page)).toHaveCount(3);
+			await options(page).click();
+			await startElsewhere(page).click();
+			await rows(page).filter({ hasText: "acme/api" }).click();
+			await expect(line(page)).toBeVisible();
 			await page.evaluate((value) => {
 				document.documentElement.dataset.theme = value;
 			}, theme);
-			await page.screenshot({ path: screenshotPath(`522-thread-repo-${theme}.png`) });
+			await page.screenshot({ path: screenshotPath(`604-channel-header-${theme}.png`) });
 		});
 	}
 });
 
-test("on a phone: the header menu and the chip open the view, and ↵ sets", async ({ page }) => {
+test("on a phone: the header tag and menu open the view, and ↵ sets", async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await mockLiveEventStream(page);
 	const sent = await mockSetChannelRepo(page);
 	await page.goto("/channels/dev");
-	await expect(page.getByRole("button", { name: /^Repo: / })).toBeVisible();
+	await expect(tag(page)).toBeVisible();
 
 	await header(page).getByRole("button", { name: "Channel #dev" }).click();
 	await page.getByRole("menuitem", { name: "Repo…" }).click();
