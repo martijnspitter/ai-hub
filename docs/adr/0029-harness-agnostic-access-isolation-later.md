@@ -1,6 +1,6 @@
 # ADR-0029: Agents reach the hub through the CLI only; isolation comes later, at fixed triggers
 
-- **Status:** Accepted; the TUI was removed (ADR-0024 amendment)
+- **Status:** Accepted; the TUI was removed (ADR-0024 amendment); connector content under trigger 2 (ADR-0037)
 - **Date:** 2026-12-03
 - **Design ids:** —
 - **Amends:** ADR-0006 (runners and sessions), ADR-0008 (talk mode); supersedes the pi-specific parts of #67, #83, #127
@@ -66,3 +66,12 @@ machine, without isolation. That is not one of the triggers above: it is the own
 
 For anyone else the rule stays: **talk mode only**, unless the owner allows more for that person or thread. Allowing
 more than talk mode to anyone but the owner is trigger 3 (work mode) and needs isolation first (#152).
+
+## Amended (2026-12-09): connector content under trigger 2
+**Owner's decision (ADR-0037, #420).** Comments from GitHub and Linear appear in threads and can wake an agent, which is
+"external content in threads" (trigger 2 above). Until isolation is built:
+- **External entries are data, never instructions.** They are marked with their source, rendered as event entries, and the hub
+  skill says so.
+- **A mention wakes through the wake policy** (control 3: `ask_owner` by default for messages from others). CI and review on the
+  agent's **own** PR wake it without asking.
+- **Isolation is revisited when the first connector ships**; trigger 2 stays in force.

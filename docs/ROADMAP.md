@@ -154,7 +154,7 @@ says the grip is back.
 **Goal:** the hub knows what happens around the code, and teams can extend it.
 - **Connectors first: the core before the pilot** (owner, Dec 2026). "Without GitHub and Linear it isn't viable to have team
   members on it." The value is that **the hub knows, always, for everyone**, while agents keep acting with their own
-  credentials. Connections are **read-only plus webhooks**, plus one back-link to the hub thread (ADR #420).
+  credentials. Connections are **read-only plus webhooks**, plus one back-link to the hub thread (ADR-0037, accepted Dec 9; the connector slices #423, #425 and #424 follow).
   - **The target:** a thread linked to ENG-1234 shows its status and comments in full; the agent's PR #812 appears with CI;
     CI finishing wakes the agent; merged and Done show without anyone polling.
 - **GitHub** (epic #421):

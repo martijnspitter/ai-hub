@@ -306,7 +306,7 @@ in one transaction → `NOTIFY` → fan out to SSE/WS subscribers and runners.**
 | ask | `ask.created`, `ask.answered`, `ask.expired`, `ask.cancelled` |
 | task (removed) | `task.*` events written before 0.4.0 stay in the log (ADR-0015); no projector reads them (ADR-0010, amendment 2) |
 | integration | `integration.connected`, `integration.disconnected`, `integration.errored` |
-| external action | `external.action_requested`, `external.action_succeeded`, `external.action_failed` (deliberate Linear writes, D20) |
+| external action | `external.action_requested`, `external.action_succeeded`, `external.action_failed` (D20, amended by ADR-0037: the hub's only outside write is the back-link; other Linear writes are the agent's) |
 
 Not events: reads, typing indicators, cursor positions, rejected commands (logged, not stored as events).
 
@@ -401,8 +401,9 @@ session.state_changed(waiting) … me answers → ask.answered → inbox(agent, 
 ### F6. Linear (when connected)
 ```
 message mentions ENG-1234 → ref.linked (automatic, preview shown)
-"create the ticket" (person or agent, explicit) → external.action_requested(linear.create_issue, draft from thread)
-→ external.action_succeeded{ENG-1301} → ref.linked; optionally space.created(#eng-1301) with invited units
+the agent creates the ticket with its own Linear access (ADR-0037, amending ADR-0010; the hub does not write to Linear)
+→ the key ENG-1301 appears in the thread → ref.linked; optionally space.created(#eng-1301) with invited units
+the hub's one write: a back-link from the issue to its thread (external.action_*)
 Status moves come from Linear's own GitHub integration (D25), not from hub activity.
 ```
 
