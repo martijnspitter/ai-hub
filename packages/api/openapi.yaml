@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.4.7
+  version: 0.4.8
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, MCP and integrations (ADR-0016).
@@ -5284,6 +5284,151 @@ paths:
                 last_seen_at: "2026-12-01T10:31:00Z"
         default:
           $ref: "#/components/responses/Problem"
+  /runners/{runner_id}/repo-placements:
+    get:
+      operationId: list_runner_repo_placements
+      tags: [runners]
+      summary: Where a runner works in each of the org's repos
+      description: |
+        For every repo on the org's list (list_repos), where this runner works in it: `automatic` (the default: today's
+        behaviour, the runner's own folders) or `folder`, a folder on the runner's machine the owner chose (#603).
+        With it the last check the daemon reported (`check`: `ok`, `not_found`, `not_a_repo`, `different_remote`, or
+        `environment` when `HUB_DAEMON_HOMES`/`--home` of that run names the repo and wins), never a path of its own.
+        **The folder is the one local path the hub keeps** (ADR-0002, ADR-0013, ADR-0030 amendments): only the runner's
+        owner, with a person token, and that runner's own daemon, with its runner token, can call this; it never
+        appears in an inventory, in another person's view or in a log, and it is redacted when the owner clears it or
+        the runner is revoked. Any other agent token, the owner's included, gets 403 `placements_owner_and_runner_only`;
+        someone else's or an unknown runner is 404 `runner_not_found`. The daemon polls this with every status report and
+        follows changes without a restart.
+      parameters:
+        - $ref: "#/components/parameters/After"
+        - $ref: "#/components/parameters/Limit"
+        - name: runner_id
+          in: path
+          required: true
+          description: Runner id (`run_…`) from list_runners.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: A page of placements, one per repo on the org's list, oldest repo first.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/RunnerRepoPlacement"
+                  next_cursor:
+                    $ref: "#/components/schemas/NextCursor"
+              example:
+                data:
+                  - repo_id: repo_01jd7k6n9fexbr5q2w8y3zt4hr
+                    repo: github.com/acme/web-app
+                    mode: folder
+                    folder: /Users/anna/src/acme/web-app
+                    check: ok
+                    checked_at: "2026-12-09T10:31:00Z"
+                  - repo_id: repo_01jd7k6n9fexbr5q2w8y3zt4hs
+                    repo: github.com/acme/api
+                    mode: automatic
+                    folder: null
+                    check: null
+                    checked_at: null
+                next_cursor: null
+        default:
+          $ref: "#/components/responses/Problem"
+  /runners/{runner_id}/repo-placements/{repo_id}:
+    post:
+      operationId: set_runner_repo_placement
+      tags: [runners]
+      x-person-only: true
+      summary: Choose where a runner works in a repo
+      description: |
+        Sets a runner's placement for a repo on the org's list: `automatic`, or `folder` with an absolute path on the
+        runner's machine (`/…`, or `~/…`, which the daemon expands). Setting what is already there records nothing; a
+        new folder resets `check` until the daemon reports on it. Recorded as `runner.repo_placement_set`, visible on
+        the event stream to the owner's person token only. Setting `automatic` or a different folder redacts the
+        folder it replaces from the log, and revoking the runner redacts all of its folders. Owner-only: an agent
+        token gets 403 `person_only`, so an agent can't decide how its owner's computer is used (ADR-0027). 422
+        `invalid_folder`, 422 `invalid_placement_mode`; a repo that isn't on the org's list is 404 `repo_not_found`;
+        unknown or revoked runners, and other people's, are 404 `runner_not_found`.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+        - name: runner_id
+          in: path
+          required: true
+          description: Runner id (`run_…`) from list_runners.
+          schema:
+            type: string
+        - name: repo_id
+          in: path
+          required: true
+          description: The org repo's id (`repo_…`) from list_repos.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetRunnerRepoPlacementRequest"
+            example:
+              mode: folder
+              folder: /Users/anna/src/acme/web-app
+      responses:
+        "200":
+          description: The placement, changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunnerRepoPlacement"
+              example:
+                repo_id: repo_01jd7k6n9fexbr5q2w8y3zt4hr
+                repo: github.com/acme/web-app
+                mode: folder
+                folder: /Users/anna/src/acme/web-app
+                check: null
+                checked_at: null
+        default:
+          $ref: "#/components/responses/Problem"
+  /runners/me/repo-placement-checks:
+    post:
+      operationId: report_runner_repo_placements
+      tags: [runners]
+      x-runner-only: true
+      summary: Report what this runner found at its folders
+      description: |
+        The daemon says what it found at each folder it was given (`ok`, `not_found`, `not_a_repo` or
+        `different_remote`: the folder exists, is a git repo, and one of its remotes is the org repo), or that its own
+        environment names the repo (`environment`: `HUB_DAEMON_HOMES`/`--home` wins for that run). Never a
+        path. Only changes are recorded (`runner.repo_placement_checked`); a report for a placement that changed
+        meanwhile, or for a repo off the org's list, is ignored. Only with a token from create_runner_token (403
+        `runner_only`). A report is idempotent by nature, so the hub doesn't keep its Idempotency-Key.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReportRunnerRepoPlacementsRequest"
+            example:
+              checks:
+                - repo_id: repo_01jd7k6n9fexbr5q2w8y3zt4hr
+                  check: ok
+      responses:
+        "204":
+          description: Recorded.
+        default:
+          $ref: "#/components/responses/Problem"
   /runners/token:
     post:
       operationId: create_runner_token
@@ -8776,6 +8921,105 @@ components:
           description: "`none`, `nono` or `srt`; absent before #152. Clients tolerate other values."
         isolation_version:
           type: string
+    RepoPlacementMode:
+      type: string
+      enum: [automatic, folder]
+      x-enum-varnames: [RepoPlacementAutomatic, RepoPlacementFolder]
+      description: "`automatic`: the runner's own folders (today's behaviour). `folder`: the folder the owner chose."
+    RepoPlacementCheck:
+      type: string
+      enum: [ok, not_found, not_a_repo, different_remote, environment]
+      x-enum-varnames: [RepoPlacementOk, RepoPlacementNotFound, RepoPlacementNotARepo, RepoPlacementDifferentRemote, RepoPlacementEnvironment]
+      description: |
+        What the daemon found: the folder is fine (`ok`), doesn't exist (`not_found`), isn't a git repo (`not_a_repo`),
+        or none of its remotes is the org repo (`different_remote`); or its own environment names the repo and wins
+        (`environment`). Clients tolerate other values.
+    RunnerRepoPlacement:
+      type: object
+      description: |
+        Where one runner works in one repo of the org's list. `folder` is a local path: only the runner's owner and the
+        runner itself ever receive it (list_runner_repo_placements).
+      additionalProperties: false
+      required: [repo_id, repo, mode, folder, check, checked_at]
+      properties:
+        repo_id:
+          type: string
+          description: "`repo_…`"
+        repo:
+          type: string
+          description: The repo's normalised remote.
+        mode:
+          $ref: "#/components/schemas/RepoPlacementMode"
+        folder:
+          type: [string, "null"]
+          description: "With `mode: folder`, the folder; else null."
+        check:
+          oneOf:
+            - $ref: "#/components/schemas/RepoPlacementCheck"
+            - type: "null"
+          description: The daemon's last report; null until it reports.
+        checked_at:
+          type: [string, "null"]
+          format: date-time
+    SetRunnerRepoPlacementRequest:
+      type: object
+      additionalProperties: false
+      required: [mode]
+      properties:
+        mode:
+          $ref: "#/components/schemas/RepoPlacementMode"
+        folder:
+          type: string
+          maxLength: 4096
+          description: "Required with `mode: folder`, not allowed with `automatic`. Absolute (`/…`) or under home (`~/…`)."
+    ReportRunnerRepoPlacementsRequest:
+      type: object
+      additionalProperties: false
+      required: [checks]
+      properties:
+        checks:
+          type: array
+          maxItems: 200
+          items:
+            type: object
+            additionalProperties: false
+            required: [repo_id, check]
+            properties:
+              repo_id:
+                type: string
+              check:
+                $ref: "#/components/schemas/RepoPlacementCheck"
+    RunnerRepoPlacementSetPayload:
+      description: "The payload of `runner.repo_placement_set` (identity module): records that the owner chose where a runner works in a repo. Scope `owner:<id>`: the folder is a local path, seen by the owner's person token only, and redacted (`folder` becomes empty) when it is replaced, cleared or the runner is revoked."
+      type: object
+      additionalProperties: false
+      required: [runner_id, agent_id, repo_id, mode, folder]
+      properties:
+        runner_id:
+          type: string
+        agent_id:
+          type: string
+        repo_id:
+          type: string
+        mode:
+          $ref: "#/components/schemas/RepoPlacementMode"
+        folder:
+          type: string
+          description: Empty with `automatic`, and once redacted.
+    RunnerRepoPlacementCheckedPayload:
+      description: "The payload of `runner.repo_placement_checked` (identity module): records what a runner's daemon found at the folder it was given for a repo (never the path). Scope `owner:<id>`."
+      type: object
+      additionalProperties: false
+      required: [runner_id, agent_id, repo_id, check]
+      properties:
+        runner_id:
+          type: string
+        agent_id:
+          type: string
+        repo_id:
+          type: string
+        check:
+          $ref: "#/components/schemas/RepoPlacementCheck"
     RunnerKeepAwakeSetPayload:
       description: "The payload of `runner.keep_awake_set` (identity module): records that the owner turned a runner's keep-awake setting on or off."
       type: object
@@ -9648,6 +9892,10 @@ components:
           "$ref": "#/components/schemas/RunnerPresenceChangedPayload"
         "runner.registered":
           "$ref": "#/components/schemas/RunnerRegisteredPayload"
+        "runner.repo_placement_checked":
+          "$ref": "#/components/schemas/RunnerRepoPlacementCheckedPayload"
+        "runner.repo_placement_set":
+          "$ref": "#/components/schemas/RunnerRepoPlacementSetPayload"
         "runner.revoked":
           "$ref": "#/components/schemas/RunnerRevokedPayload"
         "scope.denied":

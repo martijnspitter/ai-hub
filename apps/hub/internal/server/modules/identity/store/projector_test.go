@@ -32,6 +32,8 @@ func TestProjectorHandlesExactlyTheseEventTypes(t *testing.T) {
 		domain.TypeRunnerRevoked,
 		domain.TypeRunnerKeepAwakeSet,
 		domain.TypeRunnerKeepingAwake,
+		domain.TypeRunnerRepoPlacementSet,
+		domain.TypeRunnerRepoPlacementChecked,
 	}
 	slices.Sort(want)
 	if got := NewProjector().router.Types(); !slices.Equal(got, want) {

@@ -204,7 +204,7 @@ func (s *Service) RevokeRunner(ctx context.Context, a auth.Actor, runnerID strin
 		if err != nil {
 			return eventstore.Decision[string]{}, err
 		}
-		return eventstore.Decision[string]{Events: runnerEvents(events), Result: runnerID}, nil
+		return eventstore.Decision[string]{Events: runnerEvents(events), Redactions: revokedRunnerRedactions(events), Result: runnerID}, nil
 	})
 	return err
 }

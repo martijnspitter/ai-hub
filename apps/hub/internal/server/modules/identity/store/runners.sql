@@ -148,3 +148,39 @@ LIMIT sqlc.arg(max_rows);
 SELECT id, remote, name, default_branch, added_at, added_by_user_id, removed_at
 FROM repos
 WHERE added_at IS NOT NULL AND (id = sqlc.arg(ref)::text OR remote = sqlc.arg(ref)::text);
+
+-- name: SetRunnerRepoPlacement :exec
+-- The owner's choice; a new choice forgets what the daemon found at the old one.
+INSERT INTO runner_repo_placements (runner_id, repo_id, mode, folder)
+VALUES ($1, $2, $3, NULLIF(sqlc.arg(folder)::text, ''))
+ON CONFLICT (runner_id, repo_id) DO UPDATE SET mode = EXCLUDED.mode, folder = EXCLUDED.folder, check_result = NULL, checked_at = NULL;
+
+-- name: SetRunnerRepoPlacementCheck :exec
+-- What the daemon found; a repo the owner never chose for gets an automatic row to hold it.
+INSERT INTO runner_repo_placements (runner_id, repo_id, check_result, checked_at) VALUES ($1, $2, $3, $4)
+ON CONFLICT (runner_id, repo_id) DO UPDATE SET check_result = EXCLUDED.check_result, checked_at = EXCLUDED.checked_at;
+
+-- name: DeleteRunnerRepoPlacements :exec
+-- A revoked runner keeps no folder.
+DELETE FROM runner_repo_placements WHERE runner_id = $1;
+
+-- name: RunnerRepoPlacementOf :one
+-- One runner's placement for one repo; no row is automatic, never checked.
+SELECT mode, COALESCE(folder, '')::text AS folder, COALESCE(check_result, '')::text AS check_result
+FROM runner_repo_placements WHERE runner_id = $1 AND repo_id = $2;
+
+-- name: ListRunnerRepoPlacements :many
+-- One row per repo on the org's list, oldest first: what the runner has for it, or automatic.
+SELECT r.id AS repo_id, r.remote, COALESCE(p.mode, 'automatic')::text AS mode, p.folder, p.check_result, p.checked_at
+FROM repos r
+LEFT JOIN runner_repo_placements p ON p.repo_id = r.id AND p.runner_id = sqlc.arg(runner_id)::text
+WHERE r.added_at IS NOT NULL AND r.removed_at IS NULL AND r.id > sqlc.arg(after)::text
+ORDER BY r.id
+LIMIT sqlc.arg(max_rows);
+
+-- name: RunnerRepoPlacementView :one
+-- The same row for one repo on the org's list.
+SELECT r.id AS repo_id, r.remote, COALESCE(p.mode, 'automatic')::text AS mode, p.folder, p.check_result, p.checked_at
+FROM repos r
+LEFT JOIN runner_repo_placements p ON p.repo_id = r.id AND p.runner_id = sqlc.arg(runner_id)::text
+WHERE r.id = sqlc.arg(repo_id)::text AND r.added_at IS NOT NULL AND r.removed_at IS NULL;
