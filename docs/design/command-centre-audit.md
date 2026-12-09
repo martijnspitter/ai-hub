@@ -48,7 +48,7 @@ Every converted command keeps its keybinding, and an item's `↵` / `⌘↵` / `
 | `search.open` | Search messages | `/` | no | stays direct | Opens the `search` view (#403); the view exists. |
 | `search.goTo` | Go to search | `g /` | no | stays direct | Opens the `search` view (#403); the view exists. |
 | `search.openResult` | Open the thread at the message |  | no | stays direct | Item actions of the existing `search` view. |
-| `search.openResultInPanel` | Open the thread in the side panel |  | no | stays direct | Item actions of the existing `search` view. |
+| `search.openResultInPanel` | Open the thread with its Overview |  | no | stays direct | Item actions of the existing `search` view. |
 | `search.copyLink` | Copy the link to the message |  | no | stays direct | Item actions of the existing `search` view. |
 | `session.devSignIn` | Sign in with the dev login |  | no | stays dialog/page | Sign-in and name edit are page forms or one-off; not a list to choose from. |
 | `session.setName` | Change my display name |  | no | stays dialog/page | Sign-in and name edit are page forms or one-off; not a list to choose from. |
@@ -92,7 +92,7 @@ Every converted command keeps its keybinding, and an item's `↵` / `⌘↵` / `
 | `thread.previous` | Open the previous thread in the list | `k` | no | stays direct | Keys on the selection or position on screen; no list to narrow. |
 | `thread.first` | Open the first thread in the list | `g g` | no | stays direct | Keys on the selection or position on screen; no list to narrow. |
 | `thread.last` | Open the last thread in the list | `shift+g` | no | stays direct | Keys on the selection or position on screen; no list to narrow. |
-| `thread.panel` | Show or hide the thread details | `]` | no | stays direct | Keys on the selection or position on screen; no list to narrow. |
+| `thread.overview` | Show or hide the Overview | `]` | no | stays direct | Keys on the selection or position on screen; no list to narrow. |
 | `thread.toggleList` | Hide or show the thread list | `[` | no | stays direct | Keys on the selection or position on screen; no list to narrow. |
 | `channel.toggleArchived` | Show or hide a channel's archived threads |  | no | stays direct | Toggles on what is on screen; runs at once. |
 | `composer.mention` | Mention someone in the reply |  | yes: a person or agent | stays direct | Contested (Q4). The composer's inline suggestions are already the picker; a view would be a second one. |
@@ -111,7 +111,7 @@ Every converted command keeps its keybinding, and an item's `↵` / `⌘↵` / `
 | `list.first` | Select the first item in the list | `g g` | no | stays direct | Keys on the selection or position on screen; no list to narrow. |
 | `list.last` | Select the last item in the list | `shift+g` | no | stays direct | Keys on the selection or position on screen; no list to narrow. |
 | `list.open` | Open the selected item | `enter` | no | stays direct | Keys on the selection or position on screen; no list to narrow. |
-| `list.preview` | Show the selected item in the side panel | `space` | no | stays direct | Keys on the selection or position on screen; no list to narrow. |
+| `list.preview` | Preview the selected item | `space` | no | stays direct | Keys on the selection or position on screen; no list to narrow. |
 | `swarms.live` | Show the swarms at work | `1` | no: a tab of a page | stays direct | Tabs on a page people work on (`1`/`2`); a view would be a second way to the same list. Contested (Q5). |
 | `swarms.archived` | Show the archived swarms | `2` | no: a tab of a page | stays direct | Tabs on a page people work on (`1`/`2`); a view would be a second way to the same list. Contested (Q5). |
 | `subAgent.stop` | Stop the selected sub-agent | `shift+x` | yes: a running sub-agent | **drill-down** | Same as `session.stop`, for a swarm's sub-agents; `↵` asks to confirm. |

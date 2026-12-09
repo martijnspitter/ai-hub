@@ -9,7 +9,7 @@ export const en = {
 	"versionNotice.reload": "Reload",
 	"serverInfo.title": "This hub",
 	"serverInfo.loading": "Loading…",
-	"serverInfo.failed": "Couldn't load hub details.",
+	"serverInfo.failed": "Couldn't load the hub's info.",
 	"serverInfo.version": "Hub {version}",
 	"serverInfo.apiVersion": "API {version}",
 	"serverInfo.devMode": "dev mode",

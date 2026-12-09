@@ -31,7 +31,7 @@ const emptyClass = "text-ink-muted text-sm";
 
 /**
  * The thread panel's sections, as the thread overview says them (#390): beside the thread each is a section that
- * folds; on a phone (`segments`) they are the sheet's segments. The Summary (#302) is the first, then the Progress (#278). Everything it shows comes in the viewModel; a read that has nothing yet says
+ * folds; on a phone (`segments`) they are the sheet's segments. The Summary is the first, then the Progress (#278). Everything it shows comes in the viewModel; a read that has nothing yet says
  * so, and a failed one says that and offers to try again.
  */
 export function ThreadOverviewBodyView({
@@ -110,7 +110,7 @@ export function ThreadOverviewBodyView({
 const jumpClass =
 	"rounded-control text-accent-strong hover:underline focus-visible:outline-2 focus-visible:outline-focus max-md:min-h-11";
 
-/** The thread's status card: title and state, goal, what was decided, what is open (owners as the author wrote them). */
+/** The Overview's own fields: the status shown, goal, what was decided, what is open and the steps. */
 function SummaryBody({
 	viewModel,
 	onJump,
@@ -126,15 +126,9 @@ function SummaryBody({
 		<div className="flex flex-col gap-3 text-sm" data-state={card.state.label}>
 			<div className="flex flex-col gap-1">
 				<span className="flex items-start gap-2">
-					<span className="min-w-0 break-words font-medium">{card.title}</span>
 					<Badge tone={card.state.tone}>{card.state.label}</Badge>
 				</span>
-				<span className="flex items-center gap-2 text-ink-muted text-xs">
-					<span>{card.updated}</span>
-					<button type="button" className={jumpClass} onClick={() => onJump(card.messageId)}>
-						{translate("overview.summary.jump")}
-					</button>
-				</span>
+				{card.updated && <span className="text-ink-muted text-xs">{card.updated}</span>}
 			</div>
 			{card.goal && (
 				<div className="flex flex-col gap-0.5">
@@ -174,6 +168,19 @@ function SummaryBody({
 									<span className="min-w-0 break-words">{p.text}</span>
 								</span>
 								{p.owner && <span className="text-ink-muted text-xs">{p.owner}</span>}
+							</li>
+						))}
+					</ul>
+				</div>
+			)}
+			{card.steps.length > 0 && (
+				<div className="flex flex-col gap-1">
+					<h4 className="text-ink-muted text-xs">{translate("overview.summary.steps")}</h4>
+					<ul className="flex flex-col gap-1.5">
+						{card.steps.map((st) => (
+							<li key={st.key} className="flex items-start gap-2">
+								<Badge tone={st.state.tone}>{st.state.label}</Badge>
+								<span className="min-w-0 break-words">{st.title}</span>
 							</li>
 						))}
 					</ul>

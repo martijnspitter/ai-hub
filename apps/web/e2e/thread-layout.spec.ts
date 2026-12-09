@@ -132,7 +132,7 @@ test("the side panel says where the thread stands, and what is missing (#214, #3
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.goto("/channels/dev/threads/msg_root");
 
-	const panel = page.getByRole("complementary", { name: "Thread details" });
+	const panel = page.getByRole("complementary", { name: "Overview" });
 	await expect(panel).toBeVisible();
 	await expect(panel.getByRole("button", { name: "Fold or open Participants" })).toBeVisible();
 	await expect(panel.getByRole("listitem").filter({ hasText: "Anna's agent" })).toHaveCount(1);
@@ -146,9 +146,10 @@ test("the side panel says where the thread stands, and what is missing (#214, #3
 	await expect(panel).toBeHidden();
 });
 
-test.describe("the details panel is in the URL (#232)", () => {
-	const details = (page: Page) => page.getByRole("complementary", { name: "Thread details" });
-	const toggle = (page: Page) => pane(page).getByRole("button", { name: /^(Show|Hide) details$/ });
+test.describe("the Overview is in the URL (#232)", () => {
+	const details = (page: Page) => page.getByRole("complementary", { name: "Overview" });
+	const toggle = (page: Page) =>
+		pane(page).getByRole("button", { name: /^(Show|Hide) the Overview$/ });
 
 	test.beforeEach(async ({ page }) => {
 		await page.setViewportSize({ width: 1000, height: 900 });
@@ -162,17 +163,17 @@ test.describe("the details panel is in the URL (#232)", () => {
 
 		// Mouse: the panel button in the thread's header, and the sheet's own close link.
 		await toggle(page).click();
-		await expect(page).toHaveURL(/\/channels\/dev\/threads\/msg_root\?panel=thread$/);
+		await expect(page).toHaveURL(/\/channels\/dev\/threads\/msg_root\?panel=overview$/);
 		await expect(details(page)).toBeVisible();
 		await expect(details(page)).toContainText("Add someone");
 		await page.screenshot({ path: screenshotPath("232-thread-panel-sheet.png") });
-		await details(page).getByRole("link", { name: "Close details" }).click();
+		await details(page).getByRole("link", { name: "Close the Overview" }).click();
 		await expect(page).toHaveURL(/\/threads\/msg_root$/);
 		await expect(details(page)).toBeHidden();
 
 		// Key: ] toggles.
 		await page.keyboard.press("]");
-		await expect(page).toHaveURL(/\?panel=thread$/);
+		await expect(page).toHaveURL(/\?panel=overview$/);
 		await expect(details(page)).toBeVisible();
 
 		// A reload keeps it; Esc closes the panel first, a second Esc the thread.
@@ -192,9 +193,9 @@ test.describe("the details panel is in the URL (#232)", () => {
 		await expect(
 			palette.getByRole("combobox", { name: "Search actions, places and messages" }),
 		).toBeFocused();
-		await page.keyboard.type("thread details");
-		await palette.getByRole("option", { name: /Show or hide the thread details/ }).click();
-		await expect(page).toHaveURL(/\?panel=thread$/);
+		await page.keyboard.type("Overview");
+		await palette.getByRole("option", { name: /Show or hide the Overview/ }).click();
+		await expect(page).toHaveURL(/\?panel=overview$/);
 		await expect(details(page)).toBeVisible();
 	});
 
@@ -207,6 +208,6 @@ test.describe("the details panel is in the URL (#232)", () => {
 
 		await page.setViewportSize({ width: 1440, height: 900 });
 		await expect(details(page)).toBeVisible();
-		await expect(toggle(page)).toHaveAccessibleName("Hide details");
+		await expect(toggle(page)).toHaveAccessibleName("Hide the Overview");
 	});
 });

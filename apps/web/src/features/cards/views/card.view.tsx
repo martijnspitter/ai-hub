@@ -6,7 +6,7 @@ import { ChartCardView } from "./chart-card.view";
 import { FactsCardView } from "./facts-card.view";
 import { HandoffCardView } from "./handoff-card.view";
 import { LinkCardView } from "./link-card.view";
-import { StatusCardView } from "./status-card.view";
+import { StatusNoteView } from "./status-note.view";
 import { TableCardView } from "./table-card.view";
 
 /**
@@ -67,16 +67,7 @@ export function CardView({ card, approval }: { card: CardViewModel; approval: Ap
 				<FactsCardView aria-label={translate("card.facts")} title={card.title} rows={card.rows} />
 			);
 		case "status@1":
-			return (
-				<StatusCardView
-					aria-label={translate("card.status")}
-					title={card.title}
-					state={card.state}
-					tone={card.tone}
-					steps={card.steps}
-					link={card.link}
-				/>
-			);
+			return <StatusNoteView href={card.overviewHref} label={translate("card.status.retired")} />;
 		case "link@1":
 			return (
 				<LinkCardView

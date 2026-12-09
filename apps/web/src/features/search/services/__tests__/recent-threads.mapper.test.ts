@@ -82,7 +82,7 @@ describe("toRecentThreadItems", () => {
 		expect(item?.actions.secondary).toMatchObject({
 			actionId: "search.openResultInPanel",
 			stays: true,
-			data: { path: "/channels/dev/threads/msg_1?panel=thread" },
+			data: { path: "/channels/dev/threads/msg_1?panel=overview" },
 		});
 		expect(item?.actions.more?.[0]).toMatchObject({
 			actionId: "search.copyLink",

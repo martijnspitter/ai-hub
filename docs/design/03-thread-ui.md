@@ -19,16 +19,16 @@ fills the rest.
   thread takes the rest of the width. At 1440px the thread is about 62% of the viewport.
 - **Icons, not text (#546):** the rail's header has a "Hide threads" icon button (`PanelLeftClose`); while the rail is hidden
   the thread header starts with "Show threads" (`PanelLeftOpen`), both `thread.toggleList`. The panel toggle
-  (`PanelRightClose`/`PanelRightOpen`, `thread.panel`) is the last control of the thread header at every width: from `xl`
-  it hides and shows the panel beside the thread, remembered per browser (the `thread-panel` entry of the UI preferences);
-  below `xl` it opens and closes the sheet (`?panel=thread`). Tooltips carry the name and the key ("Hide threads · [").
+  (`PanelRightClose`/`PanelRightOpen`, `thread.overview`) is the last control of the thread header at every width: from `xl`
+  it hides and shows the panel beside the thread, remembered per browser (the `overview` entry of the UI preferences);
+  below `xl` it opens and closes the sheet (`?panel=overview`). Tooltips carry the name and the key ("Hide threads · [").
 - **Keys:** `[` hides or shows the list; `]` the Overview; `Esc` closes the thread and the full timeline comes back. Neither fires while
   you type in a field (the composer keeps `Esc` for its suggestions).
 - **Below `lg` (1024px):** the open thread takes the whole screen (the app's navigation and the list step aside) with a
   back control to the timeline.
 - **The Overview beside the thread:** the thread pane is one flex column of its own (header, messages, composer). The
   **Overview** ([GLOSSARY](../../GLOSSARY.md): where the thread stands, kept current by its agents) is one more column beside
-  it; nothing in the thread assumes it is the last column. It never lives in a message: there is no status card in the flow.
+  it; nothing in the thread assumes it is the last column. It never lives in a message: there is no status card in the flow (an old `status@1` card is one quiet line linking to it).
 
 **Full width.** A message fills the thread column (with its padding): running text, code, tables, cards, diagrams and
 charts alike (#398). The owner's decision supersedes the 75ch cap of #159: one edge reads calmer than a ragged one,

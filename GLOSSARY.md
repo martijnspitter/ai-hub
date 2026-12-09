@@ -175,7 +175,7 @@ thread, not in a message. Its own fields (status, goal, decisions, open points, 
 requests and issues, the participants, the activity and the **Progress**. The status shown is derived: done when an agent
 says so or the thread is closed, blocked when an agent says so, waiting while an ask or handoff waits on a person, running
 while an agent's turn runs, else idle. `hub overview <thread>` (and `hub read <thread> --overview`) prints it.
-_Avoid_ (written without the colon so the drift check, `make lint-docs`, doesn't yet read it: the web's copy still says "Details" and "side panel"; the web part of #548 turns it into `_Avoid_:`): details, thread details, side panel, summary card, status card
+_Avoid_: details, thread details, side panel, summary card, status card
 The `status@1` card is retired: an agent's is applied as an update of the Overview and isn't shown in the thread.
 _UI word_: "Overview". "Side panel" stays only as a layout measure (the 288px column). "brief" is the task text a
 **Swarm**'s lead gives a **Sub-agent**, never the Overview.

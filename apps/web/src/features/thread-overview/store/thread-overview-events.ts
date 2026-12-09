@@ -1,6 +1,6 @@
 /**
  * The event types that can change a thread's overview (#390): a message posted (a reply, or a link card), a card
- * updated in place, the agents' state, and every ask and handoff event. Only some name the thread
+ * updated in place, the agents' state, an agent's update of the Overview, and every ask and handoff event. Only some name the thread
  * (`payload.thread_id`); an event that doesn't counts as a change for every thread being watched.
  */
 export const threadOverviewEventTypes = [
@@ -9,6 +9,7 @@ export const threadOverviewEventTypes = [
 	"thread.agent_activity_changed",
 	"thread.closed",
 	"thread.reopened",
+	"thread.overview_updated",
 	"ask.created",
 	"ask.answered",
 	"ask.expired",

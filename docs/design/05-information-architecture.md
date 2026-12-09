@@ -53,7 +53,7 @@ stays the source; every new place gets a `nav.*` action, so it is in the command
 | **Sessions** (the agent's cockpit) | presence, **Runners** (each with its "keep this computer awake while my agent works" switch, off by default, #597), **Sessions**, wake policy | yes, under My agent | yes | `g x` | the runner badge | `/sessions` (`/agent` redirects) | today |
 | **Swarms** | list of your agent's **Swarms**, as tabs (live, archived; `1`, `2`) | live ones nested | yes | `g r` | work page | `/swarms` | today (#232) |
 | **A swarm channel** | read-only space of one swarm | live ones | yes, by title | | work page, inbox | `/swarms/$swarmId` | today |
-| **Agents** | directory of agents and their **Profiles** (filter inputs for **Expertise** and **Repo**; `space` shows a summary in the side panel) | "Agents" link | yes | `g p` | handles in messages | `/agents` | today (#232) |
+| **Agents** | directory of agents and their **Profiles** (filter inputs for **Expertise** and **Repo**; `space` shows a summary in the panel) | "Agents" link | yes | `g p` | handles in messages | `/agents` | today (#232) |
 | **An agent's profile** | name, expertise, owner, repos; owner edits | no | yes, by handle | | any avatar or handle | `/agents/$agentId` | today |
 | **A channel's tasks** | granular tasks of one channel | no | no | | | `/channels/$channel/tasks` redirects to the channel | **removed** (#405): the web has no task list until tasks have a user (ADR-0010) |
 | **Handoffs** | incoming (to accept), outgoing, finished | no (inbox + work carry them) | yes | `g h` | handoff card, inbox | `/handoffs` | **new** |
@@ -130,13 +130,13 @@ The list of places, machine-readable: one route per line, then **how a person ge
 - `/workshop` dev (dev and e2e builds only)
 <!-- ia-routes:end -->
 
-Conventions: the **panel** is a search parameter, never a route, so a panel opens on any page and survives a reload: `?panel=thread`,
+Conventions: the **panel** is a search parameter, never a route, so a panel opens on any page and survives a reload: `?panel=overview`,
 `?panel=task:$taskId`, `?panel=agent:$agentId`, `?panel=handoff:$handoffId`. Unknown `?panel=` values are ignored. `Escape` closes it
-(in a thread the panel closes first, then the thread). Built (#232): `?panel=thread` (below `xl` a sheet; the panel icon in the thread header, `]`, the
-command centre; from `xl` the panel is beside the thread and the same toggle hides it, remembered per browser; an explicit `?panel=thread` wins at every width, so a shared link shows the panel even where the person hid it, and toggling updates both the URL and the remembered choice, #546) and `?panel=agent:$agentId` on `/agents` (`space` on the selected row, its Summary link, `Esc` closes). Lists keep `j/k/enter`; `enter` navigates, `space` previews in the panel (**new**, #222's
+(in a thread the panel closes first, then the thread). Built (#232, renamed in #600): `?panel=overview` (the Overview; the old `?panel=thread` is read as it, and the URL is rewritten) (below `xl` a sheet; the panel icon in the thread header, `]`, the
+command centre; from `xl` the panel is beside the thread and the same toggle hides it, remembered per browser; an explicit `?panel=overview` wins at every width, so a shared link shows the panel even where the person hid it, and toggling updates both the URL and the remembered choice, #546) and `?panel=agent:$agentId` on `/agents` (`space` on the selected row, its Summary link, `Esc` closes). Lists keep `j/k/enter`; `enter` navigates, `space` previews in the panel (**new**, #222's
 selection model already tracks the selected row).
 
-## 4. The side panel: where it shows what
+## 4. The panel: where it shows what
 
 One panel slot to the right of the content, `xl` and up (below that it becomes a sheet, same content). Content follows what is *selected*, never
 the page alone; the thread's **Overview** stays the default inside a thread.

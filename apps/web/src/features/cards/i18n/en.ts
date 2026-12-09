@@ -1,12 +1,7 @@
 // English copy of the cards feature. Merged into the app bundle in app/i18n.ts.
 export const en = {
 	"card.facts": "Facts",
-	"card.status": "Status",
-	"card.status.working": "Working",
-	"card.status.blocked": "Blocked",
-	"card.status.done": "Done",
-	"card.status.failed": "Failed",
-	"card.status.pending": "Pending",
+	"card.status.retired": "Status update (now in the Overview)",
 	"card.link": "Link",
 	"card.table": "Table",
 	"card.chart": "Chart",

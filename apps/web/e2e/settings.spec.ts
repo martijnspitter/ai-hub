@@ -139,7 +139,7 @@ test("a failing hub info read shows an error on About", async ({ page }) => {
 	await mockServerInfo(page, "unreachable");
 	await page.goto("/settings/about");
 	await expect(page.getByRole("region", { name: "This hub" })).toContainText(
-		"Couldn't load hub details.",
+		"Couldn't load the hub's info.",
 	);
 });
 

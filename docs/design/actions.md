@@ -52,7 +52,7 @@ link, with the values its command needs; it appears in the command centre only w
 | `search.open` | Search messages | `/` | `open_command_view` |
 | `search.goTo` | Go to search | `g /` | `open_command_view` |
 | `search.openResult` | Open the thread at the message |  | `navigate` |
-| `search.openResultInPanel` | Open the thread in the side panel |  | `navigate` |
+| `search.openResultInPanel` | Open the thread with its Overview |  | `navigate` |
 | `search.copyLink` | Copy the link to the message |  | `copy_text` |
 | `session.devSignIn` | Sign in with the dev login |  | `create_dev_session` |
 | `session.setName` | Change my display name |  | `set_me` |
@@ -126,7 +126,7 @@ link, with the values its command needs; it appears in the command centre only w
 | `thread.previous` | Open the previous thread in the list | `k` | `navigate` |
 | `thread.first` | Open the first thread in the list | `g g` | `navigate` |
 | `thread.last` | Open the last thread in the list | `shift+g` | `navigate` |
-| `thread.panel` | Show or hide the thread details | `]` | `toggle_section` |
+| `thread.overview` | Show or hide the Overview | `]` | `toggle_section` |
 | `thread.toggleList` | Hide or show the thread list | `[` | `toggle_thread_list` |
 | `handoff.choose` | Hand off a thread… |  |  |
 | `thread.close` | Close the thread (it is done) | `x` |  |
@@ -199,7 +199,7 @@ link, with the values its command needs; it appears in the command centre only w
 | `list.first` | Select the first item in the list | `g g` | `change_selection` |
 | `list.last` | Select the last item in the list | `shift+g` | `change_selection` |
 | `list.open` | Open the selected item | `enter` | `navigate` |
-| `list.preview` | Show the selected item in the side panel | `space` | `navigate` |
+| `list.preview` | Preview the selected item | `space` | `navigate` |
 
 ## With a row of the sidebar selected
 

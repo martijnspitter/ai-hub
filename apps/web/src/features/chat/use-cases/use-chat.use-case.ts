@@ -2,7 +2,7 @@ import { useEffect, useId } from "react";
 import { contextOf } from "@/core/actions/action";
 import { useListSelection } from "@/core/actions/use-list-selection";
 import type { CommandResult } from "@/core/commands/command";
-import { threadPanelPref } from "@/core/commands/ui-prefs.command";
+import { overviewPref } from "@/core/commands/ui-prefs.command";
 import { useInjected } from "@/core/di/use-injected";
 import { translate } from "@/core/i18n/translate";
 import { useLayoutRepository } from "@/core/repositories/use-layout.repository";
@@ -78,7 +78,7 @@ export function useChat(
 	const inbox = useInjected(InboxServiceToken);
 	const actions = useInjected(ActionServiceToken);
 	const { narrow, wide } = useLayoutRepository();
-	const panelHidden = useUiPrefsRepository().folded.includes(threadPanelPref);
+	const panelHidden = useUiPrefsRepository().folded.includes(overviewPref);
 	const scopes = useInjected(ViewScopeServiceToken);
 	const selection = useInjected(SelectionServiceToken);
 	const scope = useId();
@@ -216,7 +216,7 @@ export function useChat(
 	const threadMessages = threadId
 		? toThreadMessageViewModels(thread.messages, cardContext, threadPath)
 		: [];
-	const panelOpen = parsePanel(panel)?.kind === "thread";
+	const panelOpen = parsePanel(panel)?.kind === "overview";
 	const openThread: OpenThreadViewModel | null = threadId
 		? {
 				id: threadId,
@@ -243,10 +243,10 @@ export function useChat(
 				panelOpen,
 				threadPath,
 				narrow,
-				panelPath: withPanel(threadPath, panelOpen ? null : panelValue.thread),
+				panelPath: withPanel(threadPath, panelOpen ? null : panelValue.overview),
 				panelWide: wide,
 				panelHidden,
-				// `?panel=thread` always shows it; from `xl` it is also beside the thread unless the person hid it.
+				// `?panel=overview` always shows it; from `xl` it is also beside the thread unless the person hid it.
 				panelShown: panelOpen || (wide && !panelHidden),
 				reactingMessageId: reacting ?? "",
 				listScope: scope,
@@ -406,19 +406,19 @@ export function useChat(
 			contextOf({ channelId: channel.id, channelNotify }),
 		);
 
-	// From `xl` the remembered preference decides, but an explicit `?panel=thread` wins (#232, #546): hiding the panel
+	// From `xl` the remembered preference decides, but an explicit `?panel=overview` wins (#232, #546): hiding the panel
 	// then also drops it from the URL, so both say the same.
 	const toggleThreadPanel = () => {
 		const path = openThread?.panelPath ?? "";
 		if (!wide || !panelOpen) {
 			void actions.runById(
-				"thread.panel",
+				"thread.overview",
 				contextOf({ panelPath: path, ...(wide ? { panelWide: "true" } : {}) }),
 			);
 			return;
 		}
 		if (!panelHidden) {
-			void actions.runById("thread.panel", contextOf({ panelPath: path, panelWide: "true" }));
+			void actions.runById("thread.overview", contextOf({ panelPath: path, panelWide: "true" }));
 		}
 		void actions.runById("nav.open", contextOf({ path }));
 	};
