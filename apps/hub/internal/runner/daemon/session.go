@@ -205,6 +205,16 @@ func (d *Daemon) runTurnHeld(ctx context.Context, threadID string, items []clien
 	}
 	if err == nil {
 		*held = &c
+		d.fetchManaged(ctx, c.home) // a clone the daemon made is brought up to date before each turn (#603)
+	}
+	var failed *cloneError
+	if errors.As(err, &failed) {
+		// No access, no network: the thread is told why, the items are done (the next message tries again).
+		d.log.InfoContext(ctx, "refusing the turn: couldn't clone the thread's repo", "thread", threadID, "repo", failed.repo)
+		if _, isLeadWake := leadWakeHash(latest.Id); !isLeadWake {
+			d.refuseClone(ctx, threadID, latest.Id, failed)
+		}
+		return turnDone, nil
 	}
 	var none *noCheckoutError
 	if errors.As(err, &none) {

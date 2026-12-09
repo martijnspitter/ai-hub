@@ -13,7 +13,7 @@ UPDATE runners SET keep_awake = $2 WHERE id = $1;
 UPDATE runners SET keeping_awake = $2 WHERE id = $1;
 
 -- name: SetRunnerInventory :exec
-UPDATE runners SET harnesses = $2, repos = $3, isolation = $4, isolation_version = $5 WHERE id = $1;
+UPDATE runners SET harnesses = $2, repos = $3, isolation = $4, isolation_version = $5, can_serve = $6, managed_clones_bytes = $7 WHERE id = $1;
 
 -- name: SetRunnerRevoked :exec
 UPDATE runners SET revoked_at = $2, presence = 'offline', presence_changed_at = $2, keeping_awake = false WHERE id = $1;

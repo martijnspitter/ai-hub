@@ -125,10 +125,18 @@ behind keeps working.
   are kept); `repo.added` and `repo.removed` update the list and the pickers live, and a channel's header tag and a thread's header say
   "removed" for a repo an admin took off the list.
 
+- **Org repos, slice 2b of #603** (daemon, server and CLI; API 0.4.9, migration 00064): `automatic` is real. For an org repo whose placement
+  is automatic and that no folder of the runner is a checkout of, the daemon clones it at the first wake with the owner's own git
+  credentials (https, then ssh; no prompt, nothing through the hub) into `<user cache>/ai-hub/repos/<host>/<owner>/<name>`, fetches before each
+  turn and works in a worktree per thread. A failed clone is told in the thread (reason, no path or secret), the item is done, the next wake
+  tries again. The inventory (`report_runner_status`) adds `can_serve` (the org repos a runner has or clones on automatic) and
+  `managed_clones_bytes`; routing (#291) prefers a runner with a checkout, then one on automatic, then any; a session may name a repo
+  the runner will clone. Clones of repos that left the org's list are deleted after 7 days and only when no worktree uses them (worktree
+  clean-up #258 covers them; a folder the owner chose is never touched). `hub runners` shows the disk in use, `hub runner repos` which repos are
+  checked out and the total.
+
 **Left:**
-- **Org repos, the rest of #603:** the web (the placements
-  in the runner's page, #618), managed clones, and the inventory of the org repos a runner can serve and has (Wants 3 and 4 of the
-  issue, minus the server's suggestions).
+- **Org repos, the rest of #603:** the web (the placements in the runner's page, #618).
 - **Runners:** repo preference for new threads is built (#291, #350): a thread's repo, else its channel's, else the
   agent's preferred repo picks the runner (`repo.discovered` landed earlier).
 - **One agent, several repos on one machine** (#518, done: the web sets a channel's repo and a new thread's repo, #522;

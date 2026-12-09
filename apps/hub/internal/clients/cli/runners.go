@@ -277,19 +277,19 @@ func renderRunners(w io.Writer, runners []client.Runner, this string) error {
 		return err
 	}
 	tw := tabwriter.NewWriter(w, 0, 2, 2, ' ', 0)
-	_, _ = fmt.Fprintln(tw, "  ID\tNAME\tPRESENCE\tAWAKE\tLAST SEEN\tHARNESSES\tISOLATION\tREPOS")
+	_, _ = fmt.Fprintln(tw, "  ID\tNAME\tPRESENCE\tAWAKE\tLAST SEEN\tHARNESSES\tISOLATION\tREPOS\tCLONES")
 	for _, r := range runners {
 		mark := " "
 		if r.Id == this {
 			mark = "*"
 		}
-		_, _ = fmt.Fprintf(tw, "%s %s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", mark, r.Id, r.Name, r.Presence, awakeLabel(r), when(r.LastSeenAt),
-			orDash(strings.Join(r.Harnesses, ", ")), isolationLabel(r.Isolation), orDash(strings.Join(r.Repos, ", ")))
+		_, _ = fmt.Fprintf(tw, "%s %s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", mark, r.Id, r.Name, r.Presence, awakeLabel(r), when(r.LastSeenAt),
+			orDash(strings.Join(r.Harnesses, ", ")), isolationLabel(r.Isolation), orDash(strings.Join(r.Repos, ", ")), humanBytes(r.ManagedClonesBytes))
 	}
 	if err := tw.Flush(); err != nil {
 		return err
 	}
-	_, err := fmt.Fprintln(w, "(* = this machine; AWAKE: keeping awake now, on = keeps the computer awake while a turn runs, - = off; hub runners keep-awake <id> on|off; revoke a runner with hub runners revoke <id>)")
+	_, err := fmt.Fprintln(w, "(* = this machine; REPOS: checked out, CLONES: disk used by the clones the runner made itself, hub runner repos says which repos it can serve; AWAKE: keeping awake now, on = keeps the computer awake while a turn runs, - = off; hub runners keep-awake <id> on|off; revoke a runner with hub runners revoke <id>)")
 	return err
 }
 

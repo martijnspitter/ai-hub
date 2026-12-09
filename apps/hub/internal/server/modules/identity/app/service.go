@@ -353,7 +353,11 @@ func (s *Service) checkRepo(ctx context.Context, a auth.Actor) error {
 	if err != nil {
 		return err
 	}
-	if !slices.Contains(repos, a.Repo) {
+	serves, err := s.RunnerServes(ctx, a.RunnerID) // a repo it will clone at the first wake counts (#603)
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(repos, a.Repo) && !slices.Contains(serves, a.Repo) {
 		return ErrInvalidRepo
 	}
 	return nil

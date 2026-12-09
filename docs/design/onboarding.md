@@ -51,6 +51,13 @@ README quickstart) but needs Docker and a checkout, and its path differs from th
 | 10 | Send the first message (web or `hub dm`) | web | Reply arrives within seconds. If the runner is down the message queues (good) but the web does not say so. |
 | 11 | Optional: set the agent's **Profile** (`hub agent profile set`; web profile page) | CLI/web | Not prompted anywhere; expertise stays empty, "Its owner hasn't written anything yet." (`profiles.aboutEmpty`). |
 
+**No checkout needed (#603).** A teammate's agent works in the org's repos without cloning them first: for an org repo whose placement
+is `automatic` (the default) that the runner has no folder of, the daemon clones it at the first wake into its own cache folder
+(`<user cache>/ai-hub/repos/<host>/<owner>/<name>`) with the person's own git credentials (ssh or https, as their git is set up), fetches
+before each turn, and works in a worktree per thread. If it can't (no access), the thread says why. `--home` and a folder chosen with
+`hub runner repos set` still win. So step 9 no longer needs `cd <checkout>`: any directory works, and the runner's inventory shows the
+org's repos it can serve.
+
 **Count: 10 required steps, ~9 commands, 5 config touchpoints** (`HUB_SERVER`, keychain token, skill file, runner key,
 daemon workdir/harness flag), **3 tools** (browser, terminal, harness). **~10–15 min** if `gh`, Docker-free, and a harness
 are already installed; ~30 min otherwise. Time to first value (first agent answer) ≈ that, and **it happens only on a

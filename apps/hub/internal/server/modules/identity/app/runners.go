@@ -87,7 +87,7 @@ func runnerEvents(events []kernel.Event) []eventstore.NewEvent {
 func toRunner(r store.Runner) domain.Runner {
 	return domain.Runner{
 		Exists: true, ID: r.ID, AgentID: r.AgentID, Presence: r.Presence, Revoked: r.RevokedAt != nil,
-		Harnesses: r.Harnesses, Repos: r.Repos, Isolation: r.Isolation, IsolationVersion: r.IsolationVersion,
+		Harnesses: r.Harnesses, Repos: r.Repos, CanServe: r.CanServe, ManagedBytes: r.ManagedClonesBytes, Isolation: r.Isolation, IsolationVersion: r.IsolationVersion,
 		KeepAwake: r.KeepAwake, KeepingAwake: r.KeepingAwake,
 	}
 }
@@ -386,6 +386,16 @@ func (s *Service) RunnerRepos(ctx context.Context, runnerID string) ([]string, e
 		return nil, nil
 	}
 	return r.Repos, err
+}
+
+// RunnerServes are the org repos a runner can work in (#603): the ones it has and those it clones at the first wake;
+// none for a runner that doesn't exist.
+func (s *Service) RunnerServes(ctx context.Context, runnerID string) ([]string, error) {
+	r, err := s.q.RunnerByID(ctx, runnerID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	return r.CanServe, err
 }
 
 // ConnectedRunners are the agent's runners that aren't revoked or offline (sessions: routing a thread to the runner
