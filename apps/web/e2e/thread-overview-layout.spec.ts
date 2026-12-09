@@ -222,6 +222,28 @@ for (const size of sizes) {
 			).toBe(true);
 		});
 
+		test("a long section takes the rest, short ones take only their content", async ({ page }) => {
+			const panel = await open(page, size, busy, [
+				"decisions",
+				"references",
+				"participants",
+				"activity",
+			]);
+			const progress = bodyOf(panel, "progress");
+			expect((await progress.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(120);
+			expect(await progress.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+			for (const id of ["agents", "waiting"]) {
+				const body = bodyOf(panel, id);
+				await expect(body).toBeVisible();
+				const { height, content } = await body.evaluate((el) => ({
+					height: el.getBoundingClientRect().height,
+					content: el.scrollHeight,
+				}));
+				expect(height, `${id} is no taller than its content`).toBeLessThanOrEqual(content + 1);
+			}
+			await expectHeadersOnScreen(panel, page);
+		});
+
 		test("every section open at once still keeps every header on screen", async ({ page }) => {
 			const panel = await open(page, size);
 			for (const id of allIds) {

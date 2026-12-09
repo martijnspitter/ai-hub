@@ -510,9 +510,45 @@ test("the sheet keeps the Summary fixed, and a long segment scrolls inside it (#
 	await expect(sheet.getByText("Topic number 60")).toBeVisible();
 	// The Summary and the segments stay where they were.
 	expect(await summary.boundingBox()).toEqual(before);
-	await expect(sheet.getByRole("tab", { name: "Activity" })).toBeInViewport();
+	await expect(sheet.getByRole("tab", { name: "Progress" })).toBeInViewport();
 	await expect(sheet.getByRole("tablist")).toBeInViewport();
 	await page.screenshot({ path: screenshotPath("549-sheet-scroll.png") });
+});
+
+test("the sheet's seven segments don't overlap, and each one is reachable and clickable (#549)", async ({
+	page,
+}) => {
+	await mockThreadOverview(page, "msg_review", () => busyOverview);
+	await mockInbox(page, []);
+	await page.goto("/channels/dev/threads/msg_review");
+	await page.getByRole("button", { name: "Show the Overview" }).tap();
+	const sheet = page.getByRole("dialog", { name: "Overview" });
+	await settled(sheet);
+	const tabs = sheet.getByRole("tab");
+	await expect(tabs).toHaveCount(7);
+	const boxes = await tabs.evaluateAll((nodes) =>
+		nodes.map((node) => {
+			const b = node.getBoundingClientRect();
+			return {
+				label: node.textContent,
+				left: b.left,
+				right: b.right,
+				fits: node.scrollWidth <= node.clientWidth + 1,
+			};
+		}),
+	);
+	for (const [i, box] of boxes.entries()) {
+		expect(box.fits, `${box.label} isn't clipped inside its own tab`).toBe(true);
+		const next = boxes[i + 1];
+		if (next) expect(box.right <= next.left, `${box.label} and ${next.label} overlap`).toBe(true);
+	}
+	// Every segment can be reached: the row scrolls, and tapping one scrolls it into view and opens it.
+	for (const name of ["Decisions", "Waiting", "Links", "People", "Activity", "Progress"]) {
+		const tab = sheet.getByRole("tab", { name });
+		await tab.tap();
+		await expect(tab).toHaveAttribute("aria-selected", "true");
+		await expect(tab).toBeInViewport({ ratio: 0.95 });
+	}
 });
 
 test("the sheet's sections are segments, and nothing in them is too small to tap (#390)", async ({

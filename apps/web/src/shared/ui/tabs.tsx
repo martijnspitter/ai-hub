@@ -38,14 +38,18 @@ export function Tabs({
 		>
 			<BaseTabs.List
 				aria-label={ariaLabel}
-				className="relative flex flex-none gap-1 overflow-x-auto border-line border-b"
+				className="relative flex flex-none gap-1 overflow-x-auto border-line border-b [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
 			>
 				{tabs.map((tab) => (
 					<BaseTabs.Tab
 						key={tab.value}
 						value={tab.value}
+						// A row wider than its box scrolls; the tab you chose comes into view.
+						onClick={(event) =>
+							event.currentTarget.scrollIntoView?.({ block: "nearest", inline: "nearest" })
+						}
 						className={cx(
-							"rounded-t-control px-3 py-1.5 font-medium text-ink-muted text-sm outline-none",
+							"shrink-0 whitespace-nowrap rounded-t-control px-3 py-1.5 font-medium text-ink-muted text-sm outline-none",
 							"hover:text-ink focus-visible:outline-2 focus-visible:outline-focus focus-visible:-outline-offset-2",
 							"data-[active]:text-ink",
 						)}
