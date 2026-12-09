@@ -1879,10 +1879,13 @@ type AgentProfile struct {
 
 // AgentProfileUpdatedPayload The payload of `agent.profile_updated` (identity module): records that an owner changed their agent's profile.
 type AgentProfileUpdatedPayload struct {
-	AgentId       string    `json:"agent_id"`
-	Description   string    `json:"description"`
-	DisplayName   *string   `json:"display_name,omitempty"`
-	Expertise     string    `json:"expertise"`
+	AgentId     string  `json:"agent_id"`
+	Description string  `json:"description"`
+	DisplayName *string `json:"display_name,omitempty"`
+	Expertise   string  `json:"expertise"`
+
+	// MentionName With `display_name`, what the new name is mentioned as (`Agent.mention_name`); absent when the name is derived. Older events have none.
+	MentionName   *string   `json:"mention_name,omitempty"`
 	Name          *string   `json:"name,omitempty"`
 	PreferredRepo *string   `json:"preferred_repo,omitempty"`
 	Tags          *[]string `json:"tags"`

@@ -4450,6 +4450,8 @@ export interface components {
             preferred_repo?: string;
             display_name?: string;
             name?: string;
+            /** @description With `display_name`, what the new name is mentioned as (`Agent.mention_name`); absent when the name is derived. Older events have none. */
+            mention_name?: string;
         };
         /** @description The payload of `agent.registered` (identity module): records a new agent identity. */
         AgentRegisteredPayload: {

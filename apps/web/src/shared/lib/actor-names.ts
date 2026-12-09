@@ -14,6 +14,8 @@ export type NameChange =
 			readonly displayName: string;
 			/** The name its owner gave it; "" when it is back to the derived name. */
 			readonly customName: string;
+			/** What its name is mentioned as (`@ziggy`); "" when the name is derived. */
+			readonly mentionName: string;
 	  };
 
 /** How a personal agent is shown until its owner names it ("Anna's agent"); the hub's own rule (identity.AgentDisplayName). */

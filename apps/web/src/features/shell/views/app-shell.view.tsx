@@ -6,6 +6,7 @@ import { InboxNavView, PendingAnswersView } from "@/features/inbox";
 import { NoticesView } from "@/features/notices";
 import { NotificationDeliveryView } from "@/features/notifications";
 import { GetStartedNavView } from "@/features/onboarding";
+import { MentionDirectoryView } from "@/features/profiles";
 import { DevBadgeView, VersionNoticeView } from "@/features/server-info";
 import { AccountView } from "@/features/session";
 import { SettingsSidebarView } from "@/features/settings";
@@ -141,20 +142,22 @@ export function AppShellView() {
 		? "hidden min-h-0 flex-col gap-5 overflow-hidden bg-sidebar px-2 py-3 lg:flex"
 		: "flex min-h-0 flex-col gap-5 overflow-hidden bg-sidebar px-2 py-3";
 	return (
-		<div className={rootClass}>
-			{narrow ? (
-				<NarrowTopBar viewModel={viewModel} handlers={handlers} />
-			) : (
-				<aside className={asideClass}>
-					<SidebarContent viewModel={viewModel} handlers={handlers} />
-				</aside>
-			)}
-			<main className={mainClass}>
-				<Outlet />
-			</main>
-			{narrow ? <NarrowDrawer viewModel={viewModel} handlers={handlers} /> : null}
-			<Overlays />
-		</div>
+		<MentionDirectoryView>
+			<div className={rootClass}>
+				{narrow ? (
+					<NarrowTopBar viewModel={viewModel} handlers={handlers} />
+				) : (
+					<aside className={asideClass}>
+						<SidebarContent viewModel={viewModel} handlers={handlers} />
+					</aside>
+				)}
+				<main className={mainClass}>
+					<Outlet />
+				</main>
+				{narrow ? <NarrowDrawer viewModel={viewModel} handlers={handlers} /> : null}
+				<Overlays />
+			</div>
+		</MentionDirectoryView>
 	);
 }
 

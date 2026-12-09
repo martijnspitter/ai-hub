@@ -46,6 +46,10 @@ export const en = {
 	"profiles.nameLabel": "Name",
 	"profiles.nameHint":
 		"A name of its own, such as Ziggy. Empty keeps the derived name. Its handle stays the same, and it always shows who it acts for.",
+	"profiles.mentionAs": "Mention it as {mention}",
+	"profiles.agentOf": "{name}'s agent",
+	"profiles.mention.byline": "· {owner}",
+	"profiles.mention.named": "{name} · {owner}'s agent",
 	"profiles.save": "Save profile",
 	"profiles.saving": "Saving…",
 	"profiles.saveFailed": "Couldn't save the profile.",

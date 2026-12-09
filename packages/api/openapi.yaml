@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.4.9
+  version: 0.4.10
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, MCP and integrations (ADR-0016).
@@ -8257,6 +8257,9 @@ components:
           type: string
         name:
           type: string
+        mention_name:
+          type: string
+          description: With `display_name`, what the new name is mentioned as (`Agent.mention_name`); absent when the name is derived. Older events have none.
     AgentRegisteredPayload:
       description: "The payload of `agent.registered` (identity module): records a new agent identity."
       type: object

@@ -6,6 +6,7 @@ const agent: AgentProfile = {
 	agentId: "agt_bob",
 	name: "Bob's agent",
 	customName: "",
+	mentionName: "",
 	handle: "bob/agent",
 	onBehalfOf: { id: "usr_bob", name: "Bob", handle: "bob" },
 	description: "Payments",
