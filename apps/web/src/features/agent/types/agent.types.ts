@@ -49,6 +49,8 @@ export interface AgentSession {
 	readonly repo: string | null;
 	/** Why it waits, as its holder reported it (the commands a work turn was denied, #184); the hub redacted it. */
 	readonly note: string | null;
+	/** #608: person-triggered turns in which the agent acted before saying what it would do, and the last tool. The fact only. */
+	readonly actedBeforeSaying: { readonly turns: number; readonly tool: string | null } | null;
 	readonly createdAt: string;
 	readonly updatedAt: string;
 }
@@ -63,4 +65,10 @@ export interface WakeGrant {
 	readonly sender: { readonly id: string; readonly handle: string; readonly displayName: string };
 	readonly createdAt: string;
 	readonly expiresAt: string;
+}
+
+/** "Acted before saying what it would do": the note's words, and the tool as its hover text. The fact only (ADR-0012). */
+export interface ActedNote {
+	readonly text: string;
+	readonly title: string | null;
 }

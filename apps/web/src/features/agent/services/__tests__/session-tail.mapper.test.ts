@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentSession, Runner } from "../../types/agent.types";
-import { createSessionTailLookup, sessionTailCommand } from "../session-tail.mapper";
+import { actedNoteOf, createSessionTailLookup, sessionTailCommand } from "../session-tail.mapper";
 
 const session = (over: Partial<AgentSession> = {}): AgentSession => ({
 	id: "ses_1",
@@ -14,6 +14,7 @@ const session = (over: Partial<AgentSession> = {}): AgentSession => ({
 	heldUntil: null,
 	repo: null,
 	note: null,
+	actedBeforeSaying: null,
 	createdAt: "2026-12-01T10:00:00Z",
 	updatedAt: "2026-12-01T10:01:00Z",
 	...over,
@@ -32,6 +33,29 @@ const runner: Runner = {
 	keepingAwake: false,
 };
 
+describe("actedNoteOf", () => {
+	it("is the note and the tool for a session that acted first, and nothing for one that did not", () => {
+		const acted = session({ actedBeforeSaying: { turns: 2, tool: "Edit" } });
+		expect(actedNoteOf(acted)).toEqual({
+			text: "acted before saying what it would do",
+			title: "First action: Edit",
+		});
+		expect(actedNoteOf(session())).toBeNull();
+		expect(actedNoteOf(undefined)).toBeNull();
+	});
+
+	it("rides on the session's tail lookup, only for your own agent's sessions", () => {
+		const sessions = { ses_1: session({ actedBeforeSaying: { turns: 1, tool: null } }) };
+		const lookup = createSessionTailLookup("agt_me", sessions, null);
+		expect(lookup.ofSession("ses_1", "agt_me")?.actedNote).toEqual({
+			text: "acted before saying what it would do",
+			title: null,
+		});
+		expect(lookup.ofThread("msg_1", "agt_me")?.actedNote?.text).toBeDefined();
+		expect(lookup.ofSession("ses_1", "agt_other")).toBeNull();
+	});
+});
+
 describe("sessionTailCommand", () => {
 	it("is exactly the command that follows the session", () => {
 		expect(sessionTailCommand("ses_01abc")).toBe("hub session tail ses_01abc --follow");
@@ -45,6 +69,7 @@ describe("createSessionTailLookup", () => {
 		expect(lookup.ofSession("ses_1", "agt_me")).toEqual({
 			sessionId: "ses_1",
 			runnerName: "hub daemon on anna-mbp",
+			actedNote: null,
 		});
 	});
 
@@ -54,10 +79,12 @@ describe("createSessionTailLookup", () => {
 		).toEqual({
 			sessionId: "ses_1",
 			runnerName: null,
+			actedNote: null,
 		});
 		expect(createSessionTailLookup("agt_me", null, null).ofSession("ses_9", "agt_me")).toEqual({
 			sessionId: "ses_9",
 			runnerName: null,
+			actedNote: null,
 		});
 	});
 

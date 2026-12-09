@@ -114,7 +114,9 @@ export function workItemViewModel(
 		openLabel: translate(item.section === "waiting_for_me" ? "work.answer" : "work.open"),
 		usageSessionId: item.kind === "session" ? item.sessionId : null,
 		stopSessionId: item.stoppable && !item.stopRequested ? item.sessionId : null,
-		copyTail: tail ? { sessionId: tail.sessionId, runnerName: tail.runnerName ?? "" } : null,
+		copyTail: tail
+			? { sessionId: tail.sessionId, runnerName: tail.runnerName ?? "", actedNote: tail.actedNote }
+			: null,
 	};
 }
 

@@ -1,4 +1,5 @@
 import { translate } from "@/core/i18n/translate";
+import { ActedNoteView } from "@/features/agent";
 import { GetStartedCardView } from "@/features/onboarding";
 import { UsageLineView, UsageSummaryView } from "@/features/usage";
 import { paths } from "@/shared/lib/paths";
@@ -51,6 +52,7 @@ function ItemBody({
 			)}
 			{item.resumeNote && <p className="text-ink-muted text-sm">{item.resumeNote}</p>}
 			{item.endNote && <p className="text-ink-muted text-sm">{item.endNote}</p>}
+			<ActedNoteView note={item.copyTail?.actedNote} />
 			{item.statusText && (
 				<p className="text-sm">
 					<span className="text-ink-muted">{translate("work.status")} </span>

@@ -1,9 +1,24 @@
-import type { AgentSession, Runner } from "../types/agent.types";
+import { translate } from "@/core/i18n/translate";
+import type { ActedNote, AgentSession, Runner } from "../types/agent.types";
 
 /** What the "Copy terminal command" action needs of a session: its id and the name of the runner it runs on, if known. */
 export interface SessionTail {
 	readonly sessionId: string;
 	readonly runnerName: string | null;
+	/** The quiet note of #608, when the session acted before saying what it would do; null otherwise. */
+	readonly actedNote: ActedNote | null;
+}
+
+/** The note a session carries, or null when no turn of it acted first. */
+export function actedNoteOf(session: AgentSession | undefined): ActedNote | null {
+	const acted = session?.actedBeforeSaying;
+	if (!acted) {
+		return null;
+	}
+	return {
+		text: translate("session.acted.note"),
+		title: acted.tool ? translate("session.acted.tool", { tool: acted.tool }) : null,
+	};
 }
 
 /**
@@ -28,7 +43,11 @@ function tailOf(
 	runners: Readonly<Record<string, Runner>> | null,
 ): SessionTail {
 	const runner = session.runnerId ? runners?.[session.runnerId] : undefined;
-	return { sessionId: session.id, runnerName: runner?.name ?? null };
+	return {
+		sessionId: session.id,
+		runnerName: runner?.name ?? null,
+		actedNote: actedNoteOf(session),
+	};
 }
 
 /** Looks sessions up in what the cockpit has read (none before it has). `myAgentId` is who the web acts for. */
@@ -47,7 +66,7 @@ export function createSessionTailLookup(
 			if (session && session.agentId !== agentId) {
 				return null;
 			}
-			return session ? tailOf(session, runners) : { sessionId, runnerName: null };
+			return session ? tailOf(session, runners) : { sessionId, runnerName: null, actedNote: null };
 		},
 		ofThread(threadId, agentId) {
 			if (!isMine(agentId)) {

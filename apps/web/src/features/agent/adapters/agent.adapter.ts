@@ -81,6 +81,9 @@ export function createAgentAdapter(client: HubApiClient): IAgentAdapter {
 				heldUntil: s.held_until,
 				repo: s.repo,
 				note: s.note ?? null,
+				actedBeforeSaying: s.acted_before_saying
+					? { turns: s.acted_before_saying, tool: s.acted_before_saying_tool ?? null }
+					: null,
 				createdAt: s.created_at,
 				updatedAt: s.updated_at,
 			}));

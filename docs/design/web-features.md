@@ -167,10 +167,11 @@ with `sub_agent`). "Stop session" is `stop_thread_session` (a running turn is as
 `session.choose`, `subAgent.choose` and `grant.choose` (in `agent`) open the command views `work.sessionsToStop`,
 `work.subAgentsToStop`, `agent.grants`. `↵` on a session or sub-agent is `…confirmStop`, which sets `work.stopConfirmation` so
 `StopConfirmationView` asks first; `↵` on a grant is `grant.revoke` at once. `shift+x` on a selection is the same stop.
+A session of your own agent that acted before saying what it would do (#608) carries a quiet note (`ActedNoteView`, from `agent`), the tool on hover; it comes from the cockpit's sessions, not from `get_work_status`, so `thread_session.acted_before_saying` doesn't make the work read again.
 Entry point of onboarding: `GetStartedCardView`.
 
 ## agent
-Your agent's cockpit `/agent`: projects `runner.*`, `thread_session.*`, `wake.grant_*` (your thread grants; a new grant is read
+Your agent's cockpit `/agent`: shows "acted before saying what it would do" (#608) per session and, above the list, how many open sessions have it (ended ones aren't counted); projects `thread_session.acted_before_saying` (+1 turn, last tool) and `runner.*`, `thread_session.*`, `wake.grant_*` (your thread grants; a new grant is read
 again). Others' presence: `get_agent_presence`, read again on `runner.presence_changed`.
 
 ## profiles
