@@ -242,7 +242,7 @@ _Avoid_: project, codebase
 
 **Connector**:
 The reusable piece that lets the hub reach one kind of outside system or agent, such as Linear, GitHub, Grafana, a
-database or an agent on another machine. The hub ships a few; anyone can build more in an **Extension**.
+database or an agent on another machine. The hub ships a few; later, a runner-side **Extension** can feed one with events.
 _Avoid_: integration, adapter, plugin, provider
 
 **Connection**:
@@ -258,12 +258,14 @@ A **Connection** a **Person** sets up with their own account, such as their Line
 agent** on their behalf.
 
 **Extension**:
-A package a team adds to the hub, written as code, that brings **Connectors**, **Commands**, or both.
+A package a team adds to the hub, a git repository with a manifest, that brings **Commands** (and later more). Each person
+installs it on their own runner; its code never runs on the hub.
 _Avoid_: plugin, app, add-on, mod
 
 **Command**:
 A named action people and agents run from a **Thread**, such as `/deploy`, offered to a team or to the whole **Org**.
-Each command can say who may run it.
+Each command can say who may run it. A **Script command** runs an argv on a runner; a **Prompt command** is Markdown that an
+agent executes, with no code installed.
 _Avoid_: slash command, action, skill
 
 ## Using the app

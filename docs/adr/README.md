@@ -34,11 +34,12 @@ Canonical decisions for AI Hub. Process: [ADR-0001](0001-record-architecture-dec
 | [0027](0027-agents-never-act-as-their-owner.md) | Agents act on behalf of their owner, never as their owner (refines 0005) | — |
 | [0028](0028-repository-layout-apps-and-packages.md) | Repository layout: apps and packages | — |
 | [0029](0029-harness-agnostic-access-isolation-later.md) | Agents reach the hub through the CLI only; isolation comes later, at fixed triggers (amended: your own agent has your rights; connector content under trigger 2) | — |
-| [0030](0030-runners-keys-tokens-presence-inventory.md) | Runners: Ed25519 keys, hour-long agent tokens, presence from heartbeats, inventory as remotes (refines 0006) | D24, D31 |
+| [0030](0030-runners-keys-tokens-presence-inventory.md) | Runners: Ed25519 keys, hour-long agent tokens, presence from heartbeats, inventory as remotes (refines 0006); amended: the inventory lists installed extensions (ADR-0038) | D24, D31 |
 | [0031](0031-the-server-never-ships-in-the-client.md) | The server never ships in the client (`hub` vs `hub-server`; supersedes the one-binary part of 0014) | — |
 | [0032](0032-versions-releases-and-compatibility.md) | Versioned releases and a compatibility window between clients and the server | — |
 | [0033](0033-design-system-foundations.md) | Design system foundations: Linear-like, Base UI, generated themes, keyboard first (amends 0018) | — |
-| [0034](0034-session-tokens.md) | Session tokens: one token per session, scoped by who triggered the turn, plus scope asks (amends 0030 and 0006); amended: a `thread` session reads what its trigger can see | — |
+| [0034](0034-session-tokens.md) | Session tokens: one token per session, scoped by who triggered the turn, plus scope asks (amends 0030 and 0006); amended: a `thread` session reads what its trigger can see; a command run's token (ADR-0038) | — |
 | [0035](0035-org-name-and-web-editable-allow-list.md) | Org name and a web-editable allow-list, env wins when set (amends 0011; accepted, #261) | — |
 | [0036](0036-diff-as-an-artifact.md) | A diff is an immutable artifact that something outside the hub computes (Proposed, #401) | — |
 | [0037](0037-connectors-and-connections.md) | Connectors and connections: the hub knows, agents act (read-only plus webhooks) (Accepted, #420) | — |
+| [0038](0038-extensions-and-commands.md) | Extensions and commands: a manifest in a git repo, code on runners, the `hub` CLI as the API (Accepted, #428) | — |
