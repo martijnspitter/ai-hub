@@ -41,21 +41,18 @@ func newHomesRig(t *testing.T) homesRig {
 	return h
 }
 
-// knowsRepos waits until the hub has the runner's repos, which it needs before a thread or channel can name one.
+// knowsRepos waits until the runner's repos on the hub are exactly repos, which the hub needs before a thread or channel
+// can name one. Exactly: a superset is the set of a daemon that was stopped (or one that has not reported yet).
 func (h homesRig) knowsRepos(t *testing.T, repos ...string) {
 	t.Helper()
-	eventually(t, "the hub knows the runner's repos", func() bool {
+	eventually(t, "the hub knows exactly the runner's repos", func() bool {
 		list, _ := h.anna.ListRunnersWithResponse(context.Background(), &client.ListRunnersParams{})
 		if list.JSON200 == nil {
 			return false
 		}
-		for _, r := range list.JSON200.Data {
-			if slices.ContainsFunc(repos, func(repo string) bool { return !slices.Contains(r.Repos, repo) }) {
-				continue
-			}
-			return len(r.Repos) >= len(repos)
-		}
-		return false
+		return slices.ContainsFunc(list.JSON200.Data, func(r client.Runner) bool {
+			return len(r.Repos) == len(repos) && !slices.ContainsFunc(repos, func(repo string) bool { return !slices.Contains(r.Repos, repo) })
+		})
 	})
 }
 
