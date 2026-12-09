@@ -119,7 +119,9 @@ context, an analysis per option and a recommendation (the `Ask` resource, `ask.c
 `Markdown`; `no_code_reason` as a quiet line. Below 768 px the open context is a `Dialog` sheet and the answers are **pinned at its
 bottom**; an answer on its way folds it. State: `askContexts` slice (ask id → open), `change_ask_context` (local), action
 `ask.context` (`space`, context `ask`: the inbox publishes it for the selected item). Asks without context (people's) have no
-"Show context". Copy `asks.*`. The asks' answers, notes and Undo stay in `inbox`.
+"Show context". An approval card whose ask the inbox doesn't have (a deep link before `list_inbox` loaded, an answered ask, an ask you may see
+without being asked) reads it by id once, `get_ask` (`useAskReads`, `askReads` slice: ask id → what it carries, or null; a 404 only means
+no "Show context"), and the inbox's ask wins where both have it. Copy `asks.*`. The asks' answers, notes and Undo stay in `inbox`.
 
 ## inbox
 Projects `inbox.*`. An open thread reads itself while the app is in view: `thread.markRead` → `mark_thread_read` up to the sync

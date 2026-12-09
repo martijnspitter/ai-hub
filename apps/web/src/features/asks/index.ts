@@ -5,6 +5,7 @@ export { useAskContextsRepository } from "./repositories/use-ask-contexts.reposi
 export { toAskContextViewModel } from "./services/ask-context.mapper";
 export type { AskContextViewModel, AskDetails, AskViewModel } from "./types/ask.types";
 export { toAskDetail } from "./types/ask.types";
+export { useAskReads } from "./use-cases/use-ask-reads.use-case";
 export { AskView } from "./views/ask.view";
 export { AskContextView } from "./views/ask-context.view";
 export { AskNoteFieldView } from "./views/ask-note-field.view";

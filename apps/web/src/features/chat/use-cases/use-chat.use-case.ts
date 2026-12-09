@@ -15,8 +15,8 @@ import { useUiPrefsRepository } from "@/core/repositories/use-ui-prefs.repositor
 import { ActionServiceToken } from "@/core/services/action.service";
 import { SelectionServiceToken } from "@/core/services/selection.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
-import { useAskContextsRepository } from "@/features/asks";
-import type { CardContext } from "@/features/cards";
+import { useAskContextsRepository, useAskReads } from "@/features/asks";
+import { approvalAskIds, type CardContext } from "@/features/cards";
 import { toStateLabel, toThreadTitle } from "@/features/channels";
 import {
 	InboxServiceToken,
@@ -89,15 +89,6 @@ export function useChat(
 	// An approval card's answer that can't be undone waits here for its confirmation (#90).
 	const confirming = useAskConfirmationRepository(scope);
 	const pendingAnswers = usePendingAnswersByAskRepository();
-	const cardContext: CardContext = {
-		meId: me?.user.id ?? null,
-		confirming: confirming && { askId: confirming.askId, answer: confirming.answer },
-		pending: pendingAnswers,
-		notes: useAskNotesRepository(),
-		details: useAskDetailsRepository(),
-		expanded: useAskContextsRepository(),
-		narrow,
-	};
 	const { self, actors, loaded: conversationsLoaded } = useConversationsRepository();
 	const channelName = space.kind === "channel" ? space.channel : null;
 	const conversationId = space.kind === "direct" ? space.conversationId : null;
@@ -116,6 +107,25 @@ export function useChat(
 		useRequestStatusRepository(scope, `older:${String(olderCursor)}`) === "pending";
 	const pending = usePendingMessagesRepository(spaceId);
 	const thread = useThreadRepository(threadId);
+	const inboxDetails = useAskDetailsRepository();
+	// The asks the inbox doesn't have (a deep link before it loaded, an answered ask) are read by id, once (#621).
+	const readDetails = useAskReads(
+		[
+			...new Set([
+				...threads.flatMap((t) => approvalAskIds(t.root.cards)),
+				...thread.messages.flatMap((m) => approvalAskIds(m.cards)),
+			]),
+		].filter((id) => !(id in inboxDetails)),
+	);
+	const cardContext: CardContext = {
+		meId: me?.user.id ?? null,
+		confirming: confirming && { askId: confirming.askId, answer: confirming.answer },
+		pending: pendingAnswers,
+		notes: useAskNotesRepository(),
+		details: { ...readDetails, ...inboxDetails },
+		expanded: useAskContextsRepository(),
+		narrow,
+	};
 	const unreadThreads = useUnreadThreadsRepository();
 	const listHidden = useThreadListHiddenRepository(scope);
 	const spaceLoad = useLoadStatusRepository(scope, "space");

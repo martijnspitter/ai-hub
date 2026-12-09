@@ -2,7 +2,13 @@
 // Folded the card shows the question, the options and the recommendation; "Show context" opens the rest, on the inbox item
 // and on the approval card in the thread. (The phone's sheet is in narrow.spec.ts.)
 
-import { contextAsk, contextCard, contextItem, contextQuestion } from "./ask-context-mocks";
+import {
+	contextAsk,
+	contextCard,
+	contextItem,
+	contextQuestion,
+	mockGetAsk,
+} from "./ask-context-mocks";
 import { expect, type Page, test } from "./fixtures";
 import {
 	annasAgent,
@@ -14,6 +20,7 @@ import {
 	mockLiveEventStream,
 	mockServerInfo,
 	mockSession,
+	mockThread,
 	thread,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
@@ -178,6 +185,66 @@ test("the approval card in the thread folds and opens the same way", async ({ pa
 	await page.clock.runFor(6000);
 	await expect.poll(() => answers.length).toBe(1);
 	expect(answers[0]?.postDataJSON()).toEqual({ answer: "Postgres" });
+});
+
+// The inbox is where an ask card finds its context; where it isn't (a deep link before the inbox loaded, an answered ask,
+// an ask you may see without being asked), the card reads the ask by id once.
+test.describe("an approval card whose ask is not in the inbox", () => {
+	const question = { ...contextQuestion, cards: [contextCard] };
+	const openThread = async (page: Page) => {
+		await mockLiveEventStream(page);
+		await mockInbox(page, []);
+		await mockChannelThreads(page, dev, [thread(question, 0, question.created_at)]);
+		await mockThread(page, thread(question, 0, question.created_at), [question]);
+		await page.goto(`/channels/dev/threads/${question.id}`);
+		return page.getByRole("list", { name: "Messages" }).getByRole("region", { name: "Approval" });
+	};
+
+	test("reads the ask by id: Show context opens the context", async ({ page }) => {
+		const reads = await mockGetAsk(page, contextAsk);
+		const card = await openThread(page);
+
+		await card.getByRole("button", { name: "Show context" }).click();
+		await expect(card.getByRole("region", { name: "Context" })).toContainText("about 2 GB a month");
+		await expect(card.getByRole("article", { name: "SQLite" })).toContainText("one file");
+		// Once, not on every render.
+		expect(reads).toHaveLength(1);
+	});
+
+	test("an answered ask still shows its context", async ({ page }) => {
+		await mockGetAsk(page, {
+			...contextAsk,
+			state: "answered",
+			answer: "Postgres",
+			answered_at: "2026-12-01T10:40:00Z",
+		});
+		const answered = {
+			...contextCard,
+			data: { ...contextCard.data, state: "answered", answer: "Postgres", options: [] },
+		} as typeof contextCard;
+		const done = { ...contextQuestion, cards: [answered] };
+		await mockLiveEventStream(page);
+		await mockInbox(page, []);
+		await mockChannelThreads(page, dev, [thread(done, 0, done.created_at)]);
+		await mockThread(page, thread(done, 0, done.created_at), [done]);
+		await page.goto(`/channels/dev/threads/${done.id}`);
+
+		const card = page
+			.getByRole("list", { name: "Messages" })
+			.getByRole("region", { name: "Approval" });
+		await card.getByRole("button", { name: "Show context" }).click();
+		await expect(card.getByRole("region", { name: "Context" })).toContainText("about 2 GB a month");
+	});
+
+	test("an ask that can't be read has no Show context", async ({ page }) => {
+		const reads = await mockGetAsk(page, "not_found");
+		const card = await openThread(page);
+
+		await expect(card).toContainText(`${annasAgent.display_name} asks Anna`);
+		await expect.poll(() => reads.length).toBe(1);
+		await expect(card.getByRole("button", { name: "Show context" })).toHaveCount(0);
+		await expect(card.getByRole("button", { name: "Postgres" })).toBeVisible();
+	});
 });
 
 for (const theme of ["light", "dark", "high-contrast"] as const) {

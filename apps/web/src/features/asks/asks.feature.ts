@@ -1,10 +1,16 @@
+import { HubApiClientToken } from "@/core/adapters/hub-api.adapter";
+import { CommandBusToken } from "@/core/commands/command-bus";
 import { defineFeature } from "@/core/di/feature";
 import { askContextActions } from "./actions/ask-context.action";
+import { AsksAdapterToken, createAsksAdapter } from "./adapters/asks.adapter";
 import {
 	ChangeAskContextCommand,
 	changeAskContextHandler,
 } from "./commands/change-ask-context.command";
+import { GetAskCommand } from "./commands/get-ask.command";
+import { AsksService, AsksServiceToken } from "./services/asks.service";
 import { askContextsReducer } from "./store/ask-contexts.slice";
+import { askReadsReducer } from "./store/ask-reads.slice";
 
 /**
  * What the asks look like to the person answering (#621): the context an agent handed over (folded or open), the note
@@ -12,9 +18,13 @@ import { askContextsReducer } from "./store/ask-contexts.slice";
  */
 export const asksFeature = defineFeature({
 	name: "asks",
-	reducers: { askContexts: askContextsReducer },
+	reducers: { askContexts: askContextsReducer, askReads: askReadsReducer },
 	actions: [...askContextActions],
-	register: ({ bus }) => {
+	register: ({ bus, container }) => {
+		container
+			.register(AsksAdapterToken, (c) => createAsksAdapter(c.resolve(HubApiClientToken)))
+			.register(AsksServiceToken, (c) => new AsksService(c.resolve(CommandBusToken)));
+		bus.register(GetAskCommand, GetAskCommand.handler(container.resolve(AsksAdapterToken)));
 		bus.register(ChangeAskContextCommand, changeAskContextHandler);
 	},
 });

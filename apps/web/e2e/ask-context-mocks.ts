@@ -1,6 +1,7 @@
 // An agent's ask with everything it hands over (#609, #621), as an inbox item and as an approval card, for the specs of
 // the expandable ask card (ask-context.spec.ts, narrow.spec.ts).
 
+import type { Page, Request } from "@playwright/test";
 import type { components } from "../src/shared/api/schema.gen";
 import { anna, annasAgent, message } from "./hub-mocks";
 
@@ -90,3 +91,32 @@ export const contextCard: Card = {
 	},
 	text: "Approval · open",
 } as Card;
+
+/**
+ * Answers `GET /v1/asks/{id}` (get_ask) with the ask, or with a 404 (an ask you may not read); counts the reads.
+ * Later mocks win.
+ */
+export async function mockGetAsk(page: Page, ask: Ask | "not_found") {
+	const requests: Request[] = [];
+	await page.route(
+		(url) => /^\/v1\/asks\/[^/]+$/.test(url.pathname),
+		(route) => {
+			requests.push(route.request());
+			return ask === "not_found"
+				? route.fulfill({
+						status: 404,
+						contentType: "application/problem+json",
+						json: {
+							type: "about:blank",
+							title: "Not found",
+							status: 404,
+							code: "not_found",
+							detail: "No such ask.",
+							hint: "Check the id.",
+						},
+					})
+				: route.fulfill({ json: ask });
+		},
+	);
+	return requests;
+}

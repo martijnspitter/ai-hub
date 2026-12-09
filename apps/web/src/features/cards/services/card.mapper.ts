@@ -376,3 +376,18 @@ function toHandoffV1(data: unknown, key: string): CardViewModel | null {
 		pullRequest: typeof data.pr_url === "string" && isWebLink(data.pr_url) ? data.pr_url : null,
 	};
 }
+
+/** The ids of the asks the `approval@1` cards among these carry (#621), once each, in order. */
+export function approvalAskIds(cards: readonly Card[] | undefined): string[] {
+	const ids: string[] = [];
+	for (const card of cards ?? []) {
+		const askId =
+			card.type === "approval" && card.version === 1
+				? (card.data as { readonly ask_id?: unknown }).ask_id
+				: undefined;
+		if (typeof askId === "string") {
+			ids.push(askId);
+		}
+	}
+	return ids;
+}
