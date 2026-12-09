@@ -182,6 +182,58 @@ test.describe("the panel toggle", () => {
 		await expect(header.getByText(/^(Hide|Show) threads$/)).toHaveCount(0);
 	});
 
+	test("hide is there while the Overview is loading and after it failed, at 1440px (#605)", async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		let release: () => void = () => {};
+		const held = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		await page.route(
+			(url) => url.pathname === "/v1/threads/msg_root/overview",
+			async (route) => {
+				await held;
+				await route.fulfill({
+					status: 500,
+					contentType: "application/problem+json",
+					body: '{"status":500,"code":"internal","title":"boom","type":"about:blank"}',
+				});
+			},
+		);
+		await page.goto("/channels/dev/threads/msg_root");
+		await expect(panel(page).getByRole("status")).toBeVisible();
+		await expect(toggle(page, "Hide the Overview")).toHaveCount(1);
+		await page.screenshot({ path: screenshotPath("605-hide-loading.png") });
+		release();
+		await expect(panel(page).getByRole("alert")).toBeVisible();
+		await expect(toggle(page, "Hide the Overview")).toHaveCount(1);
+		await page.screenshot({ path: screenshotPath("605-hide-failed.png") });
+		await toggle(page, "Hide the Overview").click();
+		await expect(panel(page)).toBeHidden();
+		await expect(toggle(page, "Show the Overview")).toBeVisible();
+	});
+
+	test("the sheet below xl closes with the icon while the Overview failed (#605)", async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 1024, height: 900 });
+		await page.route(
+			(url) => url.pathname === "/v1/threads/msg_root/overview",
+			(route) =>
+				route.fulfill({
+					status: 500,
+					contentType: "application/problem+json",
+					body: '{"status":500,"code":"internal","title":"boom","type":"about:blank"}',
+				}),
+		);
+		await page.goto("/channels/dev/threads/msg_root?panel=overview");
+		await expect(panel(page).getByRole("alert")).toBeVisible();
+		await toggle(page, "Hide the Overview").click();
+		await expect(page).not.toHaveURL(/panel=/);
+		await expect(panel(page)).toBeHidden();
+	});
+
 	test("at 1024px it opens the sheet and closes it, and ] does the same", async ({ page }) => {
 		await page.setViewportSize({ width: 1024, height: 900 });
 		await page.goto("/channels/dev/threads/msg_root");

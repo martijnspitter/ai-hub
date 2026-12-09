@@ -49,20 +49,34 @@ export function ThreadOverviewBodyView({
 	handlers: OverviewHandlers;
 	layout: "sections" | "segments";
 }) {
-	if (viewModel.status === "loading") {
+	// Hide sits at the panel's top right in every state (#605).
+	const hide = handlers.onHide && (
+		<IconButton
+			icon="panelRightClose"
+			label={translate("overview.hide")}
+			hint={translate("overview.hide.hint")}
+			expanded
+			onClick={handlers.onHide}
+		/>
+	);
+	if (viewModel.status !== "ready") {
 		return (
-			<p role="status" className={emptyClass}>
-				{translate("overview.loading")}
-			</p>
-		);
-	}
-	if (viewModel.status === "failed") {
-		return (
-			<div role="alert" className="flex flex-col items-start gap-2 text-sm">
-				<p className="text-ink-muted">{translate("overview.failed")}</p>
-				<Button variant="secondary" onClick={handlers.onRetry}>
-					{translate("common.retry")}
-				</Button>
+			<div className="flex items-start gap-2">
+				<div className="min-w-0 flex-1">
+					{viewModel.status === "loading" ? (
+						<p role="status" className={emptyClass}>
+							{translate("overview.loading")}
+						</p>
+					) : (
+						<div role="alert" className="flex flex-col items-start gap-2 text-sm">
+							<p className="text-ink-muted">{translate("overview.failed")}</p>
+							<Button variant="secondary" onClick={handlers.onRetry}>
+								{translate("common.retry")}
+							</Button>
+						</div>
+					)}
+				</div>
+				{hide}
 			</div>
 		);
 	}
@@ -78,7 +92,7 @@ export function ThreadOverviewBodyView({
 		},
 		{ id: "activity", body: <ActivityBody viewModel={viewModel} handlers={handlers} /> },
 	];
-	const head = <SummaryHead summary={viewModel.summary} onHide={handlers.onHide} />;
+	const head = <SummaryHead summary={viewModel.summary} hide={hide} />;
 	if (layout === "segments") {
 		return (
 			<div className="flex min-h-0 flex-1 flex-col">
@@ -116,10 +130,7 @@ export function ThreadOverviewBodyView({
 }
 
 /** The Summary (#549): fixed above the sections, the same four items always; an item with no value says what is missing. */
-function SummaryHead({
-	summary,
-	onHide,
-}: { summary: SummaryViewModel } & Pick<OverviewHandlers, "onHide">) {
+function SummaryHead({ summary, hide }: { summary: SummaryViewModel; hide: ReactNode }) {
 	const { title, status, agents, goal } = summary;
 	return (
 		<section
@@ -142,15 +153,7 @@ function SummaryHead({
 					<Icon name={status.icon} className="size-3" />
 					{status.label}
 				</Badge>
-				{onHide && (
-					<IconButton
-						icon="panelRightClose"
-						label={translate("overview.hide")}
-						hint={translate("overview.hide.hint")}
-						expanded
-						onClick={onHide}
-					/>
-				)}
+				{hide}
 			</div>
 			<p data-item="agents" className={cx("text-xs", agents.text ? "text-ink" : "text-ink-muted")}>
 				{agents.text ?? agents.empty}
