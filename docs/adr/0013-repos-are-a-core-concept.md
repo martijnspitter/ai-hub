@@ -1,6 +1,6 @@
 # ADR-0013: Repos are a core concept
 
-- **Status:** Accepted; hub tasks were removed (ADR-0010, amendment 2): where this ADR names tasks, read them as gone. Amendment 1 (the org curates its repo list; runner reports are suggestions) is Proposed, pending the owner's review (#603)
+- **Status:** Accepted; hub tasks were removed (ADR-0010, amendment 2): where this ADR names tasks, read them as gone. Amendment 1 (the org curates its repo list; runner reports are suggestions) Accepted by the owner on 2026-12-09 (#603)
 - **Date:** 2026-12-01
 - **Design ids:** D18
 
@@ -17,7 +17,7 @@ Agents work in local git repos whether or not a code-hosting integration is conn
 - Repo-bound channels work in a standalone install.
 - Local paths are never sent to the hub (ADR-0002).
 
-## Amendment 1 (2026-12-09, Proposed): the org curates its repo list
+## Amendment 1 (2026-12-09, Accepted): the org curates its repo list
 
 **Owner's decision (#603):** "I want to be able to add repos without having to set an env variable and restarting the hub. It
 should be possible to do in the web app, for the whole organisation." Where the Decision above says the hub creates a repo

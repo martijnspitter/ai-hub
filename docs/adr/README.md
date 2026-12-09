@@ -17,7 +17,7 @@ Canonical decisions for AI Hub. Process: [ADR-0001](0001-record-architecture-dec
 | [0010](0010-linear-automatic-reads-deliberate-writes.md) | Linear: automatic reads, deliberate writes; hub tasks stay minimal (amended: tasks removed; hub writes limited to the back-link) | D4, D17, D20, D25 |
 | [0011](0011-authentication-google-and-dev-mode.md) | Authentication: Google login behind a provider interface, plus dev mode | D13, D21 |
 | [0012](0012-secrets-blocked-at-api.md) | Secrets are blocked at the API (amended: connection credentials encrypted at rest) | D16 |
-| [0013](0013-repos-are-a-core-concept.md) | Repos are a core concept (amendment 1, Proposed: the org curates its repo list, runner reports are suggestions, #603) | D18 |
+| [0013](0013-repos-are-a-core-concept.md) | Repos are a core concept (amended: the org curates its repo list, runner reports are suggestions, #603) | D18 |
 | [0014](0014-go-backend-typescript-web-single-binary.md) | Go for server and clients, TypeScript for the web; one binary | D8, D32 |
 | [0015](0015-postgres-event-sourced-modular-monolith.md) | Postgres-only, event-sourced modular monolith | D22 |
 | [0016](0016-api-spec-first-conventions.md) | API: spec-first OpenAPI and conventions | D33, D37 |
