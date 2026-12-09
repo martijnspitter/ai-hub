@@ -134,14 +134,15 @@ export function useWorkshop() {
 				},
 			],
 			participants: [anna, agent],
-			status: {
-				messageId: "msg_status",
-				title: "Thread panel",
-				state: "working",
+			overview: {
+				version: 3,
+				status: "running",
 				goal: "Show where the thread stands",
-				decisions: [{ text: "No editor in the panel", messageId: null }],
+				decisions: [{ text: "No editor in the Overview", messageId: null }],
 				openPoints: [{ text: "Wording", state: "in_progress", owner: "Anna" }],
+				steps: [],
 				updatedAt: "2026-12-01T10:36:00Z",
+				updatedBy: "Anna's agent",
 			},
 			topics: {
 				counts: { total: 3, done: 1, inProgress: 1, notStarted: 0, stuck: 0, waiting: 1 },
@@ -152,7 +153,7 @@ export function useWorkshop() {
 						bucket: "in_progress",
 						state: "in_progress",
 						who: [anna],
-						id: "msg_status",
+						id: "msg_sample_thread",
 						messageId: null,
 					},
 					{
@@ -203,7 +204,17 @@ export function useWorkshop() {
 			waitingOn: [],
 			references: [],
 			participants: [],
-			status: null,
+			overview: {
+				...full.overview,
+				version: 0,
+				status: "idle",
+				goal: "",
+				decisions: [],
+				openPoints: [],
+				steps: [],
+				updatedAt: null,
+				updatedBy: null,
+			},
 			topics: {
 				counts: { total: 0, done: 0, inProgress: 0, notStarted: 0, stuck: 0, waiting: 0 },
 				items: [],
@@ -228,7 +239,7 @@ export function useWorkshop() {
 				{
 					key: "folded",
 					label: translate("workshop.panel.folded"),
-					viewModel: model(full, "ready", ["thread-panel.agents", "thread-panel.waiting"]),
+					viewModel: model(full, "ready", ["overview.agents", "overview.waiting"]),
 				},
 				{
 					key: "empty",

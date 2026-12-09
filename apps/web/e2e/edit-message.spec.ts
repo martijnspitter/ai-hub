@@ -41,7 +41,9 @@ test.beforeEach(async ({ page }) => {
 	await mockChannels(page, [dev]);
 });
 
-test("a status card moves from working to done in place, marked edited", async ({ page }) => {
+test("an old status card is one quiet line to the Overview, and the message still changes in place, marked edited", async ({
+	page,
+}) => {
 	const stream = await mockLiveEventStream(page);
 	const working = {
 		...message("msg_status", "msg_status", annasAgent, "Working on #87", "2026-12-01T10:01:00Z"),
@@ -61,13 +63,11 @@ test("a status card moves from working to done in place, marked edited", async (
 
 	const chat = page.getByRole("list", { name: "Messages" }).first();
 	const messages = chat.getByRole("article");
-	const card = messages.nth(0).getByRole("region", { name: "Status" });
-	await expect(card).toContainText("Working");
-	await expect(card.getByRole("listitem")).toHaveText(["DoneSpec", "WorkingWeb"]);
-	await expect(card.getByRole("link", { name: "PR #92" })).toHaveAttribute(
-		"href",
-		"https://github.com/acme/web-app/pull/92",
-	);
+	// Never a card again (#548, #600): one line that leads to the thread's Overview.
+	const note = messages.nth(0).getByRole("link", { name: "Status update (now in the Overview)" });
+	await expect(note).toHaveAttribute("href", "/channels/dev/threads/msg_status?panel=overview");
+	await expect(messages.nth(0).getByRole("region", { name: "Status" })).toHaveCount(0);
+	await expect(messages.nth(0)).not.toContainText("PR #92");
 	await expect(messages.nth(0)).not.toContainText("edited");
 
 	const done = {
@@ -86,7 +86,7 @@ test("a status card moves from working to done in place, marked edited", async (
 	await expect(messages).toHaveCount(2);
 	await expect(messages.nth(0)).toContainText("Done with #87");
 	await expect(messages.nth(0)).toContainText("edited");
-	await expect(card.getByRole("listitem")).toHaveText(["DoneSpec", "DoneWeb"]);
+	await expect(note).toHaveCount(1);
 	await expect(messages.nth(0)).not.toContainText("Working on #87");
 	await expect(messages.nth(1)).toContainText("Lunch at noon?");
 });

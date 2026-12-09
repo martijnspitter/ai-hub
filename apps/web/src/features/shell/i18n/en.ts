@@ -47,7 +47,7 @@ export const en = {
 	"actions.list.first": "Select the first item in the list",
 	"actions.list.last": "Select the last item in the list",
 	"actions.list.open": "Open the selected item",
-	"actions.list.preview": "Show the selected item in the side panel",
+	"actions.list.preview": "Preview the selected item",
 
 	"shell.commandCentre": "Search…",
 	"shell.drawer.open": "Open navigation",

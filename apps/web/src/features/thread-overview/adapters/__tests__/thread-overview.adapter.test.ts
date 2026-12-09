@@ -24,54 +24,66 @@ const base = {
 	activity: { items: [], more: false },
 };
 
-describe("toThreadOverview status", () => {
-	it("maps a whole status card", () => {
+describe("toThreadOverview overview", () => {
+	it("maps the Overview's fields and the status shown", () => {
 		const out = toThreadOverview({
 			...base,
-			status: {
-				message_id: "msg_s",
+			overview: {
+				version: 3,
+				status: "blocked",
+				agent_status: "blocked",
+				goal: "Ship it",
+				decisions: [{ text: "A", message_id: "msg_a" }, { text: "B" }],
+				open_points: [
+					{
+						text: "C",
+						state: "open",
+						owner: { type: "user", id: "usr_anna", handle: "anna", display_name: "Anna" },
+					},
+				],
+				steps: [{ title: "Schema", state: "done" }],
 				updated_at: "2026-12-01T10:00:00Z",
-				card: {
-					title: "Panel",
-					state: "working",
-					goal: "Ship it",
-					decisions: [{ text: "A", message_id: "msg_a" }, { text: "B" }],
-					open_points: [
-						{
-							text: "C",
-							state: "open",
-							owner: { id: "usr_anna", handle: "anna", display_name: "Anna" },
-						},
-					],
+				updated_by: {
+					type: "agent",
+					id: "agt_a",
+					handle: "anna/agent",
+					display_name: "Anna's agent",
 				},
 			},
 		});
 
-		expect(out.status).toEqual({
-			messageId: "msg_s",
-			title: "Panel",
-			state: "working",
+		expect(out.overview).toEqual({
+			version: 3,
+			status: "blocked",
 			goal: "Ship it",
 			decisions: [
 				{ text: "A", messageId: "msg_a" },
 				{ text: "B", messageId: null },
 			],
 			openPoints: [{ text: "C", state: "open", owner: "Anna" }],
+			steps: [{ title: "Schema", state: "done" }],
 			updatedAt: "2026-12-01T10:00:00Z",
+			updatedBy: "Anna's agent",
 		});
 	});
 
-	it("has no status without a card, and a bare card has empty lists", () => {
-		expect(toThreadOverview(base).status).toBeNull();
-		const bare = toThreadOverview({
+	it("maps an Overview nothing was set on, and ignores the deprecated status", () => {
+		const out = toThreadOverview({
 			...base,
 			status: {
-				message_id: "msg_s",
+				message_id: "msg_1",
 				updated_at: "2026-12-01T10:00:00Z",
 				card: { title: "T", state: "done" },
 			},
 		});
-		expect(bare.status).toMatchObject({ goal: null, decisions: [], openPoints: [] });
+		expect(out.overview).toMatchObject({
+			version: 0,
+			status: "idle",
+			goal: "",
+			updatedAt: null,
+			updatedBy: null,
+		});
+		expect(out).not.toHaveProperty("status");
 	});
 });
 

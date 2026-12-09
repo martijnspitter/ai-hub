@@ -1,6 +1,6 @@
 import { defineAction } from "@/core/actions/action";
 import { NavigateCommand } from "@/core/commands/navigate.command";
-import { ToggleSectionCommand, threadPanelPref } from "@/core/commands/ui-prefs.command";
+import { overviewPref, ToggleSectionCommand } from "@/core/commands/ui-prefs.command";
 import { ToggleThreadListCommand } from "../commands/toggle-thread-list.command";
 
 /**
@@ -46,16 +46,16 @@ export const threadActions = [
 		keybinding: "shift+g",
 		command: ({ data }) => (data.lastPath ? NavigateCommand({ path: data.lastPath }) : null),
 	}),
-	// From `xl` the panel is beside the thread: `]` hides or shows it, remembered per person (`panelWide`, #546). Below
-	// that it is a sheet: `panelPath` is the open thread with its details panel shown, or without it while it is shown (`?panel=thread`).
+	// From `xl` the Overview is beside the thread: `]` hides or shows it, remembered per person (`panelWide`, #546). Below
+	// that it is a sheet: `panelPath` is the open thread with its Overview shown, or without it while it is shown (`?panel=overview`).
 	defineAction({
-		id: "thread.panel",
-		label: "actions.thread.panel",
+		id: "thread.overview",
+		label: "actions.thread.overview",
 		where: "thread",
 		keybinding: "]",
 		command: ({ data }) =>
 			data.panelWide
-				? ToggleSectionCommand({ section: threadPanelPref })
+				? ToggleSectionCommand({ section: overviewPref })
 				: data.panelPath
 					? NavigateCommand({ path: data.panelPath })
 					: null,

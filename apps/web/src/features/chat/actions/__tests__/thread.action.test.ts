@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { contextOf, emptyActionContext } from "@/core/actions/action";
 import { NavigateCommand } from "@/core/commands/navigate.command";
-import { ToggleSectionCommand, threadPanelPref } from "@/core/commands/ui-prefs.command";
+import { overviewPref, ToggleSectionCommand } from "@/core/commands/ui-prefs.command";
 import { threadActions } from "../thread.action";
 
 const find = (id: string) => {
@@ -18,22 +18,22 @@ const moves = {
 	lastPath: "/channels/dev/threads/d",
 };
 
-describe("the details panel", () => {
+describe("the Overview", () => {
 	it("] goes to the thread with its panel toggled", () => {
 		expect(
-			find("thread.panel").command(
-				contextOf({ panelPath: "/channels/dev/threads/a?panel=thread" }),
+			find("thread.overview").command(
+				contextOf({ panelPath: "/channels/dev/threads/a?panel=overview" }),
 			),
-		).toEqual(NavigateCommand({ path: "/channels/dev/threads/a?panel=thread" }));
-		expect(find("thread.panel").command(emptyActionContext)).toBeNull();
+		).toEqual(NavigateCommand({ path: "/channels/dev/threads/a?panel=overview" }));
+		expect(find("thread.overview").command(emptyActionContext)).toBeNull();
 	});
 
 	it("] hides or shows the panel beside the thread where there is room for it (xl)", () => {
 		expect(
-			find("thread.panel").command(
-				contextOf({ panelPath: "/channels/dev/threads/a?panel=thread", panelWide: "true" }),
+			find("thread.overview").command(
+				contextOf({ panelPath: "/channels/dev/threads/a?panel=overview", panelWide: "true" }),
 			),
-		).toEqual(ToggleSectionCommand({ section: threadPanelPref }));
+		).toEqual(ToggleSectionCommand({ section: overviewPref }));
 	});
 });
 

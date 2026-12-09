@@ -142,7 +142,7 @@ describe("toSearchViewData", () => {
 				},
 				secondary: {
 					actionId: "search.openResultInPanel",
-					data: { path: "/channels/dev/threads/msg_1?message=msg_2&panel=thread" },
+					data: { path: "/channels/dev/threads/msg_1?message=msg_2&panel=overview" },
 					stays: true,
 				},
 				more: [

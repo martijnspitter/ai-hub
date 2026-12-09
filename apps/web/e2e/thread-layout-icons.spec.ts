@@ -30,7 +30,7 @@ const reply = message("msg_reply", "msg_root", bob, "Looks good to me.", "2026-1
 
 const pane = (page: Page) => page.getByRole("region", { name: "Thread" });
 const rail = (page: Page) => page.getByRole("navigation", { name: "Threads" });
-const panel = (page: Page) => page.getByRole("complementary", { name: "Thread details" });
+const panel = (page: Page) => page.getByRole("complementary", { name: "Overview" });
 
 test.beforeEach(async ({ page }) => {
 	await mockServerInfo(page);
@@ -81,7 +81,7 @@ test.describe("the threads rail toggle", () => {
 });
 
 test.describe("the panel toggle", () => {
-	const toggle = (page: Page, name: "Hide details" | "Show details") =>
+	const toggle = (page: Page, name: "Hide the Overview" | "Show the Overview") =>
 		pane(page).getByRole("button", { name });
 
 	test("at 1440px it hides and shows the panel, as ] does, and the choice survives a reload", async ({
@@ -90,19 +90,19 @@ test.describe("the panel toggle", () => {
 		await page.setViewportSize({ width: 1440, height: 900 });
 		await page.goto("/channels/dev/threads/msg_root");
 		await expect(panel(page)).toBeVisible();
-		await expect(toggle(page, "Hide details")).toHaveAttribute("aria-expanded", "true");
+		await expect(toggle(page, "Hide the Overview")).toHaveAttribute("aria-expanded", "true");
 
-		await toggle(page, "Hide details").click();
+		await toggle(page, "Hide the Overview").click();
 		await expect(panel(page)).toBeHidden();
-		await expect(toggle(page, "Show details")).toHaveAttribute("aria-expanded", "false");
+		await expect(toggle(page, "Show the Overview")).toHaveAttribute("aria-expanded", "false");
 		await page.screenshot({ path: screenshotPath("546-panel-hidden.png") });
 
 		await page.reload();
 		await expect(pane(page)).toBeVisible();
 		await expect(panel(page)).toBeHidden();
-		await expect(toggle(page, "Show details")).toBeVisible();
+		await expect(toggle(page, "Show the Overview")).toBeVisible();
 
-		await toggle(page, "Show details").click();
+		await toggle(page, "Show the Overview").click();
 		await expect(panel(page)).toBeVisible();
 
 		await page.keyboard.press("]");
@@ -112,27 +112,45 @@ test.describe("the panel toggle", () => {
 		await expect(page).not.toHaveURL(/panel=/);
 	});
 
-	test("an explicit ?panel=thread shows the panel at 1440px even after it was hidden, and hiding it again drops it", async ({
+	test("the old ?panel=thread redirects to ?panel=overview, and ⌘K finds the Overview (#600)", async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.goto("/channels/dev/threads/msg_root?panel=thread");
+		await expect(page).toHaveURL(/\?panel=overview$/);
+		await expect(panel(page)).toBeVisible();
+
+		await page.goto("/channels/dev/threads/msg_root");
+		await expect(pane(page)).toBeVisible();
+		await page.keyboard.press("Control+k");
+		const palette = page.getByRole("dialog", { name: "Command centre" });
+		await palette
+			.getByRole("combobox", { name: "Search actions, places and messages" })
+			.fill("Overview");
+		await expect(palette.getByRole("option", { name: /Show or hide the Overview/ })).toBeVisible();
+	});
+
+	test("an explicit ?panel=overview shows the panel at 1440px even after it was hidden, and hiding it again drops it", async ({
 		page,
 	}) => {
 		await page.setViewportSize({ width: 1440, height: 900 });
 		await page.goto("/channels/dev/threads/msg_root");
-		await toggle(page, "Hide details").click();
+		await toggle(page, "Hide the Overview").click();
 		await expect(panel(page)).toBeHidden();
 
-		await page.goto("/channels/dev/threads/msg_root?panel=thread");
+		await page.goto("/channels/dev/threads/msg_root?panel=overview");
 		await expect(panel(page)).toBeVisible();
-		await expect(toggle(page, "Hide details")).toHaveAttribute("aria-expanded", "true");
+		await expect(toggle(page, "Hide the Overview")).toHaveAttribute("aria-expanded", "true");
 
 		// Toggling updates both: the URL loses `?panel=` and the preference says hidden.
-		await toggle(page, "Hide details").click();
+		await toggle(page, "Hide the Overview").click();
 		await expect(page).not.toHaveURL(/panel=/);
 		await expect(panel(page)).toBeHidden();
 		await page.reload();
 		await expect(panel(page)).toBeHidden();
 
 		// Without `?panel=` the remembered preference decides again.
-		await toggle(page, "Show details").click();
+		await toggle(page, "Show the Overview").click();
 		await expect(panel(page)).toBeVisible();
 		await page.reload();
 		await expect(panel(page)).toBeVisible();
@@ -144,9 +162,9 @@ test.describe("the panel toggle", () => {
 		await page.setViewportSize({ width: 1440, height: 900 });
 		await page.goto("/channels/dev/threads/msg_root");
 		const header = pane(page).locator("header").first();
-		await expect(header.getByRole("button").last()).toHaveAccessibleName("Hide details");
-		await toggle(page, "Hide details").hover();
-		await expect(page.getByText("Hide details · ]", { exact: true })).toBeVisible();
+		await expect(header.getByRole("button").last()).toHaveAccessibleName("Hide the Overview");
+		await toggle(page, "Hide the Overview").hover();
+		await expect(page.getByText("Hide the Overview · ]", { exact: true })).toBeVisible();
 		await expect(header.getByRole("button", { name: "Hide threads" })).toHaveCount(0);
 		await expect(header.getByText(/^(Hide|Show) threads$/)).toHaveCount(0);
 	});
@@ -156,30 +174,30 @@ test.describe("the panel toggle", () => {
 		await page.goto("/channels/dev/threads/msg_root");
 		await expect(panel(page)).toBeHidden();
 
-		await toggle(page, "Show details").click();
-		await expect(page).toHaveURL(/\?panel=thread$/);
+		await toggle(page, "Show the Overview").click();
+		await expect(page).toHaveURL(/\?panel=overview$/);
 		await expect(panel(page)).toBeVisible();
-		await expect(toggle(page, "Hide details")).toHaveAttribute("aria-expanded", "true");
+		await expect(toggle(page, "Hide the Overview")).toHaveAttribute("aria-expanded", "true");
 
 		await page.keyboard.press("]");
 		await expect(page).not.toHaveURL(/panel=/);
 		await expect(panel(page)).toBeHidden();
 		await page.keyboard.press("]");
 		await expect(panel(page)).toBeVisible();
-		await toggle(page, "Hide details").click();
+		await toggle(page, "Hide the Overview").click();
 		await expect(panel(page)).toBeHidden();
 	});
 
 	test("at 390px it opens the sheet", async ({ page }) => {
 		await page.setViewportSize({ width: 390, height: 844 });
 		await page.goto("/channels/dev/threads/msg_root");
-		const button = toggle(page, "Show details");
+		const button = toggle(page, "Show the Overview");
 		const box = await button.boundingBox();
 		expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
 		expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
 		await button.click();
-		await expect(page).toHaveURL(/\?panel=thread$/);
-		await expect(page.getByRole("dialog", { name: "Thread details" })).toBeVisible();
+		await expect(page).toHaveURL(/\?panel=overview$/);
+		await expect(page.getByRole("dialog", { name: "Overview" })).toBeVisible();
 	});
 });
 

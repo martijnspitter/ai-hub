@@ -70,6 +70,6 @@ export const en = {
 	"actions.channel.create": "Create a channel",
 	"actions.stop.openThread": "Open the thread",
 	"actions.search.openResult": "Open the thread at the message",
-	"actions.search.openResultInPanel": "Open the thread in the side panel",
+	"actions.search.openResultInPanel": "Open the thread with its Overview",
 	"actions.search.copyLink": "Copy the link to the message",
 } as const;

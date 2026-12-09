@@ -172,7 +172,7 @@ function recentItem(recent: Recent, origin: string): CommandViewItem {
 			},
 			secondary: {
 				actionId: "search.openResultInPanel",
-				data: { path: withPanel(path, panelValue.thread) },
+				data: { path: withPanel(path, panelValue.overview) },
 				label: "actions.search.openResultInPanel",
 				stays: true,
 			},
@@ -267,7 +267,7 @@ function toSearchViewItem(hit: SearchHit, selfId: string | null, origin: string)
 			},
 			secondary: {
 				actionId: "search.openResultInPanel",
-				data: { path: withPanel(path, panelValue.thread) },
+				data: { path: withPanel(path, panelValue.overview) },
 				label: "actions.search.openResultInPanel",
 				stays: true,
 			},

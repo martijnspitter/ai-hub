@@ -32,7 +32,16 @@ const overview: ThreadOverview = {
 	waitingOn: [],
 	references: [],
 	participants: [],
-	status: null,
+	overview: {
+		version: 0,
+		status: "idle",
+		goal: "",
+		decisions: [],
+		openPoints: [],
+		steps: [],
+		updatedAt: null,
+		updatedBy: null,
+	},
 	topics: {
 		counts: { total: 0, done: 0, inProgress: 0, notStarted: 0, stuck: 0, waiting: 0 },
 		items: [],
@@ -64,6 +73,28 @@ describe("thread overview slice", () => {
 		);
 
 		expect(selectOverviewRevision(root(s), "msg_1")).toBe(2);
+		expect(selectOverviewRevision(root(s), "msg_2")).toBe(1);
+		expect(selectOverviewRevision(root(s), "msg_3")).toBe(0);
+	});
+
+	it("counts an agent's update of the Overview for its thread (#548)", () => {
+		const s = threadOverviewReducer(
+			init,
+			eventsReceived([
+				event(1, "thread.overview_updated", {
+					thread_id: "msg_1",
+					version: 2,
+					updated_by: "agt_a",
+				}),
+				event(2, "thread.overview_updated", {
+					thread_id: "msg_2",
+					version: 1,
+					updated_by: "agt_a",
+				}),
+			]),
+		);
+
+		expect(selectOverviewRevision(root(s), "msg_1")).toBe(1);
 		expect(selectOverviewRevision(root(s), "msg_2")).toBe(1);
 		expect(selectOverviewRevision(root(s), "msg_3")).toBe(0);
 	});

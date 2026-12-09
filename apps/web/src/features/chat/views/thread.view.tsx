@@ -123,8 +123,10 @@ export function ThreadView({
 				</SpaceLinkView>
 				<IconButton
 					icon={thread.panelShown ? "panelRightClose" : "panelRightOpen"}
-					label={thread.panelShown ? translate("panel.hide") : translate("panel.show")}
-					hint={thread.panelShown ? translate("panel.hide.hint") : translate("panel.show.hint")}
+					label={thread.panelShown ? translate("overview.hide") : translate("overview.show")}
+					hint={
+						thread.panelShown ? translate("overview.hide.hint") : translate("overview.show.hint")
+					}
 					expanded={thread.panelShown}
 					onClick={onTogglePanel}
 				/>

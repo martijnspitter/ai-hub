@@ -8,6 +8,7 @@ import {
 	ACTIVITY_MAX,
 	type ActivityEntry,
 	type ActivityRowViewModel,
+	type OverviewFields,
 	type OverviewPerson,
 	type OverviewReference,
 	type OverviewSectionId,
@@ -18,7 +19,6 @@ import {
 	type SummaryViewModel,
 	type ThreadOverview,
 	type ThreadOverviewViewModel,
-	type ThreadStatus,
 	type ThreadTopics,
 	type Topic,
 	type TopicRowViewModel,
@@ -27,7 +27,7 @@ import {
 } from "../types/overview.types";
 
 /** What a fold is remembered by: the sidebar's per-browser list of folded sections (`sidebar.toggleSection`). */
-export const foldKeyOf = (id: OverviewSectionId): string => `thread-panel.${id}`;
+export const foldKeyOf = (id: OverviewSectionId): string => `overview.${id}`;
 
 export interface OverviewContext {
 	/** `loading` until the first read answered; `failed` when it did not. Once there is an overview it is `ready`. */
@@ -78,11 +78,20 @@ function section(id: OverviewSectionId, count: number, ctx: OverviewContext): Se
 	};
 }
 
-const cardStates: Record<string, { key: Parameters<typeof translate>[0]; tone: BadgeTone }> = {
-	working: { key: "overview.summary.state.working", tone: "accent" },
-	blocked: { key: "overview.summary.state.blocked", tone: "warning" },
+const statusStates: Record<string, { key: Parameters<typeof translate>[0]; tone: BadgeTone }> = {
+	running: { key: "overview.summary.state.running", tone: "accent" },
+	waiting: { key: "overview.summary.state.waiting", tone: "warning" },
+	blocked: { key: "overview.summary.state.blocked", tone: "danger" },
 	done: { key: "overview.summary.state.done", tone: "success" },
-	failed: { key: "overview.summary.state.failed", tone: "danger" },
+	idle: { key: "overview.summary.state.idle", tone: "neutral" },
+};
+
+const stepStates: Record<string, { key: Parameters<typeof translate>[0]; tone: BadgeTone }> = {
+	pending: { key: "overview.summary.step.pending", tone: "neutral" },
+	working: { key: "overview.summary.step.working", tone: "accent" },
+	blocked: { key: "overview.summary.step.blocked", tone: "warning" },
+	done: { key: "overview.summary.step.done", tone: "success" },
+	failed: { key: "overview.summary.step.failed", tone: "danger" },
 };
 
 const pointStates: Record<string, { key: Parameters<typeof translate>[0]; tone: BadgeTone }> = {
@@ -92,22 +101,23 @@ const pointStates: Record<string, { key: Parameters<typeof translate>[0]; tone: 
 	stuck: { key: "overview.summary.point.stuck", tone: "danger" },
 };
 
-/** The status card as the Summary says it; a point state we don't know reads as open, a card state as its own word. */
-function summaryCard(status: ThreadStatus, now: number): SummaryViewModel {
-	const card = cardStates[status.state];
+/** Whether anything is worth a Summary: something was set, or the facts say more than "idle". */
+const hasSummary = (o: OverviewFields): boolean => o.version > 0 || o.status !== "idle";
+
+/** The Overview's fields as the Summary says them; a point state we don't know reads as open, a status as its own word. */
+function summaryCard(o: OverviewFields, now: number): SummaryViewModel {
+	const status = statusStates[o.status];
 	return {
-		messageId: status.messageId,
-		title: status.title,
-		state: card
-			? { label: translate(card.key), tone: card.tone }
-			: { label: status.state, tone: "neutral" },
-		goal: status.goal,
-		decisions: status.decisions.map((d, i) => ({
+		state: status
+			? { label: translate(status.key), tone: status.tone }
+			: { label: o.status, tone: "neutral" },
+		goal: o.goal === "" ? null : o.goal,
+		decisions: o.decisions.map((d, i) => ({
 			key: `${i}/${d.text}`,
 			text: d.text,
 			messageId: d.messageId,
 		})),
-		openPoints: status.openPoints.map((p, i) => {
+		openPoints: o.openPoints.map((p, i) => {
 			const known = pointStates[p.state] ?? pointStates.open;
 			return {
 				key: `${i}/${p.text}`,
@@ -119,7 +129,23 @@ function summaryCard(status: ThreadStatus, now: number): SummaryViewModel {
 				owner: p.owner ? translate("overview.summary.owner", { name: p.owner }) : null,
 			};
 		}),
-		updated: translate("overview.summary.updated", { time: formatRelative(status.updatedAt, now) }),
+		steps: o.steps.map((st, i) => {
+			const known = stepStates[st.state];
+			return {
+				key: `${i}/${st.title}`,
+				title: st.title,
+				state: known
+					? { label: translate(known.key), tone: known.tone }
+					: { label: st.state, tone: "neutral" },
+			};
+		}),
+		updated:
+			o.updatedAt === null
+				? null
+				: translate(o.updatedBy ? "overview.summary.updatedBy" : "overview.summary.updated", {
+						time: formatRelative(o.updatedAt, now),
+						name: o.updatedBy ?? "",
+					}),
 	};
 }
 
@@ -172,7 +198,12 @@ function topicRow(topic: Topic, index: number): TopicRowViewModel {
 			? { label: translate(bucket.key), tone: bucket.tone }
 			: { label: topic.bucket, tone: "neutral" },
 		who: topic.who.length > 0 ? topic.who.map((p) => p.name).join(", ") : null,
-		messageId: topic.messageId ?? (topic.id.startsWith("msg_") ? topic.id : null),
+		messageId:
+			topic.messageId ??
+			// An open point's or step's id is the thread's (#600), not a message to jump to.
+			(topic.id.startsWith("msg_") && topic.kind !== "open_point" && topic.kind !== "step"
+				? topic.id
+				: null),
 	};
 }
 
@@ -269,6 +300,20 @@ function personRow(person: OverviewPerson): PersonRowViewModel {
 	};
 }
 
+/** "Anna's agent set blocked: waiting on the staging DB": the status it set and the goal (or the fields) it changed. */
+function overviewUpdatedText(who: string, entry: ActivityEntry): string {
+	const status = entry.state;
+	if (status && entry.title !== "") {
+		return translate("overview.activity.overview_set_title", { who, status, title: entry.title });
+	}
+	if (status) {
+		return translate("overview.activity.overview_set", { who, status });
+	}
+	return entry.title !== ""
+		? translate("overview.activity.overview_updated_title", { who, title: entry.title })
+		: translate("overview.activity.overview_updated", { who });
+}
+
 /** One line of the activity: who did what, the way the entry's type says it. */
 export function activityRow(entry: ActivityEntry): ActivityRowViewModel {
 	const who = entry.actor?.name ?? translate("overview.activity.someone");
@@ -289,6 +334,8 @@ export function activityRow(entry: ActivityEntry): ActivityRowViewModel {
 				return translate("overview.activity.agent_state", { who, state });
 			case "thread_closed":
 				return translate("overview.activity.thread_closed", { who });
+			case "overview_updated":
+				return overviewUpdatedText(who, entry);
 			default:
 				// A type a newer hub adds: its own words, as they came.
 				return entry.title;
@@ -303,8 +350,7 @@ export function activityRow(entry: ActivityEntry): ActivityRowViewModel {
 }
 
 /**
- * The thread panel's sections from the hub's overview (#390), in the order they show: the Summary (the newest status
- * card, #302), the progress of its topics (#278), agents at work, what the thread waits on, pull requests and issues, participants and the activity. An empty section says what is missing; "show more" appears while the hub has more
+ * The thread panel's sections from the hub's overview (#390), in the order they show: the Summary (the Overview's own fields, #548), the progress of its topics (#278), agents at work, what the thread waits on, pull requests and issues, participants and the activity. An empty section says what is missing; "show more" appears while the hub has more
  * activity and the API may be asked for it.
  */
 export function toThreadOverviewViewModel(
@@ -333,8 +379,9 @@ export function toThreadOverviewViewModel(
 	return {
 		canAddSomeone: ctx.canAddSomeone,
 		summary: {
-			...section("summary", overview?.status ? 1 : 0, ctx),
-			card: overview?.status ? summaryCard(overview.status, ctx.now) : null,
+			...section("summary", overview && hasSummary(overview.overview) ? 1 : 0, ctx),
+			card:
+				overview && hasSummary(overview.overview) ? summaryCard(overview.overview, ctx.now) : null,
 		},
 		progress: {
 			...section("progress", overview?.topics.items.length ?? 0, ctx),

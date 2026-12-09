@@ -12,7 +12,7 @@ export const ToggleStarCommand = defineCommand<{ readonly spaceId: string }, voi
 );
 
 /** The section whose fold means the thread's details panel is hidden beside the thread (from `xl`, #546). */
-export const threadPanelPref = "thread-panel";
+export const overviewPref = "overview";
 
 /** Local command: folds a sidebar section or opens it again. */
 export const ToggleSectionCommand = defineCommand<{ readonly section: string }, void>(

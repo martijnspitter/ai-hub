@@ -3,6 +3,7 @@ import { isTranslationKey, translate } from "@/core/i18n/translate";
 import type { CardContext } from "@/features/cards";
 import { toCardViewModels } from "@/features/cards";
 import type { Message } from "@/features/channels";
+import { panelValue, withPanel } from "@/shared/lib/panel";
 import { shortRepo } from "@/shared/lib/repos";
 import type { PendingMessage } from "../types/chat.types";
 import type { MessageViewModel, PendingMessageViewModel } from "../types/message.types";
@@ -28,7 +29,11 @@ export function toMessageViewModel(
 				: null,
 		body: message.body,
 		answer: toAnswerLine(message, threadPath),
-		cards: toCardViewModels(message.cards, context),
+		cards: toCardViewModels(
+			message.cards,
+			context,
+			threadPath === "" ? null : withPanel(threadPath, panelValue.overview),
+		),
 		deleted: message.deleted
 			? translate("message.deleted", {
 					by: authorName(message.deleted.by),

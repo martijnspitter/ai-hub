@@ -251,7 +251,7 @@ was. The inbox, work in progress (one list across swarms, sessions and tasks), t
 channel's tasks and your agent's cockpit (sessions, then grants) use it; in an open thread `j`/`k` still move through the
 thread list (the selection is the open thread).
 
-**Overview** (the Quiet details panel, the 288px side column): beside an open thread from `xl` up: the Overview's status, goal,
-decisions and open points (kept current by the thread's agents, never typed by a person), the Progress derived from them,
+**Overview** (the panel beside a thread, the 288px side column; "side panel" stays only as that layout measure): beside an open thread from `xl` up: the Overview's status, goal,
+decisions, open points and steps (kept current by the thread's agents, never typed by a person), the Progress derived from them,
 the agents at work, what the thread waits on, the pull requests and issues its link cards point at, the participants and
 the activity. It only shows what the thread already holds.
