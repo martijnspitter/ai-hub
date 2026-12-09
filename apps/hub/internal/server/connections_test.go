@@ -24,7 +24,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/server"
 	connectionsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/connections/app"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/config"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/secretbox"
@@ -108,6 +107,7 @@ func newConnectionsWorld(t *testing.T, withMasterKey bool) *connectionsWorld {
 	w := &connectionsWorld{github: newFakeGitHub(t)}
 	databaseURL := testpg.Database(t)
 	w.base, _ = startServerOptions(t, true, databaseURL, func(c *config.Config) {
+		c.Secrets.GitHubAPIURL = w.github.URL
 		if withMasterKey {
 			k, err := secretbox.Generate("k1")
 			if err != nil {
@@ -115,7 +115,7 @@ func newConnectionsWorld(t *testing.T, withMasterKey bool) *connectionsWorld {
 			}
 			c.Secrets.MasterKey = secretbox.Format(k)
 		}
-	}, server.WithGitHubAuth(&connectionsapp.GitHubClient{BaseURL: w.github.URL}))
+	})
 	w.pool = openPool(t, databaseURL)
 	w.anna, _ = signIn(t, w.base, "anna@acme.test", "Anna", false)
 	w.annasAgent, _ = signIn(t, w.base, "anna@acme.test", "Anna", true)

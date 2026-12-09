@@ -302,3 +302,20 @@ func TestTheMasterKeyComesFromTheEnvironmentOrAFileAndNeverAppearsInErrors(t *te
 		}
 	}
 }
+
+func TestTheGitHubAPIURLIsHTTPSWithoutCredentials(t *testing.T) {
+	load := func(u string) error {
+		_, err := Load(LoadOptions{LookupEnv: env(map[string]string{"HUB_DATABASE_URL": "postgres://x", "HUB_GITHUB_API_URL": u}), Overrides: Overrides{Dev: ptr(true)}})
+		return err
+	}
+	for _, ok := range []string{"", "https://github.acme.test/api/v3", "http://127.0.0.1:9999"} {
+		if err := load(ok); err != nil {
+			t.Errorf("%q: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"http://github.acme.test", "https://user:pw@github.acme.test", "github.acme.test", "ftp://x.test"} {
+		if err := load(bad); err == nil || strings.Contains(err.Error(), "pw") {
+			t.Errorf("%q: %v", bad, err)
+		}
+	}
+}

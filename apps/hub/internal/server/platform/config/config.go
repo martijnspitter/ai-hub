@@ -46,6 +46,9 @@ type Secrets struct {
 	MasterKey string `yaml:"-"`
 	// MasterKeyFile is a file holding the same text, one entry per line (HUB_MASTER_KEY_FILE), for secrets mounted as files.
 	MasterKeyFile string `yaml:"master_key_file"`
+	// GitHubAPIURL is the GitHub API the hub calls as the org's GitHub App (HUB_GITHUB_API_URL): https://api.github.com when
+	// empty; a GitHub Enterprise Server hub sets its own (https://github.acme.test/api/v3).
+	GitHubAPIURL string `yaml:"github_api_url"`
 }
 
 // Keys reads the master keys: none when neither is set. The error never contains key material.
@@ -266,6 +269,7 @@ func applyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 		"HUB_GOOGLE_DEVICE_CLIENT_SECRET": &cfg.Auth.Google.DeviceClientSecret,
 		"HUB_GOOGLE_ISSUER":               &cfg.Auth.Google.Issuer,
 
+		"HUB_GITHUB_API_URL":  &cfg.Secrets.GitHubAPIURL,
 		"HUB_MASTER_KEY":      &cfg.Secrets.MasterKey,
 		"HUB_MASTER_KEY_FILE": &cfg.Secrets.MasterKeyFile,
 
@@ -438,6 +442,11 @@ func (c Config) Validate() error {
 		}
 	}
 
+	if u := c.Secrets.GitHubAPIURL; u != "" {
+		if pu, err := url.Parse(u); err != nil || pu.Host == "" || pu.User != nil || (pu.Scheme != "https" && !(pu.Scheme == "http" && isLoopback(pu.Hostname()))) {
+			p = append(p, "HUB_GITHUB_API_URL must be an https URL without credentials, e.g. https://github.acme.test/api/v3")
+		}
+	}
 	switch {
 	case c.Secrets.MasterKey != "" && c.Secrets.MasterKeyFile != "":
 		p = append(p, "set HUB_MASTER_KEY or HUB_MASTER_KEY_FILE, not both")

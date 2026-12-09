@@ -80,7 +80,6 @@ type Option func(*options)
 type options struct {
 	pushClient  *http.Client
 	pushRetries []time.Duration
-	githubAuth  connectionsapp.GitHubAuth
 	// skipBind names late dependencies that are left unbound (tests only: they prove that New refuses them).
 	skipBind []string
 }
@@ -89,12 +88,6 @@ type options struct {
 // addresses, and wait retries between attempts (nil: the default waits), so that a test can push to a fake service.
 func WithPushClient(c *http.Client, retries []time.Duration) Option {
 	return func(o *options) { o.pushClient, o.pushRetries = c, retries }
-}
-
-// WithGitHubAuth makes the connections module check and use a GitHub App's credentials through a instead of the real GitHub
-// API, so that a test can set up a connection against a fake GitHub.
-func WithGitHubAuth(a connectionsapp.GitHubAuth) Option {
-	return func(o *options) { o.githubAuth = a }
 }
 
 // New connects to the database, applies migrations and builds the HTTP server in three phases (wire_stores.go,

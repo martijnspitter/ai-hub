@@ -115,5 +115,5 @@ func (d *deps) wireConnections() {
 		d.logger.Error("master key", "error", err)
 		ring, _ = secretbox.New()
 	}
-	d.connections = connectionsapp.New(d.events, d.pool, d.identity, connectionsapp.Options{Keyring: ring, GitHub: d.o.githubAuth, Logger: d.logger})
+	d.connections = connectionsapp.New(d.events, d.pool, d.identity, connectionsapp.Options{Keyring: ring, GitHub: &connectionsapp.GitHubClient{BaseURL: d.cfg.Secrets.GitHubAPIURL}, Logger: d.logger})
 }

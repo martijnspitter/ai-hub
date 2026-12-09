@@ -1,28 +1,32 @@
 package cli
 
 import (
-	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/pem"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/server"
-	connectionsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/connections/app"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/config"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/secretbox"
 )
 
-// acceptingGitHub stands in for GitHub: the server tests check the real App authentication against a fake GitHub.
-type acceptingGitHub struct{}
-
-func (acceptingGitHub) Verify(context.Context, connectionsapp.GitHubCredentials) error { return nil }
-func (acceptingGitHub) InstallationToken(context.Context, connectionsapp.GitHubCredentials) (connectionsapp.InstallationToken, error) {
-	return connectionsapp.InstallationToken{Token: "fake"}, nil
+// acceptingGitHub stands in for GitHub's API: it issues an installation token to anyone (the server tests check the real App
+// authentication against a fake that verifies the JWT).
+func acceptingGitHub(t *testing.T) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusCreated)
+		_, _ = io.WriteString(w, `{"token":"fake-installation-token","expires_at":"2030-01-01T00:00:00Z"}`)
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
 }
 
 const (
@@ -37,7 +41,8 @@ func TestAdminConnectionsSetUpAndRevokeWithSecretsFromFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	setenv(t, "HUB_SERVER", startHubOptions(t, func(c *config.Config) { c.Secrets.MasterKey = secretbox.Format(key) }, server.WithGitHubAuth(acceptingGitHub{})))
+	github := acceptingGitHub(t)
+	setenv(t, "HUB_SERVER", startHubOptions(t, func(c *config.Config) { c.Secrets.MasterKey, c.Secrets.GitHubAPIURL = secretbox.Format(key), github }))
 	setenv(t, "HUB_TOKEN", "")
 	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
 		t.Fatalf("login: %s", errOut)

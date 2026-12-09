@@ -141,7 +141,7 @@ hub admin connections create github --app-id <id> --installation-id <id> \
 ```
 
 The key and the secret come from files (or `-` for standard input), never from arguments. The hub checks them with GitHub
-(it needs to reach `api.github.com` over https; an installation token must be issued), seals them and keeps them out of every
+(it needs to reach `api.github.com` over https, or the GitHub Enterprise Server API in `HUB_GITHUB_API_URL`; an installation token must be issued), seals them and keeps them out of every
 event, log and API response. `hub admin connections list|get` show the connection without its secrets, and
 `hub admin connections revoke <id>` ends it and **erases** the stored secrets (revoke the App's key on GitHub too if it may have
 leaked). One connection per service.
