@@ -42,22 +42,19 @@ func newHomesRig(t *testing.T) homesRig {
 	return h
 }
 
-// knowsRepos waits until the hub has the runner's repos and puts them on the org's list (Anna is the admin), which a
-// thread or channel needs before it can name one (#603).
+// knowsRepos waits until the runner's repos on the hub are exactly repos (a superset is a daemon that was stopped, or
+// one that has not reported yet) and puts them on the org's list (Anna is the admin), which a thread or channel needs
+// before it can name one (#603).
 func (h homesRig) knowsRepos(t *testing.T, repos ...string) {
 	t.Helper()
-	eventually(t, "the hub knows the runner's repos", func() bool {
+	eventually(t, "the hub knows exactly the runner's repos", func() bool {
 		list, _ := h.anna.ListRunnersWithResponse(context.Background(), &client.ListRunnersParams{})
 		if list.JSON200 == nil {
 			return false
 		}
-		for _, r := range list.JSON200.Data {
-			if slices.ContainsFunc(repos, func(repo string) bool { return !slices.Contains(r.Repos, repo) }) {
-				continue
-			}
-			return len(r.Repos) >= len(repos)
-		}
-		return false
+		return slices.ContainsFunc(list.JSON200.Data, func(r client.Runner) bool {
+			return len(r.Repos) == len(repos) && !slices.ContainsFunc(repos, func(repo string) bool { return !slices.Contains(r.Repos, repo) })
+		})
 	})
 	for _, repo := range repos {
 		if resp, _ := h.anna.AddRepoWithResponse(context.Background(), &client.AddRepoParams{IdempotencyKey: uuid.NewString()}, client.AddRepoRequest{Remote: repo}); resp.JSON201 == nil && resp.StatusCode() != 409 {
