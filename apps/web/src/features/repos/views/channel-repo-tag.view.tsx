@@ -1,3 +1,4 @@
+import { translate } from "@/core/i18n/translate";
 import { cx } from "@/shared/lib/cx";
 import { Icon } from "@/shared/ui/icon";
 import { useChannelRepoTag } from "../use-cases/use-channel-repo-tag.use-case";
@@ -10,12 +11,14 @@ export function ChannelRepoTagView({
 	channelId,
 	repo,
 	canSet,
+	removed,
 }: {
 	channelId: string;
 	repo: string;
 	canSet: boolean;
+	removed: boolean;
 }) {
-	const { viewModel, handlers } = useChannelRepoTag(channelId, repo, canSet);
+	const { viewModel, handlers } = useChannelRepoTag(channelId, repo, canSet, removed);
 	if (!viewModel) {
 		return null;
 	}
@@ -26,6 +29,7 @@ export function ChannelRepoTagView({
 			title={viewModel.hint}
 			data-testid="channel-repo-tag"
 			data-repo={viewModel.repo}
+			data-removed={viewModel.removed ? "true" : undefined}
 			onClick={handlers.onChoose}
 			className={cx(
 				"flex min-w-0 items-center gap-1 rounded-control border border-line px-2 py-0.5 text-xs hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-focus",
@@ -33,7 +37,12 @@ export function ChannelRepoTagView({
 			)}
 		>
 			<Icon name="repo" className="size-3 shrink-0" />
-			<span className="truncate">{viewModel.label}</span>
+			<span className={cx("truncate", viewModel.removed && "line-through")}>{viewModel.label}</span>
+			{viewModel.removed && (
+				<span data-testid="channel-repo-removed" className="shrink-0 italic">
+					{translate("repos.removed")}
+				</span>
+			)}
 		</button>
 	);
 }

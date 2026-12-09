@@ -2604,6 +2604,87 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/runners/{runner_id}/repo-placements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where a runner works in each of the org's repos
+         * @description For every repo on the org's list (list_repos), where this runner works in it: `automatic` (the default: today's
+         *     behaviour, the runner's own folders) or `folder`, a folder on the runner's machine the owner chose (#603).
+         *     With it the last check the daemon reported (`check`: `ok`, `not_found`, `not_a_repo`, `different_remote`, or
+         *     `environment` when `HUB_DAEMON_HOMES`/`--home` of that run names the repo and wins), never a path of its own.
+         *     **The folder is the one local path the hub keeps** (ADR-0002, ADR-0013, ADR-0030 amendments): only the runner's
+         *     owner, with a person token, and that runner's own daemon, with its runner token, can call this; it never
+         *     appears in an inventory, in another person's view or in a log, and it is redacted when the owner clears it or
+         *     the runner is revoked. Any other agent token, the owner's included, gets 403 `placements_owner_and_runner_only`;
+         *     someone else's or an unknown runner is 404 `runner_not_found`. The daemon polls this with every status report and
+         *     follows changes without a restart.
+         */
+        get: operations["list_runner_repo_placements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runners/{runner_id}/repo-placements/{repo_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Choose where a runner works in a repo
+         * @description Sets a runner's placement for a repo on the org's list: `automatic`, or `folder` with an absolute path on the
+         *     runner's machine (`/…`, or `~/…`, which the daemon expands). Setting what is already there records nothing; a
+         *     new folder resets `check` until the daemon reports on it. Recorded as `runner.repo_placement_set`, visible on
+         *     the event stream to the owner's person token only. Setting `automatic` or a different folder redacts the
+         *     folder it replaces from the log, and revoking the runner redacts all of its folders. Owner-only: an agent
+         *     token gets 403 `person_only`, so an agent can't decide how its owner's computer is used (ADR-0027). 422
+         *     `invalid_folder`, 422 `invalid_placement_mode`; a repo that isn't on the org's list is 404 `repo_not_found`;
+         *     unknown or revoked runners, and other people's, are 404 `runner_not_found`.
+         */
+        post: operations["set_runner_repo_placement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runners/me/repo-placement-checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report what this runner found at its folders
+         * @description The daemon says what it found at each folder it was given (`ok`, `not_found`, `not_a_repo` or
+         *     `different_remote`: the folder exists, is a git repo, and one of its remotes is the org repo), or that its own
+         *     environment names the repo (`environment`: `HUB_DAEMON_HOMES`/`--home` wins for that run). Never a
+         *     path. Only changes are recorded (`runner.repo_placement_checked`); a report for a placement that changed
+         *     meanwhile, or for a repo off the org's list, is ignored. Only with a token from create_runner_token (403
+         *     `runner_only`). A report is idempotent by nature, so the hub doesn't keep its Idempotency-Key.
+         */
+        post: operations["report_runner_repo_placements"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/runners/token": {
         parameters: {
             query?: never;
@@ -4705,6 +4786,62 @@ export interface components {
             isolation?: string;
             isolation_version?: string;
         };
+        /**
+         * @description `automatic`: the runner's own folders (today's behaviour). `folder`: the folder the owner chose.
+         * @enum {string}
+         */
+        RepoPlacementMode: "automatic" | "folder";
+        /**
+         * @description What the daemon found: the folder is fine (`ok`), doesn't exist (`not_found`), isn't a git repo (`not_a_repo`),
+         *     or none of its remotes is the org repo (`different_remote`); or its own environment names the repo and wins
+         *     (`environment`). Clients tolerate other values.
+         * @enum {string}
+         */
+        RepoPlacementCheck: "ok" | "not_found" | "not_a_repo" | "different_remote" | "environment";
+        /**
+         * @description Where one runner works in one repo of the org's list. `folder` is a local path: only the runner's owner and the
+         *     runner itself ever receive it (list_runner_repo_placements).
+         */
+        RunnerRepoPlacement: {
+            /** @description `repo_…` */
+            repo_id: string;
+            /** @description The repo's normalised remote. */
+            repo: string;
+            mode: components["schemas"]["RepoPlacementMode"];
+            /** @description With `mode: folder`, the folder; else null. */
+            folder: string | null;
+            /** @description The daemon's last report; null until it reports. */
+            check: components["schemas"]["RepoPlacementCheck"] | null;
+            /** Format: date-time */
+            checked_at: string | null;
+        };
+        SetRunnerRepoPlacementRequest: {
+            mode: components["schemas"]["RepoPlacementMode"];
+            /** @description Required with `mode: folder`, not allowed with `automatic`. Absolute (`/…`) or under home (`~/…`). */
+            folder?: string;
+        };
+        ReportRunnerRepoPlacementsRequest: {
+            checks: {
+                repo_id: string;
+                check: components["schemas"]["RepoPlacementCheck"];
+            }[];
+        };
+        /** @description The payload of `runner.repo_placement_set` (identity module): records that the owner chose where a runner works in a repo. Scope `owner:<id>`: the folder is a local path, seen by the owner's person token only, and redacted (`folder` becomes empty) when it is replaced, cleared or the runner is revoked. */
+        RunnerRepoPlacementSetPayload: {
+            runner_id: string;
+            agent_id: string;
+            repo_id: string;
+            mode: components["schemas"]["RepoPlacementMode"];
+            /** @description Empty with `automatic`, and once redacted. */
+            folder: string;
+        };
+        /** @description The payload of `runner.repo_placement_checked` (identity module): records what a runner's daemon found at the folder it was given for a repo (never the path). Scope `owner:<id>`. */
+        RunnerRepoPlacementCheckedPayload: {
+            runner_id: string;
+            agent_id: string;
+            repo_id: string;
+            check: components["schemas"]["RepoPlacementCheck"];
+        };
         /** @description The payload of `runner.keep_awake_set` (identity module): records that the owner turned a runner's keep-awake setting on or off. */
         RunnerKeepAwakeSetPayload: {
             runner_id: string;
@@ -5143,6 +5280,8 @@ export interface components {
             "runner.keeping_awake_changed"?: components["schemas"]["RunnerKeepingAwakeChangedPayload"];
             "runner.presence_changed"?: components["schemas"]["RunnerPresenceChangedPayload"];
             "runner.registered"?: components["schemas"]["RunnerRegisteredPayload"];
+            "runner.repo_placement_checked"?: components["schemas"]["RunnerRepoPlacementCheckedPayload"];
+            "runner.repo_placement_set"?: components["schemas"]["RunnerRepoPlacementSetPayload"];
             "runner.revoked"?: components["schemas"]["RunnerRevokedPayload"];
             "scope.denied"?: components["schemas"]["ScopeDeniedPayload"];
             "scope.expired"?: components["schemas"]["ScopeExpiredPayload"];
@@ -11902,6 +12041,156 @@ export interface operations {
                      */
                     "application/json": components["schemas"]["Runner"];
                 };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    list_runner_repo_placements: {
+        parameters: {
+            query?: {
+                /** @description Cursor from a previous page's `next_cursor`. */
+                after?: components["parameters"]["After"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                /** @description Runner id (`run_…`) from list_runners. */
+                runner_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of placements, one per repo on the org's list, oldest repo first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "repo_id": "repo_01jd7k6n9fexbr5q2w8y3zt4hr",
+                     *           "repo": "github.com/acme/web-app",
+                     *           "mode": "folder",
+                     *           "folder": "/Users/anna/src/acme/web-app",
+                     *           "check": "ok",
+                     *           "checked_at": "2026-12-09T10:31:00Z"
+                     *         },
+                     *         {
+                     *           "repo_id": "repo_01jd7k6n9fexbr5q2w8y3zt4hs",
+                     *           "repo": "github.com/acme/api",
+                     *           "mode": "automatic",
+                     *           "folder": null,
+                     *           "check": null,
+                     *           "checked_at": null
+                     *         }
+                     *       ],
+                     *       "next_cursor": null
+                     *     }
+                     */
+                    "application/json": {
+                        data: components["schemas"]["RunnerRepoPlacement"][];
+                        next_cursor: components["schemas"]["NextCursor"];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    set_runner_repo_placement: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Runner id (`run_…`) from list_runners. */
+                runner_id: string;
+                /** @description The org repo's id (`repo_…`) from list_repos. */
+                repo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "mode": "folder",
+                 *       "folder": "/Users/anna/src/acme/web-app"
+                 *     }
+                 */
+                "application/json": components["schemas"]["SetRunnerRepoPlacementRequest"];
+            };
+        };
+        responses: {
+            /** @description The placement, changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "repo_id": "repo_01jd7k6n9fexbr5q2w8y3zt4hr",
+                     *       "repo": "github.com/acme/web-app",
+                     *       "mode": "folder",
+                     *       "folder": "/Users/anna/src/acme/web-app",
+                     *       "check": null,
+                     *       "checked_at": null
+                     *     }
+                     */
+                    "application/json": components["schemas"]["RunnerRepoPlacement"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    report_runner_repo_placements: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "checks": [
+                 *         {
+                 *           "repo_id": "repo_01jd7k6n9fexbr5q2w8y3zt4hr",
+                 *           "check": "ok"
+                 *         }
+                 *       ]
+                 *     }
+                 */
+                "application/json": components["schemas"]["ReportRunnerRepoPlacementsRequest"];
+            };
+        };
+        responses: {
+            /** @description Recorded. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Problem"];
         };

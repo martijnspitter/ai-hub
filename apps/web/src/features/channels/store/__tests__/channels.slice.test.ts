@@ -222,4 +222,61 @@ describe("channels slice", () => {
 		const agents = channelsReducer(followed, eventsReceived([notify("agt_anna", "muted")]));
 		expect(selectChannels({ channels: agents })[0]?.notify).toBe("following");
 	});
+
+	it("reads a repo an admin removed as removed, and back when it is added again (#617)", () => {
+		const repoEvent = (type: "repo.added" | "repo.removed", remote: string) =>
+			type === "repo.added"
+				? event(type, {
+						repo_id: "repo_1",
+						remote,
+						name: "Web app",
+						default_branch: "main",
+						added_by: "usr_anna",
+					})
+				: event(type, { repo_id: "repo_1", remote, removed_by: "usr_anna" });
+		const web = "github.com/acme/web-app";
+		let state = channelsReducer(
+			undefined,
+			eventsReceived([
+				event("channel.created", {
+					space_id: "spc_1",
+					name: "web",
+					created_by: "usr_anna",
+					repo: web,
+				}),
+				event("channel.created", {
+					space_id: "spc_2",
+					name: "api",
+					created_by: "usr_anna",
+					repo: "github.com/acme/api",
+				}),
+			]),
+		);
+		state = channelsReducer(state, eventsReceived([repoEvent("repo.removed", web)]));
+		expect(selectChannelByName({ channels: state }, "web")?.repoRemoved).toBe(true);
+		expect(selectChannelByName({ channels: state }, "api")?.repoRemoved).toBeUndefined();
+		state = channelsReducer(
+			state,
+			eventsReceived([
+				event("channel.repo_set", { space_id: "spc_1", set_by: "usr_anna", repo: web }),
+			]),
+		);
+		expect(selectChannelByName({ channels: state }, "web")?.repoRemoved).toBeUndefined();
+		state = channelsReducer(state, eventsReceived([repoEvent("repo.removed", web)]));
+		state = channelsReducer(state, eventsReceived([repoEvent("repo.added", web)]));
+		expect(selectChannelByName({ channels: state }, "web")?.repoRemoved).toBeUndefined();
+	});
+
+	it("takes repo_removed from the bootstrap", () => {
+		const seeded = channelsReducer(
+			undefined,
+			bootstrapReceived({
+				...bootstrap,
+				channels: [
+					{ ...bootstrap.channels[0], repo: "github.com/acme/web-app", repo_removed: true },
+				] as HubBootstrap["channels"],
+			}),
+		);
+		expect(selectChannels({ channels: seeded })[0]?.repoRemoved).toBe(true);
+	});
 });

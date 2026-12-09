@@ -1,0 +1,18 @@
+{
+  "type": "runner.repo_placement_set",
+  "version": 1,
+  "required": [
+    "agent_id",
+    "folder",
+    "mode",
+    "repo_id",
+    "runner_id"
+  ],
+  "example": {
+    "runner_id": "x",
+    "agent_id": "x",
+    "repo_id": "x",
+    "mode": "x",
+    "folder": "x"
+  }
+}

@@ -35,7 +35,7 @@
   on stdin, never in argv), else in `credentials.json` (0600) with a warning. With `HUB_CONFIG_DIR` set it always uses
   the file, and `TestMain` sets it for the whole package: **tests never touch the real keychain**.
 - **Owner-only commands** (`hub agent token`, `hub tokens revoke`, the people and repo changes under `hub admin` (`hub admin repos add|remove`; reading is `hub repos`, open to agents), `hub ask answer`,
-  `hub agent policy set`, `hub runners keep-awake`) confirm on a terminal (`confirmOwnerAction`):
+  `hub agent policy set`, `hub runners keep-awake`, `hub runner repos set`) confirm on a terminal (`confirmOwnerAction`):
   prompt on stderr, answer from stdin, refused when stdin isn't a TTY (agents' tool shells aren't). Never add a
   `--yes` flag: agents would pass it. Tests use `runAtTerminal`.
 - **`hub update` and the new-version notice** (`update.go`, `internal/clients/selfupdate`, ADR-0032): the HTTP lives in

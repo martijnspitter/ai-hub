@@ -14,6 +14,9 @@ export const en = {
 		"Whether this browser tells you about new inbox items.",
 	"settings.section.agent": "My agent",
 	"settings.section.agent.description": "Its name and profile, and how it works for you.",
+	"settings.section.repos": "Repos",
+	"settings.section.repos.description":
+		"The repos of this organisation: the ones channels and threads can work in.",
 	"settings.section.about": "About",
 	"settings.section.about.description": "The hub this app talks to.",
 	"settings.section.audit": "Audit log",
@@ -27,6 +30,7 @@ export const en = {
 	"actions.settings.appearance": "Go to appearance settings",
 	"actions.settings.notifications": "Go to notification settings",
 	"actions.settings.agent": "Go to my agent's settings",
+	"actions.settings.repos": "Go to the hub's repos",
 	"actions.settings.about": "Go to the hub's about page",
 	"actions.settings.audit": "Go to the hub's audit log",
 	"actions.settings.back": "Leave settings and go back to the app",

@@ -12,7 +12,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -172,8 +171,9 @@ again replaces this machine's runner (the old one is revoked). Revoke a runner w
 
 func newRunnersCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "runners",
-		Short: "List your agent's runners: where its sessions run, their presence and inventory",
+		Use:     "runners",
+		Aliases: []string{"runner"},
+		Short:   "List your agent's runners: where its sessions run, their presence and inventory",
 		Long: `List the machines registered to run your agent's sessions (hub daemon login), with their presence (working,
 idle or offline), harnesses and repos. Revoked runners are left out.`,
 		Args: cobra.NoArgs,
@@ -231,7 +231,7 @@ idle or offline), harnesses and repos. Revoked runners are left out.`,
 			return err
 		},
 	}
-	cmd.AddCommand(revoke, newRunnersKeepAwakeCmd(opts, stdin, stdout, stderr))
+	cmd.AddCommand(revoke, newRunnersKeepAwakeCmd(opts, stdin, stdout, stderr), newRunnerReposCmd(opts, stdin, stdout, stderr))
 	return cmd
 }
 
@@ -329,25 +329,7 @@ func runnerInventory(running daemon.Recipe, repos []string) *daemon.RunnerInvent
 // workdirRepos are the workdir's git remotes as normalised remotes (never local paths, ADR-0013), origin first:
 // that's the repo its sessions work in (#139).
 func workdirRepos(ctx context.Context, workdir string) []string {
-	repos := []string{}
-	out, err := exec.CommandContext(ctx, "git", "-C", workdir, "remote").Output()
-	if err != nil {
-		return repos
-	}
-	remotes := strings.Fields(string(out))
-	if i := slices.Index(remotes, "origin"); i > 0 {
-		remotes[0], remotes[i] = remotes[i], remotes[0]
-	}
-	for _, remote := range remotes {
-		url, err := exec.CommandContext(ctx, "git", "-C", workdir, "remote", "get-url", remote).Output()
-		if err != nil {
-			continue
-		}
-		if repo, ok := daemon.NormalizeRemote(string(url)); ok && !slices.Contains(repos, repo) {
-			repos = append(repos, repo)
-		}
-	}
-	return repos
+	return daemon.RemotesOf(ctx, workdir)
 }
 
 // isolationLabel is a runner's isolation as "nono 0.83.0", or "none".

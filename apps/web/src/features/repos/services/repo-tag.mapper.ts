@@ -5,16 +5,21 @@ import type { ChannelRepoTagViewModel, ThreadRepoLineViewModel } from "../types/
 /**
  * The tag of a channel's repo (#604): the repo in short form, or, for a member who may set one, a muted "No repo · Set
  * repo". `null` when there is nothing to show: no repo and a viewer who can't set one (the hub decides: any member
- * may, `set_channel_repo`).
+ * may, `set_channel_repo`). A repo an admin took off the org's list (`removed`, #617) is marked as such.
  */
-export function toChannelRepoTag(repo: string, canSet: boolean): ChannelRepoTagViewModel | null {
+export function toChannelRepoTag(
+	repo: string,
+	canSet: boolean,
+	removed = false,
+): ChannelRepoTagViewModel | null {
 	if (repo) {
 		const short = shortRepo(repo);
 		return {
 			repo,
 			label: short,
-			ariaLabel: translate("repos.tag.label", { repo: short }),
-			hint: translate("repos.tag.hint", { repo: short }),
+			ariaLabel: translate(removed ? "repos.tag.removedLabel" : "repos.tag.label", { repo: short }),
+			hint: translate(removed ? "repos.tag.removedHint" : "repos.tag.hint", { repo: short }),
+			removed,
 		};
 	}
 	return canSet
@@ -23,6 +28,7 @@ export function toChannelRepoTag(repo: string, canSet: boolean): ChannelRepoTagV
 				label: translate("repos.tag.none"),
 				ariaLabel: translate("repos.tag.noneLabel"),
 				hint: translate("repos.noneHint"),
+				removed: false,
 			}
 		: null;
 }
