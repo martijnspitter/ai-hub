@@ -252,7 +252,8 @@ A **Connection** a **Person** sets up with their own account, such as their Line
 agent** on their behalf.
 
 **Extension**:
-A package a team adds to the hub, written as code, that brings **Connectors**, **Commands**, or both.
+A package a team adds to the hub, a git repository with a manifest, that brings **Commands**, **Connectors**, or both. Its
+code runs on a runner, never on the hub.
 _Avoid_: plugin, app, add-on, mod
 
 **Command**:
