@@ -196,7 +196,7 @@ says the grip is back.
   - **The target:** a thread linked to ENG-1234 shows its status and comments in full; the agent's PR #812 appears with CI;
     CI finishing wakes the agent; merged and Done show without anyone polling.
 - **GitHub** (epic #421):
-  - the connection and live PR and issue state (#423);
+  - the connection and live PR and issue state (#423; slice 1a done: the `connections` module, secrets encrypted at rest, the org's GitHub App connection and verified webhooks; the state read model, linking and the Overview follow in slice 1b);
   - CI state and the CI wake (#424);
   - then reviews and comments in the thread, issue-key coupling, the back-link, repo channels, and `@agent` from pull
     request comments (ADR-0013).

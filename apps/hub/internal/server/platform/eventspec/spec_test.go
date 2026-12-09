@@ -9,6 +9,7 @@ import (
 
 	activity "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/activity/events"
 	asks "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/events"
+	connections "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/connections/events"
 	identity "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/events"
 	inbox "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/inbox/events"
 	inboxstore "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/inbox/store"
@@ -26,7 +27,7 @@ import (
 func TestTheSpecDescribesExactlyTheEventsTheModulesEmit(t *testing.T) {
 	t.Parallel()
 	var types []string
-	for _, all := range [][]kernel.Event{activity.All, asks.All, identity.All, inbox.All, memory.All, messaging.All, onboarding.All, overview.All, push.All, sessions.All, swarms.All} {
+	for _, all := range [][]kernel.Event{activity.All, asks.All, connections.All, identity.All, inbox.All, memory.All, messaging.All, onboarding.All, overview.All, push.All, sessions.All, swarms.All} {
 		for _, e := range all {
 			types = append(types, e.EventType())
 		}

@@ -8,6 +8,7 @@ import (
 	activitystore "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/activity/store"
 	asksapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/app"
 	asksstore "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/store"
+	connectionsstore "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/connections/store"
 	identityapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/app"
 	identitystore "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/store"
 	inboxapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/inbox/app"
@@ -32,7 +33,7 @@ func projectors() []eventstore.Projector {
 	return slices.Concat(
 		identitystore.Projectors(), messagingstore.Projectors(), inboxstore.Projectors(), asksstore.Projectors(),
 		sessionsstore.Projectors(), memorystore.Projectors(), overviewstore.Projectors(), swarmsstore.Projectors(), onboardingstore.Projectors(),
-		activitystore.Projectors(), pushstore.Projectors(),
+		activitystore.Projectors(), pushstore.Projectors(), connectionsstore.Projectors(),
 	)
 }
 

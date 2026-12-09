@@ -13,6 +13,7 @@ import (
 
 	activityapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/activity/app"
 	asksapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/app"
+	connectionsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/connections/app"
 	identityapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/app"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/google"
 	identityhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/httpapi"
@@ -150,17 +151,18 @@ type deps struct {
 	events *eventstore.Store
 	wake   *eventstore.Listener
 
-	identity   *identityapp.Service
-	messaging  *messagingapp.Service
-	swarms     *swarmsapp.Service
-	sessions   *sessionsapp.Service
-	memory     *memoryapp.Service
-	overview   *overviewapp.Service
-	push       *pushapp.Service
-	onboarding *onboardingapp.Service
-	inbox      *inboxapp.Service
-	asks       *asksapp.Service
-	activity   *activityapp.Service
+	identity    *identityapp.Service
+	messaging   *messagingapp.Service
+	swarms      *swarmsapp.Service
+	sessions    *sessionsapp.Service
+	memory      *memoryapp.Service
+	overview    *overviewapp.Service
+	push        *pushapp.Service
+	onboarding  *onboardingapp.Service
+	inbox       *inboxapp.Service
+	asks        *asksapp.Service
+	activity    *activityapp.Service
+	connections *connectionsapp.Service
 
 	http   *httpserver.Server
 	runner *eventstore.Runner

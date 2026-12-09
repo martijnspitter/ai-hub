@@ -6,6 +6,7 @@ import (
 
 	activityhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/activity/httpapi"
 	askshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/httpapi"
+	connectionshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/connections/httpapi"
 	identityhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/httpapi"
 	inboxhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/inbox/httpapi"
 	memoryhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/memory/httpapi"
@@ -95,6 +96,8 @@ func (d *deps) handlers(system *systemHandlers) apiHandlers {
 		// What agents are doing in a thread (#279): a read model of wake, ask, session and message events, announced
 		// with the thread's own scope.
 		Activity: activityhttp.New(d.activity),
+		// Connections (ADR-0037, #423): the org's GitHub connection and its webhook; events scoped org, inert without a connection.
+		Connections: connectionshttp.New(d.connections),
 		// Where a thread stands (#364): composed on request from messaging, activity, and asks; no state of its own.
 		Overview: overviewhttp.New(d.overview),
 		// Work in progress at a glance (#176): derived from sessions, asks, handoffs and thread summaries; no state of its own.
