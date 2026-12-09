@@ -2370,23 +2370,23 @@ type ConnectionEventReceivedPayload struct {
 	Draft      bool   `json:"draft"`
 
 	// Event The provider's event type, `pull_request` or `issues`.
-	Event      string   `json:"event"`
-	HeadBranch string   `json:"head_branch"`
-	Labels     []string `json:"labels"`
-	Merged     bool     `json:"merged"`
-	Number     int64    `json:"number"`
+	Event      string    `json:"event"`
+	HeadBranch string    `json:"head_branch"`
+	Labels     *[]string `json:"labels"`
+	Merged     bool      `json:"merged"`
+	Number     int64     `json:"number"`
 
 	// Repository owner/name.
 	Repository string `json:"repository"`
 	Sender     string `json:"sender"`
 
 	// Source The connector kind, `github`.
-	Source    string   `json:"source"`
-	State     string   `json:"state"`
-	Title     string   `json:"title"`
-	UpdatedAt string   `json:"updated_at"`
-	Url       string   `json:"url"`
-	Withheld  []string `json:"withheld"`
+	Source    string    `json:"source"`
+	State     string    `json:"state"`
+	Title     string    `json:"title"`
+	UpdatedAt string    `json:"updated_at"`
+	Url       string    `json:"url"`
+	Withheld  *[]string `json:"withheld"`
 }
 
 // ConnectionRevokedPayload The payload of `connection.revoked` (connections module): records that an admin revoked a connection; its stored secrets are erased with it. The event's actor is who did.

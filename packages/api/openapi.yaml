@@ -8906,13 +8906,13 @@ components:
         sender:
           type: string
         labels:
-          type: array
+          type: [array, "null"]
           items:
             type: string
         updated_at:
           type: string
         withheld:
-          type: array
+          type: [array, "null"]
           items:
             type: string
     MemoryEntryAddedPayload:

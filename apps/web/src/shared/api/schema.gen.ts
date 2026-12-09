@@ -4795,9 +4795,9 @@ export interface components {
             base_branch: string;
             author: string;
             sender: string;
-            labels: string[];
+            labels: string[] | null;
             updated_at: string;
-            withheld: string[];
+            withheld: string[] | null;
         };
         /** @description The payload of `memory.entry_added` (memory module): records a new memory entry of an agent. */
         MemoryEntryAddedPayload: {
