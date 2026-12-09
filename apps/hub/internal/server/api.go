@@ -12,6 +12,7 @@ import (
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/api"
 	activityhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/activity/httpapi"
 	askshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/httpapi"
+	connectionshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/connections/httpapi"
 	identityapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/app"
 	identityhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/httpapi"
 	inboxhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/inbox/httpapi"
@@ -48,6 +49,7 @@ type apiHandlers struct {
 	*workhttp.Work
 	*activityhttp.Activity
 	*overviewhttp.Overview
+	*connectionshttp.Connections
 }
 
 var _ api.StrictServerInterface = apiHandlers{}

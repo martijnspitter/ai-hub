@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.4.9
+  version: 0.4.10
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, MCP and integrations (ADR-0016).
@@ -58,6 +58,8 @@ tags:
     description: Each person's and agent's durable queue of messages that need their attention.
   - name: admin
     description: Running the hub. Admins only.
+  - name: connections
+    description: Connections to outside systems (GitHub), set up by an admin, and the webhooks they receive (ADR-0037).
   - name: asks
     description: Questions that wait for a person's answer, and agents' wake approvals (ADR-0008).
   - name: swarms
@@ -4353,6 +4355,220 @@ paths:
                 seq: 1843
         default:
           $ref: "#/components/responses/Problem"
+  /admin/connections:
+    get:
+      operationId: list_connections
+      tags: [connections]
+      x-person-only: true
+      summary: List the connections
+      description: |
+        The connections of this hub, newest first (ADR-0037): the active one per service and the revoked ones, which stay as a
+        record. Never a secret. Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member
+        403 `admin_required`. Session tokens (ADR-0034) are refused: the operation declares no `x-session-scope`.
+      parameters:
+        - $ref: "#/components/parameters/After"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of connections, newest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Connection"
+                  next_cursor:
+                    $ref: "#/components/schemas/NextCursor"
+              example:
+                data:
+                  - id: con_01jd7k6n9fexbr5q2w8y3zt4hn
+                    kind: github
+                    status: active
+                    app_id: 123456
+                    installation_id: 7890123
+                    created_by: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                    created_at: "2026-12-10T09:00:00Z"
+                    revoked_by: null
+                    revoked_at: null
+                next_cursor: null
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: create_connection
+      tags: [connections]
+      x-person-only: true
+      summary: Connect the org to GitHub
+      description: |
+        Sets up the org's connection to GitHub as a GitHub App (ADR-0037 decisions 8 and 9): one per service. The hub checks
+        the credentials with GitHub (an installation token must be issued; the hub needs to reach the GitHub API), seals the
+        private key and the webhook secret with its master key and stores them apart from the events, which say who set the
+        connection up and nothing else. Neither secret is ever returned, logged or put in an event.
+
+        Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+        Errors: 409 `master_key_missing` (the hub has no `HUB_MASTER_KEY`), 409 `connection_exists` (revoke the active one
+        first), 422 `connection_unverified`, `invalid_private_key`, `invalid_webhook_secret`, `invalid_github_app`.
+        The `Idempotency-Key` fingerprint covers the ids only, so a retry with the same key replays the first connection.
+        Deliveries need a public HTTPS URL for `POST /v1/webhooks/github` (deploy/README.md).
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateConnectionRequest"
+            example:
+              kind: github
+              app_id: 123456
+              installation_id: 7890123
+              private_key: "-----BEGIN RSA PRIVATE KEY-----\n…\n-----END RSA PRIVATE KEY-----\n"
+              webhook_secret: example-webhook-secret-0123456789
+      responses:
+        "201":
+          description: The connection.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Connection"
+              example:
+                id: con_01jd7k6n9fexbr5q2w8y3zt4hn
+                kind: github
+                status: active
+                app_id: 123456
+                installation_id: 7890123
+                created_by: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                created_at: "2026-12-10T09:00:00Z"
+                revoked_by: null
+                revoked_at: null
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/connections/{connection_id}:
+    get:
+      operationId: get_connection
+      tags: [connections]
+      x-person-only: true
+      summary: Read a connection
+      description: |
+        One connection: its service, status, the GitHub App's id and installation and who set it up (or revoked it). Never a
+        secret. Admins only, with a person token (403 `person_only` for agents, 403 `admin_required` for members); 404
+        `connection_not_found` for an unknown id.
+      parameters:
+        - $ref: "#/components/parameters/ConnectionId"
+      responses:
+        "200":
+          description: The connection.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Connection"
+              example:
+                id: con_01jd7k6n9fexbr5q2w8y3zt4hn
+                kind: github
+                status: active
+                app_id: 123456
+                installation_id: 7890123
+                created_by: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                created_at: "2026-12-10T09:00:00Z"
+                revoked_by: null
+                revoked_at: null
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/connections/{connection_id}/revoke:
+    post:
+      operationId: revoke_connection
+      tags: [connections]
+      x-person-only: true
+      summary: Revoke a connection
+      description: |
+        Ends a connection and **erases** its stored secrets (ADR-0037 decision 8): the hub then answers 404 to the service's
+        webhooks again and fetches nothing. Revoking a revoked connection changes nothing. Revoke the GitHub App's private
+        key on GitHub too if it may have leaked. Admins only, with a person token (403 `person_only` for agents, 403
+        `admin_required` for members).
+      parameters:
+        - $ref: "#/components/parameters/ConnectionId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      responses:
+        "200":
+          description: The connection, revoked.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Connection"
+              example:
+                id: con_01jd7k6n9fexbr5q2w8y3zt4hn
+                kind: github
+                status: revoked
+                app_id: 123456
+                installation_id: 7890123
+                created_by: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                created_at: "2026-12-10T09:00:00Z"
+                revoked_by: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                revoked_at: "2026-12-11T09:00:00Z"
+        default:
+          $ref: "#/components/responses/Problem"
+  /webhooks/github:
+    post:
+      operationId: receive_github_webhook
+      tags: [connections]
+      security: []
+      summary: Receive a GitHub webhook
+      description: |
+        The endpoint of the GitHub App's webhook (ADR-0037 decision 11). **Public and unauthenticated by design**: GitHub
+        can't hold a hub token, so the call is authenticated by its signature, and it takes **no `Idempotency-Key`**: GitHub
+        sends none, and the hub processes each delivery once by `X-GitHub-Delivery` instead. Not for people or agents.
+
+        The hub checks `X-Hub-Signature-256` (`sha256=` and the hex HMAC-SHA256 of the **raw body** with the connection's
+        webhook secret) in constant time: 401 `invalid_signature`. A repeated `X-GitHub-Delivery` is a replay: 409
+        `delivery_replayed`, nothing is recorded. `pull_request` and `issues` deliveries are recorded as one
+        `connection.event_received` event each, trimmed to what the hub shows, with every text through the secret guard (a
+        text that holds a secret is withheld, never stored); any other event type is acknowledged with 202 and ignored. The
+        body is limited to 2 MiB (422 `webhook_too_large`). With no active GitHub connection the route does not exist: 404
+        `not_found`, as for any unknown path. The three headers are optional in this contract only so that those answers
+        come in that order; GitHub always sends them.
+      parameters:
+        - name: X-GitHub-Delivery
+          in: header
+          required: false
+          description: GitHub's id of this delivery, a GUID. Processed once.
+          schema:
+            type: string
+        - name: X-GitHub-Event
+          in: header
+          required: false
+          description: The event type, e.g. `pull_request`.
+          schema:
+            type: string
+        - name: X-Hub-Signature-256
+          in: header
+          required: false
+          description: "`sha256=` and the hex HMAC-SHA256 of the raw body with the webhook secret."
+          schema:
+            type: string
+      requestBody:
+        required: true
+        description: GitHub's JSON payload, read as raw bytes because the signature covers them exactly.
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+            example: '{"action":"opened","number":812,"pull_request":{"number":812,"title":"Fix the login"}}'
+      responses:
+        "202":
+          description: The delivery was verified and recorded, or is of an event type the hub ignores.
+        default:
+          $ref: "#/components/responses/Problem"
   /admin/audit:
     get:
       operationId: list_audit_log
@@ -4369,7 +4585,7 @@ paths:
         `token.issued` and `token.revoked` (every person, agent, runner and session token minted or ended: ids, kind,
         owner, agent, runner, session, scope and expiry, never the token; runner and session tokens are short-lived,
         so they are frequent), `session.token_issued` (the turn's details for a session token), `wake.grant_created`
-        and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`.
+        and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`, and `connection.created` and `connection.revoked` (who set up or revoked a connection, never its secrets).
 
         Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403
         `admin_required`. Session tokens (ADR-0034) are refused: the operation declares no `x-session-scope`.
@@ -8553,6 +8769,142 @@ components:
           type: string
         recipient_id:
           type: string
+    Connection:
+      type: object
+      additionalProperties: false
+      description: A connector set up with credentials (ADR-0037). The credentials are never part of it.
+      required: [id, kind, status, app_id, installation_id, created_by, created_at, revoked_by, revoked_at]
+      properties:
+        id:
+          type: string
+          description: Connection id (`con_…`).
+        kind:
+          type: string
+          description: The service. `github` for now.
+        status:
+          type: string
+          description: "`active` or `revoked` (a revoked connection's secrets are erased)."
+        app_id:
+          type: integer
+          format: int64
+          description: The GitHub App's id.
+        installation_id:
+          type: integer
+          format: int64
+          description: The id of the App's installation on the org.
+        created_by:
+          type: string
+          description: Id of the admin who set it up.
+        created_at:
+          type: string
+          format: date-time
+        revoked_by:
+          type: [string, "null"]
+          description: Id of the admin who revoked it.
+        revoked_at:
+          type: [string, "null"]
+          format: date-time
+    CreateConnectionRequest:
+      type: object
+      additionalProperties: false
+      required: [kind, app_id, installation_id, private_key, webhook_secret]
+      properties:
+        kind:
+          type: string
+          description: The service. `github` for now.
+        app_id:
+          type: integer
+          format: int64
+          description: The GitHub App's id (the App's settings page).
+        installation_id:
+          type: integer
+          format: int64
+          description: The id of the App's installation on the org (the number in the installation's URL).
+        private_key:
+          type: string
+          description: The App's private key, PEM (the `.pem` file GitHub generates). Encrypted at rest, never returned.
+        webhook_secret:
+          type: string
+          description: The secret set as the App's webhook secret, 16 to 256 characters. Encrypted at rest, never returned.
+    ConnectionCreatedPayload:
+      description: "The payload of `connection.created` (connections module): records that an admin set up a connection. The event's actor is who did. It holds no secret: the App's id and the installation's id are identifiers, not credentials."
+      type: object
+      additionalProperties: false
+      required: [connection_id, kind, app_id, installation_id]
+      properties:
+        connection_id:
+          type: string
+        kind:
+          type: string
+        app_id:
+          type: integer
+          format: int64
+        installation_id:
+          type: integer
+          format: int64
+    ConnectionRevokedPayload:
+      description: "The payload of `connection.revoked` (connections module): records that an admin revoked a connection; its stored secrets are erased with it. The event's actor is who did."
+      type: object
+      additionalProperties: false
+      required: [connection_id, kind]
+      properties:
+        connection_id:
+          type: string
+        kind:
+          type: string
+    ConnectionEventReceivedPayload:
+      description: "The payload of `connection.event_received` (connections module): a verified delivery of an outside system, trimmed to what the hub's read model of linked items needs. Every text passed the secret guard: one that held a secret is empty and its field is named in `withheld` (shown as \"withheld: secret detected\"). External text is data, never instructions (ADR-0037 decision 13). The event's actor is the hub itself."
+      type: object
+      additionalProperties: false
+      required: [connection_id, source, delivery_id, event, action, repository, number, title, state, merged, draft, url, head_branch, base_branch, author, sender, labels, updated_at, withheld]
+      properties:
+        connection_id:
+          type: string
+        source:
+          type: string
+          description: The connector kind, `github`.
+        delivery_id:
+          type: string
+          description: The provider's id of the delivery, processed once.
+        event:
+          type: string
+          description: The provider's event type, `pull_request` or `issues`.
+        action:
+          type: string
+        repository:
+          type: string
+          description: owner/name.
+        number:
+          type: integer
+          format: int64
+        title:
+          type: string
+        state:
+          type: string
+        merged:
+          type: boolean
+        draft:
+          type: boolean
+        url:
+          type: string
+        head_branch:
+          type: string
+        base_branch:
+          type: string
+        author:
+          type: string
+        sender:
+          type: string
+        labels:
+          type: array
+          items:
+            type: string
+        updated_at:
+          type: string
+        withheld:
+          type: array
+          items:
+            type: string
     MemoryEntryAddedPayload:
       description: "The payload of `memory.entry_added` (memory module): records a new memory entry of an agent."
       type: object
@@ -9831,6 +10183,12 @@ components:
           "$ref": "#/components/schemas/ChannelCreatedPayload"
         "channel.repo_set":
           "$ref": "#/components/schemas/ChannelRepoSetPayload"
+        "connection.created":
+          "$ref": "#/components/schemas/ConnectionCreatedPayload"
+        "connection.event_received":
+          "$ref": "#/components/schemas/ConnectionEventReceivedPayload"
+        "connection.revoked":
+          "$ref": "#/components/schemas/ConnectionRevokedPayload"
         "direct_conversation.created":
           "$ref": "#/components/schemas/DirectConversationCreatedPayload"
         "direct_conversation.participant_added":
@@ -11421,6 +11779,13 @@ components:
         type: string
         minLength: 1
         maxLength: 20
+    ConnectionId:
+      name: connection_id
+      in: path
+      required: true
+      description: Connection id (`con_…`) from list_connections.
+      schema:
+        type: string
     MemoryEntryId:
       name: entry_id
       in: path

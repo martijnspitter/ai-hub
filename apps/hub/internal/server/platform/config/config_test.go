@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/secretbox"
 )
 
 func env(m map[string]string) func(string) (string, bool) {
@@ -256,5 +258,47 @@ func TestTheVAPIDPrivateKeyCannotComeFromTheConfigFile(t *testing.T) {
 	}
 	if _, err := Load(LoadOptions{File: file, LookupEnv: env(nil)}); err == nil {
 		t.Fatal("a private key in a file that may be committed must be refused")
+	}
+}
+
+func TestTheMasterKeyComesFromTheEnvironmentOrAFileAndNeverAppearsInErrors(t *testing.T) {
+	k1, _ := secretbox.Generate("k1")
+	k2, _ := secretbox.Generate("k2")
+	load := func(m map[string]string) (Config, error) {
+		m["HUB_DATABASE_URL"] = "postgres://x"
+		return Load(LoadOptions{LookupEnv: env(m), Overrides: Overrides{Dev: ptr(true)}})
+	}
+	if cfg, err := load(map[string]string{}); err != nil {
+		t.Fatalf("no master key is fine: %v", err)
+	} else if keys, err := cfg.Secrets.Keys(); err != nil || len(keys) != 0 {
+		t.Fatalf("no master key: %v %v", keys, err)
+	}
+	cfg, err := load(map[string]string{"HUB_MASTER_KEY": secretbox.Format(k2, k1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if keys, _ := cfg.Secrets.Keys(); len(keys) != 2 || keys[0].ID != "k2" {
+		t.Fatalf("the current key comes first: %v", keys)
+	}
+	file := filepath.Join(t.TempDir(), "master.key")
+	if err := os.WriteFile(file, []byte("# keys\n"+secretbox.Format(k1)+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if cfg, err := load(map[string]string{"HUB_MASTER_KEY_FILE": file}); err != nil {
+		t.Fatal(err)
+	} else if keys, _ := cfg.Secrets.Keys(); len(keys) != 1 || keys[0].ID != "k1" {
+		t.Fatalf("from a file: %v", keys)
+	}
+	for name, m := range map[string]map[string]string{
+		"both":       {"HUB_MASTER_KEY": secretbox.Format(k1), "HUB_MASTER_KEY_FILE": file},
+		"malformed":  {"HUB_MASTER_KEY": "k1:" + secretbox.Format(k1)[3:6]},
+		"no file":    {"HUB_MASTER_KEY_FILE": file + ".missing"},
+		"duplicated": {"HUB_MASTER_KEY": secretbox.Format(k1, k1)},
+	} {
+		if _, err := load(m); err == nil {
+			t.Errorf("%s: no error", name)
+		} else if strings.Contains(err.Error(), secretbox.Format(k1)[3:]) {
+			t.Errorf("%s: the error shows the key: %v", name, err)
+		}
 	}
 }

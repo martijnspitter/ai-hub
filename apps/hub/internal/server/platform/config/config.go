@@ -19,6 +19,8 @@ import (
 	"unicode"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/secretbox"
 )
 
 // Config is the complete server configuration.
@@ -33,6 +35,34 @@ type Config struct {
 	Auth             Auth     `yaml:"auth"`
 	Limits           Limits   `yaml:"limits"`
 	Push             Push     `yaml:"push"`
+	Secrets          Secrets  `yaml:"secrets"`
+}
+
+// Secrets configures the master key that encrypts what the hub stores for its connections (ADR-0037 decision 8). Without
+// one the hub runs, and setting up a connection is refused with a hint (ADR-0002: connections are optional).
+type Secrets struct {
+	// MasterKey is the key text (HUB_MASTER_KEY): "<id>:<base64 of 32 random bytes>", the current key first, then any
+	// earlier keys, comma separated, so that secrets sealed under them still open while keys rotate. Never part of any output.
+	MasterKey string `yaml:"-"`
+	// MasterKeyFile is a file holding the same text, one entry per line (HUB_MASTER_KEY_FILE), for secrets mounted as files.
+	MasterKeyFile string `yaml:"master_key_file"`
+}
+
+// Keys reads the master keys: none when neither is set. The error never contains key material.
+func (s Secrets) Keys() ([]secretbox.Key, error) {
+	text := s.MasterKey
+	if s.MasterKeyFile != "" {
+		raw, err := os.ReadFile(s.MasterKeyFile)
+		if err != nil {
+			return nil, fmt.Errorf("secrets.master_key_file (HUB_MASTER_KEY_FILE): %w", err)
+		}
+		text = string(raw)
+	}
+	keys, err := secretbox.Parse(text)
+	if err != nil {
+		return nil, fmt.Errorf("HUB_MASTER_KEY: %w", err)
+	}
+	return keys, nil
 }
 
 // Push configures Web Push (#104, ADR-0009): off unless the operator sets both VAPID keys, which `hub-server init`
@@ -236,6 +266,9 @@ func applyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 		"HUB_GOOGLE_DEVICE_CLIENT_SECRET": &cfg.Auth.Google.DeviceClientSecret,
 		"HUB_GOOGLE_ISSUER":               &cfg.Auth.Google.Issuer,
 
+		"HUB_MASTER_KEY":      &cfg.Secrets.MasterKey,
+		"HUB_MASTER_KEY_FILE": &cfg.Secrets.MasterKeyFile,
+
 		"HUB_VAPID_PUBLIC_KEY":  &cfg.Push.VAPIDPublicKey,
 		"HUB_VAPID_PRIVATE_KEY": &cfg.Push.VAPIDPrivateKey,
 	}
@@ -401,6 +434,15 @@ func (c Config) Validate() error {
 		p = append(p, "Web Push needs both HUB_VAPID_PUBLIC_KEY and HUB_VAPID_PRIVATE_KEY (hub-server init generates the pair), or neither")
 	case c.Push.Enabled():
 		if err := ValidateVAPID(c.Push.VAPIDPublicKey, c.Push.VAPIDPrivateKey); err != nil {
+			p = append(p, err.Error())
+		}
+	}
+
+	switch {
+	case c.Secrets.MasterKey != "" && c.Secrets.MasterKeyFile != "":
+		p = append(p, "set HUB_MASTER_KEY or HUB_MASTER_KEY_FILE, not both")
+	default:
+		if _, err := c.Secrets.Keys(); err != nil {
 			p = append(p, err.Error())
 		}
 	}

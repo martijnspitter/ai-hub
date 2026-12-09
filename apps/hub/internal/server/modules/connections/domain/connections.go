@@ -1,0 +1,141 @@
+// Package domain holds the rules of connections (ADR-0037, #423): a connector set up with credentials. Pure: no IO.
+//
+// A connection's secrets (the GitHub App's private key and webhook secret) are never part of an event or of this
+// package: they are stored encrypted beside the read model by the app layer (ADR-0037 decision 8).
+package domain
+
+import (
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
+)
+
+// Event types.
+const (
+	TypeConnectionCreated = "connection.created"
+	TypeConnectionRevoked = "connection.revoked"
+	TypeEventReceived     = "connection.event_received"
+)
+
+// Connector kinds. Linear joins with #425.
+const KindGitHub = "github"
+
+// Statuses of a connection.
+const (
+	StatusActive  = "active"
+	StatusRevoked = "revoked"
+)
+
+// ConnectionCreated records that an admin set up a connection. The event's actor is who did. It holds no secret: the
+// App's id and the installation's id are identifiers, not credentials.
+type ConnectionCreated struct {
+	ConnectionID   string `json:"connection_id"`
+	Kind           string `json:"kind"`
+	AppID          int64  `json:"app_id"`
+	InstallationID int64  `json:"installation_id"`
+}
+
+// EventType implements kernel.Event.
+func (ConnectionCreated) EventType() string { return TypeConnectionCreated }
+
+// ConnectionRevoked records that an admin revoked a connection; its stored secrets are erased with it. The event's
+// actor is who did.
+type ConnectionRevoked struct {
+	ConnectionID string `json:"connection_id"`
+	Kind         string `json:"kind"`
+}
+
+// EventType implements kernel.Event.
+func (ConnectionRevoked) EventType() string { return TypeConnectionRevoked }
+
+// EventReceived is the one inbound path of a connector (ADR-0037 decision 16): a verified delivery of an outside system,
+// trimmed to what the hub's read model of linked items needs (#424). Every text passed the secret guard: one that held a
+// secret is empty here and its field is named in Withheld. The event's actor is the hub itself.
+type EventReceived struct {
+	ConnectionID string   `json:"connection_id"`
+	Source       string   `json:"source"`      // the connector kind: "github"
+	DeliveryID   string   `json:"delivery_id"` // the provider's id of the delivery, processed once
+	Event        string   `json:"event"`       // the provider's event type: "pull_request" or "issues"
+	Action       string   `json:"action"`      // opened, closed, synchronize, edited, …
+	Repository   string   `json:"repository"`  // owner/name
+	Number       int64    `json:"number"`
+	Title        string   `json:"title"`
+	State        string   `json:"state"` // open or closed
+	Merged       bool     `json:"merged"`
+	Draft        bool     `json:"draft"`
+	URL          string   `json:"url"`
+	HeadBranch   string   `json:"head_branch"` // pull requests only
+	BaseBranch   string   `json:"base_branch"` // pull requests only
+	Author       string   `json:"author"`      // login of who opened it
+	Sender       string   `json:"sender"`      // login of who caused this delivery
+	Labels       []string `json:"labels"`
+	UpdatedAt    string   `json:"updated_at"`
+	Withheld     []string `json:"withheld"` // fields left empty because they held a secret ("withheld: secret detected")
+}
+
+// EventType implements kernel.Event.
+func (EventReceived) EventType() string { return TypeEventReceived }
+
+// Connection is what deciding about a connection needs to know.
+type Connection struct {
+	Exists bool
+	ID     string
+	Kind   string
+	Status string
+}
+
+// Active reports whether the connection exists and isn't revoked.
+func (c Connection) Active() bool { return c.Exists && c.Status == StatusActive }
+
+// Errors.
+var (
+	ErrInvalidKind = kernel.Invalid("invalid_connection_kind", "no connector of that kind",
+		"Connectors: github. (Linear follows.)")
+	ErrInvalidApp = kernel.Invalid("invalid_github_app", "the GitHub App id and the installation id are positive numbers",
+		"Find the App id on the App's settings page and the installation id in the URL of the installation (github.com/organizations/<org>/settings/installations/<id>).")
+	ErrConnectionExists = kernel.Conflict("connection_exists", "this hub already has a connection of that kind",
+		"There is one connection per service. Revoke it first (hub admin connections revoke <id>), then set up the new one.")
+	ErrConnectionNotFound = kernel.NotFound("connection_not_found", "no such connection",
+		"List them with hub admin connections list.")
+	ErrDeliveryReplayed = kernel.Conflict("delivery_replayed", "this delivery was received already",
+		"Nothing to do: each delivery is processed once. A new event has a new X-GitHub-Delivery id.")
+)
+
+// Create sets up a connection when the hub has no active one of that kind.
+func Create(id, kind string, appID, installationID int64, kindIsActive bool) ([]kernel.Event, error) {
+	if kind != KindGitHub {
+		return nil, ErrInvalidKind
+	}
+	if appID <= 0 || installationID <= 0 {
+		return nil, ErrInvalidApp
+	}
+	if kindIsActive {
+		return nil, ErrConnectionExists
+	}
+	return []kernel.Event{ConnectionCreated{ConnectionID: id, Kind: kind, AppID: appID, InstallationID: installationID}}, nil
+}
+
+// Revoke ends a connection. Revoking a revoked one records nothing.
+func Revoke(c Connection) ([]kernel.Event, error) {
+	if !c.Exists {
+		return nil, ErrConnectionNotFound
+	}
+	if c.Status == StatusRevoked {
+		return nil, nil
+	}
+	return []kernel.Event{ConnectionRevoked{ConnectionID: c.ID, Kind: c.Kind}}, nil
+}
+
+// Receive records a verified delivery for an active connection; seen says the delivery id was received before.
+func Receive(c Connection, e EventReceived, seen bool) ([]kernel.Event, error) {
+	if !c.Active() {
+		return nil, ErrConnectionNotFound
+	}
+	if seen {
+		return nil, ErrDeliveryReplayed
+	}
+	e.ConnectionID, e.Source = c.ID, c.Kind
+	return []kernel.Event{e}, nil
+}
+
+// ErrInvalidPayload is a delivery whose body isn't what its event type says (after its signature was verified).
+var ErrInvalidPayload = kernel.Invalid("invalid_webhook_payload", "the delivery's body is not a pull request or issue event",
+	"Check that the GitHub App sends the pull_request and issues events as JSON (content type application/json).")

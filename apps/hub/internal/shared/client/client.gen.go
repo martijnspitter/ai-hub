@@ -2322,6 +2322,77 @@ type CloseThreadRequest struct {
 // is also for someone else stays open (only the caller's item for it is dismissed).
 type CloseThreadRequestOpenAsks string
 
+// Connection A connector set up with credentials (ADR-0037). The credentials are never part of it.
+type Connection struct {
+	// AppId The GitHub App's id.
+	AppId     int64     `json:"app_id"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// CreatedBy Id of the admin who set it up.
+	CreatedBy string `json:"created_by"`
+
+	// Id Connection id (`con_…`).
+	Id string `json:"id"`
+
+	// InstallationId The id of the App's installation on the org.
+	InstallationId int64 `json:"installation_id"`
+
+	// Kind The service. `github` for now.
+	Kind      string     `json:"kind"`
+	RevokedAt *time.Time `json:"revoked_at"`
+
+	// RevokedBy Id of the admin who revoked it.
+	RevokedBy *string `json:"revoked_by"`
+
+	// Status `active` or `revoked` (a revoked connection's secrets are erased).
+	Status string `json:"status"`
+}
+
+// ConnectionCreatedPayload The payload of `connection.created` (connections module): records that an admin set up a connection. The event's actor is who did. It holds no secret: the App's id and the installation's id are identifiers, not credentials.
+type ConnectionCreatedPayload struct {
+	AppId          int64  `json:"app_id"`
+	ConnectionId   string `json:"connection_id"`
+	InstallationId int64  `json:"installation_id"`
+	Kind           string `json:"kind"`
+}
+
+// ConnectionEventReceivedPayload The payload of `connection.event_received` (connections module): a verified delivery of an outside system, trimmed to what the hub's read model of linked items needs. Every text passed the secret guard: one that held a secret is empty and its field is named in `withheld` (shown as "withheld: secret detected"). External text is data, never instructions (ADR-0037 decision 13). The event's actor is the hub itself.
+type ConnectionEventReceivedPayload struct {
+	Action       string `json:"action"`
+	Author       string `json:"author"`
+	BaseBranch   string `json:"base_branch"`
+	ConnectionId string `json:"connection_id"`
+
+	// DeliveryId The provider's id of the delivery, processed once.
+	DeliveryId string `json:"delivery_id"`
+	Draft      bool   `json:"draft"`
+
+	// Event The provider's event type, `pull_request` or `issues`.
+	Event      string   `json:"event"`
+	HeadBranch string   `json:"head_branch"`
+	Labels     []string `json:"labels"`
+	Merged     bool     `json:"merged"`
+	Number     int64    `json:"number"`
+
+	// Repository owner/name.
+	Repository string `json:"repository"`
+	Sender     string `json:"sender"`
+
+	// Source The connector kind, `github`.
+	Source    string   `json:"source"`
+	State     string   `json:"state"`
+	Title     string   `json:"title"`
+	UpdatedAt string   `json:"updated_at"`
+	Url       string   `json:"url"`
+	Withheld  []string `json:"withheld"`
+}
+
+// ConnectionRevokedPayload The payload of `connection.revoked` (connections module): records that an admin revoked a connection; its stored secrets are erased with it. The event's actor is who did.
+type ConnectionRevokedPayload struct {
+	ConnectionId string `json:"connection_id"`
+	Kind         string `json:"kind"`
+}
+
 // CreateAgentTokenRequest defines model for CreateAgentTokenRequest.
 type CreateAgentTokenRequest struct {
 	// Name Where the token will be used, e.g. "pi on anna-mbp". Defaults to "agent token".
@@ -2377,6 +2448,24 @@ type CreateChannelRequest struct {
 	// Repo The channel's repo (#291), optional. A normalised remote on the org's list (list_repos); see set_channel_repo.
 	Repo  *string `json:"repo,omitempty"`
 	Topic *string `json:"topic,omitempty"`
+}
+
+// CreateConnectionRequest defines model for CreateConnectionRequest.
+type CreateConnectionRequest struct {
+	// AppId The GitHub App's id (the App's settings page).
+	AppId int64 `json:"app_id"`
+
+	// InstallationId The id of the App's installation on the org (the number in the installation's URL).
+	InstallationId int64 `json:"installation_id"`
+
+	// Kind The service. `github` for now.
+	Kind string `json:"kind"`
+
+	// PrivateKey The App's private key, PEM (the `.pem` file GitHub generates). Encrypted at rest, never returned.
+	PrivateKey string `json:"private_key"`
+
+	// WebhookSecret The secret set as the App's webhook secret, 16 to 256 characters. Encrypted at rest, never returned.
+	WebhookSecret string `json:"webhook_secret"`
 }
 
 // CreateDirectConversationRequest defines model for CreateDirectConversationRequest.
@@ -2580,6 +2669,15 @@ type EventPayloads struct {
 
 	// ChannelRepoSet The payload of `channel.repo_set` (messaging module): records that a member set or cleared (Repo "") the repo of a channel.
 	ChannelRepoSet *ChannelRepoSetPayload `json:"channel.repo_set,omitempty"`
+
+	// ConnectionCreated The payload of `connection.created` (connections module): records that an admin set up a connection. The event's actor is who did. It holds no secret: the App's id and the installation's id are identifiers, not credentials.
+	ConnectionCreated *ConnectionCreatedPayload `json:"connection.created,omitempty"`
+
+	// ConnectionEventReceived The payload of `connection.event_received` (connections module): a verified delivery of an outside system, trimmed to what the hub's read model of linked items needs. Every text passed the secret guard: one that held a secret is empty and its field is named in `withheld` (shown as "withheld: secret detected"). External text is data, never instructions (ADR-0037 decision 13). The event's actor is the hub itself.
+	ConnectionEventReceived *ConnectionEventReceivedPayload `json:"connection.event_received,omitempty"`
+
+	// ConnectionRevoked The payload of `connection.revoked` (connections module): records that an admin revoked a connection; its stored secrets are erased with it. The event's actor is who did.
+	ConnectionRevoked *ConnectionRevokedPayload `json:"connection.revoked,omitempty"`
 
 	// DirectConversationCreated The payload of `direct_conversation.created` (messaging module): records a new direct conversation between people and/or agents.
 	DirectConversationCreated *DirectConversationCreatedPayload `json:"direct_conversation.created,omitempty"`
@@ -5653,6 +5751,9 @@ type AskId = string
 // ChannelRef defines model for ChannelRef.
 type ChannelRef = string
 
+// ConnectionId defines model for ConnectionId.
+type ConnectionId = string
+
 // ConversationId defines model for ConversationId.
 type ConversationId = string
 
@@ -5720,6 +5821,49 @@ type ListAuditLogParams struct {
 
 	// Limit Page size.
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListConnectionsParams defines parameters for ListConnections.
+type ListConnectionsParams struct {
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// CreateConnectionParams defines parameters for CreateConnection.
+type CreateConnectionParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// RevokeConnectionParams defines parameters for RevokeConnection.
+type RevokeConnectionParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // SetOrgParams defines parameters for SetOrg.
@@ -7165,6 +7309,18 @@ type RequestWakeParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// ReceiveGithubWebhookParams defines parameters for ReceiveGithubWebhook.
+type ReceiveGithubWebhookParams struct {
+	// XGitHubDelivery GitHub's id of this delivery, a GUID. Processed once.
+	XGitHubDelivery *string `json:"X-GitHub-Delivery,omitempty"`
+
+	// XGitHubEvent The event type, e.g. `pull_request`.
+	XGitHubEvent *string `json:"X-GitHub-Event,omitempty"`
+
+	// XHubSignature256 `sha256=` and the hex HMAC-SHA256 of the raw body with the webhook secret.
+	XHubSignature256 *string `json:"X-Hub-Signature-256,omitempty"`
+}
+
 // GetWorkStatusParams defines parameters for GetWorkStatus.
 type GetWorkStatusParams struct {
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
@@ -7173,6 +7329,9 @@ type GetWorkStatusParams struct {
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
 }
+
+// CreateConnectionJSONRequestBody defines body for CreateConnection for application/json ContentType.
+type CreateConnectionJSONRequestBody = CreateConnectionRequest
 
 // SetOrgJSONRequestBody defines body for SetOrg for application/json ContentType.
 type SetOrgJSONRequestBody = SetOrgRequest
@@ -7754,6 +7913,70 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /admin/audit (the `ListAuditLog` operationId).
 	ListAuditLog(ctx context.Context, params *ListAuditLogParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListConnections List the connections
+	//
+	// The connections of this hub, newest first (ADR-0037): the active one per service and the revoked ones, which stay as a
+	// record. Never a secret. Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member
+	// 403 `admin_required`. Session tokens (ADR-0034) are refused: the operation declares no `x-session-scope`.
+	//
+	// Corresponds with GET /admin/connections (the `ListConnections` operationId).
+	ListConnections(ctx context.Context, params *ListConnectionsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateConnectionWithBody Connect the org to GitHub
+	//
+	// Sets up the org's connection to GitHub as a GitHub App (ADR-0037 decisions 8 and 9): one per service. The hub checks
+	// the credentials with GitHub (an installation token must be issued; the hub needs to reach the GitHub API), seals the
+	// private key and the webhook secret with its master key and stores them apart from the events, which say who set the
+	// connection up and nothing else. Neither secret is ever returned, logged or put in an event.
+	//
+	// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+	// Errors: 409 `master_key_missing` (the hub has no `HUB_MASTER_KEY`), 409 `connection_exists` (revoke the active one
+	// first), 422 `connection_unverified`, `invalid_private_key`, `invalid_webhook_secret`, `invalid_github_app`.
+	// The `Idempotency-Key` fingerprint covers the ids only, so a retry with the same key replays the first connection.
+	// Deliveries need a public HTTPS URL for `POST /v1/webhooks/github` (deploy/README.md).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /admin/connections (the `CreateConnection` operationId).
+	CreateConnectionWithBody(ctx context.Context, params *CreateConnectionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateConnection Connect the org to GitHub
+	//
+	// Sets up the org's connection to GitHub as a GitHub App (ADR-0037 decisions 8 and 9): one per service. The hub checks
+	// the credentials with GitHub (an installation token must be issued; the hub needs to reach the GitHub API), seals the
+	// private key and the webhook secret with its master key and stores them apart from the events, which say who set the
+	// connection up and nothing else. Neither secret is ever returned, logged or put in an event.
+	//
+	// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+	// Errors: 409 `master_key_missing` (the hub has no `HUB_MASTER_KEY`), 409 `connection_exists` (revoke the active one
+	// first), 422 `connection_unverified`, `invalid_private_key`, `invalid_webhook_secret`, `invalid_github_app`.
+	// The `Idempotency-Key` fingerprint covers the ids only, so a retry with the same key replays the first connection.
+	// Deliveries need a public HTTPS URL for `POST /v1/webhooks/github` (deploy/README.md).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /admin/connections (the `CreateConnection` operationId).
+	CreateConnection(ctx context.Context, params *CreateConnectionParams, body CreateConnectionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetConnection Read a connection
+	//
+	// One connection: its service, status, the GitHub App's id and installation and who set it up (or revoked it). Never a
+	// secret. Admins only, with a person token (403 `person_only` for agents, 403 `admin_required` for members); 404
+	// `connection_not_found` for an unknown id.
+	//
+	// Corresponds with GET /admin/connections/{connection_id} (the `GetConnection` operationId).
+	GetConnection(ctx context.Context, connectionId ConnectionId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RevokeConnection Revoke a connection
+	//
+	// Ends a connection and **erases** its stored secrets (ADR-0037 decision 8): the hub then answers 404 to the service's
+	// webhooks again and fetches nothing. Revoking a revoked connection changes nothing. Revoke the GitHub App's private
+	// key on GitHub too if it may have leaked. Admins only, with a person token (403 `person_only` for agents, 403
+	// `admin_required` for members).
+	//
+	// Corresponds with POST /admin/connections/{connection_id}/revoke (the `RevokeConnection` operationId).
+	RevokeConnection(ctx context.Context, connectionId ConnectionId, params *RevokeConnectionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetOrgSettings Read the Org's settings
 	//
@@ -10177,6 +10400,26 @@ type ClientInterface interface {
 	// Corresponds with POST /wake-requests (the `RequestWake` operationId).
 	RequestWake(ctx context.Context, params *RequestWakeParams, body RequestWakeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ReceiveGithubWebhookWithBody Receive a GitHub webhook
+	//
+	// The endpoint of the GitHub App's webhook (ADR-0037 decision 11). **Public and unauthenticated by design**: GitHub
+	// can't hold a hub token, so the call is authenticated by its signature, and it takes **no `Idempotency-Key`**: GitHub
+	// sends none, and the hub processes each delivery once by `X-GitHub-Delivery` instead. Not for people or agents.
+	//
+	// The hub checks `X-Hub-Signature-256` (`sha256=` and the hex HMAC-SHA256 of the **raw body** with the connection's
+	// webhook secret) in constant time: 401 `invalid_signature`. A repeated `X-GitHub-Delivery` is a replay: 409
+	// `delivery_replayed`, nothing is recorded. `pull_request` and `issues` deliveries are recorded as one
+	// `connection.event_received` event each, trimmed to what the hub shows, with every text through the secret guard (a
+	// text that holds a secret is withheld, never stored); any other event type is acknowledged with 202 and ignored. The
+	// body is limited to 2 MiB (422 `webhook_too_large`). With no active GitHub connection the route does not exist: 404
+	// `not_found`, as for any unknown path. The three headers are optional in this contract only so that those answers
+	// come in that order; GitHub always sends them.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /webhooks/github (the `ReceiveGithubWebhook` operationId).
+	ReceiveGithubWebhookWithBody(ctx context.Context, params *ReceiveGithubWebhookParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetWorkStatus Work in progress at a glance
 	//
 	// Your unit's work in progress (#176): what your agent and its sessions work on, what you and your agent wait on
@@ -10209,6 +10452,120 @@ type ClientInterface interface {
 // Corresponds with GET /admin/audit (the `ListAuditLog` operationId).
 func (c *Client) ListAuditLog(ctx context.Context, params *ListAuditLogParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListAuditLogRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListConnections List the connections
+//
+// The connections of this hub, newest first (ADR-0037): the active one per service and the revoked ones, which stay as a
+// record. Never a secret. Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member
+// 403 `admin_required`. Session tokens (ADR-0034) are refused: the operation declares no `x-session-scope`.
+//
+// Corresponds with GET /admin/connections (the `ListConnections` operationId).
+func (c *Client) ListConnections(ctx context.Context, params *ListConnectionsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListConnectionsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateConnectionWithBody Connect the org to GitHub
+//
+// Sets up the org's connection to GitHub as a GitHub App (ADR-0037 decisions 8 and 9): one per service. The hub checks
+// the credentials with GitHub (an installation token must be issued; the hub needs to reach the GitHub API), seals the
+// private key and the webhook secret with its master key and stores them apart from the events, which say who set the
+// connection up and nothing else. Neither secret is ever returned, logged or put in an event.
+//
+// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+// Errors: 409 `master_key_missing` (the hub has no `HUB_MASTER_KEY`), 409 `connection_exists` (revoke the active one
+// first), 422 `connection_unverified`, `invalid_private_key`, `invalid_webhook_secret`, `invalid_github_app`.
+// The `Idempotency-Key` fingerprint covers the ids only, so a retry with the same key replays the first connection.
+// Deliveries need a public HTTPS URL for `POST /v1/webhooks/github` (deploy/README.md).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /admin/connections (the `CreateConnection` operationId).
+func (c *Client) CreateConnectionWithBody(ctx context.Context, params *CreateConnectionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateConnectionRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateConnection Connect the org to GitHub
+//
+// Sets up the org's connection to GitHub as a GitHub App (ADR-0037 decisions 8 and 9): one per service. The hub checks
+// the credentials with GitHub (an installation token must be issued; the hub needs to reach the GitHub API), seals the
+// private key and the webhook secret with its master key and stores them apart from the events, which say who set the
+// connection up and nothing else. Neither secret is ever returned, logged or put in an event.
+//
+// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+// Errors: 409 `master_key_missing` (the hub has no `HUB_MASTER_KEY`), 409 `connection_exists` (revoke the active one
+// first), 422 `connection_unverified`, `invalid_private_key`, `invalid_webhook_secret`, `invalid_github_app`.
+// The `Idempotency-Key` fingerprint covers the ids only, so a retry with the same key replays the first connection.
+// Deliveries need a public HTTPS URL for `POST /v1/webhooks/github` (deploy/README.md).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /admin/connections (the `CreateConnection` operationId).
+func (c *Client) CreateConnection(ctx context.Context, params *CreateConnectionParams, body CreateConnectionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateConnectionRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetConnection Read a connection
+//
+// One connection: its service, status, the GitHub App's id and installation and who set it up (or revoked it). Never a
+// secret. Admins only, with a person token (403 `person_only` for agents, 403 `admin_required` for members); 404
+// `connection_not_found` for an unknown id.
+//
+// Corresponds with GET /admin/connections/{connection_id} (the `GetConnection` operationId).
+func (c *Client) GetConnection(ctx context.Context, connectionId ConnectionId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetConnectionRequest(c.Server, connectionId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RevokeConnection Revoke a connection
+//
+// Ends a connection and **erases** its stored secrets (ADR-0037 decision 8): the hub then answers 404 to the service's
+// webhooks again and fetches nothing. Revoking a revoked connection changes nothing. Revoke the GitHub App's private
+// key on GitHub too if it may have leaked. Admins only, with a person token (403 `person_only` for agents, 403
+// `admin_required` for members).
+//
+// Corresponds with POST /admin/connections/{connection_id}/revoke (the `RevokeConnection` operationId).
+func (c *Client) RevokeConnection(ctx context.Context, connectionId ConnectionId, params *RevokeConnectionParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRevokeConnectionRequest(c.Server, connectionId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -14423,6 +14780,36 @@ func (c *Client) RequestWake(ctx context.Context, params *RequestWakeParams, bod
 	return c.Client.Do(req)
 }
 
+// ReceiveGithubWebhookWithBody Receive a GitHub webhook
+//
+// The endpoint of the GitHub App's webhook (ADR-0037 decision 11). **Public and unauthenticated by design**: GitHub
+// can't hold a hub token, so the call is authenticated by its signature, and it takes **no `Idempotency-Key`**: GitHub
+// sends none, and the hub processes each delivery once by `X-GitHub-Delivery` instead. Not for people or agents.
+//
+// The hub checks `X-Hub-Signature-256` (`sha256=` and the hex HMAC-SHA256 of the **raw body** with the connection's
+// webhook secret) in constant time: 401 `invalid_signature`. A repeated `X-GitHub-Delivery` is a replay: 409
+// `delivery_replayed`, nothing is recorded. `pull_request` and `issues` deliveries are recorded as one
+// `connection.event_received` event each, trimmed to what the hub shows, with every text through the secret guard (a
+// text that holds a secret is withheld, never stored); any other event type is acknowledged with 202 and ignored. The
+// body is limited to 2 MiB (422 `webhook_too_large`). With no active GitHub connection the route does not exist: 404
+// `not_found`, as for any unknown path. The three headers are optional in this contract only so that those answers
+// come in that order; GitHub always sends them.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /webhooks/github (the `ReceiveGithubWebhook` operationId).
+func (c *Client) ReceiveGithubWebhookWithBody(ctx context.Context, params *ReceiveGithubWebhookParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReceiveGithubWebhookRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetWorkStatus Work in progress at a glance
 //
 // Your unit's work in progress (#176): what your agent and its sessions work on, what you and your agent wait on
@@ -14518,6 +14905,272 @@ func NewListAuditLogRequest(server string, params *ListAuditLogParams) (*http.Re
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListConnectionsRequest constructs an http.Request for the ListConnections method
+func NewListConnectionsRequest(server string, params *ListConnectionsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/admin/connections"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateConnectionRequest calls the generic CreateConnection builder with application/json body
+func NewCreateConnectionRequest(server string, params *CreateConnectionParams, body CreateConnectionJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateConnectionRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewCreateConnectionRequestWithBody constructs an http.Request for the CreateConnection method, with any body, and a specified content type
+func NewCreateConnectionRequestWithBody(server string, params *CreateConnectionParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/admin/connections"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGetConnectionRequest constructs an http.Request for the GetConnection method
+func NewGetConnectionRequest(server string, connectionId ConnectionId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "connection_id", connectionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/admin/connections/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRevokeConnectionRequest constructs an http.Request for the RevokeConnection method
+func NewRevokeConnectionRequest(server string, connectionId ConnectionId, params *RevokeConnectionParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "connection_id", connectionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/admin/connections/" + pathParam0 + "/revoke"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
 	}
 
 	return req, nil
@@ -23460,6 +24113,72 @@ func NewRequestWakeRequestWithBody(server string, params *RequestWakeParams, con
 	return req, nil
 }
 
+// NewReceiveGithubWebhookRequestWithBody constructs an http.Request for the ReceiveGithubWebhook method, with any body, and a specified content type
+func NewReceiveGithubWebhookRequestWithBody(server string, params *ReceiveGithubWebhookParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/webhooks/github"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.XGitHubDelivery != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-GitHub-Delivery", *params.XGitHubDelivery, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-GitHub-Delivery", headerParam0)
+		}
+
+		if params.XGitHubEvent != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "X-GitHub-Event", *params.XGitHubEvent, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-GitHub-Event", headerParam1)
+		}
+
+		if params.XHubSignature256 != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "X-Hub-Signature-256", *params.XHubSignature256, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Hub-Signature-256", headerParam2)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewGetWorkStatusRequest constructs an http.Request for the GetWorkStatus method
 func NewGetWorkStatusRequest(server string, params *GetWorkStatusParams) (*http.Request, error) {
 	var err error
@@ -23577,6 +24296,76 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /admin/audit (the `ListAuditLog` operationId).
 	ListAuditLogWithResponse(ctx context.Context, params *ListAuditLogParams, reqEditors ...RequestEditorFn) (*ListAuditLogResponse, error)
+
+	// ListConnectionsWithResponse List the connections
+	//
+	// The connections of this hub, newest first (ADR-0037): the active one per service and the revoked ones, which stay as a
+	// record. Never a secret. Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member
+	// 403 `admin_required`. Session tokens (ADR-0034) are refused: the operation declares no `x-session-scope`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /admin/connections (the `ListConnections` operationId).
+	ListConnectionsWithResponse(ctx context.Context, params *ListConnectionsParams, reqEditors ...RequestEditorFn) (*ListConnectionsResponse, error)
+
+	// CreateConnectionWithBodyWithResponse Connect the org to GitHub
+	//
+	// Sets up the org's connection to GitHub as a GitHub App (ADR-0037 decisions 8 and 9): one per service. The hub checks
+	// the credentials with GitHub (an installation token must be issued; the hub needs to reach the GitHub API), seals the
+	// private key and the webhook secret with its master key and stores them apart from the events, which say who set the
+	// connection up and nothing else. Neither secret is ever returned, logged or put in an event.
+	//
+	// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+	// Errors: 409 `master_key_missing` (the hub has no `HUB_MASTER_KEY`), 409 `connection_exists` (revoke the active one
+	// first), 422 `connection_unverified`, `invalid_private_key`, `invalid_webhook_secret`, `invalid_github_app`.
+	// The `Idempotency-Key` fingerprint covers the ids only, so a retry with the same key replays the first connection.
+	// Deliveries need a public HTTPS URL for `POST /v1/webhooks/github` (deploy/README.md).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /admin/connections (the `CreateConnection` operationId).
+	CreateConnectionWithBodyWithResponse(ctx context.Context, params *CreateConnectionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateConnectionResponse, error)
+
+	// CreateConnectionWithResponse Connect the org to GitHub
+	//
+	// Sets up the org's connection to GitHub as a GitHub App (ADR-0037 decisions 8 and 9): one per service. The hub checks
+	// the credentials with GitHub (an installation token must be issued; the hub needs to reach the GitHub API), seals the
+	// private key and the webhook secret with its master key and stores them apart from the events, which say who set the
+	// connection up and nothing else. Neither secret is ever returned, logged or put in an event.
+	//
+	// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+	// Errors: 409 `master_key_missing` (the hub has no `HUB_MASTER_KEY`), 409 `connection_exists` (revoke the active one
+	// first), 422 `connection_unverified`, `invalid_private_key`, `invalid_webhook_secret`, `invalid_github_app`.
+	// The `Idempotency-Key` fingerprint covers the ids only, so a retry with the same key replays the first connection.
+	// Deliveries need a public HTTPS URL for `POST /v1/webhooks/github` (deploy/README.md).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /admin/connections (the `CreateConnection` operationId).
+	CreateConnectionWithResponse(ctx context.Context, params *CreateConnectionParams, body CreateConnectionJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateConnectionResponse, error)
+
+	// GetConnectionWithResponse Read a connection
+	//
+	// One connection: its service, status, the GitHub App's id and installation and who set it up (or revoked it). Never a
+	// secret. Admins only, with a person token (403 `person_only` for agents, 403 `admin_required` for members); 404
+	// `connection_not_found` for an unknown id.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /admin/connections/{connection_id} (the `GetConnection` operationId).
+	GetConnectionWithResponse(ctx context.Context, connectionId ConnectionId, reqEditors ...RequestEditorFn) (*GetConnectionResponse, error)
+
+	// RevokeConnectionWithResponse Revoke a connection
+	//
+	// Ends a connection and **erases** its stored secrets (ADR-0037 decision 8): the hub then answers 404 to the service's
+	// webhooks again and fetches nothing. Revoking a revoked connection changes nothing. Revoke the GitHub App's private
+	// key on GitHub too if it may have leaked. Admins only, with a person token (403 `person_only` for agents, 403
+	// `admin_required` for members).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /admin/connections/{connection_id}/revoke (the `RevokeConnection` operationId).
+	RevokeConnectionWithResponse(ctx context.Context, connectionId ConnectionId, params *RevokeConnectionParams, reqEditors ...RequestEditorFn) (*RevokeConnectionResponse, error)
 
 	// GetOrgSettingsWithResponse Read the Org's settings
 	//
@@ -26148,6 +26937,26 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /wake-requests (the `RequestWake` operationId).
 	RequestWakeWithResponse(ctx context.Context, params *RequestWakeParams, body RequestWakeJSONRequestBody, reqEditors ...RequestEditorFn) (*RequestWakeResponse, error)
 
+	// ReceiveGithubWebhookWithBodyWithResponse Receive a GitHub webhook
+	//
+	// The endpoint of the GitHub App's webhook (ADR-0037 decision 11). **Public and unauthenticated by design**: GitHub
+	// can't hold a hub token, so the call is authenticated by its signature, and it takes **no `Idempotency-Key`**: GitHub
+	// sends none, and the hub processes each delivery once by `X-GitHub-Delivery` instead. Not for people or agents.
+	//
+	// The hub checks `X-Hub-Signature-256` (`sha256=` and the hex HMAC-SHA256 of the **raw body** with the connection's
+	// webhook secret) in constant time: 401 `invalid_signature`. A repeated `X-GitHub-Delivery` is a replay: 409
+	// `delivery_replayed`, nothing is recorded. `pull_request` and `issues` deliveries are recorded as one
+	// `connection.event_received` event each, trimmed to what the hub shows, with every text through the secret guard (a
+	// text that holds a secret is withheld, never stored); any other event type is acknowledged with 202 and ignored. The
+	// body is limited to 2 MiB (422 `webhook_too_large`). With no active GitHub connection the route does not exist: 404
+	// `not_found`, as for any unknown path. The three headers are optional in this contract only so that those answers
+	// come in that order; GitHub always sends them.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /webhooks/github (the `ReceiveGithubWebhook` operationId).
+	ReceiveGithubWebhookWithBodyWithResponse(ctx context.Context, params *ReceiveGithubWebhookParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReceiveGithubWebhookResponse, error)
+
 	// GetWorkStatusWithResponse Work in progress at a glance
 	//
 	// Your unit's work in progress (#176): what your agent and its sessions work on, what you and your agent wait on
@@ -26215,6 +27024,208 @@ func (r ListAuditLogResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ListAuditLogResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListConnectionsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data []Connection `json:"data"`
+
+		// NextCursor Opaque cursor for the next page, or null when there are no more items.
+		NextCursor *NextCursor `json:"next_cursor"`
+	}
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListConnectionsResponse) GetJSON200() *struct {
+	Data []Connection `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListConnectionsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListConnectionsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListConnectionsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListConnectionsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListConnectionsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateConnectionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Connection
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateConnectionResponse) GetJSON201() *Connection {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateConnectionResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateConnectionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateConnectionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateConnectionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateConnectionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetConnectionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Connection
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetConnectionResponse) GetJSON200() *Connection {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetConnectionResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetConnectionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetConnectionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetConnectionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetConnectionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RevokeConnectionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Connection
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RevokeConnectionResponse) GetJSON200() *Connection {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RevokeConnectionResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RevokeConnectionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RevokeConnectionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RevokeConnectionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RevokeConnectionResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -32452,6 +33463,47 @@ func (r RequestWakeResponse) ContentType() string {
 	return ""
 }
 
+type ReceiveGithubWebhookResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ReceiveGithubWebhookResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ReceiveGithubWebhookResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReceiveGithubWebhookResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReceiveGithubWebhookResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReceiveGithubWebhookResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetWorkStatusResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -32525,6 +33577,106 @@ func (c *ClientWithResponses) ListAuditLogWithResponse(ctx context.Context, para
 		return nil, err
 	}
 	return ParseListAuditLogResponse(rsp)
+}
+
+// ListConnectionsWithResponse List the connections
+//
+// The connections of this hub, newest first (ADR-0037): the active one per service and the revoked ones, which stay as a
+// record. Never a secret. Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member
+// 403 `admin_required`. Session tokens (ADR-0034) are refused: the operation declares no `x-session-scope`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /admin/connections (the `ListConnections` operationId).
+func (c *ClientWithResponses) ListConnectionsWithResponse(ctx context.Context, params *ListConnectionsParams, reqEditors ...RequestEditorFn) (*ListConnectionsResponse, error) {
+	rsp, err := c.ListConnections(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListConnectionsResponse(rsp)
+}
+
+// CreateConnectionWithBodyWithResponse Connect the org to GitHub
+//
+// Sets up the org's connection to GitHub as a GitHub App (ADR-0037 decisions 8 and 9): one per service. The hub checks
+// the credentials with GitHub (an installation token must be issued; the hub needs to reach the GitHub API), seals the
+// private key and the webhook secret with its master key and stores them apart from the events, which say who set the
+// connection up and nothing else. Neither secret is ever returned, logged or put in an event.
+//
+// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+// Errors: 409 `master_key_missing` (the hub has no `HUB_MASTER_KEY`), 409 `connection_exists` (revoke the active one
+// first), 422 `connection_unverified`, `invalid_private_key`, `invalid_webhook_secret`, `invalid_github_app`.
+// The `Idempotency-Key` fingerprint covers the ids only, so a retry with the same key replays the first connection.
+// Deliveries need a public HTTPS URL for `POST /v1/webhooks/github` (deploy/README.md).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /admin/connections (the `CreateConnection` operationId).
+func (c *ClientWithResponses) CreateConnectionWithBodyWithResponse(ctx context.Context, params *CreateConnectionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateConnectionResponse, error) {
+	rsp, err := c.CreateConnectionWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateConnectionResponse(rsp)
+}
+
+// CreateConnectionWithResponse Connect the org to GitHub
+//
+// Sets up the org's connection to GitHub as a GitHub App (ADR-0037 decisions 8 and 9): one per service. The hub checks
+// the credentials with GitHub (an installation token must be issued; the hub needs to reach the GitHub API), seals the
+// private key and the webhook secret with its master key and stores them apart from the events, which say who set the
+// connection up and nothing else. Neither secret is ever returned, logged or put in an event.
+//
+// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+// Errors: 409 `master_key_missing` (the hub has no `HUB_MASTER_KEY`), 409 `connection_exists` (revoke the active one
+// first), 422 `connection_unverified`, `invalid_private_key`, `invalid_webhook_secret`, `invalid_github_app`.
+// The `Idempotency-Key` fingerprint covers the ids only, so a retry with the same key replays the first connection.
+// Deliveries need a public HTTPS URL for `POST /v1/webhooks/github` (deploy/README.md).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /admin/connections (the `CreateConnection` operationId).
+func (c *ClientWithResponses) CreateConnectionWithResponse(ctx context.Context, params *CreateConnectionParams, body CreateConnectionJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateConnectionResponse, error) {
+	rsp, err := c.CreateConnection(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateConnectionResponse(rsp)
+}
+
+// GetConnectionWithResponse Read a connection
+//
+// One connection: its service, status, the GitHub App's id and installation and who set it up (or revoked it). Never a
+// secret. Admins only, with a person token (403 `person_only` for agents, 403 `admin_required` for members); 404
+// `connection_not_found` for an unknown id.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /admin/connections/{connection_id} (the `GetConnection` operationId).
+func (c *ClientWithResponses) GetConnectionWithResponse(ctx context.Context, connectionId ConnectionId, reqEditors ...RequestEditorFn) (*GetConnectionResponse, error) {
+	rsp, err := c.GetConnection(ctx, connectionId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetConnectionResponse(rsp)
+}
+
+// RevokeConnectionWithResponse Revoke a connection
+//
+// Ends a connection and **erases** its stored secrets (ADR-0037 decision 8): the hub then answers 404 to the service's
+// webhooks again and fetches nothing. Revoking a revoked connection changes nothing. Revoke the GitHub App's private
+// key on GitHub too if it may have leaked. Admins only, with a person token (403 `person_only` for agents, 403
+// `admin_required` for members).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /admin/connections/{connection_id}/revoke (the `RevokeConnection` operationId).
+func (c *ClientWithResponses) RevokeConnectionWithResponse(ctx context.Context, connectionId ConnectionId, params *RevokeConnectionParams, reqEditors ...RequestEditorFn) (*RevokeConnectionResponse, error) {
+	rsp, err := c.RevokeConnection(ctx, connectionId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRevokeConnectionResponse(rsp)
 }
 
 // GetOrgSettingsWithResponse Read the Org's settings
@@ -36167,6 +37319,32 @@ func (c *ClientWithResponses) RequestWakeWithResponse(ctx context.Context, param
 	return ParseRequestWakeResponse(rsp)
 }
 
+// ReceiveGithubWebhookWithBodyWithResponse Receive a GitHub webhook
+//
+// The endpoint of the GitHub App's webhook (ADR-0037 decision 11). **Public and unauthenticated by design**: GitHub
+// can't hold a hub token, so the call is authenticated by its signature, and it takes **no `Idempotency-Key`**: GitHub
+// sends none, and the hub processes each delivery once by `X-GitHub-Delivery` instead. Not for people or agents.
+//
+// The hub checks `X-Hub-Signature-256` (`sha256=` and the hex HMAC-SHA256 of the **raw body** with the connection's
+// webhook secret) in constant time: 401 `invalid_signature`. A repeated `X-GitHub-Delivery` is a replay: 409
+// `delivery_replayed`, nothing is recorded. `pull_request` and `issues` deliveries are recorded as one
+// `connection.event_received` event each, trimmed to what the hub shows, with every text through the secret guard (a
+// text that holds a secret is withheld, never stored); any other event type is acknowledged with 202 and ignored. The
+// body is limited to 2 MiB (422 `webhook_too_large`). With no active GitHub connection the route does not exist: 404
+// `not_found`, as for any unknown path. The three headers are optional in this contract only so that those answers
+// come in that order; GitHub always sends them.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /webhooks/github (the `ReceiveGithubWebhook` operationId).
+func (c *ClientWithResponses) ReceiveGithubWebhookWithBodyWithResponse(ctx context.Context, params *ReceiveGithubWebhookParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReceiveGithubWebhookResponse, error) {
+	rsp, err := c.ReceiveGithubWebhookWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReceiveGithubWebhookResponse(rsp)
+}
+
 // GetWorkStatusWithResponse Work in progress at a glance
 //
 // Your unit's work in progress (#176): what your agent and its sessions work on, what you and your agent wait on
@@ -36208,6 +37386,143 @@ func ParseListAuditLogResponse(rsp *http.Response) (*ListAuditLogResponse, error
 			// NextCursor Opaque cursor for the next page, or null when there are no more items.
 			NextCursor *NextCursor `json:"next_cursor"`
 		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListConnectionsResponse parses an HTTP response from a ListConnectionsWithResponse call
+func ParseListConnectionsResponse(rsp *http.Response) (*ListConnectionsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListConnectionsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data []Connection `json:"data"`
+
+			// NextCursor Opaque cursor for the next page, or null when there are no more items.
+			NextCursor *NextCursor `json:"next_cursor"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateConnectionResponse parses an HTTP response from a CreateConnectionWithResponse call
+func ParseCreateConnectionResponse(rsp *http.Response) (*CreateConnectionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateConnectionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Connection
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetConnectionResponse parses an HTTP response from a GetConnectionWithResponse call
+func ParseGetConnectionResponse(rsp *http.Response) (*GetConnectionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetConnectionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Connection
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRevokeConnectionResponse parses an HTTP response from a RevokeConnectionWithResponse call
+func ParseRevokeConnectionResponse(rsp *http.Response) (*RevokeConnectionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RevokeConnectionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Connection
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -40512,6 +41827,35 @@ func ParseRequestWakeResponse(rsp *http.Response) (*RequestWakeResponse, error) 
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseReceiveGithubWebhookResponse parses an HTTP response from a ReceiveGithubWebhookWithResponse call
+func ParseReceiveGithubWebhookResponse(rsp *http.Response) (*ReceiveGithubWebhookResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReceiveGithubWebhookResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 202:
+		break // No content-type
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem

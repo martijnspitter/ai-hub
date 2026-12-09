@@ -64,3 +64,24 @@ fails when they drift (every kind of caller: a thread is found exactly when `get
 after the query: `limit`, counts and snippets would carry what an invisible thread said. The index is a generated
 column on `messages` (`search`, config `hub_search`), so edits, deletes and rebuilds need no projector code.
 `SEARCH_BENCH=1 go test ./internal/server/modules/messaging/app -run TestSearchLatency -v` measures it on generated data.
+
+## Connections (ADR-0037, #423)
+`connections` holds the org's connection to GitHub (Linear joins with #425) and the one inbound path of a connector.
+- **Inert without a connection** (decision 15): no connection, no route (`POST /v1/webhooks/github` is 404 as for any unknown
+  path), no fetch. The code is always compiled in. A test per behaviour runs with none.
+- **Secrets are never in an event, a log, a result or an API response.** They live in `connection_secrets`, sealed by a
+  `secretbox.Keyring` (`platform/secretbox`: AES-GCM envelope, key id per secret for rotation, `HUB_MASTER_KEY` or
+  `HUB_MASTER_KEY_FILE`; no key = the hub runs and setting up is 409 `master_key_missing`). The table is **not projected**:
+  the app writes it before the command, the projector of `connection.revoked` erases it, `Reset` leaves it. An idempotent
+  replay or a refused command erases the rows the failed attempt wrote. The idempotency fingerprint covers ids only, never a secret.
+- **A webhook is a public operation** (`security: []`, no `Idempotency-Key`: the provider sends none; each delivery is
+  processed once by its id instead, `connection_deliveries`). The body is read raw (`application/octet-stream` in the spec, so
+  the generated handler hands over the bytes) and verified with an HMAC in constant time *before* anything is parsed. A new
+  provider (Linear) adds its own receiver the same way and records the same `connection.event_received`, never a second path.
+- **External text is data, and is guarded before it is stored** (`domain.ParseGitHub`: a text with a secret is left empty and
+  its field named in `withheld`; lengths are bounded; control characters dropped). Add a field to the payload, and it goes through
+  the same `withholder`.
+- **GitHub App authentication** (`app/githubapp.go`: RS256 JWT, installation token) sits behind `GitHubAuth`; tests use an
+  `httptest` fake (`server.WithGitHubAuth`). Nothing fetches yet except `create_connection`'s verification (slice 1b adds the
+  reconciliation fetch, which must run in a reactor, never in a write transaction).
+- Admin only and person-only (`x-person-only`); the `connection.*` events are in the admin audit log.

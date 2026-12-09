@@ -42,6 +42,11 @@ Web Push (#104): with HUB_VAPID_PUBLIC_KEY and HUB_VAPID_PRIVATE_KEY (hub-server
 in to push notifications in the browser; without them push is off and the hub works the same. The private key is read
 from the environment only and is never logged or served. Push services (FCM, Mozilla, Apple) must be reachable over https.
 
+Connections (ADR-0037, #423): with HUB_MASTER_KEY (or HUB_MASTER_KEY_FILE; hub-server init generates one) an admin can connect the org
+to GitHub (hub admin connections create github). The key encrypts the connection's credentials in the database; keep a backup:
+without it they can't be read again. Without a key the hub runs the same and refuses to set a connection up. Never logged or served.
+GitHub's webhooks need the hub's public HTTPS URL: POST /v1/webhooks/github (deploy/README.md).
+
 Sign-in (ADR-0011): dev login in dev mode only. Google sign-in with HUB_GOOGLE_CLIENT_ID and
 HUB_GOOGLE_CLIENT_SECRET (web app; redirect URI <public URL>/v1/auth/google/callback) and
 HUB_GOOGLE_DEVICE_CLIENT_ID and HUB_GOOGLE_DEVICE_CLIENT_SECRET (hub login). Who may join:

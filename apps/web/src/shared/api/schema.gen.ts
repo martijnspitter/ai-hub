@@ -2089,6 +2089,117 @@ export interface paths {
         patch: operations["set_org"];
         trace?: never;
     };
+    "/admin/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the connections
+         * @description The connections of this hub, newest first (ADR-0037): the active one per service and the revoked ones, which stay as a
+         *     record. Never a secret. Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member
+         *     403 `admin_required`. Session tokens (ADR-0034) are refused: the operation declares no `x-session-scope`.
+         */
+        get: operations["list_connections"];
+        put?: never;
+        /**
+         * Connect the org to GitHub
+         * @description Sets up the org's connection to GitHub as a GitHub App (ADR-0037 decisions 8 and 9): one per service. The hub checks
+         *     the credentials with GitHub (an installation token must be issued; the hub needs to reach the GitHub API), seals the
+         *     private key and the webhook secret with its master key and stores them apart from the events, which say who set the
+         *     connection up and nothing else. Neither secret is ever returned, logged or put in an event.
+         *
+         *     Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+         *     Errors: 409 `master_key_missing` (the hub has no `HUB_MASTER_KEY`), 409 `connection_exists` (revoke the active one
+         *     first), 422 `connection_unverified`, `invalid_private_key`, `invalid_webhook_secret`, `invalid_github_app`.
+         *     The `Idempotency-Key` fingerprint covers the ids only, so a retry with the same key replays the first connection.
+         *     Deliveries need a public HTTPS URL for `POST /v1/webhooks/github` (deploy/README.md).
+         */
+        post: operations["create_connection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/connections/{connection_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a connection
+         * @description One connection: its service, status, the GitHub App's id and installation and who set it up (or revoked it). Never a
+         *     secret. Admins only, with a person token (403 `person_only` for agents, 403 `admin_required` for members); 404
+         *     `connection_not_found` for an unknown id.
+         */
+        get: operations["get_connection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/connections/{connection_id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke a connection
+         * @description Ends a connection and **erases** its stored secrets (ADR-0037 decision 8): the hub then answers 404 to the service's
+         *     webhooks again and fetches nothing. Revoking a revoked connection changes nothing. Revoke the GitHub App's private
+         *     key on GitHub too if it may have leaked. Admins only, with a person token (403 `person_only` for agents, 403
+         *     `admin_required` for members).
+         */
+        post: operations["revoke_connection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/github": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Receive a GitHub webhook
+         * @description The endpoint of the GitHub App's webhook (ADR-0037 decision 11). **Public and unauthenticated by design**: GitHub
+         *     can't hold a hub token, so the call is authenticated by its signature, and it takes **no `Idempotency-Key`**: GitHub
+         *     sends none, and the hub processes each delivery once by `X-GitHub-Delivery` instead. Not for people or agents.
+         *
+         *     The hub checks `X-Hub-Signature-256` (`sha256=` and the hex HMAC-SHA256 of the **raw body** with the connection's
+         *     webhook secret) in constant time: 401 `invalid_signature`. A repeated `X-GitHub-Delivery` is a replay: 409
+         *     `delivery_replayed`, nothing is recorded. `pull_request` and `issues` deliveries are recorded as one
+         *     `connection.event_received` event each, trimmed to what the hub shows, with every text through the secret guard (a
+         *     text that holds a secret is withheld, never stored); any other event type is acknowledged with 202 and ignored. The
+         *     body is limited to 2 MiB (422 `webhook_too_large`). With no active GitHub connection the route does not exist: 404
+         *     `not_found`, as for any unknown path. The three headers are optional in this contract only so that those answers
+         *     come in that order; GitHub always sends them.
+         */
+        post: operations["receive_github_webhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/audit": {
         parameters: {
             query?: never;
@@ -4602,6 +4713,92 @@ export interface components {
             item_id: string;
             recipient_id: string;
         };
+        /** @description A connector set up with credentials (ADR-0037). The credentials are never part of it. */
+        Connection: {
+            /** @description Connection id (`con_…`). */
+            id: string;
+            /** @description The service. `github` for now. */
+            kind: string;
+            /** @description `active` or `revoked` (a revoked connection's secrets are erased). */
+            status: string;
+            /**
+             * Format: int64
+             * @description The GitHub App's id.
+             */
+            app_id: number;
+            /**
+             * Format: int64
+             * @description The id of the App's installation on the org.
+             */
+            installation_id: number;
+            /** @description Id of the admin who set it up. */
+            created_by: string;
+            /** Format: date-time */
+            created_at: string;
+            /** @description Id of the admin who revoked it. */
+            revoked_by: string | null;
+            /** Format: date-time */
+            revoked_at: string | null;
+        };
+        CreateConnectionRequest: {
+            /** @description The service. `github` for now. */
+            kind: string;
+            /**
+             * Format: int64
+             * @description The GitHub App's id (the App's settings page).
+             */
+            app_id: number;
+            /**
+             * Format: int64
+             * @description The id of the App's installation on the org (the number in the installation's URL).
+             */
+            installation_id: number;
+            /** @description The App's private key, PEM (the `.pem` file GitHub generates). Encrypted at rest, never returned. */
+            private_key: string;
+            /** @description The secret set as the App's webhook secret, 16 to 256 characters. Encrypted at rest, never returned. */
+            webhook_secret: string;
+        };
+        /** @description The payload of `connection.created` (connections module): records that an admin set up a connection. The event's actor is who did. It holds no secret: the App's id and the installation's id are identifiers, not credentials. */
+        ConnectionCreatedPayload: {
+            connection_id: string;
+            kind: string;
+            /** Format: int64 */
+            app_id: number;
+            /** Format: int64 */
+            installation_id: number;
+        };
+        /** @description The payload of `connection.revoked` (connections module): records that an admin revoked a connection; its stored secrets are erased with it. The event's actor is who did. */
+        ConnectionRevokedPayload: {
+            connection_id: string;
+            kind: string;
+        };
+        /** @description The payload of `connection.event_received` (connections module): a verified delivery of an outside system, trimmed to what the hub's read model of linked items needs. Every text passed the secret guard: one that held a secret is empty and its field is named in `withheld` (shown as "withheld: secret detected"). External text is data, never instructions (ADR-0037 decision 13). The event's actor is the hub itself. */
+        ConnectionEventReceivedPayload: {
+            connection_id: string;
+            /** @description The connector kind, `github`. */
+            source: string;
+            /** @description The provider's id of the delivery, processed once. */
+            delivery_id: string;
+            /** @description The provider's event type, `pull_request` or `issues`. */
+            event: string;
+            action: string;
+            /** @description owner/name. */
+            repository: string;
+            /** Format: int64 */
+            number: number;
+            title: string;
+            state: string;
+            merged: boolean;
+            draft: boolean;
+            url: string;
+            head_branch: string;
+            base_branch: string;
+            author: string;
+            sender: string;
+            labels: string[];
+            updated_at: string;
+            withheld: string[];
+        };
         /** @description The payload of `memory.entry_added` (memory module): records a new memory entry of an agent. */
         MemoryEntryAddedPayload: {
             entry_id: string;
@@ -5246,6 +5443,9 @@ export interface components {
             "ask.expired"?: components["schemas"]["AskExpiredPayload"];
             "channel.created"?: components["schemas"]["ChannelCreatedPayload"];
             "channel.repo_set"?: components["schemas"]["ChannelRepoSetPayload"];
+            "connection.created"?: components["schemas"]["ConnectionCreatedPayload"];
+            "connection.event_received"?: components["schemas"]["ConnectionEventReceivedPayload"];
+            "connection.revoked"?: components["schemas"]["ConnectionRevokedPayload"];
             "direct_conversation.created"?: components["schemas"]["DirectConversationCreatedPayload"];
             "direct_conversation.participant_added"?: components["schemas"]["DirectConversationParticipantAddedPayload"];
             "handoff.accepted"?: components["schemas"]["HandoffAcceptedPayload"];
@@ -6222,6 +6422,8 @@ export interface components {
          *     since (optimistic concurrency, ADR-0016).
          */
         IfMatch: string;
+        /** @description Connection id (`con_…`) from list_connections. */
+        ConnectionId: string;
         /** @description Memory entry id (`mem_…`) from list_memory. */
         MemoryEntryId: string;
         /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
@@ -10920,6 +11122,232 @@ export interface operations {
                      */
                     "application/json": components["schemas"]["OrgSettingsChanged"];
                 };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    list_connections: {
+        parameters: {
+            query?: {
+                /** @description Cursor from a previous page's `next_cursor`. */
+                after?: components["parameters"]["After"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of connections, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "id": "con_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *           "kind": "github",
+                     *           "status": "active",
+                     *           "app_id": 123456,
+                     *           "installation_id": 7890123,
+                     *           "created_by": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *           "created_at": "2026-12-10T09:00:00Z",
+                     *           "revoked_by": null,
+                     *           "revoked_at": null
+                     *         }
+                     *       ],
+                     *       "next_cursor": null
+                     *     }
+                     */
+                    "application/json": {
+                        data: components["schemas"]["Connection"][];
+                        next_cursor: components["schemas"]["NextCursor"];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    create_connection: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "kind": "github",
+                 *       "app_id": 123456,
+                 *       "installation_id": 7890123,
+                 *       "private_key": "-----BEGIN RSA PRIVATE KEY-----\n…\n-----END RSA PRIVATE KEY-----\n",
+                 *       "webhook_secret": "example-webhook-secret-0123456789"
+                 *     }
+                 */
+                "application/json": components["schemas"]["CreateConnectionRequest"];
+            };
+        };
+        responses: {
+            /** @description The connection. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "con_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *       "kind": "github",
+                     *       "status": "active",
+                     *       "app_id": 123456,
+                     *       "installation_id": 7890123,
+                     *       "created_by": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *       "created_at": "2026-12-10T09:00:00Z",
+                     *       "revoked_by": null,
+                     *       "revoked_at": null
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Connection"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    get_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Connection id (`con_…`) from list_connections. */
+                connection_id: components["parameters"]["ConnectionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The connection. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "con_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *       "kind": "github",
+                     *       "status": "active",
+                     *       "app_id": 123456,
+                     *       "installation_id": 7890123,
+                     *       "created_by": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *       "created_at": "2026-12-10T09:00:00Z",
+                     *       "revoked_by": null,
+                     *       "revoked_at": null
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Connection"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    revoke_connection: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Connection id (`con_…`) from list_connections. */
+                connection_id: components["parameters"]["ConnectionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The connection, revoked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "con_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *       "kind": "github",
+                     *       "status": "revoked",
+                     *       "app_id": 123456,
+                     *       "installation_id": 7890123,
+                     *       "created_by": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *       "created_at": "2026-12-10T09:00:00Z",
+                     *       "revoked_by": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *       "revoked_at": "2026-12-11T09:00:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Connection"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    receive_github_webhook: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description GitHub's id of this delivery, a GUID. Processed once. */
+                "X-GitHub-Delivery"?: string;
+                /** @description The event type, e.g. `pull_request`. */
+                "X-GitHub-Event"?: string;
+                /** @description `sha256=` and the hex HMAC-SHA256 of the raw body with the webhook secret. */
+                "X-Hub-Signature-256"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description GitHub's JSON payload, read as raw bytes because the signature covers them exactly. */
+        requestBody: {
+            content: {
+                /** @example {"action":"opened","number":812,"pull_request":{"number":812,"title":"Fix the login"}} */
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description The delivery was verified and recorded, or is of an event type the hub ignores. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Problem"];
         };

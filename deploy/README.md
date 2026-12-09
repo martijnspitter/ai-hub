@@ -101,6 +101,58 @@ config file. Keep it with your other secrets; if you rotate it, people's browser
   http. Signing out removes that browser's subscription. The app's service worker is `/push-sw.js`, served by the hub
   with the web app; put no cache or proxy rule in front of it that rewrites it.
 
+## Connections: GitHub (#423, ADR-0037)
+An admin can connect the org to GitHub, so that the hub *knows* what happens to pull requests and issues (this slice records
+what GitHub sends; showing it in threads follows). **Without a connection nothing changes**: the hub fetches nothing from
+outside and `POST /v1/webhooks/github` answers 404, as for any unknown path.
+
+**1. The master key.** The GitHub App's private key and webhook secret are stored in the database **encrypted** (AES-GCM; every
+secret has its own data key, sealed by your master key, with the key's id stored beside it so keys can rotate). The key is yours:
+without it the hub runs and refuses to set a connection up (409 `master_key_missing`, with this hint).
+
+```sh
+HUB_MASTER_KEY=k1:<base64 of 32 random bytes>   # a secret: environment only, never logged or served
+# or a file (one entry per line, e.g. a mounted Kubernetes Secret):
+HUB_MASTER_KEY_FILE=/run/secrets/hub-master-key
+```
+
+`hub-server init` generates one into the env file it writes (`openssl rand -base64 32` makes one by hand: write it as `k1:<that>`).
+**Back it up with your other secrets, apart from the database backups**: a database dump alone holds only ciphertext, and
+without the key the secrets can't be read again (an admin revokes and sets the connection up again). Setting both variables is
+an error. To **rotate**, put the new key first and keep the old one after it: `HUB_MASTER_KEY=k2:<new>,k1:<old>`. New
+secrets are sealed with `k2`; the existing ones still open with `k1`, which you can drop once no secret names it (revoking and
+setting up the connection again re-seals it).
+
+**2. The GitHub App.** Create a GitHub App in your org (Settings → Developer settings → GitHub Apps → New) with:
+- **Webhook:** active; URL `<your public URL>/v1/webhooks/github` (**public HTTPS: GitHub must reach it**; behind NAT the
+  hub gets no live events); a **webhook secret** (a long random string: you give it to the hub below).
+- **Repository permissions, all read-only:** *Pull requests: Read-only*, *Issues: Read-only*, *Metadata: Read-only* (GitHub adds it).
+  Nothing else: the hub reads, agents act with their own credentials (ADR-0037 decision 1).
+- **Subscribe to events:** *Pull request* and *Issues*. (Other events are acknowledged and ignored.)
+- **Where can this App be installed:** only on this account. Then **generate a private key** (a `.pem` file) and **install** the
+  App on the org (all repositories, or the ones your agents work in). The installation's id is the number in its URL
+  (`github.com/organizations/<org>/settings/installations/<id>`); the App id is on the App's settings page.
+
+**3. Connect.** As an admin, with your own login (an agent token is refused):
+
+```sh
+hub admin connections create github --app-id <id> --installation-id <id> \
+  --private-key-file acme-hub.private-key.pem --webhook-secret-file webhook-secret.txt
+```
+
+The key and the secret come from files (or `-` for standard input), never from arguments. The hub checks them with GitHub
+(it needs to reach `api.github.com` over https; an installation token must be issued), seals them and keeps them out of every
+event, log and API response. `hub admin connections list|get` show the connection without its secrets, and
+`hub admin connections revoke <id>` ends it and **erases** the stored secrets (revoke the App's key on GitHub too if it may have
+leaked). One connection per service.
+
+**What the webhook does:** it checks `X-Hub-Signature-256` over the raw body in constant time (401 `invalid_signature`), refuses a
+repeated `X-GitHub-Delivery` (409 `delivery_replayed`: each delivery is processed once), limits the body to 2 MiB, answers 202 at
+once, and records one `connection.event_received` event per `pull_request` or `issues` delivery, trimmed to the fields the hub
+shows (title, state, branches, labels, people's logins, no body text). Every text goes through the secret guard first: one that
+holds a secret is **withheld** and never stored. These events are visible to the whole org (scope `org`), and appear in the
+event stream; the hub's own audit log (`hub admin audit`) lists who set a connection up and revoked it.
+
 ## Where runners work (no configuration)
 
 An owner may choose, per runner and org repo, a folder on the runner's machine (`hub runner repos set`, #603). There is **nothing to
