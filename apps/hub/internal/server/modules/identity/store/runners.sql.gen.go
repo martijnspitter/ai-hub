@@ -10,6 +10,31 @@ import (
 	"time"
 )
 
+const activeOrgRepos = `-- name: ActiveOrgRepos :many
+SELECT remote FROM repos WHERE remote = ANY($1::text[]) AND added_at IS NOT NULL AND removed_at IS NULL ORDER BY remote
+`
+
+// Which of these remotes are on the org's list now (added, not removed).
+func (q *Queries) ActiveOrgRepos(ctx context.Context, remotes []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, activeOrgRepos, remotes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var remote string
+		if err := rows.Scan(&remote); err != nil {
+			return nil, err
+		}
+		items = append(items, remote)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const activeRunnersOfAgent = `-- name: ActiveRunnersOfAgent :many
 SELECT id, agent_id, user_id, name, public_key, presence, presence_changed_at, harnesses, repos, registered_at, revoked_at, isolation, isolation_version, keep_awake, keeping_awake FROM runners
 WHERE agent_id = $1 AND revoked_at IS NULL AND id > $2::text
@@ -98,6 +123,36 @@ func (q *Queries) ActiveRunnersOfUser(ctx context.Context, userID string) ([]Run
 		return nil, err
 	}
 	return items, nil
+}
+
+const addOrgRepo = `-- name: AddOrgRepo :exec
+INSERT INTO repos (id, remote, name, default_branch, added_at, added_by_user_id)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (remote) DO UPDATE
+SET name = EXCLUDED.name, default_branch = EXCLUDED.default_branch, added_at = EXCLUDED.added_at,
+    added_by_user_id = EXCLUDED.added_by_user_id, removed_at = NULL
+`
+
+type AddOrgRepoParams struct {
+	ID            string
+	Remote        string
+	Name          string
+	DefaultBranch string
+	AddedAt       *time.Time
+	AddedByUserID *string
+}
+
+// On the org's list: a new row, or the row of a suggestion or of a removed repo (same id, same remote).
+func (q *Queries) AddOrgRepo(ctx context.Context, arg AddOrgRepoParams) error {
+	_, err := q.db.Exec(ctx, addOrgRepo,
+		arg.ID,
+		arg.Remote,
+		arg.Name,
+		arg.DefaultBranch,
+		arg.AddedAt,
+		arg.AddedByUserID,
+	)
+	return err
 }
 
 const agentHasOnlineRunner = `-- name: AgentHasOnlineRunner :one
@@ -196,8 +251,8 @@ INSERT INTO repos (id, remote, discovered_at, discovered_by_agent_id) VALUES ($1
 type InsertRepoParams struct {
 	ID                  string
 	Remote              string
-	DiscoveredAt        time.Time
-	DiscoveredByAgentID string
+	DiscoveredAt        *time.Time
+	DiscoveredByAgentID *string
 }
 
 // Idempotent: a repo is discovered once, so a replay or a race changes nothing.
@@ -309,6 +364,153 @@ func (q *Queries) KnownRepos(ctx context.Context, remotes []string) ([]string, e
 	return items, nil
 }
 
+const listOrgRepos = `-- name: ListOrgRepos :many
+SELECT id, remote, name, default_branch, added_at, added_by_user_id, removed_at
+FROM repos
+WHERE added_at IS NOT NULL AND ($1::boolean OR removed_at IS NULL) AND id > $2::text
+ORDER BY id
+LIMIT $3
+`
+
+type ListOrgReposParams struct {
+	IncludeRemoved bool
+	After          string
+	MaxRows        int32
+}
+
+type ListOrgReposRow struct {
+	ID            string
+	Remote        string
+	Name          string
+	DefaultBranch string
+	AddedAt       *time.Time
+	AddedByUserID *string
+	RemovedAt     *time.Time
+}
+
+// The org's repos, oldest first; removed ones only when asked for.
+func (q *Queries) ListOrgRepos(ctx context.Context, arg ListOrgReposParams) ([]ListOrgReposRow, error) {
+	rows, err := q.db.Query(ctx, listOrgRepos, arg.IncludeRemoved, arg.After, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOrgReposRow
+	for rows.Next() {
+		var i ListOrgReposRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Remote,
+			&i.Name,
+			&i.DefaultBranch,
+			&i.AddedAt,
+			&i.AddedByUserID,
+			&i.RemovedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRepoSuggestions = `-- name: ListRepoSuggestions :many
+SELECT rr.repo::text AS remote, array_agg(DISTINCT r.agent_id ORDER BY r.agent_id)::text[] AS agent_ids
+FROM runners r
+JOIN agents a ON a.id = r.agent_id AND a.deactivated_at IS NULL
+CROSS JOIN LATERAL unnest(r.repos) AS rr(repo)
+WHERE r.revoked_at IS NULL
+  AND rr.repo > $1::text
+  AND NOT EXISTS (SELECT 1 FROM repos o WHERE o.remote = rr.repo AND o.added_at IS NOT NULL AND o.removed_at IS NULL)
+GROUP BY rr.repo
+ORDER BY rr.repo
+LIMIT $2
+`
+
+type ListRepoSuggestionsParams struct {
+	After   string
+	MaxRows int32
+}
+
+type ListRepoSuggestionsRow struct {
+	Remote   string
+	AgentIds []string
+}
+
+// Repos that runners report and that aren't on the org's list, with the agents whose runners report them. Only runners
+// that aren't revoked, of agents that aren't deactivated: the same agents list_agents shows, with the repos it shows.
+func (q *Queries) ListRepoSuggestions(ctx context.Context, arg ListRepoSuggestionsParams) ([]ListRepoSuggestionsRow, error) {
+	rows, err := q.db.Query(ctx, listRepoSuggestions, arg.After, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListRepoSuggestionsRow
+	for rows.Next() {
+		var i ListRepoSuggestionsRow
+		if err := rows.Scan(&i.Remote, &i.AgentIds); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const orgRepoByRef = `-- name: OrgRepoByRef :one
+SELECT id, remote, name, default_branch, added_at, added_by_user_id, removed_at
+FROM repos
+WHERE added_at IS NOT NULL AND (id = $1::text OR remote = $1::text)
+`
+
+type OrgRepoByRefRow struct {
+	ID            string
+	Remote        string
+	Name          string
+	DefaultBranch string
+	AddedAt       *time.Time
+	AddedByUserID *string
+	RemovedAt     *time.Time
+}
+
+// A repo on the org's list now or removed, by id or by remote.
+func (q *Queries) OrgRepoByRef(ctx context.Context, ref string) (OrgRepoByRefRow, error) {
+	row := q.db.QueryRow(ctx, orgRepoByRef, ref)
+	var i OrgRepoByRefRow
+	err := row.Scan(
+		&i.ID,
+		&i.Remote,
+		&i.Name,
+		&i.DefaultBranch,
+		&i.AddedAt,
+		&i.AddedByUserID,
+		&i.RemovedAt,
+	)
+	return i, err
+}
+
+const orgRepoByRemote = `-- name: OrgRepoByRemote :one
+SELECT id, (added_at IS NOT NULL AND removed_at IS NULL)::boolean AS active FROM repos WHERE remote = $1
+`
+
+type OrgRepoByRemoteRow struct {
+	ID     string
+	Active bool
+}
+
+// The repo with this remote, whatever its state (a suggestion, on the list, removed), for the decision to add or remove.
+func (q *Queries) OrgRepoByRemote(ctx context.Context, remote string) (OrgRepoByRemoteRow, error) {
+	row := q.db.QueryRow(ctx, orgRepoByRemote, remote)
+	var i OrgRepoByRemoteRow
+	err := row.Scan(&i.ID, &i.Active)
+	return i, err
+}
+
 const presenceOfAgent = `-- name: PresenceOfAgent :many
 SELECT presence, presence_changed_at FROM runners
 WHERE agent_id = $1 AND revoked_at IS NULL
@@ -334,6 +536,45 @@ func (q *Queries) PresenceOfAgent(ctx context.Context, agentID string) ([]Presen
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const removeOrgRepo = `-- name: RemoveOrgRepo :exec
+UPDATE repos SET removed_at = $2 WHERE remote = $1 AND added_at IS NOT NULL
+`
+
+type RemoveOrgRepoParams struct {
+	Remote    string
+	RemovedAt *time.Time
+}
+
+func (q *Queries) RemoveOrgRepo(ctx context.Context, arg RemoveOrgRepoParams) error {
+	_, err := q.db.Exec(ctx, removeOrgRepo, arg.Remote, arg.RemovedAt)
+	return err
+}
+
+const removedOrgRepos = `-- name: RemovedOrgRepos :many
+SELECT remote FROM repos WHERE remote = ANY($1::text[]) AND added_at IS NOT NULL AND removed_at IS NOT NULL ORDER BY remote
+`
+
+// Which of these remotes were on the org's list and are not now (added, then removed). A repo never added is not one.
+func (q *Queries) RemovedOrgRepos(ctx context.Context, remotes []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, removedOrgRepos, remotes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var remote string
+		if err := rows.Scan(&remote); err != nil {
+			return nil, err
+		}
+		items = append(items, remote)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

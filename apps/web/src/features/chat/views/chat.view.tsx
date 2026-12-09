@@ -1,6 +1,7 @@
 import { translate } from "@/core/i18n/translate";
 import { AgentPresenceView } from "@/features/agent";
 import { SelfChatEmptyView } from "@/features/onboarding";
+import { ChannelRepoTagView } from "@/features/repos";
 import { ThreadCloseConfirmationView } from "@/features/thread-lifecycle";
 import { ThreadSidePanelView } from "@/features/thread-overview";
 import { paths } from "@/shared/lib/paths";
@@ -96,6 +97,7 @@ export function ChatView({
 					closeHref={viewModel.thread.panelPath}
 					narrow={viewModel.thread.narrow}
 					onDismiss={handlers.onOpenPath}
+					onHide={handlers.onToggleThreadPanel}
 				/>
 			</div>
 		);
@@ -104,27 +106,43 @@ export function ChatView({
 		<section aria-label={viewModel.title} className="flex h-full min-h-0 min-w-0 flex-col gap-3">
 			<ThreadCloseConfirmationView threadId={null} />
 			<header className="flex flex-col gap-0.5">
-				<div className="flex items-center gap-2">
-					<h1 className="font-semibold text-2xl">{viewModel.title}</h1>
+				<div className="flex min-w-0 items-center gap-2">
+					<h1 className="shrink-0 font-semibold text-2xl">{viewModel.title}</h1>
+					{viewModel.channelId && (
+						<ChannelRepoTagView
+							channelId={viewModel.channelId}
+							repo={viewModel.channelRepo}
+							canSet={viewModel.canSetChannelRepo}
+						/>
+					)}
 					{space.kind !== "self" && viewModel.spaceId && (
 						<SpaceStarView spaceId={viewModel.spaceId} label={viewModel.title} />
 					)}
-					{viewModel.channelNotify && (
-						<NotifyMenuView
-							notify={viewModel.channelNotify}
-							onToggleMute={handlers.onToggleChannelMute}
-							onToggleFollow={handlers.onToggleChannelFollow}
-						/>
-					)}
-					{viewModel.channelId && (
-						<ChannelMenuView
-							label={viewModel.channelMenuLabel}
-							onChooseRepo={handlers.onChooseChannelRepo}
-						/>
-					)}
-					{viewModel.agents.map((agent) => (
-						<AgentPresenceView key={agent.id} agentId={agent.id} name={agent.name} />
-					))}
+					<div className="ml-auto flex shrink-0 items-center gap-2">
+						{viewModel.agents.map((agent) => (
+							<span key={agent.id} className="max-sm:hidden">
+								<AgentPresenceView agentId={agent.id} name={agent.name} />
+							</span>
+						))}
+						{viewModel.agents.length > 0 && (
+							<Badge className="sm:hidden" data-testid="agents-count">
+								{viewModel.agentsCount}
+							</Badge>
+						)}
+						{viewModel.channelNotify && (
+							<NotifyMenuView
+								notify={viewModel.channelNotify}
+								onToggleMute={handlers.onToggleChannelMute}
+								onToggleFollow={handlers.onToggleChannelFollow}
+							/>
+						)}
+						{viewModel.channelId && (
+							<ChannelMenuView
+								label={viewModel.channelMenuLabel}
+								onChooseRepo={handlers.onChooseChannelRepo}
+							/>
+						)}
+					</div>
 				</div>
 				{viewModel.subtitle && <p className="text-ink-muted text-sm">{viewModel.subtitle}</p>}
 				{space.kind === "channel" && (

@@ -127,6 +127,14 @@ func TestRebuildReproducesIdenticalReadModels(t *testing.T) {
 	if r, _ := anna.ReactivateUserWithResponse(ctx, annaBerg.User.Id, &client.ReactivateUserParams{IdempotencyKey: key()}); r.JSON200 == nil {
 		t.Fatalf("reactivate_user: %s", r.Body)
 	}
+	// Org repos (#603): added, removed and added again, and one more that stays removed.
+	addOrgRepos(t, anna, "github.com/acme/web-app", "github.com/acme/api")
+	for _, ref := range []string{"github.com/acme/web-app", "github.com/acme/api"} {
+		if r, _ := anna.RemoveRepoWithResponse(ctx, ref); r.JSON200 == nil {
+			t.Fatalf("remove_repo: %s", r.Body)
+		}
+	}
+	addOrgRepos(t, anna, "github.com/acme/web-app")
 	// She signs in again after the deactivation: replaying it must not revoke this token.
 	annaBergAgain, _ := signIn(t, base, "anna.berg@acme.test", "Anna Berg", false)
 	// Asks, answered and open, a wake request with its wake ask, and a changed policy.

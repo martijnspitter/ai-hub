@@ -30,6 +30,7 @@ export interface ThreadOverviewProps {
 	readonly myMessageIds: ReadonlySet<string>;
 	/** Where an action leaves to when the panel is a sheet over the thread (so the sheet closes); null beside it. */
 	readonly dismissPath: string | null;
+	readonly onHide?: (() => void) | undefined;
 }
 
 /**
@@ -43,6 +44,7 @@ export function useThreadOverview({
 	threadPath,
 	myMessageIds,
 	dismissPath,
+	onHide,
 }: ThreadOverviewProps) {
 	const service = useInjected(ThreadOverviewServiceToken);
 	const agent = useInjected(AgentServiceToken);
@@ -93,6 +95,7 @@ export function useThreadOverview({
 	return {
 		viewModel,
 		handlers: {
+			onHide,
 			onToggleFold: (section: string) =>
 				void actions.runById("sidebar.toggleSection", contextOf({ section })),
 			onShowMore: () =>

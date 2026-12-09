@@ -148,8 +148,7 @@ test("the side panel says where the thread stands, and what is missing (#214, #3
 
 test.describe("the Overview is in the URL (#232)", () => {
 	const details = (page: Page) => page.getByRole("complementary", { name: "Overview" });
-	const toggle = (page: Page) =>
-		pane(page).getByRole("button", { name: /^(Show|Hide) the Overview$/ });
+	const toggle = (page: Page) => page.getByRole("button", { name: /^(Show|Hide) the Overview$/ });
 
 	test.beforeEach(async ({ page }) => {
 		await page.setViewportSize({ width: 1000, height: 900 });
@@ -167,7 +166,7 @@ test.describe("the Overview is in the URL (#232)", () => {
 		await expect(details(page)).toBeVisible();
 		await expect(details(page)).toContainText("Add someone");
 		await page.screenshot({ path: screenshotPath("232-thread-panel-sheet.png") });
-		await details(page).getByRole("link", { name: "Close the Overview" }).click();
+		await details(page).getByRole("button", { name: "Hide the Overview" }).click();
 		await expect(page).toHaveURL(/\/threads\/msg_root$/);
 		await expect(details(page)).toBeHidden();
 

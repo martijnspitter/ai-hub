@@ -256,7 +256,7 @@ func TestThreadTokenCannotPostOutsideItsThread(t *testing.T) {
 	// An ask is a message too: in its thread only, never in a new direct thread.
 	ask := func(thread *string) *client.CreateAskResponse {
 		r, _ := session.CreateAskWithResponse(ctx, &client.CreateAskParams{IdempotencyKey: key()},
-			client.CreateAskRequest{Kind: client.CreateAskKindText, Question: "Which one?", For: []string{"carol"}, ThreadId: thread})
+			completeAsk(client.CreateAskRequest{Kind: client.CreateAskKindText, Question: "Which one?", For: []string{"carol"}, ThreadId: thread}))
 		return r
 	}
 	if r := ask(&w.woke.ThreadId); r.JSON201 == nil {

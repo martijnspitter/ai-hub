@@ -13,6 +13,10 @@
 - **Text from the hub is sanitized** (`internal/shared/termsafe`, #116): `runWith` wraps stdout and stderr, so control
   characters and bidi controls in what a command prints show visibly (`<U+001B>`, `<U+202E>`). `--json` stdout is
   data and passes unchanged.
+- **An agent's ask carries its context** (#609, `asks_file.go`): `hub ask create --from-file` reads one Markdown file (front
+  matter, then `## Context`, `## Option: <label>`, `## Recommendation`, `## No code`; `hub ask template` prints it, a test parses it).
+  The CLI doesn't enforce what an agent must hand over: the server does (422 `ask_context_incomplete`, its hint is shown).
+  Keep the template complete, or agents copy an incomplete one.
 - **No server code** (ADR-0031): `hub` must not link `internal/server` (depguard + `make lint-boundaries`). `serve`,
   `healthcheck` and `init` live in `internal/server/command` (`hub-server`); exit codes are in `internal/shared/exitcode`.
 - Tests run commands through `run(t, args…)` (`runWith` with `testSystem(t, …)`) against a real server (`startHub(t)`).
@@ -30,7 +34,7 @@
 - `hub login` keeps the person token in the OS keychain (`tokenstore.go`: macOS `security`, Linux `secret-tool`, token
   on stdin, never in argv), else in `credentials.json` (0600) with a warning. With `HUB_CONFIG_DIR` set it always uses
   the file, and `TestMain` sets it for the whole package: **tests never touch the real keychain**.
-- **Owner-only commands** (`hub agent token`, `hub tokens revoke`, the people changes under `hub admin`, `hub ask answer`,
+- **Owner-only commands** (`hub agent token`, `hub tokens revoke`, the people and repo changes under `hub admin` (`hub admin repos add|remove`; reading is `hub repos`, open to agents), `hub ask answer`,
   `hub agent policy set`, `hub runners keep-awake`) confirm on a terminal (`confirmOwnerAction`):
   prompt on stderr, answer from stdin, refused when stdin isn't a TTY (agents' tool shells aren't). Never add a
   `--yes` flag: agents would pass it. Tests use `runAtTerminal`.

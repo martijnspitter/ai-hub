@@ -3,6 +3,7 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/api"
@@ -75,6 +76,12 @@ func (h *Asks) CreateAsk(ctx context.Context, req api.CreateAskRequestObject) (a
 	}
 	if req.Body.Irreversible != nil {
 		in.Irreversible = *req.Body.Irreversible
+	}
+	in.Context, in.Recommendation, in.NoCodeReason = deref(req.Body.Context), deref(req.Body.Recommendation), deref(req.Body.NoCodeReason)
+	if req.Body.Analyses != nil {
+		for _, an := range *req.Body.Analyses {
+			in.Analyses = append(in.Analyses, domain.OptionAnalysis{Option: an.Option, Analysis: an.Analysis})
+		}
 	}
 	v, err := h.svc.Create(ctx, a, req.Params.IdempotencyKey, in)
 	if err != nil {
@@ -244,6 +251,15 @@ func ToAsk(v app.AskView) api.Ask {
 	if r.Consequence != "" {
 		out.Consequence = &r.Consequence
 	}
+	out.Analyses = toAnalyses(r.Analyses)
+	for _, c := range []struct {
+		text string
+		into **string
+	}{{r.Context, &out.Context}, {r.Recommendation, &out.Recommendation}, {r.NoCodeReason, &out.NoCodeReason}} {
+		if c.text != "" {
+			*c.into = &c.text
+		}
+	}
 	if r.State == domain.StateCancelled {
 		reason := domain.CancelQuestionDeleted
 		if r.CancelReason != nil {
@@ -268,6 +284,18 @@ func ToAsk(v app.AskView) api.Ask {
 		}
 	}
 	return out
+}
+
+// toAnalyses decodes the stored analyses (a JSON array, see store.analysesJSON); an unreadable one is none.
+func toAnalyses(raw []byte) *[]api.AskOptionAnalysis {
+	out := []api.AskOptionAnalysis{}
+	var stored []domain.OptionAnalysis
+	if json.Unmarshal(raw, &stored) == nil {
+		for _, a := range stored {
+			out = append(out, api.AskOptionAnalysis{Option: a.Option, Analysis: a.Analysis})
+		}
+	}
+	return &out
 }
 
 func toActor(p auth.Profile) api.Actor {

@@ -41,7 +41,8 @@ func newHomesRig(t *testing.T) homesRig {
 	return h
 }
 
-// knowsRepos waits until the hub has the runner's repos, which it needs before a thread or channel can name one.
+// knowsRepos waits until the hub has the runner's repos and puts them on the org's list (Anna is the admin), which a
+// thread or channel needs before it can name one (#603).
 func (h homesRig) knowsRepos(t *testing.T, repos ...string) {
 	t.Helper()
 	eventually(t, "the hub knows the runner's repos", func() bool {
@@ -57,6 +58,11 @@ func (h homesRig) knowsRepos(t *testing.T, repos ...string) {
 		}
 		return false
 	})
+	for _, repo := range repos {
+		if resp, _ := h.anna.AddRepoWithResponse(context.Background(), &client.AddRepoParams{IdempotencyKey: uuid.NewString()}, client.AddRepoRequest{Remote: repo}); resp.JSON201 == nil && resp.StatusCode() != 409 {
+			t.Fatalf("add_repo %s: %s", repo, resp.Body)
+		}
+	}
 }
 
 // post starts a thread in #dev with Anna's agent mentioned, in repo ("" for none).

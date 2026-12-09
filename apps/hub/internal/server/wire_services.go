@@ -60,7 +60,7 @@ func (d *deps) wireIdentity() {
 // Messages say the mode of the session they are written from (#184): messaging asks sessions, built after it.
 func (d *deps) wireMessaging() {
 	d.messaging = messagingapp.New(d.events, d.pool, d.identity, d.identity, asksapp.TxAsks{}, messagingapp.WithLimits(asksapp.TxAsks{}), messagingapp.WithAskReplies(asksapp.TxAsks{}), messagingapp.WithStatusCards(overviewapp.TxStatusCards{}), messagingapp.WithOpenAsks(asksapp.TxAsks{}),
-		messagingapp.WithKnownRepos(identityapp.TxRepos{}),
+		messagingapp.WithKnownRepos(identityapp.TxRepos{}), messagingapp.WithRemovedRepos(d.identity),
 		messagingapp.WithTxHandles(identityapp.TxActors{}), messagingapp.WithLogger(d.logger),
 		// What is open in a thread (#287): a live session, an open ask or handoff keeps it from closing by itself.
 		messagingapp.WithOpenWork(openWork(sessionsapp.ThreadsWithOpenWork), openWork(asksapp.ThreadsWithOpenWork)),

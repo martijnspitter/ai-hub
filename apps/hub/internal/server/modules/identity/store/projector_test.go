@@ -27,6 +27,8 @@ func TestProjectorHandlesExactlyTheseEventTypes(t *testing.T) {
 		domain.TypeRunnerPresenceChanged,
 		domain.TypeRunnerInventoryReported,
 		domain.TypeRepoDiscovered,
+		domain.TypeRepoAdded,
+		domain.TypeRepoRemoved,
 		domain.TypeRunnerRevoked,
 		domain.TypeRunnerKeepAwakeSet,
 		domain.TypeRunnerKeepingAwake,
