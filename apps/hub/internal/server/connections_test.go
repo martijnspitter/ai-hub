@@ -386,8 +386,8 @@ func TestAValidDeliveryIsRecordedOnceAndAReplayIsRefused(t *testing.T) {
 	if strings.Contains(fmt.Sprint(e), "the body is not kept") {
 		t.Fatal("the PR's body was stored")
 	}
-	if w.count(t, `SELECT count(*) FROM events WHERE type = 'connection.event_received' AND actor_id = 'system' AND scope = 'org'`) != 1 {
-		t.Fatal("a delivery is the hub's own event, scoped to the org")
+	if w.count(t, `SELECT count(*) FROM events WHERE type = 'connection.event_received' AND actor_id = 'system' AND scope = 'internal'`) != 1 {
+		t.Fatal("a delivery is the hub's own event, in the internal scope")
 	}
 	// The same delivery id again, even with a valid signature: a replay.
 	status, out := w.deliver(t, "pull_request", "delivery-1", body, testWebhookSecret, "")
@@ -547,5 +547,29 @@ func TestARetriedSetUpReplaysTheFirstAndLeavesNoSecondSetOfSecrets(t *testing.T)
 	}
 	if w.count(t, `SELECT count(*) FROM connection_secrets`) != 2 || w.count(t, `SELECT count(*) FROM connections`) != 1 {
 		t.Fatal("a retry left secrets or connections behind")
+	}
+}
+
+func TestADeliveryIsNotOnAnyonesEventStream(t *testing.T) {
+	t.Parallel()
+	w := newConnectionsWorld(t, true)
+	w.connect(t)
+	createChannel(t, w.anna, "dev")
+	streams := map[string]<-chan client.Event{}
+	for name, c := range map[string]*client.ClientWithResponses{"admin": w.anna, "member": w.bob, "agent": w.annasAgent} {
+		streams[name] = follow(t, c, bootstrapSeq(t, c))
+	}
+	if status, out := w.deliver(t, "pull_request", "delivery-1", prBody("Fix the login"), testWebhookSecret, ""); status != http.StatusAccepted {
+		t.Fatalf("delivery: %d %s", status, out)
+	}
+	post(t, w.anna, "dev", "after the delivery")
+	for name, s := range streams {
+		if e := next(t, s); e.Type != "message.posted" {
+			t.Fatalf("%s's stream got %s, want only the message", name, e.Type)
+		}
+	}
+	// The log and the projector still have it.
+	if len(w.received(t)) != 1 || w.count(t, `SELECT count(*) FROM connection_deliveries WHERE delivery_id = 'delivery-1'`) != 1 {
+		t.Fatal("the delivery is in the log and the projection")
 	}
 }

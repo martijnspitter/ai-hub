@@ -259,10 +259,20 @@ func (s *Service) Revoke(ctx context.Context, a auth.Actor, idemKey, id string) 
 	return s.q.ConnectionByID(ctx, id)
 }
 
+// ScopeInternal is the scope of connection.event_received: no visibility hook answers for it, so no person or agent
+// receives a raw delivery on the event stream. The log and the projectors still have it. Until items are routed to the
+// threads that reference them (ADR-0037 decision 3: visibility follows the thread), a delivery may carry the titles of
+// a private repository that no thread has linked.
+const ScopeInternal = "internal"
+
 func newEvents(connectionID string, events []kernel.Event) []eventstore.NewEvent {
 	out := make([]eventstore.NewEvent, len(events))
 	for i, e := range events {
-		out[i] = eventstore.NewEvent{Subject: "connection:" + connectionID, Scope: "org", Data: e}
+		scope := "org"
+		if e.EventType() == domain.TypeEventReceived {
+			scope = ScopeInternal
+		}
+		out[i] = eventstore.NewEvent{Subject: "connection:" + connectionID, Scope: scope, Data: e}
 	}
 	return out
 }
