@@ -4,10 +4,14 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"strconv"
+	"strings"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/api"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/overview/app"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/overview/domain"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
 
 // Overview serves the thread-overview operation.
@@ -39,12 +43,8 @@ func (h *Overview) GetThreadOverview(ctx context.Context, req api.GetThreadOverv
 		References:   make([]api.ThreadReference, len(o.References)),
 		Participants: make([]api.Actor, len(o.Participants)),
 	}
-	if o.Status != nil {
-		var card api.StatusCardV1
-		if err := json.Unmarshal(o.Status.Data, &card); err == nil {
-			out.Status = &api.ThreadStatus{MessageId: o.Status.MessageID, Card: card, UpdatedAt: o.Status.UpdatedAt}
-		}
-	}
+	out.Overview = content(o.Summary)
+	out.Status = legacyStatus(o)
 	out.Topics = api.ThreadTopics{
 		Items: make([]api.ThreadTopic, len(o.Topics.Items)),
 		Counts: api.ThreadTopicCounts{
@@ -96,6 +96,124 @@ func (h *Overview) GetThreadOverview(ctx context.Context, req api.GetThreadOverv
 		out.Activity.Items[i] = it
 	}
 	return out, nil
+}
+
+// UpdateThreadOverview implements update_thread_overview.
+func (h *Overview) UpdateThreadOverview(ctx context.Context, req api.UpdateThreadOverviewRequestObject) (api.UpdateThreadOverviewResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	version, err := versionOf(req.Params.IfMatch)
+	if err != nil {
+		return nil, err
+	}
+	b := req.Body
+	var c domain.Change
+	if b.Status != nil {
+		st := string(*b.Status)
+		c.Status = &st
+	}
+	c.Goal = b.Goal
+	if b.Decisions != nil {
+		l := make([]domain.Decision, len(*b.Decisions))
+		for i, d := range *b.Decisions {
+			l[i] = domain.Decision{Text: d.Text}
+			if d.MessageId != nil {
+				l[i].MessageID = *d.MessageId
+			}
+		}
+		c.Decisions = &l
+	}
+	if b.OpenPoints != nil {
+		l := make([]domain.OpenPoint, len(*b.OpenPoints))
+		for i, p := range *b.OpenPoints {
+			l[i] = domain.OpenPoint{Text: p.Text, State: string(p.State)}
+			if p.OwnerId != nil {
+				l[i].OwnerID = *p.OwnerId
+			}
+		}
+		c.OpenPoints = &l
+	}
+	if b.Steps != nil {
+		l := make([]domain.Step, len(*b.Steps))
+		for i, s := range *b.Steps {
+			l[i] = domain.Step{Title: s.Title, State: string(s.State)}
+		}
+		c.Steps = &l
+	}
+	o, err := h.svc.Update(ctx, a, req.Params.IdempotencyKey, app.UpdateOverview{Ref: req.ThreadId, IfMatch: version, Change: c})
+	if err != nil {
+		return nil, err
+	}
+	return api.UpdateThreadOverview200JSONResponse(content(o.Summary)), nil
+}
+
+var errInvalidIfMatch = kernel.Invalid("invalid_if_match", `If-Match must be the Overview's version as an entity tag, e.g. "2" ("0" when none was ever set)`,
+	"Read the Overview (GET /v1/threads/{thread_id}/overview) and send its version.")
+
+// versionOf reads an Overview version from If-Match: an entity tag ("3"), or the bare number.
+func versionOf(ifMatch string) (int, error) {
+	raw := strings.TrimSpace(ifMatch)
+	if len(raw) >= 2 && raw[0] == '"' && raw[len(raw)-1] == '"' {
+		raw = raw[1 : len(raw)-1]
+	}
+	version, err := strconv.Atoi(raw)
+	if err != nil || version < 0 {
+		return 0, errInvalidIfMatch
+	}
+	return version, nil
+}
+
+func content(s app.Summary) api.OverviewContent {
+	out := api.OverviewContent{
+		Version: s.Version, Status: api.OverviewStatus(s.Status), AgentStatus: api.OverviewStatus(s.AgentStatus), Goal: s.Goal,
+		Decisions: make([]api.OverviewDecision, len(s.Decisions)), OpenPoints: make([]api.OverviewOpenPoint, len(s.OpenPoints)),
+		Steps: make([]api.OverviewStep, len(s.Steps)), UpdatedAt: s.UpdatedAt,
+	}
+	for i, d := range s.Decisions {
+		out.Decisions[i] = api.OverviewDecision{Text: d.Text}
+		if d.MessageID != "" {
+			id := d.MessageID
+			out.Decisions[i].MessageId = &id
+		}
+	}
+	for i, p := range s.OpenPoints {
+		out.OpenPoints[i] = api.OverviewOpenPoint{Text: p.Text, State: api.OverviewOpenPointState(p.State)}
+		if p.Owner != nil {
+			owner := toActor(*p.Owner)
+			out.OpenPoints[i].Owner = &owner
+		}
+	}
+	for i, st := range s.Steps {
+		out.Steps[i] = api.OverviewStep{Title: st.Title, State: api.OverviewStepState(st.State)}
+	}
+	if s.UpdatedBy != nil {
+		by := toActor(*s.UpdatedBy)
+		out.UpdatedBy = &by
+	}
+	return out
+}
+
+// legacyStatus is the Overview as a status@1 card, for clients that read `status` (deprecated); nil while nothing was set.
+//
+//nolint:staticcheck // the deprecated `status` field, kept for clients that haven't moved to `overview` (#548)
+func legacyStatus(o app.Overview) *api.ThreadStatus {
+	s := o.Summary
+	if s.Version == 0 || s.UpdatedAt == nil {
+		return nil
+	}
+	card := s.StatusCard()
+	raw, err := json.Marshal(card)
+	if err != nil {
+		return nil
+	}
+	var out api.StatusCardV1 //nolint:staticcheck // as above
+	if json.Unmarshal(raw, &out) != nil {
+		return nil
+	}
+	return &api.ThreadStatus{ //nolint:staticcheck // as above
+		MessageId: o.ThreadID, Card: out, UpdatedAt: *s.UpdatedAt}
 }
 
 func actors(ps []auth.Profile) []api.Actor {

@@ -4,6 +4,15 @@ import { toThreadOverview } from "../thread-overview.adapter";
 const base = {
 	thread_id: "msg_1",
 	state: "open" as const,
+	overview: {
+		version: 0,
+		status: "idle" as const,
+		agent_status: "idle" as const,
+		goal: "",
+		decisions: [],
+		open_points: [],
+		steps: [],
+	},
 	agents: [],
 	waiting_on: [],
 	references: [],

@@ -21,6 +21,7 @@ import (
 	messagingapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/app"
 	messagingstore "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/store"
 	onboardingapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/onboarding/app"
+	overviewapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/overview/app"
 	pushapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/push/app"
 	sessionsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/sessions/app"
 	swarmsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/swarms/app"
@@ -154,6 +155,7 @@ type deps struct {
 	swarms     *swarmsapp.Service
 	sessions   *sessionsapp.Service
 	memory     *memoryapp.Service
+	overview   *overviewapp.Service
 	push       *pushapp.Service
 	onboarding *onboardingapp.Service
 	inbox      *inboxapp.Service

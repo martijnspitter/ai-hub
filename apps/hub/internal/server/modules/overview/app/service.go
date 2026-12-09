@@ -1,17 +1,25 @@
-// Package app derives the thread overview (#364): where a thread stands now, for its panel and for `hub read --overview`.
-// It has no state and no tables of its own: it composes what messaging, activity and asks already keep, so
-// there is one place that says what a reader of a thread may see and nothing to keep in step with them.
+// Package app serves a thread's Overview (#364, #548): where a thread stands now, for the panel beside it and for
+// `hub read --overview`. Agents keep its own fields current (the Overview, stored on the thread); everything else it shows
+// is derived from what messaging, activity and asks already keep, so there is one place that says what a reader of a thread
+// may see and nothing to keep in step with them.
 package app
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/overview/domain"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/overview/store"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/cards"
 )
 
@@ -83,6 +91,9 @@ type Sources struct {
 	Agents   func(ctx context.Context, a auth.Actor, threadID string) ([]Agent, error)
 	Asks     func(ctx context.Context, threadID string) ([]Ask, error)
 	Handoffs func(ctx context.Context, threadID string) ([]Handoff, error)
+	// Place resolves ref (any message in the thread) to the thread's id and the scope of its events, for an actor who may
+	// post in the thread (a thread they can't read is not found).
+	Place func(ctx context.Context, a auth.Actor, ref string) (threadID, scope string, err error)
 }
 
 // Reference states a reference has without a link@1 card for it.
@@ -123,19 +134,42 @@ const (
 	EntryReferenceLinked  = "reference_linked"
 	EntryAgentState       = "agent_state"
 	EntryThreadClosed     = "thread_closed"
+	EntryOverviewUpdated  = "overview_updated"
 )
 
-// Status is the thread's newest status@1 card (#302), the Summary of the thread panel.
-type Status struct {
-	MessageID string
-	Data      json.RawMessage // the card's data, as stored
-	UpdatedAt time.Time       // when its message was posted or last edited
+// OpenPoint is an open point of the Overview with its owner resolved (nil when it has none, or the id is unknown).
+type OpenPoint struct {
+	Text, State string
+	Owner       *auth.Profile
+}
+
+// Summary is the Overview's own fields, which agents keep current, and the status shown. Status is the derived one
+// (domain.EffectiveStatus), AgentStatus the one an agent stated last.
+type Summary struct {
+	Version     int
+	Status      string
+	AgentStatus string
+	Goal        string
+	Decisions   []domain.Decision
+	OpenPoints  []OpenPoint
+	Steps       []domain.Step
+	UpdatedAt   *time.Time
+	UpdatedBy   *auth.Profile
+}
+
+// Revision is one update of the Overview, for its Activity.
+type Revision struct {
+	Version      int
+	At           time.Time
+	Actor        auth.Profile
+	Fields       []string
+	Status, Goal string
 }
 
 // Overview is where the thread stands.
 type Overview struct {
 	ThreadID     string
-	Status       *Status // nil when the thread has no status card
+	Summary      Summary
 	Topics       Topics
 	State        string
 	Agents       []Agent
@@ -146,11 +180,18 @@ type Overview struct {
 	MoreActivity bool
 }
 
-// Service reads overviews.
-type Service struct{ src Sources }
+// Service serves Overviews: it reads them, and agents update them.
+type Service struct {
+	src       Sources
+	events    *eventstore.Store
+	pool      *pgxpool.Pool
+	directory auth.Directory
+}
 
-// New creates the service.
-func New(src Sources) *Service { return &Service{src: src} }
+// New creates the service. directory resolves the actors of updates and the owners of open points (identity).
+func New(events *eventstore.Store, pool *pgxpool.Pool, directory auth.Directory, src Sources) *Service {
+	return &Service{src: src, events: events, pool: pool, directory: directory}
+}
 
 // Of returns the overview of the thread ref (any message in it) for a, which must be able to read the thread
 // (messaging's ErrThreadNotFound otherwise). activity is how many activity entries at most (DefaultActivity when 0).
@@ -172,7 +213,55 @@ func (s *Service) Of(ctx context.Context, a auth.Actor, ref string, activity int
 	if in.Handoffs, err = s.src.Handoffs(ctx, t.ID); err != nil {
 		return Overview{}, err
 	}
+	q := store.New(s.pool)
+	row, err := q.GetOverview(ctx, t.ID)
+	switch {
+	case err == nil:
+		if in.Stored, err = store.FromRow(row); err != nil {
+			return Overview{}, err
+		}
+		in.UpdatedAt, in.UpdatedBy = &row.UpdatedAt, row.UpdatedBy
+	case !errors.Is(err, pgx.ErrNoRows):
+		return Overview{}, err
+	}
+	updates, err := q.ListOverviewUpdates(ctx, store.ListOverviewUpdatesParams{ThreadID: t.ID, Limit: int32(activity + 1)})
+	if err != nil {
+		return Overview{}, err
+	}
+	ids := []string{in.UpdatedBy}
+	for _, p := range in.Stored.OpenPoints {
+		ids = append(ids, p.OwnerID)
+	}
+	for _, u := range updates {
+		ids = append(ids, u.ActorID)
+	}
+	if in.Profiles, err = s.profiles(ctx, ids); err != nil {
+		return Overview{}, err
+	}
+	for _, u := range updates {
+		in.Updates = append(in.Updates, Revision{Version: int(u.Version), At: u.At, Actor: in.profile(u.ActorID), Fields: u.Fields, Status: deref(u.Status), Goal: deref(u.Goal)})
+	}
 	return Derive(in, activity), nil
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
+func (s *Service) profiles(ctx context.Context, ids []string) (map[string]auth.Profile, error) {
+	var want []string
+	for _, id := range ids {
+		if id != "" && !slices.Contains(want, id) {
+			want = append(want, id)
+		}
+	}
+	if len(want) == 0 {
+		return map[string]auth.Profile{}, nil
+	}
+	return s.directory.Profiles(ctx, want)
 }
 
 // Input is everything an overview derives from.
@@ -181,6 +270,63 @@ type Input struct {
 	Agents   []Agent
 	Asks     []Ask
 	Handoffs []Handoff
+
+	Stored    domain.Overview // what the agents keep; Version 0 when the thread has none
+	UpdatedAt *time.Time
+	UpdatedBy string
+	Updates   []Revision // newest first
+	Profiles  map[string]auth.Profile
+}
+
+// profile is who an actor id is, or just the id when the directory doesn't know it.
+func (in Input) profile(id string) auth.Profile {
+	if p, ok := in.Profiles[id]; ok {
+		return p
+	}
+	return auth.Profile{ID: id, Handle: id, DisplayName: id}
+}
+
+// UpdateOverview is an agent's update: Change says which fields, IfMatch the version it read.
+type UpdateOverview struct {
+	Ref     string
+	IfMatch int
+	Change  domain.Change
+}
+
+// Update changes the Overview of the thread ref for an agent, which must be able to read the thread (as for replying to it).
+// A person is refused (403 agent_only) once they can read it, so a thread they can't read is not found like any other.
+func (s *Service) Update(ctx context.Context, a auth.Actor, idemKey string, u UpdateOverview) (Overview, error) {
+	threadID, scope, err := s.src.Place(ctx, a, u.Ref)
+	if err != nil {
+		return Overview{}, err
+	}
+	if a.Kind != auth.KindAgent {
+		return Overview{}, domain.ErrAgentOnly
+	}
+	cmd := a.Command("update_thread_overview", idemKey, eventstore.HashRequest(threadID, u.IfMatch, u.Change))
+	_, err = eventstore.Execute(ctx, s.events, cmd, func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
+		// The first update of a thread has no row to lock: serialise on the thread instead.
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, "overview:"+threadID); err != nil {
+			return eventstore.Decision[string]{}, err
+		}
+		cur, err := store.Current(ctx, store.New(tx), threadID)
+		if err != nil {
+			return eventstore.Decision[string]{}, err
+		}
+		events, err := domain.Update(cur, threadID, u.Change, u.IfMatch, a.ID)
+		if err != nil {
+			return eventstore.Decision[string]{}, err
+		}
+		out := make([]eventstore.NewEvent, len(events))
+		for i, e := range events {
+			out[i] = eventstore.NewEvent{Subject: e.(domain.OverviewUpdated).Subject(), Scope: scope, Data: e}
+		}
+		return eventstore.Decision[string]{Events: out, Result: threadID}, nil
+	})
+	if err != nil {
+		return Overview{}, err
+	}
+	return s.Of(ctx, a, threadID, 1)
 }
 
 // Derive turns what the modules know about a thread into its overview. Pure.
@@ -223,7 +369,15 @@ func Derive(in Input, activity int) Overview {
 		entries = append(entries, Entry{Type: EntryThreadClosed, At: *t.ClosedAt, SubjectID: t.ID, Title: t.State})
 	}
 
-	o.Status = newestStatus(t)
+	o.Summary = summarize(in, o.WaitingOn, o.Agents)
+	for _, u := range in.Updates {
+		a := u.Actor
+		title := u.Goal
+		if title == "" {
+			title = strings.Join(u.Fields, ", ")
+		}
+		entries = append(entries, Entry{Type: EntryOverviewUpdated, At: u.At, Actor: &a, SubjectID: t.ID, Title: title, State: u.Status})
+	}
 	refs, linked, people := messageFacts(t)
 	o.References, o.Participants = refs, people
 	known := slices.Clone(people)
@@ -234,7 +388,7 @@ func Derive(in Input, activity int) Overview {
 	for _, h := range in.Handoffs {
 		known = append(known, h.Requester, h.Agent, h.Owner)
 	}
-	o.Topics = DeriveTopics(o.Status, in.Asks, in.Handoffs, o.References, known)
+	o.Topics = DeriveTopics(o.Summary, t.ID, in.Asks, in.Handoffs, o.References, known)
 	entries = append(entries, linked...)
 
 	slices.SortStableFunc(entries, func(a, b Entry) int { return b.At.Compare(a.At) })
@@ -248,28 +402,40 @@ func Derive(in Input, activity int) Overview {
 	return o
 }
 
-// newestStatus is the status@1 card of the message posted or edited last among those the overview read (the root and the
-// newest replies); a deleted message has none. A message's card is its current one, so an edit moves it up.
-func newestStatus(t Thread) *Status {
-	var out *Status
-	for _, m := range t.Messages {
-		if m.Deleted {
-			continue
-		}
-		for _, c := range m.Cards {
-			if c.Key() != "status@1" {
-				continue
-			}
-			at := m.CreatedAt
-			if m.EditedAt != nil && m.EditedAt.After(at) {
-				at = *m.EditedAt
-			}
-			if out == nil || !at.Before(out.UpdatedAt) {
-				out = &Status{MessageID: m.ID, Data: c.Data, UpdatedAt: at}
-			}
-		}
+// summarize is the Overview's fields with the status shown: the hub owns the facts (an open ask or a handoff waiting
+// on a person, an agent's turn running, a closed thread) and the agent the judgments (blocked, done).
+func summarize(in Input, waitingOn []Waiting, agents []Agent) Summary {
+	st := in.Stored
+	waiting := slices.ContainsFunc(waitingOn, func(w Waiting) bool { return w.Kind == "ask" || w.State == "requested" })
+	running := slices.ContainsFunc(agents, func(a Agent) bool { return a.State == "working" || a.State == "starting" })
+	agent := st.Status
+	if agent == "" {
+		agent = domain.StatusIdle
 	}
-	return out
+	sum := Summary{
+		Version: st.Version, AgentStatus: agent, Goal: st.Goal, Decisions: orEmpty(st.Decisions), Steps: orEmpty(st.Steps),
+		Status: domain.EffectiveStatus(agent, in.Thread.State, waiting, running), OpenPoints: []OpenPoint{},
+		UpdatedAt: in.UpdatedAt,
+	}
+	for _, p := range st.OpenPoints {
+		pt := OpenPoint{Text: p.Text, State: p.State}
+		if owner, ok := in.Profiles[p.OwnerID]; ok {
+			pt.Owner = &owner
+		}
+		sum.OpenPoints = append(sum.OpenPoints, pt)
+	}
+	if in.UpdatedBy != "" {
+		by := in.profile(in.UpdatedBy)
+		sum.UpdatedBy = &by
+	}
+	return sum
+}
+
+func orEmpty[T any](l []T) []T {
+	if l == nil {
+		return []T{}
+	}
+	return l
 }
 
 // messageFacts reads the thread's messages: the references (a link@1 card gives a state and a title, the newest card

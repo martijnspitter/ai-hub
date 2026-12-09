@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/overview/domain"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/cards"
 )
@@ -132,33 +133,39 @@ func TestTheActivityIsNewestFirstAndCapped(t *testing.T) {
 	}
 }
 
-func statusCard(t *testing.T, title string) cards.Card {
-	t.Helper()
-	data, err := json.Marshal(cards.StatusV1{Title: title, State: "working", Goal: "g"})
-	if err != nil {
-		t.Fatal(err)
+func TestTheStatusShownFollowsTheFactsAndTheAgentsJudgments(t *testing.T) {
+	ask := Ask{ID: "ask_1", Question: "Merge?", State: "open", AskedBy: annas, AskedFor: []auth.Profile{anna}, CreatedAt: at(1)}
+	working := []Agent{{Agent: annas, State: "working", Since: at(1)}}
+	tests := []struct {
+		name   string
+		in     Input
+		status string
+	}{
+		{"nothing: idle", Input{Thread: Thread{ID: "msg_1", State: "open"}}, "idle"},
+		{"a running turn: running", Input{Thread: Thread{ID: "msg_1", State: "open"}, Agents: working}, "running"},
+		{"an open ask: waiting, over running", Input{Thread: Thread{ID: "msg_1", State: "open"}, Agents: working, Asks: []Ask{ask}}, "waiting"},
+		{"an agent's blocked wins over running", Input{Thread: Thread{ID: "msg_1", State: "open"}, Agents: working, Stored: domain.Overview{Version: 1, Status: "blocked"}}, "blocked"},
+		{"an agent's blocked wins over waiting", Input{Thread: Thread{ID: "msg_1", State: "open"}, Asks: []Ask{ask}, Stored: domain.Overview{Version: 1, Status: "blocked"}}, "blocked"},
+		{"a closed thread is done", Input{Thread: Thread{ID: "msg_1", State: "closed"}, Agents: working, Asks: []Ask{ask}}, "done"},
+		{"an archived thread is done", Input{Thread: Thread{ID: "msg_1", State: "archived"}}, "done"},
+		{"the agent's done", Input{Thread: Thread{ID: "msg_1", State: "open"}, Agents: working, Stored: domain.Overview{Version: 1, Status: "done"}}, "done"},
+		{"a stated running is no fact", Input{Thread: Thread{ID: "msg_1", State: "open"}, Stored: domain.Overview{Version: 1, Status: "running"}}, "idle"},
 	}
-	return cards.Card{Type: "status", Version: 1, Data: data}
+	for _, tc := range tests {
+		if got := Derive(tc.in, 20).Summary.Status; got != tc.status {
+			t.Errorf("%s: %s, want %s", tc.name, got, tc.status)
+		}
+	}
 }
 
-func TestTheOverviewHasTheNewestStatusCardAndAnEditedOneWins(t *testing.T) {
-	if o := Derive(Input{Thread: Thread{ID: "msg_1", State: "open", Messages: []Message{{ID: "msg_1", Author: anna, CreatedAt: at(1)}}}}, 20); o.Status != nil {
-		t.Fatalf("no card, no status: %+v", o.Status)
-	}
-	edited := at(10)
-	msgs := []Message{
-		{ID: "msg_1", Author: anna, CreatedAt: at(1), Cards: []cards.Card{statusCard(t, "first")}, EditedAt: &edited},
-		{ID: "msg_2", Author: annas, CreatedAt: at(5), Cards: []cards.Card{statusCard(t, "second")}},
-		{ID: "msg_3", Author: annas, CreatedAt: at(6), Cards: []cards.Card{statusCard(t, "deleted")}, Deleted: true},
-		{ID: "msg_4", Author: annas, CreatedAt: at(7), Body: "no card"},
-	}
-	o := Derive(Input{Thread: Thread{ID: "msg_1", State: "open", Messages: msgs}}, 20)
-	if o.Status == nil || o.Status.MessageID != "msg_1" || !o.Status.UpdatedAt.Equal(edited) {
-		t.Fatalf("the card edited last wins: %+v", o.Status)
-	}
-	msgs[0].EditedAt = nil
-	o = Derive(Input{Thread: Thread{ID: "msg_1", State: "open", Messages: msgs}}, 20)
-	if o.Status == nil || o.Status.MessageID != "msg_2" {
-		t.Fatalf("the newest card wins, a deleted message's doesn't count: %+v", o.Status)
+func TestOverviewUpdatesAreInTheActivity(t *testing.T) {
+	o := Derive(Input{
+		Thread:   Thread{ID: "msg_1", State: "open"},
+		Stored:   domain.Overview{Version: 2, Status: "blocked", Goal: "Ship it"},
+		Updates:  []Revision{{Version: 2, At: at(5), Actor: annas, Fields: []string{"status"}, Status: "blocked"}, {Version: 1, At: at(1), Actor: annas, Fields: []string{"goal"}, Goal: "Ship it"}},
+		Profiles: map[string]auth.Profile{},
+	}, 20)
+	if len(o.Activity) != 2 || o.Activity[0].Type != EntryOverviewUpdated || o.Activity[0].State != "blocked" || o.Activity[1].Title != "Ship it" || o.Activity[0].Actor.ID != annas.ID {
+		t.Fatalf("activity: %+v", o.Activity)
 	}
 }

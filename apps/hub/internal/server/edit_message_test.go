@@ -16,10 +16,10 @@ func editMessage(c *client.ClientWithResponses, id, ifMatch string, req client.E
 	return r
 }
 
-// TestAStatusCardIsUpdatedInPlace covers #87: an agent posts a status card and moves it from working to done with
+// TestACardIsUpdatedInPlace covers #87: an agent posts a card and moves it from working to done with
 // edit_message; the edit is one message that changes (message.edited on the stream, a new version), notifies
 // nobody and doesn't move the thread; stale or foreign edits fail; deleting the message redacts its edits too.
-func TestAStatusCardIsUpdatedInPlace(t *testing.T) {
+func TestACardIsUpdatedInPlace(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	databaseURL := testpg.Database(t)
@@ -33,7 +33,7 @@ func TestAStatusCardIsUpdatedInPlace(t *testing.T) {
 	carol, _ := signIn(t, base, "carol@acme.test", "Carol", false)
 
 	createChannel(t, anna, "dev")
-	working := []client.CardInput{cardInput(t, "status", 1, `{"title":"#87 edit messages","state":"working","steps":[{"title":"Spec","state":"done"},{"title":"Web","state":"working"}]}`)}
+	working := []client.CardInput{cardInput(t, "facts", 1, `{"title":"#87 edit messages","rows":[{"label":"State","value":"working"}]}`)}
 	posted, _ := bobsAgent.PostMessageWithResponse(ctx, "dev", &client.PostMessageParams{IdempotencyKey: key()},
 		client.PostMessageRequest{Body: "Working on #87", Cards: &working})
 	if posted.JSON201 == nil || posted.JSON201.Version != 1 || posted.JSON201.EditedAt != nil {
@@ -45,16 +45,16 @@ func TestAStatusCardIsUpdatedInPlace(t *testing.T) {
 	carolsItems := len(inbox(t, carol))
 
 	got, _ := carol.GetMessageWithResponse(ctx, msg.Id)
-	if got.JSON200 == nil || got.JSON200.Version != 1 || got.JSON200.Cards == nil || !strings.HasPrefix((*got.JSON200.Cards)[0].Text, "working · #87") {
+	if got.JSON200 == nil || got.JSON200.Version != 1 || got.JSON200.Cards == nil || !strings.HasPrefix((*got.JSON200.Cards)[0].Text, "#87 edit messages\n  State  working") {
 		t.Fatalf("get_message: %s", got.Body)
 	}
 
 	// The agent moves the card to done, mentioning Carol: one message that changes.
-	done := []client.CardInput{cardInput(t, "status", 1, `{"title":"#87 edit messages","state":"done","link":{"label":"PR #92","url":"https://github.com/acme/web-app/pull/92"}}`)}
+	done := []client.CardInput{cardInput(t, "facts", 1, `{"title":"#87 edit messages","rows":[{"label":"State","value":"done"},{"label":"PR","value":"#92","link":"https://github.com/acme/web-app/pull/92"}]}`)}
 	body := "Done with #87, @carol"
 	edited := editMessage(bobsAgent, msg.Id, `"1"`, client.EditMessageRequest{Body: &body, Cards: &done})
 	if e := edited.JSON200; e == nil || e.Id != msg.Id || e.Version != 2 || e.EditedAt == nil || e.Body != body || e.Cards == nil ||
-		(*e.Cards)[0].Text != "done · #87 edit messages\n  PR #92 (https://github.com/acme/web-app/pull/92)" ||
+		(*e.Cards)[0].Text != "#87 edit messages\n  State  done\n  PR     #92 (https://github.com/acme/web-app/pull/92)" ||
 		e.Mentions == nil || (*e.Mentions)[0].Handle != "carol" || !e.CreatedAt.Equal(msg.CreatedAt) {
 		t.Fatalf("edit_message: %d %s", edited.StatusCode(), edited.Body)
 	}
@@ -84,7 +84,7 @@ func TestAStatusCardIsUpdatedInPlace(t *testing.T) {
 	// A stale version, someone else (not even the agent's owner), and invalid content fail; nothing changes.
 	again := "Done again"
 	secret := strings.Join([]string{"gh", "p_", strings.Repeat("Zq8Xv2Lm9T", 4)[:36]}, "")
-	bad := []client.CardInput{cardInput(t, "status", 1, `{"title":"#87","state":"paused"}`)}
+	bad := []client.CardInput{cardInput(t, "facts", 1, `{"title":"#87","rows":[]}`)}
 	for _, tc := range []struct {
 		name    string
 		c       *client.ClientWithResponses

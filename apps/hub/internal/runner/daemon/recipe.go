@@ -311,13 +311,14 @@ func (r Recipe) prompt(threadID, spaceID string, kind PromptKind, mode string) s
 		reading = []string{
 			"This is a new session for an ongoing thread: you start without what an earlier session knew.",
 			"First read your memory with `hub memory`: it holds what carries across threads, since each thread is its own session.",
-			fmt.Sprintf("Then read `hub read %s --tail 40`, and page back with `hub read %s --after <cursor>` (the cursor is in its \"skipped\" line) until you know where it stands: its root, the latest status cards, open asks.", threadID, threadID),
+			fmt.Sprintf("Then read its Overview with `hub overview %s`: its status, goal, decisions and open points, kept current by the agents in it.", threadID),
+			fmt.Sprintf("After that read `hub read %s --tail 40`, and page back with `hub read %s --after <cursor>` (the cursor is in its \"skipped\" line) until you know where it stands: its root, open asks.", threadID, threadID),
 			"Then act on it if it's for you:",
 		}
 	default:
 		reading = []string{
 			"First read your memory with `hub memory`: it holds what carries across threads, since each thread is its own session.",
-			fmt.Sprintf("Then read the thread with `hub read %s`, see what's new since you last replied, and act on it if it's for you:", threadID),
+			fmt.Sprintf("Then read the thread's Overview with `hub overview %s` (where it stands, kept current by its agents), then the thread with `hub read %s`, see what's new since you last replied, and act on it if it's for you:", threadID, threadID),
 		}
 	}
 	return strings.Join(append(append([]string{

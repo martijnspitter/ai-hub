@@ -10,9 +10,9 @@ import (
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
-// An agent posts a status card when it starts and moves it to done with hub edit; hub read shows one message that
+// An agent posts a facts card when it starts and moves it to done with hub edit; hub read shows one message that
 // changed (#87).
-func TestEditMovesAStatusCardAlong(t *testing.T) {
+func TestEditMovesAFactsCardAlong(t *testing.T) {
 	t.Parallel()
 	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
 	setenv(t, "HUB_SERVER", startHub(t))
@@ -29,28 +29,28 @@ func TestEditMovesAStatusCardAlong(t *testing.T) {
 		}
 		return path
 	}
-	working := write("working.json", `{"title": "#87 edit messages", "state": "working", "steps": [{"title": "Spec", "state": "done"}, {"title": "CLI", "state": "working"}]}`)
-	done := write("done.json", `{"title": "#87 edit messages", "state": "done", "link": {"label": "PR #92", "url": "https://github.com/acme/web-app/pull/92"}}`)
+	working := write("working.json", `{"title": "#87 edit messages", "rows": [{"label": "State", "value": "working"}]}`)
+	done := write("done.json", `{"title": "#87 edit messages", "rows": [{"label": "State", "value": "done"}, {"label": "PR", "value": "#92", "link": "https://github.com/acme/web-app/pull/92"}]}`)
 
 	setenv(t, "HUB_TOKEN", mintAgentToken(t))
-	code, out, errOut := run(t, "post", "dev", "Working on #87", "--card", "status=@"+working, "--json")
+	code, out, errOut := run(t, "post", "dev", "Working on #87", "--card", "facts=@"+working, "--json")
 	var posted client.Message
 	if code != ExitOK || json.Unmarshal([]byte(out), &posted) != nil || posted.Version != 1 {
-		t.Fatalf("post with a status card: %d %s %s", code, out, errOut)
+		t.Fatalf("post with a facts card: %d %s %s", code, out, errOut)
 	}
 
-	code, out, errOut = run(t, "edit", posted.Id, "Done with #87", "--card", "status=@"+done)
+	code, out, errOut = run(t, "edit", posted.Id, "Done with #87", "--card", "facts=@"+done)
 	if code != ExitOK || !strings.Contains(out, "Edited "+posted.Id+" in thread "+posted.Id+" (version 2)") ||
-		!strings.Contains(out, "  Done with #87\n\n  done · #87 edit messages\n    PR #92 (https://github.com/acme/web-app/pull/92)\n") {
+		!strings.Contains(out, "  Done with #87\n\n  #87 edit messages\n    State  done\n    PR     #92 (https://github.com/acme/web-app/pull/92)\n") {
 		t.Fatalf("hub edit: %d %q %s", code, out, errOut)
 	}
 	code, out, _ = run(t, "read", posted.Id)
-	if code != ExitOK || !strings.Contains(out, " · edited ") || !strings.Contains(out, "done · #87 edit messages") || strings.Contains(out, "working") {
+	if code != ExitOK || !strings.Contains(out, " · edited ") || !strings.Contains(out, "State  done") || strings.Contains(out, "working") {
 		t.Fatalf("hub read after the edit:\n%s", out)
 	}
 
 	// The cards alone, at the version read; a stale version is a conflict; removing the cards; nothing to edit.
-	if code, out, errOut := run(t, "edit", posted.Id, "--card", "status=@"+working, "--if-match", "2"); code != ExitOK || !strings.Contains(out, "(version 3)") ||
+	if code, out, errOut := run(t, "edit", posted.Id, "--card", "facts=@"+working, "--if-match", "2"); code != ExitOK || !strings.Contains(out, "(version 3)") ||
 		!strings.Contains(out, "  Done with #87\n") {
 		t.Fatalf("hub edit --card --if-match: %d %q %s", code, out, errOut)
 	}

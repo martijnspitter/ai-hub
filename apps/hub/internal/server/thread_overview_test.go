@@ -108,33 +108,41 @@ func TestThreadOverviewIsAsInvisibleAsTheThread(t *testing.T) {
 	}
 }
 
-// TestThreadOverviewCarriesTheNewestStatusCard covers #302: the status card's goal, decisions and open points come with
-// the overview, the edited card wins, a thread without one has none (a stranger's 404 is the test above).
-func TestThreadOverviewCarriesTheNewestStatusCard(t *testing.T) {
+// TestThreadOverviewCarriesAStatusCardPostedDuringTheWindow covers #302 and #548: a status card an agent posts (deprecated) is applied to the Overview, so its goal, decisions and open points
+// come with the overview, and the card edited later wins; a thread without one has none (a stranger's 404 is the test above).
+// A person's card changes nothing: only agents update an Overview.
+func TestThreadOverviewCarriesAStatusCardPostedDuringTheWindow(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	base := startServer(t, true)
 	bob, _ := signIn(t, base, "bob@acme.test", "Bob", false)
+	bobsAgent, _ := signIn(t, base, "bob@acme.test", "Bob", true)
 	createChannel(t, bob, "dev")
 	root := post(t, bob, "dev", "Start")
 	if o := threadOverview(t, bob, root.Id).JSON200; o == nil || o.Status != nil {
 		t.Fatalf("a thread without a status card: %+v", o)
 	}
 	card := []client.CardInput{cardInput(t, "status", 1, `{"title":"#302","state":"working","goal":"Show where it stands","decisions":[{"text":"Extend the status card"}],"open_points":[{"text":"Web part","state":"open"}]}`)}
-	r, err := bob.ReplyToThreadWithResponse(ctx, root.Id, &client.ReplyToThreadParams{IdempotencyKey: key()}, client.ReplyToThreadRequest{Body: "Status", Cards: &card})
+	if r, err := bob.ReplyToThreadWithResponse(ctx, root.Id, &client.ReplyToThreadParams{IdempotencyKey: key()}, client.ReplyToThreadRequest{Body: "A person's card", Cards: &card}); err != nil || r.JSON201 == nil {
+		t.Fatalf("a person's status card is accepted: %v %s", err, r.Body)
+	}
+	if o := threadOverview(t, bob, root.Id).JSON200; o.Status != nil || o.Overview.Version != 0 {
+		t.Fatalf("a person's status card changes nothing: %+v", o.Overview)
+	}
+	r, err := bobsAgent.ReplyToThreadWithResponse(ctx, root.Id, &client.ReplyToThreadParams{IdempotencyKey: key()}, client.ReplyToThreadRequest{Body: "Status", Cards: &card})
 	if err != nil || r.JSON201 == nil {
 		t.Fatalf("reply with a status card: %v %s", err, r.Body)
 	}
 	st := threadOverview(t, bob, root.Id).JSON200.Status
-	if st == nil || st.MessageId != r.JSON201.Id || st.Card.Goal == nil || *st.Card.Goal != "Show where it stands" ||
+	if st == nil || st.MessageId != root.Id || st.Card.Goal == nil || *st.Card.Goal != "Show where it stands" ||
 		st.Card.Decisions == nil || len(*st.Card.Decisions) != 1 || st.Card.OpenPoints == nil || (*st.Card.OpenPoints)[0].State != "open" {
 		t.Fatalf("status: %+v", st)
 	}
 	next := []client.CardInput{cardInput(t, "status", 1, `{"title":"#302","state":"done","goal":"Show where it stands","open_points":[{"text":"Web part","state":"done"}]}`)}
-	if e := editMessage(bob, r.JSON201.Id, `"1"`, client.EditMessageRequest{Cards: &next}); e.JSON200 == nil {
+	if e := editMessage(bobsAgent, r.JSON201.Id, `"1"`, client.EditMessageRequest{Cards: &next}); e.JSON200 == nil {
 		t.Fatalf("edit: %d %s", e.StatusCode(), e.Body)
 	}
-	if st := threadOverview(t, bob, root.Id).JSON200.Status; st == nil || st.Card.State != "done" || st.Card.Decisions != nil {
+	if st := threadOverview(t, bob, root.Id).JSON200.Status; st == nil || st.Card.State != "done" || st.Card.Decisions != nil || len(*st.Card.OpenPoints) != 1 {
 		t.Fatalf("the edited card: %+v", st)
 	}
 }
@@ -147,11 +155,12 @@ func TestThreadOverviewTopicsFollowTheirSources(t *testing.T) {
 	base := startServer(t, true)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
 	bob, _ := signIn(t, base, "bob@acme.test", "Bob", false)
+	bobsAgent, _ := signIn(t, base, "bob@acme.test", "Bob", true)
 	createChannel(t, bob, "dev")
 	root := post(t, bob, "dev", "Plan, see acme/web-app#9")
 	ask := createAsk(t, bob, client.CreateAskRequest{Kind: client.CreateAskKindApprove, Question: "@anna may I merge?", For: []string{"anna"}, ThreadId: &root.Id})
 	card := []client.CardInput{cardInput(t, "status", 1, `{"title":"#278","state":"working","open_points":[{"text":"Web part","state":"open"}]}`)}
-	r, err := bob.ReplyToThreadWithResponse(ctx, root.Id, &client.ReplyToThreadParams{IdempotencyKey: key()}, client.ReplyToThreadRequest{Body: "Status", Cards: &card})
+	r, err := bobsAgent.ReplyToThreadWithResponse(ctx, root.Id, &client.ReplyToThreadParams{IdempotencyKey: key()}, client.ReplyToThreadRequest{Body: "Status", Cards: &card})
 	if err != nil || r.JSON201 == nil {
 		t.Fatalf("reply with a status card: %v %s", err, r.Body)
 	}
@@ -189,7 +198,7 @@ func TestThreadOverviewTopicsFollowTheirSources(t *testing.T) {
 		t.Fatalf("answered ask: %s %+v", b, c)
 	}
 	next := []client.CardInput{cardInput(t, "status", 1, `{"title":"#278","state":"working","open_points":[{"text":"Web part","state":"done"}]}`)}
-	if e := editMessage(bob, r.JSON201.Id, `"1"`, client.EditMessageRequest{Cards: &next}); e.JSON200 == nil {
+	if e := editMessage(bobsAgent, r.JSON201.Id, `"1"`, client.EditMessageRequest{Cards: &next}); e.JSON200 == nil {
 		t.Fatalf("edit: %d %s", e.StatusCode(), e.Body)
 	}
 	if b, c := bucket(client.ThreadTopicKindOpenPoint); b != "done" || c.Done != 3 || c.NotStarted != 0 {

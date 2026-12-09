@@ -1068,6 +1068,15 @@ export function overviewOf(threadId: string, over: Partial<ThreadOverview> = {})
 	return {
 		thread_id: threadId,
 		state: "open",
+		overview: {
+			version: 0,
+			status: "idle",
+			agent_status: "idle",
+			goal: "",
+			decisions: [],
+			open_points: [],
+			steps: [],
+		},
 		topics: {
 			items: [],
 			counts: { total: 0, done: 0, in_progress: 0, not_started: 0, stuck: 0, waiting: 0 },

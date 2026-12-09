@@ -58,7 +58,14 @@ func (s *Service) post(ctx context.Context, a auth.Actor, cmd eventstore.Command
 		if m.mentions, err = s.MentionsTx(ctx, tx, body); err != nil {
 			return eventstore.Decision[string]{}, err
 		}
-		return decide(ctx, tx, m)
+		d, err := decide(ctx, tx, m)
+		if err != nil {
+			return d, err
+		}
+		if d.Events, err = s.takeStatusCards(ctx, tx, a, d.Events); err != nil {
+			return eventstore.Decision[string]{}, err
+		}
+		return d, nil
 	})
 	if err != nil {
 		s.notifyLimit(ctx, a, err, limitRef, trigger)

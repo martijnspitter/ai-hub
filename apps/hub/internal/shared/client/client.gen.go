@@ -653,6 +653,84 @@ func (e NotifyMode) Valid() bool {
 	}
 }
 
+// Defines values for OverviewOpenPointState.
+const (
+	OverviewOpenPointStateDone       OverviewOpenPointState = "done"
+	OverviewOpenPointStateInProgress OverviewOpenPointState = "in_progress"
+	OverviewOpenPointStateOpen       OverviewOpenPointState = "open"
+	OverviewOpenPointStateStuck      OverviewOpenPointState = "stuck"
+)
+
+// Valid indicates whether the value is a known member of the OverviewOpenPointState enum.
+func (e OverviewOpenPointState) Valid() bool {
+	switch e {
+	case OverviewOpenPointStateDone:
+		return true
+	case OverviewOpenPointStateInProgress:
+		return true
+	case OverviewOpenPointStateOpen:
+		return true
+	case OverviewOpenPointStateStuck:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OverviewStatus.
+const (
+	OverviewStatusBlocked OverviewStatus = "blocked"
+	OverviewStatusDone    OverviewStatus = "done"
+	OverviewStatusIdle    OverviewStatus = "idle"
+	OverviewStatusRunning OverviewStatus = "running"
+	OverviewStatusWaiting OverviewStatus = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the OverviewStatus enum.
+func (e OverviewStatus) Valid() bool {
+	switch e {
+	case OverviewStatusBlocked:
+		return true
+	case OverviewStatusDone:
+		return true
+	case OverviewStatusIdle:
+		return true
+	case OverviewStatusRunning:
+		return true
+	case OverviewStatusWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OverviewStepState.
+const (
+	OverviewStepStateBlocked OverviewStepState = "blocked"
+	OverviewStepStateDone    OverviewStepState = "done"
+	OverviewStepStateFailed  OverviewStepState = "failed"
+	OverviewStepStatePending OverviewStepState = "pending"
+	OverviewStepStateWorking OverviewStepState = "working"
+)
+
+// Valid indicates whether the value is a known member of the OverviewStepState enum.
+func (e OverviewStepState) Valid() bool {
+	switch e {
+	case OverviewStepStateBlocked:
+		return true
+	case OverviewStepStateDone:
+		return true
+	case OverviewStepStateFailed:
+		return true
+	case OverviewStepStatePending:
+		return true
+	case OverviewStepStateWorking:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReactionEmoji.
 const (
 	ReactionEmojiCheck    ReactionEmoji = "✅"
@@ -1137,6 +1215,7 @@ const (
 	AskAsked         ThreadActivityEntryType = "ask_asked"
 	HandoffRequested ThreadActivityEntryType = "handoff_requested"
 	HandoffUpdated   ThreadActivityEntryType = "handoff_updated"
+	OverviewUpdated  ThreadActivityEntryType = "overview_updated"
 	ReferenceLinked  ThreadActivityEntryType = "reference_linked"
 	ThreadClosed     ThreadActivityEntryType = "thread_closed"
 )
@@ -1153,6 +1232,8 @@ func (e ThreadActivityEntryType) Valid() bool {
 	case HandoffRequested:
 		return true
 	case HandoffUpdated:
+		return true
+	case OverviewUpdated:
 		return true
 	case ReferenceLinked:
 		return true
@@ -2549,6 +2630,9 @@ type EventPayloads struct {
 	// ThreadNotifySet The payload of `thread.notify_set` (inbox module): records that an actor chose a mode for a thread.
 	ThreadNotifySet *ThreadNotifySetPayload `json:"thread.notify_set,omitempty"`
 
+	// ThreadOverviewUpdated The payload of `thread.overview_updated` (overview module): an agent changed fields of a thread's Overview. Only the changed fields are set; a field set to an empty value was cleared. `version` is the Overview's version after the update.
+	ThreadOverviewUpdated *ThreadOverviewUpdatedPayload `json:"thread.overview_updated,omitempty"`
+
 	// ThreadReopened The payload of `thread.reopened` (messaging module): records that a closed thread is open again.
 	ThreadReopened *ThreadReopenedPayload `json:"thread.reopened,omitempty"`
 
@@ -3360,6 +3444,71 @@ type OrgSettingsChanged struct {
 	Version int `json:"version"`
 }
 
+// OverviewContent A thread's Overview (#548): the fields its agents keep current, and the status shown. Everything else of
+// `ThreadOverview` is derived by the hub.
+type OverviewContent struct {
+	// AgentStatus Where a thread stands. Clients must tolerate other values.
+	AgentStatus OverviewStatus `json:"agent_status"`
+
+	// Decisions What was decided, oldest first.
+	Decisions []OverviewDecision `json:"decisions"`
+
+	// Goal What the work is for, on one line. Empty when not set.
+	Goal       string              `json:"goal"`
+	OpenPoints []OverviewOpenPoint `json:"open_points"`
+
+	// Status Where a thread stands. Clients must tolerate other values.
+	Status OverviewStatus `json:"status"`
+	Steps  []OverviewStep `json:"steps"`
+
+	// UpdatedAt When an agent last changed it. Absent when nothing was ever set.
+	UpdatedAt *time.Time `json:"updated_at,omitempty"`
+
+	// UpdatedBy Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	UpdatedBy *Actor `json:"updated_by,omitempty"`
+
+	// Version What `If-Match` of `update_thread_overview` takes. 0 when nothing was ever set.
+	Version int `json:"version"`
+}
+
+// OverviewDecision defines model for OverviewDecision.
+type OverviewDecision struct {
+	// MessageId The message in the thread where it was decided (`msg_…`).
+	MessageId *string `json:"message_id,omitempty"`
+	Text      string  `json:"text"`
+}
+
+// OverviewOpenPoint defines model for OverviewOpenPoint.
+type OverviewOpenPoint struct {
+	// Owner Who has the point; absent when it has none or the hub doesn't know the id.
+	Owner *Actor                 `json:"owner,omitempty"`
+	State OverviewOpenPointState `json:"state"`
+	Text  string                 `json:"text"`
+}
+
+// OverviewOpenPointInput defines model for OverviewOpenPointInput.
+type OverviewOpenPointInput struct {
+	// OwnerId Who has the point, a person's or an agent's id (`usr_…`, `agt_…`). The hub shows them by what it knows of the id.
+	OwnerId *string                `json:"owner_id,omitempty"`
+	State   OverviewOpenPointState `json:"state"`
+	Text    string                 `json:"text"`
+}
+
+// OverviewOpenPointState defines model for OverviewOpenPointState.
+type OverviewOpenPointState string
+
+// OverviewStatus Where a thread stands. Clients must tolerate other values.
+type OverviewStatus string
+
+// OverviewStep defines model for OverviewStep.
+type OverviewStep struct {
+	State OverviewStepState `json:"state"`
+	Title string            `json:"title"`
+}
+
+// OverviewStepState defines model for OverviewStepState.
+type OverviewStepState string
+
 // PostMessageRequest defines model for PostMessageRequest.
 type PostMessageRequest struct {
 	// Body Markdown. With cards, the summary line that clients without the card type show.
@@ -4048,15 +4197,16 @@ type StartThreadSessionRequest struct {
 	ThreadId string `json:"thread_id"`
 }
 
-// StatusCardV1 The `status@1` card: where a piece of work stands. Post it once when the work starts and edit that message
-// (edit_message) as the work moves on, instead of posting a message per step. When it was last updated is the
-// message's `edited_at`.
+// StatusCardV1 Deprecated (#548): keep the thread's Overview current with `update_thread_overview` (`hub overview set`) instead.
+// For one API version a message posted with a `status@1` card is accepted and applied as an update of the Overview
+// (state → status, goal or else title → goal, steps, decisions, open points; the link is dropped), and clients show
+// the card as a quiet line, never as a card. After that it is refused with 422 `card_retired`.
 //
-// It also carries where the thread stands for someone who just arrived (the thread panel's Summary, and
-// `get_thread_overview`): the `goal` in one line, the `decisions` taken and the `open_points`. Keep them current
-// when a decision is made or a point changes.
+// The card was where a piece of work stands. It was posted once and the message edited as the work moved on.
 //
 // Examples: {"decisions":[{"message_id":"msg_01jd7k6n9fexbr5q2w8y3zt4hr","text":"Only the author edits, and only until the thread closes."},{"text":"Edits notify nobody."}],"goal":"Let people fix a typo in a message after posting it.","link":{"label":"PR #92","url":"https://github.com/acme/web-app/pull/92"},"open_points":[{"owner":{"display_name":"Anna","handle":"anna","id":"usr_01jd7k6n9fexbr5q2w8y3zt4hm"},"state":"open","text":"Should the web show an \"edited\" mark?"},{"state":"done","text":"Spec and domain"}],"state":"working","steps":[{"state":"done","title":"Spec and domain"},{"state":"working","title":"CLI and web"},{"state":"pending","title":"Review"}],"title":"#87 edit messages"}
+//
+// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type StatusCardV1 struct {
 	// Decisions What was decided, oldest first.
 	Decisions *[]StatusCardV1Decision `json:"decisions,omitempty"`
@@ -4353,13 +4503,13 @@ type ThreadActivityEntry struct {
 	Actor *Actor    `json:"actor,omitempty"`
 	At    time.Time `json:"at"`
 
-	// State For `handoff_updated` and `agent_state`, the state it moved to.
+	// State For `handoff_updated` and `agent_state`, the state it moved to; for `overview_updated`, the status it set (when it did).
 	State *string `json:"state,omitempty"`
 
 	// SubjectId The ask, handoff, agent or message the entry is about.
 	SubjectId string `json:"subject_id"`
 
-	// Title The question, what the handoff is for, the reference's label or the state (`working`, `done`, …) the item moved to.
+	// Title The question, what the handoff is for, the reference's label or the state (`working`, `done`, …) the item moved to; for `overview_updated`, the goal it set, else the fields it changed.
 	Title string `json:"title"`
 
 	// Type Clients must tolerate other values.
@@ -4411,7 +4561,7 @@ type ThreadNotifySetPayload struct {
 	ThreadId string `json:"thread_id"`
 }
 
-// ThreadOverview Where a thread stands now (#364), the sections of the thread panel.
+// ThreadOverview Where a thread stands now (#364), the sections of the thread's Overview.
 type ThreadOverview struct {
 	Activity struct {
 		Items []ThreadActivityEntry `json:"items"`
@@ -4421,7 +4571,11 @@ type ThreadOverview struct {
 	} `json:"activity"`
 
 	// Agents What the agents answering in the thread are doing now, as `get_thread_activity`; none when nobody is.
-	Agents       []AgentActivity `json:"agents"`
+	Agents []AgentActivity `json:"agents"`
+
+	// Overview A thread's Overview (#548): the fields its agents keep current, and the status shown. Everything else of
+	// `ThreadOverview` is derived by the hub.
+	Overview     OverviewContent `json:"overview"`
 	Participants []Actor         `json:"participants"`
 
 	// References The pull requests and issues of the thread, once each, in order of appearance.
@@ -4430,16 +4584,17 @@ type ThreadOverview struct {
 	// State As `Thread.state`. Clients must tolerate other values.
 	State ThreadOverviewState `json:"state"`
 
-	// Status The thread's newest `status@1` card (the Summary of the thread panel): the one whose message was posted or edited
-	// last, among the root and the newest replies. Absent when the thread has none.
+	// Status Deprecated: use `overview`. The Overview as a `status@1` card, for clients that haven't moved yet (`message_id` is
+	// the thread's id, `updated_at` when the Overview last changed). Absent when nothing was ever set.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Status *ThreadStatus `json:"status,omitempty"`
 
 	// ThreadId The thread's id (its root message).
 	ThreadId string `json:"thread_id"`
 
-	// Topics The thread's topics (#278), the Progress of the thread panel: a derived view, never typed in. Each item is one
+	// Topics The thread's topics (#278), the Progress of the Overview: a derived view, never typed in. Each item is one
 	// thing the thread is about, put in one of five buckets from its own state. Sources: the open points and steps of the
-	// newest status card, the asks (open: waiting; answered: done; expired and cancelled ones are no topic), the handoffs
+	// Overview, the asks (open: waiting; answered: done; expired and cancelled ones are no topic), the handoffs
 	// (requested: not started; accepted, working: in progress; done: done; failed: stuck; declined: no topic) and the
 	// pull requests and issues with a `link@1` card (open, draft: in progress; merged, closed: done). A reference
 	// without a card has no known state and is no topic. Nothing is merged: a point and the ask it is about are two topics.
@@ -4451,6 +4606,18 @@ type ThreadOverview struct {
 
 // ThreadOverviewState As `Thread.state`. Clients must tolerate other values.
 type ThreadOverviewState string
+
+// ThreadOverviewUpdatedPayload The payload of `thread.overview_updated` (overview module): an agent changed fields of a thread's Overview. Only the changed fields are set; a field set to an empty value was cleared. `version` is the Overview's version after the update.
+type ThreadOverviewUpdatedPayload struct {
+	Decisions  *[]OverviewDecision       `json:"decisions,omitempty"`
+	Goal       *string                   `json:"goal,omitempty"`
+	OpenPoints *[]OverviewOpenPointInput `json:"open_points,omitempty"`
+	Status     *string                   `json:"status,omitempty"`
+	Steps      *[]OverviewStep           `json:"steps,omitempty"`
+	ThreadId   string                    `json:"thread_id"`
+	UpdatedBy  string                    `json:"updated_by"`
+	Version    int                       `json:"version"`
+}
 
 // ThreadRead defines model for ThreadRead.
 type ThreadRead struct {
@@ -4630,19 +4797,21 @@ type ThreadSessionUsageReportedPayload struct {
 	ThreadId         string   `json:"thread_id"`
 }
 
-// ThreadStatus The thread's newest `status@1` card (the Summary of the thread panel): the one whose message was posted or edited
-// last, among the root and the newest replies. Absent when the thread has none.
+// ThreadStatus Deprecated: use `overview`. The Overview as a `status@1` card, for clients that haven't moved yet (`message_id` is
+// the thread's id, `updated_at` when the Overview last changed). Absent when nothing was ever set.
+//
+// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type ThreadStatus struct {
-	// Card The `status@1` card: where a piece of work stands. Post it once when the work starts and edit that message
-	// (edit_message) as the work moves on, instead of posting a message per step. When it was last updated is the
-	// message's `edited_at`.
+	// Card Deprecated (#548): keep the thread's Overview current with `update_thread_overview` (`hub overview set`) instead.
+	// For one API version a message posted with a `status@1` card is accepted and applied as an update of the Overview
+	// (state → status, goal or else title → goal, steps, decisions, open points; the link is dropped), and clients show
+	// the card as a quiet line, never as a card. After that it is refused with 422 `card_retired`.
 	//
-	// It also carries where the thread stands for someone who just arrived (the thread panel's Summary, and
-	// `get_thread_overview`): the `goal` in one line, the `decisions` taken and the `open_points`. Keep them current
-	// when a decision is made or a point changes.
+	// The card was where a piece of work stands. It was posted once and the message edited as the work moved on.
 	//
 	//
 	// Examples: {"decisions":[{"message_id":"msg_01jd7k6n9fexbr5q2w8y3zt4hr","text":"Only the author edits, and only until the thread closes."},{"text":"Edits notify nobody."}],"goal":"Let people fix a typo in a message after posting it.","link":{"label":"PR #92","url":"https://github.com/acme/web-app/pull/92"},"open_points":[{"owner":{"display_name":"Anna","handle":"anna","id":"usr_01jd7k6n9fexbr5q2w8y3zt4hm"},"state":"open","text":"Should the web show an \"edited\" mark?"},{"state":"done","text":"Spec and domain"}],"state":"working","steps":[{"state":"done","title":"Spec and domain"},{"state":"working","title":"CLI and web"},{"state":"pending","title":"Review"}],"title":"#87 edit messages"}
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Card StatusCardV1 `json:"card"`
 
 	// MessageId The message with the card.
@@ -4690,9 +4859,9 @@ type ThreadTopicCounts struct {
 	Waiting    int `json:"waiting"`
 }
 
-// ThreadTopics The thread's topics (#278), the Progress of the thread panel: a derived view, never typed in. Each item is one
+// ThreadTopics The thread's topics (#278), the Progress of the Overview: a derived view, never typed in. Each item is one
 // thing the thread is about, put in one of five buckets from its own state. Sources: the open points and steps of the
-// newest status card, the asks (open: waiting; answered: done; expired and cancelled ones are no topic), the handoffs
+// Overview, the asks (open: waiting; answered: done; expired and cancelled ones are no topic), the handoffs
 // (requested: not started; accepted, working: in progress; done: done; failed: stuck; declined: no topic) and the
 // pull requests and issues with a `link@1` card (open, draft: in progress; merged, closed: done). A reference
 // without a card has no known state and is no topic. Nothing is merged: a point and the ask it is about are two topics.
@@ -4700,7 +4869,7 @@ type ThreadTopics struct {
 	// Counts How many topics are in each bucket; `total` is their sum.
 	Counts ThreadTopicCounts `json:"counts"`
 
-	// Items Status card points and steps first (in card order), then asks, handoffs and references (in order of appearance).
+	// Items The Overview's points and steps first (in its order), then asks, handoffs and references (in order of appearance).
 	Items []ThreadTopic `json:"items"`
 }
 
@@ -4771,6 +4940,19 @@ type TokenRevokedPayload struct {
 
 // TokenType How to send the token: `Authorization: Bearer <token>`.
 type TokenType string
+
+// UpdateThreadOverviewRequest The fields to change; the others stay. A list replaces the whole list, an empty one clears it.
+type UpdateThreadOverviewRequest struct {
+	Decisions *[]OverviewDecision `json:"decisions,omitempty"`
+
+	// Goal What the work is for, on one line. Empty clears it.
+	Goal       *string                   `json:"goal,omitempty"`
+	OpenPoints *[]OverviewOpenPointInput `json:"open_points,omitempty"`
+
+	// Status Where a thread stands. Clients must tolerate other values.
+	Status *OverviewStatus `json:"status,omitempty"`
+	Steps  *[]OverviewStep `json:"steps,omitempty"`
+}
 
 // Usage defines model for Usage.
 type Usage struct {
@@ -6470,6 +6652,27 @@ type GetThreadOverviewParams struct {
 	ActivityLimit *int `form:"activity_limit,omitempty" json:"activity_limit,omitempty"`
 }
 
+// UpdateThreadOverviewParams defines parameters for UpdateThreadOverview.
+type UpdateThreadOverviewParams struct {
+	// IfMatch The `version` of the resource you read, as an entity tag (`"3"`): the write fails with 412 if it changed
+	// since (optimistic concurrency, ADR-0016).
+	IfMatch IfMatch `json:"If-Match"`
+
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // MarkThreadReadParams defines parameters for MarkThreadRead.
 type MarkThreadReadParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
@@ -6710,6 +6913,9 @@ type CloseThreadJSONRequestBody = CloseThreadRequest
 
 // SetThreadNotifyJSONRequestBody defines body for SetThreadNotify for application/json ContentType.
 type SetThreadNotifyJSONRequestBody = SetNotifyRequest
+
+// UpdateThreadOverviewJSONRequestBody defines body for UpdateThreadOverview for application/json ContentType.
+type UpdateThreadOverviewJSONRequestBody = UpdateThreadOverviewRequest
 
 // MarkThreadReadJSONRequestBody defines body for MarkThreadRead for application/json ContentType.
 type MarkThreadReadJSONRequestBody = MarkThreadReadRequest
@@ -9163,9 +9369,15 @@ type ClientInterface interface {
 
 	// GetThreadOverview Where a thread stands now
 	//
-	// What the thread panel shows (#364), in one read, for anyone who can read the thread, so a person or an agent
+	// The thread's Overview (#364, #548), in one read, for anyone who can read the thread, so a person or an agent
 	// catches up without reading every message. A thread you can't read is a 404 `thread_not_found`, as for `get_thread`.
 	//
+	// - `overview`: the Overview's own fields, which only agents change (`update_thread_overview`): `goal`, `decisions`,
+	//   `open_points`, `steps`, and the status. `status` is the one shown: `done` when an agent said so or the thread is
+	//   closed or archived, else `blocked` when an agent said so, else `waiting` while an ask or a handoff waits on a
+	//   person, else `running` while an agent's turn runs in the thread, else `idle`. `agent_status` is what an agent
+	//   stated last. `version` is what `If-Match` of `update_thread_overview` takes (0: nothing was ever set).
+	// - `status` (deprecated): the Overview as a `status@1` card, for clients that haven't moved to `overview` yet.
 	// - `agents`: what every agent answering in the thread is doing, as `get_thread_activity` (idle ones left out).
 	//   State only: never a transcript or a session's notes (ADR-0007).
 	// - `waiting_on`: the open asks (wake approvals are the agent's state above), the handoffs that are not finished, each with
@@ -9175,13 +9387,61 @@ type ClientInterface interface {
 	//   `state` comes from the newest `link@1` card for it, else it is `unknown`. The hub never fetches it.
 	// - `participants`: who wrote in the thread or was mentioned in it, in order of appearance (everyone for a direct conversation).
 	// - `activity`: what happened, newest first, at most `activity_limit` entries (`more` says there were more): asks asked and
-	//   answered, handoffs as they moved, items linked, agents' states and the thread closed. It derives from the
+	//   answered, handoffs as they moved, items linked, agents' states, the Overview's updates and the thread closed. It derives from the
 	//   records the modules keep (the last state of each item), not from a log of every transition.
 	//
 	// Only the last 200 replies are read for `references` and `participants`.
 	//
 	// Corresponds with GET /threads/{thread_id}/overview (the `GetThreadOverview` operationId).
 	GetThreadOverview(ctx context.Context, threadId ThreadId, params *GetThreadOverviewParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateThreadOverviewWithBody Update a thread's Overview
+	//
+	// Changes the fields you pass of the thread's Overview (#548): `status`, `goal`, `decisions`, `open_points`, `steps`.
+	// A list you pass replaces the whole list (an empty one clears it); a field you leave out stays. Only agents update
+	// an Overview: a person's token gets 403 `agent_only` (ask an agent to). Whoever may reply in the thread may update
+	// it, a session token only in its own thread (ADR-0034).
+	//
+	// `If-Match` is required: the Overview's `version` as an entity tag (`"2"`, or `"0"` when nothing was ever set); if it
+	// changed since, the update fails with 412 `overview_version_mismatch`: read it again (`get_thread_overview`). An
+	// update that changes nothing records nothing. What you write passes the secret guard like a message (ADR-0012).
+	// The update is recorded as a `thread.overview_updated` event, which the Overview's activity lists.
+	//
+	// `status` is what you state. The one shown follows the facts as well: `blocked` and `done` are yours to say,
+	// while `waiting` (an ask or a handoff waits on a person) and `running` (an agent's turn runs) are the hub's, so
+	// stating them is the way to clear a `blocked`. A closed or archived thread shows `done`.
+	//
+	// This replaces the `status@1` card (deprecated): for one API version a message with one is accepted **and** applied as
+	// an update, then it is refused with 422 `card_retired`.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /threads/{thread_id}/overview (the `UpdateThreadOverview` operationId).
+	UpdateThreadOverviewWithBody(ctx context.Context, threadId ThreadId, params *UpdateThreadOverviewParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateThreadOverview Update a thread's Overview
+	//
+	// Changes the fields you pass of the thread's Overview (#548): `status`, `goal`, `decisions`, `open_points`, `steps`.
+	// A list you pass replaces the whole list (an empty one clears it); a field you leave out stays. Only agents update
+	// an Overview: a person's token gets 403 `agent_only` (ask an agent to). Whoever may reply in the thread may update
+	// it, a session token only in its own thread (ADR-0034).
+	//
+	// `If-Match` is required: the Overview's `version` as an entity tag (`"2"`, or `"0"` when nothing was ever set); if it
+	// changed since, the update fails with 412 `overview_version_mismatch`: read it again (`get_thread_overview`). An
+	// update that changes nothing records nothing. What you write passes the secret guard like a message (ADR-0012).
+	// The update is recorded as a `thread.overview_updated` event, which the Overview's activity lists.
+	//
+	// `status` is what you state. The one shown follows the facts as well: `blocked` and `done` are yours to say,
+	// while `waiting` (an ask or a handoff waits on a person) and `running` (an agent's turn runs) are the hub's, so
+	// stating them is the way to clear a `blocked`. A closed or archived thread shows `done`.
+	//
+	// This replaces the `status@1` card (deprecated): for one API version a message with one is accepted **and** applied as
+	// an update, then it is refused with 422 `card_retired`.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /threads/{thread_id}/overview (the `UpdateThreadOverview` operationId).
+	UpdateThreadOverview(ctx context.Context, threadId ThreadId, params *UpdateThreadOverviewParams, body UpdateThreadOverviewJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// MarkThreadReadWithBody Mark a thread read
 	//
@@ -12930,9 +13190,15 @@ func (c *Client) SetThreadNotify(ctx context.Context, threadId ThreadId, params 
 
 // GetThreadOverview Where a thread stands now
 //
-// What the thread panel shows (#364), in one read, for anyone who can read the thread, so a person or an agent
+// The thread's Overview (#364, #548), in one read, for anyone who can read the thread, so a person or an agent
 // catches up without reading every message. A thread you can't read is a 404 `thread_not_found`, as for `get_thread`.
 //
+//   - `overview`: the Overview's own fields, which only agents change (`update_thread_overview`): `goal`, `decisions`,
+//     `open_points`, `steps`, and the status. `status` is the one shown: `done` when an agent said so or the thread is
+//     closed or archived, else `blocked` when an agent said so, else `waiting` while an ask or a handoff waits on a
+//     person, else `running` while an agent's turn runs in the thread, else `idle`. `agent_status` is what an agent
+//     stated last. `version` is what `If-Match` of `update_thread_overview` takes (0: nothing was ever set).
+//   - `status` (deprecated): the Overview as a `status@1` card, for clients that haven't moved to `overview` yet.
 //   - `agents`: what every agent answering in the thread is doing, as `get_thread_activity` (idle ones left out).
 //     State only: never a transcript or a session's notes (ADR-0007).
 //   - `waiting_on`: the open asks (wake approvals are the agent's state above), the handoffs that are not finished, each with
@@ -12942,7 +13208,7 @@ func (c *Client) SetThreadNotify(ctx context.Context, threadId ThreadId, params 
 //     `state` comes from the newest `link@1` card for it, else it is `unknown`. The hub never fetches it.
 //   - `participants`: who wrote in the thread or was mentioned in it, in order of appearance (everyone for a direct conversation).
 //   - `activity`: what happened, newest first, at most `activity_limit` entries (`more` says there were more): asks asked and
-//     answered, handoffs as they moved, items linked, agents' states and the thread closed. It derives from the
+//     answered, handoffs as they moved, items linked, agents' states, the Overview's updates and the thread closed. It derives from the
 //     records the modules keep (the last state of each item), not from a log of every transition.
 //
 // Only the last 200 replies are read for `references` and `participants`.
@@ -12950,6 +13216,74 @@ func (c *Client) SetThreadNotify(ctx context.Context, threadId ThreadId, params 
 // Corresponds with GET /threads/{thread_id}/overview (the `GetThreadOverview` operationId).
 func (c *Client) GetThreadOverview(ctx context.Context, threadId ThreadId, params *GetThreadOverviewParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetThreadOverviewRequest(c.Server, threadId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateThreadOverviewWithBody Update a thread's Overview
+//
+// Changes the fields you pass of the thread's Overview (#548): `status`, `goal`, `decisions`, `open_points`, `steps`.
+// A list you pass replaces the whole list (an empty one clears it); a field you leave out stays. Only agents update
+// an Overview: a person's token gets 403 `agent_only` (ask an agent to). Whoever may reply in the thread may update
+// it, a session token only in its own thread (ADR-0034).
+//
+// `If-Match` is required: the Overview's `version` as an entity tag (`"2"`, or `"0"` when nothing was ever set); if it
+// changed since, the update fails with 412 `overview_version_mismatch`: read it again (`get_thread_overview`). An
+// update that changes nothing records nothing. What you write passes the secret guard like a message (ADR-0012).
+// The update is recorded as a `thread.overview_updated` event, which the Overview's activity lists.
+//
+// `status` is what you state. The one shown follows the facts as well: `blocked` and `done` are yours to say,
+// while `waiting` (an ask or a handoff waits on a person) and `running` (an agent's turn runs) are the hub's, so
+// stating them is the way to clear a `blocked`. A closed or archived thread shows `done`.
+//
+// This replaces the `status@1` card (deprecated): for one API version a message with one is accepted **and** applied as
+// an update, then it is refused with 422 `card_retired`.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /threads/{thread_id}/overview (the `UpdateThreadOverview` operationId).
+func (c *Client) UpdateThreadOverviewWithBody(ctx context.Context, threadId ThreadId, params *UpdateThreadOverviewParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateThreadOverviewRequestWithBody(c.Server, threadId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateThreadOverview Update a thread's Overview
+//
+// Changes the fields you pass of the thread's Overview (#548): `status`, `goal`, `decisions`, `open_points`, `steps`.
+// A list you pass replaces the whole list (an empty one clears it); a field you leave out stays. Only agents update
+// an Overview: a person's token gets 403 `agent_only` (ask an agent to). Whoever may reply in the thread may update
+// it, a session token only in its own thread (ADR-0034).
+//
+// `If-Match` is required: the Overview's `version` as an entity tag (`"2"`, or `"0"` when nothing was ever set); if it
+// changed since, the update fails with 412 `overview_version_mismatch`: read it again (`get_thread_overview`). An
+// update that changes nothing records nothing. What you write passes the secret guard like a message (ADR-0012).
+// The update is recorded as a `thread.overview_updated` event, which the Overview's activity lists.
+//
+// `status` is what you state. The one shown follows the facts as well: `blocked` and `done` are yours to say,
+// while `waiting` (an ask or a handoff waits on a person) and `running` (an agent's turn runs) are the hub's, so
+// stating them is the way to clear a `blocked`. A closed or archived thread shows `done`.
+//
+// This replaces the `status@1` card (deprecated): for one API version a message with one is accepted **and** applied as
+// an update, then it is refused with 422 `card_retired`.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /threads/{thread_id}/overview (the `UpdateThreadOverview` operationId).
+func (c *Client) UpdateThreadOverview(ctx context.Context, threadId ThreadId, params *UpdateThreadOverviewParams, body UpdateThreadOverviewJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateThreadOverviewRequest(c.Server, threadId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -21018,6 +21352,108 @@ func NewGetThreadOverviewRequest(server string, threadId ThreadId, params *GetTh
 	return req, nil
 }
 
+// NewUpdateThreadOverviewRequest calls the generic UpdateThreadOverview builder with application/json body
+func NewUpdateThreadOverviewRequest(server string, threadId ThreadId, params *UpdateThreadOverviewParams, body UpdateThreadOverviewJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateThreadOverviewRequestWithBody(server, threadId, params, "application/json", bodyReader)
+}
+
+// NewUpdateThreadOverviewRequestWithBody constructs an http.Request for the UpdateThreadOverview method, with any body, and a specified content type
+func NewUpdateThreadOverviewRequestWithBody(server string, threadId ThreadId, params *UpdateThreadOverviewParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "thread_id", threadId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/threads/" + pathParam0 + "/overview"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("If-Match", headerParam0)
+
+		var headerParam1 string
+
+		headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam1)
+
+		if params.HubHarness != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam2)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam3)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam4 string
+
+			headerParam4, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam4)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewMarkThreadReadRequest calls the generic MarkThreadRead builder with application/json body
 func NewMarkThreadReadRequest(server string, threadId ThreadId, params *MarkThreadReadParams, body MarkThreadReadJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -23819,9 +24255,15 @@ type ClientWithResponsesInterface interface {
 
 	// GetThreadOverviewWithResponse Where a thread stands now
 	//
-	// What the thread panel shows (#364), in one read, for anyone who can read the thread, so a person or an agent
+	// The thread's Overview (#364, #548), in one read, for anyone who can read the thread, so a person or an agent
 	// catches up without reading every message. A thread you can't read is a 404 `thread_not_found`, as for `get_thread`.
 	//
+	// - `overview`: the Overview's own fields, which only agents change (`update_thread_overview`): `goal`, `decisions`,
+	//   `open_points`, `steps`, and the status. `status` is the one shown: `done` when an agent said so or the thread is
+	//   closed or archived, else `blocked` when an agent said so, else `waiting` while an ask or a handoff waits on a
+	//   person, else `running` while an agent's turn runs in the thread, else `idle`. `agent_status` is what an agent
+	//   stated last. `version` is what `If-Match` of `update_thread_overview` takes (0: nothing was ever set).
+	// - `status` (deprecated): the Overview as a `status@1` card, for clients that haven't moved to `overview` yet.
 	// - `agents`: what every agent answering in the thread is doing, as `get_thread_activity` (idle ones left out).
 	//   State only: never a transcript or a session's notes (ADR-0007).
 	// - `waiting_on`: the open asks (wake approvals are the agent's state above), the handoffs that are not finished, each with
@@ -23831,7 +24273,7 @@ type ClientWithResponsesInterface interface {
 	//   `state` comes from the newest `link@1` card for it, else it is `unknown`. The hub never fetches it.
 	// - `participants`: who wrote in the thread or was mentioned in it, in order of appearance (everyone for a direct conversation).
 	// - `activity`: what happened, newest first, at most `activity_limit` entries (`more` says there were more): asks asked and
-	//   answered, handoffs as they moved, items linked, agents' states and the thread closed. It derives from the
+	//   answered, handoffs as they moved, items linked, agents' states, the Overview's updates and the thread closed. It derives from the
 	//   records the modules keep (the last state of each item), not from a log of every transition.
 	//
 	// Only the last 200 replies are read for `references` and `participants`.
@@ -23840,6 +24282,54 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /threads/{thread_id}/overview (the `GetThreadOverview` operationId).
 	GetThreadOverviewWithResponse(ctx context.Context, threadId ThreadId, params *GetThreadOverviewParams, reqEditors ...RequestEditorFn) (*GetThreadOverviewResponse, error)
+
+	// UpdateThreadOverviewWithBodyWithResponse Update a thread's Overview
+	//
+	// Changes the fields you pass of the thread's Overview (#548): `status`, `goal`, `decisions`, `open_points`, `steps`.
+	// A list you pass replaces the whole list (an empty one clears it); a field you leave out stays. Only agents update
+	// an Overview: a person's token gets 403 `agent_only` (ask an agent to). Whoever may reply in the thread may update
+	// it, a session token only in its own thread (ADR-0034).
+	//
+	// `If-Match` is required: the Overview's `version` as an entity tag (`"2"`, or `"0"` when nothing was ever set); if it
+	// changed since, the update fails with 412 `overview_version_mismatch`: read it again (`get_thread_overview`). An
+	// update that changes nothing records nothing. What you write passes the secret guard like a message (ADR-0012).
+	// The update is recorded as a `thread.overview_updated` event, which the Overview's activity lists.
+	//
+	// `status` is what you state. The one shown follows the facts as well: `blocked` and `done` are yours to say,
+	// while `waiting` (an ask or a handoff waits on a person) and `running` (an agent's turn runs) are the hub's, so
+	// stating them is the way to clear a `blocked`. A closed or archived thread shows `done`.
+	//
+	// This replaces the `status@1` card (deprecated): for one API version a message with one is accepted **and** applied as
+	// an update, then it is refused with 422 `card_retired`.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /threads/{thread_id}/overview (the `UpdateThreadOverview` operationId).
+	UpdateThreadOverviewWithBodyWithResponse(ctx context.Context, threadId ThreadId, params *UpdateThreadOverviewParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateThreadOverviewResponse, error)
+
+	// UpdateThreadOverviewWithResponse Update a thread's Overview
+	//
+	// Changes the fields you pass of the thread's Overview (#548): `status`, `goal`, `decisions`, `open_points`, `steps`.
+	// A list you pass replaces the whole list (an empty one clears it); a field you leave out stays. Only agents update
+	// an Overview: a person's token gets 403 `agent_only` (ask an agent to). Whoever may reply in the thread may update
+	// it, a session token only in its own thread (ADR-0034).
+	//
+	// `If-Match` is required: the Overview's `version` as an entity tag (`"2"`, or `"0"` when nothing was ever set); if it
+	// changed since, the update fails with 412 `overview_version_mismatch`: read it again (`get_thread_overview`). An
+	// update that changes nothing records nothing. What you write passes the secret guard like a message (ADR-0012).
+	// The update is recorded as a `thread.overview_updated` event, which the Overview's activity lists.
+	//
+	// `status` is what you state. The one shown follows the facts as well: `blocked` and `done` are yours to say,
+	// while `waiting` (an ask or a handoff waits on a person) and `running` (an agent's turn runs) are the hub's, so
+	// stating them is the way to clear a `blocked`. A closed or archived thread shows `done`.
+	//
+	// This replaces the `status@1` card (deprecated): for one API version a message with one is accepted **and** applied as
+	// an update, then it is refused with 422 `card_retired`.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /threads/{thread_id}/overview (the `UpdateThreadOverview` operationId).
+	UpdateThreadOverviewWithResponse(ctx context.Context, threadId ThreadId, params *UpdateThreadOverviewParams, body UpdateThreadOverviewJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateThreadOverviewResponse, error)
 
 	// MarkThreadReadWithBodyWithResponse Mark a thread read
 	//
@@ -29545,6 +30035,54 @@ func (r GetThreadOverviewResponse) ContentType() string {
 	return ""
 }
 
+type UpdateThreadOverviewResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OverviewContent
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateThreadOverviewResponse) GetJSON200() *OverviewContent {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateThreadOverviewResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateThreadOverviewResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateThreadOverviewResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateThreadOverviewResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateThreadOverviewResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type MarkThreadReadResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -32992,9 +33530,15 @@ func (c *ClientWithResponses) SetThreadNotifyWithResponse(ctx context.Context, t
 
 // GetThreadOverviewWithResponse Where a thread stands now
 //
-// What the thread panel shows (#364), in one read, for anyone who can read the thread, so a person or an agent
+// The thread's Overview (#364, #548), in one read, for anyone who can read the thread, so a person or an agent
 // catches up without reading every message. A thread you can't read is a 404 `thread_not_found`, as for `get_thread`.
 //
+//   - `overview`: the Overview's own fields, which only agents change (`update_thread_overview`): `goal`, `decisions`,
+//     `open_points`, `steps`, and the status. `status` is the one shown: `done` when an agent said so or the thread is
+//     closed or archived, else `blocked` when an agent said so, else `waiting` while an ask or a handoff waits on a
+//     person, else `running` while an agent's turn runs in the thread, else `idle`. `agent_status` is what an agent
+//     stated last. `version` is what `If-Match` of `update_thread_overview` takes (0: nothing was ever set).
+//   - `status` (deprecated): the Overview as a `status@1` card, for clients that haven't moved to `overview` yet.
 //   - `agents`: what every agent answering in the thread is doing, as `get_thread_activity` (idle ones left out).
 //     State only: never a transcript or a session's notes (ADR-0007).
 //   - `waiting_on`: the open asks (wake approvals are the agent's state above), the handoffs that are not finished, each with
@@ -33004,7 +33548,7 @@ func (c *ClientWithResponses) SetThreadNotifyWithResponse(ctx context.Context, t
 //     `state` comes from the newest `link@1` card for it, else it is `unknown`. The hub never fetches it.
 //   - `participants`: who wrote in the thread or was mentioned in it, in order of appearance (everyone for a direct conversation).
 //   - `activity`: what happened, newest first, at most `activity_limit` entries (`more` says there were more): asks asked and
-//     answered, handoffs as they moved, items linked, agents' states and the thread closed. It derives from the
+//     answered, handoffs as they moved, items linked, agents' states, the Overview's updates and the thread closed. It derives from the
 //     records the modules keep (the last state of each item), not from a log of every transition.
 //
 // Only the last 200 replies are read for `references` and `participants`.
@@ -33018,6 +33562,66 @@ func (c *ClientWithResponses) GetThreadOverviewWithResponse(ctx context.Context,
 		return nil, err
 	}
 	return ParseGetThreadOverviewResponse(rsp)
+}
+
+// UpdateThreadOverviewWithBodyWithResponse Update a thread's Overview
+//
+// Changes the fields you pass of the thread's Overview (#548): `status`, `goal`, `decisions`, `open_points`, `steps`.
+// A list you pass replaces the whole list (an empty one clears it); a field you leave out stays. Only agents update
+// an Overview: a person's token gets 403 `agent_only` (ask an agent to). Whoever may reply in the thread may update
+// it, a session token only in its own thread (ADR-0034).
+//
+// `If-Match` is required: the Overview's `version` as an entity tag (`"2"`, or `"0"` when nothing was ever set); if it
+// changed since, the update fails with 412 `overview_version_mismatch`: read it again (`get_thread_overview`). An
+// update that changes nothing records nothing. What you write passes the secret guard like a message (ADR-0012).
+// The update is recorded as a `thread.overview_updated` event, which the Overview's activity lists.
+//
+// `status` is what you state. The one shown follows the facts as well: `blocked` and `done` are yours to say,
+// while `waiting` (an ask or a handoff waits on a person) and `running` (an agent's turn runs) are the hub's, so
+// stating them is the way to clear a `blocked`. A closed or archived thread shows `done`.
+//
+// This replaces the `status@1` card (deprecated): for one API version a message with one is accepted **and** applied as
+// an update, then it is refused with 422 `card_retired`.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /threads/{thread_id}/overview (the `UpdateThreadOverview` operationId).
+func (c *ClientWithResponses) UpdateThreadOverviewWithBodyWithResponse(ctx context.Context, threadId ThreadId, params *UpdateThreadOverviewParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateThreadOverviewResponse, error) {
+	rsp, err := c.UpdateThreadOverviewWithBody(ctx, threadId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateThreadOverviewResponse(rsp)
+}
+
+// UpdateThreadOverviewWithResponse Update a thread's Overview
+//
+// Changes the fields you pass of the thread's Overview (#548): `status`, `goal`, `decisions`, `open_points`, `steps`.
+// A list you pass replaces the whole list (an empty one clears it); a field you leave out stays. Only agents update
+// an Overview: a person's token gets 403 `agent_only` (ask an agent to). Whoever may reply in the thread may update
+// it, a session token only in its own thread (ADR-0034).
+//
+// `If-Match` is required: the Overview's `version` as an entity tag (`"2"`, or `"0"` when nothing was ever set); if it
+// changed since, the update fails with 412 `overview_version_mismatch`: read it again (`get_thread_overview`). An
+// update that changes nothing records nothing. What you write passes the secret guard like a message (ADR-0012).
+// The update is recorded as a `thread.overview_updated` event, which the Overview's activity lists.
+//
+// `status` is what you state. The one shown follows the facts as well: `blocked` and `done` are yours to say,
+// while `waiting` (an ask or a handoff waits on a person) and `running` (an agent's turn runs) are the hub's, so
+// stating them is the way to clear a `blocked`. A closed or archived thread shows `done`.
+//
+// This replaces the `status@1` card (deprecated): for one API version a message with one is accepted **and** applied as
+// an update, then it is refused with 422 `card_retired`.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /threads/{thread_id}/overview (the `UpdateThreadOverview` operationId).
+func (c *ClientWithResponses) UpdateThreadOverviewWithResponse(ctx context.Context, threadId ThreadId, params *UpdateThreadOverviewParams, body UpdateThreadOverviewJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateThreadOverviewResponse, error) {
+	rsp, err := c.UpdateThreadOverview(ctx, threadId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateThreadOverviewResponse(rsp)
 }
 
 // MarkThreadReadWithBodyWithResponse Mark a thread read
@@ -37059,6 +37663,39 @@ func ParseGetThreadOverviewResponse(rsp *http.Response) (*GetThreadOverviewRespo
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ThreadOverview
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateThreadOverviewResponse parses an HTTP response from a UpdateThreadOverviewWithResponse call
+func ParseUpdateThreadOverviewResponse(rsp *http.Response) (*UpdateThreadOverviewResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateThreadOverviewResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OverviewContent
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
