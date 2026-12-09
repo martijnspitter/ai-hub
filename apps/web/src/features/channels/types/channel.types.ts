@@ -51,6 +51,8 @@ export interface Message {
 	readonly author: Actor;
 	/** Markdown, as written. */
 	readonly body: string;
+	/** The ids of the people and agents it mentions, in order; omitted when there are none. */
+	readonly mentions?: readonly string[];
 	/** Omitted when the message has none. */
 	readonly cards?: readonly Card[];
 	readonly via: Via | null;

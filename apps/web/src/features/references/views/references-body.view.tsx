@@ -66,9 +66,14 @@ export function ReferencesBodyView({
 			<ul className="flex flex-col gap-2">
 				{rows.map((row) => (
 					<li key={row.key} data-testid="reference-row" className="flex flex-col text-sm">
-						<span className="flex items-center gap-2">
+						<span className="flex flex-wrap items-center gap-x-2 gap-y-1">
 							<ReferenceItemLink url={row.url} text={row.label} />
 							<Badge tone={row.state.tone}>{row.state.label}</Badge>
+							{row.ci && (
+								<Badge tone={row.ci.tone} data-testid="reference-ci" className="whitespace-nowrap">
+									{row.ci.label}
+								</Badge>
+							)}
 							{row.linearKey && <UnlinkButton threadId={threadId} issue={row.linearKey} />}
 						</span>
 						<span className="text-ink-muted text-xs">

@@ -27,6 +27,16 @@ export interface OverviewReference {
 	readonly status: string | null;
 	readonly assignee: string | null;
 	readonly priority: string | null;
+	/** A pull request's CI (ADR-0037 decision 4, #424): null while the hub knows of no check, and for an issue. */
+	readonly ci: ReferenceCI | null;
+}
+
+/** What a pull request's checks add up to: `state` is `running`, `passed` or `failed` (a value a newer hub adds is kept). */
+export interface ReferenceCI {
+	readonly state: string;
+	readonly done: number;
+	readonly total: number;
+	readonly failed: number;
 }
 
 export interface ReferenceRowViewModel {
@@ -38,6 +48,8 @@ export interface ReferenceRowViewModel {
 	readonly state: { readonly label: string; readonly tone: BadgeTone };
 	/** A Linear issue: its key (`ENG-1234`), which the thread links or unlinks by; null for a pull request or GitHub issue. */
 	readonly linearKey: string | null;
+	/** "CI failed · 2 of 5": the checks of a pull request as a badge; null when the hub knows of no check. */
+	readonly ci: CIBadge | null;
 	/** "Opened by anna · Review asked of bob, carol"; null without live state. */
 	readonly people: string | null;
 	/** "Linked in a message" / "Linked by its branch"; null when the hub doesn't say. */
@@ -50,3 +62,9 @@ export interface ReferenceRowViewModel {
 
 /** What `thread.linked_item_changed` says (#636, ADR-0037 decision 3). */
 export type LinkedItemChanged = HubEventOf<"thread.linked_item_changed">["payload"];
+
+/** A pull request's CI as a badge (#646): in words, with its tone. */
+export interface CIBadge {
+	readonly label: string;
+	readonly tone: BadgeTone;
+}

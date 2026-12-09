@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { MentionProvider } from "@/shared/ui/mention-context";
+import { MentionIdProvider, MentionProvider } from "@/shared/ui/mention-context";
 import { useMentionDirectory } from "../use-cases/use-mention-directory.use-case";
 
 /**
@@ -8,5 +8,9 @@ import { useMentionDirectory } from "../use-cases/use-mention-directory.use-case
  */
 export function MentionDirectoryView({ children }: { children: ReactNode }) {
 	const { viewModel } = useMentionDirectory();
-	return <MentionProvider value={viewModel.resolve}>{children}</MentionProvider>;
+	return (
+		<MentionProvider value={viewModel.resolve}>
+			<MentionIdProvider value={viewModel.resolveId}>{children}</MentionIdProvider>
+		</MentionProvider>
+	);
 }

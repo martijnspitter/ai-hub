@@ -95,6 +95,7 @@ const full: ThreadOverview = {
 			status: null,
 			assignee: null,
 			priority: null,
+			ci: null,
 		},
 	],
 	participants: [anna, agent],

@@ -14,6 +14,8 @@ export interface MessageViewModel {
 	/** "edited 10:40" once the message was edited (#87); otherwise null. */
 	readonly edited: string | null;
 	readonly body: string;
+	/** The ids of the people and agents it mentions; an event line shows the agent it is for (#646). */
+	readonly mentions: readonly string[];
 	/** The ask it answers (#387); null for every other message. */
 	readonly answer: AnswerLineViewModel | null;
 	/** The cards this client draws, below the body; others are left out (the body stands for them). */

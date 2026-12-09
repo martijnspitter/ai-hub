@@ -19,6 +19,7 @@ const open: OverviewReference = {
 	status: null,
 	assignee: null,
 	priority: null,
+	ci: null,
 };
 
 const changed = (over: Partial<LinkedItemChanged> = {}): LinkedItemChanged => ({
@@ -140,5 +141,21 @@ describe("withLinkedItemChange", () => {
 		);
 		expect(added).toHaveLength(2);
 		expect(added[1]).toMatchObject({ kind: "issue", label: "Acme/Web-App#13", linkedBy: null });
+	});
+});
+
+describe("CI in a linked item change (#646)", () => {
+	it("takes the CI the event carries, and none when it carries none", () => {
+		const [running] = withLinkedItemChange(
+			[open],
+			changed({ ci_state: "running", ci_done: 3, ci_total: 5, ci_failed: 0 }),
+		);
+		expect(running?.ci).toEqual({ state: "running", done: 3, total: 5, failed: 0 });
+		const [passed] = withLinkedItemChange(
+			[running ?? open],
+			changed({ ci_state: "passed", ci_done: 5, ci_total: 5, ci_failed: 0 }),
+		);
+		expect(passed?.ci).toEqual({ state: "passed", done: 5, total: 5, failed: 0 });
+		expect(withLinkedItemChange([passed ?? open], changed())[0]?.ci).toBeNull();
 	});
 });

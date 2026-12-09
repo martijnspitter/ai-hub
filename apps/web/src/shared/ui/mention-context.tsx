@@ -12,6 +12,19 @@ export type ResolveMention = (name: string) => MentionedAgent | null;
 
 const unknown: ResolveMention = () => null;
 
+/** The handle of an agent a message mentions, by its id (`agt_…`): what a hub notice names ("CI failed" → the agent whose PR it is). */
+export type ResolveMentionedId = (id: string) => string | null;
+
+const MentionIdContext = createContext<ResolveMentionedId>(() => null);
+
+/** Provides how the ids of a message's mentions resolve to agent handles; the app shell mounts it with `MentionProvider`. */
+export const MentionIdProvider = MentionIdContext.Provider;
+
+/** How a message's mentioned ids resolve to agent handles; without a provider they resolve to nobody. */
+export function useResolveMentionedId(): ResolveMentionedId {
+	return useContext(MentionIdContext);
+}
+
 const MentionContext = createContext<ResolveMention>(unknown);
 
 /** Provides how mention chips resolve agents to everything rendered inside; the app shell mounts it once. */

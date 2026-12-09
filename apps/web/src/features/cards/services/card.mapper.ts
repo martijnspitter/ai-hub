@@ -31,6 +31,8 @@ export function toCardViewModels(
 	context: CardContext = noContext,
 	/** The thread's Overview (`?panel=overview`): where a retired status card leads (#600). */
 	overviewHref: string | null = null,
+	/** The message's own text: the hub's event line of a finished CI says how many checks in it (#646). */
+	messageBody = "",
 ): readonly CardViewModel[] {
 	const out: CardViewModel[] = [];
 	(cards ?? []).forEach((card, index) => {
@@ -42,7 +44,7 @@ export function toCardViewModels(
 				? toApprovalV1(card.data, `${index}`, context)
 				: key === "status@1"
 					? { kind: "status@1" as const, key: `${index}`, overviewHref }
-					: (drawers[key]?.(card.data, `${index}`) ?? null);
+					: (drawers[key]?.(card.data, `${index}`, messageBody) ?? null);
 		if (drawn) {
 			out.push(drawn);
 		}
@@ -74,7 +76,9 @@ function toFactsV1(data: unknown, key: string): CardViewModel | null {
 	};
 }
 
-const drawers: Readonly<Record<string, (data: unknown, key: string) => CardViewModel | null>> = {
+const drawers: Readonly<
+	Record<string, (data: unknown, key: string, body: string) => CardViewModel | null>
+> = {
 	"facts@1": (data, key) => toFactsV1(data, key),
 	"link@1": (data, key) => toLinkV1(data, key),
 	"table@1": (data, key) => toTableV1(data, key),

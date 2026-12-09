@@ -191,6 +191,8 @@ interface ExternalEventCardViewModel {
 /** An event line of a thread (#636): the message that carries an `external_event@1` card, and the cards it draws. */
 export interface EventLineViewModel {
 	readonly id: string;
+	/** The ids of whom the hub's notice mentions: the agent a finished CI is for (#646). */
+	readonly mentions: readonly string[];
 	readonly cards: readonly CardViewModel[];
 }
 
