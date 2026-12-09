@@ -442,19 +442,7 @@ func (c Config) Validate() error {
 		}
 	}
 
-	if u := c.Secrets.GitHubAPIURL; u != "" {
-		if pu, err := url.Parse(u); err != nil || pu.Host == "" || pu.User != nil || (pu.Scheme != "https" && !(pu.Scheme == "http" && isLoopback(pu.Hostname()))) {
-			p = append(p, "HUB_GITHUB_API_URL must be an https URL without credentials, e.g. https://github.acme.test/api/v3")
-		}
-	}
-	switch {
-	case c.Secrets.MasterKey != "" && c.Secrets.MasterKeyFile != "":
-		p = append(p, "set HUB_MASTER_KEY or HUB_MASTER_KEY_FILE, not both")
-	default:
-		if _, err := c.Secrets.Keys(); err != nil {
-			p = append(p, err.Error())
-		}
-	}
+	p = append(p, c.Secrets.problems()...)
 
 	switch c.Log.Level {
 	case "debug", "info", "warn", "error":
@@ -516,4 +504,21 @@ func isLoopback(host string) bool {
 func IsValidationError(err error) bool {
 	var ve *ValidationError
 	return errors.As(err, &ve)
+}
+
+// problems lists what is wrong with the secrets and connections settings.
+func (s Secrets) problems() []string {
+	var p []string
+	if u := s.GitHubAPIURL; u != "" {
+		if pu, err := url.Parse(u); err != nil || pu.Host == "" || pu.User != nil || (pu.Scheme != "https" && (pu.Scheme != "http" || !isLoopback(pu.Hostname()))) {
+			p = append(p, "HUB_GITHUB_API_URL must be an https URL without credentials, e.g. https://github.acme.test/api/v3")
+		}
+	}
+	if s.MasterKey != "" && s.MasterKeyFile != "" {
+		return append(p, "set HUB_MASTER_KEY or HUB_MASTER_KEY_FILE, not both")
+	}
+	if _, err := s.Keys(); err != nil {
+		p = append(p, err.Error())
+	}
+	return p
 }

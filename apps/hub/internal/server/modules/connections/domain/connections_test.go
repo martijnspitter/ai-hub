@@ -32,11 +32,11 @@ func TestCreateNeedsAGitHubAppAndOnlyOnePerKind(t *testing.T) {
 }
 
 func TestRevokeEndsAConnectionOnce(t *testing.T) {
-	kerneltest.Given(t, Connection{}, apply, created).When(func(c Connection) ([]kernel.Event, error) { return Revoke(c) }).
+	kerneltest.Given(t, Connection{}, apply, created).When(Revoke).
 		Then(ConnectionRevoked{ConnectionID: "con_1", Kind: KindGitHub})
 	kerneltest.Given(t, Connection{}, apply, created, ConnectionRevoked{ConnectionID: "con_1", Kind: KindGitHub}).
-		When(func(c Connection) ([]kernel.Event, error) { return Revoke(c) }).ThenNothing()
-	kerneltest.Given(t, Connection{}, apply).When(func(c Connection) ([]kernel.Event, error) { return Revoke(c) }).ThenError("connection_not_found")
+		When(Revoke).ThenNothing()
+	kerneltest.Given(t, Connection{}, apply).When(Revoke).ThenError("connection_not_found")
 }
 
 func TestReceiveNeedsAnActiveConnectionAndANewDelivery(t *testing.T) {

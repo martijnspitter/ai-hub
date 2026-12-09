@@ -78,7 +78,7 @@ func TestAdminConnectionsSetUpAndRevokeWithSecretsFromFiles(t *testing.T) {
 	if strings.Contains(out+errOut, fakeSecret) || strings.Contains(out+errOut, "PRIVATE KEY") {
 		t.Fatalf("a secret was printed: %q %q", out, errOut)
 	}
-	id := strings.Fields(strings.TrimPrefix(out[strings.Index(out, "con_"):], ""))[0]
+	id := strings.Fields(out[strings.Index(out, "con_"):])[0]
 
 	if code, out, _ := run(t, "admin", "connections", "list"); code != ExitOK || !strings.Contains(out, id) || !strings.Contains(out, "active") {
 		t.Fatalf("list: %d %q", code, out)
