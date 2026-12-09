@@ -127,6 +127,66 @@ func (q *Queries) AgentsByIDs(ctx context.Context, ids []string) ([]AgentsByIDsR
 	return items, nil
 }
 
+const agentsWithCustomName = `-- name: AgentsWithCustomName :many
+SELECT agents.id, agents.kind, agents.handle, agents.display_name, agents.owner_user_id, agents.created_at, agents.deactivated_at, agents.description, agents.expertise, agents.tags, agents.preferred_repo, agents.custom_name, coalesce(u.handle, '')::text AS owner_handle, coalesce(u.display_name, '')::text AS owner_display_name
+FROM agents LEFT JOIN users u ON u.id = agents.owner_user_id
+WHERE agents.custom_name <> ''
+ORDER BY agents.id
+`
+
+type AgentsWithCustomNameRow struct {
+	ID               string
+	Kind             string
+	Handle           string
+	DisplayName      string
+	OwnerUserID      *string
+	CreatedAt        time.Time
+	DeactivatedAt    *time.Time
+	Description      string
+	Expertise        string
+	Tags             []string
+	PreferredRepo    string
+	CustomName       string
+	OwnerHandle      string
+	OwnerDisplayName string
+}
+
+// Agents that have a name of their own, so possibly a mention name (#610; derived in the domain, there are few).
+func (q *Queries) AgentsWithCustomName(ctx context.Context) ([]AgentsWithCustomNameRow, error) {
+	rows, err := q.db.Query(ctx, agentsWithCustomName)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AgentsWithCustomNameRow
+	for rows.Next() {
+		var i AgentsWithCustomNameRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Handle,
+			&i.DisplayName,
+			&i.OwnerUserID,
+			&i.CreatedAt,
+			&i.DeactivatedAt,
+			&i.Description,
+			&i.Expertise,
+			&i.Tags,
+			&i.PreferredRepo,
+			&i.CustomName,
+			&i.OwnerHandle,
+			&i.OwnerDisplayName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const usersByHandles = `-- name: UsersByHandles :many
 SELECT id, handle, email, display_name, avatar_url, role, created_at, deactivated_at, version FROM users WHERE handle = ANY($1::text[])
 `

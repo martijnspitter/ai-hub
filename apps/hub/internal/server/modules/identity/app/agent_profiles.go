@@ -59,6 +59,16 @@ func (s *Service) UpdateAgentProfile(ctx context.Context, a auth.Actor, idemKey 
 			for _, n := range names {
 				taken[domain.FoldName(n)] = true
 			}
+			// Another agent's mention name is as taken as its name (#610).
+			others, err := store.New(tx).OtherCustomNames(ctx, agent.ID)
+			if err != nil {
+				return eventstore.Decision[string]{}, err
+			}
+			for _, n := range others {
+				if m := domain.MentionName(n); m != "" {
+					taken[m] = true
+				}
+			}
 			profile.Owner = domain.NameContext{OwnerName: owner.DisplayName, Taken: taken}
 		}
 		events, err := domain.UpdateProfile(agent.ID, profile, change)

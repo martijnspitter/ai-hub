@@ -3425,6 +3425,12 @@ export interface components {
             display_name: string;
             /** @description The name the owner gave the agent; absent while the name is derived. */
             custom_name?: string;
+            /**
+             * @description What `@`-mentions the agent besides its handle (#610): the custom name in lowercase, accents removed, spaces as
+             *     `-` (`Ziggy Bot` is `@ziggy-bot`). Absent while the name is derived or leaves nothing a mention can carry
+             *     (an emoji). A handle always wins over it; it follows a rename (messages keep who they mentioned).
+             */
+            mention_name?: string;
             /** @description The owner of a personal agent. */
             owner_user_id?: string;
             /** Format: date-time */
@@ -3459,7 +3465,8 @@ export interface components {
             /**
              * @description A name for your agent (1 to 80 characters), e.g. `Ziggy`; `""` returns to the derived name. 409 `name_taken`
              *     when it equals (ignoring case and accents) a person's display name or handle, or another agent's name or
-             *     handle: a named agent can't pass for anyone else.
+             *     handle, or when its `mention_name` equals anyone's handle or another agent's `mention_name`: a named agent
+             *     can't pass for anyone else, and `@name` names one agent.
              */
             name?: string;
             description?: string;

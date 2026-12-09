@@ -85,6 +85,31 @@ func (q *Queries) FindAgents(ctx context.Context, arg FindAgentsParams) ([]Agent
 	return items, nil
 }
 
+const otherCustomNames = `-- name: OtherCustomNames :many
+SELECT custom_name FROM agents WHERE id <> $1 AND custom_name <> ''
+`
+
+// The names the other agents' owners gave them: their mention names are taken too (#610).
+func (q *Queries) OtherCustomNames(ctx context.Context, id string) ([]string, error) {
+	rows, err := q.db.Query(ctx, otherCustomNames, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var custom_name string
+		if err := rows.Scan(&custom_name); err != nil {
+			return nil, err
+		}
+		items = append(items, custom_name)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setAgentName = `-- name: SetAgentName :exec
 UPDATE agents SET display_name = $2, custom_name = $3 WHERE id = $1
 `

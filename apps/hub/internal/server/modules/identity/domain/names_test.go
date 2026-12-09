@@ -90,3 +90,34 @@ func TestSignInNeverRenamesAPersonWhoAlreadyJoined(t *testing.T) {
 		t.Fatalf("Join of a returning person = %v, %v; want nothing", events, err)
 	}
 }
+
+func TestMentionName(t *testing.T) {
+	for name, want := range map[string]string{
+		"Alfred":              "alfred",
+		"ALFRED":              "alfred",
+		"  Zoë   Bot  ":       "zoe-bot",
+		"Zoe\u0308":           "zoe",
+		"Ziggy 🤖":             "ziggy",
+		"Mr. Robot (v2)":      "mr-robot-v2",
+		"Anna - B":            "anna-b",
+		"-dash-":              "dash",
+		"Ørsted Łukasz":       "orsted-lukasz",
+		"🤖":                   "",
+		"   ":                 "",
+		"日本語":                 "",
+		"!!!":                 "",
+		strings.Repeat("a", 60): strings.Repeat("a", MaxMentionNameLen),
+	} {
+		if got := MentionName(name); got != want {
+			t.Errorf("MentionName(%q) = %q, want %q", name, got, want)
+		}
+	}
+}
+
+func TestANameWhoseMentionNameIsTakenIsRefused(t *testing.T) {
+	// Bob's handle is "anna-smith"; another agent is called "Zoe Bot" (mention name zoe-bot).
+	p := named("Bob", "anna-smith", "zoe-bot")
+	for _, name := range []string{"Anna Smith", "ANNA  SMITH", "Zoë-Bot"} {
+		kerneltest.Given(t, p, applyNamed).When(rename(name)).ThenError("name_taken")
+	}
+}

@@ -42,3 +42,7 @@ SELECT display_name AS name FROM users
 UNION ALL SELECT handle FROM users
 UNION ALL SELECT display_name FROM agents WHERE id <> sqlc.arg(agent_id)::text
 UNION ALL SELECT handle FROM agents WHERE id <> sqlc.arg(agent_id)::text;
+
+-- name: OtherCustomNames :many
+-- The names the other agents' owners gave them: their mention names are taken too (#610).
+SELECT custom_name FROM agents WHERE id <> $1 AND custom_name <> '';
