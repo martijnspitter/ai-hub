@@ -1,0 +1,16 @@
+{
+  "type": "thread_session.acted_before_saying",
+  "version": 1,
+  "required": [
+    "agent_id",
+    "session_id",
+    "thread_id",
+    "tool"
+  ],
+  "example": {
+    "session_id": "x",
+    "agent_id": "x",
+    "thread_id": "x",
+    "tool": "x"
+  }
+}

@@ -24,7 +24,7 @@ func TestAskShowsTheNoteOfItsAnswer(t *testing.T) {
 		AskedFor: []client.Actor{anna}, ThreadId: "msg_1", Answer: &answer, AnswerNote: &note, AnsweredBy: &anna, AnsweredAt: &answered,
 	}
 	var out bytes.Buffer
-	if err := renderAsk(&out, a); err != nil {
+	if err := renderAsk(&out, a, true); err != nil {
 		t.Fatal(err)
 	}
 	want := "  note: Rename the flag to `cache_backend`.\n        And keep Redis for a week.\n"
@@ -33,7 +33,7 @@ func TestAskShowsTheNoteOfItsAnswer(t *testing.T) {
 	}
 	a.AnswerNote = nil
 	out.Reset()
-	if err := renderAsk(&out, a); err != nil || strings.Contains(out.String(), "note:") {
+	if err := renderAsk(&out, a, true); err != nil || strings.Contains(out.String(), "note:") {
 		t.Errorf("an answer without a note prints none: %v\n%s", err, out.String())
 	}
 }
@@ -74,16 +74,15 @@ func TestAnswerAnAskWithANoteFromTheCLI(t *testing.T) {
 	}
 	agentToken := mintAgentToken(t)
 	setenv(t, "HUB_TOKEN", agentToken)
-	ask := func(kind string, extra ...string) client.Ask {
-		args := append([]string{"ask", "create", "--to", "anna", "--kind", kind, "--json"}, extra...)
-		code, out, errOut := run(t, args...)
+	ask := func(kind, question string, options ...string) client.Ask {
+		code, out, errOut := runIn(t, agentAskFile(kind, question, "", options...), "ask", "create", "--from-file", "-", "--json")
 		var asked client.Ask
 		if code != ExitOK || json.Unmarshal([]byte(out), &asked) != nil {
 			t.Fatalf("hub ask create: %d %s %s", code, out, errOut)
 		}
 		return asked
 	}
-	choice := ask("choice", "--option", "Postgres", "--option", "SQLite", "Which database?")
+	choice := ask("choice", "Which database?", "Postgres", "SQLite")
 	approve := ask("approve", "May I merge?")
 	text := ask("text", "When do we ship?")
 	setenv(t, "HUB_TOKEN", "")

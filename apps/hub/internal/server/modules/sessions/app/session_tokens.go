@@ -94,11 +94,9 @@ func (s *Service) MintSessionToken(ctx context.Context, a auth.Actor, req MintRe
 		return Minted{}, err
 	}
 	if row.Repo != nil {
-		repos, err := s.runners.RunnerRepos(ctx, a.RunnerID)
-		if err != nil {
+		if ok, err := s.runnerAccepts(ctx, a.RunnerID, *row.Repo); err != nil {
 			return Minted{}, err
-		}
-		if !slices.Contains(repos, *row.Repo) {
+		} else if !ok {
 			return Minted{}, errRepoNotReported
 		}
 	}

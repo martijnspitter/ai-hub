@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { translate } from "@/core/i18n/translate";
+import { ActedNoteView } from "@/features/agent";
 import { cx } from "@/shared/lib/cx";
 import { paths } from "@/shared/lib/paths";
 import { referenceFromUrl } from "@/shared/lib/references";
@@ -9,6 +10,7 @@ import { Button } from "@/shared/ui/button";
 import { CommandLink } from "@/shared/ui/command-link";
 import { FoldStack } from "@/shared/ui/fold-stack";
 import { Icon } from "@/shared/ui/icon";
+import { IconButton } from "@/shared/ui/icon-button";
 import { ReferenceLink } from "@/shared/ui/reference-link";
 import { SegmentedBar } from "@/shared/ui/segmented-bar";
 import { Tabs } from "@/shared/ui/tabs";
@@ -26,6 +28,7 @@ export interface OverviewHandlers {
 	readonly onRetry: () => void;
 	readonly onJump: (messageId: string) => void;
 	readonly onAddSomeone: () => void;
+	readonly onHide?: (() => void) | undefined;
 }
 
 // On a phone every control is at least 44px tall (docs/design/04 §10a).
@@ -47,20 +50,31 @@ export function ThreadOverviewBodyView({
 	handlers: OverviewHandlers;
 	layout: "sections" | "segments";
 }) {
-	if (viewModel.status === "loading") {
+	const hide = handlers.onHide && (
+		<IconButton
+			icon="panelRightClose"
+			label={translate("overview.hide")}
+			hint={translate("overview.hide.hint")}
+			expanded
+			onClick={handlers.onHide}
+		/>
+	);
+	if (viewModel.status !== "ready") {
 		return (
-			<p role="status" className={emptyClass}>
-				{translate("overview.loading")}
-			</p>
-		);
-	}
-	if (viewModel.status === "failed") {
-		return (
-			<div role="alert" className="flex flex-col items-start gap-2 text-sm">
-				<p className="text-ink-muted">{translate("overview.failed")}</p>
-				<Button variant="secondary" onClick={handlers.onRetry}>
-					{translate("common.retry")}
-				</Button>
+			<div className="flex items-start gap-2">
+				{viewModel.status === "loading" ? (
+					<p role="status" className={cx(emptyClass, "min-w-0 flex-1")}>
+						{translate("overview.loading")}
+					</p>
+				) : (
+					<div role="alert" className="flex min-w-0 flex-1 flex-col items-start gap-2 text-sm">
+						<p className="text-ink-muted">{translate("overview.failed")}</p>
+						<Button variant="secondary" onClick={handlers.onRetry}>
+							{translate("common.retry")}
+						</Button>
+					</div>
+				)}
+				{hide}
 			</div>
 		);
 	}
@@ -76,7 +90,7 @@ export function ThreadOverviewBodyView({
 		},
 		{ id: "activity", body: <ActivityBody viewModel={viewModel} handlers={handlers} /> },
 	];
-	const head = <SummaryHead summary={viewModel.summary} />;
+	const head = <SummaryHead summary={viewModel.summary} hide={hide} />;
 	if (layout === "segments") {
 		return (
 			<div className="flex min-h-0 flex-1 flex-col">
@@ -114,7 +128,7 @@ export function ThreadOverviewBodyView({
 }
 
 /** The Summary (#549): fixed above the sections, the same four items always; an item with no value says what is missing. */
-function SummaryHead({ summary }: { summary: SummaryViewModel }) {
+function SummaryHead({ summary, hide }: { summary: SummaryViewModel; hide: ReactNode }) {
 	const { title, status, agents, goal } = summary;
 	return (
 		<section
@@ -137,6 +151,7 @@ function SummaryHead({ summary }: { summary: SummaryViewModel }) {
 					<Icon name={status.icon} className="size-3" />
 					{status.label}
 				</Badge>
+				{hide}
 			</div>
 			<p data-item="agents" className={cx("text-xs", agents.text ? "text-ink" : "text-ink-muted")}>
 				{agents.text ?? agents.empty}
@@ -306,6 +321,7 @@ function AgentsBody({
 					<span>{row.text}</span>
 					{row.queued && <span className="text-ink-muted">{row.queued}</span>}
 					{row.note && <span className="text-ink-muted text-xs">{row.note}</span>}
+					<ActedNoteView note={row.copyTail?.actedNote} />
 					{row.copyTail && (
 						<Button
 							variant="ghost"

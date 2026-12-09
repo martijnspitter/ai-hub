@@ -27,9 +27,13 @@ func TestProjectorHandlesExactlyTheseEventTypes(t *testing.T) {
 		domain.TypeRunnerPresenceChanged,
 		domain.TypeRunnerInventoryReported,
 		domain.TypeRepoDiscovered,
+		domain.TypeRepoAdded,
+		domain.TypeRepoRemoved,
 		domain.TypeRunnerRevoked,
 		domain.TypeRunnerKeepAwakeSet,
 		domain.TypeRunnerKeepingAwake,
+		domain.TypeRunnerRepoPlacementSet,
+		domain.TypeRunnerRepoPlacementChecked,
 	}
 	slices.Sort(want)
 	if got := NewProjector().router.Types(); !slices.Equal(got, want) {

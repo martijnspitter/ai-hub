@@ -21,6 +21,7 @@ function toProfile(p: ApiProfile): AgentProfile {
 		agentId: p.agent.id,
 		name: p.agent.display_name,
 		customName: p.agent.custom_name ?? "",
+		mentionName: p.agent.mention_name ?? "",
 		handle: p.agent.handle,
 		onBehalfOf: p.on_behalf_of
 			? { id: p.on_behalf_of.id, name: p.on_behalf_of.display_name, handle: p.on_behalf_of.handle }

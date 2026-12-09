@@ -102,13 +102,23 @@ func TestDeletingAnAsksQuestionCancelsIt(t *testing.T) {
 	}
 
 	// An answered ask stays answered when its question is deleted, but loses what the question said.
-	approve := createAsk(t, annasAgent, client.CreateAskRequest{Kind: client.CreateAskKindApprove, Question: "May I ship " + secretWord + "?", For: []string{"anna"}})
+	// Its context (#609) is part of what the question said: it goes too, wherever it was copied.
+	approve := createAsk(t, annasAgent, client.CreateAskRequest{
+		Kind: client.CreateAskKindApprove, Question: "May I ship " + secretWord + "?", For: []string{"anna"},
+		Context:        ptr("About " + secretWord + ".\n\n```mermaid\ngraph LR; A-->B\n```\n\n```go\nfunc main() {}\n```"),
+		Analyses:       &[]client.AskOptionAnalysis{{Option: "approve", Analysis: "Ships " + secretWord + "."}},
+		Recommendation: ptr("Approve " + secretWord + "."),
+	})
+	if approve.Context == nil || !strings.Contains(*approve.Context, secretWord) || approve.Analyses == nil || len(*approve.Analyses) != 1 {
+		t.Fatalf("the ask carries its context: %+v", approve)
+	}
 	if r := answerAsk(anna, approve.Id, "approve"); r.JSON200 == nil {
 		t.Fatalf("answer_ask: %d %s", r.StatusCode(), r.Body)
 	}
 	deleteMessage(t, annasAgent, approve.MessageId)
 	if got, _ := anna.GetAskWithResponse(ctx, approve.Id, &client.GetAskParams{}); got.JSON200 == nil ||
-		got.JSON200.State != client.AskStateAnswered || got.JSON200.Question != "" || *got.JSON200.Answer != "approve" {
+		got.JSON200.State != client.AskStateAnswered || got.JSON200.Question != "" || *got.JSON200.Answer != "approve" ||
+		got.JSON200.Context != nil || got.JSON200.Recommendation != nil || got.JSON200.Analyses == nil || len(*got.JSON200.Analyses) != 0 {
 		t.Fatalf("an answered ask whose question was deleted: %s", got.Body)
 	}
 

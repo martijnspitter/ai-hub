@@ -56,6 +56,7 @@ func TestANewThreadGoesToTheRunnerThatHasItsRepo(t *testing.T) {
 		}
 	}
 	createChannel(t, anna, "dev")
+	addOrgRepos(t, anna, repoWebApp, repoAPI, repoInfra)
 	apiChannel, err := anna.CreateChannelWithResponse(ctx, &client.CreateChannelParams{IdempotencyKey: key()}, client.CreateChannelRequest{Name: "api", Repo: ptr(repoAPI)})
 	if err != nil || apiChannel.JSON201 == nil || apiChannel.JSON201.Repo == nil || *apiChannel.JSON201.Repo != repoAPI {
 		t.Fatalf("create_channel with a repo: %v %s", err, apiChannel.Body)
@@ -136,6 +137,7 @@ func TestAThreadWithAnOpenSessionStaysWithItsRunner(t *testing.T) {
 		reportStatus(r.c, client.RunnerPresenceIdle, nil, &r.repos)
 	}
 	createChannel(t, anna, "dev")
+	addOrgRepos(t, anna, repoWebApp)
 	thread := postIn(t, anna, "dev", "@anna/agent the web app", repoWebApp)
 	// The desktop started a session for it (before the repo mattered); follow-ups stay on the desktop, which doesn't have
 	// the repo: the thread is its own, not routed again.
@@ -164,8 +166,9 @@ func TestRepoRulesOfChannelsThreadsAndProfiles(t *testing.T) {
 		t.Fatalf("report_runner_status: %s", r.Body)
 	}
 	createChannel(t, anna, "dev")
+	addOrgRepos(t, anna, repoWebApp)
 
-	// Only a remote the hub knows: not a path (invalid_repo), not an unknown remote (unknown_repo).
+	// Only a remote on the org's list: not a path (invalid_repo), not an unknown remote (unknown_repo).
 	for repo, code := range map[string]string{"/Users/anna/src/web-app": "invalid_repo", "git@github.com:acme/web-app.git": "invalid_repo", repoInfra: "unknown_repo"} {
 		if r, _ := anna.PostMessageWithResponse(ctx, "dev", &client.PostMessageParams{IdempotencyKey: key()}, client.PostMessageRequest{Body: "x", Repo: &repo}); r.StatusCode() != 422 || !contains(r.Body, code) {
 			t.Errorf("post_message repo %q: %d %s", repo, r.StatusCode(), r.Body)
@@ -209,3 +212,72 @@ func TestRepoRulesOfChannelsThreadsAndProfiles(t *testing.T) {
 }
 
 func contains(body []byte, s string) bool { return len(body) > 0 && strings.Contains(string(body), s) }
+
+// reportServes reports a runner's inventory with the repos it has and those it can serve (#603), and the weight of its own clones.
+func reportServes(t *testing.T, c *client.ClientWithResponses, has, serves []string, bytes int64) client.Runner {
+	t.Helper()
+	r, err := c.ReportRunnerStatusWithResponse(context.Background(), &client.ReportRunnerStatusParams{IdempotencyKey: key()},
+		client.RunnerStatusRequest{Presence: client.RunnerPresenceIdle, Repos: &has, CanServe: &serves, ManagedClonesBytes: &bytes})
+	if err != nil || r.JSON200 == nil {
+		t.Fatalf("report_runner_status: %v %s", err, r.Body)
+	}
+	return *r.JSON200
+}
+
+// #603: the inventory says which repos a runner has and which it can serve; routing prefers a runner with a checkout,
+// then one on automatic, and a session may name a repo the runner will clone at its first wake.
+func TestANewThreadGoesToARunnerWithACheckoutThenToOneThatCanServeIt(t *testing.T) {
+	t.Parallel()
+	base := startServer(t, true)
+	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
+	laptop, laptopKey := registerRunner(t, anna, "laptop")
+	desktop, desktopKey := registerRunner(t, anna, "desktop")
+	cloud, cloudKey := registerRunner(t, anna, "cloud")
+	laptopAPI, desktopAPI, cloudAPI := runnerClient(t, base, laptop.Id, laptopKey), runnerClient(t, base, desktop.Id, desktopKey), runnerClient(t, base, cloud.Id, cloudKey)
+	createChannel(t, anna, "dev")
+	addOrgRepos(t, anna, repoWebApp, repoAPI)
+
+	// The laptop has the web app and serves the api; the desktop serves both (automatic), has nothing; the cloud runner can
+	// serve only the web app (the owner chose a folder for the api that isn't there).
+	got := reportServes(t, laptopAPI, []string{repoWebApp}, []string{repoWebApp, repoAPI}, 0)
+	if len(got.Repos) != 1 || len(got.CanServe) != 2 || got.ManagedClonesBytes != 0 {
+		t.Fatalf("the laptop's inventory: has %v, can serve %v, %d bytes", got.Repos, got.CanServe, got.ManagedClonesBytes)
+	}
+	got = reportServes(t, desktopAPI, nil, []string{repoWebApp, repoAPI}, 482344960)
+	if len(got.Repos) != 0 || len(got.CanServe) != 2 || got.ManagedClonesBytes != 482344960 {
+		t.Fatalf("the desktop's inventory: has %v, can serve %v, %d bytes", got.Repos, got.CanServe, got.ManagedClonesBytes)
+	}
+	reportServes(t, cloudAPI, nil, []string{repoWebApp}, 0)
+	// What can serve doesn't make the hub discover repos, and the owner sees both lists with a size.
+	if list, _ := anna.ListRunnersWithResponse(context.Background(), &client.ListRunnersParams{}); list.JSON200 == nil || len(list.JSON200.Data) != 3 {
+		t.Fatalf("list_runners: %s", list.Body)
+	}
+
+	// Has beats can serve: the web app goes to the laptop.
+	thread := postIn(t, anna, "dev", "@anna/agent the web app", repoWebApp)
+	if takes(t, desktopAPI, thread.Id) || takes(t, cloudAPI, thread.Id) {
+		t.Error("a runner that only can serve the repo took a thread while a runner that has it is connected")
+	}
+	if !takes(t, laptopAPI, thread.Id) {
+		t.Error("the runner that has the repo didn't get the thread")
+	}
+	// Nobody has the api: those that can serve it share it; the cloud runner (can't) doesn't take it.
+	thread = postIn(t, anna, "dev", "@anna/agent the api", repoAPI)
+	if takes(t, cloudAPI, thread.Id) {
+		t.Error("a runner that can't serve the repo took its thread")
+	}
+	if !takes(t, desktopAPI, thread.Id) {
+		t.Error("a runner on automatic didn't get the thread of a repo nobody has")
+	}
+	// A session of the desktop names the api, which it will clone: the hub accepts it; one it can't serve is refused.
+	s, err := desktopAPI.StartThreadSessionWithResponse(context.Background(), &client.StartThreadSessionParams{IdempotencyKey: key(), HubRepo: ptr(repoAPI)},
+		client.StartThreadSessionRequest{ThreadId: thread.Id, Harness: "pi", ResumeId: "r-1", Mode: ptr(client.WakeModeTalk), Holder: "d1", Repo: ptr(repoAPI)})
+	if err != nil || s.JSON201 == nil {
+		t.Fatalf("a session in a repo the runner can serve: %v %s", err, s.Body)
+	}
+	s, err = cloudAPI.StartThreadSessionWithResponse(context.Background(), &client.StartThreadSessionParams{IdempotencyKey: key()},
+		client.StartThreadSessionRequest{ThreadId: thread.Id, Harness: "pi", ResumeId: "r-2", Mode: ptr(client.WakeModeTalk), Holder: "c1", Repo: ptr(repoAPI)})
+	if err != nil || s.JSON201 != nil {
+		t.Fatalf("a session in a repo the runner can't serve: %v %s", err, s.Body)
+	}
+}

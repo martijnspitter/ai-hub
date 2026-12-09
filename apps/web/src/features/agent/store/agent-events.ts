@@ -7,6 +7,7 @@ export const RUNNER_KEEPING_AWAKE_CHANGED = "runner.keeping_awake_changed";
 export const THREAD_SESSION_STARTED = "thread_session.started";
 export const THREAD_SESSION_HELD = "thread_session.held";
 export const THREAD_SESSION_RELEASED = "thread_session.released";
+export const THREAD_SESSION_ACTED_BEFORE_SAYING = "thread_session.acted_before_saying";
 export const WAKE_GRANT_CREATED = "wake.grant_created";
 export const WAKE_GRANT_REVOKED = "wake.grant_revoked";
 
@@ -21,6 +22,7 @@ export const agentEventTypes = [
 	THREAD_SESSION_STARTED,
 	THREAD_SESSION_HELD,
 	THREAD_SESSION_RELEASED,
+	THREAD_SESSION_ACTED_BEFORE_SAYING,
 	WAKE_GRANT_CREATED,
 	WAKE_GRANT_REVOKED,
 ] as const;

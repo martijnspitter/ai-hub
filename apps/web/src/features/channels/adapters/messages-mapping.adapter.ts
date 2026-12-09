@@ -34,6 +34,7 @@ export function toChannel(channel: ApiChannel): Channel {
 		isMember: channel.is_member,
 		memberCount: channel.member_count,
 		...(channel.repo ? { repo: channel.repo } : {}),
+		...(channel.repo && channel.repo_removed ? { repoRemoved: true } : {}),
 		...(channel.notify ? { notify: toNotifyMode(channel.notify) } : {}),
 	};
 }
@@ -46,6 +47,7 @@ export function toThread(thread: ApiThread): ThreadSummary {
 		replyCount: thread.reply_count,
 		lastActivityAt: thread.last_activity_at,
 		...(thread.repo ? { repo: thread.repo } : {}),
+		...(thread.repo && thread.repo_removed ? { repoRemoved: true } : {}),
 		// Clients tolerate states they don't know (the API says so): treated as open.
 		state: thread.state === "closed" || thread.state === "archived" ? thread.state : "open",
 		...(thread.close_reason ? { closeReason: thread.close_reason } : {}),

@@ -48,6 +48,7 @@ describe("renamedActor", () => {
 				agentId: "agt_anna",
 				displayName: "Ziggy",
 				customName: "Ziggy",
+				mentionName: "ziggy",
 			}),
 		).toEqual({
 			...agent,
@@ -61,7 +62,13 @@ describe("renamedActor", () => {
 			anna,
 		);
 		expect(
-			renamedActor(agent, { kind: "agent", agentId: "agt_bob", displayName: "Z", customName: "" }),
+			renamedActor(agent, {
+				kind: "agent",
+				agentId: "agt_bob",
+				displayName: "Z",
+				customName: "",
+				mentionName: "",
+			}),
 		).toBe(agent);
 	});
 });

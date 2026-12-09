@@ -28,7 +28,7 @@ func openPool(t *testing.T, databaseURL string) *pgxpool.Pool {
 func readModels(t *testing.T, pool *pgxpool.Pool) map[string]string {
 	t.Helper()
 	ctx := context.Background()
-	rows, err := pool.Query(ctx, `SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'api_tokens'`)
+	rows, err := pool.Query(ctx, `SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename NOT IN ('api_tokens', 'reactor_checkpoints')`) // a reactor's checkpoint moves on its own while the hub runs: it is no read model
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,6 +127,14 @@ func TestRebuildReproducesIdenticalReadModels(t *testing.T) {
 	if r, _ := anna.ReactivateUserWithResponse(ctx, annaBerg.User.Id, &client.ReactivateUserParams{IdempotencyKey: key()}); r.JSON200 == nil {
 		t.Fatalf("reactivate_user: %s", r.Body)
 	}
+	// Org repos (#603): added, removed and added again, and one more that stays removed.
+	addOrgRepos(t, anna, "github.com/acme/web-app", "github.com/acme/api")
+	for _, ref := range []string{"github.com/acme/web-app", "github.com/acme/api"} {
+		if r, _ := anna.RemoveRepoWithResponse(ctx, ref); r.JSON200 == nil {
+			t.Fatalf("remove_repo: %s", r.Body)
+		}
+	}
+	addOrgRepos(t, anna, "github.com/acme/web-app")
 	// She signs in again after the deactivation: replaying it must not revoke this token.
 	annaBergAgain, _ := signIn(t, base, "anna.berg@acme.test", "Anna Berg", false)
 	// Asks, answered and open, a wake request with its wake ask, and a changed policy.
@@ -170,7 +178,21 @@ func TestRebuildReproducesIdenticalReadModels(t *testing.T) {
 	if r := reportStatus(runnerClient(t, base, laptop.Id, laptopKey), client.RunnerPresenceWorking, &harnesses, &repos); r.JSON200 == nil {
 		t.Fatalf("report_runner_status: %s", r.Body)
 	}
+	// Placements (#603): a folder with what the daemon found, one replaced (redacted), and a revoked runner's, which are gone.
+	webRepo := listOrgRepos(t, anna, false)[0].Id
+	if r := setPlacement(t, anna, laptop.Id, webRepo, client.RepoPlacementFolder, "/srv/old-web-app"); r.JSON200 == nil {
+		t.Fatalf("set_runner_repo_placement: %s", r.Body)
+	}
+	if r := setPlacement(t, anna, laptop.Id, webRepo, client.RepoPlacementFolder, "/srv/web-app"); r.JSON200 == nil {
+		t.Fatalf("set_runner_repo_placement: %s", r.Body)
+	}
+	if r := reportPlacement(t, runnerClient(t, base, laptop.Id, laptopKey), webRepo, client.RepoPlacementOk); r.StatusCode() != 204 {
+		t.Fatalf("report_runner_repo_placements: %s", r.Body)
+	}
 	old, _ := registerRunner(t, anna, "old laptop")
+	if r := setPlacement(t, anna, old.Id, webRepo, client.RepoPlacementFolder, "/srv/revoked"); r.JSON200 == nil {
+		t.Fatalf("set_runner_repo_placement: %s", r.Body)
+	}
 	if r, _ := anna.RevokeRunnerWithResponse(ctx, old.Id); r.StatusCode() != 204 {
 		t.Fatalf("revoke_runner: %s", r.Body)
 	}
@@ -202,7 +224,7 @@ func TestRebuildReproducesIdenticalReadModels(t *testing.T) {
 	}
 
 	r := rebuild(t, anna, "all")
-	want := client.RebuiltProjections{Projections: []string{"identity", "messaging", "inbox", "asks", "sessions", "memory", "overview", "swarms", "onboarding", "activity", "push"}, Events: events, Seq: head}
+	want := client.RebuiltProjections{Projections: []string{"identity", "messaging", "inbox", "asks", "sessions", "memory", "overview", "swarms", "onboarding", "activity", "push", "connections"}, Events: events, Seq: head}
 	if r.JSON200 == nil || !reflect.DeepEqual(*r.JSON200, want) {
 		t.Fatalf("rebuild all: %d %s, want %+v", r.StatusCode(), r.Body, want)
 	}

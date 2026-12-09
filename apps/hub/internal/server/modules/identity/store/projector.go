@@ -36,9 +36,13 @@ func NewProjector() Projector {
 	eventstore.On(r, domain.TypeRunnerPresenceChanged, onRunnerPresenceChanged)
 	eventstore.On(r, domain.TypeRunnerInventoryReported, onRunnerInventoryReported)
 	eventstore.On(r, domain.TypeRepoDiscovered, onRepoDiscovered)
+	eventstore.On(r, domain.TypeRepoAdded, onRepoAdded)
+	eventstore.On(r, domain.TypeRepoRemoved, onRepoRemoved)
 	eventstore.On(r, domain.TypeRunnerRevoked, onRunnerRevoked)
 	eventstore.On(r, domain.TypeRunnerKeepAwakeSet, onRunnerKeepAwakeSet)
 	eventstore.On(r, domain.TypeRunnerKeepingAwake, onRunnerKeepingAwakeChanged)
+	eventstore.On(r, domain.TypeRunnerRepoPlacementSet, onRunnerRepoPlacementSet)
+	eventstore.On(r, domain.TypeRunnerRepoPlacementChecked, onRunnerRepoPlacementChecked)
 	return Projector{router: r}
 }
 
@@ -134,11 +138,22 @@ func onRunnerInventoryReported(ctx context.Context, q *Queries, e eventstore.Rec
 	return q.SetRunnerInventory(ctx, SetRunnerInventoryParams{
 		ID: ev.RunnerID, Harnesses: ev.Harnesses, Repos: ev.Repos,
 		Isolation: orNone(ev.Isolation), IsolationVersion: ev.IsolationVersion,
+		CanServe: nonNilStrings(ev.CanServe), ManagedClonesBytes: ev.ManagedClonesBytes,
 	})
 }
 
 func onRepoDiscovered(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.RepoDiscovered) error {
-	return q.InsertRepo(ctx, InsertRepoParams{ID: ev.RepoID, Remote: ev.Remote, DiscoveredAt: e.OccurredAt, DiscoveredByAgentID: ev.AgentID})
+	return q.InsertRepo(ctx, InsertRepoParams{ID: ev.RepoID, Remote: ev.Remote, DiscoveredAt: &e.OccurredAt, DiscoveredByAgentID: &ev.AgentID})
+}
+
+func onRepoAdded(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.RepoAdded) error {
+	return q.AddOrgRepo(ctx, AddOrgRepoParams{
+		ID: ev.RepoID, Remote: ev.Remote, Name: ev.Name, DefaultBranch: ev.DefaultBranch, AddedAt: &e.OccurredAt, AddedByUserID: &ev.AddedBy,
+	})
+}
+
+func onRepoRemoved(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.RepoRemoved) error {
+	return q.RemoveOrgRepo(ctx, RemoveOrgRepoParams{Remote: ev.Remote, RemovedAt: &e.OccurredAt})
 }
 
 func onRunnerKeepAwakeSet(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.RunnerKeepAwakeSet) error {
@@ -149,7 +164,20 @@ func onRunnerKeepingAwakeChanged(ctx context.Context, q *Queries, e eventstore.R
 	return q.SetRunnerKeepingAwake(ctx, SetRunnerKeepingAwakeParams{ID: ev.RunnerID, KeepingAwake: ev.KeepingAwake})
 }
 
+func onRunnerRepoPlacementSet(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.RunnerRepoPlacementSet) error {
+	return q.SetRunnerRepoPlacement(ctx, SetRunnerRepoPlacementParams{RunnerID: ev.RunnerID, RepoID: ev.RepoID, Mode: ev.Mode, Folder: ev.Folder})
+}
+
+func onRunnerRepoPlacementChecked(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.RunnerRepoPlacementChecked) error {
+	return q.SetRunnerRepoPlacementCheck(ctx, SetRunnerRepoPlacementCheckParams{RunnerID: ev.RunnerID, RepoID: ev.RepoID, CheckResult: &ev.Check, CheckedAt: &e.OccurredAt})
+}
+
+// onRunnerRevoked also forgets the runner's folders: they leave the read model with the runner (the app redacts them
+// from the log in the same transaction).
 func onRunnerRevoked(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.RunnerRevoked) error {
+	if err := q.DeleteRunnerRepoPlacements(ctx, ev.RunnerID); err != nil {
+		return err
+	}
 	return q.SetRunnerRevoked(ctx, SetRunnerRevokedParams{ID: ev.RunnerID, RevokedAt: &e.OccurredAt})
 }
 
@@ -168,6 +196,7 @@ func setDeactivatedAt(ctx context.Context, q *Queries, userID string, at *time.T
 func (Projector) Reset(ctx context.Context, tx pgx.Tx) error {
 	_, err := tx.Exec(ctx, `
 		SET CONSTRAINTS api_tokens_user_id_fkey, api_tokens_agent_id_fkey, api_tokens_runner_id_fkey, runner_assertions_runner_id_fkey DEFERRED;
+		DELETE FROM runner_repo_placements;
 		DELETE FROM repos;
 		DELETE FROM runners;
 		DELETE FROM login_identities;
@@ -192,6 +221,13 @@ func orNone(isolation string) string {
 
 // nonNil is a list for a NOT NULL array column.
 func nonNil(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}
+
+func nonNilStrings(s []string) []string {
 	if s == nil {
 		return []string{}
 	}

@@ -147,6 +147,7 @@ hub runners shows "keeping awake" while the assertion is held.`,
 				return err
 			}
 			dirs, err := daemonHomeDirs(opts.sys.env, homeArgs, cmd.Flags().Changed("home") || workdir != "", reposDir)
+			explicitHomes := len(homeArgs) > 0 || opts.sys.env("HUB_DAEMON_HOMES") != "" || opts.sys.env("HUB_DAEMON_HOME") != "" || reposDir != "" // named to this run, not the working directory fallback
 			if err != nil {
 				return err
 			}
@@ -165,7 +166,7 @@ hub runners shows "keeping awake" while the assertion is held.`,
 			homes := make([]daemon.Home, 0, len(dirs))
 			var repos []string
 			for _, dir := range dirs {
-				h := daemon.Home{Dir: dir, Repos: workdirRepos(cmd.Context(), dir)}
+				h := daemon.Home{Dir: dir, Repos: workdirRepos(cmd.Context(), dir), Explicit: explicitHomes}
 				homes = append(homes, h)
 				for _, r := range h.Repos {
 					if !slices.Contains(repos, r) {
@@ -181,6 +182,7 @@ hub runners shows "keeping awake" while the assertion is held.`,
 			if opts.json {
 				handler = slog.NewJSONHandler(stderr, nil)
 			}
+			warnSkillStub(opts, stderr)
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
 			d := daemon.New(daemon.Config{
@@ -476,8 +478,29 @@ func renderSessions(w io.Writer, list []client.ThreadSession) error {
 		if s.Note != nil && *s.Note != "" {
 			_, _ = fmt.Fprintf(w, "  note: %s\n", strings.ReplaceAll(*s.Note, "\n", "\n    "))
 		}
+		if line := actedBeforeSayingLine(s); line != "" {
+			_, _ = fmt.Fprintln(w, line)
+		}
 	}
 	return nil
+}
+
+// actedBeforeSayingLine is the quiet note of #608: turns a person's message started in which the agent acted before
+// saying in the thread what it would do. The count and the last tool's name; never what it did.
+func actedBeforeSayingLine(s client.ThreadSession) string {
+	if s.ActedBeforeSaying == nil || *s.ActedBeforeSaying < 1 {
+		return ""
+	}
+	line := "  acted before saying what it would do"
+	if *s.ActedBeforeSaying > 1 {
+		line += fmt.Sprintf(" (%d turns", *s.ActedBeforeSaying)
+	} else {
+		line += " (1 turn"
+	}
+	if s.ActedBeforeSayingTool != nil && *s.ActedBeforeSayingTool != "" {
+		line += ", last: " + *s.ActedBeforeSayingTool
+	}
+	return line + ")"
 }
 
 // envOr is the environment variable's value, or fallback when it is unset or empty.

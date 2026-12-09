@@ -1,0 +1,435 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/connections/domain"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/connections/store"
+	messagingapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/app"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/sweeper"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/cards"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/references"
+)
+
+// Linked items (ADR-0037 decisions 2, 3, 10, 12, #423): the state of the pull requests and issues the hub's threads reference,
+// kept from deliveries and fetches, shown where the references show, announced to the thread's readers, and reconciled when
+// a delivery is missed. The read model is the projector's (store/projector.go); this is what reads and announces it.
+
+// Timings of reconciliation and of "live events".
+const (
+	// ReconcileInterval is how often referenced items are fetched when no delivery arrived recently.
+	ReconcileInterval = 5 * time.Minute
+	// WebhookRecent is how recent a delivery has to be for the hub to trust that webhooks reach it: then it doesn't fetch.
+	WebhookRecent = 15 * time.Minute
+	// LiveWindow is how recent a delivery has to be for the API to say the connection has live events.
+	LiveWindow = 24 * time.Hour
+	// MaxReconciled is how many items one pass fetches at most; the next pass takes the rest.
+	MaxReconciled = 100
+)
+
+// AgentBranch is the branch of the agent working in a thread: agent/<the last 8 characters of the thread id> (ADR-0037 decision 10).
+func AgentBranch(threadID string) string {
+	if len(threadID) < 8 {
+		return ""
+	}
+	return "agent/" + threadID[len(threadID)-8:]
+}
+
+// branchSuffix is the thread id suffix an agent branch names, or "".
+func branchSuffix(branch string) string {
+	suffix, ok := strings.CutPrefix(branch, "agent/")
+	if !ok || len(suffix) != 8 || strings.ContainsAny(suffix, "/%_ ") {
+		return ""
+	}
+	return suffix
+}
+
+// TxThreads is what the policy asks messaging, through the command's transaction (messagingapp.TxThreads).
+type TxThreads interface {
+	ScopeOfThread(ctx context.Context, tx pgx.Tx, threadID string) (scope string, ok bool, err error)
+	ThreadRepos(ctx context.Context, tx pgx.Tx, threadIDs []string) (map[string]string, error)
+	ThreadsEndingWith(ctx context.Context, tx pgx.Tx, suffix string) ([]string, error)
+	PostNoticeWithCards(ctx context.Context, tx pgx.Tx, threadID, messageID, body string, mentions []string, hubCards []cards.Card) (messagingapp.Placed, error)
+}
+
+// Policy tells a thread's readers when an item it references changes (ADR-0037 decisions 2 and 3): a thread.linked_item_changed
+// event with the thread's own scope, and, when the state changed, an event line in the thread: a notice of the hub with an
+// external_event@1 card, never a message by a person. It runs in the transaction of the delivery after the projector, which
+// says which item the delivery changed, and it wakes nobody (the notice mentions nobody). A thread that matches is told once
+// per change; with several matching threads each is told, never one guessed.
+type Policy struct{ threads TxThreads }
+
+// NewPolicy creates the policy.
+func NewPolicy(threads TxThreads) Policy { return Policy{threads: threads} }
+
+var _ eventstore.Policy = Policy{}
+
+// Name implements eventstore.Policy.
+func (Policy) Name() string { return "connections.linked_items" }
+
+// React implements eventstore.Policy.
+func (p Policy) React(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]eventstore.NewEvent, error) {
+	if e.Type != domain.TypeEventReceived {
+		return nil, nil
+	}
+	q := store.New(tx)
+	row, err := q.ItemChangedBy(ctx, e.ID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var recv domain.EventReceived
+	if err := e.Decode(&recv); err != nil {
+		return nil, err
+	}
+	threadIDs, err := p.threadsOf(ctx, tx, q, row)
+	if err != nil {
+		return nil, err
+	}
+	item := domain.Item{
+		Repository: row.Repo, Number: row.Number, Kind: row.Kind, Title: row.Title, State: row.State, Author: row.Author, URL: row.Url,
+		Reviewers: row.Reviewers, Withheld: row.Withheld,
+	}
+	var out []eventstore.NewEvent
+	for _, threadID := range threadIDs {
+		scope, ok, err := p.threads.ScopeOfThread(ctx, tx, threadID)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			continue
+		}
+		changed, line := domain.Announce(threadID, row.PreviousState, item, recv.Action, recv.Fetched)
+		out = append(out, eventstore.NewEvent{Subject: "thread:" + threadID, Scope: scope, Data: changed})
+		if line == "" {
+			continue
+		}
+		card, err := (cards.ExternalEventV1{
+			Source: domain.KindGitHub, Kind: item.Kind, Repo: item.Repository, Number: int(item.Number), Change: changed.Change, State: item.State,
+			Title: item.Title, URL: item.URL, TitleWithheld: slices.Contains(item.Withheld, "title"),
+		}).Card()
+		if err != nil {
+			return nil, err
+		}
+		placed, err := p.threads.PostNoticeWithCards(ctx, tx, threadID, kernel.NewID("msg"), line, nil, []cards.Card{card})
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, placed.Events...)
+	}
+	return out, nil
+}
+
+// threadsOf is every thread that references the item: by name (a URL, owner/repo#12 or a link card), by a bare #12 in a thread
+// whose repo is the item's, and by the agent branch of the thread.
+func (p Policy) threadsOf(ctx context.Context, tx pgx.Tx, q *store.Queries, row store.GithubItem) ([]string, error) {
+	ids, err := q.ThreadsReferencing(ctx, store.ThreadsReferencingParams{RepoKey: row.RepoKey, Number: row.Number})
+	if err != nil {
+		return nil, err
+	}
+	bare, err := q.BareReferenceThreads(ctx, row.Number)
+	if err != nil {
+		return nil, err
+	}
+	if len(bare) > 0 {
+		repos, err := p.threads.ThreadRepos(ctx, tx, bare)
+		if err != nil {
+			return nil, err
+		}
+		for _, id := range bare {
+			if strings.EqualFold(references.ThreadRepo(repos[id]), row.RepoKey) {
+				ids = append(ids, id)
+			}
+		}
+	}
+	if suffix := branchSuffix(row.HeadBranch); suffix != "" && row.Kind == domain.ItemPullRequest {
+		byBranch, err := p.threads.ThreadsEndingWith(ctx, tx, suffix)
+		if err != nil {
+			return nil, err
+		}
+		ids = append(ids, byBranch...)
+	}
+	slices.Sort(ids)
+	return slices.Compact(ids), nil
+}
+
+// LinkedItem is a pull request or an issue a thread references, as the hub knows it.
+type LinkedItem struct {
+	Repository string
+	Number     int64
+	Kind       string
+	Title      string
+	State      string
+	Author     string
+	URL        string
+	Reviewers  []string
+	Withheld   []string
+	Fetched    bool // the state is from a fetch, not a delivery
+	ViaBranch  bool // linked by the thread's agent branch, not by a message
+}
+
+// Key is the item's key, as references.Reference.Key.
+func (i LinkedItem) Key() string { return domain.ItemKey(i.Repository, i.Number) }
+
+// Linked is the state of the items a thread references: keys are the keys of the references its messages make (the caller
+// knows them, with the thread's repo for bare #12), plus the pull request on the thread's agent branch. Who may read the
+// thread is the caller's to check: everyone who can sees these items, whatever their access on GitHub (ADR-0037 decision 3).
+func (s *Service) Linked(ctx context.Context, threadID string, keys []string) ([]LinkedItem, error) {
+	rows, err := s.q.ItemsOfKeysOrBranch(ctx, store.ItemsOfKeysOrBranchParams{Keys: keys, Branch: AgentBranch(threadID)})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]LinkedItem, len(rows))
+	for i, r := range rows {
+		out[i] = LinkedItem{
+			Repository: r.Repo, Number: r.Number, Kind: r.Kind, Title: r.Title, State: r.State, Author: r.Author, URL: r.Url,
+			Reviewers: r.Reviewers, Withheld: r.Withheld, Fetched: r.Fetched,
+		}
+		out[i].ViaBranch = !slices.Contains(keys, out[i].Key())
+	}
+	return out, nil
+}
+
+// Liveness says whether the org has a GitHub connection, and whether deliveries arrive (one in the last LiveWindow). Without
+// a connection nothing is live and nothing is said (ADR-0037 decision 15).
+func (s *Service) Liveness(ctx context.Context) (connected, live bool, err error) {
+	if _, err := s.q.ActiveConnectionOfKind(ctx, domain.KindGitHub); errors.Is(err, pgx.ErrNoRows) {
+		return false, false, nil
+	} else if err != nil {
+		return false, false, err
+	}
+	at, err := s.q.LastDelivery(ctx)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return true, false, nil
+	}
+	if err != nil {
+		return false, false, err
+	}
+	return true, s.clock().Sub(at) < LiveWindow, nil
+}
+
+func (s *Service) clock() time.Time {
+	if s.now != nil {
+		return s.now()
+	}
+	return time.Now()
+}
+
+// itemRef is an item to fetch.
+type itemRef struct {
+	repo   string // as written; GitHub reads it case-insensitively
+	number int64
+	kind   string // pull_request, issue or either
+}
+
+// Reconcile fetches the state of the items threads reference when no delivery arrived recently (ADR-0037 decision 12): a
+// missed webhook is fixed within minutes, and a hub that no webhook reaches stays right to within them. It fetches items the
+// hub knows nothing of, and items that are open or draft (an ended one is told again by a delivery); a fetch that finds
+// what the hub knows records nothing. It returns how many items it recorded. Without a connection it does nothing.
+func (s *Service) Reconcile(ctx context.Context) (int, error) {
+	if _, err := s.q.ActiveConnectionOfKind(ctx, domain.KindGitHub); errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil
+	} else if err != nil {
+		return 0, err
+	}
+	at, err := s.q.LastDelivery(ctx)
+	if err == nil && s.webhookRecent > 0 && s.clock().Sub(at) < s.webhookRecent {
+		return 0, nil
+	}
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return 0, err
+	}
+	rows, err := s.q.ReferencedItemsToFetch(ctx, MaxReconciled)
+	if err != nil {
+		return 0, err
+	}
+	refs := make([]itemRef, len(rows))
+	for i, r := range rows {
+		refs[i] = itemRef{repo: firstNonEmpty(r.Repo, r.RepoKey), number: r.Number, kind: firstNonEmpty(r.Kind, references.KindEither)}
+	}
+	return s.fetchItems(ctx, refs)
+}
+
+func firstNonEmpty(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+
+// fetchItems fetches each item through the installation token and records what differs from what the hub knows, as the same
+// event a delivery is (decision 16: one inbound path). A GitHub that can't be reached, or an item it doesn't show, is logged
+// and left for the next pass: it never fails the caller.
+func (s *Service) fetchItems(ctx context.Context, refs []itemRef) (int, error) {
+	if len(refs) == 0 {
+		return 0, nil
+	}
+	conn, err := s.q.ActiveConnectionOfKind(ctx, domain.KindGitHub)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	key, err := s.secret(ctx, conn.ID, secretPrivateKey)
+	if err != nil {
+		return 0, err
+	}
+	token, err := s.github.InstallationToken(ctx, GitHubCredentials{AppID: conn.AppID, InstallationID: conn.InstallationID, PrivateKey: key})
+	if err != nil {
+		s.logger.WarnContext(ctx, "fetching linked items: no installation token", "reason", err.Error())
+		return 0, nil
+	}
+	recorded := 0
+	for _, r := range refs {
+		ok, err := s.fetchItem(ctx, conn.ID, token, r)
+		if err != nil {
+			return recorded, err
+		}
+		if ok {
+			recorded++
+		}
+	}
+	return recorded, nil
+}
+
+func (s *Service) fetchItem(ctx context.Context, connectionID string, token InstallationToken, r itemRef) (bool, error) {
+	event, body, found, err := s.github.Item(ctx, token, r.repo, r.number, r.kind)
+	if err != nil {
+		s.logger.WarnContext(ctx, "fetching a linked item failed", "repo", r.repo, "number", r.number, "reason", err.Error())
+		return false, nil
+	}
+	if !found {
+		return false, nil
+	}
+	key := "pull_request"
+	if event == domain.GitHubIssues {
+		key = "issue"
+	}
+	payload, err := json.Marshal(map[string]any{"action": "reconciled", key: json.RawMessage(body), "repository": map[string]string{"full_name": r.repo}})
+	if err != nil {
+		return false, err
+	}
+	received, err := domain.ParseGitHub(event, payload, holdsSecret)
+	if err != nil {
+		s.logger.WarnContext(ctx, "a fetched item is not what GitHub's API describes", "repo", r.repo, "number", r.number)
+		return false, nil
+	}
+	known, err := s.q.ItemByKey(ctx, store.ItemByKeyParams{RepoKey: strings.ToLower(r.repo), Number: r.number})
+	if err == nil && sameItem(known, received) {
+		return false, nil
+	}
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return false, err
+	}
+	received.Fetched = true
+	received.DeliveryID = "fetch:" + kernel.NewID("dlv")
+	if err := s.record(ctx, connectionID, "reconcile_github_item", received); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// sameItem says the hub already shows what a fetch found.
+func sameItem(k store.GithubItem, e domain.EventReceived) bool {
+	return k.State == e.StateOf() && k.Title == e.Title && k.Author == e.Author && k.Url == e.URL &&
+		slices.Equal(k.Reviewers, orEmpty(e.Reviewers)) && slices.Equal(k.Withheld, orEmpty(e.Withheld))
+}
+
+func orEmpty(l []string) []string {
+	if l == nil {
+		return []string{}
+	}
+	return l
+}
+
+// Threads is what the reactor asks messaging.
+type Threads interface {
+	ThreadRepos(ctx context.Context, threadIDs []string) (map[string]string, error)
+}
+
+// Fetcher is the reactor that fetches an item when a reference to it first appears (ADR-0037 decision 12): a message that
+// mentions a pull request or an issue the hub knows nothing of gets its state at once, without waiting for a delivery.
+type Fetcher struct{ s *Service }
+
+var _ eventstore.Reactor = Fetcher{}
+
+// Fetcher returns the reactor.
+func (s *Service) Fetcher() Fetcher { return Fetcher{s: s} }
+
+// Name implements eventstore.Reactor.
+func (Fetcher) Name() string { return "connections.fetch_linked_items" }
+
+// Handle implements eventstore.Reactor. It fails only when the database does: GitHub's failures are left to Reconcile.
+func (f Fetcher) Handle(ctx context.Context, e eventstore.Recorded) error {
+	if e.Type != "message.posted" && e.Type != "message.edited" {
+		return nil
+	}
+	var m struct {
+		MessageID string `json:"message_id"`
+		AuthorID  string `json:"author_id"`
+	}
+	if err := e.Decode(&m); err != nil {
+		return err
+	}
+	if m.AuthorID == eventstore.SystemActor {
+		return nil
+	}
+	s := f.s
+	unknown, err := s.q.UnknownItemsOfMessage(ctx, m.MessageID)
+	if err != nil {
+		return err
+	}
+	var refs []itemRef
+	for _, u := range unknown {
+		refs = append(refs, itemRef{repo: u.RepoKey, number: u.Number, kind: references.KindEither})
+	}
+	bare, err := s.q.BareReferencesOfMessage(ctx, m.MessageID)
+	if err != nil {
+		return err
+	}
+	if len(bare) > 0 && s.threads != nil {
+		ids := make([]string, len(bare))
+		for i, b := range bare {
+			ids[i] = b.ThreadID
+		}
+		repos, err := s.threads.ThreadRepos(ctx, ids)
+		if err != nil {
+			return err
+		}
+		for _, b := range bare {
+			repo := references.ThreadRepo(repos[b.ThreadID])
+			if repo == "" {
+				continue
+			}
+			if _, err := s.q.ItemByKey(ctx, store.ItemByKeyParams{RepoKey: strings.ToLower(repo), Number: b.Number}); errors.Is(err, pgx.ErrNoRows) {
+				refs = append(refs, itemRef{repo: repo, number: b.Number, kind: references.KindEither})
+			} else if err != nil {
+				return err
+			}
+		}
+	}
+	_, err = s.fetchItems(ctx, refs)
+	return err
+}
+
+// RunReconcile runs Reconcile every interval until ctx is cancelled.
+func (s *Service) RunReconcile(ctx context.Context, interval time.Duration, logger *slog.Logger) {
+	sweeper.Every(ctx, interval, func(ctx context.Context) {
+		if _, err := s.Reconcile(ctx); err != nil && ctx.Err() == nil {
+			logger.ErrorContext(ctx, "reconciling linked items failed", "error", err)
+		}
+	})
+}

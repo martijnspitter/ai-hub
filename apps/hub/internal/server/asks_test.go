@@ -13,11 +13,36 @@ import (
 
 func createAsk(t *testing.T, c *client.ClientWithResponses, req client.CreateAskRequest) client.Ask {
 	t.Helper()
-	resp, err := c.CreateAskWithResponse(context.Background(), &client.CreateAskParams{IdempotencyKey: key()}, req)
+	resp, err := c.CreateAskWithResponse(context.Background(), &client.CreateAskParams{IdempotencyKey: key()}, completeAsk(req))
 	if err != nil || resp.JSON201 == nil {
 		t.Fatalf("create_ask: %v %s", err, resp.Body)
 	}
 	return *resp.JSON201
+}
+
+// completeAsk gives an ask the context an agent must hand over when it asks a person (#609), where the test is about
+// something else: it fills in what req leaves out (a context with a diagram and a code block, an analysis of every
+// option, a recommendation). Tests of the requirement itself send their requests as they are.
+func completeAsk(req client.CreateAskRequest) client.CreateAskRequest {
+	if req.Context == nil {
+		req.Context = ptr("The situation.\n\n```mermaid\ngraph LR; A-->B\n```\n\n```go\nfunc main() {}\n```")
+	}
+	if req.Recommendation == nil {
+		req.Recommendation = ptr("The first option: it is the smallest change.")
+	}
+	if req.Analyses == nil {
+		var analyses []client.AskOptionAnalysis
+		switch {
+		case req.Kind == client.CreateAskKindApprove:
+			analyses = []client.AskOptionAnalysis{{Option: "approve", Analysis: "Does it."}}
+		case req.Options != nil:
+			for _, o := range *req.Options {
+				analyses = append(analyses, client.AskOptionAnalysis{Option: o, Analysis: "Pros and cons of " + o + "."})
+			}
+		}
+		req.Analyses = &analyses
+	}
+	return req
 }
 
 func answerAsk(c *client.ClientWithResponses, id, answer string) *client.AnswerAskResponse {

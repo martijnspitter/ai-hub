@@ -157,6 +157,27 @@ export function sessionsViewModel(
 		}));
 }
 
+/** What the cockpit says of your agent's open sessions that acted before saying what they would do (#608). */
+export interface ActedSummaryViewModel {
+	readonly text: string;
+	/** Some session has the note: the line is drawn as a note, else it is quiet text. */
+	readonly any: boolean;
+}
+
+/** Counts the open sessions with the note; an ended session no longer counts (the copy says so). */
+export function actedSummaryViewModel(sessions: readonly AgentSession[]): ActedSummaryViewModel {
+	const open = sessions.filter((s) => s.state !== "ended");
+	const acted = open.filter((s) => s.actedBeforeSaying);
+	const turns = acted.reduce((sum, s) => sum + (s.actedBeforeSaying?.turns ?? 0), 0);
+	return {
+		any: acted.length > 0,
+		text:
+			acted.length === 0
+				? translate("agent.acted.none")
+				: translate("agent.acted.count", { sessions: acted.length, total: open.length, turns }),
+	};
+}
+
 export interface WakeGrantViewModel {
 	readonly id: string;
 	/** Who may wake your agent: "Bob (@bob)". */

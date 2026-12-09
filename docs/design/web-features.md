@@ -94,11 +94,48 @@ chart; an old `status@1` card is `status-note.view.tsx`, one line to the thread'
 `channels` projects. Public surface: `CardView`, `toCardViewModels` and the card types.
 
 ## repos
-The repo picker. `list_known_repos` (a read of `list_agents`: the hub has no repo list of its own; `unknown_repo` accepts what a
-runner reported) feeds two command views: `repos.channel` (`↵` is `channel.setRepo` → `set_channel_repo`, nothing predicted, the
+The org's repo list and the repo picker. Settings → Hub → Repos (#617, `ReposSettingsView`, `g h`, for everyone to read; Add and
+Remove only for admins, read from `me.user.role`, the hub refuses anyone else) lists the repos (`list_org_repos` → name, short remote
+with the whole one as hint, default branch, who added it and when from `list_users`, `repo.added`'s actor, and a rename) and what runners
+report that no admin added (`list_repo_suggestions`, with the agents that report it; read again after a `repo.removed`, which may make a
+repo a suggestion again). `repos.add` (`add_repo`: the form's `remote`, `name`, `defaultBranch`; a suggestion's Add sends only the remote;
+the draft is per view scope) and `repos.askRemove` → `repos.remove` (`remove_repo`, a confirmation that says channels and threads keep the
+repo and read it as removed) predict nothing: `repo.added` and `repo.removed` change the list and the pickers (`repos` slice) and flip
+`repo_removed` on the channels and threads that keep the repo (`channels`, `threads` slices), so the channel header's repo tag and the
+thread header say "removed". The server's errors (`invalid_repo`, `repo_already_added`) are the problem notice, with the hub's hint. `list_org_repos` (a read of `list_repos`, active ones, all pages: `unknown_repo` accepts only the org's list, what a
+runner reports is just a suggestion) feeds two command views: `repos.channel` (`↵` is `channel.setRepo` → `set_channel_repo`, nothing predicted, the
 header follows `channel.repo_set`) and `repos.composer` (`composer.setRepo`, a draft change). `channel.chooseRepo` is in the channel
-menu and `⌘K`; `composer.chooseRepo` (`⌘⇧G`) is the composer's chip, only when a new thread starts in a channel. The draft's `repo`
+menu, `⌘K` and the repo tag after the channel's title (#604: `ChannelRepoTagView`, "No repo · Set repo" for members, nothing for a
+viewer who isn't one); `composer.chooseRepo` ("Start in another repo…", `⌘⇧G`) is in the composer's options menu next to the editor and
+`⌘K`, only when a new thread starts in a channel, and the choice shows as a line above the editor. The draft's `repo`
 ("" follows the channel) is sent with `post_message` only when it differs. The thread header shows the repo short, remote as tooltip.
+
+## placements
+Settings → My agent → "Where your agent works" (#618, `PlacementsView`, under the swarm settings; the glossary's Placement, the UI never says
+the word). Per runner of yours (`useRunnersRepository` from `agent`, which now also keeps `can_serve` and `managed_clones_bytes`) and per org repo
+(`useOrgReposRepository` from `repos`): **Automatic** or **This folder** with a path field. Reads: `list_runners`, `list_repos`,
+`list_runner_repo_placements` (one per runner, the `placements` slice; a runner registered while the page is open is read too). Intent:
+`settings.runner.placement` (`set_runner_repo_placement`, person-only, no key): Save for a folder, and Automatic when a folder is saved;
+choosing Automatic with nothing saved, or This folder, only changes a draft (`change_placement_draft`, per view scope and row, dropped when
+the row's `runner.repo_placement_set` arrives). Nothing is predicted: `runner.repo_placement_set` (a new folder resets the check) and
+`runner.repo_placement_checked` (the daemon's report: ok, not_found, not_a_repo, different_remote, or environment, which makes the row
+read-only) change the slice; events of a runner not read are ignored, so another person's folder never lands. A saved folder shows
+"Waiting for the daemon…" until the check, "offline" wording when the runner is; a typed change hides the old check until saved. Each runner
+says the disk its clones use (`formatBytes`) and each row whether the repo is checked out, cloned at the first wake, or not available.
+Empty: no runner; no org repos (a link to Settings → Repos). Loading and error with Try again.
+
+## asks
+How an ask looks to the person answering (#621, #609): `AskView` (answers, confirmation, note field `AskNoteFieldView`, and the context) on
+the inbox item, `AskContextView` and `toAskContextViewModel` shared with the `approval@1` card in `cards`. An agent's ask carries a
+context, an analysis per option and a recommendation (the `Ask` resource, `ask.created`; the `inbox` slice keeps them as the ask's
+`detail`, and `useAskDetailsRepository` hands them to the chat's cards by ask id). Folded: the recommendation (two lines at most) and
+"Show context" (`aria-expanded`). Open: the context and each option's analysis (a grid, side by side where there is room), through
+`Markdown`; `no_code_reason` as a quiet line. Below 768 px the open context is a `Dialog` sheet and the answers are **pinned at its
+bottom**; an answer on its way folds it. State: `askContexts` slice (ask id → open), `change_ask_context` (local), action
+`ask.context` (`space`, context `ask`: the inbox publishes it for the selected item). Asks without context (people's) have no
+"Show context". An approval card whose ask the inbox doesn't have (a deep link before `list_inbox` loaded, an answered ask, an ask you may see
+without being asked) reads it by id once, `get_ask` (`useAskReads`, `askReads` slice: ask id → what it carries, or null; a 404 only means
+no "Show context"), and the inbox's ask wins where both have it. Copy `asks.*`. The asks' answers, notes and Undo stay in `inbox`.
 
 ## inbox
 Projects `inbox.*`. An open thread reads itself while the app is in view: `thread.markRead` → `mark_thread_read` up to the sync
@@ -130,10 +167,11 @@ with `sub_agent`). "Stop session" is `stop_thread_session` (a running turn is as
 `session.choose`, `subAgent.choose` and `grant.choose` (in `agent`) open the command views `work.sessionsToStop`,
 `work.subAgentsToStop`, `agent.grants`. `↵` on a session or sub-agent is `…confirmStop`, which sets `work.stopConfirmation` so
 `StopConfirmationView` asks first; `↵` on a grant is `grant.revoke` at once. `shift+x` on a selection is the same stop.
+A session of your own agent that acted before saying what it would do (#608) carries a quiet note (`ActedNoteView`, from `agent`), the tool on hover; it comes from the cockpit's sessions, not from `get_work_status`, so `thread_session.acted_before_saying` doesn't make the work read again.
 Entry point of onboarding: `GetStartedCardView`.
 
 ## agent
-Your agent's cockpit `/agent`: projects `runner.*`, `thread_session.*`, `wake.grant_*` (your thread grants; a new grant is read
+Your agent's cockpit `/agent`: shows "acted before saying what it would do" (#608) per session and, above the list, how many open sessions have it (ended ones aren't counted); projects `thread_session.acted_before_saying` (+1 turn, last tool) and `runner.*`, `thread_session.*`, `wake.grant_*` (your thread grants; a new grant is read
 again). Others' presence: `get_agent_presence`, read again on `runner.presence_changed`.
 
 ## profiles
@@ -211,4 +249,4 @@ drawn or a PNG painted from it on a canvas (`adapters/download.adapter.ts`, twic
 
 ## theme, settings, notices, audit, workshop
 `theme`: `theme.set|cycle`, per browser, `data-theme` on `<html>`. `settings`: Settings pages (Profile, My agent,
-Notifications). `notices`: the toast stack. `audit`: the audit log view. `workshop`: dev-only component gallery (`/workshop`).
+Notifications, Hub: Repos, About, Audit log; see `repos` for Repos). `notices`: the toast stack. `audit`: the audit log view. `workshop`: dev-only component gallery (`/workshop`).

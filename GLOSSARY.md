@@ -67,6 +67,9 @@ and accents) any person's name or handle, or another agent's. A **Person** chang
 agent's derived name follows, a name the owner gave it doesn't.
 _Avoid_: nickname, alias, username
 
+**Mention name**:
+What @-mentions an **Agent** besides its **Handle**: its own name in lowercase, accents removed, spaces as `-`; a **Handle** always wins.
+
 ## Places and conversation
 
 **Org**:
@@ -139,7 +142,7 @@ _Avoid_: feed
 _UI word_: "notifications" for the settings and push messages that tell a person about **Inbox** items.
 
 **Ask**:
-A question in a **Thread** that waits for a specific answer from specific people.
+A question in a **Thread** that waits for a specific answer from specific people. When an **Agent** asks a person it carries its context: the situation, an analysis of every option, a recommendation.
 _Avoid_: prompt, request, poll
 
 **Wake**:
@@ -234,9 +237,15 @@ The folder on a **Runner** an **Agent** works from; files it is pointed at are f
 _Avoid_: workdir, root, project folder
 
 **Repo**:
-A git repository, known by its normalised remote, such as `github.com/acme/web-app`. A repo can be linked to several
-**Channels**.
+A git repository, known by its normalised remote, such as `github.com/acme/web-app`. The **Org** curates its list of
+repos: an admin adds one (with a display name and a default branch) and removes it again; a repo can be linked to
+several **Channels**, which keep it when it is removed. Not the same as a **checkout**: the folder where one runner has
+the repo, which is per person and per machine and never sent to the hub. A repo that runners report but nobody added is
+only a **suggestion**.
 _Avoid_: project, codebase
+
+**Placement**:
+Where one **Runner** works in one org **Repo**: `automatic`, or a folder its owner chose (stored on the hub, seen only by the owner and that runner; ADR-0013 amendment 2). The UI words stay "Where your agent works".
 
 ## Extending the hub
 

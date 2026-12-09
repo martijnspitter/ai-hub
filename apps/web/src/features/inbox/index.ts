@@ -2,6 +2,7 @@
 
 export { inboxFeature } from "./inbox.feature";
 export { useAskConfirmationRepository } from "./repositories/use-ask-confirmation.repository";
+export { useAskDetailsRepository } from "./repositories/use-ask-details.repository";
 export { useAskNotesRepository } from "./repositories/use-ask-notes.repository";
 export { useInboxRepository } from "./repositories/use-inbox.repository";
 export { useInboxCountRepository } from "./repositories/use-inbox-count.repository";

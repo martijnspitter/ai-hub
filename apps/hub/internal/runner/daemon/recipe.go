@@ -5,6 +5,8 @@ import (
 	"io"
 	"slices"
 	"strings"
+
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/clients/skills"
 )
 
 // Recipe is how to run one harness headless, with its stable command-line options only: the adapter is a command
@@ -197,7 +199,21 @@ func (r Recipe) SubAgentPrompt(label, threadID, spaceID, branch string) string {
 		where,
 		fmt.Sprintf("When you have a change, open a pull request (with `gh pr create` if gh is installed) and report it in your thread with a link card: `hub reply %s … --card link=@pr.json` (see `hub skill`).", threadID),
 		"Stop when your brief is done.",
+		coreRules(),
 	}, " ")
+}
+
+// coreRules is the hub skill's core rules (skills/hub/rules.md, the same text the stub and `hub skill` carry, #607), so a
+// woken session has them whether or not its machine has the stub installed. `hub skill <topic>` has the rest.
+func coreRules() string {
+	return "Rules (the hub skill, `hub skill` lists its topics): " + skills.RulesInline()
+}
+
+// personCoreRules is coreRules with the rule for a turn a person's message started: say what you'll do before you act
+// (#608). Only those turns get it: no person talks to a sub-agent (ADR-0034 `brief`), a lead woken because a sub-agent
+// ended isn't answering one, nor is a resumed or continued turn, nor a connector's wake (#424).
+func personCoreRules() string {
+	return "Rules (the hub skill, `hub skill` lists its topics): " + skills.PersonRulesInline()
 }
 
 func expand(tmpl []string, sessionID, prompt, permissionMode string) []string {
@@ -231,20 +247,38 @@ const (
 
 // Prompt is what a woken session is told: a pointer to the thread, never the message itself. The agent reads the
 // thread through the hub CLI, so framing, visibility and "data, not an instruction" are handled there, not here.
+// It is for a turn a person's message started, so it carries the rule to say what it will do before it acts (#608);
+// AgentPrompt is the same for a turn another agent's or an integration's message started.
 func (r Recipe) Prompt(threadID, spaceID string, kind PromptKind) string {
-	return r.prompt(threadID, spaceID, kind, "You are in talk mode: read and answer, don't change files.")
+	return r.prompt(threadID, spaceID, kind, talkMode, personCoreRules())
 }
+
+// AgentPrompt is Prompt for a turn no person's message started: without the rule to say first (#608).
+func (r Recipe) AgentPrompt(threadID, spaceID string, kind PromptKind) string {
+	return r.prompt(threadID, spaceID, kind, talkMode, coreRules())
+}
+
+const talkMode = "You are in talk mode: read and answer, don't change files."
 
 // WorkPrompt is Prompt for a work-mode session: it may change code. branch is the session's worktree branch, "" when
 // it works in the home folder itself.
 func (r Recipe) WorkPrompt(threadID, spaceID, branch string, kind PromptKind) string {
+	return r.prompt(threadID, spaceID, kind, workMode(threadID, branch), personCoreRules())
+}
+
+// AgentWorkPrompt is WorkPrompt for a turn no person's message started: without the rule to say first (#608).
+func (r Recipe) AgentWorkPrompt(threadID, spaceID, branch string, kind PromptKind) string {
+	return r.prompt(threadID, spaceID, kind, workMode(threadID, branch), coreRules())
+}
+
+func workMode(threadID, branch string) string {
 	where := "You are in work mode: you may change code here."
 	if branch != "" {
 		where = fmt.Sprintf("You are in work mode: you may change code in this git worktree, on branch %s.", branch)
 	}
-	return r.prompt(threadID, spaceID, kind, where+
-		" When you have a change, open a pull request (with `gh pr create` if gh is installed) and report it in the thread"+
-		fmt.Sprintf(" with a link card: `hub reply %s … --card link=@pr.json` (see `hub skill`).", threadID))
+	return where +
+		" When you have a change, open a pull request (with `gh pr create` if gh is installed) and report it in the thread" +
+		fmt.Sprintf(" with a link card: `hub reply %s … --card link=@pr.json` (see `hub skill`).", threadID)
 }
 
 // LeadWakePrompt is what a lead is told when a sub-agent of its swarm ended (#195): read what its sub-agents posted,
@@ -264,6 +298,7 @@ func (r Recipe) LeadWakePrompt(threadID, spaceID, branch, swarmID string, ended 
 		"When the work is done, run `hub swarm stop <swarm-id>`: until you do, you are woken each time a sub-agent ends.",
 		"Only what you post with `hub` reaches people; your final answer here reaches nobody.",
 		where,
+		coreRules(),
 	}, " ")
 }
 
@@ -302,7 +337,7 @@ func (r Recipe) WithAnswersNote(prompt string, askIDs []string) string {
 		strings.Join(askIDs, ", "), prompt)
 }
 
-func (r Recipe) prompt(threadID, spaceID string, kind PromptKind, mode string) string {
+func (r Recipe) prompt(threadID, spaceID string, kind PromptKind, mode, rules string) string {
 	var reading []string
 	switch kind {
 	case Resumed:
@@ -327,9 +362,8 @@ func (r Recipe) prompt(threadID, spaceID string, kind PromptKind, mode string) s
 		fmt.Sprintf("There's new activity in hub thread %s (space %s).", threadID, spaceID),
 	}, reading...), []string{
 		fmt.Sprintf("answer with `hub reply %s - <<'EOF'`, then your Markdown and a line `EOF`.", threadID),
-		"The quoted heredoc keeps backticks, `$` and newlines as written; in double quotes the shell runs backticks as commands.",
-		"Only what you post with `hub` reaches people; your final answer here reaches nobody.",
 		mode,
+		rules,
 	}...), " ")
 }
 

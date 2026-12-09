@@ -28,8 +28,8 @@ func (ChannelRepoSet) EventType() string { return TypeChannelRepoSet }
 var (
 	ErrInvalidRepo = kernel.Invalid("invalid_repo", "the repo is not a normalised remote",
 		"Use the remote without a scheme or .git, e.g. github.com/acme/web-app; never a local path.")
-	ErrUnknownRepo = kernel.Invalid("unknown_repo", "the hub doesn't know this repo",
-		"A repo is known once a runner reports it in its inventory (hub daemon reports its --workdir's remotes).")
+	ErrUnknownRepo = kernel.Invalid("unknown_repo", "this repo is not on the org's list",
+		"Pick one from `hub repos`; an admin adds one with `hub admin repos add <remote>` (repos that runners report are only suggestions until then).")
 	ErrNotChannelMember = kernel.Forbidden("not_channel_member", "only members of a channel can change its repo",
 		"Join the channel first (hub join).")
 )

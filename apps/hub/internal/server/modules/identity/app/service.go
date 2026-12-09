@@ -160,6 +160,10 @@ func identityEvents(events []kernel.Event) []eventstore.NewEvent {
 			subject = "agent:" + ev.AgentID
 		case domain.OrgNamed, domain.OrgAllowListChanged:
 			subject = "org"
+		case domain.RepoAdded:
+			subject = "repo:" + ev.RepoID
+		case domain.RepoRemoved:
+			subject = "repo:" + ev.RepoID
 		}
 		out[i] = eventstore.NewEvent{Subject: subject, Scope: "org", Data: e}
 	}
@@ -349,7 +353,11 @@ func (s *Service) checkRepo(ctx context.Context, a auth.Actor) error {
 	if err != nil {
 		return err
 	}
-	if !slices.Contains(repos, a.Repo) {
+	serves, err := s.RunnerServes(ctx, a.RunnerID) // a repo it will clone at the first wake counts (#603)
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(repos, a.Repo) && !slices.Contains(serves, a.Repo) {
 		return ErrInvalidRepo
 	}
 	return nil
@@ -590,6 +598,9 @@ func profilesByHandle(ctx context.Context, q *store.Queries, handles []string) (
 		for _, u := range rows {
 			out[u.Handle] = auth.Profile{Kind: string(auth.KindUser), ID: u.ID, Handle: u.Handle, DisplayName: u.DisplayName}
 		}
+		if err := addMentionNames(ctx, q, users, out); err != nil {
+			return nil, err
+		}
 	}
 	if len(agents) > 0 {
 		rows, err := q.AgentsByHandles(ctx, agents)
@@ -601,6 +612,37 @@ func profilesByHandle(ctx context.Context, q *store.Queries, handles []string) (
 		}
 	}
 	return out, nil
+}
+
+// addMentionNames resolves what no handle matched by the mention name an owner's agent name gives (#610), keyed by
+// the name asked for. A handle always wins; a mention name two agents share (older names may) resolves to neither,
+// since guessing would wake the wrong agent.
+func addMentionNames(ctx context.Context, q *store.Queries, asked []string, out map[string]auth.Profile) error {
+	var missing []string
+	for _, h := range asked {
+		if _, ok := out[h]; !ok {
+			missing = append(missing, h)
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	rows, err := q.AgentsWithCustomName(ctx)
+	if err != nil {
+		return err
+	}
+	byName := make(map[string][]auth.Profile)
+	for _, a := range rows {
+		if m := domain.MentionName(a.CustomName); m != "" {
+			byName[m] = append(byName[m], agentProfile(a.ID, a.Handle, a.DisplayName, a.OwnerUserID, a.OwnerHandle, a.OwnerDisplayName))
+		}
+	}
+	for _, h := range missing {
+		if found := byName[h]; len(found) == 1 {
+			out[h] = found[0]
+		}
+	}
+	return nil
 }
 
 // Unit returns a person and their personal agent for either of them (ADR-0005); any other actor is a unit of one.

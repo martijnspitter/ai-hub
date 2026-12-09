@@ -10,6 +10,7 @@ import type { ReducersMapObject } from "@reduxjs/toolkit";
 import type { Feature } from "@/core/di/feature";
 import { activityFeature } from "@/features/activity";
 import { agentFeature } from "@/features/agent";
+import { asksFeature } from "@/features/asks";
 import { auditFeature } from "@/features/audit";
 import { cardsFeature } from "@/features/cards";
 import { channelThreadsFeature } from "@/features/channel-threads";
@@ -21,6 +22,7 @@ import { inboxFeature } from "@/features/inbox";
 import { noticesFeature } from "@/features/notices";
 import { notificationsFeature } from "@/features/notifications";
 import { onboardingFeature } from "@/features/onboarding";
+import { placementsFeature } from "@/features/placements";
 import { profilesFeature } from "@/features/profiles";
 import { reposFeature } from "@/features/repos";
 import { searchFeature } from "@/features/search";
@@ -44,6 +46,7 @@ export const features = [
 	channelsFeature,
 	channelThreadsFeature,
 	inboxFeature,
+	asksFeature,
 	cardsFeature,
 	chatFeature,
 	threadLifecycleFeature,
@@ -52,6 +55,7 @@ export const features = [
 	swarmsFeature,
 	handoffsFeature,
 	reposFeature,
+	placementsFeature,
 	searchFeature,
 	activityFeature,
 	threadOverviewFeature,

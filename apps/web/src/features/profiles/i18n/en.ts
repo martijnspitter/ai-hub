@@ -40,12 +40,16 @@ export const en = {
 	"profiles.preferredRepo": "Preferred repo",
 	"profiles.preferredRepoLabel": "Preferred repo",
 	"profiles.preferredRepoHint":
-		"New threads of your agent work in this repo when the thread and its channel name none, for example github.com/acme/web-app. A repo one of your runners reported; empty for none.",
+		"New threads of your agent work in this repo when the thread and its channel name none, for example github.com/acme/web-app. A repo on your organisation's list; empty for none.",
 	"profiles.editInSettings": "Edit in Settings",
 	"profiles.publicPage": "See how others see it",
 	"profiles.nameLabel": "Name",
 	"profiles.nameHint":
 		"A name of its own, such as Ziggy. Empty keeps the derived name. Its handle stays the same, and it always shows who it acts for.",
+	"profiles.mentionAs": "Mention it as {mention}",
+	"profiles.agentOf": "{name}'s agent",
+	"profiles.mention.byline": "· {owner}",
+	"profiles.mention.named": "{name} · {owner}'s agent",
 	"profiles.save": "Save profile",
 	"profiles.saving": "Saving…",
 	"profiles.saveFailed": "Couldn't save the profile.",

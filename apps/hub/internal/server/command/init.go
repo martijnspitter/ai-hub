@@ -19,6 +19,7 @@ import (
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/config"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/httpserver"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/secretbox"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/exitcode"
 )
@@ -33,7 +34,9 @@ func newInitCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra
 		Short: "Set up a hosted hub: public URL, Google sign-in, who may join, database",
 		Long: `Set up a hosted hub, step by step at your terminal: its public URL, the two Google sign-in clients (with
 the exact redirect URI to register), who may join (the allow-list) and the database. It also generates the Web Push
-(VAPID) key pair, so people can opt in to push notifications; delete both HUB_VAPID_* lines to turn push off. It writes the server's
+(VAPID) key pair, so people can opt in to push notifications (delete both HUB_VAPID_* lines to turn push off), and the master key
+(HUB_MASTER_KEY) that encrypts the credentials of connections such as GitHub: back it up, the hub can't read those credentials
+without it. It writes the server's
 configuration as HUB_* variables to an env file readable only by you (default: ~/.config/ai-hub/hub.env, the file
 make dev loads; $HUB_CONFIG_DIR/hub.env when that's set), never into a git repository, and never prints a secret
 back. With --kubernetes-secret it prints a Kubernetes Secret manifest to stdout instead (redirect it to a file or
@@ -333,6 +336,14 @@ func (s *initSession) ask(container bool) ([]hubSetting, error) {
 		return nil, fmt.Errorf("generate Web Push (VAPID) keys: %w", err)
 	}
 
+	// The master key (ADR-0037 decision 8) encrypts what the hub stores for its connections (the GitHub App's private key,
+	// its webhook secret). Generated here so that setting up a connection works on a new hub; the operator backs it up
+	// (without it those secrets can't be read again) and keeps older keys after it when rotating.
+	masterKey, err := secretbox.Generate("k1")
+	if err != nil {
+		return nil, err
+	}
+
 	settings := []hubSetting{
 		{name: "HUB_PUBLIC_URL", value: public},
 		{name: "HUB_HTTP_ADDR", value: addr},
@@ -343,6 +354,7 @@ func (s *initSession) ask(container bool) ([]hubSetting, error) {
 		{name: "HUB_GOOGLE_DEVICE_CLIENT_SECRET", value: deviceSecret, secret: true},
 		{name: "HUB_VAPID_PUBLIC_KEY", value: vapidPublic},
 		{name: "HUB_VAPID_PRIVATE_KEY", value: vapidPrivate, secret: true},
+		{name: "HUB_MASTER_KEY", value: secretbox.Format(masterKey), secret: true},
 	}
 	if domains != "" {
 		settings = append(settings, hubSetting{name: "HUB_ALLOWED_DOMAINS", value: domains})

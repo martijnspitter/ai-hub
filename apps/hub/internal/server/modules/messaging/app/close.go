@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -13,6 +14,7 @@ import (
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/sweeper"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/cards"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
 
@@ -207,6 +209,9 @@ func (ReopenPolicy) React(ctx context.Context, tx pgx.Tx, e eventstore.Recorded)
 	}
 	if ev.ThreadID == ev.MessageID { // the message that starts a thread
 		return nil, nil
+	}
+	if slices.ContainsFunc(ev.Cards, func(c cards.Card) bool { return c.Key() == "external_event@1" }) {
+		return nil, nil // an event line of a linked pull request or issue (#423) is news, not someone coming back to the thread
 	}
 	q := store.New(tx)
 	t, err := q.ThreadState(ctx, ev.ThreadID)

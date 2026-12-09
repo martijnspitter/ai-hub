@@ -5,6 +5,7 @@ import (
 
 	activityapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/activity/app"
 	asksapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/app"
+	connectionsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/connections/app"
 	identityapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/app"
 	identitydomain "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/domain"
 	inboxapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/inbox/app"
@@ -17,6 +18,7 @@ import (
 	swarmsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/swarms/app"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/secretbox"
 )
 
 // Phase 2, services: one constructor per module, in an order that matters only for what a constructor takes as a
@@ -39,10 +41,11 @@ func (d *deps) wireServices() {
 	// reactor (wire_http.go), the only place that talks to push services.
 	d.push = pushapp.New(d.events, d.pool, d.cfg.Push.VAPIDPublicKey)
 	d.onboarding = onboardingapp.New(d.events, d.pool, d.identity, onboardingConfig(d.cfg))
+	d.wireConnections()
 	d.wireInbox()
 	d.wireAsks()
 	d.activity = activityapp.New(d.pool, d.messaging, d.identity)
-	d.overview = overviewapp.New(d.events, d.pool, d.identity, overviewSources(d.messaging, d.activity, d.asks))
+	d.overview = overviewapp.New(d.events, d.pool, d.identity, overviewSources(d.messaging, d.activity, d.asks, d.connections))
 }
 
 // A session token dies with its session (ADR-0034 decision 8): identity asks sessions on every request whether it
@@ -60,7 +63,7 @@ func (d *deps) wireIdentity() {
 // Messages say the mode of the session they are written from (#184): messaging asks sessions, built after it.
 func (d *deps) wireMessaging() {
 	d.messaging = messagingapp.New(d.events, d.pool, d.identity, d.identity, asksapp.TxAsks{}, messagingapp.WithLimits(asksapp.TxAsks{}), messagingapp.WithAskReplies(asksapp.TxAsks{}), messagingapp.WithStatusCards(overviewapp.TxStatusCards{}), messagingapp.WithOpenAsks(asksapp.TxAsks{}),
-		messagingapp.WithKnownRepos(identityapp.TxRepos{}),
+		messagingapp.WithKnownRepos(identityapp.TxRepos{}), messagingapp.WithRemovedRepos(d.identity),
 		messagingapp.WithTxHandles(identityapp.TxActors{}), messagingapp.WithLogger(d.logger),
 		// What is open in a thread (#287): a live session, an open ask or handoff keeps it from closing by itself.
 		messagingapp.WithOpenWork(openWork(sessionsapp.ThreadsWithOpenWork), openWork(asksapp.ThreadsWithOpenWork)),
@@ -98,4 +101,22 @@ func (d *deps) wireAsks() {
 		ThreadOf: handoffThreadOf(d.messaging), Isolation: d.identity, Holds: d.sessions, ScopeTargets: d.messaging,
 	})
 	d.asksRef.Bind(d.asks)
+}
+
+// Connections (ADR-0037): inert without one. The master key seals their secrets; without it setting one up is refused.
+// An unreadable key was refused when the configuration loaded, so a failure here is a bug.
+func (d *deps) wireConnections() {
+	keys, err := d.cfg.Secrets.Keys()
+	if err != nil {
+		d.logger.Error("master key", "error", err)
+	}
+	ring, err := secretbox.New(keys...)
+	if err != nil {
+		d.logger.Error("master key", "error", err)
+		ring, _ = secretbox.New()
+	}
+	d.connections = connectionsapp.New(d.events, d.pool, d.identity, connectionsapp.Options{
+		Keyring: ring, GitHub: &connectionsapp.GitHubClient{BaseURL: d.cfg.Secrets.GitHubAPIURL}, Logger: d.logger,
+		Threads: d.messaging,
+	})
 }

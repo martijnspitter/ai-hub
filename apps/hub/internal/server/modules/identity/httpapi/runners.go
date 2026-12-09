@@ -86,6 +86,10 @@ func (h *Identity) ReportRunnerStatus(ctx context.Context, req api.ReportRunnerS
 	if req.Body.Repos != nil {
 		inv.Repos = append([]string{}, *req.Body.Repos...)
 	}
+	if req.Body.CanServe != nil {
+		inv.CanServe = append([]string{}, *req.Body.CanServe...)
+	}
+	inv.ManagedBytes = req.Body.ManagedClonesBytes
 	if req.Body.Isolation != nil {
 		inv.Isolation = string(req.Body.Isolation.Name)
 		if req.Body.Isolation.Version != nil {
@@ -129,7 +133,7 @@ func toAPIRunner(v app.RunnerView) api.Runner {
 	r := v.Runner
 	return api.Runner{
 		Id: r.ID, AgentId: r.AgentID, Name: r.Name, Presence: api.RunnerPresence(r.Presence), PresenceChangedAt: r.PresenceChangedAt,
-		Harnesses: nonNil(r.Harnesses), Repos: nonNil(r.Repos), Isolation: api.RunnerIsolation{Name: api.RunnerIsolationName(r.Isolation), Version: &r.IsolationVersion}, KeepAwake: r.KeepAwake, KeepingAwake: r.KeepingAwake, RegisteredAt: r.RegisteredAt, LastSeenAt: v.LastSeenAt,
+		Harnesses: nonNil(r.Harnesses), Repos: nonNil(r.Repos), CanServe: nonNil(r.CanServe), ManagedClonesBytes: r.ManagedClonesBytes, Isolation: api.RunnerIsolation{Name: api.RunnerIsolationName(r.Isolation), Version: &r.IsolationVersion}, KeepAwake: r.KeepAwake, KeepingAwake: r.KeepingAwake, RegisteredAt: r.RegisteredAt, LastSeenAt: v.LastSeenAt,
 	}
 }
 

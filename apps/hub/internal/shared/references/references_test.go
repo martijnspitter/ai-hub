@@ -1,4 +1,4 @@
-package app
+package references
 
 import (
 	"slices"
@@ -26,19 +26,29 @@ func TestReferencesAreReadAsTheWebReadsThem(t *testing.T) {
 		{"commits and other hosts are no pull requests or issues", "https://github.com/acme/web-app/commit/1a2b3c4d https://example.com/acme/web-app/pull/9", "", []string{}},
 		{"a longer word around it is no reference", "xacme/web-app#12y mail@acme/web-app#4", "", []string{}},
 	} {
-		if got := labels(ExtractReferences(tc.text, tc.repo)); !slices.Equal(got, tc.want) {
+		if got := labels(Extract(tc.text, tc.repo)); !slices.Equal(got, tc.want) {
 			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
 		}
 	}
 }
 
-func TestAReferenceOfURL(t *testing.T) {
-	if r, ok := ReferenceOfURL("https://github.com/acme/web-app/pull/42"); !ok || r.Kind != KindPullRequest || r.Number != 42 || r.Key != "acme/web-app#42" {
+func TestAOfURL(t *testing.T) {
+	if r, ok := OfURL("https://github.com/acme/web-app/pull/42"); !ok || r.Kind != KindPullRequest || r.Number != 42 || r.Key != "acme/web-app#42" {
 		t.Errorf("a pull request: %+v %v", r, ok)
 	}
 	for _, u := range []string{"https://github.com/acme/web-app/actions/runs/1", "https://example.com/a/b/pull/1", "see https://github.com/acme/web-app/pull/42"} {
-		if _, ok := ReferenceOfURL(u); ok {
+		if _, ok := OfURL(u); ok {
 			t.Errorf("%q is no reference", u)
 		}
+	}
+}
+
+func TestMentionsSplitsNamedFromBareReferences(t *testing.T) {
+	named, bare := Mentions("see acme/web-app#12 and #7, step #1, `#9` and #7 again, https://github.com/acme/api/issues/3")
+	if got := labels(named); !slices.Equal(got, []string{"acme/web-app#12", "acme/api#3"}) {
+		t.Errorf("named %v", got)
+	}
+	if !slices.Equal(bare, []int{7}) {
+		t.Errorf("bare %v", bare)
 	}
 }

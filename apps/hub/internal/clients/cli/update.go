@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -30,6 +31,9 @@ type updateSystem struct {
 	checkTimeout time.Duration // how long the background check may take at all
 	exitWait     time.Duration // how long a finished command waits for a running check before it exits
 	current      string        // the running version
+	// refreshSkill runs the installed binary's `hub skill install --refresh`, so a stub written by the old version is
+	// rewritten with the new one's text (#607). nil: don't. It is best effort; its output is what it refreshed.
+	refreshSkill func(ctx context.Context, exe string) ([]byte, error)
 }
 
 func osUpdates() *updateSystem {
@@ -44,6 +48,9 @@ func osUpdates() *updateSystem {
 		checkTimeout: 3 * time.Second,
 		exitWait:     150 * time.Millisecond,
 		current:      v,
+		refreshSkill: func(ctx context.Context, exe string) ([]byte, error) {
+			return exec.CommandContext(ctx, exe, "skill", "install", "--refresh").Output() //nolint:gosec // the binary we just installed
+		},
 	}
 }
 
@@ -176,7 +183,16 @@ func runUpdate(ctx context.Context, opts *options, stdout io.Writer, want string
 		}
 	}
 	res.Updated, res.Path, res.Asset, res.SHA256 = true, got.Path, got.Asset, got.SHA256
-	return printUpdate(opts, stdout, res, fmt.Sprintf("Updated hub %s -> %s\n  %s (%s, sha256 verified)", u.current, tag, got.Path, got.Asset))
+	text := fmt.Sprintf("Updated hub %s -> %s\n  %s (%s, sha256 verified)", u.current, tag, got.Path, got.Asset)
+	if u.refreshSkill != nil {
+		// An installed hub skill stub carries the version that wrote it: the new binary rewrites it. Never fails the update.
+		if out, err := u.refreshSkill(ctx, exe); err != nil {
+			_, _ = fmt.Fprintln(opts.stderr, "warning: couldn't refresh the hub skill stub: "+err.Error()+"; run: hub skill install")
+		} else if s := strings.TrimSpace(string(out)); s != "" {
+			text += "\n" + s
+		}
+	}
+	return printUpdate(opts, stdout, res, text)
 }
 
 func sameVersion(a, b string) bool {

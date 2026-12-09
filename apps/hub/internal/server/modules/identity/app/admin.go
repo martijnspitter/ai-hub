@@ -121,7 +121,7 @@ func (s *Service) managePerson(ctx context.Context, a auth.Actor, cmd eventstore
 		if err != nil {
 			return eventstore.Decision[string]{}, err
 		}
-		return eventstore.Decision[string]{Events: identityEvents(events), Result: p.ID}, nil
+		return eventstore.Decision[string]{Events: identityEvents(events), Redactions: revokedRunnerRedactions(events), Result: p.ID}, nil
 	})
 	if err != nil {
 		return store.User{}, err
@@ -197,12 +197,12 @@ func (TxActors) HasOnlineRunner(ctx context.Context, tx pgx.Tx, agentID string) 
 	return store.New(tx).AgentHasOnlineRunner(ctx, agentID)
 }
 
-// TxRepos answers whether the hub knows a repo through a transaction (messaging's channels and threads, #291).
+// TxRepos answers whether a repo is on the org's list through a transaction (messaging's channels and threads, #291).
 type TxRepos struct{}
 
-// KnownRepo reports whether a runner has reported the repo (a normalised remote), read through tx.
+// KnownRepo reports whether the repo (a normalised remote) is on the org's list, read through tx (#603).
 func (TxRepos) KnownRepo(ctx context.Context, tx pgx.Tx, repo string) (bool, error) {
-	known, err := store.New(tx).KnownRepos(ctx, []string{repo})
+	known, err := store.New(tx).ActiveOrgRepos(ctx, []string{repo})
 	return len(known) > 0, err
 }
 

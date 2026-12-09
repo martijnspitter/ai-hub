@@ -10,6 +10,8 @@ export const excludedContexts: readonly (readonly [string, string])[] = [
 	// A sidebar row with focus takes `j`/`k`/`↵` first (the shell registers those actions before the list's), and
 	// ends its selection when focus leaves (#553).
 	["sidebar-row", "list"],
+	// A row with a side panel (the agents directory) has no asks: `space` previews it, and expands an ask's context (#621).
+	["list-preview", "ask"],
 	["sidebar-row", "thread"],
 	// The selected thread of a list is not the open thread.
 	["thread-row", "thread"],

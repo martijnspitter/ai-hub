@@ -450,4 +450,37 @@ describe("threads slice", () => {
 			});
 		});
 	});
+
+	it("reads a thread's repo as removed while an admin has taken it off the org's list (#617)", () => {
+		const repoEvent = (type: "repo.added" | "repo.removed"): HubEvent => ({
+			seq: ++seq,
+			id: `evt_${seq}`,
+			type,
+			occurred_at: "2026-12-01T11:00:00Z",
+			actor: { type: "user", id: "usr_anna", handle: "anna", display_name: "Anna" },
+			subject: "repo:repo_1",
+			payload:
+				type === "repo.added"
+					? {
+							repo_id: "repo_1",
+							remote: "github.com/acme/web-app",
+							name: "Web app",
+							default_branch: "main",
+							added_by: "usr_anna",
+						}
+					: { repo_id: "repo_1", remote: "github.com/acme/web-app", removed_by: "usr_anna" },
+		});
+		let state = threadsReducer(
+			undefined,
+			loaded(
+				{ ...summary("msg_a", 0, "2026-12-01T10:00:00Z"), repo: "github.com/acme/web-app" },
+				{ ...summary("msg_b", 0, "2026-12-01T10:10:00Z"), repo: "github.com/acme/api" },
+			),
+		);
+		state = threadsReducer(state, eventsReceived([repoEvent("repo.removed")]));
+		expect(selectThread({ threads: state }, "msg_a")?.repoRemoved).toBe(true);
+		expect(selectThread({ threads: state }, "msg_b")?.repoRemoved).toBeUndefined();
+		state = threadsReducer(state, eventsReceived([repoEvent("repo.added")]));
+		expect(selectThread({ threads: state }, "msg_a")?.repoRemoved).toBeUndefined();
+	});
 });

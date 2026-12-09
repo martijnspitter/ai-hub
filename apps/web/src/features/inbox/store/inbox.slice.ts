@@ -2,6 +2,7 @@ import { createAction, createEntityAdapter, createSelector, createSlice } from "
 import { eventsReceived, isEventOfType } from "@/core/store/events";
 import { nameChangeOf } from "@/core/store/name-changes";
 import { bootstrapReceived, signedOut } from "@/core/store/session";
+import { toAskDetail } from "@/features/asks";
 import { renamedMessage } from "@/features/channels";
 import { compareTimestamps } from "@/shared/lib/timestamps";
 import type { AskState, InboxAsk, InboxItem, ThreadTextAsk } from "../types/inbox.types";
@@ -123,6 +124,7 @@ const inboxSlice = createSlice({
 							options: [...(options ?? [])],
 							messageId: message_id,
 							irreversible: irreversible === true,
+							detail: toAskDetail(event.payload),
 						};
 						continue;
 					}

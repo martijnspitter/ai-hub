@@ -1,7 +1,9 @@
 import { translate } from "@/core/i18n/translate";
 import { AuditLogView } from "@/features/audit";
 import { NotificationsToggleView, PushToggleView } from "@/features/notifications";
+import { PlacementsView } from "@/features/placements";
 import { AgentProfileEditorView } from "@/features/profiles";
+import { ReposSettingsView } from "@/features/repos";
 import { ServerInfoView } from "@/features/server-info";
 import { ProfileSettingsView } from "@/features/session";
 import { SwarmSettingsView } from "@/features/swarms";
@@ -32,9 +34,11 @@ export function SettingsSectionView({ tab }: { tab: string }) {
 				<>
 					<AgentProfileEditorView />
 					<SwarmSettingsView embedded />
+					<PlacementsView />
 					<AgentUsageView />
 				</>
 			)}
+			{viewModel.status === "ready" && viewModel.section === "repos" && <ReposSettingsView />}
 			{viewModel.status === "ready" && viewModel.section === "about" && (
 				<div className="max-w-md">
 					<ServerInfoView />

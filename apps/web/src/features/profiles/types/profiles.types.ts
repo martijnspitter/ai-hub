@@ -5,6 +5,8 @@ export interface AgentProfile {
 	readonly name: string;
 	/** The name its owner gave it; "" while the name is derived. */
 	readonly customName: string;
+	/** What `@`-mentions it besides its handle (`ziggy`, no @); "" while the name is derived. */
+	readonly mentionName: string;
 	readonly handle: string;
 	/** Personal agents: the person it acts for. */
 	readonly onBehalfOf: {
@@ -49,4 +51,17 @@ export interface ProfileChange {
 export interface AgentFilter {
 	readonly expertise: string;
 	readonly repo: string;
+}
+
+/** An agent the app can name in a mention (#626): what a suggestion and a chip need of it. */
+export interface MentionableAgent {
+	readonly handle: string;
+	/** What mentions it besides its handle (no @); "" while its name is derived. */
+	readonly mentionName: string;
+	/** What it is shown as: "Alfred", or the derived "Anna's agent". */
+	readonly name: string;
+	/** Whether its owner gave it the name. */
+	readonly named: boolean;
+	readonly ownerHandle: string;
+	readonly ownerName: string;
 }

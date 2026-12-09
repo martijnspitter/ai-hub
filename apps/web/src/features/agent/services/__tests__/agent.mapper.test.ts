@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AgentSession } from "../../types/agent.types";
 import {
+	actedSummaryViewModel,
 	presenceViewModel,
 	runnersViewModel,
 	sessionsViewModel,
@@ -29,6 +30,8 @@ describe("agent view models", () => {
 			presenceChangedAt: "2026-12-01T10:00:00Z",
 			harnesses: [],
 			repos: [],
+			canServe: [],
+			managedClonesBytes: 0,
 			isolation: { name: "none" as const, version: "" },
 			keepAwake: false,
 			keepingAwake: false,
@@ -66,6 +69,7 @@ describe("agent view models", () => {
 			heldUntil: "2026-12-01T10:05:00Z",
 			repo: "github.com/acme/web-app",
 			note: null,
+			actedBeforeSaying: null,
 			createdAt: "2026-12-01T10:00:00Z",
 			updatedAt: "2026-12-01T10:01:00Z",
 		};
@@ -100,6 +104,7 @@ describe("agent view models", () => {
 			heldUntil: null,
 			repo: null,
 			note: "Waiting: denied these commands:\n- Bash: make test",
+			actedBeforeSaying: null,
 			createdAt: "2026-12-01T10:00:00Z",
 			updatedAt: "2026-12-01T10:01:00Z",
 		};
@@ -168,5 +173,42 @@ describe("toGrantsViewData", () => {
 			"loading",
 		);
 		expect(toGrantsViewData({ grants: [], titles: {}, now, state: "ready" }).items).toEqual([]);
+	});
+});
+
+describe("actedSummaryViewModel (#608)", () => {
+	const s = (id: string, over: Partial<AgentSession> = {}): AgentSession => ({
+		id,
+		agentId: "agt_me",
+		runnerId: null,
+		threadId: "msg_1",
+		harness: "pi",
+		mode: "talk",
+		state: "working",
+		holder: null,
+		heldUntil: null,
+		repo: null,
+		note: null,
+		actedBeforeSaying: null,
+		createdAt: "2026-12-01T10:00:00Z",
+		updatedAt: "2026-12-01T10:01:00Z",
+		...over,
+	});
+
+	it("counts open sessions with the note and their turns; ended sessions drop out", () => {
+		const summary = actedSummaryViewModel([
+			s("a", { actedBeforeSaying: { turns: 2, tool: "Edit" } }),
+			s("b"),
+			s("c", { state: "ended", actedBeforeSaying: { turns: 5, tool: "Bash" } }),
+		]);
+		expect(summary.any).toBe(true);
+		expect(summary.text).toContain("1 of 2 open sessions");
+		expect(summary.text).toContain("turns: 2");
+	});
+
+	it("says none did when none did", () => {
+		const summary = actedSummaryViewModel([s("a")]);
+		expect(summary.any).toBe(false);
+		expect(summary.text).toContain("No open session acted");
 	});
 });

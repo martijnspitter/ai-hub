@@ -57,6 +57,7 @@ export const en = {
 	"keyboard.where.thread": "In a thread",
 	"keyboard.where.channel": "In a channel's threads",
 	"keyboard.where.list": "In a list",
+	"keyboard.where.listPreview": "On a list item with a preview",
 	"keyboard.where.sidebarRow": "With a row of the sidebar selected",
 	"keyboard.where.threadRow": "On the selected thread",
 	"keyboard.where.grant": "On the selected grant",

@@ -95,6 +95,11 @@ export function ThreadView({
 						title={thread.repoHint}
 					>
 						{thread.repoLabel}
+						{thread.repoRemoved && (
+							<span data-testid="thread-repo-removed" className="ml-1 italic">
+								{translate("repos.removed")}
+							</span>
+						)}
 					</span>
 				)}
 				<NotifyMenuView
@@ -121,15 +126,15 @@ export function ThreadView({
 				>
 					<span title={translate("thread.leave.hint")}>{translate("thread.leave")}</span>
 				</SpaceLinkView>
-				<IconButton
-					icon={thread.panelShown ? "panelRightClose" : "panelRightOpen"}
-					label={thread.panelShown ? translate("overview.hide") : translate("overview.show")}
-					hint={
-						thread.panelShown ? translate("overview.hide.hint") : translate("overview.show.hint")
-					}
-					expanded={thread.panelShown}
-					onClick={onTogglePanel}
-				/>
+				{!thread.panelShown && (
+					<IconButton
+						icon="panelRightOpen"
+						label={translate("overview.show")}
+						hint={translate("overview.show.hint")}
+						expanded={false}
+						onClick={onTogglePanel}
+					/>
+				)}
 			</header>
 			<ThreadCloseConfirmationView threadId={thread.id} />
 			{thread.suggestClose && (

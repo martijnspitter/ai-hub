@@ -31,7 +31,11 @@ func TestSeveralAnswersAreOneWakeThatNamesTheirAsks(t *testing.T) {
 	var ids []string
 	for _, q := range []string{"Summary or full report?", "Keep the old API?", "Start the migration?"} {
 		resp, _ := r.agent.CreateAskWithResponse(ctx, &client.CreateAskParams{IdempotencyKey: uuid.NewString()},
-			client.CreateAskRequest{Kind: client.CreateAskKindText, Question: q, For: []string{"anna"}, ThreadId: &root.ThreadId})
+			client.CreateAskRequest{
+				Kind: client.CreateAskKindText, Question: q, For: []string{"anna"}, ThreadId: &root.ThreadId,
+				// An agent's ask for a person carries its context (#609); no code is involved here.
+				Context: ptr("The situation."), Recommendation: ptr("The first."), NoCodeReason: ptr("A question about wording."),
+			})
 		if resp.JSON201 == nil {
 			t.Fatalf("create_ask: %s", resp.Body)
 		}

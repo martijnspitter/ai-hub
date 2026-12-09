@@ -26,6 +26,16 @@ describe("toListContext", () => {
 		});
 	});
 
+	it("adds the list-preview context only for a selected item with a side panel", () => {
+		const selected = { ...base, selectedId: "b", itemContexts: ["inbox-item"] };
+		expect(toListContext(selected).contexts).toEqual(["list", "inbox-item"]);
+		expect(toListContext({ ...selected, previewPath: "/agents?panel=b" }).contexts).toEqual([
+			"list",
+			"list-preview",
+			"inbox-item",
+		]);
+	});
+
 	it("ignores a selection that is no longer in the list", () => {
 		expect(
 			toListContext({ ...base, selectedId: "gone", itemContexts: ["inbox-item"] }).contexts,

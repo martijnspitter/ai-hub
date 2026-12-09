@@ -188,7 +188,11 @@ describe("toWorkSelectables", () => {
 	});
 
 	it("adds the own-session context, with the runner's name, to a session of my own agent", () => {
-		const item = workItemViewModel(session, now, { sessionId: "ses_1", runnerName: "anna-mbp" });
+		const item = workItemViewModel(session, now, {
+			sessionId: "ses_1",
+			runnerName: "anna-mbp",
+			actedNote: null,
+		});
 		const [selectable] = toWorkSelectables(
 			[],
 			[{ section: "agent", title: "", empty: "", items: [item], idleItems: [], idleTitle: "" }],
@@ -208,13 +212,17 @@ describe("copy terminal command on session lines", () => {
 	};
 	const tails = (mine: string) => ({
 		ofSession: (sessionId: string, agentId: string) =>
-			agentId === mine ? { sessionId, runnerName: null } : null,
+			agentId === mine ? { sessionId, runnerName: null, actedNote: null } : null,
 		ofThread: () => null,
 	});
 
 	it("is on a session of my own agent", () => {
 		const [agent] = workSectionsViewModel(status, now, tails("agt_anna"));
-		expect(agent?.idleItems[0]?.copyTail).toEqual({ sessionId: "ses_1", runnerName: "" });
+		expect(agent?.idleItems[0]?.copyTail).toEqual({
+			sessionId: "ses_1",
+			runnerName: "",
+			actedNote: null,
+		});
 	});
 
 	it("is not on another agent's session", () => {
