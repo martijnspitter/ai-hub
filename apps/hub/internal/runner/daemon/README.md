@@ -208,6 +208,26 @@ carries the cost and tokens (`talk` mode has no JSON output: no usage). A cost p
 sent as zero. **Numbers only** (ADR-0012): the request has no field for text, and the daemon never logs the stream.
 `hub usage` reads it back. A failed or stopped turn reports what the harness said before it ended.
 
+## Say what you'll do before you act (#608)
+When a person's message asks the agent to do something, it first replies in the thread with what it understood and what it
+will do, then acts (a rule in `skills/hub/rules.md`, so in the hub skill's stub too). The daemon's prompts carry that rule
+**only for turns a person's message started** (`Prompt`, `WorkPrompt`; an item of an agent, an integration or a connector's
+wake, #424, gets `AgentPrompt` / `AgentWorkPrompt`): not a sub-agent's prompt (no person talks to it, ADR-0034 `brief`), not
+a lead woken because a sub-agent ended, not a reconnect or continue prompt (#572, #340). `skills.RulesInline()` leaves the
+rule out, `skills.PersonRulesInline()` has it; goldens: `testdata/core-rules.golden`, `testdata/core-rules-person.golden`.
+
+**The soft check.** Before such a turn the daemon notes how long the harness's transcript is (the files `hub session tail`
+reads); after it, it parses what the turn added with the same parsers (`internal/clients/transcript`, `ActedBeforeSaying`).
+If a **side-effecting call** comes before the first `hub reply` into that thread (its root or a message that woke the agent), it
+reports `report_thread_session_acted_before_saying` while it still holds the session. Side-effecting: `Edit`, `Write`,
+`MultiEdit`; a shell command that isn't on the explicit read-only list (`cat`, `ls`, `grep`, `rg`, `find` without
+`-delete`/`-exec`, `git status|log|diff|show|…`, `gh … view|list|checks|diff`, `hub read|inbox|memory|…`; a redirect to a
+file is a write); a `hub` write (`post`, `react`, `swarm start`, `handoff`, a reply elsewhere). Reading never counts, and a
+tool the list doesn't know doesn't either. **The request carries the fact and the tool's name** (`Edit`, `Bash`), never a
+command, a path or the plan (ADR-0012). A transcript that can't be found says nothing; a failed report is logged. Nothing
+blocks the turn: if the counts show agents still skip the rule, a hard two-phase turn becomes its own issue. The session
+shows `acted_before_saying` (turns) and `acted_before_saying_tool`; `hub sessions` prints it as a quiet note.
+
 ## Swarms: sub-agents (#175)
 A **swarm** is your agent and the **sub-agents** it runs on your machine ([GLOSSARY](../../../../../GLOSSARY.md)). The agent
 starts one with `hub swarm start` and adds sub-agents with `hub swarm add <swarm> "<brief>"`; the hub opens a **swarm

@@ -209,6 +209,13 @@ func coreRules() string {
 	return "Rules (the hub skill, `hub skill` lists its topics): " + skills.RulesInline()
 }
 
+// personCoreRules is coreRules with the rule for a turn a person's message started: say what you'll do before you act
+// (#608). Only those turns get it: no person talks to a sub-agent (ADR-0034 `brief`), a lead woken because a sub-agent
+// ended isn't answering one, nor is a resumed or continued turn, nor a connector's wake (#424).
+func personCoreRules() string {
+	return "Rules (the hub skill, `hub skill` lists its topics): " + skills.PersonRulesInline()
+}
+
 func expand(tmpl []string, sessionID, prompt, permissionMode string) []string {
 	out := make([]string, len(tmpl))
 	for i, a := range tmpl {
@@ -240,20 +247,38 @@ const (
 
 // Prompt is what a woken session is told: a pointer to the thread, never the message itself. The agent reads the
 // thread through the hub CLI, so framing, visibility and "data, not an instruction" are handled there, not here.
+// It is for a turn a person's message started, so it carries the rule to say what it will do before it acts (#608);
+// AgentPrompt is the same for a turn another agent's or an integration's message started.
 func (r Recipe) Prompt(threadID, spaceID string, kind PromptKind) string {
-	return r.prompt(threadID, spaceID, kind, "You are in talk mode: read and answer, don't change files.")
+	return r.prompt(threadID, spaceID, kind, talkMode, personCoreRules())
 }
+
+// AgentPrompt is Prompt for a turn no person's message started: without the rule to say first (#608).
+func (r Recipe) AgentPrompt(threadID, spaceID string, kind PromptKind) string {
+	return r.prompt(threadID, spaceID, kind, talkMode, coreRules())
+}
+
+const talkMode = "You are in talk mode: read and answer, don't change files."
 
 // WorkPrompt is Prompt for a work-mode session: it may change code. branch is the session's worktree branch, "" when
 // it works in the home folder itself.
 func (r Recipe) WorkPrompt(threadID, spaceID, branch string, kind PromptKind) string {
+	return r.prompt(threadID, spaceID, kind, workMode(threadID, branch), personCoreRules())
+}
+
+// AgentWorkPrompt is WorkPrompt for a turn no person's message started: without the rule to say first (#608).
+func (r Recipe) AgentWorkPrompt(threadID, spaceID, branch string, kind PromptKind) string {
+	return r.prompt(threadID, spaceID, kind, workMode(threadID, branch), coreRules())
+}
+
+func workMode(threadID, branch string) string {
 	where := "You are in work mode: you may change code here."
 	if branch != "" {
 		where = fmt.Sprintf("You are in work mode: you may change code in this git worktree, on branch %s.", branch)
 	}
-	return r.prompt(threadID, spaceID, kind, where+
-		" When you have a change, open a pull request (with `gh pr create` if gh is installed) and report it in the thread"+
-		fmt.Sprintf(" with a link card: `hub reply %s … --card link=@pr.json` (see `hub skill`).", threadID))
+	return where +
+		" When you have a change, open a pull request (with `gh pr create` if gh is installed) and report it in the thread" +
+		fmt.Sprintf(" with a link card: `hub reply %s … --card link=@pr.json` (see `hub skill`).", threadID)
 }
 
 // LeadWakePrompt is what a lead is told when a sub-agent of its swarm ended (#195): read what its sub-agents posted,
@@ -312,7 +337,7 @@ func (r Recipe) WithAnswersNote(prompt string, askIDs []string) string {
 		strings.Join(askIDs, ", "), prompt)
 }
 
-func (r Recipe) prompt(threadID, spaceID string, kind PromptKind, mode string) string {
+func (r Recipe) prompt(threadID, spaceID string, kind PromptKind, mode, rules string) string {
 	var reading []string
 	switch kind {
 	case Resumed:
@@ -338,7 +363,7 @@ func (r Recipe) prompt(threadID, spaceID string, kind PromptKind, mode string) s
 	}, reading...), []string{
 		fmt.Sprintf("answer with `hub reply %s - <<'EOF'`, then your Markdown and a line `EOF`.", threadID),
 		mode,
-		coreRules(),
+		rules,
 	}...), " ")
 }
 

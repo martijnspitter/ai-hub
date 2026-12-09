@@ -423,6 +423,19 @@ func (s *Service) ReportUsage(ctx context.Context, a auth.Actor, idemKey, id, ho
 	return err
 }
 
+// ReportActedBeforeSaying records that a turn a person's message started acted before saying what it would do (#608),
+// from its holder. Agent tokens only. The tool's name is all it carries: the domain checks it is an identifier.
+func (s *Service) ReportActedBeforeSaying(ctx context.Context, a auth.Actor, idemKey, id, holder, tool string) error {
+	if a.Kind != auth.KindAgent {
+		return domain.ErrAgentsOnly
+	}
+	_, err := s.change(ctx, a, "report_thread_session_acted_before_saying", idemKey, eventstore.HashRequest(id, holder, tool), id,
+		func(sess domain.Session, now time.Time) ([]kernel.Event, error) {
+			return domain.ReportActedBeforeSaying(sess, holder, tool, now)
+		})
+	return err
+}
+
 // Stop is the owner's request to stop a session's running turn (#191): its holder is asked to, a session nobody holds
 // ends at once. Person tokens only (the handler and the spec's x-person-only): the agent never decides this.
 func (s *Service) Stop(ctx context.Context, a auth.Actor, idemKey, id string) (SessionView, error) {
@@ -516,6 +529,8 @@ func decision(agentID, sessionID string, events []kernel.Event, err error) (even
 		case domain.SessionStopRequested:
 			subject = ev.SessionID
 		case domain.SessionUsageReported:
+			subject = ev.SessionID
+		case domain.SessionActedBeforeSaying:
 			subject = ev.SessionID
 		}
 		out[i] = eventstore.NewEvent{Subject: "thread_session:" + subject, Scope: auth.ActorScope(agentID), Data: e}

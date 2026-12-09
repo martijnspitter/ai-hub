@@ -12,16 +12,19 @@ import (
 
 // Event types.
 const (
-	TypeSessionHeld          = domain.TypeSessionHeld          // thread_session.held
-	TypeSessionReleased      = domain.TypeSessionReleased      // thread_session.released
-	TypeSessionStarted       = domain.TypeSessionStarted       // thread_session.started
-	TypeSessionStopRequested = domain.TypeSessionStopRequested // thread_session.stop_requested
-	TypeSessionTokenIssued   = domain.TypeSessionTokenIssued   // session.token_issued
-	TypeSessionUsageReported = domain.TypeSessionUsageReported // thread_session.usage_reported
+	TypeSessionHeld              = domain.TypeSessionHeld              // thread_session.held
+	TypeSessionReleased          = domain.TypeSessionReleased          // thread_session.released
+	TypeSessionStarted           = domain.TypeSessionStarted           // thread_session.started
+	TypeSessionStopRequested     = domain.TypeSessionStopRequested     // thread_session.stop_requested
+	TypeSessionTokenIssued       = domain.TypeSessionTokenIssued       // session.token_issued
+	TypeSessionActedBeforeSaying = domain.TypeSessionActedBeforeSaying // thread_session.acted_before_saying
+	TypeSessionUsageReported     = domain.TypeSessionUsageReported     // thread_session.usage_reported
 )
 
 // Payloads.
 type (
+	// SessionActedBeforeSaying is thread_session.acted_before_saying: records that a person-triggered turn acted before saying what it would do (#608).
+	SessionActedBeforeSaying = domain.SessionActedBeforeSaying
 	// SessionHeld is thread_session.held: records that a holder took or renewed the hold on a session, and the state it reported.
 	SessionHeld = domain.SessionHeld
 	// SessionReleased is thread_session.released: records that a session's hold ended, leaving it idle (resumable) or ended.
@@ -38,6 +41,7 @@ type (
 
 // All has one zero value of every event this module emits, in a stable order.
 var All = []kernel.Event{
+	SessionActedBeforeSaying{},
 	SessionHeld{},
 	SessionReleased{},
 	SessionStarted{},

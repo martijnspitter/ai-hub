@@ -53,6 +53,12 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 			SwarmID: optional(ev.SwarmID), Model: optional(ev.Model), InputTokens: ev.InputTokens, OutputTokens: ev.OutputTokens,
 			CacheReadTokens: ev.CacheReadTokens, CacheWriteTokens: ev.CacheWriteTokens, CostUsd: ev.CostUSD, At: e.OccurredAt,
 		})
+	case domain.TypeSessionActedBeforeSaying:
+		var ev domain.SessionActedBeforeSaying
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.NoteActedBeforeSaying(ctx, NoteActedBeforeSayingParams{ID: ev.SessionID, ActedBeforeSayingTool: &ev.Tool})
 	case domain.TypeSessionStopRequested:
 		var ev domain.SessionStopRequested
 		if err := e.Decode(&ev); err != nil {

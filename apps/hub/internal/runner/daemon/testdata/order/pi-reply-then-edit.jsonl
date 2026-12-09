@@ -1,0 +1,10 @@
+{"type": "session", "version": 3, "id": "fixture", "timestamp": "2026-01-05T09:00:00.000Z", "cwd": "/work/acme/web-app"}
+{"type": "message", "id": "u", "timestamp": "2026-01-05T09:00:00.300Z", "message": {"role": "user", "content": [{"type": "text", "text": "There is new activity in hub thread {{THREAD}}."}]}}
+{"type": "message", "id": "a0", "timestamp": "2026-01-05T09:00:01.000Z", "message": {"role": "assistant", "content": [{"type": "toolCall", "id": "c0", "name": "bash", "arguments": {"command": "hub read {{THREAD}}"}}]}}
+{"type": "message", "id": "r0", "timestamp": "2026-01-05T09:00:01.500Z", "message": {"role": "toolResult", "toolCallId": "c0", "toolName": "bash", "isError": false, "content": [{"type": "text", "text": "ok"}]}}
+{"type": "message", "id": "a1", "timestamp": "2026-01-05T09:00:02.000Z", "message": {"role": "assistant", "content": [{"type": "toolCall", "id": "c1", "name": "bash", "arguments": {"command": "hub reply {{THREAD}} - <<'EOF'\nI read this as: fix the billing rounding bug.\nPlan: change invoice.go, run `make check`. About ten minutes.\nEOF"}}]}}
+{"type": "message", "id": "r1", "timestamp": "2026-01-05T09:00:02.500Z", "message": {"role": "toolResult", "toolCallId": "c1", "toolName": "bash", "isError": false, "content": [{"type": "text", "text": "ok"}]}}
+{"type": "message", "id": "a2", "timestamp": "2026-01-05T09:00:03.000Z", "message": {"role": "assistant", "content": [{"type": "toolCall", "id": "c2", "name": "edit", "arguments": {"path": "/work/acme/web-app/billing/invoice.go"}}]}}
+{"type": "message", "id": "r2", "timestamp": "2026-01-05T09:00:03.500Z", "message": {"role": "toolResult", "toolCallId": "c2", "toolName": "edit", "isError": false, "content": [{"type": "text", "text": "ok"}]}}
+{"type": "message", "id": "a3", "timestamp": "2026-01-05T09:00:04.000Z", "message": {"role": "assistant", "content": [{"type": "toolCall", "id": "c3", "name": "bash", "arguments": {"command": "make check"}}]}}
+{"type": "message", "id": "r3", "timestamp": "2026-01-05T09:00:04.500Z", "message": {"role": "toolResult", "toolCallId": "c3", "toolName": "bash", "isError": false, "content": [{"type": "text", "text": "ok"}]}}

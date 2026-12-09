@@ -2442,6 +2442,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/thread-sessions/{session_id}/acted-before-saying": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report that a turn acted before saying what it would do (the fact and a tool name only)
+         * @description When a person's message started a turn, the agent first says in the thread what it will do, then acts (#608). The
+         *     daemon reads the turn's order of events from the harness's own transcript on its machine and, when a
+         *     side-effecting action (a file write or edit, a command that changes things, a `hub` write other than the reply)
+         *     came before the first reply in that thread, reports **the fact and the tool's name**, and nothing else (ADR-0012):
+         *     the request has no field for a command, a file name or any text, and `tool` is a short identifier (`Edit`,
+         *     `Bash`), so content has nowhere to go; unknown fields are refused. The session shows a quiet note
+         *     (`acted_before_saying`, a count of turns, and the last `acted_before_saying_tool`). A soft check, not a block:
+         *     the turn has run. The holder reports what it ran: another holder's unexpired hold refuses it (409
+         *     `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`); a session token never reaches it
+         *     (no `x-session-scope`), the daemon reports with its own token.
+         */
+        post: operations["report_thread_session_acted_before_saying"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/usage": {
         parameters: {
             query?: never;
@@ -5119,6 +5148,13 @@ export interface components {
             session_id: string;
             agent_id: string;
         };
+        /** @description The payload of `thread_session.acted_before_saying` (sessions module): a person-triggered turn did something before its first reply in the thread (#608). The fact and a tool name only. */
+        ThreadSessionActedBeforeSayingPayload: {
+            session_id: string;
+            agent_id: string;
+            thread_id: string;
+            tool: string;
+        };
         /** @description The payload of `thread_session.usage_reported` (sessions module): is what one turn used (#297). */
         ThreadSessionUsageReportedPayload: {
             session_id: string;
@@ -5314,6 +5350,7 @@ export interface components {
             "thread.overview_updated"?: components["schemas"]["ThreadOverviewUpdatedPayload"];
             "thread.reopened"?: components["schemas"]["ThreadReopenedPayload"];
             "thread.unarchived"?: components["schemas"]["ThreadUnarchivedPayload"];
+            "thread_session.acted_before_saying"?: components["schemas"]["ThreadSessionActedBeforeSayingPayload"];
             "thread_session.held"?: components["schemas"]["ThreadSessionHeldPayload"];
             "thread_session.released"?: components["schemas"]["ThreadSessionReleasedPayload"];
             "thread_session.started"?: components["schemas"]["ThreadSessionStartedPayload"];
@@ -5722,6 +5759,14 @@ export interface components {
              */
             note?: string;
             end_reason?: components["schemas"]["ThreadSessionEndReason"];
+            /**
+             * @description A quiet note (#608): how many of the session's turns, each started by a person's message, did something
+             *     (wrote a file, ran a command that changes things) before replying in the thread what they would do. Absent
+             *     when none did. The fact only: never what it did.
+             */
+            acted_before_saying?: number;
+            /** @description The tool of the first such action in the last of those turns (`Edit`, `Bash`). Absent with `acted_before_saying`. */
+            acted_before_saying_tool?: string;
             /** Format: date-time */
             created_at: string;
             /**
@@ -5829,6 +5874,11 @@ export interface components {
             cost_usd?: number;
             /** @description The swarm the turn worked for (`swm_…`), for a sub-agent's turn. */
             swarm_id?: string;
+        };
+        ReportThreadSessionActedBeforeSayingRequest: {
+            holder: components["schemas"]["ThreadSessionHolder"];
+            /** @description The name of the first side-effecting tool the turn used (`Edit`, `Write`, `Bash`), an identifier and never text. */
+            tool: string;
         };
         UsageTotals: {
             /**
@@ -11699,6 +11749,51 @@ export interface operations {
                  *     }
                  */
                 "application/json": components["schemas"]["ReportThreadSessionUsageRequest"];
+            };
+        };
+        responses: {
+            /** @description Recorded. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    report_thread_session_acted_before_saying: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Thread session id (`ses_…`). */
+                session_id: components["parameters"]["ThreadSessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "holder": "hub-daemon@annas-laptop/4711",
+                 *       "tool": "Edit"
+                 *     }
+                 */
+                "application/json": components["schemas"]["ReportThreadSessionActedBeforeSayingRequest"];
             };
         };
         responses: {

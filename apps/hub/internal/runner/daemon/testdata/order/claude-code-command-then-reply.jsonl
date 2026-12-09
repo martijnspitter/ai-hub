@@ -1,0 +1,5 @@
+{"type": "user", "message": {"role": "user", "content": "There is new activity in hub thread {{THREAD}}."}, "uuid": "u", "timestamp": "2026-01-05T09:00:00.300Z"}
+{"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "t0", "name": "Bash", "input": {"command": "hub read {{THREAD}} && make check"}}]}, "uuid": "a0", "timestamp": "2026-01-05T09:00:01.000Z"}
+{"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t0", "content": "ok"}]}, "uuid": "r0", "timestamp": "2026-01-05T09:00:01.500Z"}
+{"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "hub reply {{THREAD}} - <<'EOF'\nI read this as: fix the billing rounding bug.\nPlan: change invoice.go, run `make check`. About ten minutes.\nEOF"}}]}, "uuid": "a1", "timestamp": "2026-01-05T09:00:02.000Z"}
+{"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1", "content": "ok"}]}, "uuid": "r1", "timestamp": "2026-01-05T09:00:02.500Z"}

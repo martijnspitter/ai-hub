@@ -2764,6 +2764,9 @@ type EventPayloads struct {
 	// ThreadUnarchived The payload of `thread.unarchived` (messaging module): records that an archived thread is back among the others (it is reopened right after).
 	ThreadUnarchived *ThreadUnarchivedPayload `json:"thread.unarchived,omitempty"`
 
+	// ThreadSessionActedBeforeSaying The payload of `thread_session.acted_before_saying` (sessions module): a person-triggered turn did something before its first reply in the thread (#608). The fact and a tool name only.
+	ThreadSessionActedBeforeSaying *ThreadSessionActedBeforeSayingPayload `json:"thread_session.acted_before_saying,omitempty"`
+
 	// ThreadSessionHeld The payload of `thread_session.held` (sessions module): records that a holder took or renewed the hold on a session, and the state it reported.
 	ThreadSessionHeld *ThreadSessionHeldPayload `json:"thread_session.held,omitempty"`
 
@@ -3898,6 +3901,15 @@ type ReportRunnerRepoPlacementsRequest struct {
 	} `json:"checks"`
 }
 
+// ReportThreadSessionActedBeforeSayingRequest defines model for ReportThreadSessionActedBeforeSayingRequest.
+type ReportThreadSessionActedBeforeSayingRequest struct {
+	// Holder Who holds the session, e.g. `hub-daemon@<host>/<pid>`. One process, one holder.
+	Holder ThreadSessionHolder `json:"holder"`
+
+	// Tool The name of the first side-effecting tool the turn used (`Edit`, `Write`, `Bash`), an identifier and never text.
+	Tool string `json:"tool"`
+}
+
 // ReportThreadSessionUsageRequest defines model for ReportThreadSessionUsageRequest.
 type ReportThreadSessionUsageRequest struct {
 	CacheReadTokens  *int64 `json:"cache_read_tokens,omitempty"`
@@ -4990,6 +5002,14 @@ type ThreadReopenedPayload struct {
 
 // ThreadSession A harness session bound to a thread for an agent (ADR-0006). One per agent and thread at a time.
 type ThreadSession struct {
+	// ActedBeforeSaying A quiet note (#608): how many of the session's turns, each started by a person's message, did something
+	// (wrote a file, ran a command that changes things) before replying in the thread what they would do. Absent
+	// when none did. The fact only: never what it did.
+	ActedBeforeSaying *int `json:"acted_before_saying,omitempty"`
+
+	// ActedBeforeSayingTool The tool of the first such action in the last of those turns (`Edit`, `Bash`). Absent with `acted_before_saying`.
+	ActedBeforeSayingTool *string `json:"acted_before_saying_tool,omitempty"`
+
 	// Agent Embedded in responses wherever someone or something acted, so clients never need a second lookup.
 	Agent     Actor     `json:"agent"`
 	CreatedAt time.Time `json:"created_at"`
@@ -5045,6 +5065,14 @@ type ThreadSession struct {
 
 	// UpdatedAt When it was last held, released or reported on.
 	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// ThreadSessionActedBeforeSayingPayload The payload of `thread_session.acted_before_saying` (sessions module): a person-triggered turn did something before its first reply in the thread (#608). The fact and a tool name only.
+type ThreadSessionActedBeforeSayingPayload struct {
+	AgentId   string `json:"agent_id"`
+	SessionId string `json:"session_id"`
+	ThreadId  string `json:"thread_id"`
+	Tool      string `json:"tool"`
 }
 
 // ThreadSessionEndReason Why a session ended on its own (#286): `idle_timeout`, it sat idle with nobody to resume it. `turn_failed` (#279):
@@ -6917,6 +6945,23 @@ type StartThreadSessionParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// ReportThreadSessionActedBeforeSayingParams defines parameters for ReportThreadSessionActedBeforeSaying.
+type ReportThreadSessionActedBeforeSayingParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // HoldThreadSessionParams defines parameters for HoldThreadSession.
 type HoldThreadSessionParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
@@ -7323,6 +7368,9 @@ type FinishSubAgentJSONRequestBody = FinishSubAgentRequest
 
 // StartThreadSessionJSONRequestBody defines body for StartThreadSession for application/json ContentType.
 type StartThreadSessionJSONRequestBody = StartThreadSessionRequest
+
+// ReportThreadSessionActedBeforeSayingJSONRequestBody defines body for ReportThreadSessionActedBeforeSaying for application/json ContentType.
+type ReportThreadSessionActedBeforeSayingJSONRequestBody = ReportThreadSessionActedBeforeSayingRequest
 
 // HoldThreadSessionJSONRequestBody defines body for HoldThreadSession for application/json ContentType.
 type HoldThreadSessionJSONRequestBody = HoldThreadSessionRequest
@@ -9717,6 +9765,42 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /thread-sessions (the `StartThreadSession` operationId).
 	StartThreadSession(ctx context.Context, params *StartThreadSessionParams, body StartThreadSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReportThreadSessionActedBeforeSayingWithBody Report that a turn acted before saying what it would do (the fact and a tool name only)
+	//
+	// When a person's message started a turn, the agent first says in the thread what it will do, then acts (#608). The
+	// daemon reads the turn's order of events from the harness's own transcript on its machine and, when a
+	// side-effecting action (a file write or edit, a command that changes things, a `hub` write other than the reply)
+	// came before the first reply in that thread, reports **the fact and the tool's name**, and nothing else (ADR-0012):
+	// the request has no field for a command, a file name or any text, and `tool` is a short identifier (`Edit`,
+	// `Bash`), so content has nowhere to go; unknown fields are refused. The session shows a quiet note
+	// (`acted_before_saying`, a count of turns, and the last `acted_before_saying_tool`). A soft check, not a block:
+	// the turn has run. The holder reports what it ran: another holder's unexpired hold refuses it (409
+	// `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`); a session token never reaches it
+	// (no `x-session-scope`), the daemon reports with its own token.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /thread-sessions/{session_id}/acted-before-saying (the `ReportThreadSessionActedBeforeSaying` operationId).
+	ReportThreadSessionActedBeforeSayingWithBody(ctx context.Context, sessionId ThreadSessionId, params *ReportThreadSessionActedBeforeSayingParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReportThreadSessionActedBeforeSaying Report that a turn acted before saying what it would do (the fact and a tool name only)
+	//
+	// When a person's message started a turn, the agent first says in the thread what it will do, then acts (#608). The
+	// daemon reads the turn's order of events from the harness's own transcript on its machine and, when a
+	// side-effecting action (a file write or edit, a command that changes things, a `hub` write other than the reply)
+	// came before the first reply in that thread, reports **the fact and the tool's name**, and nothing else (ADR-0012):
+	// the request has no field for a command, a file name or any text, and `tool` is a short identifier (`Edit`,
+	// `Bash`), so content has nowhere to go; unknown fields are refused. The session shows a quiet note
+	// (`acted_before_saying`, a count of turns, and the last `acted_before_saying_tool`). A soft check, not a block:
+	// the turn has run. The holder reports what it ran: another holder's unexpired hold refuses it (409
+	// `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`); a session token never reaches it
+	// (no `x-session-scope`), the daemon reports with its own token.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /thread-sessions/{session_id}/acted-before-saying (the `ReportThreadSessionActedBeforeSaying` operationId).
+	ReportThreadSessionActedBeforeSaying(ctx context.Context, sessionId ThreadSessionId, params *ReportThreadSessionActedBeforeSayingParams, body ReportThreadSessionActedBeforeSayingJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// HoldThreadSessionWithBody Take or renew the hold on a session
 	//
@@ -13682,6 +13766,62 @@ func (c *Client) StartThreadSessionWithBody(ctx context.Context, params *StartTh
 // Corresponds with POST /thread-sessions (the `StartThreadSession` operationId).
 func (c *Client) StartThreadSession(ctx context.Context, params *StartThreadSessionParams, body StartThreadSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewStartThreadSessionRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReportThreadSessionActedBeforeSayingWithBody Report that a turn acted before saying what it would do (the fact and a tool name only)
+//
+// When a person's message started a turn, the agent first says in the thread what it will do, then acts (#608). The
+// daemon reads the turn's order of events from the harness's own transcript on its machine and, when a
+// side-effecting action (a file write or edit, a command that changes things, a `hub` write other than the reply)
+// came before the first reply in that thread, reports **the fact and the tool's name**, and nothing else (ADR-0012):
+// the request has no field for a command, a file name or any text, and `tool` is a short identifier (`Edit`,
+// `Bash`), so content has nowhere to go; unknown fields are refused. The session shows a quiet note
+// (`acted_before_saying`, a count of turns, and the last `acted_before_saying_tool`). A soft check, not a block:
+// the turn has run. The holder reports what it ran: another holder's unexpired hold refuses it (409
+// `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`); a session token never reaches it
+// (no `x-session-scope`), the daemon reports with its own token.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /thread-sessions/{session_id}/acted-before-saying (the `ReportThreadSessionActedBeforeSaying` operationId).
+func (c *Client) ReportThreadSessionActedBeforeSayingWithBody(ctx context.Context, sessionId ThreadSessionId, params *ReportThreadSessionActedBeforeSayingParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReportThreadSessionActedBeforeSayingRequestWithBody(c.Server, sessionId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReportThreadSessionActedBeforeSaying Report that a turn acted before saying what it would do (the fact and a tool name only)
+//
+// When a person's message started a turn, the agent first says in the thread what it will do, then acts (#608). The
+// daemon reads the turn's order of events from the harness's own transcript on its machine and, when a
+// side-effecting action (a file write or edit, a command that changes things, a `hub` write other than the reply)
+// came before the first reply in that thread, reports **the fact and the tool's name**, and nothing else (ADR-0012):
+// the request has no field for a command, a file name or any text, and `tool` is a short identifier (`Edit`,
+// `Bash`), so content has nowhere to go; unknown fields are refused. The session shows a quiet note
+// (`acted_before_saying`, a count of turns, and the last `acted_before_saying_tool`). A soft check, not a block:
+// the turn has run. The holder reports what it ran: another holder's unexpired hold refuses it (409
+// `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`); a session token never reaches it
+// (no `x-session-scope`), the daemon reports with its own token.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /thread-sessions/{session_id}/acted-before-saying (the `ReportThreadSessionActedBeforeSaying` operationId).
+func (c *Client) ReportThreadSessionActedBeforeSaying(ctx context.Context, sessionId ThreadSessionId, params *ReportThreadSessionActedBeforeSayingParams, body ReportThreadSessionActedBeforeSayingJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReportThreadSessionActedBeforeSayingRequest(c.Server, sessionId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -21995,6 +22135,99 @@ func NewStartThreadSessionRequestWithBody(server string, params *StartThreadSess
 	return req, nil
 }
 
+// NewReportThreadSessionActedBeforeSayingRequest calls the generic ReportThreadSessionActedBeforeSaying builder with application/json body
+func NewReportThreadSessionActedBeforeSayingRequest(server string, sessionId ThreadSessionId, params *ReportThreadSessionActedBeforeSayingParams, body ReportThreadSessionActedBeforeSayingJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewReportThreadSessionActedBeforeSayingRequestWithBody(server, sessionId, params, "application/json", bodyReader)
+}
+
+// NewReportThreadSessionActedBeforeSayingRequestWithBody constructs an http.Request for the ReportThreadSessionActedBeforeSaying method, with any body, and a specified content type
+func NewReportThreadSessionActedBeforeSayingRequestWithBody(server string, sessionId ThreadSessionId, params *ReportThreadSessionActedBeforeSayingParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "session_id", sessionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/thread-sessions/" + pathParam0 + "/acted-before-saying"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewHoldThreadSessionRequest calls the generic HoldThreadSession builder with application/json body
 func NewHoldThreadSessionRequest(server string, sessionId ThreadSessionId, params *HoldThreadSessionParams, body HoldThreadSessionJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -25674,6 +25907,42 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /thread-sessions (the `StartThreadSession` operationId).
 	StartThreadSessionWithResponse(ctx context.Context, params *StartThreadSessionParams, body StartThreadSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*StartThreadSessionResponse, error)
+
+	// ReportThreadSessionActedBeforeSayingWithBodyWithResponse Report that a turn acted before saying what it would do (the fact and a tool name only)
+	//
+	// When a person's message started a turn, the agent first says in the thread what it will do, then acts (#608). The
+	// daemon reads the turn's order of events from the harness's own transcript on its machine and, when a
+	// side-effecting action (a file write or edit, a command that changes things, a `hub` write other than the reply)
+	// came before the first reply in that thread, reports **the fact and the tool's name**, and nothing else (ADR-0012):
+	// the request has no field for a command, a file name or any text, and `tool` is a short identifier (`Edit`,
+	// `Bash`), so content has nowhere to go; unknown fields are refused. The session shows a quiet note
+	// (`acted_before_saying`, a count of turns, and the last `acted_before_saying_tool`). A soft check, not a block:
+	// the turn has run. The holder reports what it ran: another holder's unexpired hold refuses it (409
+	// `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`); a session token never reaches it
+	// (no `x-session-scope`), the daemon reports with its own token.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /thread-sessions/{session_id}/acted-before-saying (the `ReportThreadSessionActedBeforeSaying` operationId).
+	ReportThreadSessionActedBeforeSayingWithBodyWithResponse(ctx context.Context, sessionId ThreadSessionId, params *ReportThreadSessionActedBeforeSayingParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReportThreadSessionActedBeforeSayingResponse, error)
+
+	// ReportThreadSessionActedBeforeSayingWithResponse Report that a turn acted before saying what it would do (the fact and a tool name only)
+	//
+	// When a person's message started a turn, the agent first says in the thread what it will do, then acts (#608). The
+	// daemon reads the turn's order of events from the harness's own transcript on its machine and, when a
+	// side-effecting action (a file write or edit, a command that changes things, a `hub` write other than the reply)
+	// came before the first reply in that thread, reports **the fact and the tool's name**, and nothing else (ADR-0012):
+	// the request has no field for a command, a file name or any text, and `tool` is a short identifier (`Edit`,
+	// `Bash`), so content has nowhere to go; unknown fields are refused. The session shows a quiet note
+	// (`acted_before_saying`, a count of turns, and the last `acted_before_saying_tool`). A soft check, not a block:
+	// the turn has run. The holder reports what it ran: another holder's unexpired hold refuses it (409
+	// `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`); a session token never reaches it
+	// (no `x-session-scope`), the daemon reports with its own token.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /thread-sessions/{session_id}/acted-before-saying (the `ReportThreadSessionActedBeforeSaying` operationId).
+	ReportThreadSessionActedBeforeSayingWithResponse(ctx context.Context, sessionId ThreadSessionId, params *ReportThreadSessionActedBeforeSayingParams, body ReportThreadSessionActedBeforeSayingJSONRequestBody, reqEditors ...RequestEditorFn) (*ReportThreadSessionActedBeforeSayingResponse, error)
 
 	// HoldThreadSessionWithBodyWithResponse Take or renew the hold on a session
 	//
@@ -31623,6 +31892,47 @@ func (r StartThreadSessionResponse) ContentType() string {
 	return ""
 }
 
+type ReportThreadSessionActedBeforeSayingResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ReportThreadSessionActedBeforeSayingResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ReportThreadSessionActedBeforeSayingResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReportThreadSessionActedBeforeSayingResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReportThreadSessionActedBeforeSayingResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReportThreadSessionActedBeforeSayingResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type HoldThreadSessionResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -35528,6 +35838,54 @@ func (c *ClientWithResponses) StartThreadSessionWithResponse(ctx context.Context
 		return nil, err
 	}
 	return ParseStartThreadSessionResponse(rsp)
+}
+
+// ReportThreadSessionActedBeforeSayingWithBodyWithResponse Report that a turn acted before saying what it would do (the fact and a tool name only)
+//
+// When a person's message started a turn, the agent first says in the thread what it will do, then acts (#608). The
+// daemon reads the turn's order of events from the harness's own transcript on its machine and, when a
+// side-effecting action (a file write or edit, a command that changes things, a `hub` write other than the reply)
+// came before the first reply in that thread, reports **the fact and the tool's name**, and nothing else (ADR-0012):
+// the request has no field for a command, a file name or any text, and `tool` is a short identifier (`Edit`,
+// `Bash`), so content has nowhere to go; unknown fields are refused. The session shows a quiet note
+// (`acted_before_saying`, a count of turns, and the last `acted_before_saying_tool`). A soft check, not a block:
+// the turn has run. The holder reports what it ran: another holder's unexpired hold refuses it (409
+// `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`); a session token never reaches it
+// (no `x-session-scope`), the daemon reports with its own token.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /thread-sessions/{session_id}/acted-before-saying (the `ReportThreadSessionActedBeforeSaying` operationId).
+func (c *ClientWithResponses) ReportThreadSessionActedBeforeSayingWithBodyWithResponse(ctx context.Context, sessionId ThreadSessionId, params *ReportThreadSessionActedBeforeSayingParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReportThreadSessionActedBeforeSayingResponse, error) {
+	rsp, err := c.ReportThreadSessionActedBeforeSayingWithBody(ctx, sessionId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReportThreadSessionActedBeforeSayingResponse(rsp)
+}
+
+// ReportThreadSessionActedBeforeSayingWithResponse Report that a turn acted before saying what it would do (the fact and a tool name only)
+//
+// When a person's message started a turn, the agent first says in the thread what it will do, then acts (#608). The
+// daemon reads the turn's order of events from the harness's own transcript on its machine and, when a
+// side-effecting action (a file write or edit, a command that changes things, a `hub` write other than the reply)
+// came before the first reply in that thread, reports **the fact and the tool's name**, and nothing else (ADR-0012):
+// the request has no field for a command, a file name or any text, and `tool` is a short identifier (`Edit`,
+// `Bash`), so content has nowhere to go; unknown fields are refused. The session shows a quiet note
+// (`acted_before_saying`, a count of turns, and the last `acted_before_saying_tool`). A soft check, not a block:
+// the turn has run. The holder reports what it ran: another holder's unexpired hold refuses it (409
+// `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`); a session token never reaches it
+// (no `x-session-scope`), the daemon reports with its own token.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /thread-sessions/{session_id}/acted-before-saying (the `ReportThreadSessionActedBeforeSaying` operationId).
+func (c *ClientWithResponses) ReportThreadSessionActedBeforeSayingWithResponse(ctx context.Context, sessionId ThreadSessionId, params *ReportThreadSessionActedBeforeSayingParams, body ReportThreadSessionActedBeforeSayingJSONRequestBody, reqEditors ...RequestEditorFn) (*ReportThreadSessionActedBeforeSayingResponse, error) {
+	rsp, err := c.ReportThreadSessionActedBeforeSaying(ctx, sessionId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReportThreadSessionActedBeforeSayingResponse(rsp)
 }
 
 // HoldThreadSessionWithBodyWithResponse Take or renew the hold on a session
@@ -39957,6 +40315,35 @@ func ParseStartThreadSessionResponse(rsp *http.Response) (*StartThreadSessionRes
 			return nil, err
 		}
 		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseReportThreadSessionActedBeforeSayingResponse parses an HTTP response from a ReportThreadSessionActedBeforeSayingWithResponse call
+func ParseReportThreadSessionActedBeforeSayingResponse(rsp *http.Response) (*ReportThreadSessionActedBeforeSayingResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReportThreadSessionActedBeforeSayingResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem

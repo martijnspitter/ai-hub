@@ -55,13 +55,28 @@ func read(name string) string {
 // Rules is the core rules as Markdown bullets: the same text is in the stub, in `hub skill` and in the daemon's prompts.
 func Rules() string { return read("rules.md") }
 
-// RulesInline is Rules on one line, for a prompt: each bullet's lines joined by a space, the bullets by a space.
-func RulesInline() string {
+// SayFirst is the start of the rule "say what you'll do before you act" (#608). It is for a turn a person's message
+// started, so the daemon's prompts add it to those and to no other (a sub-agent, a lead woken for its sub-agents, a
+// resumed turn): RulesInline leaves it out, PersonRulesInline has it.
+const SayFirst = "**Say what you'll do before you act.**"
+
+// RulesInline is Rules on one line, for a prompt: each bullet's lines joined by a space, the bullets by a space. It
+// leaves out the rule for turns a person's message started (SayFirst).
+func RulesInline() string { return inline(false) }
+
+// PersonRulesInline is RulesInline with the rule for a turn a person's message started (#608), where it stands in Rules.
+func PersonRulesInline() string { return inline(true) }
+
+func inline(person bool) string {
 	var bullets []string
+	skip := false
 	for _, line := range strings.Split(strings.TrimSpace(Rules()), "\n") {
 		if rest, ok := strings.CutPrefix(line, "- "); ok {
-			bullets = append(bullets, rest)
-		} else if n := len(bullets); n > 0 {
+			skip = !person && strings.HasPrefix(rest, SayFirst)
+			if !skip {
+				bullets = append(bullets, rest)
+			}
+		} else if n := len(bullets); n > 0 && !skip {
 			bullets[n-1] += " " + strings.TrimSpace(line)
 		}
 	}
