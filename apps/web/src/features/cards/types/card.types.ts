@@ -46,6 +46,7 @@ export type CardViewModel =
 			/** The Vega-Lite spec as JSON, checked again (inline data only) when it is drawn. */
 			readonly spec: string;
 	  }
+	| ExternalEventCardViewModel
 	| ApprovalCardViewModel
 	| HandoffCardViewModel
 	| {
@@ -154,3 +155,45 @@ interface HandoffCardViewModel {
 	/** The pull request: only an http(s) URL, null otherwise. */
 	readonly pullRequest: string | null;
 }
+
+/**
+ * The `external_event@1` card (#636, ADR-0037 decision 2): an event line the hub adds to a thread when a pull request or
+ * issue it references changes. Marked with its source, never drawn as a person's message; the outside system's text
+ * (`title`) is data.
+ */
+interface ExternalEventCardViewModel {
+	readonly kind: "external_event@1";
+	readonly key: string;
+	/** "GitHub". */
+	readonly source: string;
+	/** "GitHub · Pull request acme/web-app#812 merged". */
+	readonly line: string;
+	/** The state now, as a pill. */
+	readonly state: { readonly label: string; readonly tone: BadgeTone };
+	/** The item's title; null when it held a secret (`titleWithheld`) or the card has none. */
+	readonly title: string | null;
+	/** "withheld: secret detected" in place of the title; null otherwise. */
+	readonly withheld: string | null;
+	/** The item's page: only an http(s) URL, null otherwise. */
+	readonly url: string | null;
+}
+
+/** An event line of a thread (#636): the message that carries an `external_event@1` card, and the cards it draws. */
+export interface EventLineViewModel {
+	readonly id: string;
+	readonly cards: readonly CardViewModel[];
+}
+
+/**
+ * A row of a thread's list: a message, or the run of event lines that follow each other (#636). A run of
+ * `EVENT_FOLD_AT` or more is `folded`: one line ("5 events from GitHub") that opens them.
+ */
+export type EventRunRow<T extends EventLineViewModel> =
+	| { readonly kind: "message"; readonly message: T }
+	| {
+			readonly kind: "events";
+			readonly key: string;
+			readonly folded: boolean;
+			readonly label: string;
+			readonly lines: readonly T[];
+	  };

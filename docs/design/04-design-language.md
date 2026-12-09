@@ -233,6 +233,13 @@ The owner answers asks and approvals from a phone, so below 768px the shell chan
   phone a **sheet with the answers pinned at the bottom** (a footer under the scrolling body), so the person answers after reading.
 - **Cards.** Asks and approvals are full-page cards: the question, the context needed to answer (who, what would happen,
   for how long), then full-width buttons with the primary first. A reversible answer applies at once and shows Undo.
+- **Event lines (#636).** What an outside system did to a pull request or issue a thread references is **not a message**: one
+  quiet line in the thread (a small icon, "GitHub · Pull request acme/web-app#812 merged", a state pill, the title below in
+  `ink-muted`), no author, avatar, hairline or reactions, so it never reads as a person's or an agent's words. The source is
+  always in the line; a title that held a secret says "withheld: secret detected". Four or more in a row fold into one line
+  ("5 events from GitHub") that opens them. A state pill (`Badge`: open `success`, draft `neutral`, merged `accent`, closed
+  `danger`; the word is always there, never colour alone) also follows a link to such an item in a message and fills the
+  Overview's "Pull requests and issues".
 - **Motion.** Drawer and sheet slide in 220–240ms; none under `prefers-reduced-motion`.
 - **Themes.** Light, dark and high contrast come from the same tokens; the prototype includes all three.
 

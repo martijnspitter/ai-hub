@@ -62,7 +62,7 @@ the `sidebar-row` context exists only while focus is in the sidebar, then `j`/`k
 
 ## chat
 Draws threads and messages (optimistic `messageSending`, confirmed by `message.posted`). An open thread fills the page beside a
-compact thread list. Cards a message carries are drawn by the `cards` feature (`CardView`, `toCardViewModels`); chat passes it the context (who is looking, a pending answer) and the approval handlers. A message with `answers`
+compact thread list. Cards a message carries are drawn by the `cards` feature (`CardView`, `toCardViewModels`; the thread's rows come from `toEventRuns`, the hub's event lines apart and folded when many, #636); `ThreadReferenceStatesView` (thread-overview) wraps the thread's messages so links to a pull request or issue the hub knows show a state pill; chat passes it the context (who is looking, a pending answer) and the approval handlers. A message with `answers`
 (`answer-line.mapper.ts`) shows "↳ answer to <question>: <label>" and links to the question (`?message=`); deleting the question
 empties `question` on its answers. The answer's `note` (#406) shows under the choice as Markdown. A thread in a timeline opens by clicking anywhere on its row (`Selectable` `onOpen`, #552; the "N replies" link stays the real link). A thread opens scrolled to `?message=<id>` (`FollowScroll` `focusId`).
 Bodies render only through `shared/ui/markdown.tsx` (sanitized, no raw HTML). ` ```mermaid ` and ` ```vega-lite ` fences are
@@ -91,7 +91,11 @@ view model (a card of an unknown type or with data of the wrong shape isn't draw
 `views/card.view.tsx` picks the design-system component (`views/*-card.view.tsx`: approval, handoff, facts, link, table,
 chart; an old `status@1` card is `status-note.view.tsx`, one line to the thread's Overview, #600). Copy is `card.*`. No events, commands or state of its own: the approval card's buttons call handlers `chat` passes in (its
 `answer_ask` actions and confirmation), and the `handoff@1` and `approval@1` cards arrive as `message.card_updated|posted`, which
-`channels` projects. Public surface: `CardView`, `toCardViewModels` and the card types.
+`channels` projects. The hub-only `external_event@1` card (#636, ADR-0037 decision 2) is an **event line**: `external-event-card.view.tsx`
+draws one compact, source-marked entry ("GitHub · Pull request acme/web-app#812 merged", a state pill, the title as text, "withheld: secret detected"
+instead of a title that held a secret), never a person's message. `toEventRuns` turns a thread's messages into rows: event lines that follow
+each other are one `events` row, folded into "N events from GitHub" (`<details>`, no state) from four on (`EVENT_FOLD_AT`); `EventRunView`
+draws it, and the thread's `?message=` focus opens the fold it is in. Public surface: `CardView`, `EventRunView`, `toCardViewModels`, `toEventRuns` and the card types.
 
 ## repos
 The org's repo list and the repo picker. Settings → Hub → Repos (#617, `ReposSettingsView`, `g h`, for everyone to read; Add and
@@ -158,7 +162,16 @@ opted in and the app is not in view. **Web Push** is the second opt-in: `get_pus
 drops the subscription), `push.disable` runs `remove_push_subscription`. The subscription id is kept per browser and per person
 (`push-browser.adapter`); the sign-out hook removes it while the session can still authorize that. The worker is a plain file (no
 build, tokens, cookies, caching or requests): it picks text from the push's `kind` (a push never carries content), with its texts
-passed in its URL (`/push-sw.js?t=<json>`, `toPushTexts`) so the words stay in `translate`.
+passed in its URL (`/push-sw.js?t=<json>`, `toPushTexts`) so the words stay in `translate`. It also owns the mute and follow menu of a channel or thread (#295: `NotifyMenuView`, `toNotifyViewModel`, copy `notify.*`), which `chat` draws in its headers and sidebar.
+
+## references
+The pull requests and issues a thread references (#636, ADR-0037), as the Overview lists them and as pills beside links. `references` of
+`get_thread_overview` carry `state` (open, draft, merged, closed; `unknown` when neither the org's GitHub connection nor a `link@1` card
+says), `source` (`webhook`, `fetch`, `card`), `title`, `author`, `reviewers`, `withheld` and `linked_by`. `referenceRow` words them
+("Opened by anna · Review asked of bob, carol", "Linked in a message", "withheld: secret detected"); `toReferenceStates` keys the known
+states by repo and number (`itemKey`) for `shared/ui/reference-link.tsx`'s pill (`ReferenceStatesProvider`, drawn by `Markdown`).
+`withLinkedItemChange` applies `thread.linked_item_changed` to the references a thread holds. No state of its own (the slice is
+`thread-overview`'s), no commands. Copy is `overview.references.*`.
 
 ## work
 The home page `/`: work in progress (`get_work_status`, derived by the hub from sessions, asks and handoffs; session, ask,
@@ -204,9 +217,9 @@ rotation and clock live in `shared/ui/working-indicator.tsx` (none under `prefer
 "Try again" under a failed turn is `message.send` of a reply mentioning the agent, so the hub decides again.
 
 ## thread-overview
-The thread's Overview (#548): `get_thread_overview` (agents at work, waiting on, PRs and issues, participants, activity), read
+The thread's Overview (#548): `get_thread_overview` (agents at work, waiting on, PRs and issues (`references`, #636: live state, who opened it and who was asked to review, "No live events" while the connection's `live_events` is false), participants, activity), read
 when the panel opens and, after a 400 ms pause, when an event in `threadOverviewEventTypes` arrives (the slice only counts them
-per thread, `revisions`, and `anyRevision`; the overview is never projected). "Show more" raises the activity limit (20 → 100).
+per thread, `revisions`, and `anyRevision`; the overview is never projected, with one exception: `thread.linked_item_changed` (#636) is applied to the thread's `references` in place by the slice (`withLinkedItemChange`) and makes no read follow, so a pill moves from open to merged live). With no Overview read yet (the panel isn't shown, below `xl`) `ThreadReferenceStatesView` reads one after a pause the panel's own read cancels, for the pills in the messages. "Show more" raises the activity limit (20 → 100).
 Section folds use the sidebar's folded list (`sidebar.toggleSection`, key `overview.<section>`); below 768px the sections
 are `Tabs` in the sheet. Sections: the Overview's own fields (`overview`: status, goal, decisions that jump to their message, open
 points, steps, kept current by agents with `update_thread_overview`; the deprecated `status` field is no longer read, and an old `status@1` card in a thread is one line, "Status update (now in the Overview)", linking to `?panel=overview`). A topic's `id` for an open point or step is the thread's id, so only an ask's, handoff's or link's row jumps to a message. The Activity says `overview_updated` ("Anna's agent set blocked: …"), and `thread.overview_updated` is one of `threadOverviewEventTypes`. The old `?panel=thread` is read as `?panel=overview`, Progress (`topics`: counts line, bar, one row per topic jumping to its message; unknown kinds and buckets read as their

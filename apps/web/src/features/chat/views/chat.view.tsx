@@ -1,5 +1,6 @@
 import { translate } from "@/core/i18n/translate";
 import { AgentPresenceView } from "@/features/agent";
+import { NotifyMenuView } from "@/features/notifications";
 import { SelfChatEmptyView } from "@/features/onboarding";
 import { ChannelRepoTagView } from "@/features/repos";
 import { ThreadCloseConfirmationView } from "@/features/thread-lifecycle";
@@ -15,7 +16,6 @@ import { ChannelActionsView } from "./channel-actions.view";
 import { ChannelMenuView } from "./channel-menu.view";
 import { ComposerView } from "./composer.view";
 import { MessageView } from "./message.view";
-import { NotifyMenuView } from "./notify-menu.view";
 import { PendingMessageView } from "./pending-message.view";
 import { SpaceLinkView } from "./space-link.view";
 import { SpaceStarView } from "./space-star.view";
