@@ -933,6 +933,31 @@ export async function mockListAgents(page: Page, profiles: readonly AgentProfile
 	return queries;
 }
 
+/** Answers `GET /v1/repos` (list_repos: the org's repos) with these remotes; records the query strings asked. */
+export async function mockListRepos(page: Page, remotes: readonly string[]) {
+	const queries: string[] = [];
+	await page.route(
+		(url) => url.pathname === "/v1/repos",
+		(route) => {
+			queries.push(new URL(route.request().url()).search);
+			return route.fulfill({
+				json: {
+					data: remotes.map((remote, i) => ({
+						id: `repo_${i}`,
+						remote,
+						name: remote.split("/").at(-1) ?? remote,
+						default_branch: "main",
+						added_by: "usr_anna",
+						added_at: "2026-12-01T10:00:00Z",
+					})),
+					next_cursor: null,
+				},
+			});
+		},
+	);
+	return queries;
+}
+
 /** Answers `POST /v1/handoffs` (create_handoff) with `respond` (a problem fails it); records the bodies sent. */
 export async function mockCreateHandoff(
 	page: Page,

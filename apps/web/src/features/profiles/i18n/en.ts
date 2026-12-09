@@ -40,7 +40,7 @@ export const en = {
 	"profiles.preferredRepo": "Preferred repo",
 	"profiles.preferredRepoLabel": "Preferred repo",
 	"profiles.preferredRepoHint":
-		"New threads of your agent work in this repo when the thread and its channel name none, for example github.com/acme/web-app. A repo one of your runners reported; empty for none.",
+		"New threads of your agent work in this repo when the thread and its channel name none, for example github.com/acme/web-app. A repo on your organisation's list; empty for none.",
 	"profiles.editInSettings": "Edit in Settings",
 	"profiles.publicPage": "See how others see it",
 	"profiles.nameLabel": "Name",

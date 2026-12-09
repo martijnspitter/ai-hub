@@ -15,6 +15,17 @@ import (
 )
 
 func (s *Service) notifyThreads(ctx context.Context, a auth.Actor, views []ThreadView) error {
+	repos := make([]string, len(views))
+	for i, v := range views {
+		repos[i] = v.Thread.Repo
+	}
+	gone, err := s.removedOrgRepos(ctx, repos)
+	if err != nil {
+		return err
+	}
+	for i := range views {
+		views[i].RepoRemoved = gone[views[i].Thread.Repo]
+	}
 	ids := make([]string, len(views))
 	for i, v := range views {
 		ids[i] = v.Thread.ID

@@ -56,6 +56,7 @@ func TestANewThreadGoesToTheRunnerThatHasItsRepo(t *testing.T) {
 		}
 	}
 	createChannel(t, anna, "dev")
+	addOrgRepos(t, anna, repoWebApp, repoAPI, repoInfra)
 	apiChannel, err := anna.CreateChannelWithResponse(ctx, &client.CreateChannelParams{IdempotencyKey: key()}, client.CreateChannelRequest{Name: "api", Repo: ptr(repoAPI)})
 	if err != nil || apiChannel.JSON201 == nil || apiChannel.JSON201.Repo == nil || *apiChannel.JSON201.Repo != repoAPI {
 		t.Fatalf("create_channel with a repo: %v %s", err, apiChannel.Body)
@@ -136,6 +137,7 @@ func TestAThreadWithAnOpenSessionStaysWithItsRunner(t *testing.T) {
 		reportStatus(r.c, client.RunnerPresenceIdle, nil, &r.repos)
 	}
 	createChannel(t, anna, "dev")
+	addOrgRepos(t, anna, repoWebApp)
 	thread := postIn(t, anna, "dev", "@anna/agent the web app", repoWebApp)
 	// The desktop started a session for it (before the repo mattered); follow-ups stay on the desktop, which doesn't have
 	// the repo: the thread is its own, not routed again.
@@ -164,8 +166,9 @@ func TestRepoRulesOfChannelsThreadsAndProfiles(t *testing.T) {
 		t.Fatalf("report_runner_status: %s", r.Body)
 	}
 	createChannel(t, anna, "dev")
+	addOrgRepos(t, anna, repoWebApp)
 
-	// Only a remote the hub knows: not a path (invalid_repo), not an unknown remote (unknown_repo).
+	// Only a remote on the org's list: not a path (invalid_repo), not an unknown remote (unknown_repo).
 	for repo, code := range map[string]string{"/Users/anna/src/web-app": "invalid_repo", "git@github.com:acme/web-app.git": "invalid_repo", repoInfra: "unknown_repo"} {
 		if r, _ := anna.PostMessageWithResponse(ctx, "dev", &client.PostMessageParams{IdempotencyKey: key()}, client.PostMessageRequest{Body: "x", Repo: &repo}); r.StatusCode() != 422 || !contains(r.Body, code) {
 			t.Errorf("post_message repo %q: %d %s", repo, r.StatusCode(), r.Body)

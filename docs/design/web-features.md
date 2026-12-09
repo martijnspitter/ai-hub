@@ -94,8 +94,8 @@ chart; an old `status@1` card is `status-note.view.tsx`, one line to the thread'
 `channels` projects. Public surface: `CardView`, `toCardViewModels` and the card types.
 
 ## repos
-The repo picker. `list_known_repos` (a read of `list_agents`: the hub has no repo list of its own; `unknown_repo` accepts what a
-runner reported) feeds two command views: `repos.channel` (`↵` is `channel.setRepo` → `set_channel_repo`, nothing predicted, the
+The repo picker. `list_org_repos` (a read of `list_repos`, active ones, all pages: `unknown_repo` accepts only the org's list, what a
+runner reports is just a suggestion) feeds two command views: `repos.channel` (`↵` is `channel.setRepo` → `set_channel_repo`, nothing predicted, the
 header follows `channel.repo_set`) and `repos.composer` (`composer.setRepo`, a draft change). `channel.chooseRepo` is in the channel
 menu, `⌘K` and the repo tag after the channel's title (#604: `ChannelRepoTagView`, "No repo · Set repo" for members, nothing for a
 viewer who isn't one); `composer.chooseRepo` ("Start in another repo…", `⌘⇧G`) is in the composer's options menu next to the editor and
