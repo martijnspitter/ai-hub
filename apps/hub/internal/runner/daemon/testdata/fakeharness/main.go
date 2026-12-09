@@ -312,6 +312,11 @@ func reply(turn Turn) error {
 	if err != nil {
 		return err
 	}
+	if os.Getenv("FAKE_HARNESS_OVERVIEW") != "" { // what `hub overview set` does: keep the thread's Overview current (#548), before the reply, which ends the turn
+		if err := setOverview(api, turn); err != nil {
+			return err
+		}
+	}
 	params := &client.ReplyToThreadParams{IdempotencyKey: uuid.NewString()}
 	if turn.Trigger != "" {
 		params.HubTrigger = &turn.Trigger
@@ -323,6 +328,29 @@ func reply(turn Turn) error {
 	}
 	if resp.JSON201 == nil {
 		return fmt.Errorf("reply: %d %s", resp.StatusCode(), resp.Body)
+	}
+	return nil
+}
+
+// setOverview reads the thread's Overview and sets its goal and status at that version, as hub overview set does.
+func setOverview(api *client.ClientWithResponses, turn Turn) error {
+	ctx := context.Background()
+	cur, err := api.GetThreadOverviewWithResponse(ctx, turn.Thread, &client.GetThreadOverviewParams{ActivityLimit: new(int)})
+	if err != nil {
+		return err
+	}
+	if cur.JSON200 == nil {
+		return fmt.Errorf("get overview: %d %s", cur.StatusCode(), cur.Body)
+	}
+	goal, status := "Explain the retry logic of the sync job", client.OverviewStatusRunning
+	resp, err := api.UpdateThreadOverviewWithResponse(ctx, turn.Thread,
+		&client.UpdateThreadOverviewParams{IfMatch: fmt.Sprintf("%q", fmt.Sprint(cur.JSON200.Overview.Version)), IdempotencyKey: uuid.NewString()},
+		client.UpdateThreadOverviewRequest{Goal: &goal, Status: &status})
+	if err != nil {
+		return err
+	}
+	if resp.JSON200 == nil {
+		return fmt.Errorf("set overview: %d %s", resp.StatusCode(), resp.Body)
 	}
 	return nil
 }

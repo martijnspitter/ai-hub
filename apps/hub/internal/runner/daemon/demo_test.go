@@ -51,7 +51,7 @@ func TestMVPDemo(t *testing.T) {
 	}
 	bobs := r.config(daemon.ClaudeCode)
 	bobs.API, bobs.TokenFile, bobs.RunnerID = bobRunner, bobTokenFile, runnerID
-	bobs.Env = append(os.Environ(), "FAKE_HARNESS_LOG="+r.log)
+	bobs.Env = append(os.Environ(), "FAKE_HARNESS_LOG="+r.log, "FAKE_HARNESS_OVERVIEW=1")
 	bobHome, worktrees := gitRepo(t), realTempDir(t)
 	bobs.Home, bobs.WorktreeRoot = bobHome, worktrees
 	bobs.Runner = &daemon.RunnerInventory{Harnesses: []string{"claude-code"}, Repos: []string{"github.com/acme/web-app"}}
@@ -80,9 +80,14 @@ func TestMVPDemo(t *testing.T) {
 		v.Label == nil || *v.Label != "thread "+thread {
 		t.Fatalf("the reply's provenance: %+v", answer.Via)
 	}
+	// The agent kept the thread's Overview current, as `hub overview set` does (#548): Anna reads it.
+	if o, _ := r.anna.GetThreadOverviewWithResponse(ctx, thread, &client.GetThreadOverviewParams{}); o.JSON200 == nil || o.JSON200.Overview.Version != 1 ||
+		o.JSON200.Overview.Goal != "Explain the retry logic of the sync job" || o.JSON200.Overview.UpdatedBy == nil || o.JSON200.Overview.UpdatedBy.Handle != "bob/agent" {
+		t.Fatalf("the Overview: %+v", o.Body)
+	}
 	first := r.turnsIn(t, thread)
 	if len(first) != 1 || first[0].Resumed || first[0].TokenFile == bobTokenFile || first[0].TokenFile == "" || first[0].Dir != bobHome ||
-		!strings.Contains(first[0].Prompt, "talk mode") { // Anna's message: talk mode, in the home folder
+		!strings.Contains(first[0].Prompt, "talk mode") || !strings.Contains(first[0].Prompt, "hub overview "+thread) { // Anna's message: talk mode, in the home folder
 		t.Fatalf("the first turn: %+v", first)
 	}
 	if s := sessions(t, r.bob, thread); len(s) != 1 || s[0].Mode != client.WakeModeTalk {

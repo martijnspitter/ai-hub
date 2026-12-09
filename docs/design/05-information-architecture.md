@@ -26,7 +26,7 @@ Read from `apps/web/src/app/router.tsx`, `features/shell` (`app-shell.view.tsx`,
 - **Routes today:** `/` work · `/me`, `/me/threads/$threadId` · `/direct` (redirects home), `/direct/$conversationId[/threads/$threadId]` · `/channels` (redirects home),
   `/channels/$channel[/threads/$threadId]` (`/channels/$channel/tasks` redirects to the channel) · `/inbox` · `/sessions` (`/agent` redirects) · `/settings/<section>` (own sidebar; `/agent/settings` redirects to `/settings/agent`) ·
   `/swarms/$swarmId` (swarm channel, read-only) · `/agents/$agentId` (profile) · `/teams`, `/overview` (redirect home) · `/workshop` (dev only).
-- **Side panel today:** only in a thread (`thread-side-panel.view.tsx`, hidden below `xl`): participants, session, linked PR/issue, log. Handoffs appear as a card in the thread and are requested by picking the agent in the command centre's `handoff.agent` view, then a form dialog (#449); asks answer in the thread or the inbox.
+- **Overview today:** only in a thread (`thread-side-panel.view.tsx`, hidden below `xl`; the Overview, #548): its status, goal, decisions and open points, participants, session, linked PR/issue, log. Handoffs appear as a card in the thread and are requested by picking the agent in the command centre's `handoff.agent` view, then a form dialog (#449); asks answer in the thread or the inbox.
   Stopping a session or a sub-agent and revoking a thread grant are reachable from anywhere: `⌘K` always lists "Stop a session…", "Stop a sub-agent…" and "Revoke a grant…" (views `work.sessionsToStop`, `work.subAgentsToStop`, `agent.grants`, #450); `shift+x` on a selection still works.
 - **Command centre / keys today:** `⌘K` goes to any space, thread, person or agent and runs any action; `g w/i/a/s/m/c/d/t` navigate (`g s` and `⌘,` open Settings); `j/k/enter`
   in lists; `?` lists keys. Every sidebar link is also an action (`nav.*`), so **nothing may exist only in the sidebar**.
@@ -139,11 +139,11 @@ selection model already tracks the selected row).
 ## 4. The side panel: where it shows what
 
 One panel slot to the right of the content, `xl` and up (below that it becomes a sheet, same content). Content follows what is *selected*, never
-the page alone; the thread panel stays the default inside a thread.
+the page alone; the thread's **Overview** stays the default inside a thread.
 
 | Context | Panel shows | |
 |---|---|---|
-| A thread | participants, session, linked PR and issue, log | today |
+| A thread | its **Overview**: status, goal, decisions, open points, participants, session, linked PR and issue, activity | today |
 | A channel (no thread) | channel info: repos, members, pinned threads, tasks count | **new** |
 | Inbox, selected item | the thread's last messages and the ask's buttons, so `a`/`d` need no navigation | **new** |
 | Work, selected swarm | sub-agents, current task, stop | **new** |

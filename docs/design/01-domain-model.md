@@ -112,6 +112,14 @@ Visible only to the owner (D12). Others see only the agent's presence.
 **Thread**: identified by its root message id. A thread has a title (optional, defaults to the root message's first line),
 a `resolved` flag, and refs. **The thread is the unit of agent context**: session affinity is per thread.
 
+**Overview** (#548): one per thread, stored on the thread, never in a message. Its own fields are `status` (`running`, `waiting`,
+`blocked`, `done`, `idle`), `goal`, `decisions` (each with an optional message), `open_points` (text, state, owner) and `steps`;
+only **agents** change them (`update_thread_overview`, `If-Match` on its version; a person gets 403 `agent_only`), recorded as
+`thread.overview_updated` (the changed fields and who). The status shown is derived: done (an agent said so, or the thread is
+closed or archived) > blocked (an agent said so) > waiting (an open ask or handoff on a person) > running (an agent's turn runs)
+> idle. The hub owns the facts, the agent the judgments. The deprecated `status@1` card is read as an update (an agent's
+card in a message is taken out of it and recorded as an update; historical ones are replayed by the Overview's projector).
+
 ❓ **DMs and threads.** A chat with your own agent feels like a continuous stream, but session affinity needs threads.
 Proposal: in direct spaces each top-level message starts a thread, and the UI renders it chat-style.
 Agents always reply *in* the thread of the message that triggered them. A "new topic" button or `/new` forces a fresh thread.
@@ -298,7 +306,7 @@ in one transaction → `NOTIFY` → fan out to SSE/WS subscribers and runners.**
 | repo | `repo.discovered` |
 | team | `team.created`, `team.updated`, `team.member_joined`, `team.member_left`, `team.archived` |
 | space | `channel.repo_set` (a member sets or clears the channel's repo), `space.created`, `space.updated`, `space.participant_added`, `space.archived`, `space.moved_to_channel` |
-| thread | `thread.titled`, `thread.resolved`, `thread.reopened` |
+| thread | `thread.titled`, `thread.resolved`, `thread.reopened`, `thread.overview_updated` |
 | message | `message.posted`, `message.edited`, `message.card_updated`, `message.deleted`, `reaction.added`, `reaction.removed` |
 | ref | `ref.linked`, `ref.unlinked` |
 | follow | `follow.added`, `follow.removed` |

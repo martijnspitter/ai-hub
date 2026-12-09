@@ -49,7 +49,14 @@ func (s *Service) EditMessage(ctx context.Context, a auth.Actor, idemKey, messag
 			if err == nil && len(events) > 0 && refused != nil {
 				err = refused
 			}
-			return decision(scopeOf(sp), events, err, message.ID)
+			d, err := decision(scopeOf(sp), events, err, message.ID)
+			if err != nil {
+				return d, err
+			}
+			if d.Events, err = s.takeStatusCards(ctx, tx, a, d.Events); err != nil {
+				return eventstore.Decision[string]{}, err
+			}
+			return d, nil
 		})
 	if err != nil {
 		return MessageView{}, err

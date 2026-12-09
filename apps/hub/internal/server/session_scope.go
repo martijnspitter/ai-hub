@@ -59,12 +59,13 @@ var sessionTargets = map[string]sessionTarget{
 	// and for a `thread` token what the agent and the trigger can both see.
 	"Search": {},
 	// Writes: the token's own threads only.
-	"ReplyToThread":  {accessWrite, func(r any) string { return r.(api.ReplyToThreadRequestObject).ThreadId }},
-	"MarkThreadRead": {accessWrite, func(r any) string { return r.(api.MarkThreadReadRequestObject).ThreadId }},
-	"EditMessage":    {accessWrite, func(r any) string { return r.(api.EditMessageRequestObject).MessageId }},
-	"DeleteMessage":  {accessWrite, func(r any) string { return r.(api.DeleteMessageRequestObject).MessageId }},
-	"AddReaction":    {accessWrite, func(r any) string { return r.(api.AddReactionRequestObject).MessageId }},
-	"RemoveReaction": {accessWrite, func(r any) string { return r.(api.RemoveReactionRequestObject).MessageId }},
+	"UpdateThreadOverview": {accessWrite, func(r any) string { return r.(api.UpdateThreadOverviewRequestObject).ThreadId }},
+	"ReplyToThread":        {accessWrite, func(r any) string { return r.(api.ReplyToThreadRequestObject).ThreadId }},
+	"MarkThreadRead":       {accessWrite, func(r any) string { return r.(api.MarkThreadReadRequestObject).ThreadId }},
+	"EditMessage":          {accessWrite, func(r any) string { return r.(api.EditMessageRequestObject).MessageId }},
+	"DeleteMessage":        {accessWrite, func(r any) string { return r.(api.DeleteMessageRequestObject).MessageId }},
+	"AddReaction":          {accessWrite, func(r any) string { return r.(api.AddReactionRequestObject).MessageId }},
+	"RemoveReaction":       {accessWrite, func(r any) string { return r.(api.RemoveReactionRequestObject).MessageId }},
 	// An ask is a message: in the thread it names, never in a new direct thread elsewhere.
 	"CreateAsk": {accessWrite, func(r any) string {
 		if body := r.(api.CreateAskRequestObject).Body; body != nil && body.ThreadId != nil {

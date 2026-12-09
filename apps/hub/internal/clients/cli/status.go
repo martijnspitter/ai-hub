@@ -19,7 +19,7 @@ func newStatusCmd(opts *options, stdout io.Writer) *cobra.Command {
 		Short: "Work in progress at a glance: your agent's sessions, what you wait on, who waits on you, what finished",
 		Long: `Your agent's sessions (working, waiting, idle), what you and your agent wait on others for, who waits on you
 (asks, wake asks, handoffs) and what finished in the last day, with the thread, repo, mode and how long, and the
-thread's latest status card. States: working, waiting on a person, waiting on an agent, idle, done, failed. With --json
+thread's Overview status and goal. States: working, waiting on a person, waiting on an agent, idle, done, failed. With --json
 the same data as GET /v1/work. Answer an ask with hub ask answer; read a thread with hub read.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {

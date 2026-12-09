@@ -14,6 +14,13 @@ import (
 // the reader may read the thread (a thread they can't is not found); the rest is asked only after that.
 func overviewSources(messaging *messagingapp.Service, activity *activityapp.Service, asks *asksapp.Service) overviewapp.Sources {
 	return overviewapp.Sources{
+		// Whoever can read the thread may update its Overview (as for replying): a thread they can't is not found.
+		Place: func(ctx context.Context, a auth.Actor, ref string) (string, string, error) {
+			if _, err := messaging.ReadThread(ctx, a, ref, messagingapp.ThreadRead{Tail: 1}); err != nil {
+				return "", "", err
+			}
+			return messaging.ThreadScope(ctx, ref)
+		},
 		Thread: func(ctx context.Context, a auth.Actor, ref string, replies int) (overviewapp.Thread, error) {
 			p, err := messaging.ReadThread(ctx, a, ref, messagingapp.ThreadRead{Tail: replies})
 			if err != nil {

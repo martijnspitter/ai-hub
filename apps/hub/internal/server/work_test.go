@@ -3,6 +3,7 @@ package server_test
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/config"
@@ -34,7 +35,6 @@ func workItem(t *testing.T, s client.WorkStatus, id string) client.WorkItem {
 // same for the person and their agent, nothing of other units.
 func TestWorkInProgressShowsSessionsAsksAndHandoffsOfTheUnit(t *testing.T) {
 	t.Parallel()
-	ctx := context.Background()
 	base := startServer(t, true)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
 	annasAgent, _ := signIn(t, base, "anna@acme.test", "Anna", true)
@@ -47,12 +47,11 @@ func TestWorkInProgressShowsSessionsAsksAndHandoffsOfTheUnit(t *testing.T) {
 		t.Fatalf("an empty overview: %+v", s)
 	}
 
-	// The agent works the thread, in a session held by its daemon, and posts a status card.
+	// The agent works the thread, in a session held by its daemon, and keeps the thread's Overview current (#548).
 	session := startSession(t, annasAgent, thread.Id, "claude-code", "r1", "daemon-1")
-	status := []client.CardInput{cardInput(t, "status", 1, `{"title":"Fix the flaky sync test","state":"working"}`)}
-	if r, _ := annasAgent.ReplyToThreadWithResponse(ctx, thread.Id, &client.ReplyToThreadParams{IdempotencyKey: key()},
-		client.ReplyToThreadRequest{Body: "Fix the flaky sync test: working", Cards: &status}); r.JSON201 == nil {
-		t.Fatalf("status card: %s", r.Body)
+	goal := "Fix the flaky sync test"
+	if r := updateOverview(t, annasAgent, thread.Id, `"0"`, client.UpdateThreadOverviewRequest{Goal: &goal, Status: status(client.OverviewStatusRunning)}); r.JSON200 == nil {
+		t.Fatalf("overview: %s", r.Body)
 	}
 	// Bob asks Anna, and her agent asks Bob.
 	forAnna := createAsk(t, bob, client.CreateAskRequest{Kind: client.CreateAskKindText, Question: "Lunch?", For: []string{"anna"}})
@@ -66,7 +65,7 @@ func TestWorkInProgressShowsSessionsAsksAndHandoffsOfTheUnit(t *testing.T) {
 		running := workItem(t, s, session.Id)
 		if running.Section != client.WorkSectionAgent || running.State != client.WorkStateWorking || running.Title != "@anna/agent fix the flaky sync test" ||
 			running.ThreadId != thread.Id || running.ChannelName != "dev" || !running.Stoppable || running.Mode == nil || *running.Mode != client.WakeModeTalk ||
-			running.Status == nil || running.Status.Type != "status" {
+			running.Status == nil || running.Status.Type != "status" || !strings.Contains(running.Status.Text, goal) {
 			t.Fatalf("%s's session item: %+v", who, running)
 		}
 		if it := workItem(t, s, forAnna.Id); it.Section != client.WorkSectionWaitingForMe || it.Who[0].Handle != "bob" || it.AskId == nil || *it.AskId != forAnna.Id {
