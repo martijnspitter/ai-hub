@@ -71,6 +71,7 @@ func TestAPersonTriggeredTurnThatActedBeforeSayingGetsAQuietNote(t *testing.T) {
 			tool    string
 		}{
 			{"reply-then-edit", 0, ""},        // said first, then acted: no note
+			{"reply-inside-then-edit", 0, ""}, // replied to another message of the thread: its output says where it went
 			{"edit-then-reply", 1, "Edit"},    // acted first
 			{"readonly-then-reply", 0, ""},    // only reading (read, git status, hub read, grep) before the reply
 			{"command-then-reply", 1, "Bash"}, // `make check` is not read-only, even after `hub read` in one command line

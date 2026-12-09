@@ -32,7 +32,31 @@ func TestActedBeforeSaying(t *testing.T) {
 		"a thinking-only turn":            {[]Item{{Kind: Assistant, Text: "hm"}}, ""},
 		"an unknown tool is no action":    {[]Item{call("Frobnicate", "x"), call("Bash", reply)}, ""},
 	} {
-		tool, acted := ActedBeforeSaying(c.items, replyTo)
+		tool, acted := ActedBeforeSaying(c.items, "msg_thread", replyTo)
+		if acted != (c.tool != "") || tool != c.tool {
+			t.Errorf("%s: %q, %v; want %q", name, tool, acted, c.tool)
+		}
+	}
+}
+
+// A reply to another message of the thread is saying it too: `hub reply` prints the thread it replied in, and that
+// output, not the id the command names, says where it went. Without output the named ids are all there is.
+func TestAReplyToAnotherMessageOfTheThreadSaysIt(t *testing.T) {
+	t.Parallel()
+	replyTo := []string{"msg_thread", "msg_trigger"}
+	cmd := "hub reply msg_inside 'on it'"
+	res := func(text string, isErr bool) Item { return Item{Kind: Result, Text: text, IsErr: isErr} }
+	for name, c := range map[string]struct {
+		items []Item
+		tool  string
+	}{
+		"the thread in the output":      {[]Item{call("Read", "x"), call("Bash", cmd), call("Edit", "x.go"), res("ok", false), res("Replied in thread msg_thread as Alfred", false), res("ok", false)}, ""},
+		"the thread in the json output": {[]Item{call("Bash", cmd), res(`{"id":"msg_new","thread_id":"msg_thread"}`, false), call("Edit", "x.go"), res("ok", false)}, ""},
+		"another thread in the output":  {[]Item{call("Bash", cmd), res("Replied in thread msg_other as Alfred", false), call("Edit", "x.go"), res("ok", false)}, "Bash"},
+		"a failed reply":                {[]Item{call("Bash", cmd), res("error: msg_thread not found", true), call("Edit", "x.go")}, "Bash"},
+		"no output recorded":            {[]Item{call("Bash", cmd)}, "Bash"},
+	} {
+		tool, acted := ActedBeforeSaying(c.items, "msg_thread", replyTo)
 		if acted != (c.tool != "") || tool != c.tool {
 			t.Errorf("%s: %q, %v; want %q", name, tool, acted, c.tool)
 		}
@@ -50,7 +74,7 @@ func TestCommandsThatOnlyReadNeverCount(t *testing.T) {
 		"hub overview msg_thread", "hub sessions", "hub session tail ses_1", "hub swarm status", "hub ask show ask_1", "hub whoami", "hub skill wait",
 		"hub read msg_thread\nhub memory", "test -f x && echo yes",
 	} {
-		if tool, acted := ActedBeforeSaying([]Item{call("Bash", cmd)}, replyTo); acted {
+		if tool, acted := ActedBeforeSaying([]Item{call("Bash", cmd)}, "msg_thread", replyTo); acted {
 			t.Errorf("%q counted as acting (%s)", cmd, tool)
 		}
 	}
@@ -61,7 +85,7 @@ func TestCommandsThatOnlyReadNeverCount(t *testing.T) {
 		"hub handoff x", "hub memory add x", "hub overview set msg_thread", "hub channels create x", "hub sessions restart msg_thread", "cat $(rm x)", "echo `touch x`",
 		"curl -o x http://example.test", "python script.py", "./run.sh", "cd /work && make",
 	} {
-		if _, acted := ActedBeforeSaying([]Item{call("Bash", cmd)}, replyTo); !acted {
+		if _, acted := ActedBeforeSaying([]Item{call("Bash", cmd)}, "msg_thread", replyTo); !acted {
 			t.Errorf("%q didn't count as acting", cmd)
 		}
 	}
@@ -70,7 +94,7 @@ func TestCommandsThatOnlyReadNeverCount(t *testing.T) {
 // A heredoc's body is the text of a reply, not commands: a plan that mentions rm and && isn't acting.
 func TestAReplysMarkdownIsNotRead(t *testing.T) {
 	t.Parallel()
-	if tool, acted := ActedBeforeSaying([]Item{call("Bash", reply), call("Edit", "x.go")}, []string{"msg_thread"}); acted {
+	if tool, acted := ActedBeforeSaying([]Item{call("Bash", reply), call("Edit", "x.go")}, "msg_thread", []string{"msg_thread"}); acted {
 		t.Fatalf("the reply's body was read as commands: %s", tool)
 	}
 }
@@ -87,7 +111,7 @@ func TestItemsSinceReadsOnlyWhatATurnAdded(t *testing.T) {
 			t.Fatalf("%s from the end: %v %d", harness, err, len(rest))
 		}
 		// The recorded turn reads, edits a file and runs make, and never replies into the thread.
-		if tool, acted := ActedBeforeSaying(all, []string{"msg_example1"}); !acted || (tool != "Bash" && tool != "Edit") {
+		if tool, acted := ActedBeforeSaying(all, "msg_example1", []string{"msg_example1"}); !acted || (tool != "Bash" && tool != "Edit") {
 			t.Errorf("%s: %q %v", harness, tool, acted)
 		}
 	}

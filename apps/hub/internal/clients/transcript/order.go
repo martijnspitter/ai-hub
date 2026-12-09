@@ -54,12 +54,24 @@ func ItemsSince(harness, path string, offset int64) ([]Item, error) {
 // first `hub reply` into the thread: replyTo are the message ids a reply into it may name (the thread's root, the
 // message that woke the agent). Read-only calls never count, and a turn that never replies counts as acting only
 // when it did something. Unknown tools don't count: the list of what does is short, explicit and in this file.
-func ActedBeforeSaying(items []Item, replyTo []string) (tool string, acted bool) {
+func ActedBeforeSaying(items []Item, thread string, replyTo []string) (tool string, acted bool) {
+	var outputs []Item // the n-th result belongs to the n-th tool call
+	for _, it := range items {
+		if it.Kind == Result {
+			outputs = append(outputs, it)
+		}
+	}
+	n := -1
 	for _, it := range items {
 		if it.Kind != Tool {
 			continue
 		}
-		switch effectOf(it, replyTo) {
+		n++
+		sc := scope{replyTo: replyTo, thread: thread}
+		if n < len(outputs) {
+			sc.out, sc.hasOut, sc.failed = outputs[n].Text, true, outputs[n].IsErr
+		}
+		switch effectOf(it, sc) {
 		case saysIt:
 			return "", false
 		case changesThings:
@@ -67,6 +79,17 @@ func ActedBeforeSaying(items []Item, replyTo []string) (tool string, acted bool)
 		}
 	}
 	return "", false
+}
+
+// scope is what a call's effect is read against: the message ids a reply into the turn's thread may name, the thread,
+// and what the call printed. `hub reply` prints which thread it replied in, which settles a reply to any message of
+// the thread; with no output (not recorded yet) only the named ids count.
+type scope struct {
+	replyTo []string
+	thread  string
+	out     string
+	hasOut  bool
+	failed  bool
 }
 
 type effect int
@@ -78,20 +101,20 @@ const (
 )
 
 // effectOf is what one tool call does. Editing tools change things; the shell is read command by command.
-func effectOf(it Item, replyTo []string) effect {
+func effectOf(it Item, sc scope) effect {
 	switch strings.ToLower(it.Name) {
 	case "edit", "write", "multiedit", "notebookedit", "notebook_edit", "apply_patch", "str_replace_editor":
 		return changesThings
 	case "bash":
-		return commandEffect(it.Arg, replyTo)
+		return commandEffect(it.Arg, sc)
 	}
 	return nothing
 }
 
 // commandEffect reads a shell command line one command at a time, in order: the first that isn't read-only decides.
-func commandEffect(line string, replyTo []string) effect {
+func commandEffect(line string, sc scope) effect {
 	for _, seg := range splitCommands(stripHeredocs(line)) {
-		if e := segmentEffect(seg, replyTo); e != nothing {
+		if e := segmentEffect(seg, sc); e != nothing {
 			return e
 		}
 	}
@@ -164,7 +187,7 @@ func splitCommands(s string) []string {
 	return segs
 }
 
-func segmentEffect(seg string, replyTo []string) effect {
+func segmentEffect(seg string, sc scope) effect {
 	words := strings.Fields(seg)
 	for len(words) > 0 && isAssignment(words[0]) {
 		words = words[1:]
@@ -175,14 +198,14 @@ func segmentEffect(seg string, replyTo []string) effect {
 	name := filepath.Base(words[0])
 	args := words[1:]
 	if name == "hub" {
-		return hubEffect(args, replyTo)
+		return hubEffect(args, sc)
 	}
 	if writesFile(seg) {
 		return changesThings
 	}
 	// A command run inside another counts like one run on its own: `cat $(git rev-parse --show-toplevel)/x` only reads.
 	for _, m := range substitution.FindAllStringSubmatch(seg, -1) {
-		if e := commandEffect(m[1]+m[2], replyTo); e != nothing {
+		if e := commandEffect(m[1]+m[2], sc); e != nothing {
 			return changesThings
 		}
 	}
@@ -334,13 +357,16 @@ var hubWriteVerbs = map[string][]string{
 
 // hubEffect reads one `hub` command: a reply into the thread says what the turn will do; reading doesn't count;
 // everything else is a write to the hub.
-func hubEffect(args []string, replyTo []string) effect {
+func hubEffect(args []string, sc scope) effect {
 	sub, rest := subcommand(args, "--server")
 	if sub == "reply" {
 		for _, a := range rest {
-			if slices.Contains(replyTo, strings.Trim(a, `'"`)) {
+			if slices.Contains(sc.replyTo, strings.Trim(a, `'"`)) {
 				return saysIt
 			}
+		}
+		if sc.hasOut && !sc.failed && sc.thread != "" && strings.Contains(sc.out, sc.thread) {
+			return saysIt // a reply to another message of the thread
 		}
 		return changesThings // a reply elsewhere is posting elsewhere
 	}

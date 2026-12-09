@@ -218,7 +218,7 @@ rule out, `skills.PersonRulesInline()` has it; goldens: `testdata/core-rules.gol
 
 **The soft check.** Before such a turn the daemon notes how long the harness's transcript is (the files `hub session tail`
 reads); after it, it parses what the turn added with the same parsers (`internal/clients/transcript`, `ActedBeforeSaying`).
-If a **side-effecting call** comes before the first `hub reply` into that thread (its root or a message that woke the agent), it
+If a **side-effecting call** comes before the first `hub reply` into that thread (its root or a message that woke the agent, or any message of it: the output of `hub reply` says which thread it replied in), it
 reports `report_thread_session_acted_before_saying` while it still holds the session. Side-effecting: `Edit`, `Write`,
 `MultiEdit`; a shell command that isn't on the explicit read-only list (`cat`, `ls`, `grep`, `rg`, `find` without
 `-delete`/`-exec`, `git status|log|diff|show|…`, `gh … view|list|checks|diff`, `hub read|inbox|memory|…`; a redirect to a

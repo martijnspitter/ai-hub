@@ -36,6 +36,7 @@ func personTriggered(items []client.InboxItem, leadWake bool) bool {
 type orderCheck struct {
 	harness string
 	resume  string // the harness's session id
+	thread  string
 	reply   []string
 	offset  int64
 }
@@ -43,7 +44,7 @@ type orderCheck struct {
 // startOrderCheck is called before a person-triggered turn runs. reply are the message ids a reply into the thread may
 // name: its root and the messages that woke the agent.
 func (d *Daemon) startOrderCheck(resumeID, threadID string, items []client.InboxItem) *orderCheck {
-	c := &orderCheck{harness: d.cfg.Recipe.Harness, resume: resumeID, reply: []string{threadID}}
+	c := &orderCheck{harness: d.cfg.Recipe.Harness, resume: resumeID, thread: threadID, reply: []string{threadID}}
 	for _, it := range items {
 		c.reply = append(c.reply, it.MessageId)
 	}
@@ -77,7 +78,7 @@ func (d *Daemon) finishOrderCheck(c *orderCheck, sessionID string, log *slog.Log
 		log.Debug("couldn't read the turn's transcript for the order check", "session", sessionID, "error", err)
 		return
 	}
-	tool, acted := transcript.ActedBeforeSaying(items, c.reply)
+	tool, acted := transcript.ActedBeforeSaying(items, c.thread, c.reply)
 	if !acted {
 		return
 	}
