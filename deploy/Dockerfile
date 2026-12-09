@@ -25,7 +25,7 @@ ARG VERSION=dev
 WORKDIR /src
 COPY Makefile ./
 COPY packages/api/openapi.yaml packages/api/
-COPY skills/hub/SKILL.md skills/hub/
+COPY skills/hub skills/hub/
 RUN make assets
 WORKDIR /src/apps/hub
 ARG TARGETOS TARGETARCH

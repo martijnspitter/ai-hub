@@ -54,6 +54,7 @@ behind keeps working.
 - the home folder, work in progress (#189), profiles and expertise (#177);
 - handoffs (#186), agent memory (#179);
 - session mode and why a turn stalled (#184);
+- **the hub skill everywhere** (#607; **Done**): `skills/hub/` is a core (`core.md`: the overview, the core rules from `rules.md`, the topic list) and one file per topic (`setup`, `read`, `search`, `threads`, `cards`, `overview`, `dms`, `swarms`, `sessions`, `memory`, `agents`, `handoffs`, `scope`, `wait`, `asks`, `exit-codes`); `hub skill` prints the core, `hub skill <topic>` one topic, `hub skill --all` everything, all embedded, so they match the installed `hub`; `SKILL.md` is a small stub (frontmatter, the core rules, "run `hub skill <topic>`", the version that wrote it) that `hub skill install` writes into `~/.pi/agent/skills/hub`, `~/.claude/skills/hub` and `~/.agents/skills/hub` (asks first, `--yes`; `status`, `uninstall`; a hub skill that isn't ours is never touched); `hub login` and `hub daemon login` offer it, `hub update` refreshes it, `hub daemon` warns once at start when it is missing or stale; the daemon's prompts carry the same core rules (golden test); this repo's `.agents/skills/hub` and `.claude/skills/hub` link to the stub. #608 ("say what you'll do before you act") adds its rule to `rules.md`;
 - a new session on an existing thread catches up: `hub read --tail/--new`, a prompt for a resumed and one for a new
   session (#285);
 - session tokens, slice 1: `x-session-scope` on every operation and the scope check in the auth middleware, a `thread`

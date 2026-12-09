@@ -148,7 +148,10 @@ For each item in the agent's inbox (`next_inbox_item`, a long-poll):
    minutes, renewed), so one process runs a session at a time; a session another process holds is never resumed: the
    thread is busy and its items wait.
 3. **Turn:** the recipe's command, in `--home`, with a prompt that **points at the thread** ("there's new activity in
-   hub thread msg_…; read it with `hub read`; only what you post with `hub` reaches people"), never the message text.
+   hub thread msg_…; read it with `hub read`"), never the message text, and then **the hub skill's core rules** (#607:
+   `Recipe.coreRules`, from `skills/hub/rules.md`, the text the stub and `hub skill` carry too; `core-rules.golden` pins it),
+   so a woken agent has them whether or not this machine has the stub. `hub daemon` warns once at start when the hub skill
+   stub is missing or stale here (`hub skill install`): woken sessions don't need it, interactive ones do.
    Exit code 0 is success; the session's own final output reaches nobody.
    **Mode (#171):** the daemon asks for talk mode, and for work mode when the message is the owner's own (or the
    agent's): talking to your own agent is using its harness directly (ADR-0029 amendment). Work mode (`Recipe.WorkStart`,

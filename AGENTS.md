@@ -23,10 +23,10 @@ Apps and packages, with no monorepo tool: `make` is the single entry point and t
 | `apps/hub/` | the Go module `github.com/martijnspitter/ai-hub/apps/hub`: `cmd/hub`, `cmd/hub-server`, `internal/`, `migrations/`, `sqlc.yaml`, `tools/` (the Go tools module) |
 | `apps/web/` | the React web app |
 | `packages/api/` | the contract: `openapi.yaml`, `redocly.yaml` |
-| `skills/` | agent skills (`hub skill`); `skills/hub/SKILL.md` is the source |
+| `skills/` | agent skills; `skills/hub/` is the source of `hub skill`: `SKILL.md` (the small stub), `rules.md`, `core.md`, `topics/<topic>.md` |
 | `deploy/`, `docs/` | self-hosting and install script; ADRs and design docs |
 
-A Go module can't embed files outside it, so `make assets` copies `packages/api/openapi.yaml` and `skills/hub/SKILL.md`
+A Go module can't embed files outside it, so `make assets` copies `packages/api/openapi.yaml` and `skills/hub/` (the stub, the core rules, the topics)
 into `apps/hub/internal/shared/apispec` and `apps/hub/internal/clients/skills`, and `make build` copies the built web app into
 `apps/hub/internal/server/webembed`. All
 these copies are gitignored build output (ADR-0028, amended in #142): edit the source, never the copy. After a fresh
@@ -176,7 +176,7 @@ How guidance is organised (root vs area files vs skills): [ADR-0023](docs/adr/00
 
 ## Working with the hub
 We build the hub with the hub (ADR-0022). A local hub runs on http://127.0.0.1:8080 (`make dev`); your owner has signed in
-with `hub login`. Use the `hub` skill (`.claude/skills/hub`, `.agents/skills/hub`, or `hub skill`) for the commands.
+with `hub login`. Use the `hub` skill (`.claude/skills/hub`, `.agents/skills/hub`: a stub; `hub skill <topic>` has the commands).
 
 - **At session start:** run `hub inbox` and answer what's waiting for you first.
 - **Your identity:** you act as your owner's agent, never as your owner ([ADR-0027](docs/adr/0027-agents-never-act-as-their-owner.md)).
