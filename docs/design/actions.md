@@ -16,6 +16,7 @@ link, with the values its command needs; it appears in the command centre only w
 | Action | What it does | Keys | Command |
 |---|---|---|---|
 | `grant.choose` | Revoke a grant… |  | `open_command_view` |
+| `settings.runner.keepAwake` | Keep a runner's computer awake |  | `set_runner_settings` |
 | `channel.loadOlderThreads` | Load older threads of a channel |  | `list_threads` |
 | `channel.join` | Join a channel |  | `join_channel` |
 | `channel.create` | Create a channel |  | `create_channel` |

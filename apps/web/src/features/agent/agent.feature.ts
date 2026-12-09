@@ -6,6 +6,7 @@ import { CommandBusToken } from "@/core/commands/command-bus";
 import type { Container } from "@/core/di/container";
 import { defineFeature } from "@/core/di/feature";
 import { grantActions } from "./actions/grant.action";
+import { runnerActions } from "./actions/runner.action";
 import { sessionTailActions } from "./actions/session-tail.action";
 import { AgentAdapterToken, createAgentAdapter } from "./adapters/agent.adapter";
 import {
@@ -20,6 +21,10 @@ import {
 	createRevokeWakeGrantHandler,
 	RevokeWakeGrantCommand,
 } from "./commands/revoke-wake-grant.command";
+import {
+	createSetRunnerSettingsHandler,
+	SetRunnerSettingsCommand,
+} from "./commands/set-runner-settings.command";
 import { AgentService, AgentServiceToken } from "./services/agent.service";
 import { agentReducer } from "./store/agent.slice";
 import { agentEventTypes } from "./store/agent-events";
@@ -56,6 +61,7 @@ function registerAgentFeature(container: Container, bus: CommandBus): void {
 	bus.register(ListWakeGrantsCommand, ListWakeGrantsCommand.handler(adapter));
 	bus.register(CopySessionTailCommand, createCopySessionTailHandler(createClipboardAdapter()));
 	bus.register(RevokeWakeGrantCommand, createRevokeWakeGrantHandler(adapter));
+	bus.register(SetRunnerSettingsCommand, createSetRunnerSettingsHandler(adapter));
 }
 
 /** The feature, as `app/features.ts` lists it. */
@@ -63,7 +69,7 @@ export const agentFeature = defineFeature({
 	name: "agent",
 	reducers: { agent: agentReducer },
 	eventTypes: agentEventTypes,
-	actions: [...grantActions, ...sessionTailActions],
+	actions: [...grantActions, ...runnerActions, ...sessionTailActions],
 	commandViews: [grantsCommandView],
 	register: ({ container, bus }) => registerAgentFeature(container, bus),
 });

@@ -66,6 +66,10 @@ export interface RunnerViewModel {
 	/** "nono 0.83.0", or "no isolation". */
 	readonly isolation: string;
 	readonly repos: readonly string[];
+	/** The owner's keep-awake setting, as the switch shows it. */
+	readonly keepAwake: boolean;
+	/** The daemon is keeping the computer awake now. */
+	readonly keepingAwake: boolean;
 }
 
 /** Your agent's runners, working ones first, then idle, then offline; by name within each. */
@@ -91,6 +95,8 @@ export function runnersViewModel(runners: readonly Runner[]): RunnerViewModel[] 
 							version: r.isolation.version,
 						}).trim(),
 			repos: r.repos,
+			keepAwake: r.keepAwake,
+			keepingAwake: r.keepingAwake,
 		}));
 }
 

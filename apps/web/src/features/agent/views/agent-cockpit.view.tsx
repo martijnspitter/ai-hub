@@ -5,6 +5,7 @@ import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { CommandLink } from "@/shared/ui/command-link";
 import { Selectable } from "@/shared/ui/selectable";
+import { Switch } from "@/shared/ui/switch";
 import { useAgentCockpit } from "../use-cases/use-agent-cockpit.use-case";
 import { AgentPresenceView } from "./agent-presence.view";
 
@@ -66,6 +67,9 @@ export function AgentCockpitView() {
 								<span className="font-medium">{runner.name}</span>
 								<Badge tone={runner.tone}>{runner.presence}</Badge>
 								<span className="text-ink-muted text-xs">{runner.since}</span>
+								{runner.keepingAwake && (
+									<Badge tone="accent">{translate("agent.runner.keepingAwake")}</Badge>
+								)}
 							</div>
 							<div className="flex flex-wrap items-center gap-1.5 text-ink-muted text-sm">
 								<span>{runner.harnesses}</span>
@@ -74,6 +78,20 @@ export function AgentCockpitView() {
 									<Badge key={repo}>{repo}</Badge>
 								))}
 							</div>
+							<label className="flex items-start gap-2 text-sm">
+								<Switch
+									checked={runner.keepAwake}
+									disabled={viewModel.keepAwakePending}
+									onCheckedChange={(on) => handlers.onKeepAwake(runner.id, on)}
+									aria-label={translate("agent.runner.keepAwake")}
+								/>
+								<span className="flex flex-col">
+									<span>{translate("agent.runner.keepAwake")}</span>
+									<span className="text-ink-muted text-xs">
+										{translate("agent.runner.keepAwakeHelp")}
+									</span>
+								</span>
+							</label>
 						</li>
 					))}
 				</ul>
