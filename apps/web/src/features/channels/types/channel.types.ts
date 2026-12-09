@@ -26,6 +26,8 @@ export interface Channel {
 	readonly memberCount: number;
 	/** The channel's repo (a normalised remote): the middle step of the repo cascade; omitted when it has none. */
 	readonly repo?: string;
+	/** An admin took the repo off the org's list (#617): the channel keeps it and reads it as removed. Omitted otherwise. */
+	readonly repoRemoved?: boolean;
 	/** Your own setting for it; omitted (read as `normal`) when the hub doesn't say. */
 	readonly notify?: NotifyMode;
 }
@@ -107,6 +109,8 @@ export interface ThreadSummary {
 	readonly lastActivityAt: string;
 	/** The repo the thread works in, set by its first message and never changed; omitted when it has none. */
 	readonly repo?: string;
+	/** An admin took the repo off the org's list (#617): the thread keeps it and reads it as removed. Omitted otherwise. */
+	readonly repoRemoved?: boolean;
 	readonly state: ThreadState;
 	/** Why it is closed (`manual` or `inactive`); omitted while it is open. */
 	readonly closeReason?: "manual" | "inactive";
