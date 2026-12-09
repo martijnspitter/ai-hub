@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { translate } from "@/core/i18n/translate";
+import { ActedNoteView } from "@/features/agent";
 import { cx } from "@/shared/lib/cx";
 import { paths } from "@/shared/lib/paths";
 import { referenceFromUrl } from "@/shared/lib/references";
@@ -320,6 +321,7 @@ function AgentsBody({
 					<span>{row.text}</span>
 					{row.queued && <span className="text-ink-muted">{row.queued}</span>}
 					{row.note && <span className="text-ink-muted text-xs">{row.note}</span>}
+					<ActedNoteView note={row.copyTail?.actedNote} />
 					{row.copyTail && (
 						<Button
 							variant="ghost"

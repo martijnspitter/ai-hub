@@ -164,11 +164,15 @@ describe("toThreadOverviewViewModel", () => {
 			ofSession: () => null,
 			ofThread: (threadId: string, agentId: string) =>
 				threadId === "msg_1" && agentId === "agt_anna"
-					? { sessionId: "ses_1", runnerName: "anna-mbp" }
+					? { sessionId: "ses_1", runnerName: "anna-mbp", actedNote: null }
 					: null,
 		};
 		const mine = toThreadOverviewViewModel(full, { ...ctx, threadId: "msg_1", tails });
-		expect(mine.agents.rows[0]?.copyTail).toEqual({ sessionId: "ses_1", runnerName: "anna-mbp" });
+		expect(mine.agents.rows[0]?.copyTail).toEqual({
+			sessionId: "ses_1",
+			runnerName: "anna-mbp",
+			actedNote: null,
+		});
 		const other = toThreadOverviewViewModel(full, { ...ctx, threadId: "msg_2", tails });
 		expect(other.agents.rows[0]?.copyTail).toBeNull();
 	});

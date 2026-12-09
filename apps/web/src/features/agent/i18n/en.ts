@@ -37,6 +37,13 @@ export const en = {
 	"agent.session.thread": "Thread {thread}",
 	"agent.session.harness": "{harness} · {mode}",
 	"agent.session.heldBy": "held by {holder}",
+	"session.acted.note": "acted before saying what it would do",
+	"session.acted.tool": "First action: {tool}",
+	"agent.acted.title": "Saying first",
+	"agent.acted.none":
+		"No open session acted before saying what it would do. Ended sessions aren't counted.",
+	"agent.acted.count":
+		"{sessions} of {total} open sessions acted before saying what they would do (turns: {turns}). Ended sessions aren't counted.",
 	"agent.grants.title": "Thread grants",
 	"agent.grants.description":
 		"You approved these people for a thread: their follow-ups there wake your agent without asking you, for 24 hours or until you revoke it.",
