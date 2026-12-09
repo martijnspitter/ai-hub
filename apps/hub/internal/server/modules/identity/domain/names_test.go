@@ -93,19 +93,19 @@ func TestSignInNeverRenamesAPersonWhoAlreadyJoined(t *testing.T) {
 
 func TestMentionName(t *testing.T) {
 	for name, want := range map[string]string{
-		"Alfred":              "alfred",
-		"ALFRED":              "alfred",
-		"  Zoë   Bot  ":       "zoe-bot",
-		"Zoe\u0308":           "zoe",
-		"Ziggy 🤖":             "ziggy",
-		"Mr. Robot (v2)":      "mr-robot-v2",
-		"Anna - B":            "anna-b",
-		"-dash-":              "dash",
-		"Ørsted Łukasz":       "orsted-lukasz",
-		"🤖":                   "",
-		"   ":                 "",
-		"日本語":                 "",
-		"!!!":                 "",
+		"Alfred":                "alfred",
+		"ALFRED":                "alfred",
+		"  Zoë   Bot  ":         "zoe-bot",
+		"Zoe\u0308":             "zoe",
+		"Ziggy 🤖":               "ziggy",
+		"Mr. Robot (v2)":        "mr-robot-v2",
+		"Anna - B":              "anna-b",
+		"-dash-":                "dash",
+		"Ørsted Łukasz":         "orsted-lukasz",
+		"🤖":                     "",
+		"   ":                   "",
+		"日本語":                   "",
+		"!!!":                   "",
 		strings.Repeat("a", 60): strings.Repeat("a", MaxMentionNameLen),
 	} {
 		if got := MentionName(name); got != want {
