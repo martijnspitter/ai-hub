@@ -106,7 +106,7 @@ behind keeps working.
   copies the command (#413): "Copy terminal command" (`session.copyTailCommand`, `c`) on the session lines of your own
   agent in the thread panel, Work in progress and My agent, with a toast naming the runner;
 
-- **Org repos, slice 1 of #603** (server and CLI, no web yet; ADR-0013 amendment 1, Proposed): the org curates its repo list. `list_repos`
+- **Org repos, slice 1 of #603** (server and CLI, the web pickers read the list; ADR-0013 amendment 1, Accepted): the org curates its repo list. `list_repos`
   (any member or agent), `add_repo` and `remove_repo` (admins' person tokens; a remote in any form, a display name, a default
   branch) with the events `repo.added` and `repo.removed`; `list_repo_suggestions` shows what runners report that no admin added,
   with the agents that report it; `set_channel_repo`, `create_channel`, a thread's repo and an agent's preferred repo accept only
