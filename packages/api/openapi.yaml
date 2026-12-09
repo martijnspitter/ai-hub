@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.4.4
+  version: 0.4.5
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, MCP and integrations (ADR-0016).
@@ -4843,6 +4843,8 @@ paths:
                     harnesses: [claude-code, pi]
                     repos: [github.com/acme/web-app]
                     isolation: {name: nono, version: 0.83.0}
+                    keep_awake: true
+                    keeping_awake: true
                     registered_at: "2026-12-01T10:00:00Z"
                     last_seen_at: "2026-12-01T10:31:00Z"
                 next_cursor: null
@@ -4884,6 +4886,8 @@ paths:
                 harnesses: []
                 repos: []
                 isolation: {name: none, version: ""}
+                keep_awake: false
+                keeping_awake: false
                 registered_at: "2026-12-01T10:00:00Z"
                 last_seen_at: null
         default:
@@ -4907,6 +4911,60 @@ paths:
       responses:
         "204":
           description: Revoked.
+        default:
+          $ref: "#/components/responses/Problem"
+  /runners/{runner_id}/settings:
+    post:
+      operationId: set_runner_settings
+      tags: [runners]
+      x-person-only: true
+      summary: Change a runner's settings
+      description: |
+        Changes the fields you pass and keeps the rest; passing what is already there records nothing. `keep_awake`
+        (off by default) makes the runner's daemon keep its computer awake while it runs a turn: the daemon reads it
+        with each status report (report_runner_status answers with the runner) and follows changes within a status
+        interval; `hub daemon --keep-awake` overrides it for one run. Recorded as `runner.keep_awake_set`. Owner-only:
+        an agent token gets 403 `person_only`, so an agent can't decide how its owner's computer is used (ADR-0027).
+        Unknown or revoked runners, and other people's, are 404 `runner_not_found`.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+        - name: runner_id
+          in: path
+          required: true
+          description: Runner id (`run_…`) from list_runners.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetRunnerSettingsRequest"
+            example:
+              keep_awake: true
+      responses:
+        "200":
+          description: The runner, changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Runner"
+              example:
+                id: run_01jd7k6n9fexbr5q2w8y3zt4hr
+                agent_id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                name: hub daemon on anna-mbp
+                presence: idle
+                presence_changed_at: "2026-12-01T10:30:00Z"
+                harnesses: [claude-code, pi]
+                repos: [github.com/acme/web-app]
+                isolation: {name: nono, version: 0.83.0}
+                keep_awake: true
+                keeping_awake: false
+                registered_at: "2026-12-01T10:00:00Z"
+                last_seen_at: "2026-12-01T10:31:00Z"
         default:
           $ref: "#/components/responses/Problem"
   /runners/token:
@@ -4960,7 +5018,7 @@ paths:
         The runner says it is connected (`idle`, or `working` while a turn runs) or stops (`offline`), and what it
         can run: its harnesses and its repos as normalised remotes (`github.com/acme/web-app`), never local paths
         (ADR-0013); 422 `invalid_repo` otherwise. Omitted inventory fields keep what was reported before. Only
-        changes are recorded (`runner.presence_changed`, `runner.inventory_reported`); report every 30 seconds:
+        changes are recorded (`runner.presence_changed`, `runner.inventory_reported`, `runner.keeping_awake_changed`); report every 30 seconds:
         a runner none of whose tokens was used for 90 seconds is marked offline. Only with a token from
         create_runner_token (403 `runner_token_required`). A report is idempotent by nature, so the hub doesn't
         keep its Idempotency-Key.
@@ -4977,6 +5035,7 @@ paths:
               harnesses: [claude-code, pi]
               repos: [github.com/acme/web-app]
               isolation: {name: nono, version: 0.83.0}
+              keeping_awake: true
       responses:
         "200":
           description: The runner.
@@ -4993,6 +5052,8 @@ paths:
                 harnesses: [claude-code, pi]
                 repos: [github.com/acme/web-app]
                 isolation: {name: nono, version: 0.83.0}
+                keep_awake: true
+                keeping_awake: true
                 registered_at: "2026-12-01T10:00:00Z"
                 last_seen_at: "2026-12-01T10:30:00Z"
         default:
@@ -8151,6 +8212,30 @@ components:
           description: "`none`, `nono` or `srt`; absent before #152. Clients tolerate other values."
         isolation_version:
           type: string
+    RunnerKeepAwakeSetPayload:
+      description: "The payload of `runner.keep_awake_set` (identity module): records that the owner turned a runner's keep-awake setting on or off."
+      type: object
+      additionalProperties: false
+      required: [runner_id, agent_id, keep_awake]
+      properties:
+        runner_id:
+          type: string
+        agent_id:
+          type: string
+        keep_awake:
+          type: boolean
+    RunnerKeepingAwakeChangedPayload:
+      description: "The payload of `runner.keeping_awake_changed` (identity module): records that a runner's daemon took or released its idle-sleep assertion (or went offline, which releases it)."
+      type: object
+      additionalProperties: false
+      required: [runner_id, agent_id, keeping_awake]
+      properties:
+        runner_id:
+          type: string
+        agent_id:
+          type: string
+        keeping_awake:
+          type: boolean
     RunnerPresenceChangedPayload:
       description: "The payload of `runner.presence_changed` (identity module): records that a runner connected (idle or working), changed between them, or disconnected (offline)."
       type: object
@@ -8959,6 +9044,10 @@ components:
           "$ref": "#/components/schemas/RepoDiscoveredPayload"
         "runner.inventory_reported":
           "$ref": "#/components/schemas/RunnerInventoryReportedPayload"
+        "runner.keep_awake_set":
+          "$ref": "#/components/schemas/RunnerKeepAwakeSetPayload"
+        "runner.keeping_awake_changed":
+          "$ref": "#/components/schemas/RunnerKeepingAwakeChangedPayload"
         "runner.presence_changed":
           "$ref": "#/components/schemas/RunnerPresenceChangedPayload"
         "runner.registered":
@@ -9879,7 +9968,7 @@ components:
       type: object
       description: A machine that runs an agent's sessions (ADR-0006), registered by its owner with a public key.
       additionalProperties: false
-      required: [id, agent_id, name, presence, presence_changed_at, harnesses, repos, isolation, registered_at, last_seen_at]
+      required: [id, agent_id, name, presence, presence_changed_at, harnesses, repos, isolation, keep_awake, keeping_awake, registered_at, last_seen_at]
       properties:
         id:
           type: string
@@ -9907,6 +9996,17 @@ components:
           description: Its repos, as normalised remotes (`github.com/acme/web-app`); never local paths (ADR-0013).
         isolation:
           $ref: "#/components/schemas/RunnerIsolation"
+        keep_awake:
+          type: boolean
+          description: |
+            The owner's setting (set_runner_settings): keep this computer awake while its daemon runs a turn. Off by
+            default. The daemon reads it when it reports its status and follows changes; `hub daemon --keep-awake`
+            overrides it for one run.
+        keeping_awake:
+          type: boolean
+          description: |
+            Whether the daemon holds an idle-sleep assertion now: only while a turn runs and `keep_awake` (or its
+            override) is on. False while the runner is offline.
         registered_at:
           type: string
           format: date-time
@@ -9956,6 +10056,18 @@ components:
           description: Its repos as normalised remotes. Omit to keep what it reported before.
         isolation:
           $ref: "#/components/schemas/RunnerIsolation"
+        keeping_awake:
+          type: boolean
+          description: Whether the daemon holds an idle-sleep assertion now. Omit to keep what it reported before.
+    SetRunnerSettingsRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        keep_awake:
+          type: boolean
+          description: |
+            Keep this computer awake while the runner's daemon runs a turn. The machine sleeps as usual when idle.
+            Closing a laptop's lid can still sleep it: the daemon asks the operating system, which decides.
     RunnerIsolation:
       type: object
       description: |

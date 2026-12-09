@@ -44,6 +44,7 @@ type Turn struct {
 	SwarmKey     bool      `json:"swarm_key"`      // whether $HUB_SWARM_KEY was set: only an owner's work-mode turn has one
 	SwarmStart   int       `json:"swarm_start"`    // the status of `start_swarm` ($FAKE_HARNESS_SWARM): 0 when not tried
 	SwarmAdd     int       `json:"swarm_add"`      // the status of `add_sub_agent`: 0 when not tried
+	Cut          bool      `json:"cut"`            // whether the run was cut off ($FAKE_HARNESS_CUTS)
 	Limited      bool      `json:"limited"`        // whether it answered with a usage limit ($FAKE_HARNESS_LIMITS)
 	SwarmKeyHash string    `json:"swarm_key_hash"` // SHA-256 (hex) of $HUB_SWARM_KEY, to compare with a swarm's key_hash
 	SwarmSecret  bool      `json:"swarm_secret"`   // whether the swarm key showed in the arguments or the prompt (it must not)
@@ -165,6 +166,12 @@ func run() error {
 			return err
 		}
 	}
+	if started := os.Getenv("FAKE_HARNESS_STARTED"); started != "" {
+		// Says the harness really runs now (before its sleep), so a test can act while a turn is in flight.
+		if err := os.WriteFile(started, nil, 0o600); err != nil {
+			return err
+		}
+	}
 	sleep := os.Getenv("FAKE_HARNESS_SLEEP")
 	if subAgent {
 		sleep = os.Getenv("FAKE_HARNESS_SUB_SLEEP")
@@ -205,6 +212,23 @@ func run() error {
 			time.Sleep(20 * time.Millisecond)
 		}
 	}
+	if cut(&turn) {
+		// $FAKE_HARNESS_CUTS runs (of the sessions whose label starts with $FAKE_HARNESS_CUT_FOR) are cut off after their
+		// sleep, as a lost connection does: with $FAKE_HARNESS_CUT_STYLE=network the harness says so on stderr
+		// (a fetch that failed), with "plain" it says some progress on stdout and exits 1 (what a machine's sleep leaves),
+		// with "silent" it exits 1 before it wrote anything.
+		switch os.Getenv("FAKE_HARNESS_CUT_STYLE") {
+		case "network":
+			fmt.Fprintln(os.Stderr, "TypeError: fetch failed (cause: Error: read ECONNRESET)")
+		case "plain":
+			fmt.Println("working on it")
+		}
+		turn.End = time.Now()
+		if err := record(turn); err != nil {
+			return err
+		}
+		os.Exit(1)
+	}
 	if raw, err := os.ReadFile(turn.TokenFile); err == nil {
 		sum := sha256.Sum256([]byte(strings.TrimSpace(string(raw))))
 		turn.TokenHashEnd = hex.EncodeToString(sum[:])
@@ -227,6 +251,24 @@ func run() error {
 	}
 	os.Exit(code)
 	return nil
+}
+
+// cut says whether this run is one of the first $FAKE_HARNESS_CUTS that are cut off; a counter file tells which run this is.
+func cut(turn *Turn) bool {
+	n, _ := strconv.Atoi(os.Getenv("FAKE_HARNESS_CUTS"))
+	if n <= 0 || !strings.HasPrefix(turn.SessionLabel, os.Getenv("FAKE_HARNESS_CUT_FOR")) {
+		return false
+	}
+	counter := os.Getenv("FAKE_HARNESS_LOG") + ".cuts"
+	seen, _ := os.ReadFile(counter)
+	if len(seen) >= n {
+		return false
+	}
+	if err := os.WriteFile(counter, append(seen, 'x'), 0o600); err != nil {
+		return false
+	}
+	turn.Cut = true
+	return true
 }
 
 // limited says whether this run is one of the first $FAKE_HARNESS_LIMITS that answer with a usage limit; a counter file

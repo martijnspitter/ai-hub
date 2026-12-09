@@ -91,6 +91,14 @@ func (d *Daemon) leadWakeTurn(ctx context.Context, threadID string, items []clie
 	d.mu.Unlock()
 	d.countTurn(1)
 	res, err := d.runTurn(ctx, threadID, items, client.WakeModeWork, false)
+	for res == turnFailed && d.lostConnection(ctx, err) {
+		// The hub went away: the wake is kept until it is back, and not a failed attempt (#572, as in #340).
+		d.log.WarnContext(ctx, "the lead wake failed because the hub is unreachable; waiting for it", "thread", threadID, "error", err)
+		if d.connWait(ctx, classLead, nil) != nil {
+			break
+		}
+		res, err = d.runTurn(ctx, threadID, items, client.WakeModeWork, false)
+	}
 	d.countTurn(-1)
 	d.mu.Lock()
 	delete(d.wakeTold, threadID)

@@ -19,6 +19,8 @@ const (
 	TypeOrgNamed                = domain.TypeOrgNamed                // org.named
 	TypeRepoDiscovered          = domain.TypeRepoDiscovered          // repo.discovered
 	TypeRunnerInventoryReported = domain.TypeRunnerInventoryReported // runner.inventory_reported
+	TypeRunnerKeepAwakeSet      = domain.TypeRunnerKeepAwakeSet      // runner.keep_awake_set
+	TypeRunnerKeepingAwake      = domain.TypeRunnerKeepingAwake      // runner.keeping_awake_changed
 	TypeRunnerPresenceChanged   = domain.TypeRunnerPresenceChanged   // runner.presence_changed
 	TypeRunnerRegistered        = domain.TypeRunnerRegistered        // runner.registered
 	TypeRunnerRevoked           = domain.TypeRunnerRevoked           // runner.revoked
@@ -48,6 +50,10 @@ type (
 	RepoDiscovered = domain.RepoDiscovered
 	// RunnerInventoryReported is runner.inventory_reported: records what a runner can run.
 	RunnerInventoryReported = domain.RunnerInventoryReported
+	// RunnerKeepAwakeSet is runner.keep_awake_set: records that the owner turned a runner's keep-awake setting on or off.
+	RunnerKeepAwakeSet = domain.RunnerKeepAwakeSet
+	// RunnerKeepingAwakeChanged is runner.keeping_awake_changed: records that a runner's daemon took or released its idle-sleep assertion.
+	RunnerKeepingAwakeChanged = domain.RunnerKeepingAwakeChanged
 	// RunnerPresenceChanged is runner.presence_changed: records that a runner connected (idle or working), changed between them, or disconnected (offline.
 	RunnerPresenceChanged = domain.RunnerPresenceChanged
 	// RunnerRegistered is runner.registered: records that an owner registered a runner for their personal agent with its public key.
@@ -81,6 +87,8 @@ var All = []kernel.Event{
 	OrgNamed{},
 	RepoDiscovered{},
 	RunnerInventoryReported{},
+	RunnerKeepAwakeSet{},
+	RunnerKeepingAwakeChanged{},
 	RunnerPresenceChanged{},
 	RunnerRegistered{},
 	RunnerRevoked{},

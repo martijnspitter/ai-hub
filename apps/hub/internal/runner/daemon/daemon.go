@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"os"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -81,6 +82,25 @@ type Config struct {
 	LimitProbeGrace time.Duration
 	LimitPoll       time.Duration
 	Now             func() time.Time
+	// A lost connection (#572) is a pause, not a failure. ConnBackoff is the pause between probes of the hub (its public get_server_info)
+	// (default 5s, 10s, 30s, 1m; the last repeats) and ConnProbe the probe (default: get_server_info). ClockCheck
+	// is how often the daemon compares its wall and monotonic clocks (default 5s): a drift bigger than ClockJump
+	// (default 30s) means the machine slept, and a turn that failed meanwhile was cut off by it. Clock is the clocks.
+	ConnBackoff []time.Duration
+	ConnProbe   func(ctx context.Context) error
+	// ConnSleep waits before a session resumes after a cut-off (default: a real sleep). The wait follows ResumeBackoff
+	// (default 5s, 10s, 30s, 1m; the last repeats) over a session's consecutive cut-offs, even when the hub answers at
+	// once, and starts again at the first after a turn that wasn't cut off.
+	ResumeBackoff []time.Duration
+	ConnSleep     func(ctx context.Context, d time.Duration)
+	ClockCheck    time.Duration
+	ClockJump     time.Duration
+	Clock         Clock
+	// KeepAwake (#572) overrides the owner's keep-awake setting on the hub for this run: nil follows the hub, which has
+	// it off until the owner turns it on. Inhibitor takes the idle-sleep assertion (default: the operating system's).
+	KeepAwake *bool
+	Inhibitor Inhibitor
+
 	// SessionTokenDir is where a runner's per-session token files live (ADR-0034); default a private temporary directory.
 	SessionTokenDir string
 	TokenRenew      time.Duration // how often a running turn's session token is minted again (default 40m)
@@ -150,6 +170,24 @@ func (c Config) withDefaults() Config {
 	if c.LimitPoll <= 0 {
 		c.LimitPoll = 30 * time.Second
 	}
+	if len(c.ConnBackoff) == 0 {
+		c.ConnBackoff = DefaultConnBackoff
+	}
+	if c.ClockCheck <= 0 {
+		c.ClockCheck = 5 * time.Second
+	}
+	if c.ClockJump <= 0 {
+		c.ClockJump = 30 * time.Second
+	}
+	if len(c.ResumeBackoff) == 0 {
+		c.ResumeBackoff = DefaultConnBackoff
+	}
+	if c.ConnSleep == nil {
+		c.ConnSleep = sleep
+	}
+	if c.Clock == nil {
+		c.Clock = newSystemClock()
+	}
 	if c.TokenRenew <= 0 {
 		c.TokenRenew = DefaultTokenRenew
 	}
@@ -197,6 +235,11 @@ type Daemon struct {
 	paused map[string]string // session id → why it waits (guarded by mu): its hold is renewed as waiting with this note
 	root   context.Context   // Run's context, for what outlives a turn (guarded by mu)
 
+	conn   connState    // the connection every turn waits on while it is lost (#572)
+	awake  awakeState   // keeping the computer awake while a harness runs (#572)
+	clock  clockSample  // the last reading of the wall and monotonic clocks
+	sleeps atomic.Int64 // times the machine slept since the daemon started
+
 	tokenDirOnce sync.Once // the directory of the sessions' token files, made at the first one
 	tokenDir     string
 	tokenDirErr  error
@@ -219,8 +262,9 @@ func New(cfg Config) *Daemon {
 	d := &Daemon{
 		cfg: cfg, subSlots: make(chan struct{}, cfg.MaxSubAgents), log: cfg.Logger.With("harness", cfg.Recipe.Harness), slots: make(chan struct{}, cfg.MaxParallel),
 		subAgents: map[string]context.CancelFunc{}, tracked: map[string]bool{}, modes: map[string]client.WakeMode{}, handoffs: map[string]bool{}, threads: map[string]*threadQueue{}, queuedDuringTurn: map[string]bool{}, attempts: map[string]int{}, leadWakes: map[string]bool{}, leadEnded: map[string]pendingWake{}, leadFails: map[string]int{}, wakeTold: map[string]pendingWake{}, turnsChanged: make(chan struct{}, 1),
-		limits: newLimitGates(), paused: map[string]string{},
+		limits: newLimitGates(), paused: map[string]string{}, conn: newConnState(),
 	}
+	d.awake.override = cfg.KeepAwake
 	d.keys = newSwarmKeys(cfg.SwarmKeyFile, cfg.SwarmKeySkew, d.now, d.log)
 	d.wt = worktrees{root: cfg.WorktreeRoot, log: d.log}
 	d.keys.loadSwarmKeys()
@@ -264,6 +308,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 		stopSwarms()
 		cancelRun()
 		d.wg.Wait()
+		d.releaseAwake()
 		stopReporting()
 		d.removeTokenDir()
 		d.log.Info("hub daemon stopped")
@@ -278,6 +323,11 @@ func (d *Daemon) Run(ctx context.Context) error {
 	go func() {
 		defer d.wg.Done()
 		d.guard("watch swarms", func() { d.watchSwarms(swarmCtx) })
+	}()
+	d.wg.Add(1)
+	go func() {
+		defer d.wg.Done()
+		d.guard("watch for sleep", func() { d.watchSleep(swarmCtx) })
 	}()
 	d.wg.Add(1)
 	go func() {
@@ -611,6 +661,14 @@ func (d *Daemon) turn(ctx context.Context, threadID string, items []client.Inbox
 	d.countTurn(1)
 	mode, forOthers := d.modeOf(items)
 	res, err := d.runTurn(ctx, threadID, items, mode, forOthers)
+	for res == turnFailed && d.lostConnection(ctx, err) {
+		// The hub went away before the harness could run (#572): not a failed attempt. Wait for it, then try again.
+		log.WarnContext(ctx, "the turn failed because the hub is unreachable; waiting for it", "error", err)
+		if d.connWait(ctx, d.turnClass(threadID, false), nil) != nil {
+			break
+		}
+		res, err = d.runTurn(ctx, threadID, items, mode, forOthers)
+	}
 	d.countTurn(-1)
 	if ctx.Err() != nil {
 		return // shutting down: the items' leases run out and they come back after a restart
@@ -673,6 +731,11 @@ func (d *Daemon) countTurn(delta int) {
 	d.mu.Lock()
 	d.turns += delta
 	d.mu.Unlock()
+	d.signalStatus()
+}
+
+// signalStatus tells the status reporter that something it reports changed.
+func (d *Daemon) signalStatus() {
 	select {
 	case d.turnsChanged <- struct{}{}:
 	default:
@@ -711,9 +774,12 @@ func (d *Daemon) reportStatus(ctx context.Context) {
 func (d *Daemon) report(ctx context.Context, presence client.RunnerPresence) {
 	harnesses, repos := append([]string{}, d.cfg.Runner.Harnesses...), d.inventoryRepos()
 	resp, err := d.cfg.API.ReportRunnerStatusWithResponse(ctx, &client.ReportRunnerStatusParams{IdempotencyKey: "status-" + uuid.NewString()},
-		client.RunnerStatusRequest{Presence: presence, Harnesses: &harnesses, Repos: &repos, Isolation: d.isolationReport()})
+		client.RunnerStatusRequest{Presence: presence, Harnesses: &harnesses, Repos: &repos, Isolation: d.isolationReport(), KeepingAwake: ptr(d.keepingAwake())})
 	if err == nil && resp.JSON200 == nil {
 		err = problemError("report_runner_status", resp.StatusCode(), resp.ApplicationproblemJSONDefault)
+	}
+	if err == nil && presence != client.RunnerPresenceOffline {
+		d.setKeepAwake(resp.JSON200.KeepAwake) // the owner's setting, read on start and followed with every report
 	}
 	if err != nil && ctx.Err() == nil {
 		d.log.WarnContext(ctx, "couldn't report the runner's status", "presence", presence, "error", err)
@@ -729,3 +795,5 @@ func (d *Daemon) isolationReport() *client.RunnerIsolation {
 	version := d.cfg.IsolationVersion
 	return &client.RunnerIsolation{Name: client.RunnerIsolationName(name), Version: &version}
 }
+
+func ptr[T any](v T) *T { return &v }

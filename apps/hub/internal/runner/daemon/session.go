@@ -458,9 +458,18 @@ type execTurn struct {
 	kind     PromptKind // what the thread's history needs the prompt to say (#285)
 	label    string
 	usage    *Usage
-	// continuing resumes a session whose last turn a usage limit cut off (#340): the prompt says to carry on.
-	continuing bool
+	// continuing resumes a session whose last turn was cut off (#340, #572): the prompt says why and to carry on.
+	continuing cutOff
 }
+
+// cutOff is why a session's last turn was cut off.
+type cutOff int
+
+const (
+	notCutOff        cutOff = iota
+	cutOffLimit             // a usage limit (#340)
+	cutOffConnection        // a lost connection (#572)
+)
 
 // exec runs one turn of the harness and returns the commands it was denied, when the harness says so. The session
 // acts as the agent through the token file (never the token in argv or the prompt), and its replies say which
@@ -476,8 +485,11 @@ func (d *Daemon) exec(ctx context.Context, t execTurn) (denied []string, err err
 		}
 		return p
 	}
-	if t.continuing {
+	switch t.continuing {
+	case cutOffLimit:
 		t.prompt = r.ContinuePrompt(t.threadID, t.spaceID)
+	case cutOffConnection:
+		t.prompt = r.ReconnectPrompt(t.threadID, t.spaceID)
 	}
 	if t.mode == client.WakeModeWork {
 		prompt := t.prompt
@@ -542,7 +554,11 @@ func (d *Daemon) exec(ctx context.Context, t execTurn) (denied []string, err err
 	recentOut, recentErr := limitTail{size: 1 << 20}, limitTail{size: 16 << 10}
 	result := r.readResult()
 	cmd.Stdout, cmd.Stderr = io.MultiWriter(&out, &recentOut, result), io.MultiWriter(&out, &recentErr)
+	d.sampleClock()
+	sleptBefore := d.sleeps.Load()
+	d.harnessRunning(1)
 	runErr := cmd.Run()
+	d.harnessRunning(-1)
 	size := out.size()
 	if t.usage != nil {
 		// A turn that failed or was stopped used tokens too: report what the harness said before it ended.
@@ -560,6 +576,15 @@ func (d *Daemon) exec(ctx context.Context, t execTurn) (denied []string, err err
 				}
 				return nil, &limitError{Limit: lim, err: err}
 			}
+		}
+	}
+	if ctx.Err() == nil {
+		if cause, lost := d.cutOffByConnection(ctx, r, recentOut.Bytes(), recentErr.Bytes(), runErr, sleptBefore); lost {
+			err := &harnessError{bin: r.Bin, err: errors.New(cause), size: size, tail: out.String()}
+			if runErr != nil {
+				err.err = fmt.Errorf("%s: %w", cause, runErr)
+			}
+			return nil, &connLostError{err: err, nothing: size == 0}
 		}
 	}
 	if runErr != nil {

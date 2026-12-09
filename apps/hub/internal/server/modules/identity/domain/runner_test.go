@@ -19,7 +19,11 @@ func applyRunner(r Runner, e kernel.Event) Runner {
 	case RunnerInventoryReported:
 		r.Harnesses, r.Repos, r.Isolation, r.IsolationVersion = ev.Harnesses, ev.Repos, ev.Isolation, ev.IsolationVersion
 	case RunnerRevoked:
-		r.Revoked, r.Presence = true, PresenceOffline
+		r.Revoked, r.Presence, r.KeepingAwake = true, PresenceOffline, false
+	case RunnerKeepAwakeSet:
+		r.KeepAwake = ev.KeepAwake
+	case RunnerKeepingAwakeChanged:
+		r.KeepingAwake = ev.KeepingAwake
 	}
 	return r
 }
@@ -176,4 +180,35 @@ func TestReportStatusRecordsTheRunnersIsolation(t *testing.T) {
 	)
 	kerneltest.Given(t, Runner{}, applyRunner, registered, connected).When(report(PresenceIdle, Inventory{Isolation: "docker"})).ThenError("invalid_isolation")
 	kerneltest.Given(t, Runner{}, applyRunner, registered, connected).When(report(PresenceIdle, Inventory{Isolation: IsolationNono, IsolationVersion: "v 1 !"})).ThenError("invalid_isolation")
+}
+
+func TestKeepAwakeIsOffByDefaultAndRecordsOnlyChanges(t *testing.T) {
+	set := func(on bool) func(Runner) ([]kernel.Event, error) {
+		return func(r Runner) ([]kernel.Event, error) { return SetKeepAwake(r, on) }
+	}
+	on := RunnerKeepAwakeSet{RunnerID: "run_1", AgentID: "agt_anna", KeepAwake: true}
+	kerneltest.Given(t, Runner{}, applyRunner, registered).When(set(false)).ThenNothing()
+	kerneltest.Given(t, Runner{}, applyRunner, registered).When(set(true)).Then(on)
+	kerneltest.Given(t, Runner{}, applyRunner, registered, on).When(set(true)).ThenNothing()
+	kerneltest.Given(t, Runner{}, applyRunner, registered, on).When(set(false)).Then(RunnerKeepAwakeSet{RunnerID: "run_1", AgentID: "agt_anna"})
+	kerneltest.Given(t, Runner{}, applyRunner).When(set(true)).ThenError("runner_not_found")
+	kerneltest.Given(t, Runner{}, applyRunner, registered, RunnerRevoked{RunnerID: "run_1", AgentID: "agt_anna"}).When(set(true)).ThenError("runner_not_found")
+}
+
+func TestAReportRecordsWhenTheDaemonStartsAndStopsKeepingAwake(t *testing.T) {
+	yes, no := true, false
+	taking := RunnerKeepingAwakeChanged{RunnerID: "run_1", AgentID: "agt_anna", KeepingAwake: true}
+	releasing := RunnerKeepingAwakeChanged{RunnerID: "run_1", AgentID: "agt_anna"}
+	working := RunnerPresenceChanged{RunnerID: "run_1", AgentID: "agt_anna", Presence: PresenceWorking}
+	// A report that doesn't say keeps what there was; one that says the same is a heartbeat.
+	kerneltest.Given(t, Runner{}, applyRunner, registered, connected).When(report(PresenceIdle, Inventory{})).ThenNothing()
+	kerneltest.Given(t, Runner{}, applyRunner, registered, connected).When(report(PresenceWorking, Inventory{KeepingAwake: &yes})).Then(working, taking)
+	kerneltest.Given(t, Runner{}, applyRunner, registered, connected, working, taking).When(report(PresenceWorking, Inventory{KeepingAwake: &yes})).ThenNothing()
+	kerneltest.Given(t, Runner{}, applyRunner, registered, connected, working, taking).When(report(PresenceIdle, Inventory{KeepingAwake: &no})).Then(
+		RunnerPresenceChanged{RunnerID: "run_1", AgentID: "agt_anna", Presence: PresenceIdle}, releasing)
+	// Going offline releases it, whatever the report says.
+	kerneltest.Given(t, Runner{}, applyRunner, registered, connected, working, taking).When(report(PresenceOffline, Inventory{})).Then(
+		RunnerPresenceChanged{RunnerID: "run_1", AgentID: "agt_anna", Presence: PresenceOffline}, releasing)
+	kerneltest.Given(t, Runner{}, applyRunner, registered, connected, working, taking).When(func(r Runner) ([]kernel.Event, error) { return MarkOffline(r), nil }).Then(
+		RunnerPresenceChanged{RunnerID: "run_1", AgentID: "agt_anna", Presence: PresenceOffline}, releasing)
 }
