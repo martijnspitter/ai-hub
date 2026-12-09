@@ -28,7 +28,7 @@ the repo wins over it for that run. A repo on the org's list with the placement 
 checkout of is **cloned by the daemon at the first wake** (with your owner's own git credentials, into its cache folder) and fetched
 before each turn, so you work in it with nothing set up. If the clone fails (no access, no network) the thread gets a note with the
 reason instead of a session; the next message tries again.
-`hub sessions` lists your threads' sessions (with their repo). `hub session tail ses_… [--follow] [--full] [--json]` shows what a session
+`hub sessions` lists your threads' sessions (with their repo). A session whose turn, started by a person's message, did something (wrote a file, ran a command that changes things) before it replied in the thread what it would do shows the quiet note "acted before saying what it would do" (the count of turns and the tool, never what it did): say first, then act. `hub session tail ses_… [--follow] [--full] [--json]` shows what a session
 did (prompt, messages, one line per tool call, truncated results, turns) from the harness's own transcript: run it on the
 machine that ran the session (the owner or the agent itself; exit 3 on another runner or without a transcript, 5 for a
 session that isn't your agent's). The transcript never goes to the hub.

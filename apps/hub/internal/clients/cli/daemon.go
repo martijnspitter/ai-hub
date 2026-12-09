@@ -478,8 +478,29 @@ func renderSessions(w io.Writer, list []client.ThreadSession) error {
 		if s.Note != nil && *s.Note != "" {
 			_, _ = fmt.Fprintf(w, "  note: %s\n", strings.ReplaceAll(*s.Note, "\n", "\n    "))
 		}
+		if line := actedBeforeSayingLine(s); line != "" {
+			_, _ = fmt.Fprintln(w, line)
+		}
 	}
 	return nil
+}
+
+// actedBeforeSayingLine is the quiet note of #608: turns a person's message started in which the agent acted before
+// saying in the thread what it would do. The count and the last tool's name; never what it did.
+func actedBeforeSayingLine(s client.ThreadSession) string {
+	if s.ActedBeforeSaying == nil || *s.ActedBeforeSaying < 1 {
+		return ""
+	}
+	line := "  acted before saying what it would do"
+	if *s.ActedBeforeSaying > 1 {
+		line += fmt.Sprintf(" (%d turns", *s.ActedBeforeSaying)
+	} else {
+		line += " (1 turn"
+	}
+	if s.ActedBeforeSayingTool != nil && *s.ActedBeforeSayingTool != "" {
+		line += ", last: " + *s.ActedBeforeSayingTool
+	}
+	return line + ")"
 }
 
 // envOr is the environment variable's value, or fallback when it is unset or empty.

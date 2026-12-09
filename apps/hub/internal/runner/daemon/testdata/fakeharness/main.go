@@ -233,6 +233,9 @@ func run() error {
 		sum := sha256.Sum256([]byte(strings.TrimSpace(string(raw))))
 		turn.TokenHashEnd = hex.EncodeToString(sum[:])
 	}
+	if err := writeTranscript(turn); err != nil {
+		return err
+	}
 	code, _ := strconv.Atoi(os.Getenv("FAKE_HARNESS_EXIT"))
 	if crash {
 		code = 1
@@ -251,6 +254,35 @@ func run() error {
 	}
 	os.Exit(code)
 	return nil
+}
+
+// writeTranscript keeps the harness's own transcript of the turn, as pi and Claude Code do on the machine that runs
+// them (#608): $FAKE_HARNESS_TRANSCRIPT is a recorded one ({{THREAD}} is the thread the prompt points at), appended to
+// the session's file under $FAKE_HARNESS_TRANSCRIPT_ROOT (pi-agent/ and claude/ in it, where the daemon's test looks).
+func writeTranscript(turn Turn) error {
+	fixture, root := os.Getenv("FAKE_HARNESS_TRANSCRIPT"), os.Getenv("FAKE_HARNESS_TRANSCRIPT_ROOT")
+	if fixture == "" || root == "" || turn.Session == "" {
+		return nil
+	}
+	raw, err := os.ReadFile(fixture)
+	if err != nil {
+		return err
+	}
+	text := strings.ReplaceAll(string(raw), "{{THREAD}}", turn.Thread)
+	path := filepath.Join(root, "claude", "projects", "work", turn.Session+".jsonl")
+	if turn.Harness == "pi" {
+		path = filepath.Join(root, "pi-agent", "sessions", "work", "20260105T090000_"+turn.Session+".jsonl")
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = f.Close() }()
+	_, err = f.WriteString(text)
+	return err
 }
 
 // cut says whether this run is one of the first $FAKE_HARNESS_CUTS that are cut off; a counter file tells which run this is.

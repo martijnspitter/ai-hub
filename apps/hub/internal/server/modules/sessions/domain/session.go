@@ -22,6 +22,9 @@ const (
 	TypeSessionStopRequested = "thread_session.stop_requested"
 	// TypeSessionTokenIssued: the hub minted the token a session runs with (ADR-0034). Ids only, never the token.
 	TypeSessionTokenIssued = "session.token_issued"
+	// TypeSessionActedBeforeSaying: a turn a person's message started did something before its first reply in the thread
+	// (#608). The fact and a tool name only.
+	TypeSessionActedBeforeSaying = "thread_session.acted_before_saying"
 	// TypeSessionUsageReported: what one turn of a session used, as its holder reported it (#297). Numbers only.
 	TypeSessionUsageReported = "thread_session.usage_reported"
 )
@@ -137,6 +140,19 @@ type SessionUsageReported struct {
 
 // EventType implements kernel.Event.
 func (SessionUsageReported) EventType() string { return TypeSessionUsageReported }
+
+// SessionActedBeforeSaying is the soft check of #608: a turn a person's message started did something with side effects
+// before its first reply in the thread. The tool's name only (ADR-0012): the struct has no room for a command, a file
+// name or any text.
+type SessionActedBeforeSaying struct {
+	SessionID string `json:"session_id"`
+	AgentID   string `json:"agent_id"`
+	ThreadID  string `json:"thread_id"`
+	Tool      string `json:"tool"`
+}
+
+// EventType implements kernel.Event.
+func (SessionActedBeforeSaying) EventType() string { return TypeSessionActedBeforeSaying }
 
 // SessionTokenIssued is the audit trail of a minted session token (ADR-0034 decision 10): who it acts for, what it is
 // bound to and how far it reaches, as the hub derived them. Ids only: never the token, never its hash.
@@ -266,6 +282,29 @@ func ReportUsage(s Session, holder string, u Usage, now time.Time) ([]kernel.Eve
 		SessionID: s.ID, AgentID: s.AgentID, ThreadID: s.ThreadID, Harness: s.Harness, SwarmID: u.SwarmID, Model: u.Model,
 		InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, CacheReadTokens: u.CacheReadTokens, CacheWriteTokens: u.CacheWriteTokens, CostUSD: u.CostUSD,
 	}}, nil
+}
+
+var errInvalidTool = kernel.Invalid("invalid_tool", "the tool must be a short name like Edit or Bash",
+	"Send only the tool's name (a letter, then letters, digits and . _ -, up to 40): never a command, a path or text.")
+
+var toolName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.-]{0,39}$`)
+
+// ReportActedBeforeSaying records that a turn acted before saying what it would do (#608), from the session's holder
+// (someone else's unexpired hold refuses it). The tool's name is all it says.
+func ReportActedBeforeSaying(s Session, holder, tool string, now time.Time) ([]kernel.Event, error) {
+	if !s.Exists {
+		return nil, ErrNotFound
+	}
+	if !printable(holder) {
+		return nil, errInvalidHolder
+	}
+	if !toolName.MatchString(tool) {
+		return nil, errInvalidTool
+	}
+	if s.heldByOther(holder, now) {
+		return nil, ErrHeld
+	}
+	return []kernel.Event{SessionActedBeforeSaying{SessionID: s.ID, AgentID: s.AgentID, ThreadID: s.ThreadID, Tool: tool}}, nil
 }
 
 // Sanity limits on one turn's numbers: a report beyond them is a bug or an attack, not a turn.

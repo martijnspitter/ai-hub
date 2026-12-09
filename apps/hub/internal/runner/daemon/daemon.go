@@ -16,6 +16,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/clients/transcript"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
@@ -49,8 +50,11 @@ type Config struct {
 	ReposRoot  string
 	CloneGrace time.Duration
 	CloneURLs  func(repo string) []string
-	Env        []string // the environment woken sessions inherit (os.Environ()); hub credentials are replaced
-	Holder     string   // this process's name on the hub's session holds; default hub-daemon@<host>/<pid>-<random>
+	// Transcripts is where the harnesses keep their transcripts on this machine (default: their own folders): the check
+	// that a person-triggered turn said what it would do before it acted reads them (#608). Tests point it elsewhere.
+	Transcripts transcript.Roots
+	Env         []string // the environment woken sessions inherit (os.Environ()); hub credentials are replaced
+	Holder      string   // this process's name on the hub's session holds; default hub-daemon@<host>/<pid>-<random>
 
 	Model         string        // the model the agent's own turns run on (#175); "" for the harness's default
 	SubAgentModel string        // the model its sub-agents run on; "" for the harness's default

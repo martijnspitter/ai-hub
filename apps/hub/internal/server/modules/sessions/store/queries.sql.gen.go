@@ -13,7 +13,7 @@ import (
 )
 
 const heldSessionOfThread = `-- name: HeldSessionOfThread :one
-SELECT id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq, repo, runner_id, stop_requested_at, note, end_reason, hold_seq FROM thread_sessions WHERE agent_id = $1 AND thread_id = $2 AND state <> 'ended'
+SELECT id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq, repo, runner_id, stop_requested_at, note, end_reason, hold_seq, acted_before_saying, acted_before_saying_tool FROM thread_sessions WHERE agent_id = $1 AND thread_id = $2 AND state <> 'ended'
 `
 
 type HeldSessionOfThreadParams struct {
@@ -44,6 +44,8 @@ func (q *Queries) HeldSessionOfThread(ctx context.Context, arg HeldSessionOfThre
 		&i.Note,
 		&i.EndReason,
 		&i.HoldSeq,
+		&i.ActedBeforeSaying,
+		&i.ActedBeforeSayingTool,
 	)
 	return i, err
 }
@@ -158,7 +160,7 @@ func (q *Queries) InsertUsage(ctx context.Context, arg InsertUsageParams) error 
 }
 
 const listSessions = `-- name: ListSessions :many
-SELECT id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq, repo, runner_id, stop_requested_at, note, end_reason, hold_seq FROM thread_sessions
+SELECT id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq, repo, runner_id, stop_requested_at, note, end_reason, hold_seq, acted_before_saying, acted_before_saying_tool FROM thread_sessions
 WHERE agent_id = $1::text AND state = ANY($2::text[])
   AND ($3::text IS NULL OR thread_id = $3::text)
   AND seq < $4::bigint
@@ -209,6 +211,8 @@ func (q *Queries) ListSessions(ctx context.Context, arg ListSessionsParams) ([]T
 			&i.Note,
 			&i.EndReason,
 			&i.HoldSeq,
+			&i.ActedBeforeSaying,
+			&i.ActedBeforeSayingTool,
 		); err != nil {
 			return nil, err
 		}
@@ -221,7 +225,7 @@ func (q *Queries) ListSessions(ctx context.Context, arg ListSessionsParams) ([]T
 }
 
 const lockOpenSessionOfThread = `-- name: LockOpenSessionOfThread :one
-SELECT id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq, repo, runner_id, stop_requested_at, note, end_reason, hold_seq FROM thread_sessions WHERE agent_id = $1 AND thread_id = $2 AND state <> 'ended' FOR UPDATE
+SELECT id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq, repo, runner_id, stop_requested_at, note, end_reason, hold_seq, acted_before_saying, acted_before_saying_tool FROM thread_sessions WHERE agent_id = $1 AND thread_id = $2 AND state <> 'ended' FOR UPDATE
 `
 
 type LockOpenSessionOfThreadParams struct {
@@ -252,12 +256,14 @@ func (q *Queries) LockOpenSessionOfThread(ctx context.Context, arg LockOpenSessi
 		&i.Note,
 		&i.EndReason,
 		&i.HoldSeq,
+		&i.ActedBeforeSaying,
+		&i.ActedBeforeSayingTool,
 	)
 	return i, err
 }
 
 const lockSession = `-- name: LockSession :one
-SELECT id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq, repo, runner_id, stop_requested_at, note, end_reason, hold_seq FROM thread_sessions WHERE id = $1 FOR UPDATE
+SELECT id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq, repo, runner_id, stop_requested_at, note, end_reason, hold_seq, acted_before_saying, acted_before_saying_tool FROM thread_sessions WHERE id = $1 FOR UPDATE
 `
 
 // Locks the session for a change, before the append lock, so two changes to one session queue up.
@@ -283,8 +289,25 @@ func (q *Queries) LockSession(ctx context.Context, id string) (ThreadSession, er
 		&i.Note,
 		&i.EndReason,
 		&i.HoldSeq,
+		&i.ActedBeforeSaying,
+		&i.ActedBeforeSayingTool,
 	)
 	return i, err
+}
+
+const noteActedBeforeSaying = `-- name: NoteActedBeforeSaying :exec
+UPDATE thread_sessions SET acted_before_saying = acted_before_saying + 1, acted_before_saying_tool = $2 WHERE id = $1
+`
+
+type NoteActedBeforeSayingParams struct {
+	ID                    string
+	ActedBeforeSayingTool *string
+}
+
+// A person-triggered turn acted before saying what it would do (#608): one more, and the tool of the last.
+func (q *Queries) NoteActedBeforeSaying(ctx context.Context, arg NoteActedBeforeSayingParams) error {
+	_, err := q.db.Exec(ctx, noteActedBeforeSaying, arg.ID, arg.ActedBeforeSayingTool)
+	return err
 }
 
 const openSessionRunners = `-- name: OpenSessionRunners :many
@@ -326,7 +349,7 @@ func (q *Queries) OpenSessionRunners(ctx context.Context, arg OpenSessionRunners
 }
 
 const sessionByID = `-- name: SessionByID :one
-SELECT id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq, repo, runner_id, stop_requested_at, note, end_reason, hold_seq FROM thread_sessions WHERE id = $1
+SELECT id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq, repo, runner_id, stop_requested_at, note, end_reason, hold_seq, acted_before_saying, acted_before_saying_tool FROM thread_sessions WHERE id = $1
 `
 
 func (q *Queries) SessionByID(ctx context.Context, id string) (ThreadSession, error) {
@@ -351,6 +374,8 @@ func (q *Queries) SessionByID(ctx context.Context, id string) (ThreadSession, er
 		&i.Note,
 		&i.EndReason,
 		&i.HoldSeq,
+		&i.ActedBeforeSaying,
+		&i.ActedBeforeSayingTool,
 	)
 	return i, err
 }

@@ -318,16 +318,24 @@ func (d *Daemon) runTurnHeld(ctx context.Context, threadID string, items []clien
 	}
 	d.keys.setLeadRepo(swarmKey, c.repo)
 	var usage Usage
+	var order *orderCheck
+	byPerson := personTriggered(items, leadWake)
+	if byPerson {
+		order = d.startOrderCheck(s.ResumeId, threadID, items)
+	}
 	if d.cfg.BeforeHarness != nil {
 		d.cfg.BeforeHarness(threadID)
 	}
 	denied, err := d.execGated(turnCtx, s.Id, "", d.turnClass(threadID, leadWake), execTurn{
 		resume: c.resume, kind: d.promptKind(ctx, c.resume, threadID), sessionID: s.ResumeId, threadID: threadID, spaceID: latest.ChannelId, trigger: latest.MessageId,
 		mode: mode, forOthers: forOthers, dir: dir, branch: branch, repo: c.repo, model: d.model(ctx, false), swarmKey: swarmKey, prompt: prompt,
-		tokenFile: tokenFile, queued: queued, answered: answered,
+		tokenFile: tokenFile, queued: queued, answered: answered, byPerson: byPerson,
 		usage: &usage,
 	}, log)
 	d.reportUsage(s.Id, "", usage, log)
+	if order != nil && ctx.Err() == nil {
+		d.finishOrderCheck(order, s.Id, log)
+	}
 	d.keys.endSwarmKey(swarmKey) // a key is only good while its turn runs, however it ended
 	tok.close()                  // so is the session's token (a nil one, with no runner, does nothing)
 	stopRenewing()
@@ -466,6 +474,10 @@ type execTurn struct {
 	// answered are the asks the turn's items answer (#341), by id: the prompt names them, never what they said.
 	answered []string
 	kind     PromptKind // what the thread's history needs the prompt to say (#285)
+	// byPerson: a person's message started the turn (#608): its prompt says to reply with the plan before acting, and
+	// the daemon checks the order of the turn afterwards. False for a sub-agent, a lead wake, an agent's or an
+	// integration's message; the reconnect and continue prompts never carry the rule.
+	byPerson bool
 	label    string
 	usage    *Usage
 	// continuing resumes a session whose last turn was cut off (#340, #572): the prompt says why and to carry on.
@@ -504,7 +516,10 @@ func (d *Daemon) exec(ctx context.Context, t execTurn) (denied []string, err err
 	if t.mode == client.WakeModeWork {
 		prompt := t.prompt
 		if prompt == "" {
-			prompt = r.WorkPrompt(t.threadID, t.spaceID, t.branch, t.kind)
+			prompt = r.AgentWorkPrompt(t.threadID, t.spaceID, t.branch, t.kind)
+			if t.byPerson {
+				prompt = r.WorkPrompt(t.threadID, t.spaceID, t.branch, t.kind)
+			}
 		}
 		// Only the owner's own work mode gets their permission opt-in; a handoff's work for someone else doesn't.
 		permissionMode := d.cfg.ClaudePermissionMode
@@ -515,7 +530,10 @@ func (d *Daemon) exec(ctx context.Context, t execTurn) (denied []string, err err
 	} else {
 		prompt := t.prompt
 		if prompt == "" {
-			prompt = r.Prompt(t.threadID, t.spaceID, t.kind)
+			prompt = r.AgentPrompt(t.threadID, t.spaceID, t.kind)
+			if t.byPerson {
+				prompt = r.Prompt(t.threadID, t.spaceID, t.kind)
+			}
 		}
 		args = r.Args(t.resume, t.sessionID, note(prompt))
 	}
