@@ -10,7 +10,7 @@ import (
 // A type that drops out of the registration would silently stop feeding the read model (Rebuild would lose it too).
 func TestProjectorHandlesExactlyTheseEventTypes(t *testing.T) {
 	t.Parallel()
-	want := []string{domain.TypeConnectionCreated, domain.TypeConnectionRevoked, domain.TypeEventReceived}
+	want := []string{domain.TypeConnectionCreated, domain.TypeConnectionRevoked, domain.TypeEventReceived, "message.deleted", "message.edited", "message.posted"}
 	slices.Sort(want)
 	if got := NewProjector().router.Types(); !slices.Equal(got, want) {
 		t.Fatalf("handled types:\n got %v\nwant %v", got, want)

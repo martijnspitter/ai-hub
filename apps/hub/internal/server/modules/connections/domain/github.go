@@ -30,14 +30,15 @@ type ghUser struct {
 }
 
 type ghItem struct {
-	Number    int64  `json:"number"`
-	Title     string `json:"title"`
-	State     string `json:"state"`
-	Merged    bool   `json:"merged"`
-	Draft     bool   `json:"draft"`
-	HTMLURL   string `json:"html_url"`
-	UpdatedAt string `json:"updated_at"`
-	User      ghUser `json:"user"`
+	Number    int64    `json:"number"`
+	Title     string   `json:"title"`
+	State     string   `json:"state"`
+	Merged    bool     `json:"merged"`
+	Draft     bool     `json:"draft"`
+	Reviewers []ghUser `json:"requested_reviewers"`
+	HTMLURL   string   `json:"html_url"`
+	UpdatedAt string   `json:"updated_at"`
+	User      ghUser   `json:"user"`
 	Head      struct {
 		Ref string `json:"ref"`
 	} `json:"head"`
@@ -89,6 +90,14 @@ func ParseGitHub(event string, body []byte, containsSecret func(string) bool) (E
 	}
 	if e.Number == 0 {
 		e.Number = p.Number
+	}
+	for i, r := range item.Reviewers {
+		if i == maxLabels {
+			break
+		}
+		if login := w.text("reviewers", r.Login, maxRefRunes); login != "" {
+			e.Reviewers = append(e.Reviewers, login)
+		}
 	}
 	for i, l := range labels {
 		if i == maxLabels {

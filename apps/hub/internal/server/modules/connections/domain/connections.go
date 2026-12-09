@@ -67,8 +67,10 @@ type EventReceived struct {
 	Author       string   `json:"author"`      // login of who opened it
 	Sender       string   `json:"sender"`      // login of who caused this delivery
 	Labels       []string `json:"labels"`
+	Reviewers    []string `json:"reviewers,omitempty"` // logins asked to review (pull requests only)
 	UpdatedAt    string   `json:"updated_at"`
-	Withheld     []string `json:"withheld"` // fields left empty because they held a secret ("withheld: secret detected")
+	Withheld     []string `json:"withheld"`          // fields left empty because they held a secret ("withheld: secret detected")
+	Fetched      bool     `json:"fetched,omitempty"` // the hub fetched this state itself (reconciliation, ADR-0037 decision 12); no delivery
 }
 
 // EventType implements kernel.Event.

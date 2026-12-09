@@ -94,7 +94,42 @@ type Sources struct {
 	// Place resolves ref (any message in the thread) to the thread's id and the scope of its events, for an actor who may
 	// post in the thread (a thread they can't read is not found).
 	Place func(ctx context.Context, a auth.Actor, ref string) (threadID, scope string, err error)
+	// Linked is the live state of the pull requests and issues the thread references, by the keys of its references, plus the pull
+	// request on its agent branch (the connections module; ADR-0037). Asked only after Thread said the reader may read it: whoever
+	// reads the thread reads its items. Nil: no connections module.
+	Linked func(ctx context.Context, threadID string, keys []string) ([]LiveItem, error)
+	// LiveEvents says whether the org has a GitHub connection (connected) and whether deliveries reach the hub (live).
+	LiveEvents func(ctx context.Context) (connected, live bool, err error)
 }
+
+// LiveItem is a pull request or an issue as the org's connection knows it (connections' read model).
+type LiveItem struct {
+	Key       string // acme/web-app#12, lower case: the Reference.Key
+	Repo      string
+	Number    int
+	Kind      string // pull_request or issue
+	Title     string
+	State     string // open, draft, merged or closed
+	Author    string
+	URL       string
+	Reviewers []string
+	Withheld  []string
+	Fetched   bool // the state is from a fetch, not a delivery
+	ViaBranch bool // linked by the thread's agent branch, not by a message
+}
+
+// Sources of a reference's state.
+const (
+	SourceWebhook = "webhook"
+	SourceFetch   = "fetch"
+	SourceCard    = "card"
+)
+
+// Ways a reference is linked to its thread.
+const (
+	LinkedByMessage = "message"
+	LinkedByBranch  = "branch"
+)
 
 // Reference states a reference has without a link@1 card for it.
 const StateUnknown = "unknown"
@@ -105,7 +140,15 @@ type LinkedItem struct {
 	Title string
 	State string
 
-	MessageID string // the message that first linked it
+	MessageID string // the message that first linked it; empty for a pull request linked by the thread's agent branch
+	LinkedBy  string // LinkedByMessage or LinkedByBranch
+
+	// From the org's connection, when it knows the item (ADR-0037); Source says where State comes from (SourceCard for a link@1
+	// card, empty when it is StateUnknown).
+	Source    string
+	Author    string
+	Reviewers []string
+	Withheld  []string
 }
 
 // Waiting is something the thread waits on.
@@ -168,13 +211,16 @@ type Revision struct {
 
 // Overview is where the thread stands.
 type Overview struct {
-	ThreadID     string
-	Summary      Summary
-	Topics       Topics
-	State        string
-	Agents       []Agent
-	WaitingOn    []Waiting
-	References   []LinkedItem
+	ThreadID   string
+	Summary    Summary
+	Topics     Topics
+	State      string
+	Agents     []Agent
+	WaitingOn  []Waiting
+	References []LinkedItem
+	// LiveEvents is nil without a GitHub connection; false when none of its webhooks has arrived in a day: the references' states
+	// are then fetched every few minutes, slower ("no live events").
+	LiveEvents   *bool
 	Participants []auth.Profile
 	Activity     []Entry
 	MoreActivity bool
@@ -204,6 +250,16 @@ func (s *Service) Of(ctx context.Context, a auth.Actor, ref string, activity int
 		return Overview{}, err
 	}
 	in := Input{Thread: t}
+	if s.src.Linked != nil {
+		if in.Live, err = s.src.Linked(ctx, t.ID, referenceKeys(t)); err != nil {
+			return Overview{}, err
+		}
+		if connected, live, err := s.src.LiveEvents(ctx); err != nil {
+			return Overview{}, err
+		} else if connected {
+			in.LiveEvents = &live
+		}
+	}
 	if in.Agents, err = s.src.Agents(ctx, a, t.ID); err != nil {
 		return Overview{}, err
 	}
@@ -270,6 +326,9 @@ type Input struct {
 	Agents   []Agent
 	Asks     []Ask
 	Handoffs []Handoff
+	Live     []LiveItem // the connection's state of the thread's references
+	// LiveEvents: see Overview.LiveEvents.
+	LiveEvents *bool
 
 	Stored    domain.Overview // what the agents keep; Version 0 when the thread has none
 	UpdatedAt *time.Time
@@ -380,7 +439,8 @@ func Derive(in Input, activity int) Overview {
 		entries = append(entries, Entry{Type: EntryOverviewUpdated, At: u.At, Actor: &a, SubjectID: t.ID, Title: title, State: u.Status})
 	}
 	refs, linked, people := messageFacts(t)
-	o.References, o.Participants = refs, people
+	o.References, o.Participants = withLiveState(refs, in.Live), people
+	o.LiveEvents = in.LiveEvents
 	known := slices.Clone(people)
 	for _, ak := range in.Asks {
 		known = append(known, ak.AskedBy)
@@ -439,6 +499,67 @@ func orEmpty[T any](l []T) []T {
 	return l
 }
 
+// isEventLine is the hub's own entry for a change of a linked item (an external_event@1 card): it mentions the item it is about
+// and links nothing.
+func isEventLine(m Message) bool {
+	return slices.ContainsFunc(m.Cards, func(c cards.Card) bool { return c.Key() == "external_event@1" })
+}
+
+// referenceKeys are the keys of the references the thread's messages make.
+func referenceKeys(t Thread) []string {
+	refs, _, _ := messageFacts(t)
+	keys := make([]string, len(refs))
+	for i, r := range refs {
+		keys[i] = r.Key
+	}
+	return keys
+}
+
+// withLiveState gives each reference the connection's state when it has the item (live beats a card's, which an agent typed
+// by hand) and adds the pull requests linked by the thread's agent branch, after the others.
+func withLiveState(refs []LinkedItem, live []LiveItem) []LinkedItem {
+	byKey := make(map[string]LiveItem, len(live))
+	for _, l := range live {
+		byKey[l.Key] = l
+	}
+	out := make([]LinkedItem, 0, len(refs)+len(live))
+	for _, r := range refs {
+		l, ok := byKey[r.Key]
+		if !ok {
+			if r.State != StateUnknown {
+				r.Source = SourceCard
+			}
+			out = append(out, r)
+			continue
+		}
+		delete(byKey, r.Key)
+		out = append(out, applyLive(r, l))
+	}
+	for _, l := range live {
+		if _, left := byKey[l.Key]; !left || !l.ViaBranch {
+			continue
+		}
+		r := Reference{Kind: l.Kind, Repo: l.Repo, Number: l.Number, URL: l.URL, Label: l.Repo + "#" + strconv.Itoa(l.Number), Key: l.Key}
+		out = append(out, applyLive(LinkedItem{Reference: r, LinkedBy: LinkedByBranch}, l))
+	}
+	return out
+}
+
+func applyLive(r LinkedItem, l LiveItem) LinkedItem {
+	r.Kind, r.State, r.Author, r.Reviewers, r.Withheld = l.Kind, l.State, l.Author, l.Reviewers, l.Withheld
+	if l.Title != "" {
+		r.Title = l.Title
+	}
+	if l.URL != "" {
+		r.URL = l.URL
+	}
+	r.Source = SourceWebhook
+	if l.Fetched {
+		r.Source = SourceFetch
+	}
+	return r
+}
+
 // messageFacts reads the thread's messages: the references (a link@1 card gives a state and a title, the newest card
 // for an item wins; a mention gives neither), who took part, and when each reference was first linked.
 func messageFacts(t Thread) (refs []LinkedItem, linked []Entry, people []auth.Profile) {
@@ -470,12 +591,12 @@ func messageFacts(t Thread) (refs []LinkedItem, linked []Entry, people []auth.Pr
 		if state == "" {
 			state = StateUnknown
 		}
-		refs = append(refs, LinkedItem{Reference: r, Title: title, State: state, MessageID: m.ID})
+		refs = append(refs, LinkedItem{Reference: r, Title: title, State: state, MessageID: m.ID, LinkedBy: LinkedByMessage})
 		author := m.Author
 		linked = append(linked, Entry{Type: EntryReferenceLinked, At: m.CreatedAt, Actor: &author, SubjectID: m.ID, Title: r.Label})
 	}
 	for _, m := range t.Messages {
-		if m.Deleted {
+		if m.Deleted || isEventLine(m) {
 			continue
 		}
 		addPerson(m.Author)

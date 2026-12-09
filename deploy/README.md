@@ -102,9 +102,10 @@ config file. Keep it with your other secrets; if you rotate it, people's browser
   with the web app; put no cache or proxy rule in front of it that rewrites it.
 
 ## Connections: GitHub (#423, ADR-0037)
-An admin can connect the org to GitHub, so that the hub *knows* what happens to pull requests and issues (this slice records
-what GitHub sends; showing it in threads follows). **Without a connection nothing changes**: the hub fetches nothing from
-outside and `POST /v1/webhooks/github` answers 404, as for any unknown path.
+An admin can connect the org to GitHub, so that the hub *knows* what happens to pull requests and issues: the live state of every
+pull request and issue a thread references shows in the thread's Overview (and `hub read --overview`), and the thread gets a compact
+event line ("GitHub · pull request acme/web-app#812 merged") when its state changes. **Without a connection nothing changes**: the
+hub fetches nothing from outside and `POST /v1/webhooks/github` answers 404, as for any unknown path.
 
 **1. The master key.** The GitHub App's private key and webhook secret are stored in the database **encrypted** (AES-GCM; every
 secret has its own data key, sealed by your master key, with the key's id stored beside it so keys can rotate). The key is yours:
@@ -150,8 +151,20 @@ leaked). One connection per service.
 repeated `X-GitHub-Delivery` (409 `delivery_replayed`: each delivery is processed once), limits the body to 2 MiB, answers 202 at
 once, and records one `connection.event_received` event per `pull_request` or `issues` delivery, trimmed to the fields the hub
 shows (title, state, branches, labels, people's logins, no body text). Every text goes through the secret guard first: one that
-holds a secret is **withheld** and never stored. These events are visible to the whole org (scope `org`), and appear in the
-event stream; the hub's own audit log (`hub admin audit`) lists who set a connection up and revoked it.
+holds a secret is **withheld** and never stored. The raw deliveries are on **nobody's** event stream (scope `internal`): what people
+see is the state of the items their threads reference, announced with each thread's own scope (see below). The hub's audit log
+(`hub admin audit`) lists who set a connection up and revoked it.
+
+**What shows where (ADR-0037 decisions 2, 3, 10, 12).** A thread references a pull request or issue when a message holds its GitHub
+URL, `owner/repo#12` (or `#12` in a thread with a repo), or a `link` card, or when the pull request's branch is
+`agent/<the last 8 characters of the thread id>` (an agent's worktree branch). **Items no thread references are shown nowhere.**
+Everyone who can read a thread sees its items, whatever their access on GitHub (the thread decides, ADR-0007; a thread is a publishing
+act). When a referenced item changes state the thread gets an event line from the hub (a notice with the source marked, not a message
+by a person; it wakes nobody, and the hub treats its text as data, never instructions). **Reconciliation:** when a reference first
+appears the hub fetches the item at once, and every 5 minutes it fetches the open referenced items if no delivery arrived in the last
+15 minutes, so a missed webhook is fixed within minutes and a hub that GitHub can't reach (no public URL) stays right to within
+them. The Overview says `live_events: false` ("no live events") when no delivery arrived in a day. The hub only ever reads (GET
+pull requests and issues with the installation token).
 
 ## Where runners work (no configuration)
 

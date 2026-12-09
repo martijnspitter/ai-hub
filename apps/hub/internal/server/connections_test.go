@@ -18,6 +18,7 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -44,6 +45,20 @@ type fakeGitHub struct {
 	key    *rsa.PrivateKey
 	pem    string
 	tokens atomic.Int32
+	reads  atomic.Int32 // reads of an item, with the installation token
+
+	mu    sync.Mutex
+	items map[string]string // API path (/repos/acme/web-app/pulls/812) → the JSON GitHub answers with
+}
+
+// setItem makes the fake answer a read of path with body; a path it doesn't know is a 404.
+func (f *fakeGitHub) setItem(path, body string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.items == nil {
+		f.items = map[string]string{}
+	}
+	f.items[path] = body
 }
 
 func newFakeGitHub(t *testing.T) *fakeGitHub {
@@ -59,6 +74,22 @@ func newFakeGitHub(t *testing.T) *fakeGitHub {
 }
 
 func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet {
+		f.mu.Lock()
+		body, ok := f.items[r.URL.Path]
+		f.mu.Unlock()
+		if r.Header.Get("Authorization") != "Bearer fake-installation-token" {
+			http.Error(w, `{"message":"Bad credentials"}`, http.StatusUnauthorized)
+			return
+		}
+		f.reads.Add(1)
+		if !ok {
+			http.Error(w, `{"message":"Not Found"}`, http.StatusNotFound)
+			return
+		}
+		_, _ = io.WriteString(w, body)
+		return
+	}
 	want := fmt.Sprintf("/app/installations/%d/access_tokens", testInstallationID)
 	if r.Method != http.MethodPost || r.URL.Path != want || !f.validJWT(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")) {
 		http.Error(w, `{"message":"Bad credentials"}`, http.StatusUnauthorized)

@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -47,6 +48,10 @@ type Service struct {
 	keys   secretbox.Keyring
 	github GitHubAuth
 	logger *slog.Logger
+
+	threads       Threads
+	now           func() time.Time
+	webhookRecent time.Duration
 }
 
 // Options are what New takes besides the stores.
@@ -56,6 +61,12 @@ type Options struct {
 	// GitHub verifies credentials against GitHub; the real client when nil.
 	GitHub GitHubAuth
 	Logger *slog.Logger
+	// Threads says which repo a thread has, for the bare #12 a message mentions; without it only named references are fetched.
+	Threads Threads
+	// Now is the clock; time.Now when nil.
+	Now func() time.Time
+	// WebhookRecent is how recent a delivery has to be for Reconcile to hold back; WebhookRecent (15 minutes) when 0, never when negative.
+	WebhookRecent time.Duration
 }
 
 // New creates the service.
@@ -69,7 +80,13 @@ func New(events *eventstore.Store, pool *pgxpool.Pool, admins Admins, o Options)
 	if o.Logger == nil {
 		o.Logger = slog.New(slog.DiscardHandler)
 	}
-	return &Service{events: events, pool: pool, q: store.New(pool), admins: admins, keys: o.Keyring, github: o.GitHub, logger: o.Logger}
+	if o.WebhookRecent == 0 {
+		o.WebhookRecent = WebhookRecent
+	}
+	return &Service{
+		events: events, pool: pool, q: store.New(pool), admins: admins, keys: o.Keyring, github: o.GitHub, logger: o.Logger,
+		threads: o.Threads, now: o.Now, webhookRecent: o.WebhookRecent,
+	}
 }
 
 // Errors.

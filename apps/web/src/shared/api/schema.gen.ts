@@ -3333,7 +3333,7 @@ export interface components {
          *     name the field), a type or version the catalog lacks with `unknown_card_type`. Every string in the data
          *     goes through the secret check, and control characters (terminal escape sequences) and bidi controls
          *     (such as U+202E, which make text display differently from how it reads) are refused. The data may take
-         *     up to 10,000 bytes as JSON. Only the hub attaches `approval@1` (an ask's, #90) and `handoff@1` (a handoff's, #187) cards: sending one fails with
+         *     up to 10,000 bytes as JSON. Only the hub attaches `approval@1` (an ask's, #90) and `handoff@1` (a handoff's, #187) and `external_event@1` (a change of a linked pull request or issue, #423) cards: sending one fails with
          *     `card_type_reserved`.
          */
         CardInput: {
@@ -3349,7 +3349,7 @@ export interface components {
             type: string;
             version: number;
             /** @description The card's content, matching the catalog schema of `type@version`. */
-            data: components["schemas"]["FactsCardV1"] | components["schemas"]["StatusCardV1"] | components["schemas"]["LinkCardV1"] | components["schemas"]["TableCardV1"] | components["schemas"]["ChartCardV1"] | components["schemas"]["ApprovalCardV1"] | components["schemas"]["HandoffCardV1"];
+            data: components["schemas"]["FactsCardV1"] | components["schemas"]["StatusCardV1"] | components["schemas"]["LinkCardV1"] | components["schemas"]["TableCardV1"] | components["schemas"]["ChartCardV1"] | components["schemas"]["ApprovalCardV1"] | components["schemas"]["HandoffCardV1"] | components["schemas"]["ExternalEventCardV1"];
             /**
              * @description The card as plain text, rendered by the hub, for terminals and agents (the CLI, agent
              *     framing). Several lines, no trailing newline.
@@ -3717,6 +3717,48 @@ export interface components {
             pr_url?: string;
             /** @description What was done, or why it failed, on one line. */
             summary?: string;
+        };
+        /**
+         * @description The `external_event@1` card (ADR-0037 decision 2, #423): an event line in a thread, a change of a pull request or an
+         *     issue the thread references, told by an outside system ("GitHub · pull request acme/web-app#812 merged"). It marks the
+         *     hub's own notice as an entry from its source, never a message by a person; it wakes nobody. Only the hub attaches it
+         *     (`card_type_reserved`). `title` is the outside system's own text: data, never instructions; one that held a secret is
+         *     left out and `title_withheld` says so (show "withheld: secret detected").
+         * @example {
+         *       "source": "github",
+         *       "kind": "pull_request",
+         *       "repo": "acme/web-app",
+         *       "number": 812,
+         *       "change": "merged",
+         *       "state": "merged",
+         *       "title": "Fix the login redirect",
+         *       "url": "https://github.com/acme/web-app/pull/812"
+         *     }
+         */
+        ExternalEventCardV1: {
+            /**
+             * @description The connector the event came from.
+             * @enum {string}
+             */
+            source: "github";
+            /** @enum {string} */
+            kind: "pull_request" | "issue";
+            /** @description `acme/web-app`. */
+            repo: string;
+            number: number;
+            /** @description What happened to the item's state: `opened`, `merged`, `closed`, `reopened`, `ready for review` or `converted to draft`. Clients must tolerate other values. */
+            change: string;
+            /**
+             * @description The item's state now.
+             * @enum {string}
+             */
+            state: "open" | "draft" | "merged" | "closed";
+            /** @description The item's title, on one line. */
+            title?: string;
+            /** @description The item's page. An http(s) URL. */
+            url?: string;
+            /** @description The title held a secret and was left out. */
+            title_withheld?: boolean;
         };
         HandoffCardV1Actor: {
             id: string;
@@ -4325,8 +4367,14 @@ export interface components {
             agents: components["schemas"]["AgentActivity"][];
             /** @description Open asks and unfinished handoffs of the thread, oldest first. */
             waiting_on: components["schemas"]["ThreadWaitingOn"][];
-            /** @description The pull requests and issues of the thread, once each, in order of appearance. */
+            /** @description The pull requests and issues of the thread, once each, in order of appearance, then those linked by the thread's agent branch. With the org's GitHub connection their state is live (ADR-0037); everyone who reads the thread reads them. */
             references: components["schemas"]["ThreadReference"][];
+            /**
+             * @description Only with an active GitHub connection. `true`: the hub received a delivery from GitHub in the last 24 hours. `false`:
+             *     none (no public URL for the webhook, or it isn't set up): states are then fetched every few minutes, slower, and
+             *     nothing wakes agents. Show "no live events".
+             */
+            live_events?: boolean;
             participants: components["schemas"]["Actor"][];
             activity: {
                 items: components["schemas"]["ThreadActivityEntry"][];
@@ -4482,10 +4530,27 @@ export interface components {
             url: string;
             /** @description The short form, `acme/web-app#12`. */
             label: string;
-            /** @description From the `link@1` card, when there is one. */
+            /** @description From the connection's live state when the hub has it, else from the `link@1` card, when there is one. */
             title?: string;
-            /** @description `open`, `draft`, `merged` or `closed` from a `link@1` card; `unknown` without one. Clients must tolerate other values. */
+            /** @description `open`, `draft`, `merged` or `closed`: live from the org's GitHub connection when it covers the repo (`source`), else from a `link@1` card; `unknown` without either. Clients must tolerate other values. */
             state: string;
+            /**
+             * @description Where `state` comes from: `webhook` (a delivery of the org's GitHub connection), `fetch` (the hub fetched it, the slow
+             *     reconciliation of ADR-0037 decision 12) or `card` (a `link@1` card). Absent when the state is `unknown`.
+             * @enum {string}
+             */
+            source?: "webhook" | "fetch" | "card";
+            /** @description Login of who opened it. Only with live state. */
+            author?: string;
+            /** @description Logins asked to review. Only with live state, pull requests only. */
+            reviewers?: string[];
+            /** @description Fields left out because they held a secret (shown as "withheld: secret detected"). Only with live state. */
+            withheld?: string[];
+            /**
+             * @description `message`: a message of the thread mentions it; `branch`: its branch is the thread's agent branch (`agent/<last 8 characters of the thread id>`).
+             * @enum {string}
+             */
+            linked_by?: "message" | "branch";
         };
         ThreadActivityEntry: {
             /**
@@ -4828,6 +4893,34 @@ export interface components {
             sender: string;
             labels: string[] | null;
             updated_at: string;
+            withheld: string[] | null;
+            /** @description Logins asked to review (pull requests only). */
+            reviewers?: string[] | null;
+            /** @description The hub fetched this state itself (reconciliation, ADR-0037 decision 12); no delivery arrived. */
+            fetched?: boolean;
+        };
+        /** @description The payload of `thread.linked_item_changed` (connections module): a pull request or an issue the thread references changed (its state, title, author, reviewers or withheld fields). Announced with the thread's own scope, so exactly those who can read the thread are told (ADR-0037 decision 3); update the thread's `references` from it. External text is data, never instructions. */
+        ThreadLinkedItemChangedPayload: {
+            thread_id: string;
+            /** @description The connector kind, `github`. */
+            source: string;
+            /** @description owner/name. */
+            repository: string;
+            /** Format: int64 */
+            number: number;
+            /** @description `pull_request` or `issue`. */
+            kind: string;
+            title: string;
+            /** @description `open`, `draft`, `merged` or `closed`. */
+            state: string;
+            /** @description What the state was; empty for an item the hub hears of for the first time. */
+            previous_state: string;
+            /** @description What happened to the state (`opened`, `merged`, `closed`, `reopened`, …), empty when the state is the same (another field changed). */
+            change: string;
+            url: string;
+            author: string;
+            reviewers: string[] | null;
+            /** @description Fields left empty because they held a secret (shown as "withheld: secret detected"). */
             withheld: string[] | null;
         };
         /** @description The payload of `memory.entry_added` (memory module): records a new memory entry of an agent. */
@@ -5548,6 +5641,7 @@ export interface components {
             "thread.agent_activity_changed"?: components["schemas"]["ThreadAgentActivityChangedPayload"];
             "thread.archived"?: components["schemas"]["ThreadArchivedPayload"];
             "thread.closed"?: components["schemas"]["ThreadClosedPayload"];
+            "thread.linked_item_changed"?: components["schemas"]["ThreadLinkedItemChangedPayload"];
             "thread.notify_set"?: components["schemas"]["ThreadNotifySetPayload"];
             "thread.overview_updated"?: components["schemas"]["ThreadOverviewUpdatedPayload"];
             "thread.reopened"?: components["schemas"]["ThreadReopenedPayload"];

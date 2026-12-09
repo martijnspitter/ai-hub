@@ -54,6 +54,9 @@ var catalog = map[string]entry{
 	"handoff@1": {
 		schema: "HandoffCardV1", check: checkHandoffV1, text: handoffV1Text, hubOnly: true,
 	},
+	"external_event@1": {
+		schema: "ExternalEventCardV1", check: checkExternalEventV1, text: externalEventV1Text, hubOnly: true,
+	},
 }
 
 // Keys lists the catalog's entries, sorted ("facts@1", …).
