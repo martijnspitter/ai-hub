@@ -71,6 +71,8 @@ type Runner struct {
 	RevokedAt         *time.Time
 	Isolation         string
 	IsolationVersion  string
+	KeepAwake         bool
+	KeepingAwake      bool
 }
 
 type User struct {

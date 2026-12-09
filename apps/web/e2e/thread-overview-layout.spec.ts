@@ -50,16 +50,16 @@ const busy = overviewOf("msg_root", {
 		items: topics,
 		counts: { total: 60, done: 20, in_progress: 20, not_started: 20, stuck: 0, waiting: 0 },
 	},
-	status: {
-		message_id: "msg_reply",
+	overview: {
+		version: 1,
+		status: "running",
+		agent_status: "running",
+		goal: "A fixed Summary and folding sections",
+		decisions: Array.from({ length: 12 }, (_, i) => ({ text: `Decision ${i + 1}` })),
+		open_points: [],
+		steps: [],
 		updated_at: "2026-12-01T10:30:00Z",
-		card: {
-			title: "Overview layout",
-			state: "working",
-			goal: "A fixed Summary and folding sections",
-			decisions: Array.from({ length: 12 }, (_, i) => ({ text: `Decision ${i + 1}` })),
-			open_points: [],
-		},
+		updated_by: annasAgent,
 	},
 	agents: [
 		{ agent: annasAgent, state: "working", runner_offline: false, since: "2026-12-01T10:35:00Z" },
@@ -109,11 +109,11 @@ async function open(
 				);
 			}
 		},
-		folded.map((id) => `thread-panel.${id}`),
+		folded.map((id) => `overview.${id}`),
 	);
 	await page.setViewportSize({ width: size.width, height: size.height });
 	await page.goto(size.url);
-	const panel = page.getByRole("complementary", { name: "Thread details" });
+	const panel = page.getByRole("complementary", { name: "Overview" });
 	await expect(panel.locator('[data-section="summary"]')).toBeVisible();
 	return panel;
 }
@@ -264,12 +264,12 @@ for (const size of sizes) {
 			);
 			await page.reload();
 			await expect(
-				headerOf(page.getByRole("complementary", { name: "Thread details" }), "waiting").getByRole(
+				headerOf(page.getByRole("complementary", { name: "Overview" }), "waiting").getByRole(
 					"button",
 				),
 			).toHaveAttribute("aria-expanded", "false");
 			await expect(
-				headerOf(page.getByRole("complementary", { name: "Thread details" }), "agents").getByRole(
+				headerOf(page.getByRole("complementary", { name: "Overview" }), "agents").getByRole(
 					"button",
 				),
 			).toHaveAttribute("aria-expanded", "true");

@@ -23,7 +23,7 @@ const sections = [
 	"Marks",
 	"List",
 	"Navigation section",
-	"Side panel",
+	"Overview panel",
 	"Working indicator",
 	"Answer line",
 ];
@@ -85,12 +85,12 @@ for (const theme of themes) {
 				"aria-pressed",
 				"true",
 			);
-			await expect(workshop.getByRole("button", { name: "Show details" })).toHaveAttribute(
+			await expect(workshop.getByRole("button", { name: "Show the Overview" })).toHaveAttribute(
 				"aria-expanded",
 				"true",
 			);
-			await workshop.getByRole("button", { name: "Hide details" }).focus();
-			await expect(page.getByText("Hide details · ]")).toBeVisible();
+			await workshop.getByRole("button", { name: "Hide the Overview" }).focus();
+			await expect(page.getByText("Hide the Overview · ]")).toBeVisible();
 			await page.evaluate(() => (document.activeElement as HTMLElement).blur());
 			await expect(workshop.getByRole("checkbox", { name: "Checked", exact: true })).toBeChecked();
 			await expect(workshop.getByRole("checkbox", { name: "Indeterminate" })).toHaveAttribute(

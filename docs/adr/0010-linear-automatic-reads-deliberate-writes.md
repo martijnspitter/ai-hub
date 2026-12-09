@@ -1,6 +1,6 @@
-# ADR-0010: Linear: automatic reads, deliberate writes; hub tasks stay minimal (tasks removed, amendment 2)
+# ADR-0010: Linear: automatic reads, deliberate writes; hub tasks stay minimal (tasks removed, amendment 2; hub writes limited, amendment 3)
 
-- **Status:** Accepted
+- **Status:** Accepted (amended: hub writes limited to the back-link, ADR-0037)
 - **Date:** 2026-12-01
 - **Design ids:** D4, D17, D20, D25
 
@@ -53,3 +53,11 @@ any release (there is no `v*` tag), a version bump is enough and there is no com
 - **The decisions above about the shape of tasks** (claim with a lease, dependencies, labels) no longer apply. "Something
   needs doing" still has the places named in amendment 1: a swarm brief, a handoff, an ask and the status card's open points.
 - A future need for claims and leases is a new decision with a new ADR.
+
+## Amendment 3 (2026-12-09): the hub only reads, plus one back-link
+
+**Owner's decision (ADR-0037, #420).** The "Writes are deliberate only" list above (create an issue from a thread, create a channel
+for an issue, move status at a milestone, post a summary comment) is no longer the hub's job. These writes are the **agent's**, with
+**its own credentials** (ADR-0027). The hub's connection **reads and receives webhooks**, plus **one write: the back-link** from a
+Linear issue to its hub thread. The hub still never moves status and never mirrors its activity into Linear. Automatic reads and
+linking by the key (`ENG-1234`) stay as decided here; ADR-0037 says how. `external.action_*` events exist only for the back-link.

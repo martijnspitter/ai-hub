@@ -30,6 +30,8 @@ describe("agent view models", () => {
 			harnesses: [],
 			repos: [],
 			isolation: { name: "none" as const, version: "" },
+			keepAwake: false,
+			keepingAwake: false,
 		};
 		const list = runnersViewModel([
 			{ ...base, id: "a", name: "a", presence: "offline" },

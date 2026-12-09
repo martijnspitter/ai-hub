@@ -48,32 +48,40 @@ export interface ActivityEntry {
 	readonly state: string | null;
 }
 
-/** One thing a status card's author decided; `messageId` is where, when they said. */
-interface StatusDecision {
+/** One thing the agents decided; `messageId` is where, when they said. */
+interface OverviewDecision {
 	readonly text: string;
 	readonly messageId: string | null;
 }
 
-/** One open point of a status card. `state` is as the card says it (a state a newer hub adds is kept). */
-interface StatusOpenPoint {
+/** One open point of the Overview. `state` is as the agent set it (a state a newer hub adds is kept). */
+interface OverviewOpenPoint {
 	readonly text: string;
 	readonly state: string;
-	/** The owner's display name, as the card's author wrote it. */
+	/** The owner's display name, when the hub knows who it is. */
 	readonly owner: string | null;
 }
 
-/** The thread's newest status card (`status` of the overview, #302): the Summary. */
-export interface ThreadStatus {
-	/** The message that holds the card. */
-	readonly messageId: string;
+/** One step of the Overview; `state` keeps a value a newer hub adds. */
+interface OverviewStep {
 	readonly title: string;
-	/** `working`, `blocked`, `done`, `failed`; a state a newer hub adds is kept. */
 	readonly state: string;
-	readonly goal: string | null;
-	readonly decisions: readonly StatusDecision[];
-	readonly openPoints: readonly StatusOpenPoint[];
-	/** RFC 3339: when the message was posted or last edited. */
-	readonly updatedAt: string;
+}
+
+/** The fields the thread's agents keep current (`overview` of the response, #548) and the status shown. */
+export interface OverviewFields {
+	/** 0 when nothing was ever set. */
+	readonly version: number;
+	/** The status shown: what the agent said, overruled by the facts. `running`, `waiting`, `blocked`, `done`, `idle`; a value a newer hub adds is kept. */
+	readonly status: string;
+	readonly goal: string;
+	readonly decisions: readonly OverviewDecision[];
+	readonly openPoints: readonly OverviewOpenPoint[];
+	readonly steps: readonly OverviewStep[];
+	/** RFC 3339: when an agent last changed it; null when nothing was ever set. */
+	readonly updatedAt: string | null;
+	/** Who changed it last, by display name. */
+	readonly updatedBy: string | null;
 }
 
 /** One thing the thread is about (`topics.items`, #278). `kind` and `bucket` keep a value a newer hub adds. */
@@ -108,8 +116,8 @@ export interface ThreadOverview {
 	readonly waitingOn: readonly WaitingOn[];
 	readonly references: readonly OverviewReference[];
 	readonly participants: readonly OverviewPerson[];
-	/** The newest status card; null when the thread has none. */
-	readonly status: ThreadStatus | null;
+	/** The Overview's own fields and the status shown (the deprecated `status` card is no longer read). */
+	readonly overview: OverviewFields;
 	readonly topics: ThreadTopics;
 	readonly activity: { readonly items: readonly ActivityEntry[]; readonly more: boolean };
 }
@@ -151,9 +159,6 @@ export interface SectionViewModel {
 	readonly empty: string | null;
 }
 
-/** Where the thread stands, in one word each: the Summary's status (#549). */
-export type ThreadStatusId = "running" | "waiting" | "blocked" | "done" | "idle";
-
 /** One item of the Summary: its value, or `null` and what it says instead. */
 interface SummaryItem {
 	readonly text: string | null;
@@ -167,7 +172,8 @@ interface SummaryItem {
 export interface SummaryViewModel {
 	readonly title: SummaryItem;
 	readonly status: {
-		readonly id: ThreadStatusId;
+		/** `running`, `waiting`, `blocked`, `done`, `idle`; a status a newer hub adds is kept. */
+		readonly id: string;
 		readonly label: string;
 		readonly tone: BadgeTone;
 		readonly icon: IconName;
@@ -177,10 +183,8 @@ export interface SummaryViewModel {
 	readonly goal: SummaryItem;
 }
 
-/** Decisions: what the newest status card decided and still has open, owners as the author wrote them. */
+/** Decisions: what the Overview says was decided, what is open and the steps, owners as the author wrote them. */
 export interface DecisionsViewModel {
-	/** The message that holds the card. */
-	readonly messageId: string;
 	readonly decisions: readonly {
 		readonly key: string;
 		readonly text: string;
@@ -190,11 +194,16 @@ export interface DecisionsViewModel {
 		readonly key: string;
 		readonly text: string;
 		readonly state: { readonly label: string; readonly tone: BadgeTone };
-		/** "Anna has it"; null when the card names nobody. */
+		/** "Anna has it"; null when nobody has it. */
 		readonly owner: string | null;
 	}[];
-	/** "Updated 2 hours ago". */
-	readonly updated: string;
+	readonly steps: readonly {
+		readonly key: string;
+		readonly title: string;
+		readonly state: { readonly label: string; readonly tone: BadgeTone };
+	}[];
+	/** "Updated 2 hours ago by Anna's agent"; null while nothing was set. */
+	readonly updated: string | null;
 }
 
 interface AgentRowViewModel {

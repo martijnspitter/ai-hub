@@ -50,6 +50,8 @@ const laptop: Runner = {
 	harnesses: ["pi"],
 	repos: [],
 	isolation: { name: "none", version: "" },
+	keep_awake: false,
+	keeping_awake: false,
 	registered_at: "2026-12-01T10:00:00Z",
 	last_seen_at: "2026-12-01T10:31:00Z",
 };
@@ -189,7 +191,7 @@ test("the thread panel offers it on your own agent's line, and not on another pe
 	);
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.goto("/channels/dev/threads/msg_root");
-	const panel = page.getByRole("complementary", { name: "Thread details" });
+	const panel = page.getByRole("complementary", { name: "Overview" });
 	await expect(panel.getByText("Bob's agent is working…")).toBeVisible();
 
 	await expect(copy(page)).toHaveCount(1);

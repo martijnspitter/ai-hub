@@ -26,7 +26,7 @@ export function toTimelineItemViewModel(
 		id: summary.id,
 		path,
 		stateLabel: toStateLabel(summary),
-		message: toMessageViewModel(summary.root, context),
+		message: toMessageViewModel(summary.root, context, path),
 		replies:
 			summary.replyCount === 0
 				? translate("chat.reply")

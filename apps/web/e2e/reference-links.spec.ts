@@ -142,7 +142,7 @@ test("the side panel lists the items the hub found in a thread, with their state
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.goto("/channels/dev/threads/msg_root");
 
-	const panel = page.getByRole("complementary", { name: "Thread details" });
+	const panel = page.getByRole("complementary", { name: "Overview" });
 	const items = panel.getByRole("link", { name: /^acme\// });
 	await expect(items).toHaveText(["acme/web-app#12", "acme/api#7"]);
 	await expect(panel.getByRole("link", { name: "acme/api#7" })).toHaveAttribute(

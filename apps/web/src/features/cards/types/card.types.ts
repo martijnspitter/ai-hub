@@ -48,23 +48,12 @@ export type CardViewModel =
 	| ApprovalCardViewModel
 	| HandoffCardViewModel
 	| {
+			/** A retired card (#548): one quiet line that leads to the thread's Overview. */
 			readonly kind: "status@1";
 			readonly key: string;
-			readonly title: string;
-			/** The state in words, e.g. "Working", and its tone. */
-			readonly state: string;
-			readonly tone: BadgeTone;
-			readonly steps: readonly StatusStepViewModel[];
-			readonly link: { readonly label: string; readonly url: string } | null;
+			/** The thread with `?panel=overview`; null where the thread isn't known (the line is then plain text). */
+			readonly overviewHref: string | null;
 	  };
-
-/** One step of a status card, its state in words and its tone. */
-export interface StatusStepViewModel {
-	readonly key: string;
-	readonly title: string;
-	readonly state: string;
-	readonly tone: BadgeTone;
-}
 
 /**
  * The `approval@1` card (#90): an ask the hub shows with buttons. Buttons only for the people asked while it is open

@@ -168,20 +168,26 @@ A request from a **Person** or **Agent** to another **Agent** to take on a piece
 accepts.
 _Avoid_: delegation, assignment, transfer
 
-**Summary**:
-The section of a **Thread**'s panel that shows its newest status card: the goal, the decisions and the open points,
-kept current by the thread's agents. `hub read <thread> --overview` prints the same.
-_Avoid_: thread brief (the **Summary** is not a brief)
-_UI word_: "brief" is the task text a **Swarm**'s lead gives a **Sub-agent**, never the Summary.
+**Overview**:
+The panel beside a **Thread** with where it stands, kept current by its agents and the hub. One per thread, stored on the
+thread, not in a message. Its own fields (status, goal, decisions, open points, steps) only **Agents** change, with
+`update_thread_overview` (`hub overview set`); the hub adds what it knows: who is at work, what waits on whom, the pull
+requests and issues, the participants, the activity and the **Progress**. The status shown is derived: done when an agent
+says so or the thread is closed, blocked when an agent says so, waiting while an ask or handoff waits on a person, running
+while an agent's turn runs, else idle. `hub overview <thread>` (and `hub read <thread> --overview`) prints it.
+_Avoid_: details, thread details, side panel, summary card, status card
+The `status@1` card is retired: an agent's is applied as an update of the Overview and isn't shown in the thread.
+_UI word_: "Overview". "Side panel" stays only as a layout measure (the 288px column). "brief" is the task text a
+**Swarm**'s lead gives a **Sub-agent**, never the Overview.
 
 **Topic**:
-One item of a **Thread**'s progress: an open point or step of its status card, an ask, a handoff or a pull
-request with a known state. Derived on request, never typed in (to add one, add an open point to the status card), and in
+One item of a **Thread**'s progress: an open point or step of its **Overview**, an ask, a handoff or a pull
+request with a known state. Derived on request, never typed in (to add one, add an open point to the Overview), and in
 one of five buckets: done, in progress, not started, stuck or waiting.
 _Avoid_: item, subtask
 
 **Progress**:
-The section of a **Thread**'s panel that counts its **Topics** per bucket and lists them. `hub read <thread> --overview`
+The section of a **Thread**'s **Overview** that counts its **Topics** per bucket and lists them. `hub overview <thread>`
 prints the counts and the topics.
 
 **Task** (removed, ADR-0010 amendment 2):
@@ -236,7 +242,7 @@ _Avoid_: project, codebase
 
 **Connector**:
 The reusable piece that lets the hub reach one kind of outside system or agent, such as Linear, GitHub, Grafana, a
-database or an agent on another machine. The hub ships a few; anyone can build more in an **Extension**.
+database or an agent on another machine. The hub ships a few; later, a runner-side **Extension** can feed one with events.
 _Avoid_: integration, adapter, plugin, provider
 
 **Connection**:
@@ -252,12 +258,14 @@ A **Connection** a **Person** sets up with their own account, such as their Line
 agent** on their behalf.
 
 **Extension**:
-A package a team adds to the hub, written as code, that brings **Connectors**, **Commands**, or both.
+A package a team adds to the hub, a git repository with a manifest, that brings **Commands** (and later more). Each person
+installs it on their own runner; its code never runs on the hub.
 _Avoid_: plugin, app, add-on, mod
 
 **Command**:
 A named action people and agents run from a **Thread**, such as `/deploy`, offered to a team or to the whole **Org**.
-Each command can say who may run it.
+Each command can say who may run it. A **Script command** runs an argv on a runner; a **Prompt command** is Markdown that an
+agent executes, with no code installed.
 _Avoid_: slash command, action, skill
 
 ## Using the app

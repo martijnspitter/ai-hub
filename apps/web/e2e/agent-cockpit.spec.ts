@@ -21,6 +21,7 @@ import {
 	mockWakeGrants,
 	user,
 } from "./hub-mocks";
+import { screenshotPath } from "./screenshots";
 
 type Actor = components["schemas"]["Actor"];
 type Runner = components["schemas"]["Runner"];
@@ -45,6 +46,8 @@ const laptop: Runner = {
 	harnesses: ["claude-code", "pi"],
 	repos: ["github.com/acme/web-app"],
 	isolation: { name: "nono", version: "0.83.0" },
+	keep_awake: false,
+	keeping_awake: false,
 	registered_at: "2026-12-01T10:00:00Z",
 	last_seen_at: "2026-12-01T10:31:00Z",
 };
@@ -277,3 +280,133 @@ test("the cockpit lists your thread grants and revokes one; a new grant is read 
 	);
 	await expect(list).toContainText("Carol (@carol)");
 });
+
+test("the keep-awake switch is off by default, sends set_runner_settings and shows on after the event", async ({
+	page,
+}) => {
+	const stream = await mockLiveEventStream(page);
+	await mockAgentPresence(page, () => "idle");
+	await mockRunners(page, [laptop]);
+	await mockThreadSessions(page, []);
+	await mockWakeGrants(page);
+	const bodies: unknown[] = [];
+	let release: () => void = () => {};
+	const held = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	await page.route(
+		(url) => url.pathname === "/v1/runners/run_laptop/settings",
+		async (route) => {
+			bodies.push(route.request().postDataJSON());
+			await held;
+			await route.fulfill({ json: { ...laptop, keep_awake: true } });
+		},
+	);
+
+	await page.goto("/sessions");
+	const runner = page.getByRole("list", { name: "Runners" }).getByRole("listitem");
+	const toggle = runner.getByRole("switch", {
+		name: "Keep this computer awake while my agent works",
+	});
+	await expect(toggle).not.toBeChecked();
+	await expect(runner).toContainText("Closing the lid can still put a laptop to sleep.");
+
+	await toggle.click();
+	await expect(toggle).toBeDisabled();
+	release();
+	expect(bodies).toEqual([{ keep_awake: true }]);
+	// The real state arrives through the event stream.
+	stream.publish(
+		hubEvent(1, "runner.keep_awake_set", "runner:run_laptop", {
+			runner_id: "run_laptop",
+			agent_id: annasAgent.id,
+			keep_awake: true,
+		}),
+	);
+	await expect(toggle).toBeEnabled();
+	await expect(toggle).toBeChecked();
+});
+
+test("a failed keep-awake change shows the hub's hint and leaves the switch off", async ({
+	page,
+}) => {
+	await mockLiveEventStream(page);
+	await mockAgentPresence(page, () => "idle");
+	await mockRunners(page, [laptop]);
+	await mockThreadSessions(page, []);
+	await mockWakeGrants(page);
+	await page.route(
+		(url) => url.pathname === "/v1/runners/run_laptop/settings",
+		(route) =>
+			route.fulfill({
+				status: 404,
+				contentType: "application/problem+json",
+				json: {
+					type: "about:blank",
+					title: "Runner not found",
+					status: 404,
+					code: "runner_not_found",
+					hint: "Revoked runners can't be changed: register the computer again.",
+				},
+			}),
+	);
+
+	await page.goto("/sessions");
+	const toggle = page.getByRole("switch", {
+		name: "Keep this computer awake while my agent works",
+	});
+	await toggle.click();
+	await expect(page.getByText("Revoked runners can't be changed", { exact: false })).toBeVisible();
+	await expect(toggle).not.toBeChecked();
+	await expect(toggle).toBeEnabled();
+});
+
+test("a runner shows keeping awake while its daemon holds the assertion, and offline clears it", async ({
+	page,
+}) => {
+	const stream = await mockLiveEventStream(page);
+	await mockAgentPresence(page, () => "working");
+	await mockRunners(page, [{ ...laptop, presence: "working", keep_awake: true }]);
+	await mockThreadSessions(page, []);
+	await mockWakeGrants(page);
+
+	await page.goto("/sessions");
+	const runner = page.getByRole("list", { name: "Runners" }).getByRole("listitem");
+	await expect(runner).not.toContainText("keeping awake");
+	stream.publish(
+		hubEvent(1, "runner.keeping_awake_changed", "runner:run_laptop", {
+			runner_id: "run_laptop",
+			agent_id: annasAgent.id,
+			keeping_awake: true,
+		}),
+	);
+	await expect(runner).toContainText("keeping awake");
+	stream.publish(
+		hubEvent(2, "runner.presence_changed", "runner:run_laptop", {
+			runner_id: "run_laptop",
+			agent_id: annasAgent.id,
+			presence: "offline",
+		}),
+	);
+	await expect(runner).not.toContainText("keeping awake");
+});
+
+for (const theme of ["light", "dark", "high-contrast"] as const) {
+	test(`the runner line with the keep-awake switch in ${theme}`, async ({ page }) => {
+		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
+		await mockLiveEventStream(page);
+		await mockAgentPresence(page, () => "working");
+		await mockRunners(page, [
+			{ ...laptop, presence: "working", keep_awake: true, keeping_awake: true },
+			{ ...laptop, id: "run_desk", name: "hub daemon on anna-desk", presence: "offline" },
+		]);
+		await mockThreadSessions(page, []);
+		await mockWakeGrants(page);
+
+		await page.goto("/sessions");
+		const runners = page.getByRole("list", { name: "Runners" });
+		await expect(runners).toContainText("keeping awake");
+		await expect(runners.getByRole("switch")).toHaveCount(2);
+		await runners.screenshot({ path: screenshotPath(`597-keep-awake-${theme}.png`) });
+	});
+}

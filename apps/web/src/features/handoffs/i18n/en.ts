@@ -23,7 +23,7 @@ export const en = {
 	"handoffs.repoPlaceholder": "github.com/acme/api",
 	"handoffs.send": "Ask",
 	"handoffs.sending": "Asking…",
-	"handoffs.failed": "Couldn't ask this agent. Check the details and try again.",
+	"handoffs.failed": "Couldn't ask this agent. Check what you entered and try again.",
 	"actions.handoff.choose": "Hand off a thread…",
 	"actions.handoff.compose": "Hand off to this agent",
 	"actions.handoff.create": "Send the handoff",

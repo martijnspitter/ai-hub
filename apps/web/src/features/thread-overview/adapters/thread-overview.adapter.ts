@@ -3,10 +3,10 @@ import { createToken } from "@/core/di/container";
 import type { components } from "@/shared/api/schema.gen";
 import type {
 	ActivityEntry,
+	OverviewFields,
 	OverviewPerson,
 	OverviewReference,
 	ThreadOverview,
-	ThreadStatus,
 	Topic,
 	WaitingOn,
 } from "../types/overview.types";
@@ -30,21 +30,19 @@ const person = (a: ApiActor): OverviewPerson => ({
 	ownerId: a.on_behalf_of?.id ?? null,
 });
 
-const toStatus = (s: NonNullable<ApiOverview["status"]>): ThreadStatus => ({
-	messageId: s.message_id,
-	title: s.card.title,
-	state: s.card.state,
-	goal: s.card.goal ?? null,
-	decisions: (s.card.decisions ?? []).map((d) => ({
-		text: d.text,
-		messageId: d.message_id ?? null,
-	})),
-	openPoints: (s.card.open_points ?? []).map((p) => ({
+const toFields = (o: ApiOverview["overview"]): OverviewFields => ({
+	version: o.version,
+	status: o.status,
+	goal: o.goal,
+	decisions: o.decisions.map((d) => ({ text: d.text, messageId: d.message_id ?? null })),
+	openPoints: o.open_points.map((p) => ({
 		text: p.text,
 		state: p.state,
 		owner: p.owner?.display_name ?? null,
 	})),
-	updatedAt: s.updated_at,
+	steps: o.steps.map((s) => ({ title: s.title, state: s.state })),
+	updatedAt: o.updated_at ?? null,
+	updatedBy: o.updated_by?.display_name ?? null,
 });
 
 export function toThreadOverview(o: ApiOverview): ThreadOverview {
@@ -85,7 +83,7 @@ export function toThreadOverview(o: ApiOverview): ThreadOverview {
 			}),
 		),
 		participants: o.participants.map(person),
-		status: o.status ? toStatus(o.status) : null,
+		overview: toFields(o.overview),
 		topics: {
 			counts: {
 				total: o.topics.counts.total,

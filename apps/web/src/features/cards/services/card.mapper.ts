@@ -9,7 +9,6 @@ import type {
 	CardViewModel,
 	FactsRowViewModel,
 	HandoffStepViewModel,
-	StatusStepViewModel,
 } from "../types/card.types";
 
 /** The longest note the hub takes (#406). */
@@ -25,14 +24,20 @@ const noContext: CardContext = {
 export function toCardViewModels(
 	cards: readonly Card[] | undefined,
 	context: CardContext = noContext,
+	/** The thread's Overview (`?panel=overview`): where a retired status card leads (#600). */
+	overviewHref: string | null = null,
 ): readonly CardViewModel[] {
 	const out: CardViewModel[] = [];
 	(cards ?? []).forEach((card, index) => {
 		const key = `${card.type}@${card.version}`;
+		// The `status@1` card is retired (#548): an agent's is now an update of the Overview. Old ones stay in the
+		// thread as one line that leads to it, whatever data they carry.
 		const drawn =
 			key === "approval@1"
 				? toApprovalV1(card.data, `${index}`, context)
-				: (drawers[key]?.(card.data, `${index}`) ?? null);
+				: key === "status@1"
+					? { kind: "status@1" as const, key: `${index}`, overviewHref }
+					: (drawers[key]?.(card.data, `${index}`) ?? null);
 		if (drawn) {
 			out.push(drawn);
 		}
@@ -66,7 +71,6 @@ function toFactsV1(data: unknown, key: string): CardViewModel | null {
 
 const drawers: Readonly<Record<string, (data: unknown, key: string) => CardViewModel | null>> = {
 	"facts@1": (data, key) => toFactsV1(data, key),
-	"status@1": (data, key) => toStatusV1(data, key),
 	"link@1": (data, key) => toLinkV1(data, key),
 	"table@1": (data, key) => toTableV1(data, key),
 	"chart@1": (data, key) => toChartV1(data, key),
@@ -148,66 +152,6 @@ function toChartV1(data: unknown, key: string): CardViewModel | null {
 		title: typeof data.title === "string" && data.title !== "" ? data.title : null,
 		summary: data.summary,
 		spec: JSON.stringify(data.spec),
-	};
-}
-
-// The states of status@1 (StatusCardV1 in the spec) in words, and their tones; steps also have "pending".
-const statusStates = {
-	working: { label: "card.status.working", tone: "accent" },
-	blocked: { label: "card.status.blocked", tone: "warning" },
-	done: { label: "card.status.done", tone: "success" },
-	failed: { label: "card.status.failed", tone: "danger" },
-	pending: { label: "card.status.pending", tone: "neutral" },
-} as const;
-
-type StatusState = keyof typeof statusStates;
-
-function isStatusState(value: unknown, allowPending: boolean): value is StatusState {
-	return (
-		typeof value === "string" &&
-		Object.hasOwn(statusStates, value) &&
-		(allowPending || value !== "pending")
-	);
-}
-
-function toStatusV1(data: unknown, key: string): CardViewModel | null {
-	if (!isRecord(data) || typeof data.title !== "string" || !isStatusState(data.state, false)) {
-		return null;
-	}
-	const steps: StatusStepViewModel[] = [];
-	if (data.steps !== undefined) {
-		if (!Array.isArray(data.steps)) {
-			return null;
-		}
-		for (const [index, step] of data.steps.entries()) {
-			if (!isRecord(step) || typeof step.title !== "string" || !isStatusState(step.state, true)) {
-				return null;
-			}
-			const state = statusStates[step.state];
-			steps.push({
-				key: `${index}`,
-				title: step.title,
-				state: translate(state.label),
-				tone: state.tone,
-			});
-		}
-	}
-	const link =
-		isRecord(data.link) &&
-		typeof data.link.label === "string" &&
-		typeof data.link.url === "string" &&
-		isWebLink(data.link.url)
-			? { label: data.link.label, url: data.link.url }
-			: null;
-	const state = statusStates[data.state];
-	return {
-		kind: "status@1",
-		key,
-		title: data.title,
-		state: translate(state.label),
-		tone: state.tone,
-		steps,
-		link,
 	};
 }
 

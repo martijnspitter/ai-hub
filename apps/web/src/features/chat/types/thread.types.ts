@@ -52,7 +52,7 @@ export interface OpenThreadViewModel {
 	readonly listHidden: boolean;
 	/** Where closing the thread (`Esc`) goes: its space, or the thread itself while its details panel is open. */
 	readonly closePath: string;
-	/** `?panel=thread` is in the URL: the details panel shows below `xl` too (as a sheet). */
+	/** `?panel=overview` is in the URL: the Overview shows below `xl` too (as a sheet). */
 	readonly panelOpen: boolean;
 	/** The thread's own path (without a panel or message), where a jump to one of its messages starts. */
 	readonly threadPath: string;

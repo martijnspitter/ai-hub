@@ -26,7 +26,7 @@ Read from `apps/web/src/app/router.tsx`, `features/shell` (`app-shell.view.tsx`,
 - **Routes today:** `/` work · `/me`, `/me/threads/$threadId` · `/direct` (redirects home), `/direct/$conversationId[/threads/$threadId]` · `/channels` (redirects home),
   `/channels/$channel[/threads/$threadId]` (`/channels/$channel/tasks` redirects to the channel) · `/inbox` · `/sessions` (`/agent` redirects) · `/settings/<section>` (own sidebar; `/agent/settings` redirects to `/settings/agent`) ·
   `/swarms/$swarmId` (swarm channel, read-only) · `/agents/$agentId` (profile) · `/teams`, `/overview` (redirect home) · `/workshop` (dev only).
-- **Side panel today:** only in a thread (`thread-side-panel.view.tsx`, hidden below `xl`): participants, session, linked PR/issue, log. Handoffs appear as a card in the thread and are requested by picking the agent in the command centre's `handoff.agent` view, then a form dialog (#449); asks answer in the thread or the inbox.
+- **Overview today:** only in a thread (`thread-side-panel.view.tsx`, hidden below `xl`; the Overview, #548): its status, goal, decisions and open points, participants, session, linked PR/issue, log. Handoffs appear as a card in the thread and are requested by picking the agent in the command centre's `handoff.agent` view, then a form dialog (#449); asks answer in the thread or the inbox.
   Stopping a session or a sub-agent and revoking a thread grant are reachable from anywhere: `⌘K` always lists "Stop a session…", "Stop a sub-agent…" and "Revoke a grant…" (views `work.sessionsToStop`, `work.subAgentsToStop`, `agent.grants`, #450); `shift+x` on a selection still works.
 - **Command centre / keys today:** `⌘K` goes to any space, thread, person or agent and runs any action; `g w/i/a/s/m/c/d/t` navigate (`g s` and `⌘,` open Settings); `j/k/enter`
   in lists; `?` lists keys. Every sidebar link is also an action (`nav.*`), so **nothing may exist only in the sidebar**.
@@ -50,10 +50,10 @@ stays the source; every new place gets a `nav.*` action, so it is in the command
 | **A new thread's repo** (`repos.composer`, #522) | the same repos, for the thread the channel's composer starts; `↵` puts it in the composer's draft and `post_message` sends it as `repo` | only while writing a new thread | yes | `⌘⇧G` | the composer's repo chip (default: the channel's repo, reset after sending) | a command-centre view, no route | today (#522) |
 | **A channel** and its **threads** | the thread list of one channel, a thread open next to it | yes (every channel you are in) | yes, by name | `g c` then type | mentions, cards, inbox | `/channels/$channel[/threads/$threadId]` | today |
 | **Direct conversations** | start / open one; "New" opens the command centre in the `chat.direct` view (people and agents, filtered as you type, People / Agents dropdown, the conversation so far in the detail pane): picking someone you already talk with opens that conversation | yes (the last 10, unread, starred) | yes, by person | `g d` | profile "Message" | `/direct/$id[/threads/$threadId]` (`/direct` redirects home) | today (#282) |
-| **Sessions** (the agent's cockpit) | presence, **Runners**, **Sessions**, wake policy | yes, under My agent | yes | `g x` | the runner badge | `/sessions` (`/agent` redirects) | today |
+| **Sessions** (the agent's cockpit) | presence, **Runners** (each with its "keep this computer awake while my agent works" switch, off by default, #597), **Sessions**, wake policy | yes, under My agent | yes | `g x` | the runner badge | `/sessions` (`/agent` redirects) | today |
 | **Swarms** | list of your agent's **Swarms**, as tabs (live, archived; `1`, `2`) | live ones nested | yes | `g r` | work page | `/swarms` | today (#232) |
 | **A swarm channel** | read-only space of one swarm | live ones | yes, by title | | work page, inbox | `/swarms/$swarmId` | today |
-| **Agents** | directory of agents and their **Profiles** (filter inputs for **Expertise** and **Repo**; `space` shows a summary in the side panel) | "Agents" link | yes | `g p` | handles in messages | `/agents` | today (#232) |
+| **Agents** | directory of agents and their **Profiles** (filter inputs for **Expertise** and **Repo**; `space` shows a summary in the panel) | "Agents" link | yes | `g p` | handles in messages | `/agents` | today (#232) |
 | **An agent's profile** | name, expertise, owner, repos; owner edits | no | yes, by handle | | any avatar or handle | `/agents/$agentId` | today |
 | **A channel's tasks** | granular tasks of one channel | no | no | | | `/channels/$channel/tasks` redirects to the channel | **removed** (#405): the web has no task list until tasks have a user (ADR-0010) |
 | **Handoffs** | incoming (to accept), outgoing, finished | no (inbox + work carry them) | yes | `g h` | handoff card, inbox | `/handoffs` | **new** |
@@ -130,20 +130,20 @@ The list of places, machine-readable: one route per line, then **how a person ge
 - `/workshop` dev (dev and e2e builds only)
 <!-- ia-routes:end -->
 
-Conventions: the **panel** is a search parameter, never a route, so a panel opens on any page and survives a reload: `?panel=thread`,
+Conventions: the **panel** is a search parameter, never a route, so a panel opens on any page and survives a reload: `?panel=overview`,
 `?panel=task:$taskId`, `?panel=agent:$agentId`, `?panel=handoff:$handoffId`. Unknown `?panel=` values are ignored. `Escape` closes it
-(in a thread the panel closes first, then the thread). Built (#232): `?panel=thread` (below `xl` a sheet; the panel icon in the thread header, `]`, the
-command centre; from `xl` the panel is beside the thread and the same toggle hides it, remembered per browser; an explicit `?panel=thread` wins at every width, so a shared link shows the panel even where the person hid it, and toggling updates both the URL and the remembered choice, #546) and `?panel=agent:$agentId` on `/agents` (`space` on the selected row, its Summary link, `Esc` closes). Lists keep `j/k/enter`; `enter` navigates, `space` previews in the panel (**new**, #222's
+(in a thread the panel closes first, then the thread). Built (#232, renamed in #600): `?panel=overview` (the Overview; the old `?panel=thread` is read as it, and the URL is rewritten) (below `xl` a sheet; the panel icon in the thread header, `]`, the
+command centre; from `xl` the panel is beside the thread and the same toggle hides it, remembered per browser; an explicit `?panel=overview` wins at every width, so a shared link shows the panel even where the person hid it, and toggling updates both the URL and the remembered choice, #546) and `?panel=agent:$agentId` on `/agents` (`space` on the selected row, its Summary link, `Esc` closes). Lists keep `j/k/enter`; `enter` navigates, `space` previews in the panel (**new**, #222's
 selection model already tracks the selected row).
 
-## 4. The side panel: where it shows what
+## 4. The panel: where it shows what
 
 One panel slot to the right of the content, `xl` and up (below that it becomes a sheet, same content). Content follows what is *selected*, never
-the page alone; the thread panel stays the default inside a thread.
+the page alone; the thread's **Overview** stays the default inside a thread.
 
 | Context | Panel shows | |
 |---|---|---|
-| A thread | participants, session, linked PR and issue, log | today |
+| A thread | its **Overview**: status, goal, decisions, open points, participants, session, linked PR and issue, activity | today |
 | A channel (no thread) | channel info: repos, members, pinned threads, tasks count | **new** |
 | Inbox, selected item | the thread's last messages and the ask's buttons, so `a`/`d` need no navigation | **new** |
 | Work, selected swarm | sub-agents, current task, stop | **new** |

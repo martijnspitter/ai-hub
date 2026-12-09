@@ -1,0 +1,35 @@
+{
+  "type": "thread.overview_updated",
+  "version": 1,
+  "required": [
+    "thread_id",
+    "updated_by",
+    "version"
+  ],
+  "example": {
+    "thread_id": "x",
+    "version": 1,
+    "updated_by": "x",
+    "status": "x",
+    "goal": "x",
+    "decisions": [
+      {
+        "text": "x",
+        "message_id": "x"
+      }
+    ],
+    "open_points": [
+      {
+        "text": "x",
+        "state": "x",
+        "owner_id": "x"
+      }
+    ],
+    "steps": [
+      {
+        "title": "x",
+        "state": "x"
+      }
+    ]
+  }
+}

@@ -4,16 +4,16 @@ import { cx } from "@/shared/lib/cx";
 import { paths } from "@/shared/lib/paths";
 import { referenceFromUrl } from "@/shared/lib/references";
 import { Avatar } from "@/shared/ui/avatar";
-import { Badge, type BadgeTone } from "@/shared/ui/badge";
+import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { CommandLink } from "@/shared/ui/command-link";
 import { FoldStack } from "@/shared/ui/fold-stack";
 import { Icon } from "@/shared/ui/icon";
 import { ReferenceLink } from "@/shared/ui/reference-link";
+import { SegmentedBar } from "@/shared/ui/segmented-bar";
 import { Tabs } from "@/shared/ui/tabs";
 import type {
 	OverviewSectionId,
-	ProgressViewModel,
 	SectionViewModel,
 	SummaryViewModel,
 	ThreadOverviewViewModel,
@@ -124,7 +124,7 @@ function SummaryHead({ summary }: { summary: SummaryViewModel }) {
 			className="flex flex-col gap-2 text-sm"
 		>
 			<div className="flex items-start gap-2">
-				<h3
+				<p
 					data-item="title"
 					className={cx(
 						"min-w-0 flex-1 break-words font-semibold",
@@ -132,7 +132,7 @@ function SummaryHead({ summary }: { summary: SummaryViewModel }) {
 					)}
 				>
 					{title.text ?? title.empty}
-				</h3>
+				</p>
 				<Badge tone={status.tone} className="flex-none" data-item="status">
 					<Icon name={status.icon} className="size-3" />
 					{status.label}
@@ -160,7 +160,7 @@ function ProgressGlance({ viewModel }: { viewModel: ThreadOverviewViewModel }) {
 	return (
 		<span data-glance="progress" className="flex min-w-0 flex-1 flex-col gap-1 pr-1 font-normal">
 			<span className="truncate">{progress.line}</span>
-			<ProgressBar progress={progress} />
+			<SegmentedBar segments={progress.segments} />
 		</span>
 	);
 }
@@ -168,7 +168,7 @@ function ProgressGlance({ viewModel }: { viewModel: ThreadOverviewViewModel }) {
 const jumpClass =
 	"rounded-control text-accent-strong hover:underline focus-visible:outline-2 focus-visible:outline-focus max-md:min-h-11";
 
-/** What the status card decided and what is still open (owners as the author wrote them). */
+/** What the Overview says was decided, what is still open and the steps (owners as the author wrote them). */
 function DecisionsBody({
 	viewModel,
 	onJump,
@@ -182,12 +182,7 @@ function DecisionsBody({
 	}
 	return (
 		<div className="flex flex-col gap-3 text-sm">
-			<span className="flex items-center gap-2 text-ink-muted text-xs">
-				<span>{card.updated}</span>
-				<button type="button" className={jumpClass} onClick={() => onJump(card.messageId)}>
-					{translate("overview.summary.jump")}
-				</button>
-			</span>
+			{card.updated && <span className="text-ink-muted text-xs">{card.updated}</span>}
 			{card.decisions.length > 0 && (
 				<div className="flex flex-col gap-1">
 					<h4 className="text-ink-muted text-xs">{translate("overview.summary.decisions")}</h4>
@@ -225,30 +220,19 @@ function DecisionsBody({
 					</ul>
 				</div>
 			)}
-		</div>
-	);
-}
-
-const segmentTones: Record<BadgeTone, string> = {
-	neutral: "bg-ink-muted",
-	accent: "bg-accent",
-	success: "bg-success",
-	warning: "bg-warning",
-	danger: "bg-danger",
-};
-
-/** The segmented bar: decoration, the counts line beside it is the content. */
-function ProgressBar({ progress }: { progress: ProgressViewModel }) {
-	return (
-		<div aria-hidden="true" className="flex h-2 w-full gap-0.5 overflow-hidden rounded-full">
-			{progress.segments.map((s) => (
-				<span
-					key={s.bucket}
-					data-bucket={s.bucket}
-					className={segmentTones[s.tone]}
-					style={{ flexGrow: s.count, flexBasis: 0 }}
-				/>
-			))}
+			{card.steps.length > 0 && (
+				<div className="flex flex-col gap-1">
+					<h4 className="text-ink-muted text-xs">{translate("overview.summary.steps")}</h4>
+					<ul className="flex flex-col gap-1.5">
+						{card.steps.map((st) => (
+							<li key={st.key} className="flex items-start gap-2">
+								<Badge tone={st.state.tone}>{st.state.label}</Badge>
+								<span className="min-w-0 break-words">{st.title}</span>
+							</li>
+						))}
+					</ul>
+				</div>
+			)}
 		</div>
 	);
 }
@@ -268,7 +252,7 @@ function ProgressBody({
 	return (
 		<div className="flex flex-col gap-2 text-sm">
 			<p>{progress.line}</p>
-			<ProgressBar progress={progress} />
+			<SegmentedBar segments={progress.segments} />
 			<ul className="mt-1 flex flex-col gap-2">
 				{progress.rows.map((row) => (
 					<li key={row.key} data-bucket={row.bucket.label} className="flex flex-col gap-0.5">

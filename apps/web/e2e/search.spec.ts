@@ -204,7 +204,9 @@ test("⌘↵ opens the thread in the side panel and stays in the search; ⌘K li
 	await expect(resultRow(page)).toBeVisible();
 
 	await page.keyboard.press("Control+Enter");
-	await expect(page).toHaveURL(/\/channels\/dev\/threads\/msg_root\?message=msg_r12&panel=thread$/);
+	await expect(page).toHaveURL(
+		/\/channels\/dev\/threads\/msg_root\?message=msg_r12&panel=overview$/,
+	);
 	await expect(palette(page)).toBeVisible();
 	await expect(breadcrumb(page)).toBeVisible();
 	await expect(resultRow(page)).toBeVisible();
@@ -215,7 +217,7 @@ test("⌘↵ opens the thread in the side panel and stays in the search; ⌘K li
 	await expect(actions).toBeVisible();
 	await expect(actions.getByRole("menuitem")).toHaveText([
 		/Open the thread at the message/,
-		/Open the thread in the side panel/,
+		/Open the thread with its Overview/,
 		/Copy the link to the message/,
 	]);
 	await expect(actions).toHaveCSS("opacity", "1");
@@ -433,7 +435,7 @@ test("Enter opens a recent thread and closes; ⌘↵ opens it in the panel and s
 
 	await page.keyboard.press("ArrowDown");
 	await page.keyboard.press("Control+Enter");
-	await expect(page).toHaveURL(/\/channels\/dev\/threads\/msg_root\?panel=thread/);
+	await expect(page).toHaveURL(/\/channels\/dev\/threads\/msg_root\?panel=overview/);
 	await expect(palette(page)).toBeVisible();
 	await expect(recent(page)).toHaveCount(2);
 

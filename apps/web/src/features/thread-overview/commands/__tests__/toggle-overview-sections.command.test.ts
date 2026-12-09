@@ -18,13 +18,13 @@ function memory(): IStorageAdapter {
 }
 
 const all = [
-	"thread-panel.progress",
-	"thread-panel.decisions",
-	"thread-panel.agents",
-	"thread-panel.waiting",
-	"thread-panel.references",
-	"thread-panel.participants",
-	"thread-panel.activity",
+	"overview.progress",
+	"overview.decisions",
+	"overview.agents",
+	"overview.waiting",
+	"overview.references",
+	"overview.participants",
+	"overview.activity",
 ];
 
 describe("ToggleOverviewSectionsCommand handler (#549)", () => {
@@ -37,7 +37,7 @@ describe("ToggleOverviewSectionsCommand handler (#549)", () => {
 
 		run(ToggleOverviewSectionsCommand(), context);
 		// One is open again by hand: the key folds what is left.
-		prefs.toggleSection("thread-panel.agents");
+		prefs.toggleSection("overview.agents");
 		run(ToggleOverviewSectionsCommand(), context);
 		run(ToggleOverviewSectionsCommand(), context);
 
@@ -47,6 +47,6 @@ describe("ToggleOverviewSectionsCommand handler (#549)", () => {
 			folded(["channels", ...all]),
 			folded(["channels"]),
 		]);
-		expect(all).not.toContain("thread-panel.summary");
+		expect(all).not.toContain("overview.summary");
 	});
 });

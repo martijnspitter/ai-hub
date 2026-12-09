@@ -655,6 +655,84 @@ func (e NotifyMode) Valid() bool {
 	}
 }
 
+// Defines values for OverviewOpenPointState.
+const (
+	OverviewOpenPointStateDone       OverviewOpenPointState = "done"
+	OverviewOpenPointStateInProgress OverviewOpenPointState = "in_progress"
+	OverviewOpenPointStateOpen       OverviewOpenPointState = "open"
+	OverviewOpenPointStateStuck      OverviewOpenPointState = "stuck"
+)
+
+// Valid indicates whether the value is a known member of the OverviewOpenPointState enum.
+func (e OverviewOpenPointState) Valid() bool {
+	switch e {
+	case OverviewOpenPointStateDone:
+		return true
+	case OverviewOpenPointStateInProgress:
+		return true
+	case OverviewOpenPointStateOpen:
+		return true
+	case OverviewOpenPointStateStuck:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OverviewStatus.
+const (
+	OverviewStatusBlocked OverviewStatus = "blocked"
+	OverviewStatusDone    OverviewStatus = "done"
+	OverviewStatusIdle    OverviewStatus = "idle"
+	OverviewStatusRunning OverviewStatus = "running"
+	OverviewStatusWaiting OverviewStatus = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the OverviewStatus enum.
+func (e OverviewStatus) Valid() bool {
+	switch e {
+	case OverviewStatusBlocked:
+		return true
+	case OverviewStatusDone:
+		return true
+	case OverviewStatusIdle:
+		return true
+	case OverviewStatusRunning:
+		return true
+	case OverviewStatusWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OverviewStepState.
+const (
+	OverviewStepStateBlocked OverviewStepState = "blocked"
+	OverviewStepStateDone    OverviewStepState = "done"
+	OverviewStepStateFailed  OverviewStepState = "failed"
+	OverviewStepStatePending OverviewStepState = "pending"
+	OverviewStepStateWorking OverviewStepState = "working"
+)
+
+// Valid indicates whether the value is a known member of the OverviewStepState enum.
+func (e OverviewStepState) Valid() bool {
+	switch e {
+	case OverviewStepStateBlocked:
+		return true
+	case OverviewStepStateDone:
+		return true
+	case OverviewStepStateFailed:
+		return true
+	case OverviewStepStatePending:
+		return true
+	case OverviewStepStateWorking:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReactionEmoji.
 const (
 	ReactionEmojiCheck    ReactionEmoji = "✅"
@@ -1139,6 +1217,7 @@ const (
 	AskAsked         ThreadActivityEntryType = "ask_asked"
 	HandoffRequested ThreadActivityEntryType = "handoff_requested"
 	HandoffUpdated   ThreadActivityEntryType = "handoff_updated"
+	OverviewUpdated  ThreadActivityEntryType = "overview_updated"
 	ReferenceLinked  ThreadActivityEntryType = "reference_linked"
 	ThreadClosed     ThreadActivityEntryType = "thread_closed"
 )
@@ -1155,6 +1234,8 @@ func (e ThreadActivityEntryType) Valid() bool {
 	case HandoffRequested:
 		return true
 	case HandoffUpdated:
+		return true
+	case OverviewUpdated:
 		return true
 	case ReferenceLinked:
 		return true
@@ -2479,6 +2560,12 @@ type EventPayloads struct {
 	// RunnerInventoryReported The payload of `runner.inventory_reported` (identity module): records what a runner can run: its harnesses, repos and isolation.
 	RunnerInventoryReported *RunnerInventoryReportedPayload `json:"runner.inventory_reported,omitempty"`
 
+	// RunnerKeepAwakeSet The payload of `runner.keep_awake_set` (identity module): records that the owner turned a runner's keep-awake setting on or off.
+	RunnerKeepAwakeSet *RunnerKeepAwakeSetPayload `json:"runner.keep_awake_set,omitempty"`
+
+	// RunnerKeepingAwakeChanged The payload of `runner.keeping_awake_changed` (identity module): records that a runner's daemon took or released its idle-sleep assertion (or went offline, which releases it).
+	RunnerKeepingAwakeChanged *RunnerKeepingAwakeChangedPayload `json:"runner.keeping_awake_changed,omitempty"`
+
 	// RunnerPresenceChanged The payload of `runner.presence_changed` (identity module): records that a runner connected (idle or working), changed between them, or disconnected (offline).
 	RunnerPresenceChanged *RunnerPresenceChangedPayload `json:"runner.presence_changed,omitempty"`
 
@@ -2550,6 +2637,9 @@ type EventPayloads struct {
 
 	// ThreadNotifySet The payload of `thread.notify_set` (inbox module): records that an actor chose a mode for a thread.
 	ThreadNotifySet *ThreadNotifySetPayload `json:"thread.notify_set,omitempty"`
+
+	// ThreadOverviewUpdated The payload of `thread.overview_updated` (overview module): an agent changed fields of a thread's Overview. Only the changed fields are set; a field set to an empty value was cleared. `version` is the Overview's version after the update.
+	ThreadOverviewUpdated *ThreadOverviewUpdatedPayload `json:"thread.overview_updated,omitempty"`
 
 	// ThreadReopened The payload of `thread.reopened` (messaging module): records that a closed thread is open again.
 	ThreadReopened *ThreadReopenedPayload `json:"thread.reopened,omitempty"`
@@ -3362,6 +3452,71 @@ type OrgSettingsChanged struct {
 	Version int `json:"version"`
 }
 
+// OverviewContent A thread's Overview (#548): the fields its agents keep current, and the status shown. Everything else of
+// `ThreadOverview` is derived by the hub.
+type OverviewContent struct {
+	// AgentStatus Where a thread stands. Clients must tolerate other values.
+	AgentStatus OverviewStatus `json:"agent_status"`
+
+	// Decisions What was decided, oldest first.
+	Decisions []OverviewDecision `json:"decisions"`
+
+	// Goal What the work is for, on one line. Empty when not set.
+	Goal       string              `json:"goal"`
+	OpenPoints []OverviewOpenPoint `json:"open_points"`
+
+	// Status Where a thread stands. Clients must tolerate other values.
+	Status OverviewStatus `json:"status"`
+	Steps  []OverviewStep `json:"steps"`
+
+	// UpdatedAt When an agent last changed it. Absent when nothing was ever set.
+	UpdatedAt *time.Time `json:"updated_at,omitempty"`
+
+	// UpdatedBy Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	UpdatedBy *Actor `json:"updated_by,omitempty"`
+
+	// Version What `If-Match` of `update_thread_overview` takes. 0 when nothing was ever set.
+	Version int `json:"version"`
+}
+
+// OverviewDecision defines model for OverviewDecision.
+type OverviewDecision struct {
+	// MessageId The message in the thread where it was decided (`msg_…`).
+	MessageId *string `json:"message_id,omitempty"`
+	Text      string  `json:"text"`
+}
+
+// OverviewOpenPoint defines model for OverviewOpenPoint.
+type OverviewOpenPoint struct {
+	// Owner Who has the point; absent when it has none or the hub doesn't know the id.
+	Owner *Actor                 `json:"owner,omitempty"`
+	State OverviewOpenPointState `json:"state"`
+	Text  string                 `json:"text"`
+}
+
+// OverviewOpenPointInput defines model for OverviewOpenPointInput.
+type OverviewOpenPointInput struct {
+	// OwnerId Who has the point, a person's or an agent's id (`usr_…`, `agt_…`). The hub shows them by what it knows of the id.
+	OwnerId *string                `json:"owner_id,omitempty"`
+	State   OverviewOpenPointState `json:"state"`
+	Text    string                 `json:"text"`
+}
+
+// OverviewOpenPointState defines model for OverviewOpenPointState.
+type OverviewOpenPointState string
+
+// OverviewStatus Where a thread stands. Clients must tolerate other values.
+type OverviewStatus string
+
+// OverviewStep defines model for OverviewStep.
+type OverviewStep struct {
+	State OverviewStepState `json:"state"`
+	Title string            `json:"title"`
+}
+
+// OverviewStepState defines model for OverviewStepState.
+type OverviewStepState string
+
 // PostMessageRequest defines model for PostMessageRequest.
 type PostMessageRequest struct {
 	// Body Markdown. With cards, the summary line that clients without the card type show.
@@ -3596,6 +3751,15 @@ type Runner struct {
 	// Sessions that aren't the owner's own work mode run inside it. Omit in a status report to keep what it reported before.
 	Isolation RunnerIsolation `json:"isolation"`
 
+	// KeepAwake The owner's setting (set_runner_settings): keep this computer awake while its daemon runs a turn. Off by
+	// default. The daemon reads it when it reports its status and follows changes; `hub daemon --keep-awake`
+	// overrides it for one run.
+	KeepAwake bool `json:"keep_awake"`
+
+	// KeepingAwake Whether the daemon holds an idle-sleep assertion now: only while a turn runs and `keep_awake` (or its
+	// override) is on. False while the runner is offline.
+	KeepingAwake bool `json:"keeping_awake"`
+
 	// LastSeenAt When it last used one of its tokens; null if never.
 	LastSeenAt *time.Time `json:"last_seen_at"`
 
@@ -3635,6 +3799,20 @@ type RunnerIsolation struct {
 // RunnerIsolationName defines model for RunnerIsolation.Name.
 type RunnerIsolationName string
 
+// RunnerKeepAwakeSetPayload The payload of `runner.keep_awake_set` (identity module): records that the owner turned a runner's keep-awake setting on or off.
+type RunnerKeepAwakeSetPayload struct {
+	AgentId   string `json:"agent_id"`
+	KeepAwake bool   `json:"keep_awake"`
+	RunnerId  string `json:"runner_id"`
+}
+
+// RunnerKeepingAwakeChangedPayload The payload of `runner.keeping_awake_changed` (identity module): records that a runner's daemon took or released its idle-sleep assertion (or went offline, which releases it).
+type RunnerKeepingAwakeChangedPayload struct {
+	AgentId      string `json:"agent_id"`
+	KeepingAwake bool   `json:"keeping_awake"`
+	RunnerId     string `json:"runner_id"`
+}
+
 // RunnerPresence `working`: connected, running a turn. `idle`: connected. `offline`: not connected.
 type RunnerPresence string
 
@@ -3670,6 +3848,9 @@ type RunnerStatusRequest struct {
 	// Isolation The sandbox a runner wraps its sessions in (ADR-0029, #152): `none`, or `nono` or `srt` (process sandboxes).
 	// Sessions that aren't the owner's own work mode run inside it. Omit in a status report to keep what it reported before.
 	Isolation *RunnerIsolation `json:"isolation,omitempty"`
+
+	// KeepingAwake Whether the daemon holds an idle-sleep assertion now. Omit to keep what it reported before.
+	KeepingAwake *bool `json:"keeping_awake,omitempty"`
 
 	// Presence `working`: connected, running a turn. `idle`: connected. `offline`: not connected.
 	Presence RunnerPresence `json:"presence"`
@@ -3969,6 +4150,13 @@ type SetOrgRequest struct {
 	Name *string `json:"name,omitempty"`
 }
 
+// SetRunnerSettingsRequest defines model for SetRunnerSettingsRequest.
+type SetRunnerSettingsRequest struct {
+	// KeepAwake Keep this computer awake while the runner's daemon runs a turn. The machine sleeps as usual when idle.
+	// Closing a laptop's lid can still sleep it: the daemon asks the operating system, which decides.
+	KeepAwake *bool `json:"keep_awake,omitempty"`
+}
+
 // SetSwarmSettingsRequest defines model for SetSwarmSettingsRequest.
 type SetSwarmSettingsRequest struct {
 	// MaxSubAgents 0 clears it; at most the hub's limit.
@@ -4050,15 +4238,16 @@ type StartThreadSessionRequest struct {
 	ThreadId string `json:"thread_id"`
 }
 
-// StatusCardV1 The `status@1` card: where a piece of work stands. Post it once when the work starts and edit that message
-// (edit_message) as the work moves on, instead of posting a message per step. When it was last updated is the
-// message's `edited_at`.
+// StatusCardV1 Deprecated (#548): keep the thread's Overview current with `update_thread_overview` (`hub overview set`) instead.
+// For one API version a message posted with a `status@1` card is accepted and applied as an update of the Overview
+// (state → status, goal or else title → goal, steps, decisions, open points; the link is dropped), and clients show
+// the card as a quiet line, never as a card. After that it is refused with 422 `card_retired`.
 //
-// It also carries where the thread stands for someone who just arrived (the thread panel's Summary, and
-// `get_thread_overview`): the `goal` in one line, the `decisions` taken and the `open_points`. Keep them current
-// when a decision is made or a point changes.
+// The card was where a piece of work stands. It was posted once and the message edited as the work moved on.
 //
 // Examples: {"decisions":[{"message_id":"msg_01jd7k6n9fexbr5q2w8y3zt4hr","text":"Only the author edits, and only until the thread closes."},{"text":"Edits notify nobody."}],"goal":"Let people fix a typo in a message after posting it.","link":{"label":"PR #92","url":"https://github.com/acme/web-app/pull/92"},"open_points":[{"owner":{"display_name":"Anna","handle":"anna","id":"usr_01jd7k6n9fexbr5q2w8y3zt4hm"},"state":"open","text":"Should the web show an \"edited\" mark?"},{"state":"done","text":"Spec and domain"}],"state":"working","steps":[{"state":"done","title":"Spec and domain"},{"state":"working","title":"CLI and web"},{"state":"pending","title":"Review"}],"title":"#87 edit messages"}
+//
+// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type StatusCardV1 struct {
 	// Decisions What was decided, oldest first.
 	Decisions *[]StatusCardV1Decision `json:"decisions,omitempty"`
@@ -4355,13 +4544,13 @@ type ThreadActivityEntry struct {
 	Actor *Actor    `json:"actor,omitempty"`
 	At    time.Time `json:"at"`
 
-	// State For `handoff_updated` and `agent_state`, the state it moved to.
+	// State For `handoff_updated` and `agent_state`, the state it moved to; for `overview_updated`, the status it set (when it did).
 	State *string `json:"state,omitempty"`
 
 	// SubjectId The ask, handoff, agent or message the entry is about.
 	SubjectId string `json:"subject_id"`
 
-	// Title The question, what the handoff is for, the reference's label or the state (`working`, `done`, …) the item moved to.
+	// Title The question, what the handoff is for, the reference's label or the state (`working`, `done`, …) the item moved to; for `overview_updated`, the goal it set, else the fields it changed.
 	Title string `json:"title"`
 
 	// Type Clients must tolerate other values.
@@ -4413,7 +4602,7 @@ type ThreadNotifySetPayload struct {
 	ThreadId string `json:"thread_id"`
 }
 
-// ThreadOverview Where a thread stands now (#364), the sections of the thread panel.
+// ThreadOverview Where a thread stands now (#364), the sections of the thread's Overview.
 type ThreadOverview struct {
 	Activity struct {
 		Items []ThreadActivityEntry `json:"items"`
@@ -4423,7 +4612,11 @@ type ThreadOverview struct {
 	} `json:"activity"`
 
 	// Agents What the agents answering in the thread are doing now, as `get_thread_activity`; none when nobody is.
-	Agents       []AgentActivity `json:"agents"`
+	Agents []AgentActivity `json:"agents"`
+
+	// Overview A thread's Overview (#548): the fields its agents keep current, and the status shown. Everything else of
+	// `ThreadOverview` is derived by the hub.
+	Overview     OverviewContent `json:"overview"`
 	Participants []Actor         `json:"participants"`
 
 	// References The pull requests and issues of the thread, once each, in order of appearance.
@@ -4432,16 +4625,17 @@ type ThreadOverview struct {
 	// State As `Thread.state`. Clients must tolerate other values.
 	State ThreadOverviewState `json:"state"`
 
-	// Status The thread's newest `status@1` card (the Summary of the thread panel): the one whose message was posted or edited
-	// last, among the root and the newest replies. Absent when the thread has none.
+	// Status Deprecated: use `overview`. The Overview as a `status@1` card, for clients that haven't moved yet (`message_id` is
+	// the thread's id, `updated_at` when the Overview last changed). Absent when nothing was ever set.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Status *ThreadStatus `json:"status,omitempty"`
 
 	// ThreadId The thread's id (its root message).
 	ThreadId string `json:"thread_id"`
 
-	// Topics The thread's topics (#278), the Progress of the thread panel: a derived view, never typed in. Each item is one
+	// Topics The thread's topics (#278), the Progress of the Overview: a derived view, never typed in. Each item is one
 	// thing the thread is about, put in one of five buckets from its own state. Sources: the open points and steps of the
-	// newest status card, the asks (open: waiting; answered: done; expired and cancelled ones are no topic), the handoffs
+	// Overview, the asks (open: waiting; answered: done; expired and cancelled ones are no topic), the handoffs
 	// (requested: not started; accepted, working: in progress; done: done; failed: stuck; declined: no topic) and the
 	// pull requests and issues with a `link@1` card (open, draft: in progress; merged, closed: done). A reference
 	// without a card has no known state and is no topic. Nothing is merged: a point and the ask it is about are two topics.
@@ -4453,6 +4647,18 @@ type ThreadOverview struct {
 
 // ThreadOverviewState As `Thread.state`. Clients must tolerate other values.
 type ThreadOverviewState string
+
+// ThreadOverviewUpdatedPayload The payload of `thread.overview_updated` (overview module): an agent changed fields of a thread's Overview. Only the changed fields are set; a field set to an empty value was cleared. `version` is the Overview's version after the update.
+type ThreadOverviewUpdatedPayload struct {
+	Decisions  *[]OverviewDecision       `json:"decisions,omitempty"`
+	Goal       *string                   `json:"goal,omitempty"`
+	OpenPoints *[]OverviewOpenPointInput `json:"open_points,omitempty"`
+	Status     *string                   `json:"status,omitempty"`
+	Steps      *[]OverviewStep           `json:"steps,omitempty"`
+	ThreadId   string                    `json:"thread_id"`
+	UpdatedBy  string                    `json:"updated_by"`
+	Version    int                       `json:"version"`
+}
 
 // ThreadRead defines model for ThreadRead.
 type ThreadRead struct {
@@ -4632,19 +4838,21 @@ type ThreadSessionUsageReportedPayload struct {
 	ThreadId         string   `json:"thread_id"`
 }
 
-// ThreadStatus The thread's newest `status@1` card (the Summary of the thread panel): the one whose message was posted or edited
-// last, among the root and the newest replies. Absent when the thread has none.
+// ThreadStatus Deprecated: use `overview`. The Overview as a `status@1` card, for clients that haven't moved yet (`message_id` is
+// the thread's id, `updated_at` when the Overview last changed). Absent when nothing was ever set.
+//
+// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type ThreadStatus struct {
-	// Card The `status@1` card: where a piece of work stands. Post it once when the work starts and edit that message
-	// (edit_message) as the work moves on, instead of posting a message per step. When it was last updated is the
-	// message's `edited_at`.
+	// Card Deprecated (#548): keep the thread's Overview current with `update_thread_overview` (`hub overview set`) instead.
+	// For one API version a message posted with a `status@1` card is accepted and applied as an update of the Overview
+	// (state → status, goal or else title → goal, steps, decisions, open points; the link is dropped), and clients show
+	// the card as a quiet line, never as a card. After that it is refused with 422 `card_retired`.
 	//
-	// It also carries where the thread stands for someone who just arrived (the thread panel's Summary, and
-	// `get_thread_overview`): the `goal` in one line, the `decisions` taken and the `open_points`. Keep them current
-	// when a decision is made or a point changes.
+	// The card was where a piece of work stands. It was posted once and the message edited as the work moved on.
 	//
 	//
 	// Examples: {"decisions":[{"message_id":"msg_01jd7k6n9fexbr5q2w8y3zt4hr","text":"Only the author edits, and only until the thread closes."},{"text":"Edits notify nobody."}],"goal":"Let people fix a typo in a message after posting it.","link":{"label":"PR #92","url":"https://github.com/acme/web-app/pull/92"},"open_points":[{"owner":{"display_name":"Anna","handle":"anna","id":"usr_01jd7k6n9fexbr5q2w8y3zt4hm"},"state":"open","text":"Should the web show an \"edited\" mark?"},{"state":"done","text":"Spec and domain"}],"state":"working","steps":[{"state":"done","title":"Spec and domain"},{"state":"working","title":"CLI and web"},{"state":"pending","title":"Review"}],"title":"#87 edit messages"}
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Card StatusCardV1 `json:"card"`
 
 	// MessageId The message with the card.
@@ -4692,9 +4900,9 @@ type ThreadTopicCounts struct {
 	Waiting    int `json:"waiting"`
 }
 
-// ThreadTopics The thread's topics (#278), the Progress of the thread panel: a derived view, never typed in. Each item is one
+// ThreadTopics The thread's topics (#278), the Progress of the Overview: a derived view, never typed in. Each item is one
 // thing the thread is about, put in one of five buckets from its own state. Sources: the open points and steps of the
-// newest status card, the asks (open: waiting; answered: done; expired and cancelled ones are no topic), the handoffs
+// Overview, the asks (open: waiting; answered: done; expired and cancelled ones are no topic), the handoffs
 // (requested: not started; accepted, working: in progress; done: done; failed: stuck; declined: no topic) and the
 // pull requests and issues with a `link@1` card (open, draft: in progress; merged, closed: done). A reference
 // without a card has no known state and is no topic. Nothing is merged: a point and the ask it is about are two topics.
@@ -4702,7 +4910,7 @@ type ThreadTopics struct {
 	// Counts How many topics are in each bucket; `total` is their sum.
 	Counts ThreadTopicCounts `json:"counts"`
 
-	// Items Status card points and steps first (in card order), then asks, handoffs and references (in order of appearance).
+	// Items The Overview's points and steps first (in its order), then asks, handoffs and references (in order of appearance).
 	Items []ThreadTopic `json:"items"`
 }
 
@@ -4773,6 +4981,19 @@ type TokenRevokedPayload struct {
 
 // TokenType How to send the token: `Authorization: Bearer <token>`.
 type TokenType string
+
+// UpdateThreadOverviewRequest The fields to change; the others stay. A list replaces the whole list, an empty one clears it.
+type UpdateThreadOverviewRequest struct {
+	Decisions *[]OverviewDecision `json:"decisions,omitempty"`
+
+	// Goal What the work is for, on one line. Empty clears it.
+	Goal       *string                   `json:"goal,omitempty"`
+	OpenPoints *[]OverviewOpenPointInput `json:"open_points,omitempty"`
+
+	// Status Where a thread stands. Clients must tolerate other values.
+	Status *OverviewStatus `json:"status,omitempty"`
+	Steps  *[]OverviewStep `json:"steps,omitempty"`
+}
 
 // Usage defines model for Usage.
 type Usage struct {
@@ -6126,6 +6347,23 @@ type ReportRunnerStatusParams struct {
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
+// SetRunnerSettingsParams defines parameters for SetRunnerSettings.
+type SetRunnerSettingsParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // ListScopeRequestsParams defines parameters for ListScopeRequests.
 type ListScopeRequestsParams struct {
 	// After Cursor from a previous page's `next_cursor`.
@@ -6472,6 +6710,27 @@ type GetThreadOverviewParams struct {
 	ActivityLimit *int `form:"activity_limit,omitempty" json:"activity_limit,omitempty"`
 }
 
+// UpdateThreadOverviewParams defines parameters for UpdateThreadOverview.
+type UpdateThreadOverviewParams struct {
+	// IfMatch The `version` of the resource you read, as an entity tag (`"3"`): the write fails with 412 if it changed
+	// since (optimistic concurrency, ADR-0016).
+	IfMatch IfMatch `json:"If-Match"`
+
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // MarkThreadReadParams defines parameters for MarkThreadRead.
 type MarkThreadReadParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
@@ -6674,6 +6933,9 @@ type ReportRunnerStatusJSONRequestBody = RunnerStatusRequest
 // CreateRunnerTokenJSONRequestBody defines body for CreateRunnerToken for application/json ContentType.
 type CreateRunnerTokenJSONRequestBody = RunnerTokenRequest
 
+// SetRunnerSettingsJSONRequestBody defines body for SetRunnerSettings for application/json ContentType.
+type SetRunnerSettingsJSONRequestBody = SetRunnerSettingsRequest
+
 // RequestScopeJSONRequestBody defines body for RequestScope for application/json ContentType.
 type RequestScopeJSONRequestBody = RequestScopeRequest
 
@@ -6712,6 +6974,9 @@ type CloseThreadJSONRequestBody = CloseThreadRequest
 
 // SetThreadNotifyJSONRequestBody defines body for SetThreadNotify for application/json ContentType.
 type SetThreadNotifyJSONRequestBody = SetNotifyRequest
+
+// UpdateThreadOverviewJSONRequestBody defines body for UpdateThreadOverview for application/json ContentType.
+type UpdateThreadOverviewJSONRequestBody = UpdateThreadOverviewRequest
 
 // MarkThreadReadJSONRequestBody defines body for MarkThreadRead for application/json ContentType.
 type MarkThreadReadJSONRequestBody = MarkThreadReadRequest
@@ -7320,6 +7585,9 @@ type ServerInterface interface {
 	// RevokeRunner Revoke a runner
 	// (DELETE /runners/{runner_id})
 	RevokeRunner(w http.ResponseWriter, r *http.Request, runnerId string)
+	// SetRunnerSettings Change a runner's settings
+	// (POST /runners/{runner_id}/settings)
+	SetRunnerSettings(w http.ResponseWriter, r *http.Request, runnerId string, params SetRunnerSettingsParams)
 	// ListScopeRequests List scope requests
 	// (GET /scope-requests)
 	ListScopeRequests(w http.ResponseWriter, r *http.Request, params ListScopeRequestsParams)
@@ -7392,6 +7660,9 @@ type ServerInterface interface {
 	// GetThreadOverview Where a thread stands now
 	// (GET /threads/{thread_id}/overview)
 	GetThreadOverview(w http.ResponseWriter, r *http.Request, threadId ThreadId, params GetThreadOverviewParams)
+	// UpdateThreadOverview Update a thread's Overview
+	// (PATCH /threads/{thread_id}/overview)
+	UpdateThreadOverview(w http.ResponseWriter, r *http.Request, threadId ThreadId, params UpdateThreadOverviewParams)
 	// MarkThreadRead Mark a thread read
 	// (POST /threads/{thread_id}/read)
 	MarkThreadRead(w http.ResponseWriter, r *http.Request, threadId ThreadId, params MarkThreadReadParams)
@@ -13373,6 +13644,117 @@ func (siw *ServerInterfaceWrapper) RevokeRunner(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// SetRunnerSettings operation middleware
+func (siw *ServerInterfaceWrapper) SetRunnerSettings(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "runner_id" -------------
+	var runnerId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "runner_id", r.PathValue("runner_id"), &runnerId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "runner_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetRunnerSettingsParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetRunnerSettings(w, r, runnerId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListScopeRequests operation middleware
 func (siw *ServerInterfaceWrapper) ListScopeRequests(w http.ResponseWriter, r *http.Request) {
 
@@ -15577,6 +15959,140 @@ func (siw *ServerInterfaceWrapper) GetThreadOverview(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// UpdateThreadOverview operation middleware
+func (siw *ServerInterfaceWrapper) UpdateThreadOverview(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "thread_id" -------------
+	var threadId ThreadId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "thread_id", r.PathValue("thread_id"), &threadId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "thread_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateThreadOverviewParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch IfMatch
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = IfMatch
+
+	} else {
+		err := fmt.Errorf("Header parameter If-Match is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "If-Match", Err: err})
+		return
+	}
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateThreadOverview(w, r, threadId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // MarkThreadRead operation middleware
 func (siw *ServerInterfaceWrapper) MarkThreadRead(w http.ResponseWriter, r *http.Request) {
 
@@ -16388,6 +16904,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/threads/{thread_id}", wrapper.GetThread)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/threads/{thread_id}/activity", wrapper.GetThreadActivity)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/threads/{thread_id}/overview", wrapper.GetThreadOverview)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/threads/{thread_id}/overview", wrapper.UpdateThreadOverview)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/notify", wrapper.SetThreadNotify)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/close", wrapper.CloseThread)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/archive", wrapper.ArchiveThread)
@@ -16465,6 +16982,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/runners", wrapper.ListRunners)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/runners", wrapper.RegisterRunner)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/runners/{runner_id}", wrapper.RevokeRunner)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/runners/{runner_id}/settings", wrapper.SetRunnerSettings)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/runners/token", wrapper.CreateRunnerToken)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/runners/me/status", wrapper.ReportRunnerStatus)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/work", wrapper.GetWorkStatus)
@@ -20098,6 +20616,47 @@ func (response RevokeRunnerdefaultApplicationProblemPlusJSONResponse) VisitRevok
 	return err
 }
 
+type SetRunnerSettingsRequestObject struct {
+	RunnerId string `json:"runner_id"`
+	Params   SetRunnerSettingsParams
+	Body     *SetRunnerSettingsJSONRequestBody
+}
+
+type SetRunnerSettingsResponseObject interface {
+	VisitSetRunnerSettingsResponse(w http.ResponseWriter) error
+}
+
+type SetRunnerSettings200JSONResponse Runner
+
+func (response SetRunnerSettings200JSONResponse) VisitSetRunnerSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRunnerSettingsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SetRunnerSettingsdefaultApplicationProblemPlusJSONResponse) VisitSetRunnerSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListScopeRequestsRequestObject struct {
 	Params ListScopeRequestsParams
 }
@@ -21093,6 +21652,47 @@ func (response GetThreadOverviewdefaultApplicationProblemPlusJSONResponse) Visit
 	return err
 }
 
+type UpdateThreadOverviewRequestObject struct {
+	ThreadId ThreadId `json:"thread_id"`
+	Params   UpdateThreadOverviewParams
+	Body     *UpdateThreadOverviewJSONRequestBody
+}
+
+type UpdateThreadOverviewResponseObject interface {
+	VisitUpdateThreadOverviewResponse(w http.ResponseWriter) error
+}
+
+type UpdateThreadOverview200JSONResponse OverviewContent
+
+func (response UpdateThreadOverview200JSONResponse) VisitUpdateThreadOverviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateThreadOverviewdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateThreadOverviewdefaultApplicationProblemPlusJSONResponse) VisitUpdateThreadOverviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type MarkThreadReadRequestObject struct {
 	ThreadId ThreadId `json:"thread_id"`
 	Params   MarkThreadReadParams
@@ -21643,6 +22243,9 @@ type StrictServerInterface interface {
 	// RevokeRunner Revoke a runner
 	// (DELETE /runners/{runner_id})
 	RevokeRunner(ctx context.Context, request RevokeRunnerRequestObject) (RevokeRunnerResponseObject, error)
+	// SetRunnerSettings Change a runner's settings
+	// (POST /runners/{runner_id}/settings)
+	SetRunnerSettings(ctx context.Context, request SetRunnerSettingsRequestObject) (SetRunnerSettingsResponseObject, error)
 	// ListScopeRequests List scope requests
 	// (GET /scope-requests)
 	ListScopeRequests(ctx context.Context, request ListScopeRequestsRequestObject) (ListScopeRequestsResponseObject, error)
@@ -21715,6 +22318,9 @@ type StrictServerInterface interface {
 	// GetThreadOverview Where a thread stands now
 	// (GET /threads/{thread_id}/overview)
 	GetThreadOverview(ctx context.Context, request GetThreadOverviewRequestObject) (GetThreadOverviewResponseObject, error)
+	// UpdateThreadOverview Update a thread's Overview
+	// (PATCH /threads/{thread_id}/overview)
+	UpdateThreadOverview(ctx context.Context, request UpdateThreadOverviewRequestObject) (UpdateThreadOverviewResponseObject, error)
 	// MarkThreadRead Mark a thread read
 	// (POST /threads/{thread_id}/read)
 	MarkThreadRead(ctx context.Context, request MarkThreadReadRequestObject) (MarkThreadReadResponseObject, error)
@@ -24280,6 +24886,40 @@ func (sh *strictHandler) RevokeRunner(w http.ResponseWriter, r *http.Request, ru
 	}
 }
 
+// SetRunnerSettings operation middleware
+func (sh *strictHandler) SetRunnerSettings(w http.ResponseWriter, r *http.Request, runnerId string, params SetRunnerSettingsParams) {
+	var request SetRunnerSettingsRequestObject
+
+	request.RunnerId = runnerId
+	request.Params = params
+
+	var body SetRunnerSettingsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetRunnerSettings(ctx, request.(SetRunnerSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetRunnerSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetRunnerSettingsResponseObject); ok {
+		if err := validResponse.VisitSetRunnerSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListScopeRequests operation middleware
 func (sh *strictHandler) ListScopeRequests(w http.ResponseWriter, r *http.Request, params ListScopeRequestsParams) {
 	var request ListScopeRequestsRequestObject
@@ -25011,6 +25651,40 @@ func (sh *strictHandler) GetThreadOverview(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetThreadOverviewResponseObject); ok {
 		if err := validResponse.VisitGetThreadOverviewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateThreadOverview operation middleware
+func (sh *strictHandler) UpdateThreadOverview(w http.ResponseWriter, r *http.Request, threadId ThreadId, params UpdateThreadOverviewParams) {
+	var request UpdateThreadOverviewRequestObject
+
+	request.ThreadId = threadId
+	request.Params = params
+
+	var body UpdateThreadOverviewJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateThreadOverview(ctx, request.(UpdateThreadOverviewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateThreadOverview")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateThreadOverviewResponseObject); ok {
+		if err := validResponse.VisitUpdateThreadOverviewResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

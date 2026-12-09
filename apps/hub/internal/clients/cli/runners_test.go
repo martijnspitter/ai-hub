@@ -69,6 +69,26 @@ func TestDaemonLoginRegistersARunnerTheDaemonRunsWith(t *testing.T) {
 		t.Fatalf("runners: %d %q %q", code, out, errOut)
 	}
 
+	// Keep-awake (#572): off by default, owner-only and confirmed at the terminal, shown in the list.
+	if out := listRunners(t); !strings.Contains(out, "AWAKE") || strings.Contains(runnerRow(out), "keeping awake") || strings.Contains(runnerRow(out), " on ") {
+		t.Fatalf("runners before keep-awake: %q", out)
+	}
+	if code, _, _ := run(t, "runners", "keep-awake", first, "on"); code != ExitForbidden {
+		t.Fatalf("keep-awake without a terminal: %d", code)
+	}
+	if code, _, errOut := runAtTerminal(t, "yes\n", "runners", "keep-awake", first, "maybe"); code != ExitUsage {
+		t.Fatalf("keep-awake maybe: %d %q", code, errOut)
+	}
+	if code, out, errOut := runAtTerminal(t, "yes\n", "runners", "keep-awake", first, "on"); code != ExitOK || !strings.Contains(out, "Keep-awake is on") {
+		t.Fatalf("keep-awake on: %d %q %q", code, out, errOut)
+	}
+	if code, out, _ := run(t, "--json", "runners"); code != ExitOK || !strings.Contains(out, `"keep_awake":true`) || !strings.Contains(out, `"keeping_awake":false`) {
+		t.Fatalf("runners --json after keep-awake on: %q", out)
+	}
+	if out := listRunners(t); !strings.Contains(runnerRow(out), " on ") {
+		t.Fatalf("runners after keep-awake on: %q", out)
+	}
+
 	// Logging in again replaces this machine's runner: the old one is revoked.
 	code, out, errOut = runAtTerminal(t, "yes\n", "daemon", "login")
 	second := runnerIDPattern.FindString(out)
@@ -118,4 +138,23 @@ func TestWorkdirReposPutOriginFirst(t *testing.T) {
 	if got := workdirRepos(ctx, t.TempDir()); len(got) != 0 {
 		t.Errorf("no git checkout: %v", got)
 	}
+}
+
+func listRunners(t *testing.T) string {
+	t.Helper()
+	code, out, errOut := run(t, "runners")
+	if code != ExitOK {
+		t.Fatalf("runners: %d %q", code, errOut)
+	}
+	return out
+}
+
+// runnerRow is the line of the runner this machine runs (marked *) in hub runners' table.
+func runnerRow(out string) string {
+	for _, line := range strings.Split(out, "\n") {
+		if strings.HasPrefix(line, "* run_") {
+			return line
+		}
+	}
+	return ""
 }

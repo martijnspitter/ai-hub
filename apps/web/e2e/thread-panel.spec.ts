@@ -37,7 +37,7 @@ const root = message(
 const reply = message("msg_reply", "msg_root", bob, "Looks good to me.", "2026-12-01T10:30:00Z");
 const anna = { type: "user", id: "usr_anna", handle: "anna", display_name: "Anna" } as const;
 
-const panel = (page: Page) => page.getByRole("complementary", { name: "Thread details" });
+const panel = (page: Page) => page.getByRole("complementary", { name: "Overview" });
 
 type Overview = ReturnType<typeof overviewOf>;
 
@@ -71,7 +71,7 @@ test("an empty thread says what is missing in each section, Summary included", a
 	await expect(panel(page).getByText("No pull requests or issues yet.")).toBeVisible();
 	await expect(panel(page).getByText("Nobody has written here yet.")).toBeVisible();
 	await expect(panel(page).getByText("Nothing has happened here yet.")).toBeVisible();
-	await expect(panel(page).getByText(/The thread's status card fills this/)).toBeVisible();
+	await expect(panel(page).getByText(/An agent fills this in as the work moves/)).toBeVisible();
 	await expect(panel(page).getByText(/No topics yet/)).toBeVisible();
 	// The old sections are gone, not kept beside the new ones.
 	await expect(panel(page).getByText("Session log")).toHaveCount(0);
@@ -377,26 +377,29 @@ for (const theme of themes) {
 					},
 				],
 				participants: [annasAgent, bob],
-				status: {
-					message_id: "msg_review",
+				overview: {
+					version: 3,
+					status: "running",
+					agent_status: "running",
+					goal: "The Overview shows where the thread stands",
+					decisions: [
+						{ text: "Reuse the jump action", message_id: "msg_review" },
+						{ text: "No editor in the Overview" },
+					],
+					open_points: [
+						{
+							text: "Wording of the empty line",
+							state: "in_progress",
+							owner: anna,
+						},
+						{ text: "Colours in high contrast", state: "stuck" },
+					],
+					steps: [
+						{ title: "Names", state: "done" },
+						{ title: "Layout", state: "working" },
+					],
 					updated_at: "2026-12-01T10:36:00Z",
-					card: {
-						title: "Thread panel",
-						state: "working",
-						goal: "The panel shows where the thread stands",
-						decisions: [
-							{ text: "Reuse the jump action", message_id: "msg_review" },
-							{ text: "No editor in the panel" },
-						],
-						open_points: [
-							{
-								text: "Wording of the empty line",
-								state: "in_progress",
-								owner: { id: "usr_anna", handle: "anna", display_name: "Anna" },
-							},
-							{ text: "Colours in high contrast", state: "stuck" },
-						],
-					},
+					updated_by: annasAgent,
 				},
 				activity: {
 					items: [
@@ -418,31 +421,27 @@ for (const theme of themes) {
 	});
 }
 
-test("the Summary says where the thread stands, and Decisions shows the status card: decisions that jump, points with state and owner, an unknown state as open (#302)", async ({
+test("the Summary says where the thread stands, and Decisions shows the Overview's decisions that jump, points with state and owner, steps, an unknown state as open (#548)", async ({
 	page,
 }) => {
 	await open(page, {
 		current: overviewOf("msg_root", {
-			status: {
-				message_id: "msg_reply",
+			overview: {
+				version: 2,
+				status: "blocked",
+				agent_status: "blocked",
+				goal: "Show where the thread stands",
+				decisions: [
+					{ text: "Reuse the jump action", message_id: "msg_root" },
+					{ text: "No editor" },
+				],
+				open_points: [
+					{ text: "Wording", state: "in_progress", owner: anna },
+					{ text: "Parked idea", state: "paused" as never },
+				],
+				steps: [{ title: "Schema", state: "done" }],
 				updated_at: "2026-12-01T10:30:00Z",
-				card: {
-					title: "Thread panel",
-					state: "blocked",
-					goal: "Show where the thread stands",
-					decisions: [
-						{ text: "Reuse the jump action", message_id: "msg_root" },
-						{ text: "No editor" },
-					],
-					open_points: [
-						{
-							text: "Wording",
-							state: "in_progress",
-							owner: { id: "usr_anna", handle: "anna", display_name: "Anna" },
-						},
-						{ text: "Parked idea", state: "paused" as never },
-					],
-				},
+				updated_by: annasAgent,
 			},
 		}),
 	});
@@ -453,16 +452,90 @@ test("the Summary says where the thread stands, and Decisions shows the status c
 	const decisions = panel(page).locator('[data-section="decisions"]');
 	await expect(decisions.getByText("In progress")).toBeVisible();
 	await expect(decisions.getByText("Anna has it")).toBeVisible();
-	await expect(decisions.getByText("Updated")).toBeVisible();
+	await expect(decisions.getByText(/Updated .* by Anna's agent/)).toBeVisible();
 	await expect(decisions.getByText("Open", { exact: true })).toBeVisible();
-	await expect(decisions.getByText("The thread's status card fills this")).toHaveCount(0);
+	await expect(decisions.getByText("Schema")).toBeVisible();
+	await expect(decisions.getByText("An agent fills this in as the work moves")).toHaveCount(0);
 
 	// Only the decision that names a message has a jump.
 	await expect(decisions.getByRole("button", { name: "Show where it was decided" })).toHaveCount(1);
 	await decisions.getByRole("button", { name: "Show where it was decided" }).click();
 	await expect(page).toHaveURL(/message=msg_root/);
-	await decisions.getByRole("button", { name: "Show the status card" }).click();
-	await expect(page).toHaveURL(/message=msg_reply/);
+});
+
+test("a thread.overview_updated event updates the Overview live, and its Activity says who set what (#548)", async ({
+	page,
+}) => {
+	const overview = { current: overviewOf("msg_root") };
+	const { stream } = await open(page, overview);
+	await expect(panel(page).getByText(/An agent fills this in as the work moves/)).toBeVisible();
+
+	overview.current = overviewOf("msg_root", {
+		overview: {
+			version: 1,
+			status: "blocked",
+			agent_status: "blocked",
+			goal: "Move staging to the new region",
+			decisions: [],
+			open_points: [{ text: "Waiting on the staging DB", state: "stuck" }],
+			steps: [],
+			updated_at: "2026-12-01T10:40:00Z",
+			updated_by: annasAgent,
+		},
+		activity: {
+			items: [
+				{
+					type: "overview_updated",
+					at: "2026-12-01T10:40:00Z",
+					actor: annasAgent,
+					subject_id: "msg_root",
+					title: "waiting on the staging DB",
+					state: "blocked",
+				},
+			],
+			more: false,
+		},
+	});
+	stream.publish(
+		hubEvent(1, "thread.overview_updated", "thread:msg_root", {
+			thread_id: "msg_root",
+			version: 1,
+			updated_by: "agt_anna",
+			status: "blocked",
+		}),
+	);
+
+	const summary = panel(page).locator('[data-section="summary"]');
+	await expect(summary.getByText("Move staging to the new region")).toBeVisible();
+	await expect(summary.getByText("Blocked")).toBeVisible();
+	await expect(
+		panel(page).getByText("Anna's agent set blocked: waiting on the staging DB"),
+	).toBeVisible();
+});
+
+test("an open point's topic carries the thread id and doesn't jump to a message (#600)", async ({
+	page,
+}) => {
+	await open(page, {
+		current: overviewOf("msg_root", {
+			topics: {
+				counts: { total: 1, done: 0, in_progress: 1, not_started: 0, stuck: 0, waiting: 0 },
+				items: [
+					{
+						kind: "open_point",
+						title: "Wording",
+						bucket: "in_progress",
+						state: "in_progress",
+						who: [],
+						id: "msg_root",
+					},
+				],
+			},
+		}),
+	});
+	const progress = panel(page).locator('[data-section="progress"]');
+	await expect(progress.getByText("Wording")).toBeVisible();
+	await expect(progress.getByRole("button", { name: "Show the message" })).toHaveCount(0);
 });
 
 test("the Progress says how many topics there are and how far each is; a row jumps to its message (#278)", async ({
@@ -498,8 +571,8 @@ test("the Progress says how many topics there are and how far each is; a row jum
 	const progress = panel(page).locator('[data-section="progress"]');
 	await expect(progress.getByText("3 topics · 1 done · 1 stuck · 1 waiting")).toBeVisible();
 	await expect(progress.getByText("May I merge?")).toBeVisible();
-	// Only the rows that name a message jump.
-	await expect(progress.getByRole("button", { name: "Show the message" })).toHaveCount(2);
+	// Only the rows that name a message jump: an open point's or step's id is the thread's (#600).
+	await expect(progress.getByRole("button", { name: "Show the message" })).toHaveCount(1);
 	await progress.getByRole("button", { name: "Show the message" }).first().click();
 	await expect(page).toHaveURL(/message=msg_reply/);
 });

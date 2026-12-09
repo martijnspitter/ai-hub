@@ -92,11 +92,25 @@ func (h *Identity) ReportRunnerStatus(ctx context.Context, req api.ReportRunnerS
 			inv.IsolationVersion = *req.Body.Isolation.Version
 		}
 	}
+	inv.KeepingAwake = req.Body.KeepingAwake
 	r, err := h.svc.ReportRunnerStatus(ctx, a, string(req.Body.Presence), inv)
 	if err != nil {
 		return nil, err
 	}
 	return api.ReportRunnerStatus200JSONResponse(toAPIRunner(r)), nil
+}
+
+// SetRunnerSettings implements set_runner_settings.
+func (h *Identity) SetRunnerSettings(ctx context.Context, req api.SetRunnerSettingsRequestObject) (api.SetRunnerSettingsResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	r, err := h.svc.SetRunnerSettings(ctx, a, req.Params.IdempotencyKey, req.RunnerId, req.Body.KeepAwake)
+	if err != nil {
+		return nil, err
+	}
+	return api.SetRunnerSettings200JSONResponse(toAPIRunner(r)), nil
 }
 
 // GetAgentPresence implements get_agent_presence.
@@ -115,7 +129,7 @@ func toAPIRunner(v app.RunnerView) api.Runner {
 	r := v.Runner
 	return api.Runner{
 		Id: r.ID, AgentId: r.AgentID, Name: r.Name, Presence: api.RunnerPresence(r.Presence), PresenceChangedAt: r.PresenceChangedAt,
-		Harnesses: nonNil(r.Harnesses), Repos: nonNil(r.Repos), Isolation: api.RunnerIsolation{Name: api.RunnerIsolationName(r.Isolation), Version: &r.IsolationVersion}, RegisteredAt: r.RegisteredAt, LastSeenAt: v.LastSeenAt,
+		Harnesses: nonNil(r.Harnesses), Repos: nonNil(r.Repos), Isolation: api.RunnerIsolation{Name: api.RunnerIsolationName(r.Isolation), Version: &r.IsolationVersion}, KeepAwake: r.KeepAwake, KeepingAwake: r.KeepingAwake, RegisteredAt: r.RegisteredAt, LastSeenAt: v.LastSeenAt,
 	}
 }
 

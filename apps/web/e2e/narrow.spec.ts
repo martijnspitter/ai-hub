@@ -182,26 +182,26 @@ const busyOverview = overviewOf("msg_review", {
 		},
 	],
 	participants: [bob, annasAgent],
-	status: {
-		message_id: "msg_review",
+	overview: {
+		version: 3,
+		status: "running",
+		agent_status: "running",
+		goal: "The panel shows where the thread stands",
+		decisions: [
+			{ text: "Reuse the jump action", message_id: "msg_review" },
+			{ text: "No editor in the panel" },
+		],
+		open_points: [
+			{
+				text: "Wording of the empty line",
+				state: "in_progress",
+				owner: { type: "user", id: "usr_anna", handle: "anna", display_name: "Anna" },
+			},
+			{ text: "Colours in high contrast", state: "stuck" },
+		],
+		steps: [],
 		updated_at: "2026-12-01T10:36:00Z",
-		card: {
-			title: "Thread panel",
-			state: "working",
-			goal: "The panel shows where the thread stands",
-			decisions: [
-				{ text: "Reuse the jump action", message_id: "msg_review" },
-				{ text: "No editor in the panel" },
-			],
-			open_points: [
-				{
-					text: "Wording of the empty line",
-					state: "in_progress",
-					owner: { id: "usr_anna", handle: "anna", display_name: "Anna" },
-				},
-				{ text: "Colours in high contrast", state: "stuck" },
-			],
-		},
+		updated_by: annasAgent,
 	},
 	activity: {
 		items: [
@@ -496,8 +496,8 @@ test("the sheet keeps the Summary fixed, and a long segment scrolls inside it (#
 	);
 	await mockInbox(page, []);
 	await page.goto("/channels/dev/threads/msg_review");
-	await page.getByRole("button", { name: "Show details" }).tap();
-	const sheet = page.getByRole("dialog", { name: "Thread details" });
+	await page.getByRole("button", { name: "Show the Overview" }).tap();
+	const sheet = page.getByRole("dialog", { name: "Overview" });
 	const summary = sheet.locator('[data-section="summary"]');
 	await expect(summary).toBeVisible();
 	await expect(summary.getByRole("button")).toHaveCount(0);
@@ -520,12 +520,12 @@ test("the sheet's sections are segments, and nothing in them is too small to tap
 }) => {
 	await mockInbox(page, []);
 	await page.goto("/channels/dev/threads/msg_review");
-	await page.getByRole("button", { name: "Show details" }).tap();
-	const sheet = page.getByRole("dialog", { name: "Thread details" });
+	await page.getByRole("button", { name: "Show the Overview" }).tap();
+	const sheet = page.getByRole("dialog", { name: "Overview" });
 	await expect(sheet).toBeVisible();
 	await settled(sheet);
 
-	const segments = sheet.getByRole("tablist", { name: "Sections of the thread details" });
+	const segments = sheet.getByRole("tablist", { name: "Sections of the Overview" });
 	await expect(segments.getByRole("tab")).toHaveText([
 		"Progress",
 		"Decisions",
@@ -570,8 +570,8 @@ for (const theme of themes) {
 		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
 		await mockInbox(page, []);
 		await page.goto("/channels/dev/threads/msg_review");
-		await page.getByRole("button", { name: "Show details" }).tap();
-		const sheet = page.getByRole("dialog", { name: "Thread details" });
+		await page.getByRole("button", { name: "Show the Overview" }).tap();
+		const sheet = page.getByRole("dialog", { name: "Overview" });
 		await expect(sheet.locator('[data-section="summary"]')).toBeVisible();
 		await settled(sheet);
 		await page.screenshot({ path: screenshotPath(`302-sheet-summary-${theme}.png`) });
@@ -589,12 +589,12 @@ for (const theme of themes) {
 test("the thread's details are a sheet: scrim, ✕ and a drag down close it", async ({ page }) => {
 	await mockInbox(page, []);
 	await page.goto("/channels/dev/threads/msg_review");
-	const details = page.getByRole("button", { name: "Show details" });
-	const sheet = page.getByRole("dialog", { name: "Thread details" });
+	const details = page.getByRole("button", { name: "Show the Overview" });
+	const sheet = page.getByRole("dialog", { name: "Overview" });
 
 	await details.tap();
 	await expect(sheet).toBeVisible();
-	await expect(page).toHaveURL(/panel=thread/);
+	await expect(page).toHaveURL(/panel=overview/);
 	const box = await sheet.boundingBox();
 	expect(box?.width).toBe(390);
 	expect(Math.round(box?.height ?? 0)).toBeCloseTo(Math.round(844 * 0.78), -1);
@@ -602,9 +602,9 @@ test("the thread's details are a sheet: scrim, ✕ and a drag down close it", as
 		.poll(async () => Math.round(((await sheet.boundingBox())?.y ?? 0) + (box?.height ?? 0)))
 		.toBe(844);
 
-	await sheet.getByRole("button", { name: "Close details" }).tap();
+	await sheet.getByRole("button", { name: "Close the Overview" }).tap();
 	await expect(sheet).toHaveCount(0);
-	await expect(page).not.toHaveURL(/panel=thread/);
+	await expect(page).not.toHaveURL(/panel=overview/);
 
 	await details.tap();
 	await expect(sheet).toBeVisible();
@@ -701,9 +701,9 @@ for (const theme of themes) {
 		await page.goto("/channels/dev/threads/msg_review");
 		await expect(page.getByRole("region", { name: "Thread" })).toBeVisible();
 		await shoot(page, theme, "thread");
-		await page.getByRole("button", { name: "Show details" }).tap();
-		await expect(page.getByRole("dialog", { name: "Thread details" })).toBeVisible();
-		await settled(page.getByRole("dialog", { name: "Thread details" }));
+		await page.getByRole("button", { name: "Show the Overview" }).tap();
+		await expect(page.getByRole("dialog", { name: "Overview" })).toBeVisible();
+		await settled(page.getByRole("dialog", { name: "Overview" }));
 		await shoot(page, theme, "sheet");
 	});
 }

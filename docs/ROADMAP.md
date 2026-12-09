@@ -94,6 +94,13 @@ behind keeps working.
   model, a probe on reopen, the same session resumed with a prompt to carry on, the session `waiting` with
   `resume_after` in its note (a restart keeps waiting), one owner ask per pause (`stop` beyond the window stops the
   swarms). Pacing and a fallback model are not built (the owner decides).
+- lost connections and keeping the computer awake, server and daemon (#572, #597): a turn
+  cut off by the network (a network error from the harness, the hub not answering, the machine's sleep seen as a clock
+  jump) is paused like a usage limit, not failed: `paused: connection lost`, probes of the hub (`get_server_info`) with backoff, the same
+  session resumed leads first. The runner has a keep-awake setting (`set_runner_settings`, `hub runners keep-awake`, off
+  by default; `hub daemon --keep-awake` overrides it) and the daemon holds an idle-sleep assertion only while a harness
+  runs; `hub runners` and the runner line of the cockpit show "keeping awake", and the cockpit has the switch per runner
+  (`settings.runner.keepAwake`);
 - see what a headless turn did (#400): `hub session tail ses_… [--follow] [--full] [--json]` renders the harness's own
   transcript on the runner machine (pi, Claude Code, isolated sessions too); nothing leaves the machine. The web only
   copies the command (#413): "Copy terminal command" (`session.copyTailCommand`, `c`) on the session lines of your own
@@ -111,7 +118,7 @@ behind keeps working.
   and sends `repo` with `post_message`; the thread header shows its repo.
 - **Hub tasks are removed** (owner, Dec 8, 2026, #435; ADR-0010 amendment 2): nobody used them, since swarms work from briefs.
   The queue stays the GitHub issue #227. The code went in #519 (web, CLI, skill) and #515 (server and API 0.4.0, no shim); the
-  `task.*` events stay in the log. What people see as "still open" is the status card's open points (#302, #364).
+  `task.*` events stay in the log. What people see as "still open" is the Overview's open points (#302, #364, #548).
 - **The shared instance** (#29), after observability (#294, web part #326). (Backups, restore and upgrades, #293: a documented `pg_dump` recipe and CronJob, a CI-proved restore, `serve` refuses a newer database.) Blocked on
   cluster details from the owner.
 
@@ -148,7 +155,7 @@ says the grip is back.
 **Goal:** the hub knows what happens around the code, and teams can extend it.
 - **Connectors first: the core before the pilot** (owner, Dec 2026). "Without GitHub and Linear it isn't viable to have team
   members on it." The value is that **the hub knows, always, for everyone**, while agents keep acting with their own
-  credentials. Connections are **read-only plus webhooks**, plus one back-link to the hub thread (ADR #420).
+  credentials. Connections are **read-only plus webhooks**, plus one back-link to the hub thread (ADR-0037, accepted Dec 9; the connector slices #423, #425 and #424 follow).
   - **The target:** a thread linked to ENG-1234 shows its status and comments in full; the agent's PR #812 appears with CI;
     CI finishing wakes the agent; merged and Done show without anyone polling.
 - **GitHub** (epic #421):
@@ -167,12 +174,14 @@ says the grip is back.
 - **Channels linked to repos:** a channel links to zero or more repos; a repo can belong to several channels.
 - **Connections:** the org sets up connectors (GitHub, Linear, Grafana, a database, an agent on another
   machine) once, and agents use them. Remote agents join this way, to take work handed off or to serve a channel or repo.
-- **Extensions:** teams add connectors and commands as code, installed from git.
+- **Extensions:** teams add commands as code, installed from git (ADR-0038, accepted).
   - A command is offered to a team or the org and, for now, anyone may run it (ADR-0017: teams don't gate). Each
     command can later say who may run it, so the design keeps room for that.
-  - Proposed shape, after herdr: a manifest plus commands in any language; the `hub` CLI is the extension API; the hub
-    server never runs extension code, runners or connections do *(needs an ADR; start it early, because previews and
-    the assistant depend on connectors)*.
+  - Shape, after herdr: a manifest (`hub-extension.toml`) plus commands in any language; the `hub` CLI is the extension API;
+    the hub server never runs extension code, runners do. v1 brings commands only, in two kinds: script commands (an argv on
+    your own runner) and prompt commands (Markdown your own agent runs). Output is data (a message or a card), never web
+    code. No marketplace; each person installs on their own runner. Connectors, link handlers, event hooks and a service
+    runner come later, each after the commands.
 - **Personal connections:** a person connects their own Linear or GitHub, so their agent can use it on their behalf.
 - Slack notifications.
 
@@ -250,6 +259,7 @@ the Get started checklist) done (#260). Left, each starting with an ADR:
 - **Done:** the thread panel says where the thread stands, web part of #364 (#390: Agents at work, Waiting on, Pull requests and issues with their state or "State unknown", Participants with "Add someone" and Activity with "Show more", from `get_thread_overview`, read when the panel opens and again, after a pause, on the thread's `message.*`, `ask.*`, `handoff.*`, `thread.agent_activity_changed` and `thread.closed|reopened` events; sections fold and the fold is remembered per browser; on a phone they are the sheet's segments; the old session, linked-items and session-log sections are gone; Summary (#302, now the first section: the status card's goal, decisions and open points) and Progress (#278, now the second section: the thread's topics with a counts line and bar) come before them);
 - the thread's topics and how far each one is (#278; **Done**, server and CLI: `get_thread_overview` gained `topics` (items and counts in five buckets: done, in progress, not started, stuck, waiting), derived on request from the status card's open points and steps, the asks, handoffs, tasks and the pull requests with a state, no projection; `hub read <thread> --overview` prints the counts line and the topics; the panel's Progress is the web part, **Done** in #278: counts line, segmented bar and rows that jump to their message);
 - **the Summary**, the status card's goal, decisions and open points, kept current by its agents (#302; **Done**, server and CLI: `status@1` gained optional `goal`, `decisions` and `open_points` (additive on v1), `get_thread_overview` carries the thread's newest status card as `status`, `hub read <thread> --overview` prints it first; the panel's Summary is the web part);
+- **the Overview**, one per thread, kept current by its agents, replacing the status card (#548; **Done**, server, CLI and skills; the web part is **Done** too (#600): "Overview" everywhere in the UI, the `thread.overview` action, the `?panel=overview` route (`?panel=thread` still opens it), the `overview.*` i18n keys, the drift check reads the strict `_Avoid_:` line, the panel reads the `overview` field and follows `thread.overview_updated`, an old `status@1` card is one line linking to the Overview): `update_thread_overview` (`PATCH /v1/threads/{thread_id}/overview`, `If-Match` on the version, the secret guard; a person gets 403 `agent_only`) and `thread.overview_updated` keep the thread's `status`, `goal`, `decisions`, `open_points` and `steps` in a read model of the new `overview` module; `get_thread_overview` carries them as `overview`, with the status shown derived (done > blocked > waiting > running > idle: the hub owns the facts, the agent the judgments) and the updates in its activity (`overview_updated`); the Progress comes from its points and steps; `hub overview <thread>` prints it and `hub overview set` changes it (flags or JSON on stdin); `status@1` is deprecated: an agent's card is applied as an update and taken out of the message, historical cards are replayed by the projector (run `hub admin rebuild overview` after upgrading), the card's retirement (422 `card_retired`) follows one API version later; the hub skill, the integrator skill and the daemon's catch-up prompt use the Overview; its layout (#549, web) is **Done**: a fixed Summary (title, status badge with icon, agents and how many work, goal) and folding sections that scroll inside, never off screen (Progress keeps its bar when folded, `shift+o` folds them all, the fold state is remembered, the phone's sheet follows the same rules); the reusable pattern is `shared/ui/fold-stack.tsx` in the catalog and the workshop
 - **Done:** reactions, server and CLI (#300): a fixed set (👍 ✅ 👀 ❤️ 🎉 ❓), `add_reaction` / `remove_reaction` (idempotent;
   anyone who can read the message; session tokens only in their own threads), `reaction.added` / `reaction.removed`, counts and
   who on every message view (`reactions`), `hub react`; reactions never wake an agent or reach an inbox, except ❓ on a personal

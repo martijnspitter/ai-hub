@@ -11,6 +11,8 @@ import type {
 } from "../types/agent.types";
 import {
 	RUNNER_INVENTORY_REPORTED,
+	RUNNER_KEEP_AWAKE_SET,
+	RUNNER_KEEPING_AWAKE_CHANGED,
 	RUNNER_PRESENCE_CHANGED,
 	RUNNER_REGISTERED,
 	RUNNER_REVOKED,
@@ -107,7 +109,13 @@ const agentSlice = createSlice({
 						}
 						const runner = state.runners?.[runner_id];
 						if (state.runners && runner) {
-							state.runners[runner_id] = { ...runner, presence, presenceChangedAt: at };
+							// Going offline releases the idle-sleep assertion.
+							state.runners[runner_id] = {
+								...runner,
+								presence,
+								presenceChangedAt: at,
+								keepingAwake: presence === "offline" ? false : runner.keepingAwake,
+							};
 						}
 					} else if (isEventOfType(event, RUNNER_REGISTERED)) {
 						const { runner_id, agent_id, name } = event.payload;
@@ -125,6 +133,8 @@ const agentSlice = createSlice({
 								harnesses: [],
 								repos: [],
 								isolation: { name: "none", version: "" },
+								keepAwake: false,
+								keepingAwake: false,
 							};
 						}
 					} else if (isEventOfType(event, RUNNER_INVENTORY_REPORTED)) {
@@ -137,6 +147,16 @@ const agentSlice = createSlice({
 								repos: [...(repos ?? [])],
 								isolation: { name: isolationName(isolation), version: isolation_version ?? "" },
 							};
+						}
+					} else if (isEventOfType(event, RUNNER_KEEP_AWAKE_SET)) {
+						const runner = state.runners?.[event.payload.runner_id];
+						if (state.runners && runner) {
+							state.runners[runner.id] = { ...runner, keepAwake: event.payload.keep_awake };
+						}
+					} else if (isEventOfType(event, RUNNER_KEEPING_AWAKE_CHANGED)) {
+						const runner = state.runners?.[event.payload.runner_id];
+						if (state.runners && runner) {
+							state.runners[runner.id] = { ...runner, keepingAwake: event.payload.keeping_awake };
 						}
 					} else if (isEventOfType(event, RUNNER_REVOKED)) {
 						if (state.runners) {

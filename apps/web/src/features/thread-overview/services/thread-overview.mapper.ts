@@ -10,6 +10,7 @@ import {
 	type ActivityEntry,
 	type ActivityRowViewModel,
 	type DecisionsViewModel,
+	type OverviewFields,
 	type OverviewPerson,
 	type OverviewReference,
 	type OverviewSectionId,
@@ -20,8 +21,6 @@ import {
 	type SummaryViewModel,
 	type ThreadOverview,
 	type ThreadOverviewViewModel,
-	type ThreadStatus,
-	type ThreadStatusId,
 	type ThreadTopics,
 	type Topic,
 	type TopicRowViewModel,
@@ -30,7 +29,7 @@ import {
 } from "../types/overview.types";
 
 /** What a fold is remembered by: the sidebar's per-browser list of folded sections (`sidebar.toggleSection`). */
-export const foldKeyOf = (id: OverviewSectionId): string => `thread-panel.${id}`;
+export const foldKeyOf = (id: OverviewSectionId): string => `overview.${id}`;
 
 export interface OverviewContext {
 	/** `loading` until the first read answered; `failed` when it did not. Once there is an overview it is `ready`. */
@@ -83,6 +82,25 @@ function section(id: OverviewSectionId, count: number, ctx: OverviewContext): Se
 	};
 }
 
+const statusStates: Record<
+	string,
+	{ key: Parameters<typeof translate>[0]; tone: BadgeTone; icon: IconName }
+> = {
+	running: { key: "overview.summary.state.running", tone: "accent", icon: "running" },
+	waiting: { key: "overview.summary.state.waiting", tone: "warning", icon: "waiting" },
+	blocked: { key: "overview.summary.state.blocked", tone: "danger", icon: "blocked" },
+	done: { key: "overview.summary.state.done", tone: "success", icon: "done" },
+	idle: { key: "overview.summary.state.idle", tone: "neutral", icon: "idle" },
+};
+
+const stepStates: Record<string, { key: Parameters<typeof translate>[0]; tone: BadgeTone }> = {
+	pending: { key: "overview.summary.step.pending", tone: "neutral" },
+	working: { key: "overview.summary.step.working", tone: "accent" },
+	blocked: { key: "overview.summary.step.blocked", tone: "warning" },
+	done: { key: "overview.summary.step.done", tone: "success" },
+	failed: { key: "overview.summary.step.failed", tone: "danger" },
+};
+
 const pointStates: Record<string, { key: Parameters<typeof translate>[0]; tone: BadgeTone }> = {
 	open: { key: "overview.summary.point.open", tone: "neutral" },
 	in_progress: { key: "overview.summary.point.in_progress", tone: "accent" },
@@ -90,16 +108,19 @@ const pointStates: Record<string, { key: Parameters<typeof translate>[0]; tone: 
 	stuck: { key: "overview.summary.point.stuck", tone: "danger" },
 };
 
-/** The status card's decisions and open points; a point state we don't know reads as open. */
-function decisionsCard(status: ThreadStatus, now: number): DecisionsViewModel {
+/** How many decisions, open points and steps the Overview holds: the Decisions section's items. */
+const decisionCount = (o: OverviewFields): number =>
+	o.decisions.length + o.openPoints.length + o.steps.length;
+
+/** The Overview's decisions, open points and steps; a point state we don't know reads as open. */
+function decisionsCard(o: OverviewFields, now: number): DecisionsViewModel {
 	return {
-		messageId: status.messageId,
-		decisions: status.decisions.map((d, i) => ({
+		decisions: o.decisions.map((d, i) => ({
 			key: `${i}/${d.text}`,
 			text: d.text,
 			messageId: d.messageId,
 		})),
-		openPoints: status.openPoints.map((p, i) => {
+		openPoints: o.openPoints.map((p, i) => {
 			const known = pointStates[p.state] ?? pointStates.open;
 			return {
 				key: `${i}/${p.text}`,
@@ -111,42 +132,33 @@ function decisionsCard(status: ThreadStatus, now: number): DecisionsViewModel {
 				owner: p.owner ? translate("overview.summary.owner", { name: p.owner }) : null,
 			};
 		}),
-		updated: translate("overview.summary.updated", { time: formatRelative(status.updatedAt, now) }),
+		steps: o.steps.map((st, i) => {
+			const known = stepStates[st.state];
+			return {
+				key: `${i}/${st.title}`,
+				title: st.title,
+				state: known
+					? { label: translate(known.key), tone: known.tone }
+					: { label: st.state, tone: "neutral" },
+			};
+		}),
+		updated:
+			o.updatedAt === null
+				? null
+				: translate(o.updatedBy ? "overview.summary.updatedBy" : "overview.summary.updated", {
+						time: formatRelative(o.updatedAt, now),
+						name: o.updatedBy ?? "",
+					}),
 	};
 }
 
-const threadStatuses: Record<
-	ThreadStatusId,
-	{ key: Parameters<typeof translate>[0]; tone: BadgeTone; icon: IconName }
-> = {
-	running: { key: "overview.status.running", tone: "accent", icon: "running" },
-	waiting: { key: "overview.status.waiting", tone: "warning", icon: "waiting" },
-	blocked: { key: "overview.status.blocked", tone: "danger", icon: "blocked" },
-	done: { key: "overview.status.done", tone: "success", icon: "done" },
-	idle: { key: "overview.status.idle", tone: "neutral", icon: "idle" },
-};
-
-/**
- * Where the thread stands, in one word: closed or archived, or a card that says done, is `done`; a card that says
- * blocked or failed is `blocked`; an agent working is `running`; something waiting on someone is `waiting`; else `idle`.
- */
-export function threadStatusOf(overview: ThreadOverview | undefined): ThreadStatusId {
-	if (!overview) return "idle";
-	const card = overview.status?.state;
-	if (overview.state === "closed" || overview.state === "archived" || card === "done")
-		return "done";
-	if (card === "blocked" || card === "failed") return "blocked";
-	if (overview.waitingOn.length > 0) return "waiting";
-	if (overview.agents.some((a) => a.state === "working" || a.state === "starting"))
-		return "running";
-	return "idle";
-}
-
-/** The Summary's four items: each says what is missing when it has no value (#549). */
+/** The Summary's four items: each says what is missing when it has no value (#549). The status is the one the hub shows. */
 function summaryOf(overview: ThreadOverview | undefined, ctx: OverviewContext): SummaryViewModel {
-	const status = threadStatuses[threadStatusOf(overview)];
+	const id = overview?.overview.status ?? "idle";
+	const known = statusStates[id];
 	const total = overview?.agents.length ?? 0;
-	const working = overview?.agents.filter((a) => a.state === "working").length ?? 0;
+	const working =
+		overview?.agents.filter((a) => a.state === "working" || a.state === "starting").length ?? 0;
 	const agents =
 		total === 0
 			? null
@@ -159,13 +171,13 @@ function summaryOf(overview: ThreadOverview | undefined, ctx: OverviewContext): 
 	return {
 		title: { text: ctx.title || null, empty: translate("overview.summary.title.none") },
 		status: {
-			id: threadStatusOf(overview),
-			label: translate(status.key),
-			tone: status.tone,
-			icon: status.icon,
+			id,
+			label: known ? translate(known.key) : id,
+			tone: known?.tone ?? "neutral",
+			icon: known?.icon ?? "idle",
 		},
 		agents: { text: agents, empty: translate("overview.summary.agents.none"), total, working },
-		goal: { text: overview?.status?.goal || null, empty: translate("overview.summary.goal.none") },
+		goal: { text: overview?.overview.goal || null, empty: translate("overview.summary.goal.none") },
 	};
 }
 
@@ -218,7 +230,12 @@ function topicRow(topic: Topic, index: number): TopicRowViewModel {
 			? { label: translate(bucket.key), tone: bucket.tone }
 			: { label: topic.bucket, tone: "neutral" },
 		who: topic.who.length > 0 ? topic.who.map((p) => p.name).join(", ") : null,
-		messageId: topic.messageId ?? (topic.id.startsWith("msg_") ? topic.id : null),
+		messageId:
+			topic.messageId ??
+			// An open point's or step's id is the thread's (#600), not a message to jump to.
+			(topic.id.startsWith("msg_") && topic.kind !== "open_point" && topic.kind !== "step"
+				? topic.id
+				: null),
 	};
 }
 
@@ -315,6 +332,20 @@ function personRow(person: OverviewPerson): PersonRowViewModel {
 	};
 }
 
+/** "Anna's agent set blocked: waiting on the staging DB": the status it set and the goal (or the fields) it changed. */
+function overviewUpdatedText(who: string, entry: ActivityEntry): string {
+	const status = entry.state;
+	if (status && entry.title !== "") {
+		return translate("overview.activity.overview_set_title", { who, status, title: entry.title });
+	}
+	if (status) {
+		return translate("overview.activity.overview_set", { who, status });
+	}
+	return entry.title !== ""
+		? translate("overview.activity.overview_updated_title", { who, title: entry.title })
+		: translate("overview.activity.overview_updated", { who });
+}
+
 /** One line of the activity: who did what, the way the entry's type says it. */
 export function activityRow(entry: ActivityEntry): ActivityRowViewModel {
 	const who = entry.actor?.name ?? translate("overview.activity.someone");
@@ -335,6 +366,8 @@ export function activityRow(entry: ActivityEntry): ActivityRowViewModel {
 				return translate("overview.activity.agent_state", { who, state });
 			case "thread_closed":
 				return translate("overview.activity.thread_closed", { who });
+			case "overview_updated":
+				return overviewUpdatedText(who, entry);
 			default:
 				// A type a newer hub adds: its own words, as they came.
 				return entry.title;
@@ -349,8 +382,7 @@ export function activityRow(entry: ActivityEntry): ActivityRowViewModel {
 }
 
 /**
- * The thread panel's sections from the hub's overview (#390), in the order they show: the Summary (the newest status
- * card, #302), the progress of its topics (#278), agents at work, what the thread waits on, pull requests and issues, participants and the activity. An empty section says what is missing; "show more" appears while the hub has more
+ * The thread panel's sections from the hub's overview (#390), in the order they show: the Summary (the Overview's own fields, #548), the progress of its topics (#278), agents at work, what the thread waits on, pull requests and issues, participants and the activity. An empty section says what is missing; "show more" appears while the hub has more
  * activity and the API may be asked for it.
  */
 export function toThreadOverviewViewModel(
@@ -376,14 +408,13 @@ export function toThreadOverviewViewModel(
 	const references = overview?.references.map(referenceRow) ?? [];
 	const participants = overview?.participants.map(personRow) ?? [];
 	const activity = overview?.activity.items.map(activityRow) ?? [];
-	const decisionCount =
-		(overview?.status?.decisions.length ?? 0) + (overview?.status?.openPoints.length ?? 0);
+	const decisionTotal = overview ? decisionCount(overview.overview) : 0;
 	return {
 		canAddSomeone: ctx.canAddSomeone,
 		summary: summaryOf(overview, ctx),
 		decisions: {
-			...section("decisions", decisionCount, ctx),
-			card: overview?.status && decisionCount > 0 ? decisionsCard(overview.status, ctx.now) : null,
+			...section("decisions", decisionTotal, ctx),
+			card: overview && decisionTotal > 0 ? decisionsCard(overview.overview, ctx.now) : null,
 		},
 		progress: {
 			...section("progress", overview?.topics.items.length ?? 0, ctx),

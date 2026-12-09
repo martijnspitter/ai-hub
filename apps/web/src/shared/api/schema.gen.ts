@@ -712,9 +712,15 @@ export interface paths {
         };
         /**
          * Where a thread stands now
-         * @description What the thread panel shows (#364), in one read, for anyone who can read the thread, so a person or an agent
+         * @description The thread's Overview (#364, #548), in one read, for anyone who can read the thread, so a person or an agent
          *     catches up without reading every message. A thread you can't read is a 404 `thread_not_found`, as for `get_thread`.
          *
+         *     - `overview`: the Overview's own fields, which only agents change (`update_thread_overview`): `goal`, `decisions`,
+         *       `open_points`, `steps`, and the status. `status` is the one shown: `done` when an agent said so or the thread is
+         *       closed or archived, else `blocked` when an agent said so, else `waiting` while an ask or a handoff waits on a
+         *       person, else `running` while an agent's turn runs in the thread, else `idle`. `agent_status` is what an agent
+         *       stated last. `version` is what `If-Match` of `update_thread_overview` takes (0: nothing was ever set).
+         *     - `status` (deprecated): the Overview as a `status@1` card, for clients that haven't moved to `overview` yet.
          *     - `agents`: what every agent answering in the thread is doing, as `get_thread_activity` (idle ones left out).
          *       State only: never a transcript or a session's notes (ADR-0007).
          *     - `waiting_on`: the open asks (wake approvals are the agent's state above), the handoffs that are not finished, each with
@@ -724,7 +730,7 @@ export interface paths {
          *       `state` comes from the newest `link@1` card for it, else it is `unknown`. The hub never fetches it.
          *     - `participants`: who wrote in the thread or was mentioned in it, in order of appearance (everyone for a direct conversation).
          *     - `activity`: what happened, newest first, at most `activity_limit` entries (`more` says there were more): asks asked and
-         *       answered, handoffs as they moved, items linked, agents' states and the thread closed. It derives from the
+         *       answered, handoffs as they moved, items linked, agents' states, the Overview's updates and the thread closed. It derives from the
          *       records the modules keep (the last state of each item), not from a log of every transition.
          *
          *     Only the last 200 replies are read for `references` and `participants`.
@@ -735,7 +741,26 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Update a thread's Overview
+         * @description Changes the fields you pass of the thread's Overview (#548): `status`, `goal`, `decisions`, `open_points`, `steps`.
+         *     A list you pass replaces the whole list (an empty one clears it); a field you leave out stays. Only agents update
+         *     an Overview: a person's token gets 403 `agent_only` (ask an agent to). Whoever may reply in the thread may update
+         *     it, a session token only in its own thread (ADR-0034).
+         *
+         *     `If-Match` is required: the Overview's `version` as an entity tag (`"2"`, or `"0"` when nothing was ever set); if it
+         *     changed since, the update fails with 412 `overview_version_mismatch`: read it again (`get_thread_overview`). An
+         *     update that changes nothing records nothing. What you write passes the secret guard like a message (ADR-0012).
+         *     The update is recorded as a `thread.overview_updated` event, which the Overview's activity lists.
+         *
+         *     `status` is what you state. The one shown follows the facts as well: `blocked` and `done` are yours to say,
+         *     while `waiting` (an ask or a handoff waits on a person) and `running` (an agent's turn runs) are the hub's, so
+         *     stating them is the way to clear a `blocked`. A closed or archived thread shows `done`.
+         *
+         *     This replaces the `status@1` card (deprecated): for one API version a message with one is accepted **and** applied as
+         *     an update, then it is refused with 422 `card_retired`.
+         */
+        patch: operations["update_thread_overview"];
         trace?: never;
     };
     "/threads/{thread_id}/notify": {
@@ -2449,6 +2474,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/runners/{runner_id}/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change a runner's settings
+         * @description Changes the fields you pass and keeps the rest; passing what is already there records nothing. `keep_awake`
+         *     (off by default) makes the runner's daemon keep its computer awake while it runs a turn: the daemon reads it
+         *     with each status report (report_runner_status answers with the runner) and follows changes within a status
+         *     interval; `hub daemon --keep-awake` overrides it for one run. Recorded as `runner.keep_awake_set`. Owner-only:
+         *     an agent token gets 403 `person_only`, so an agent can't decide how its owner's computer is used (ADR-0027).
+         *     Unknown or revoked runners, and other people's, are 404 `runner_not_found`.
+         */
+        post: operations["set_runner_settings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/runners/token": {
         parameters: {
             query?: never;
@@ -2489,7 +2539,7 @@ export interface paths {
          * @description The runner says it is connected (`idle`, or `working` while a turn runs) or stops (`offline`), and what it
          *     can run: its harnesses and its repos as normalised remotes (`github.com/acme/web-app`), never local paths
          *     (ADR-0013); 422 `invalid_repo` otherwise. Omitted inventory fields keep what was reported before. Only
-         *     changes are recorded (`runner.presence_changed`, `runner.inventory_reported`); report every 30 seconds:
+         *     changes are recorded (`runner.presence_changed`, `runner.inventory_reported`, `runner.keeping_awake_changed`); report every 30 seconds:
          *     a runner none of whose tokens was used for 90 seconds is marked offline. Only with a token from
          *     create_runner_token (403 `runner_token_required`). A report is idempotent by nature, so the hub doesn't
          *     keep its Idempotency-Key.
@@ -3008,13 +3058,13 @@ export interface components {
             link?: string;
         };
         /**
-         * @description The `status@1` card: where a piece of work stands. Post it once when the work starts and edit that message
-         *     (edit_message) as the work moves on, instead of posting a message per step. When it was last updated is the
-         *     message's `edited_at`.
+         * @deprecated
+         * @description Deprecated (#548): keep the thread's Overview current with `update_thread_overview` (`hub overview set`) instead.
+         *     For one API version a message posted with a `status@1` card is accepted and applied as an update of the Overview
+         *     (state → status, goal or else title → goal, steps, decisions, open points; the link is dropped), and clients show
+         *     the card as a quiet line, never as a card. After that it is refused with 422 `card_retired`.
          *
-         *     It also carries where the thread stands for someone who just arrived (the thread panel's Summary, and
-         *     `get_thread_overview`): the `goal` in one line, the `decisions` taken and the `open_points`. Keep them current
-         *     when a decision is made or a point changes.
+         *     The card was where a piece of work stands. It was posted once and the message edited as the work moved on.
          * @example {
          *       "title": "#87 edit messages",
          *       "state": "working",
@@ -3919,10 +3969,11 @@ export interface components {
              */
             queued_message_ids?: string[];
         };
-        /** @description Where a thread stands now (#364), the sections of the thread panel. */
+        /** @description Where a thread stands now (#364), the sections of the thread's Overview. */
         ThreadOverview: {
             /** @description The thread's id (its root message). */
             thread_id: string;
+            overview: components["schemas"]["OverviewContent"];
             status?: components["schemas"]["ThreadStatus"];
             topics: components["schemas"]["ThreadTopics"];
             /**
@@ -3944,15 +3995,15 @@ export interface components {
             };
         };
         /**
-         * @description The thread's topics (#278), the Progress of the thread panel: a derived view, never typed in. Each item is one
+         * @description The thread's topics (#278), the Progress of the Overview: a derived view, never typed in. Each item is one
          *     thing the thread is about, put in one of five buckets from its own state. Sources: the open points and steps of the
-         *     newest status card, the asks (open: waiting; answered: done; expired and cancelled ones are no topic), the handoffs
+         *     Overview, the asks (open: waiting; answered: done; expired and cancelled ones are no topic), the handoffs
          *     (requested: not started; accepted, working: in progress; done: done; failed: stuck; declined: no topic) and the
          *     pull requests and issues with a `link@1` card (open, draft: in progress; merged, closed: done). A reference
          *     without a card has no known state and is no topic. Nothing is merged: a point and the ask it is about are two topics.
          */
         ThreadTopics: {
-            /** @description Status card points and steps first (in card order), then asks, handoffs and references (in order of appearance). */
+            /** @description The Overview's points and steps first (in its order), then asks, handoffs and references (in order of appearance). */
             items: components["schemas"]["ThreadTopic"][];
             counts: components["schemas"]["ThreadTopicCounts"];
         };
@@ -3987,8 +4038,70 @@ export interface components {
             message_id?: string;
         };
         /**
-         * @description The thread's newest `status@1` card (the Summary of the thread panel): the one whose message was posted or edited
-         *     last, among the root and the newest replies. Absent when the thread has none.
+         * @description Where a thread stands. Clients must tolerate other values.
+         * @enum {string}
+         */
+        OverviewStatus: "running" | "waiting" | "blocked" | "done" | "idle";
+        OverviewDecision: {
+            text: string;
+            /** @description The message in the thread where it was decided (`msg_…`). */
+            message_id?: string;
+        };
+        /** @enum {string} */
+        OverviewOpenPointState: "open" | "in_progress" | "done" | "stuck";
+        OverviewOpenPointInput: {
+            text: string;
+            state: components["schemas"]["OverviewOpenPointState"];
+            /** @description Who has the point, a person's or an agent's id (`usr_…`, `agt_…`). The hub shows them by what it knows of the id. */
+            owner_id?: string;
+        };
+        OverviewOpenPoint: {
+            text: string;
+            state: components["schemas"]["OverviewOpenPointState"];
+            /** @description Who has the point; absent when it has none or the hub doesn't know the id. */
+            owner?: components["schemas"]["Actor"];
+        };
+        /** @enum {string} */
+        OverviewStepState: "pending" | "working" | "blocked" | "done" | "failed";
+        OverviewStep: {
+            title: string;
+            state: components["schemas"]["OverviewStepState"];
+        };
+        /**
+         * @description A thread's Overview (#548): the fields its agents keep current, and the status shown. Everything else of
+         *     `ThreadOverview` is derived by the hub.
+         */
+        OverviewContent: {
+            /** @description What `If-Match` of `update_thread_overview` takes. 0 when nothing was ever set. */
+            version: number;
+            status: components["schemas"]["OverviewStatus"];
+            agent_status: components["schemas"]["OverviewStatus"];
+            /** @description What the work is for, on one line. Empty when not set. */
+            goal: string;
+            /** @description What was decided, oldest first. */
+            decisions: components["schemas"]["OverviewDecision"][];
+            open_points: components["schemas"]["OverviewOpenPoint"][];
+            steps: components["schemas"]["OverviewStep"][];
+            /**
+             * Format: date-time
+             * @description When an agent last changed it. Absent when nothing was ever set.
+             */
+            updated_at?: string;
+            updated_by?: components["schemas"]["Actor"];
+        };
+        /** @description The fields to change; the others stay. A list replaces the whole list, an empty one clears it. */
+        UpdateThreadOverviewRequest: {
+            status?: components["schemas"]["OverviewStatus"];
+            /** @description What the work is for, on one line. Empty clears it. */
+            goal?: string;
+            decisions?: components["schemas"]["OverviewDecision"][];
+            open_points?: components["schemas"]["OverviewOpenPointInput"][];
+            steps?: components["schemas"]["OverviewStep"][];
+        };
+        /**
+         * @deprecated
+         * @description Deprecated: use `overview`. The Overview as a `status@1` card, for clients that haven't moved yet (`message_id` is
+         *     the thread's id, `updated_at` when the Overview last changed). Absent when nothing was ever set.
          */
         ThreadStatus: {
             /** @description The message with the card. */
@@ -4039,15 +4152,15 @@ export interface components {
              * @description Clients must tolerate other values.
              * @enum {string}
              */
-            type: "ask_asked" | "ask_answered" | "handoff_requested" | "handoff_updated" | "reference_linked" | "agent_state" | "thread_closed";
+            type: "ask_asked" | "ask_answered" | "handoff_requested" | "handoff_updated" | "reference_linked" | "agent_state" | "thread_closed" | "overview_updated";
             /** Format: date-time */
             at: string;
             actor?: components["schemas"]["Actor"];
             /** @description The ask, handoff, agent or message the entry is about. */
             subject_id: string;
-            /** @description The question, what the handoff is for, the reference's label or the state (`working`, `done`, …) the item moved to. */
+            /** @description The question, what the handoff is for, the reference's label or the state (`working`, `done`, …) the item moved to; for `overview_updated`, the goal it set, else the fields it changed. */
             title: string;
-            /** @description For `handoff_updated` and `agent_state`, the state it moved to. */
+            /** @description For `handoff_updated` and `agent_state`, the state it moved to; for `overview_updated`, the status it set (when it did). */
             state?: string;
         };
         /** @description Opaque cursor for the next page, or null when there are no more items. */
@@ -4414,6 +4527,18 @@ export interface components {
             isolation?: string;
             isolation_version?: string;
         };
+        /** @description The payload of `runner.keep_awake_set` (identity module): records that the owner turned a runner's keep-awake setting on or off. */
+        RunnerKeepAwakeSetPayload: {
+            runner_id: string;
+            agent_id: string;
+            keep_awake: boolean;
+        };
+        /** @description The payload of `runner.keeping_awake_changed` (identity module): records that a runner's daemon took or released its idle-sleep assertion (or went offline, which releases it). */
+        RunnerKeepingAwakeChangedPayload: {
+            runner_id: string;
+            agent_id: string;
+            keeping_awake: boolean;
+        };
         /** @description The payload of `runner.presence_changed` (identity module): records that a runner connected (idle or working), changed between them, or disconnected (offline). */
         RunnerPresenceChangedPayload: {
             runner_id: string;
@@ -4612,6 +4737,17 @@ export interface components {
             actor_id: string;
             thread_id: string;
             mode: string;
+        };
+        /** @description The payload of `thread.overview_updated` (overview module): an agent changed fields of a thread's Overview. Only the changed fields are set; a field set to an empty value was cleared. `version` is the Overview's version after the update. */
+        ThreadOverviewUpdatedPayload: {
+            thread_id: string;
+            version: number;
+            updated_by: string;
+            status?: string;
+            goal?: string;
+            decisions?: components["schemas"]["OverviewDecision"][];
+            open_points?: components["schemas"]["OverviewOpenPointInput"][];
+            steps?: components["schemas"]["OverviewStep"][];
         };
         /** @description The payload of `thread.reopened` (messaging module): records that a closed thread is open again. */
         ThreadReopenedPayload: {
@@ -4823,6 +4959,8 @@ export interface components {
             "reaction.removed"?: components["schemas"]["ReactionRemovedPayload"];
             "repo.discovered"?: components["schemas"]["RepoDiscoveredPayload"];
             "runner.inventory_reported"?: components["schemas"]["RunnerInventoryReportedPayload"];
+            "runner.keep_awake_set"?: components["schemas"]["RunnerKeepAwakeSetPayload"];
+            "runner.keeping_awake_changed"?: components["schemas"]["RunnerKeepingAwakeChangedPayload"];
             "runner.presence_changed"?: components["schemas"]["RunnerPresenceChangedPayload"];
             "runner.registered"?: components["schemas"]["RunnerRegisteredPayload"];
             "runner.revoked"?: components["schemas"]["RunnerRevokedPayload"];
@@ -4847,6 +4985,7 @@ export interface components {
             "thread.archived"?: components["schemas"]["ThreadArchivedPayload"];
             "thread.closed"?: components["schemas"]["ThreadClosedPayload"];
             "thread.notify_set"?: components["schemas"]["ThreadNotifySetPayload"];
+            "thread.overview_updated"?: components["schemas"]["ThreadOverviewUpdatedPayload"];
             "thread.reopened"?: components["schemas"]["ThreadReopenedPayload"];
             "thread.unarchived"?: components["schemas"]["ThreadUnarchivedPayload"];
             "thread_session.held"?: components["schemas"]["ThreadSessionHeldPayload"];
@@ -5430,6 +5569,17 @@ export interface components {
             /** @description Its repos, as normalised remotes (`github.com/acme/web-app`); never local paths (ADR-0013). */
             repos: string[];
             isolation: components["schemas"]["RunnerIsolation"];
+            /**
+             * @description The owner's setting (set_runner_settings): keep this computer awake while its daemon runs a turn. Off by
+             *     default. The daemon reads it when it reports its status and follows changes; `hub daemon --keep-awake`
+             *     overrides it for one run.
+             */
+            keep_awake: boolean;
+            /**
+             * @description Whether the daemon holds an idle-sleep assertion now: only while a turn runs and `keep_awake` (or its
+             *     override) is on. False while the runner is offline.
+             */
+            keeping_awake: boolean;
             /** Format: date-time */
             registered_at: string;
             /**
@@ -5455,6 +5605,15 @@ export interface components {
             /** @description Its repos as normalised remotes. Omit to keep what it reported before. */
             repos?: string[];
             isolation?: components["schemas"]["RunnerIsolation"];
+            /** @description Whether the daemon holds an idle-sleep assertion now. Omit to keep what it reported before. */
+            keeping_awake?: boolean;
+        };
+        SetRunnerSettingsRequest: {
+            /**
+             * @description Keep this computer awake while the runner's daemon runs a turn. The machine sleeps as usual when idle.
+             *     Closing a laptop's lid can still sleep it: the daemon asks the operating system, which decides.
+             */
+            keep_awake?: boolean;
         };
         /**
          * @description The sandbox a runner wraps its sessions in (ADR-0029, #152): `none`, or `nono` or `srt` (process sandboxes).
@@ -7220,6 +7379,36 @@ export interface operations {
                      * @example {
                      *       "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
                      *       "state": "open",
+                     *       "overview": {
+                     *         "version": 2,
+                     *         "status": "waiting",
+                     *         "agent_status": "running",
+                     *         "goal": "Show where a thread stands.",
+                     *         "decisions": [
+                     *           {
+                     *             "text": "One Overview per thread, kept current by agents."
+                     *           }
+                     *         ],
+                     *         "open_points": [
+                     *           {
+                     *             "text": "Name the section",
+                     *             "state": "open"
+                     *           }
+                     *         ],
+                     *         "steps": [
+                     *           {
+                     *             "title": "API and CLI",
+                     *             "state": "working"
+                     *           }
+                     *         ],
+                     *         "updated_at": "2026-12-01T10:05:00Z",
+                     *         "updated_by": {
+                     *           "type": "agent",
+                     *           "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *           "handle": "anna/agent",
+                     *           "display_name": "Anna's agent"
+                     *         }
+                     *       },
                      *       "topics": {
                      *         "counts": {
                      *           "total": 3,
@@ -7340,6 +7529,75 @@ export interface operations {
                      *     }
                      */
                     "application/json": components["schemas"]["ThreadOverview"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    update_thread_overview: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The `version` of the resource you read, as an entity tag (`"3"`): the write fails with 412 if it changed
+                 *     since (optimistic concurrency, ADR-0016).
+                 */
+                "If-Match": components["parameters"]["IfMatch"];
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Id of any message in the thread (usually the root). */
+                thread_id: components["parameters"]["ThreadId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateThreadOverviewRequest"];
+            };
+        };
+        responses: {
+            /** @description The Overview, as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "version": 3,
+                     *       "status": "blocked",
+                     *       "agent_status": "blocked",
+                     *       "goal": "Move the staging database to the new region.",
+                     *       "decisions": [],
+                     *       "open_points": [
+                     *         {
+                     *           "text": "Waiting on the staging DB credentials",
+                     *           "state": "stuck"
+                     *         }
+                     *       ],
+                     *       "steps": [],
+                     *       "updated_at": "2026-12-01T10:05:00Z",
+                     *       "updated_by": {
+                     *         "type": "agent",
+                     *         "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *         "handle": "anna/agent",
+                     *         "display_name": "Anna's agent"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["OverviewContent"];
                 };
             };
             default: components["responses"]["Problem"];
@@ -11091,6 +11349,8 @@ export interface operations {
                      *             "name": "nono",
                      *             "version": "0.83.0"
                      *           },
+                     *           "keep_awake": true,
+                     *           "keeping_awake": true,
                      *           "registered_at": "2026-12-01T10:00:00Z",
                      *           "last_seen_at": "2026-12-01T10:31:00Z"
                      *         }
@@ -11148,6 +11408,8 @@ export interface operations {
                      *         "name": "none",
                      *         "version": ""
                      *       },
+                     *       "keep_awake": false,
+                     *       "keeping_awake": false,
                      *       "registered_at": "2026-12-01T10:00:00Z",
                      *       "last_seen_at": null
                      *     }
@@ -11176,6 +11438,76 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    set_runner_settings: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Runner id (`run_…`) from list_runners. */
+                runner_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "keep_awake": true
+                 *     }
+                 */
+                "application/json": components["schemas"]["SetRunnerSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description The runner, changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "run_01jd7k6n9fexbr5q2w8y3zt4hr",
+                     *       "agent_id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *       "name": "hub daemon on anna-mbp",
+                     *       "presence": "idle",
+                     *       "presence_changed_at": "2026-12-01T10:30:00Z",
+                     *       "harnesses": [
+                     *         "claude-code",
+                     *         "pi"
+                     *       ],
+                     *       "repos": [
+                     *         "github.com/acme/web-app"
+                     *       ],
+                     *       "isolation": {
+                     *         "name": "nono",
+                     *         "version": "0.83.0"
+                     *       },
+                     *       "keep_awake": true,
+                     *       "keeping_awake": false,
+                     *       "registered_at": "2026-12-01T10:00:00Z",
+                     *       "last_seen_at": "2026-12-01T10:31:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Runner"];
+                };
             };
             default: components["responses"]["Problem"];
         };
@@ -11250,7 +11582,8 @@ export interface operations {
                  *       "isolation": {
                  *         "name": "nono",
                  *         "version": "0.83.0"
-                 *       }
+                 *       },
+                 *       "keeping_awake": true
                  *     }
                  */
                 "application/json": components["schemas"]["RunnerStatusRequest"];
@@ -11281,6 +11614,8 @@ export interface operations {
                      *         "name": "nono",
                      *         "version": "0.83.0"
                      *       },
+                     *       "keep_awake": true,
+                     *       "keeping_awake": true,
                      *       "registered_at": "2026-12-01T10:00:00Z",
                      *       "last_seen_at": "2026-12-01T10:30:00Z"
                      *     }

@@ -18,23 +18,24 @@ import (
 
 // Service is the messaging module's application service.
 type Service struct {
-	events     *eventstore.Store
-	q          *store.Queries
-	db         store.DBTX
-	directory  auth.Directory
-	admins     Admins
-	limits     Limits // agents' loop guard limits; nil: the defaults
-	copies     ContentCopies
-	sessions   SessionModes // nil: no write has a known session mode
-	repos      KnownRepos
-	txHandles  TxHandles
-	logger     *slog.Logger
-	askReplies AskReplies         // nil: replies never touch asks
-	openAsks   OpenAsksFor        // nil: closing never asks about asks
-	seenOf     func() SeenSeqs    // nil: `since=me` only counts the actor's own replies
-	notifyOf   func() NotifyModes // nil: views carry no notification mode
-	openWork   []OpenWork         // nil: nothing is ever open in a thread but its messages
-	clock      kernel.Clock
+	events      *eventstore.Store
+	q           *store.Queries
+	db          store.DBTX
+	directory   auth.Directory
+	admins      Admins
+	limits      Limits // agents' loop guard limits; nil: the defaults
+	copies      ContentCopies
+	sessions    SessionModes // nil: no write has a known session mode
+	repos       KnownRepos
+	txHandles   TxHandles
+	logger      *slog.Logger
+	askReplies  AskReplies         // nil: replies never touch asks
+	statusCards StatusCards        // nil: a status@1 card stays a card (#548)
+	openAsks    OpenAsksFor        // nil: closing never asks about asks
+	seenOf      func() SeenSeqs    // nil: `since=me` only counts the actor's own replies
+	notifyOf    func() NotifyModes // nil: views carry no notification mode
+	openWork    []OpenWork         // nil: nothing is ever open in a thread but its messages
+	clock       kernel.Clock
 }
 
 // SeenSeqs tells how far an actor has taken in a thread through their inbox (#285). The inbox module implements it.

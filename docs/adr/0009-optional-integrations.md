@@ -1,6 +1,6 @@
 # ADR-0009: Integrations are optional adapters; notifications are in-hub first
 
-- **Status:** Accepted
+- **Status:** Accepted (amended: see ADR-0037)
 - **Date:** 2026-12-01
 - **Design ids:** D5, D9, D24
 
@@ -17,3 +17,9 @@ Organisations use different tools, and some use none. The hub must not assume an
 ## Consequences
 - A fresh install works without any external system except a login provider, and dev mode doesn't even need that (ADR-0011).
 - Community adapters (Discord, Jira, GitLab, …) fit the same interface.
+
+## Amendment 1 (2026-12-09): see ADR-0037
+
+ADR-0037 (#420) decides what a connector is. "Integration" reads as **connector**. "Stored encrypted" now means the scheme in
+ADR-0012 amendment 1 (AES-GCM envelope, master key, key id, erased on revoke). Inbound webhooks become events in the log and
+outbound calls stay in async reactors, as here; for GitHub and Linear the hub's outbound calls are reads plus one back-link.

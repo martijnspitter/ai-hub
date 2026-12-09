@@ -5,7 +5,6 @@ import {
 	foldKeyOf,
 	type OverviewContext,
 	referenceRow,
-	threadStatusOf,
 	toThreadOverviewViewModel,
 	waitingRow,
 } from "../thread-overview.mapper";
@@ -26,7 +25,16 @@ const empty: ThreadOverview = {
 	waitingOn: [],
 	references: [],
 	participants: [],
-	status: null,
+	overview: {
+		version: 0,
+		status: "idle",
+		goal: "",
+		decisions: [],
+		openPoints: [],
+		steps: [],
+		updatedAt: null,
+		updatedBy: null,
+	},
 	topics: {
 		counts: { total: 0, done: 0, inProgress: 0, notStarted: 0, stuck: 0, waiting: 0 },
 		items: [],
@@ -104,7 +112,8 @@ describe("toThreadOverviewViewModel", () => {
 		expect(vm.agents).toMatchObject({ rows: [], empty: "No agent is working on this thread." });
 		expect(vm.decisions).toMatchObject({
 			card: null,
-			empty: "The thread's status card fills this: what was decided and what is still open.",
+			empty:
+				"An agent fills this in as the work moves: decisions, what is still open and the steps.",
 		});
 		expect(vm.waiting.empty).toBe("Nothing is waiting on anyone.");
 		expect(vm.references.empty).toBe("No pull requests or issues yet.");
@@ -208,7 +217,7 @@ describe("toThreadOverviewViewModel", () => {
 	it("marks the sections the person folded, by the key the fold is remembered under", () => {
 		const vm = toThreadOverviewViewModel(full, { ...ctx, folded: [foldKeyOf("waiting")] });
 
-		expect(vm.waiting).toMatchObject({ folded: true, foldKey: "thread-panel.waiting" });
+		expect(vm.waiting).toMatchObject({ folded: true, foldKey: "overview.waiting" });
 		expect(vm.agents.folded).toBe(false);
 	});
 
@@ -310,6 +319,24 @@ describe("activityRow", () => {
 		[{ type: "reference_linked", title: "acme/web-app#12" }, "acme/web-app#12 was linked"],
 		[{ type: "agent_state", title: "working", state: "working" }, "Anna is working"],
 		[{ type: "thread_closed", title: "" }, "Anna closed the thread"],
+		[
+			{
+				type: "overview_updated",
+				actor: agent,
+				state: "blocked",
+				title: "waiting on the staging DB",
+			},
+			"Anna's agent set blocked: waiting on the staging DB",
+		],
+		[{ type: "overview_updated", actor: agent, state: "done", title: "" }, "Anna's agent set done"],
+		[
+			{ type: "overview_updated", actor: agent, state: null, title: "decisions" },
+			"Anna's agent updated the Overview: decisions",
+		],
+		[
+			{ type: "overview_updated", actor: agent, state: null, title: "" },
+			"Anna's agent updated the Overview",
+		],
 		[{ actor: null }, "Someone asked: May I merge?"],
 	])("says %j as a sentence", (over, text) => {
 		expect(activityRow({ ...entry, ...over }).text).toBe(text);
@@ -328,10 +355,9 @@ describe("activityRow", () => {
 });
 
 describe("the Decisions", () => {
-	const status = {
-		messageId: "msg_status",
-		title: "Panel work",
-		state: "blocked",
+	const set = {
+		version: 4,
+		status: "blocked",
 		goal: "Show where the thread stands",
 		decisions: [
 			{ text: "Reuse the jump action", messageId: "msg_5" },
@@ -342,15 +368,19 @@ describe("the Decisions", () => {
 			{ text: "Colours", state: "stuck", owner: null },
 			{ text: "From the future", state: "paused", owner: null },
 		],
+		steps: [
+			{ title: "Schema", state: "done" },
+			{ title: "Data", state: "teleporting" },
+		],
 		updatedAt: "2026-12-01T08:06:00Z",
+		updatedBy: "Anna's agent",
 	};
 
-	it("shows decisions with their jumps, and points with state and owner", () => {
-		const { decisions } = toThreadOverviewViewModel({ ...empty, status }, ctx);
+	it("shows decisions with their jumps, points with state and owner, and steps", () => {
+		const { decisions } = toThreadOverviewViewModel({ ...empty, overview: set }, ctx);
 
 		expect(decisions.empty).toBeNull();
 		expect(decisions.card).toEqual({
-			messageId: "msg_status",
 			decisions: [
 				{ key: "0/Reuse the jump action", text: "Reuse the jump action", messageId: "msg_5" },
 				{ key: "1/No editor", text: "No editor", messageId: null },
@@ -375,13 +405,20 @@ describe("the Decisions", () => {
 					owner: null,
 				},
 			],
-			updated: expect.stringMatching(/2 hours ago/),
+			steps: [
+				{ key: "0/Schema", title: "Schema", state: { label: "Done", tone: "success" } },
+				{ key: "1/Data", title: "Data", state: { label: "teleporting", tone: "neutral" } },
+			],
+			updated: expect.stringMatching(/2 hours ago by Anna's agent/),
 		});
 	});
 
-	it("says what is missing for a card that decided nothing", () => {
+	it("says what is missing when nothing was decided, left open or planned", () => {
 		const { decisions } = toThreadOverviewViewModel(
-			{ ...empty, status: { ...status, decisions: [], openPoints: [] } },
+			{
+				...empty,
+				overview: { ...set, decisions: [], openPoints: [], steps: [] },
+			},
 			ctx,
 		);
 
@@ -392,7 +429,6 @@ describe("the Decisions", () => {
 
 describe("the Summary (#549)", () => {
 	const working = { ...full.agents[0], state: "working" } as ThreadOverview["agents"][number];
-	const asked = full.waitingOn;
 
 	it("says what is missing in each of its four items for a bare thread", () => {
 		const { summary } = toThreadOverviewViewModel(empty, ctx);
@@ -414,15 +450,7 @@ describe("the Summary (#549)", () => {
 			{
 				...empty,
 				agents: [working, idleAgent],
-				status: {
-					messageId: "m",
-					title: "Card title",
-					state: "working",
-					goal: "Ship it",
-					decisions: [],
-					openPoints: [],
-					updatedAt: "2026-12-01T08:06:00Z",
-				},
+				overview: { ...empty.overview, status: "running", goal: "Ship it" },
 			},
 			{ ...ctx, title: "Plan for #549" },
 		);
@@ -439,60 +467,25 @@ describe("the Summary (#549)", () => {
 		expect(summary.agents.text).toBe("1 agent · 1 working");
 	});
 
-	it.each([
-		["a closed thread", { state: "closed" }, "done"],
-		["an archived thread", { state: "archived" }, "done"],
-		["a card that says done", { status: card("done") }, "done"],
-		["a card that says blocked", { status: card("blocked") }, "blocked"],
-		["a card that says failed", { status: card("failed") }, "blocked"],
-		["something waiting on someone", { waitingOn: asked }, "waiting"],
-		["an agent at work", { agents: [working] }, "running"],
-		["nothing going on", {}, "idle"],
-	] as const)("reads %s as %s", (_name, over, expected) => {
-		expect(threadStatusOf({ ...empty, ...over } as ThreadOverview)).toBe(expected);
-	});
+	it("keeps a status it doesn't know as its own word", () => {
+		const { summary } = toThreadOverviewViewModel(
+			{ ...empty, overview: { ...empty.overview, status: "parked" } },
+			ctx,
+		);
 
-	it("is running while an agent works, even with an ask open", () => {
-		expect(threadStatusOf({ ...empty, waitingOn: asked, agents: [working] })).toBe("running");
-	});
-
-	it("is blocked before it is waiting, and done before it is blocked", () => {
-		expect(
-			threadStatusOf({ ...empty, waitingOn: asked, status: card("blocked") } as ThreadOverview),
-		).toBe("blocked");
-		expect(
-			threadStatusOf({ ...empty, state: "closed", status: card("blocked") } as ThreadOverview),
-		).toBe("done");
+		expect(summary.status).toMatchObject({ id: "parked", label: "parked", tone: "neutral" });
 	});
 
 	it("gives every status an icon as well as a tone, so colour is never alone", () => {
-		const icons = (["running", "waiting", "blocked", "done", "idle"] as const).map((id) => {
-			const state = {
-				running: { agents: [working] },
-				waiting: { waitingOn: asked },
-				blocked: { status: card("blocked") },
-				done: { state: "closed" },
-				idle: {},
-			}[id];
-			return toThreadOverviewViewModel({ ...empty, ...state } as ThreadOverview, ctx).summary.status
-				.icon;
-		});
+		const icons = ["running", "waiting", "blocked", "done", "idle"].map(
+			(status) =>
+				toThreadOverviewViewModel({ ...empty, overview: { ...empty.overview, status } }, ctx)
+					.summary.status.icon,
+		);
 
 		expect(new Set(icons).size).toBe(5);
 	});
 });
-
-function card(state: string): NonNullable<ThreadOverview["status"]> {
-	return {
-		messageId: "m",
-		title: "t",
-		state,
-		goal: null,
-		decisions: [],
-		openPoints: [],
-		updatedAt: "2026-12-01T08:06:00Z",
-	};
-}
 
 describe("progress (#278)", () => {
 	const who = [anna];
@@ -514,7 +507,16 @@ describe("progress (#278)", () => {
 				bucket: "in_progress",
 				state: "in_progress",
 				who: [],
-				id: "msg_status",
+				id: "msg_1",
+				messageId: null,
+			},
+			{
+				kind: "reference",
+				title: "acme/web-app#7",
+				bucket: "done",
+				state: "merged",
+				who: [],
+				id: "msg_link",
 				messageId: null,
 			},
 			{
@@ -565,10 +567,10 @@ describe("progress (#278)", () => {
 		expect(progress.progress?.line).toBe("1 topic · 1 done");
 	});
 
-	it("jumps to the message of a row: message_id, else an id that is a message, else nowhere", () => {
+	it("jumps to the message of a row: message_id, else an id that is a message (not an open point's: that is the thread's), else nowhere", () => {
 		const rows = toThreadOverviewViewModel({ ...empty, topics }, ctx).progress.progress?.rows ?? [];
 
-		expect(rows.map((r) => r.messageId)).toEqual(["msg_a", "msg_status", null, null]);
+		expect(rows.map((r) => r.messageId)).toEqual(["msg_a", null, "msg_link", null, null]);
 		expect(rows[0]).toMatchObject({
 			kindLabel: "Ask",
 			who: "Anna",
@@ -579,7 +581,7 @@ describe("progress (#278)", () => {
 	it("shows a kind or bucket it doesn't know as its own word", () => {
 		const rows = toThreadOverviewViewModel({ ...empty, topics }, ctx).progress.progress?.rows ?? [];
 
-		expect(rows[3]).toMatchObject({
+		expect(rows[4]).toMatchObject({
 			kindLabel: "mystery",
 			bucket: { label: "parked", tone: "neutral" },
 		});

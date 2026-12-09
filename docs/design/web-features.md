@@ -88,8 +88,8 @@ list change when the events arrive.
 ## cards
 Draws the cards a message carries (ADR-0026, GLOSSARY "Card"): `services/card.mapper.ts` maps a card's `type@version` and data to a
 view model (a card of an unknown type or with data of the wrong shape isn't drawn: the message body stands for it), and
-`views/card.view.tsx` picks the design-system component (`views/*-card.view.tsx`: approval, handoff, facts, status, link, table,
-chart). Copy is `card.*`. No events, commands or state of its own: the approval card's buttons call handlers `chat` passes in (its
+`views/card.view.tsx` picks the design-system component (`views/*-card.view.tsx`: approval, handoff, facts, link, table,
+chart; an old `status@1` card is `status-note.view.tsx`, one line to the thread's Overview, #600). Copy is `card.*`. No events, commands or state of its own: the approval card's buttons call handlers `chat` passes in (its
 `answer_ask` actions and confirmation), and the `handoff@1` and `approval@1` cards arrive as `message.card_updated|posted`, which
 `channels` projects. Public surface: `CardView`, `toCardViewModels` and the card types.
 
@@ -166,13 +166,13 @@ rotation and clock live in `shared/ui/working-indicator.tsx` (none under `prefer
 "Try again" under a failed turn is `message.send` of a reply mentioning the agent, so the hub decides again.
 
 ## thread-overview
-The thread panel's content: `get_thread_overview` (agents at work, waiting on, PRs and issues, participants, activity), read
+The thread's Overview (#548): `get_thread_overview` (agents at work, waiting on, PRs and issues, participants, activity), read
 when the panel opens and, after a 400 ms pause, when an event in `threadOverviewEventTypes` arrives (the slice only counts them
 per thread, `revisions`, and `anyRevision`; the overview is never projected). "Show more" raises the activity limit (20 → 100).
-Section folds use the sidebar's folded list (`sidebar.toggleSection`, key `thread-panel.<section>`); below 768px the sections
-are `Tabs` in the sheet. Sections: Summary (the newest `status@1` card: state, goal, decisions that jump to their message, open
-points), Progress (`topics`: counts line, bar, one row per topic jumping to its message; unknown kinds and buckets read as their
-own word). "Add someone" is `composer.mention`.
+Section folds use the sidebar's folded list (`sidebar.toggleSection`, key `overview.<section>`); below 768px the sections
+are `Tabs` in the sheet. Sections: the Overview's own fields (`overview`: status, goal, decisions that jump to their message, open
+points, steps, kept current by agents with `update_thread_overview`; the deprecated `status` field is no longer read, and an old `status@1` card in a thread is one line, "Status update (now in the Overview)", linking to `?panel=overview`). A topic's `id` for an open point or step is the thread's id, so only an ask's, handoff's or link's row jumps to a message. The Activity says `overview_updated` ("Anna's agent set blocked: …"), and `thread.overview_updated` is one of `threadOverviewEventTypes`. The old `?panel=thread` is read as `?panel=overview`, Progress (`topics`: counts line, bar, one row per topic jumping to its message; unknown kinds and buckets read as their
+own word). A topic's `id` for an open point or step is the thread's id, so only an ask's, handoff's or link's row jumps to a message. The Activity says `overview_updated` ("Anna's agent set blocked: …"), and `thread.overview_updated` is one of `threadOverviewEventTypes`. The old `?panel=thread` is read as `?panel=overview`. "Add someone" is `composer.mention`.
 
 ## usage
 `get_usage` (quiet, numbers only). `UsageSummaryView` (week, on Work in progress), per-session and per-swarm `UsageLineView`s

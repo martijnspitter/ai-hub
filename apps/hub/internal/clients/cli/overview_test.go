@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -15,7 +16,7 @@ func TestRenderOverviewGolden(t *testing.T) {
 	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
 	anna := client.Actor{Type: "user", Id: "usr_anna", Handle: "anna", DisplayName: "Anna"}
 	annas := client.Actor{Type: "agent", Id: "agt_anna", Handle: "anna/agent", DisplayName: "Anna's agent"}
-	title, done := "agent CLI", "ready"
+	title, done, blocked := "agent CLI", "ready", "blocked"
 	o := client.ThreadOverview{
 		ThreadId: "msg_1", State: "open",
 		Agents:       []client.AgentActivity{{Agent: annas, State: client.AgentActivityStateWorking, Since: now.Add(-5 * time.Minute)}},
@@ -32,16 +33,20 @@ func TestRenderOverviewGolden(t *testing.T) {
 			},
 		},
 	}
-	goal, decided := "Show where a thread stands", "msg_9"
-	decisions := []client.StatusCardV1Decision{{Text: "Extend the status card", MessageId: &decided}, {Text: "No new card type"}}
-	points := []client.StatusCardV1OpenPoint{
-		{Text: "Web part", State: client.StatusCardV1OpenPointStateInProgress, Owner: &client.HandoffCardV1Actor{Id: "usr_anna", Handle: "anna", DisplayName: "Anna"}},
-		{Text: "Name it", State: client.StatusCardV1OpenPointStateOpen},
+	decided := "msg_9"
+	updated := now.Add(-2 * time.Hour)
+	o.Overview = client.OverviewContent{
+		Version: 3, Status: client.OverviewStatusWaiting, AgentStatus: client.OverviewStatusRunning, Goal: "Show where a thread stands",
+		Decisions: []client.OverviewDecision{{Text: "One Overview per thread", MessageId: &decided}, {Text: "Only agents update it"}},
+		OpenPoints: []client.OverviewOpenPoint{
+			{Text: "Web part", State: client.OverviewOpenPointStateInProgress, Owner: &anna},
+			{Text: "Name it", State: client.OverviewOpenPointStateOpen},
+		},
+		Steps:     []client.OverviewStep{{Title: "API", State: client.OverviewStepStateDone}, {Title: "CLI", State: client.OverviewStepStateWorking}},
+		UpdatedAt: &updated, UpdatedBy: &annas,
 	}
-	o.Status = &client.ThreadStatus{MessageId: "msg_3", UpdatedAt: now.Add(-2 * time.Hour), Card: client.StatusCardV1{
-		Title: "#302 summary", State: client.StatusCardV1StateWorking, Goal: &goal, Decisions: &decisions, OpenPoints: &points,
-	}}
 	o.Activity.Items = []client.ThreadActivityEntry{
+		{Type: "overview_updated", At: now.Add(-30 * time.Minute), SubjectId: "msg_1", Title: "Show where a thread stands", State: &blocked, Actor: &annas},
 		{Type: "handoff_updated", At: now.Add(-10 * time.Minute), SubjectId: "hnd_2", Title: "Add the column", State: &done, Actor: &annas},
 		{Type: "ask_asked", At: now.Add(-3 * time.Hour), SubjectId: "ask_1", Title: "May I merge #12?", Actor: &annas},
 	}
@@ -51,14 +56,17 @@ func TestRenderOverviewGolden(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := `Thread msg_1 · open
-Status (msg_3, updated 2h ago): working · #302 summary
+Overview (version 3, updated 2h ago by @anna/agent): waiting (agent said running)
   Goal: Show where a thread stands
   Decisions:
-    - Extend the status card (msg_9)
-    - No new card type
+    - One Overview per thread (msg_9)
+    - Only agents update it
   Open points:
     [in_progress] Web part (@anna)
     [open] Name it
+  Steps:
+    [done] API
+    [working] CLI
 Topics 4: 1 done · 1 in progress · 1 not started · 1 waiting
   [not started] open point msg_3 "Name it"
   [in progress] open point msg_3 "Web part" → @anna
@@ -74,6 +82,7 @@ Pull requests and issues:
   acme/web-app#9 state unknown
 Participants: @anna @anna/agent
 Activity (newest first):
+  30m ago  overview set blocked by @anna/agent: Show where a thread stands
   10m ago  handoff ready by @anna/agent: Add the column
   3h ago  ask asked by @anna/agent: May I merge #12?
   … more: hub read msg_1 --overview --limit 40
@@ -83,10 +92,10 @@ Activity (newest first):
 	}
 
 	var empty bytes.Buffer
-	if err := renderOverview(&empty, client.ThreadOverview{ThreadId: "msg_2", State: "closed"}, now, 20); err != nil {
+	if err := renderOverview(&empty, client.ThreadOverview{ThreadId: "msg_2", State: "closed", Overview: client.OverviewContent{Status: client.OverviewStatusDone, AgentStatus: client.OverviewStatusIdle}}, now, 20); err != nil {
 		t.Fatal(err)
 	}
-	if want := "Thread msg_2 · closed\nTopics: none\nAgents at work: none\nWaiting on: nothing\nPull requests and issues: none\nParticipants: none\nActivity: none\n"; empty.String() != want {
+	if want := "Thread msg_2 · closed\nOverview: done, nothing set yet (an agent sets it: hub overview set msg_2 --goal …)\nTopics: none\nAgents at work: none\nWaiting on: nothing\nPull requests and issues: none\nParticipants: none\nActivity: none\n"; empty.String() != want {
 		t.Fatalf("empty overview:\n%s", empty.String())
 	}
 }
@@ -114,6 +123,75 @@ func TestReadOverview(t *testing.T) {
 		t.Fatalf("read --overview: %d %q %q", code, out, errOut)
 	}
 	if code, out, _ := run(t, "read", thread, "--overview", "--json"); code != ExitOK || !strings.Contains(out, `"references"`) || !strings.Contains(out, `"unknown"`) {
+		t.Fatalf("--json: %d %q", code, out)
+	}
+}
+
+// runStdin runs a command with input on stdin, as an agent pipes JSON in.
+func runStdin(t *testing.T, input string, args ...string) (int, string, string) {
+	t.Helper()
+	var out, errOut bytes.Buffer
+	code := runWith(context.Background(), testSystem(t, false), args, strings.NewReader(input), &out, &errOut)
+	return code, out.String(), errOut.String()
+}
+
+// TestOverviewSetIsForAgentsAndOverviewPrintsIt covers #548's CLI: `hub overview set` with flags and with JSON on stdin,
+// a person is refused (403 agent_only, exit code 5), a stale --version conflicts (exit code 4), and `hub overview` prints
+// what `hub read --overview` does.
+func TestOverviewSetIsForAgentsAndOverviewPrintsIt(t *testing.T) {
+	t.Parallel()
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_SERVER", startHub(t))
+	setenv(t, "HUB_TOKEN", "")
+	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
+		t.Fatalf("login: %s", errOut)
+	}
+	if code, _, errOut := run(t, "channels", "create", "dev"); code != ExitOK {
+		t.Fatalf("create: %s", errOut)
+	}
+	code, out, errOut := run(t, "post", "dev", "Move the staging database", "--json")
+	var root client.Message
+	if code != ExitOK || json.Unmarshal([]byte(out), &root) != nil {
+		t.Fatalf("post: %d %s %s", code, out, errOut)
+	}
+	thread := root.Id
+
+	// A person is refused.
+	if code, _, errOut := run(t, "overview", "set", thread, "--goal", "x"); code != ExitForbidden || !strings.Contains(errOut, "agent_only") {
+		t.Fatalf("a person's set: %d %q", code, errOut)
+	}
+	if code, _, errOut := run(t, "overview", "set", thread); code != ExitUsage || !strings.Contains(errOut, "nothing to set") {
+		t.Fatalf("nothing to set: %d %q", code, errOut)
+	}
+
+	setenv(t, "HUB_TOKEN", mintAgentToken(t))
+	code, out, errOut = run(t, "overview", "set", thread, "--status", "blocked", "--goal", "Move staging to the new region",
+		"--decision", "Schema first, data after @msg_01jd7k6n9fexbr5q2w8y3zt4hr", "--stuck-point", "Waiting on the DB credentials", "--done-point", "Plan")
+	if code != ExitOK || !strings.Contains(out, "Updated the Overview of "+thread+" (version 1): blocked") {
+		t.Fatalf("set: %d %q %q", code, out, errOut)
+	}
+	code, out, errOut = runStdin(t, `{"steps":[{"title":"Schema","state":"done"}],"open_points":[]}`, "overview", "set", thread, "-")
+	if code != ExitOK || !strings.Contains(out, "(version 2)") {
+		t.Fatalf("set from stdin: %d %q %q", code, out, errOut)
+	}
+	if code, _, errOut := run(t, "overview", "set", thread, "--goal", "other", "--version", "1"); code != ExitConflict || !strings.Contains(errOut, "overview_version_mismatch") {
+		t.Fatalf("a stale version: %d %q", code, errOut)
+	}
+	if code, _, errOut := runStdin(t, "not json", "overview", "set", thread, "-"); code != ExitUsage {
+		t.Fatalf("bad JSON: %d %q", code, errOut)
+	}
+
+	code, out, errOut = run(t, "overview", thread)
+	if code != ExitOK || !strings.Contains(out, "Overview (version 2, updated ") || !strings.Contains(out, "): blocked") ||
+		!strings.Contains(out, "  Goal: Move staging to the new region\n") || !strings.Contains(out, "    - Schema first, data after (msg_01jd7k6n9fexbr5q2w8y3zt4hr)\n") ||
+		!strings.Contains(out, "  Steps:\n    [done] Schema\n") || strings.Contains(out, "Open points:") || !strings.Contains(out, "overview set blocked by @") {
+		t.Fatalf("hub overview: %d %q %q", code, out, errOut)
+	}
+	_, same, _ := run(t, "read", thread, "--overview")
+	if same != out {
+		t.Fatalf("hub read --overview differs from hub overview:\n%s\n%s", same, out)
+	}
+	if code, out, _ := run(t, "--json", "overview", thread); code != ExitOK || !strings.Contains(out, `"agent_status":"blocked"`) {
 		t.Fatalf("--json: %d %q", code, out)
 	}
 }

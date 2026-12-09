@@ -28,6 +28,8 @@ type Recipe struct {
 
 	// Limit says how to tell that a failed turn hit the model's usage limit (#340): data, not code (ADR-0029).
 	Limit LimitRecipe
+	// Network says how to tell that a turn was cut off by a lost connection (#572): data, not code.
+	Network NetworkRecipe
 
 	// Isolation says what an isolated turn of this harness needs (ADR-0029): its model hosts, its own config
 	// directory, its login. The sandbox code reads this and never switches on the harness's name.
@@ -87,7 +89,7 @@ var (
 	// approval is the control (ADR-0029). --no-mcp keeps the owner's MCP tools out (--tools keeps those otherwise),
 	// and --no-extensions keeps their pi extensions and packages out.
 	Pi = Recipe{
-		Harness: "pi", Bin: "pi", ModelFlag: "--model", Limit: piLimit,
+		Harness: "pi", Bin: "pi", ModelFlag: "--model", Limit: piLimit, Network: piNetwork,
 		Isolation: IsolationRecipe{
 			Domains: []string{"api.anthropic.com", "api.openai.com", "generativelanguage.googleapis.com", "openrouter.ai"},
 			Prepare: preparePiIsolation,
@@ -103,7 +105,7 @@ var (
 	// Bash are available, Bash only for `hub …` but never `hub swarm` (#175: talk mode must not start sub-agents), and anything else is denied without asking (dontAsk). The prompt
 	// goes right after -p: --tools and --allowedTools take several values.
 	ClaudeCode = Recipe{
-		Harness: "claude-code", Bin: "claude", ModelFlag: "--model", Limit: claudeCodeLimit,
+		Harness: "claude-code", Bin: "claude", ModelFlag: "--model", Limit: claudeCodeLimit, Network: claudeCodeNetwork,
 		Isolation: IsolationRecipe{
 			Domains: []string{"api.anthropic.com"},
 			DropEnv: []string{"CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"},
@@ -311,13 +313,14 @@ func (r Recipe) prompt(threadID, spaceID string, kind PromptKind, mode string) s
 		reading = []string{
 			"This is a new session for an ongoing thread: you start without what an earlier session knew.",
 			"First read your memory with `hub memory`: it holds what carries across threads, since each thread is its own session.",
-			fmt.Sprintf("Then read `hub read %s --tail 40`, and page back with `hub read %s --after <cursor>` (the cursor is in its \"skipped\" line) until you know where it stands: its root, the latest status cards, open asks.", threadID, threadID),
+			fmt.Sprintf("Then read its Overview with `hub overview %s`: its status, goal, decisions and open points, kept current by the agents in it.", threadID),
+			fmt.Sprintf("After that read `hub read %s --tail 40`, and page back with `hub read %s --after <cursor>` (the cursor is in its \"skipped\" line) until you know where it stands: its root, open asks.", threadID, threadID),
 			"Then act on it if it's for you:",
 		}
 	default:
 		reading = []string{
 			"First read your memory with `hub memory`: it holds what carries across threads, since each thread is its own session.",
-			fmt.Sprintf("Then read the thread with `hub read %s`, see what's new since you last replied, and act on it if it's for you:", threadID),
+			fmt.Sprintf("Then read the thread's Overview with `hub overview %s` (where it stands, kept current by its agents), then the thread with `hub read %s`, see what's new since you last replied, and act on it if it's for you:", threadID, threadID),
 		}
 	}
 	return strings.Join(append(append([]string{
@@ -328,6 +331,16 @@ func (r Recipe) prompt(threadID, spaceID string, kind PromptKind, mode string) s
 		"Only what you post with `hub` reaches people; your final answer here reaches nobody.",
 		mode,
 	}...), " ")
+}
+
+// ReconnectPrompt is what a session is told when its turn was cut off by a lost connection and the hub answers again
+// (#572): the session is resumed, so it keeps its context and only needs to pick up where it stopped.
+func (r Recipe) ReconnectPrompt(threadID, spaceID string) string {
+	return strings.Join([]string{
+		fmt.Sprintf("Your last turn in hub thread %s (space %s) was cut off by a lost connection; continue where you left off.", threadID, spaceID),
+		"Check `git status` and your thread with `hub read " + threadID + " --new`.",
+		"Only what you post with `hub` reaches people; your final answer here reaches nobody.",
+	}, " ")
 }
 
 // ContinuePrompt is what a session is told when its turn was cut off by a usage limit and the limit has passed (#340):

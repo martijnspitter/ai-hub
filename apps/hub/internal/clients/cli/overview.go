@@ -15,7 +15,7 @@ import (
 func renderOverview(w io.Writer, o client.ThreadOverview, now time.Time, limit int) error {
 	p := &printer{w: w}
 	p.f("Thread %s · %s\n", o.ThreadId, o.State)
-	renderStatus(p, o.Status, now)
+	renderFields(p, o.ThreadId, o.Overview, now)
 	renderTopics(p, o.Topics)
 
 	if len(o.Agents) == 0 {
@@ -87,20 +87,29 @@ func renderOverview(w io.Writer, o client.ThreadOverview, now time.Time, limit i
 	return p.err
 }
 
-// renderStatus prints the thread's newest status card first (#302): title and state, goal, decisions and open points
-// with owner and state. Nothing when the thread has none.
-func renderStatus(p *printer, st *client.ThreadStatus, now time.Time) {
-	if st == nil {
+// renderFields prints the Overview's own fields (#548): its version and when and by whom it last changed, the status shown
+// (and what the agent said when the facts overrule it), the goal, decisions, open points and steps. Without any it says
+// how to set them.
+func renderFields(p *printer, thread string, o client.OverviewContent, now time.Time) {
+	shown := string(o.Status)
+	if o.AgentStatus != o.Status && o.Version > 0 {
+		shown += " (agent said " + string(o.AgentStatus) + ")"
+	}
+	if o.Version == 0 || o.UpdatedAt == nil {
+		p.f("Overview: %s, nothing set yet (an agent sets it: hub overview set %s --goal …)\n", shown, thread)
 		return
 	}
-	c := st.Card
-	p.f("Status (%s, updated %s ago): %s · %s\n", st.MessageId, age(now.Sub(st.UpdatedAt)), c.State, c.Title)
-	if c.Goal != nil {
-		p.f("  Goal: %s\n", *c.Goal)
+	by := ""
+	if o.UpdatedBy != nil {
+		by = " by @" + o.UpdatedBy.Handle
 	}
-	if c.Decisions != nil && len(*c.Decisions) > 0 {
+	p.f("Overview (version %d, updated %s ago%s): %s\n", o.Version, age(now.Sub(*o.UpdatedAt)), by, shown)
+	if o.Goal != "" {
+		p.f("  Goal: %s\n", o.Goal)
+	}
+	if len(o.Decisions) > 0 {
 		p.f("  Decisions:\n")
-		for _, d := range *c.Decisions {
+		for _, d := range o.Decisions {
 			ref := ""
 			if d.MessageId != nil {
 				ref = " (" + *d.MessageId + ")"
@@ -108,14 +117,20 @@ func renderStatus(p *printer, st *client.ThreadStatus, now time.Time) {
 			p.f("    - %s%s\n", d.Text, ref)
 		}
 	}
-	if c.OpenPoints != nil && len(*c.OpenPoints) > 0 {
+	if len(o.OpenPoints) > 0 {
 		p.f("  Open points:\n")
-		for _, pt := range *c.OpenPoints {
+		for _, pt := range o.OpenPoints {
 			owner := ""
 			if pt.Owner != nil {
 				owner = " (@" + pt.Owner.Handle + ")"
 			}
 			p.f("    [%s] %s%s\n", pt.State, pt.Text, owner)
+		}
+	}
+	if len(o.Steps) > 0 {
+		p.f("  Steps:\n")
+		for _, st := range o.Steps {
+			p.f("    [%s] %s\n", st.State, st.Title)
 		}
 	}
 }
@@ -171,6 +186,15 @@ func activityLine(e client.ThreadActivityEntry) string {
 		return "agent " + state + by
 	case "thread_closed":
 		return "thread " + e.Title
+	case "overview_updated":
+		what := "overview updated"
+		if state != "" {
+			what = "overview set " + state
+		}
+		if e.Title != "" {
+			return what + by + ": " + title
+		}
+		return what + by
 	}
 	return fmt.Sprintf("%s%s: %s", e.Type, by, title) // a type this CLI doesn't know yet
 }

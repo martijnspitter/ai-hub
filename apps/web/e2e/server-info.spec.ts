@@ -33,7 +33,7 @@ test("a problem from the API becomes a notice with the server's hint", async ({ 
 
 	await page.goto("/settings/about");
 
-	await expect(serverInfo(page)).toContainText("Couldn't load hub details.");
+	await expect(serverInfo(page)).toContainText("Couldn't load the hub's info.");
 	const notice = page.getByRole("alert");
 	await expect(notice).toContainText("Service Unavailable");
 	await expect(notice).toContainText("Try again in a minute.");
