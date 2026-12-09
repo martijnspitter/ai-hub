@@ -9,6 +9,7 @@ import { Button } from "@/shared/ui/button";
 import { CommandLink } from "@/shared/ui/command-link";
 import { FoldStack } from "@/shared/ui/fold-stack";
 import { Icon } from "@/shared/ui/icon";
+import { IconButton } from "@/shared/ui/icon-button";
 import { ReferenceLink } from "@/shared/ui/reference-link";
 import { SegmentedBar } from "@/shared/ui/segmented-bar";
 import { Tabs } from "@/shared/ui/tabs";
@@ -26,6 +27,7 @@ export interface OverviewHandlers {
 	readonly onRetry: () => void;
 	readonly onJump: (messageId: string) => void;
 	readonly onAddSomeone: () => void;
+	readonly onHide?: (() => void) | undefined;
 }
 
 // On a phone every control is at least 44px tall (docs/design/04 §10a).
@@ -76,7 +78,7 @@ export function ThreadOverviewBodyView({
 		},
 		{ id: "activity", body: <ActivityBody viewModel={viewModel} handlers={handlers} /> },
 	];
-	const head = <SummaryHead summary={viewModel.summary} />;
+	const head = <SummaryHead summary={viewModel.summary} onHide={handlers.onHide} />;
 	if (layout === "segments") {
 		return (
 			<div className="flex min-h-0 flex-1 flex-col">
@@ -114,7 +116,10 @@ export function ThreadOverviewBodyView({
 }
 
 /** The Summary (#549): fixed above the sections, the same four items always; an item with no value says what is missing. */
-function SummaryHead({ summary }: { summary: SummaryViewModel }) {
+function SummaryHead({
+	summary,
+	onHide,
+}: { summary: SummaryViewModel } & Pick<OverviewHandlers, "onHide">) {
 	const { title, status, agents, goal } = summary;
 	return (
 		<section
@@ -137,6 +142,15 @@ function SummaryHead({ summary }: { summary: SummaryViewModel }) {
 					<Icon name={status.icon} className="size-3" />
 					{status.label}
 				</Badge>
+				{onHide && (
+					<IconButton
+						icon="panelRightClose"
+						label={translate("overview.hide")}
+						hint={translate("overview.hide.hint")}
+						expanded
+						onClick={onHide}
+					/>
+				)}
 			</div>
 			<p data-item="agents" className={cx("text-xs", agents.text ? "text-ink" : "text-ink-muted")}>
 				{agents.text ?? agents.empty}

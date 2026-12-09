@@ -81,8 +81,9 @@ test.describe("the threads rail toggle", () => {
 });
 
 test.describe("the panel toggle", () => {
+	// Hide lives in the Overview itself, Show at the right end of the thread header (#605).
 	const toggle = (page: Page, name: "Hide the Overview" | "Show the Overview") =>
-		pane(page).getByRole("button", { name });
+		(name === "Hide the Overview" ? panel(page) : pane(page)).getByRole("button", { name });
 
 	test("at 1440px it hides and shows the panel, as ] does, and the choice survives a reload", async ({
 		page,
@@ -156,15 +157,27 @@ test.describe("the panel toggle", () => {
 		await expect(panel(page)).toBeVisible();
 	});
 
-	test("the toggle is the last control of the thread header, and its tooltip has the key", async ({
+	test("hide is in the Overview's Summary header and the header has no Overview icon while it is shown; show is the header's last control while hidden (#605)", async ({
 		page,
 	}) => {
 		await page.setViewportSize({ width: 1440, height: 900 });
 		await page.goto("/channels/dev/threads/msg_root");
 		const header = pane(page).locator("header").first();
-		await expect(header.getByRole("button").last()).toHaveAccessibleName("Hide the Overview");
-		await toggle(page, "Hide the Overview").hover();
+		await expect(panel(page)).toBeVisible();
+		await expect(header.getByRole("button", { name: /the Overview$/ })).toHaveCount(0);
+		const hide = panel(page).getByRole("region", { name: "Summary" }).getByRole("button", {
+			name: "Hide the Overview",
+		});
+		await expect(hide).toBeVisible();
+		await hide.hover();
 		await expect(page.getByText("Hide the Overview · ]", { exact: true })).toBeVisible();
+		await page.screenshot({ path: screenshotPath("605-hide-in-overview.png") });
+		await hide.click();
+		await expect(panel(page)).toBeHidden();
+		await expect(header.getByRole("button").last()).toHaveAccessibleName("Show the Overview");
+		await header.getByRole("button", { name: "Show the Overview" }).hover();
+		await expect(page.getByText("Show the Overview · ]", { exact: true })).toBeVisible();
+		await page.screenshot({ path: screenshotPath("605-show-in-header.png") });
 		await expect(header.getByRole("button", { name: "Hide threads" })).toHaveCount(0);
 		await expect(header.getByText(/^(Hide|Show) threads$/)).toHaveCount(0);
 	});
@@ -216,5 +229,20 @@ for (const theme of ["light", "dark", "high-contrast"] as const) {
 						.length,
 			);
 		expect(unnamed).toBe(0);
+	});
+}
+
+for (const theme of ["light", "dark", "high-contrast"] as const) {
+	test(`the Overview's own hide icon, and the header's show icon once hidden, in ${theme} (#605)`, async ({
+		page,
+	}) => {
+		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.goto("/channels/dev/threads/msg_root");
+		await expect(panel(page).getByRole("button", { name: "Hide the Overview" })).toBeVisible();
+		await page.screenshot({ path: screenshotPath(`605-overview-hide-${theme}.png`) });
+		await panel(page).getByRole("button", { name: "Hide the Overview" }).click();
+		await expect(pane(page).getByRole("button", { name: "Show the Overview" })).toBeVisible();
+		await page.screenshot({ path: screenshotPath(`605-header-show-${theme}.png`) });
 	});
 }

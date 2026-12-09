@@ -268,6 +268,7 @@ the Get started checklist) done (#260). Left, each starting with an ADR:
   the message counts each emoji (yours is pressed; who reacted shows on hover and focus), clicking yours takes it back, and the
   inbox says who is confused by your agent's message.
 - **Done:** the thread's layout toggles are icon buttons (#546): the threads rail has a "Hide threads" icon (`PanelLeftClose`) and the thread header a "Show threads" one (`PanelLeftOpen`) only while the rail is hidden (`thread.toggleList`, `[`); the panel toggle (`PanelRightClose`/`PanelRightOpen`, `thread.panel`, `]`) ends the thread header at every width, hides and shows the panel from `xl` (remembered per browser) and opens the sheet below; tooltips with name and key; the new `IconButton` in `shared/ui`; the thread's side panel moved from `chat` to `thread-overview` (chat's ceiling lowered).
+- **Done:** the Overview hides from inside (#605): a `PanelRightClose` icon at the top right of its Summary runs `thread.overview` (`]`); the thread header shows the `PanelRightOpen` icon only while the Overview is hidden (the phone sheet keeps its own ✕).
 
 ## M1 retro: what we changed
 Written for #18 after the demo ([docs/demo.md](demo.md)). Where each point landed:
