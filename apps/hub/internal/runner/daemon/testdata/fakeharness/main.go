@@ -270,6 +270,11 @@ func reply(turn Turn) error {
 	if err != nil {
 		return err
 	}
+	if os.Getenv("FAKE_HARNESS_OVERVIEW") != "" { // what `hub overview set` does: keep the thread's Overview current (#548), before the reply, which ends the turn
+		if err := setOverview(api, turn); err != nil {
+			return err
+		}
+	}
 	params := &client.ReplyToThreadParams{IdempotencyKey: uuid.NewString()}
 	if turn.Trigger != "" {
 		params.HubTrigger = &turn.Trigger
@@ -281,9 +286,6 @@ func reply(turn Turn) error {
 	}
 	if resp.JSON201 == nil {
 		return fmt.Errorf("reply: %d %s", resp.StatusCode(), resp.Body)
-	}
-	if os.Getenv("FAKE_HARNESS_OVERVIEW") != "" { // what `hub overview set` does: keep the thread's Overview current (#548)
-		return setOverview(api, turn)
 	}
 	return nil
 }
