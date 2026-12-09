@@ -34,7 +34,10 @@ type NetworkRecipe struct {
 var networkPatterns = []string{
 	`\bECONNRESET\b`, `\bECONNREFUSED\b`, `\bETIMEDOUT\b`, `\bENOTFOUND\b`, `\bEAI_AGAIN\b`, `\bENETUNREACH\b`, `\bEHOSTUNREACH\b`, `\bEPIPE\b`,
 	`fetch failed`, `socket hang up`, `network error`, `network is unreachable`, `connection (?:error|reset|refused|closed|lost|timed out)`,
-	`unable to connect`, `could not resolve host`, `no such host`, `getaddrinfo`, `request timed out`, `terminated`,
+	`unable to connect`, `could not resolve host`, `no such host`, `getaddrinfo`, `request timed out`,
+	// "terminated" is undici's own fetch-stream error (`TypeError: terminated`), which the harness prints as its error.
+	// It is only ever matched against the harness's error text (ErrorText), never a tool's output.
+	`terminated`,
 }
 
 var (

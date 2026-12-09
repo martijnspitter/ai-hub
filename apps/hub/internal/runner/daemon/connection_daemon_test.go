@@ -201,3 +201,32 @@ func TestACutOffSubAgentResumesAndIsNotEnded(t *testing.T) {
 	}
 	eventually(t, "the lead was woken once the sub-agent ended", func() bool { return len(r.turnsIn(t, lead.Thread)) >= 2 })
 }
+
+// The model provider is down but the hub answers: every resume is cut off again at once. The wait before resuming grows
+// over the consecutive cut-offs (5 s, 10 s, 30 s, 1 min), though each probe of the hub succeeds; nothing counts towards
+// MaxAttempts and nothing ends. A recording sleep stands in for the clock: no real time passes.
+func TestConsecutiveCutOffsWaitLongerBeforeEachResumeEvenWhenTheHubAnswers(t *testing.T) {
+	r, cfg, _ := connRig(t, 5, "", "network", false)
+	var mu sync.Mutex
+	var waits []time.Duration
+	cfg.ResumeBackoff = daemon.DefaultConnBackoff
+	cfg.ConnSleep = func(_ context.Context, d time.Duration) { mu.Lock(); waits = append(waits, d); mu.Unlock() }
+	run(t, cfg)
+	msg := dm(t, r.anna, "anna/agent", "Port the billing tests")
+
+	eventually(t, "the item is done after the sixth run", func() bool { return itemState(t, r.agent, msg.Id) == client.InboxItemStateDone })
+	mu.Lock()
+	defer mu.Unlock()
+	want := []time.Duration{5 * time.Second, 10 * time.Second, 30 * time.Second, time.Minute, time.Minute}
+	if len(waits) != len(want) {
+		t.Fatalf("waits %v, want %v", waits, want)
+	}
+	for i := range want {
+		if waits[i] != want[i] {
+			t.Fatalf("waits %v, want %v", waits, want)
+		}
+	}
+	if n := len(r.turnsIn(t, msg.ThreadId)); n != 6 {
+		t.Fatalf("turns: %d, want 6 (5 cut off, 1 good)", n)
+	}
+}

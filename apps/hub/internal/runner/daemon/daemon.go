@@ -88,9 +88,14 @@ type Config struct {
 	// (default 30s) means the machine slept, and a turn that failed meanwhile was cut off by it. Clock is the clocks.
 	ConnBackoff []time.Duration
 	ConnProbe   func(ctx context.Context) error
-	ClockCheck  time.Duration
-	ClockJump   time.Duration
-	Clock       Clock
+	// ConnSleep waits before a session resumes after a cut-off (default: a real sleep). The wait follows ResumeBackoff
+	// (default 5s, 10s, 30s, 1m; the last repeats) over a session's consecutive cut-offs, even when the hub answers at
+	// once, and starts again at the first after a turn that wasn't cut off.
+	ResumeBackoff []time.Duration
+	ConnSleep     func(ctx context.Context, d time.Duration)
+	ClockCheck    time.Duration
+	ClockJump     time.Duration
+	Clock         Clock
 	// KeepAwake (#572) overrides the owner's keep-awake setting on the hub for this run: nil follows the hub, which has
 	// it off until the owner turns it on. Inhibitor takes the idle-sleep assertion (default: the operating system's).
 	KeepAwake *bool
@@ -173,6 +178,12 @@ func (c Config) withDefaults() Config {
 	}
 	if c.ClockJump <= 0 {
 		c.ClockJump = 30 * time.Second
+	}
+	if len(c.ResumeBackoff) == 0 {
+		c.ResumeBackoff = DefaultConnBackoff
+	}
+	if c.ConnSleep == nil {
+		c.ConnSleep = sleep
 	}
 	if c.Clock == nil {
 		c.Clock = newSystemClock()

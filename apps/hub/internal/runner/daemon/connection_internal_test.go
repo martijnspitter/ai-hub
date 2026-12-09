@@ -96,3 +96,16 @@ func TestAWaitingTurnStopsWhenItIsCancelled(t *testing.T) {
 		t.Fatalf("connWait after cancel: %v", err)
 	}
 }
+
+// "terminated" is undici's own error: it counts in the harness's error text, not in a tool's output.
+func TestATerminatedInAToolsOutputIsNotANetworkError(t *testing.T) {
+	tool := []byte(`{"type":"user","message":{"content":[{"type":"tool_result","content":"process terminated"}]}}` + "\n" +
+		`{"type":"result","is_error":false,"result":"done"}` + "\n")
+	if text := ClaudeCode.Network.ErrorText(tool, nil, false); ClaudeCode.Network.Matches(text) {
+		t.Fatalf("a tool's output counted as a network error: %q", text)
+	}
+	own := []byte(`{"type":"result","is_error":true,"result":"TypeError: terminated"}` + "\n")
+	if text := ClaudeCode.Network.ErrorText(own, nil, true); !ClaudeCode.Network.Matches(text) {
+		t.Fatalf("the harness's own terminated wasn't a network error: %q", text)
+	}
+}

@@ -284,8 +284,12 @@ renewal, one `execGated` loop): `connection.go`, `gate.go`.
 - **One connection for everyone:** the first cut-off turn starts one prober; it probes the hub after 5 s, 10 s, 30 s,
   then every minute (`Config.ConnBackoff`, `ConnProbe`) until the hub answers. Every turn waits first, whatever its
   model, so nothing starts into a dead network; when the hub is back the waiting turns go **leads first**, then
-  sub-agents, then the rest. The model provider isn't probed: the harness's own retry on resume covers it, and a turn
-  cut off again just waits again.
+  sub-agents, then the rest. The model provider isn't probed: the harness's own retry on resume covers it.
+- **No tight loop when the hub answers but the model provider doesn't:** each session also waits before it resumes,
+  and that wait grows over its **consecutive** cut-offs: 5 s, 10 s, 30 s, then 1 min for each one after (`Config.
+  ResumeBackoff`, `ConnSleep`), even when the hub answers at once. It is per session (the loop around one session's
+  turn) and resets, to 5 s, only after a turn that wasn't cut off. `MaxAttempts` is untouched. `terminated` is in the
+  patterns as undici's own fetch-stream error; they only match the harness's error text, never a tool's output.
 - **Resumed** in the same session with "your last turn … was cut off by a lost connection; continue where you left off:
   check `git status` and your thread". A turn cut off before its harness wrote anything may never have created its
   session: it starts again under the same session id instead of resuming.

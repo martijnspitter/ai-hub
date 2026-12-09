@@ -276,6 +276,7 @@ var noteModel, noteResume = regexp.MustCompile(`model=([^,)\s]+)`), regexp.MustC
 // hitting the limit. It returns what exec returns, and only fails on ctx ending (a stop, or the daemon stopping).
 func (d *Daemon) execGated(ctx context.Context, sessionID, swarmID string, class int, t execTurn, log *slog.Logger) ([]string, error) {
 	key := d.gateKey(t.model)
+	cuts := 0 // consecutive connection cut-offs of this session's turn; a turn that isn't cut off ends the loop, which resets it
 	for {
 		// A lost connection (#572) holds every turn first, whatever the model: nothing starts into a dead network.
 		err := d.connWait(ctx, class, func() { d.pauseForConnection(ctx, sessionID, log) })
@@ -322,6 +323,12 @@ func (d *Daemon) execGated(ctx context.Context, sessionID, swarmID string, class
 			// waits for the connection, then resumes its session.
 			d.gateDone(key, t.model, probe, gateAborted, Limit{})
 			d.cutOffByConnectionLoop(ctx, sessionID, swarmID, &t, err, log)
+			// Even when the hub answers at once (the model provider may not), the wait before resuming grows with each
+			// consecutive cut-off: no resume every few seconds for as long as the outage lasts.
+			wait := d.cfg.ResumeBackoff[min(cuts, len(d.cfg.ResumeBackoff)-1)]
+			cuts++
+			d.pauseForConnection(ctx, sessionID, log)
+			d.cfg.ConnSleep(ctx, wait)
 			continue
 		case ctx.Err() != nil:
 			d.gateDone(key, t.model, probe, gateAborted, Limit{})
