@@ -138,6 +138,7 @@ func onRunnerInventoryReported(ctx context.Context, q *Queries, e eventstore.Rec
 	return q.SetRunnerInventory(ctx, SetRunnerInventoryParams{
 		ID: ev.RunnerID, Harnesses: ev.Harnesses, Repos: ev.Repos,
 		Isolation: orNone(ev.Isolation), IsolationVersion: ev.IsolationVersion,
+		CanServe: nonNilStrings(ev.CanServe), ManagedClonesBytes: ev.ManagedClonesBytes,
 	})
 }
 
@@ -220,6 +221,13 @@ func orNone(isolation string) string {
 
 // nonNil is a list for a NOT NULL array column.
 func nonNil(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}
+
+func nonNilStrings(s []string) []string {
 	if s == nil {
 		return []string{}
 	}

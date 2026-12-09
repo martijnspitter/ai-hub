@@ -71,6 +71,11 @@ type RunnerInventoryReported struct {
 	// Isolation is the sandbox the runner wraps sessions in (#152): none, nono or srt; absent before #152: none.
 	Isolation        string `json:"isolation,omitempty"`
 	IsolationVersion string `json:"isolation_version,omitempty"`
+	// CanServe are the org repos the runner can work in (#603): the ones it has and those whose placement is automatic
+	// (it clones them at the first wake). Remotes only. Absent before #603.
+	CanServe []string `json:"can_serve,omitempty"`
+	// ManagedClonesBytes is the disk the clones the runner made itself use. Absent before #603.
+	ManagedClonesBytes int64 `json:"managed_clones_bytes,omitempty"`
 }
 
 // EventType implements kernel.Event.
@@ -136,6 +141,8 @@ type Runner struct {
 	Revoked          bool
 	Harnesses        []string
 	Repos            []string
+	CanServe         []string // the org repos it can work in (#603): the ones it has, and those it clones at the first wake
+	ManagedBytes     int64    // the disk its own clones use (#603)
 	Isolation        string
 	IsolationVersion string
 	KeepAwake        bool // the owner's setting
@@ -198,6 +205,9 @@ func ValidPublicKey(key string) bool {
 type Inventory struct {
 	Harnesses []string
 	Repos     []string
+	CanServe  []string // nil leaves what it reported before
+	// ManagedBytes is the disk the runner's own clones use; nil leaves what it reported before.
+	ManagedBytes *int64
 	// Isolation (none, nono or srt) and its version; "" leaves what it reported before.
 	Isolation        string
 	IsolationVersion string
@@ -213,6 +223,24 @@ const (
 )
 
 var isolationVersionPattern = regexp.MustCompile(`^[0-9A-Za-z.+_-]{0,50}$`)
+
+// reportedServes are the org repos the runner can serve and the disk its own clones use after this report (#603): what
+// it reported, else what it reported before.
+func reportedServes(r Runner, inv Inventory) (canServe []string, managed int64, err error) {
+	canServe, managed = r.CanServe, r.ManagedBytes
+	if inv.CanServe != nil {
+		if canServe = normalizeList(inv.CanServe); len(canServe) > MaxRunnerRepos || !all(canServe, kernel.ValidRepo) {
+			return nil, 0, errInvalidRepo
+		}
+	}
+	if inv.ManagedBytes != nil {
+		if *inv.ManagedBytes < 0 {
+			return nil, 0, errInvalidRepo
+		}
+		managed = *inv.ManagedBytes
+	}
+	return canServe, managed, nil
+}
 
 // ReportStatus records a runner's presence (working, idle or offline) and, when given, its inventory. Only changes
 // are recorded: a report that changes nothing is a heartbeat.
@@ -237,6 +265,10 @@ func ReportStatus(r Runner, presence string, inv Inventory, d Discovery) ([]kern
 			return nil, errInvalidRepo
 		}
 	}
+	canServe, managed, err := reportedServes(r, inv)
+	if err != nil {
+		return nil, err
+	}
 	isolation, version := r.Isolation, r.IsolationVersion
 	if inv.Isolation != "" {
 		if !slices.Contains([]string{IsolationNone, IsolationNono, IsolationSrt}, inv.Isolation) || !isolationVersionPattern.MatchString(inv.IsolationVersion) {
@@ -245,10 +277,11 @@ func ReportStatus(r Runner, presence string, inv Inventory, d Discovery) ([]kern
 		isolation, version = inv.Isolation, inv.IsolationVersion
 	}
 	var out []kernel.Event
-	if !slices.Equal(harnesses, r.Harnesses) || !slices.Equal(repos, r.Repos) || isolation != r.Isolation || version != r.IsolationVersion {
+	if !slices.Equal(harnesses, r.Harnesses) || !slices.Equal(repos, r.Repos) || isolation != r.Isolation || version != r.IsolationVersion ||
+		!slices.Equal(canServe, r.CanServe) || managed != r.ManagedBytes {
 		out = append(out, RunnerInventoryReported{
 			RunnerID: r.ID, AgentID: r.AgentID, Harnesses: orEmpty(harnesses), Repos: orEmpty(repos),
-			Isolation: isolation, IsolationVersion: version,
+			Isolation: isolation, IsolationVersion: version, CanServe: canServe, ManagedClonesBytes: managed,
 		})
 	}
 	for _, repo := range repos {

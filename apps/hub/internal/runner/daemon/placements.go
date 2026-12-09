@@ -33,7 +33,23 @@ import (
 // placementState is what the hub's placements made of this daemon: homes it works in, with their own lock.
 type placementState struct {
 	mu    sync.RWMutex
-	homes []Home // validated folders of placements, in the order the hub listed them
+	homes []Home   // validated folders of placements, in the order the hub listed them
+	org   []string // every repo of the org's list, as the last read has it (nil before the first read)
+	auto  []string // those whose placement is automatic
+}
+
+// automatic is whether the repo is on the org's list with the placement automatic.
+func (p *placementState) automatic(repo string) bool {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return slices.Contains(p.auto, repo)
+}
+
+// automatics are the repos with the placement automatic.
+func (p *placementState) automatics() []string {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return slices.Clone(p.auto)
 }
 
 func (p *placementState) get() []Home {
@@ -42,10 +58,10 @@ func (p *placementState) get() []Home {
 	return slices.Clone(p.homes)
 }
 
-func (p *placementState) set(homes []Home) {
+func (p *placementState) set(homes []Home, org, auto []string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.homes = homes
+	p.homes, p.org, p.auto = homes, org, auto
 }
 
 // placementsEnabled is whether this daemon reads placements: only a runner has them.
@@ -91,7 +107,12 @@ func (d *Daemon) syncPlacements(ctx context.Context) []placementCheck {
 	}
 	var homes []Home
 	var checks []placementCheck
+	org, auto := []string{}, []string{}
 	for _, p := range placements {
+		org = append(org, p.Repo)
+		if p.Mode == client.RepoPlacementAutomatic {
+			auto = append(auto, p.Repo)
+		}
 		check, home := d.placementResult(ctx, p)
 		if home != nil && !slices.ContainsFunc(homes, func(h Home) bool { return h.Dir == home.Dir }) {
 			homes = append(homes, *home)
@@ -103,7 +124,8 @@ func (d *Daemon) syncPlacements(ctx context.Context) []placementCheck {
 	if !slices.EqualFunc(homes, d.placed.get(), func(a, b Home) bool { return a.Dir == b.Dir && slices.Equal(a.Repos, b.Repos) }) {
 		d.log.InfoContext(ctx, "the folders this runner works in changed", "from_the_hub", len(homes))
 	}
-	d.placed.set(homes)
+	d.placed.set(homes, org, auto)
+	d.syncManaged(ctx, org)
 	return checks
 }
 

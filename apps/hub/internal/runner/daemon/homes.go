@@ -20,6 +20,8 @@ type Home struct {
 	// Explicit is a folder the person named to this run (--home, HUB_DAEMON_HOMES, --repos-dir), not the working directory
 	// the daemon falls back to. For a repo it is a checkout of, it beats the folder the hub prefers (#603).
 	Explicit bool
+	// Managed is a clone the daemon made itself for a repo whose placement is automatic (#603, managed.go).
+	Managed bool
 }
 
 // repo is the repo the home's sessions work in by default: its first remote's.
@@ -42,16 +44,18 @@ func (d *Daemon) ownHomes() []Home {
 	return []Home{h}
 }
 
-// homes are the folders this daemon works from: its own, then the folders the owner chose on the hub (#603). The first
-// is the default home, so it is always one of its own.
-func (d *Daemon) homes() []Home { return slices.Concat(d.ownHomes(), d.placed.get()) }
+// homes are the folders this daemon works from: its own, then the folders the owner chose on the hub, then the clones
+// it made itself (#603). The first is the default home, so it is always one of its own.
+func (d *Daemon) homes() []Home {
+	return slices.Concat(d.ownHomes(), d.placed.get(), d.managed.homes())
+}
 
 // explicitHomeFor is whether a folder the person named to this run is a checkout of repo.
 func (d *Daemon) explicitHomeFor(repo string) bool {
 	return slices.ContainsFunc(d.ownHomes(), func(h Home) bool { return h.Explicit && slices.Contains(h.Repos, repo) })
 }
 
-// inventoryRepos are the repos the runner reports: its inventory's and every home's, as normalised remotes.
+// inventoryRepos are the repos the runner has checked out: its inventory's and every home's, as normalised remotes.
 func (d *Daemon) inventoryRepos() []string {
 	repos := []string{}
 	if d.cfg.Runner != nil {
@@ -67,8 +71,20 @@ func (d *Daemon) inventoryRepos() []string {
 	return repos
 }
 
+// canServe are the org repos this runner can work in: those it has a checkout of, and those whose placement is
+// automatic (it clones them at the first wake, managed.go). A folder that isn't fine doesn't count (#603).
+func (d *Daemon) canServe() []string {
+	repos := d.inventoryRepos()
+	for _, r := range d.placed.automatics() {
+		if !slices.Contains(repos, r) {
+			repos = append(repos, r)
+		}
+	}
+	return repos
+}
+
 // homeFor is the home that has the repo; for "" the first one. A folder named to this run beats one the owner chose
-// on the hub, which beats the working directory the daemon fell back to (#603).
+// on the hub, which beats the working directory the daemon fell back to, which beats a clone the daemon made (#603).
 func (d *Daemon) homeFor(repo string) (Home, bool) {
 	own := d.ownHomes()
 	if repo == "" {
@@ -84,6 +100,9 @@ func (d *Daemon) homeFor(repo string) (Home, bool) {
 	}
 	if i := slices.IndexFunc(own, has); i >= 0 {
 		return own[i], true
+	}
+	if dir, ok := d.managed.dirOf(repo); ok {
+		return Home{Dir: dir, Repos: []string{repo}, Managed: true}, true
 	}
 	return Home{}, false
 }
@@ -112,6 +131,13 @@ func (d *Daemon) pickHome(ctx context.Context, threadID, channelID string) (Home
 		return Home{}, "", err
 	}
 	h, ok := d.homeFor(want)
+	if !ok && want != "" && d.isAutomatic(want) {
+		// Nothing of this runner is a checkout of the repo and its placement is automatic: clone it (managed.go).
+		if h, err = d.managedHome(ctx, want); err != nil {
+			return Home{}, "", err
+		}
+		ok = true
+	}
 	switch {
 	case ok && want != "":
 		return h, want, nil
@@ -177,12 +203,21 @@ func (d *Daemon) agentID(ctx context.Context) (string, error) {
 
 // refuseThread says in the thread that this runner can't work on its repo, once per message it was woken for.
 func (d *Daemon) refuseThread(ctx context.Context, threadID, key string, e *noCheckoutError) {
-	resp, err := d.cfg.API.ReplyToThreadWithResponse(ctx, threadID, &client.ReplyToThreadParams{IdempotencyKey: "no-checkout-" + key},
-		client.ReplyToThreadRequest{Body: e.refusalBody()})
+	d.sayInThread(ctx, threadID, "no-checkout-"+key, e.refusalBody())
+}
+
+// refuseClone says in the thread that the daemon couldn't clone its repo, once per message it was woken for (#603).
+func (d *Daemon) refuseClone(ctx context.Context, threadID, key string, e *cloneError) {
+	d.sayInThread(ctx, threadID, "no-clone-"+key, e.refusalBody())
+}
+
+// sayInThread replies in the thread as the agent, idempotent by key.
+func (d *Daemon) sayInThread(ctx context.Context, threadID, idemKey, body string) {
+	resp, err := d.cfg.API.ReplyToThreadWithResponse(ctx, threadID, &client.ReplyToThreadParams{IdempotencyKey: idemKey}, client.ReplyToThreadRequest{Body: body})
 	if err == nil && resp.JSON201 == nil {
 		err = problemError("reply_to_thread", resp.StatusCode(), resp.ApplicationproblemJSONDefault)
 	}
 	if err != nil && ctx.Err() == nil {
-		d.log.WarnContext(ctx, "couldn't say in the thread that this runner has no checkout of its repo", "thread", threadID, "error", err)
+		d.log.WarnContext(ctx, "couldn't tell the thread why this runner can't work on its repo", "thread", threadID, "error", err)
 	}
 }

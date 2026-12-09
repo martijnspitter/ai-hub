@@ -4785,6 +4785,13 @@ export interface components {
             /** @description `none`, `nono` or `srt`; absent before #152. Clients tolerate other values. */
             isolation?: string;
             isolation_version?: string;
+            /** @description The org repos the runner can work in (#603): the ones it has and those it clones at the first wake. Absent before #603. */
+            can_serve?: string[] | null;
+            /**
+             * Format: int64
+             * @description The disk the runner's own clones use, in bytes (#603). Absent before #603.
+             */
+            managed_clones_bytes?: number;
         };
         /**
          * @description `automatic`: the runner's own folders (today's behaviour). `folder`: the folder the owner chose.
@@ -5918,8 +5925,24 @@ export interface components {
             presence_changed_at: string;
             /** @description The harnesses it can run, e.g. `claude-code`, `pi`. */
             harnesses: string[];
-            /** @description Its repos, as normalised remotes (`github.com/acme/web-app`); never local paths (ADR-0013). */
+            /**
+             * @description The repos it **has** checked out (a folder of its own, one the owner chose, or a clone it made), as normalised
+             *     remotes (`github.com/acme/web-app`); never local paths (ADR-0013).
+             */
             repos: string[];
+            /**
+             * @description The org's repos it **can** work in (#603): the ones it has, and every one whose placement is `automatic`, which
+             *     it clones at the first wake. A folder the owner chose that isn't fine doesn't count. Remotes only. Routing
+             *     (#291) prefers a runner that has the thread's repo, then one that can serve it. Empty from a daemon that
+             *     predates this field.
+             */
+            can_serve: string[];
+            /**
+             * Format: int64
+             * @description The disk the clones the runner made itself use, in bytes (#603). Measured by the daemon at most every ten
+             *     minutes. 0 when it has none or predates this field.
+             */
+            managed_clones_bytes: number;
             isolation: components["schemas"]["RunnerIsolation"];
             /**
              * @description The owner's setting (set_runner_settings): keep this computer awake while its daemon runs a turn. Off by
@@ -5954,8 +5977,18 @@ export interface components {
             presence: components["schemas"]["RunnerPresence"];
             /** @description The harnesses it can run. Omit to keep what it reported before. */
             harnesses?: string[];
-            /** @description Its repos as normalised remotes. Omit to keep what it reported before. */
+            /** @description The repos it has checked out, as normalised remotes. Omit to keep what it reported before. */
             repos?: string[];
+            /**
+             * @description The repos it can work in (#603): the ones it has and every org repo whose placement is `automatic`, as
+             *     normalised remotes. Omit to keep what it reported before. Unlike `repos`, these don't make the hub discover repos.
+             */
+            can_serve?: string[];
+            /**
+             * Format: int64
+             * @description The disk its own clones use, in bytes (#603). Omit to keep what it reported before.
+             */
+            managed_clones_bytes?: number;
             isolation?: components["schemas"]["RunnerIsolation"];
             /** @description Whether the daemon holds an idle-sleep assertion now. Omit to keep what it reported before. */
             keeping_awake?: boolean;
@@ -11878,6 +11911,11 @@ export interface operations {
                      *           "repos": [
                      *             "github.com/acme/web-app"
                      *           ],
+                     *           "can_serve": [
+                     *             "github.com/acme/web-app",
+                     *             "github.com/acme/api"
+                     *           ],
+                     *           "managed_clones_bytes": 482344960,
                      *           "isolation": {
                      *             "name": "nono",
                      *             "version": "0.83.0"
@@ -11937,6 +11975,8 @@ export interface operations {
                      *       "presence_changed_at": "2026-12-01T10:00:00Z",
                      *       "harnesses": [],
                      *       "repos": [],
+                     *       "can_serve": [],
+                     *       "managed_clones_bytes": 0,
                      *       "isolation": {
                      *         "name": "none",
                      *         "version": ""
@@ -12029,6 +12069,11 @@ export interface operations {
                      *       "repos": [
                      *         "github.com/acme/web-app"
                      *       ],
+                     *       "can_serve": [
+                     *         "github.com/acme/web-app",
+                     *         "github.com/acme/api"
+                     *       ],
+                     *       "managed_clones_bytes": 482344960,
                      *       "isolation": {
                      *         "name": "nono",
                      *         "version": "0.83.0"
@@ -12262,6 +12307,11 @@ export interface operations {
                  *       "repos": [
                  *         "github.com/acme/web-app"
                  *       ],
+                 *       "can_serve": [
+                 *         "github.com/acme/web-app",
+                 *         "github.com/acme/api"
+                 *       ],
+                 *       "managed_clones_bytes": 482344960,
                  *       "isolation": {
                  *         "name": "nono",
                  *         "version": "0.83.0"
@@ -12293,6 +12343,11 @@ export interface operations {
                      *       "repos": [
                      *         "github.com/acme/web-app"
                      *       ],
+                     *       "can_serve": [
+                     *         "github.com/acme/web-app",
+                     *         "github.com/acme/api"
+                     *       ],
+                     *       "managed_clones_bytes": 482344960,
                      *       "isolation": {
                      *         "name": "nono",
                      *         "version": "0.83.0"

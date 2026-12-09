@@ -23,13 +23,14 @@ type homesRig struct {
 	rig
 	cfg            daemon.Config
 	web, api, root string
+	runnerID       string
 }
 
 func newHomesRig(t *testing.T) homesRig {
 	t.Helper()
 	r := newRig(t)
-	cfg, _ := runnerDaemon(t, r, "laptop")
-	h := homesRig{rig: r, cfg: cfg, web: gitRepo(t), api: gitRepo(t), root: realTempDir(t)}
+	cfg, runnerID := runnerDaemon(t, r, "laptop")
+	h := homesRig{rig: r, cfg: cfg, web: gitRepo(t), api: gitRepo(t), root: realTempDir(t), runnerID: runnerID}
 	h.cfg.Home, h.cfg.Repo = "", ""
 	h.cfg.Homes = []daemon.Home{{Dir: h.web, Repos: []string{repoWeb}}, {Dir: h.api, Repos: []string{repoAPI}}}
 	h.cfg.Runner = &daemon.RunnerInventory{Harnesses: []string{"claude-code"}}
@@ -183,7 +184,30 @@ func TestNoRepoTakesTheAgentsPreferredRepoThenTheFirstHome(t *testing.T) {
 	}
 }
 
-// A repo no home has: the thread is told, no session starts, and nothing runs in another repo's folder.
+// chooseMissingFolder has the owner choose a folder for the repo that doesn't exist: the runner can't serve it.
+func (h homesRig) chooseMissingFolder(t *testing.T, repo string) {
+	t.Helper()
+	list, err := h.anna.ListRunnerRepoPlacementsWithResponse(context.Background(), h.runnerID, &client.ListRunnerRepoPlacementsParams{})
+	if err != nil || list.JSON200 == nil {
+		t.Fatalf("list_runner_repo_placements: %v %s", err, list.Body)
+	}
+	folder := "/nonexistent/" + uuid.NewString()
+	for _, p := range list.JSON200.Data {
+		if p.Repo != repo {
+			continue
+		}
+		resp, err := h.anna.SetRunnerRepoPlacementWithResponse(context.Background(), h.runnerID, p.RepoId,
+			&client.SetRunnerRepoPlacementParams{IdempotencyKey: uuid.NewString()}, client.SetRunnerRepoPlacementRequest{Mode: client.RepoPlacementFolder, Folder: &folder})
+		if err != nil || resp.JSON200 == nil {
+			t.Fatalf("set_runner_repo_placement: %v %s", err, resp.Body)
+		}
+		return
+	}
+	t.Fatalf("no placement for %s", repo)
+}
+
+// A repo no home has and this runner can't serve (the owner's folder for it isn't there; an automatic one would be
+// cloned, #603): the thread is told, no session starts, and nothing runs in another repo's folder.
 func TestAnUnknownRepoIsRefusedInTheThread(t *testing.T) {
 	h := newHomesRig(t)
 	stop := run(t, h.cfg)
@@ -193,6 +217,7 @@ func TestAnUnknownRepoIsRefusedInTheThread(t *testing.T) {
 	h.cfg.Homes = h.cfg.Homes[1:]
 	run(t, h.cfg)
 	h.knowsRepos(t, repoAPI)
+	h.chooseMissingFolder(t, repoWeb)
 
 	msg := h.post(t, repoWeb, "Update the footer")
 	eventually(t, "the agent says it has no checkout", func() bool { return len(agentReplies(t, h.anna, msg.Id)) == 1 })

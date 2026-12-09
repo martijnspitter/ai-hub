@@ -424,7 +424,10 @@ the daemon instead of a session: don't expect to be woken for it here.
 Your owner may also choose a folder for a repo on a runner (`hub runner repos`, `hub runner repos set <repo> --folder <path> |
 --automatic`; owner-only): the daemon follows it within about 30 seconds and works there for that repo. You can't read or set it
 (403 for an agent token, yours included): the path is your owner's and that runner's. A `--home` / `HUB_DAEMON_HOMES` folder for
-the repo wins over it for that run.
+the repo wins over it for that run. A repo on the org's list with the placement `automatic` (the default) that this machine has no
+checkout of is **cloned by the daemon at the first wake** (with your owner's own git credentials, into its cache folder) and fetched
+before each turn, so you work in it with nothing set up. If the clone fails (no access, no network) the thread gets a note with the
+reason instead of a session; the next message tries again.
 `hub sessions` lists your threads' sessions (with their repo). `hub session tail ses_… [--follow] [--full] [--json]` shows what a session
 did (prompt, messages, one line per tool call, truncated results, turns) from the harness's own transcript: run it on the
 machine that ran the session (the owner or the agent itself; exit 3 on another runner or without a transcript, 5 for a
