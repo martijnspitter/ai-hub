@@ -97,7 +97,9 @@ chart; an old `status@1` card is `status-note.view.tsx`, one line to the thread'
 The repo picker. `list_known_repos` (a read of `list_agents`: the hub has no repo list of its own; `unknown_repo` accepts what a
 runner reported) feeds two command views: `repos.channel` (`↵` is `channel.setRepo` → `set_channel_repo`, nothing predicted, the
 header follows `channel.repo_set`) and `repos.composer` (`composer.setRepo`, a draft change). `channel.chooseRepo` is in the channel
-menu and `⌘K`; `composer.chooseRepo` (`⌘⇧G`) is the composer's chip, only when a new thread starts in a channel. The draft's `repo`
+menu, `⌘K` and the repo tag after the channel's title (#604: `ChannelRepoTagView`, "No repo · Set repo" for members, nothing for a
+viewer who isn't one); `composer.chooseRepo` ("Start in another repo…", `⌘⇧G`) is in the composer's options menu next to the editor and
+`⌘K`, only when a new thread starts in a channel, and the choice shows as a line above the editor. The draft's `repo`
 ("" follows the channel) is sent with `post_message` only when it differs. The thread header shows the repo short, remote as tooltip.
 
 ## inbox
