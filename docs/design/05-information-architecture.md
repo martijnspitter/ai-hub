@@ -5,6 +5,9 @@
 > browser first** (no server state yet; can migrate); 3 one Settings page with tabs; 4 panel in the URL (`?panel=`);
 > 5 no Handoffs/Tasks pages until real use needs them (ADR-0022); 6 keep "Needs you" = the inbox, chat unread stays in
 > the sidebar; 7 Get started at `/get-started` (confirmed by the onboarding decisions, #211). Built in #232, #233, #234.
+> **Amended (owner, 2026-12-10):** decision 2 is superseded: stars move to the hub so they follow you to every browser
+> (#654), and starred channels and conversations get a Starred section of their own (#655). Until those land, the
+> sidebar below still describes local stars.
 >
 > *Original status:* proposal for the owner. Nothing in `apps/web` changes with this document. Per
 > [ADR-0033](../adr/0033-design-system-foundations.md) (concepts before building) the owner picks a sidebar variant

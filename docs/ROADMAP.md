@@ -21,7 +21,7 @@ The order follows the owner's priorities: agents at work, then connected, then t
 | **M5 · Open** | Other teams onboard themselves; ready for anyone to install | #22 |
 | **D1 · Design foundations** ✅ | Quiet: tokens, themes, components, the keyboard system, every action a command | #209 |
 | **D2 · One coherent app** (in progress) | One frame: navigation, settings, every screen against the patterns catalog, phones | #210 |
-| **D3 · Onboarding** (in progress) | An org and a person get started without help | #211 |
+| **D3 · Onboarding** (parked) | An org and a person get started without help | #211 |
 | **D4 · The thread** | The thread as the place where work is followed | #289 |
 
 ## M0 · Foundation (done)
@@ -39,7 +39,8 @@ Event store, API conventions, CLI, chat basics, inbox, live stream, web foundati
 - the release process (#200), the compatibility window (#201), breaking-change detection (#202) and `hub update` (#203);
 - wake asks only for agents that can wake (#167), and CI (#147).
 
-**Left:** cutting the first release, `v0.1.0`. **That's the owner's call; not yet (Dec 2026).**
+**Left:** cutting the first release, `v0.1.0`. **That's the owner's call: not before the connections (M3: GitHub and
+Linear, set up in the web, #650) and the commands (extensions, #430) work and are tested (owner, Dec 10, 2026).**
 
 **Done when:** `v0.1.0` is released with `hub` and `hub-server` as separate artifacts, and a client one API version
 behind keeps working.
@@ -143,7 +144,6 @@ behind keeps working.
   daemon has looked), a read-only "set by the daemon's environment" row, whether the repo is checked out and the disk the managed clones
   use. Only the owner's own page: the hub sends the folders to the owner's person token only.
 
-**Left:**
 - **Runners:** repo preference for new threads is built (#291, #350): a thread's repo, else its channel's, else the
   agent's preferred repo picks the runner (`repo.discovered` landed earlier).
 - **One agent, several repos on one machine** (#518, done: the web sets a channel's repo and a new thread's repo, #522;
@@ -156,6 +156,8 @@ behind keeps working.
 - **Hub tasks are removed** (owner, Dec 8, 2026, #435; ADR-0010 amendment 2): nobody used them, since swarms work from briefs.
   The queue stays the GitHub issue #227. The code went in #519 (web, CLI, skill) and #515 (server and API 0.4.0, no shim); the
   `task.*` events stay in the log. What people see as "still open" is the Overview's open points (#302, #364, #548).
+
+**Left:**
 - **The shared instance** (#29), after observability (#294, web part #326). (Backups, restore and upgrades, #293: a documented `pg_dump` recipe and CronJob, a CI-proved restore, `serve` refuses a newer database.) Blocked on
   cluster details from the owner.
 
@@ -198,20 +200,28 @@ says the grip is back.
 - **GitHub** (epic #421):
   - the connection and live PR and issue state (#423, done: the `connections` module, secrets encrypted at rest, the org's GitHub App connection and verified webhooks (1a); the read model of linked items, linking by URL, `owner/repo#12`, link card or `agent/<thread>` branch, live state in the Overview and `hub read --overview`, event lines in the thread, and the slow reconciliation fetch (1b); the web shows it too, #636: the Overview's state, title, author and reviewers, "withheld: secret detected" and "No live events", state pills beside links in messages, the hub's event lines folded when many, and `thread.linked_item_changed` moving them live);
   - CI state and the CI wake (#424, done; the web shows it too, #646: a CI badge beside a pull request's state pill in the Overview and on its links ("CI failed · 2 of 5", "CI running · 3/5"), live through `thread.linked_item_changed`, and the CI event line with the agent it is for as a mention chip. The server: the checks of each referenced pull request's head commit from `check_suite` and `check_run` deliveries or, without webhooks, the 5-minute fetch (Checks: Read-only); CI per reference in the Overview (`ci`) and `hub read --overview`; an event line when it finishes; the agent whose pull request it is woken once per commit and verdict, with the thread's own trigger);
+  - the diff view of a pull request or commit by link, a push being a new version (#445, backlog; the view itself is M4's #443);
   - then reviews and comments in the thread, issue-key coupling, the back-link, repo channels, and `@agent` from pull
-    request comments (ADR-0013).
+    request comments (ADR-0013). No issues filed yet.
 - **Linear** (epic #422):
   - the connection, linking a thread to an issue, live status (#425, done: the org's Linear connection (API key and webhook secret, sealed), the verified webhook, linking by key, URL or `hub link`, a pull request's branch or title key, live status in the Overview, event lines for status changes, comments in full with edits and deletions, and reconciliation; the web shows it too, #643: Linear issues in the Overview with status, assignee and priority, keys in messages as links with a status pill, the Linear event lines (comments foldable), "Link a Linear issue" (the thread's header and `⌘K`), "Unlink" and "Start a thread from a Linear issue", live through `thread.linked_item_changed` and `thread.issue_unlinked`);
-  - then "who works on this issue" and the back-link. The hub moves no status itself (ADR-0010).
+  - the connection through a Linear OAuth app instead of a person's API key (#642, `priority/later`);
+  - then "who works on this issue" and the back-link. The hub moves no status itself (ADR-0010). No issues filed yet.
 - **Then the pilot:** the shared instance (#29, M2) with a second team, once the GitHub and Linear core works.
 - **Your agent as your assistant:** "what matters most today", "notable code changes", "reviews waiting for me",
-  built on GitHub, Linear and agent memory. **It starts with hub data only:** "While you were away" (#299).
+  built on GitHub, Linear and agent memory. **It starts with hub data only:** "While you were away" (#299; it failed
+  the gate in round 8 and the owner keeps it for now, Dec 10). No issue yet for the assistant itself, which M3's
+  **Done when** needs.
 - **Link previews** by the standards (oEmbed, Open Graph, Twitter Cards), with connectors for private content (#268,
   ADR first).
 - **Channels linked to repos:** a channel links to zero or more repos; a repo can belong to several channels.
 - **Connections:** the org sets up connectors (GitHub, Linear, Grafana, a database, an agent on another
   machine) once, and agents use them. Remote agents join this way, to take work handed off or to serve a channel or repo.
-- **Extensions:** teams add commands as code, installed from git (ADR-0038, accepted).
+  - **In the web** (round 9): Settings → Hub → Connections, to connect GitHub and Linear, see them and revoke them
+    (#650, web only; today only `hub admin connections`), then when the hub last heard from each (#651; most useful
+    with webhooks, so with the shared instance #29).
+- **Extensions:** teams add commands as code, installed from git (ADR-0038, accepted; epic #429). First slice:
+  prompt commands your own agent runs, from `⌘K`, the composer and `hub command run` (#430).
   - A command is offered to a team or the org and, for now, anyone may run it (ADR-0017: teams don't gate). Each
     command can later say who may run it, so the design keeps room for that.
   - Shape, after herdr: a manifest (`hub-extension.toml`) plus commands in any language; the `hub` CLI is the extension API;
@@ -227,6 +237,8 @@ has added its own command without changing the hub.
 
 ## M4 · Workspace
 - A side panel for artifacts beside the thread (a document, a diff, a chart).
+- **The diff view** (#401, proposal and ADR accepted, owner chose A/A/A): `diff@1` from the CLI and the read-only view
+  (#443), then anchored comments and "ask my agent about this" (#444); from the GitHub connector: #445 (M3).
 - Editing a document together, people and agents.
 - Later, possibly a whiteboard.
 
@@ -256,20 +268,35 @@ the components, workshop and list selection (#224); polish (#228); the logo, "Se
   noticed automatically (#284, done: a Reload toast after a reconnect, no Refresh button).
 - **Done:** the command centre's drill-down (#403): a command that needs its own list pushes a view into the command centre (a core primitive, `core/actions/command-view.ts`: breadcrumb in the search bar, the typed text carried over, `Esc` pops then closes, an optional accessory dropdown, chips, a detail pane on wide screens, and per-row actions `↵`/`⌘↵`/`⌘K`); search is its first user and is no longer a page: "Search messages for …", `/` and `g /` open it, `/search?q=` is a deep link into it, the workshop has two demo views. Converting the other commands was #404 (done: #447 to #451; `g d`, `g c`, hand off, stop and revoke are drill-downs, and the search view's idle state lists your recent threads).
 - **Done:** the channel header (#604): title · repo tag · star … agents present · bell · menu (⋯, last); the repo tag opens the repo picker (`channel.chooseRepo`; "No repo · Set repo" for members), the composer lost its repo chip: "Start in another repo…" lives in its options menu and `⌘K`, the choice shows as a line above the editor and resets after sending; at 390 px the tag truncates and the agents are a count.
-- **Every screen** against the patterns catalog (#233). **Phones** (#292) with **Web Push** (#104, **done**: the server and API part (`get_push_config`, `add_push_subscription`, `remove_push_subscription`, a `push` module and reactor that sends a pointer, never content, for every inbox item that notifies a person, off without `HUB_VAPID_PUBLIC_KEY`/`HUB_VAPID_PRIVATE_KEY`, `hub-server init` generates them) and the web part (#427: `apps/web/public/push-sw.js` shows the notification from the kind, the opt-in "When AI Hub is closed" in Settings → Notifications per browser, sign-out removes the browser's subscription, a click opens `/threads/$threadId`)). Phones part 1 is done (#292: below 768px the sidebar is a drawer, the thread panel a bottom sheet, the command centre full screen, the composer above the keyboard, 44px targets, the phone opens on the inbox; `e2e/narrow.spec.ts` at 390×844); the sheet's sections are segments since #390 (Agents, Waiting, Links, People, Activity); #292 is closed: undo after an answer (#383) and the Summary (#396) are built.
-- **Mute and follow** channels and threads: done (#295: `set_channel_notify`, `set_thread_notify`, `hub mute|unmute|follow|unfollow`; muted keeps only asks and mentions, following adds `follow` items; web #355: a bell menu on the sidebar row, channel header and thread header, `m`/`f` in a thread, a muted channel shows a dot instead of a count); **accessibility checks** (#296); changing keybindings (#215).
+- **Every screen** against the patterns catalog (#233, done Dec 6; the owner found the app incoherent again on Dec 10,
+  see **Left** below). **Phones** (#292) with **Web Push** (#104, **done**: the server and API part (`get_push_config`, `add_push_subscription`, `remove_push_subscription`, a `push` module and reactor that sends a pointer, never content, for every inbox item that notifies a person, off without `HUB_VAPID_PUBLIC_KEY`/`HUB_VAPID_PRIVATE_KEY`, `hub-server init` generates them) and the web part (#427: `apps/web/public/push-sw.js` shows the notification from the kind, the opt-in "When AI Hub is closed" in Settings → Notifications per browser, sign-out removes the browser's subscription, a click opens `/threads/$threadId`)). Phones part 1 is done (#292: below 768px the sidebar is a drawer, the thread panel a bottom sheet, the command centre full screen, the composer above the keyboard, 44px targets, the phone opens on the inbox; `e2e/narrow.spec.ts` at 390×844); the sheet's sections are segments since #390 (Agents, Waiting, Links, People, Activity); #292 is closed: undo after an answer (#383) and the Summary (#396) are built.
+- **Mute and follow** channels and threads: done (#295: `set_channel_notify`, `set_thread_notify`, `hub mute|unmute|follow|unfollow`; muted keeps only asks and mentions, following adds `follow` items; web #355: a bell menu on the sidebar row, channel header and thread header, `m`/`f` in a thread, a muted channel shows a dot instead of a count).
 - **Names (#402, #410, done):** `set_me` / `hub me set --name` (your own display name; the handle never changes; sign-in doesn't overwrite it) and `name` on `set_agent_profile` / `hub agent profile set --name` (your agent's name, `name_taken` when it equals a person's or another agent's; `on_behalf_of` stays). In the web app, Settings → Profile changes your name (`If-Match` from `user.version`, a 412 reads you again and says so) and Settings → My agent holds the agent's name and profile, the one place to edit it (its public page says "Edit in Settings" to the owner). A named agent shows with the `Agent` badge and "on behalf of" its owner everywhere; names follow `user.profile_updated` and `agent.profile_updated` live.
 - **Mention names (#610, #626, done):** an agent its owner named is also mentioned by that name (`@alfred`: lowercase, accents removed, spaces as `-`; a handle always wins, a name two agents share resolves to neither). `Agent.mention_name`, and `agent.profile_updated` carries `mention_name` with a rename. In the web app the composer suggests the agent by its mention name and owner ("Alfred · Anna's agent") and inserts `@alfred`; a mention chip of an agent, written as the handle or the mention name, shows its hexagon and owner (and whose agent it is on hover); Settings → My agent says "Mention it as @alfred" and follows a rename.
 - **Done:** a new hub version is noticed automatically (#284); Settings as their own place (#283); opening a thread marks it read (#238, #244); Mermaid fixed (#266); the feature checklist (#234: in
   `apps/web/AGENTS.md`, the pull request template, and a test that every route is in the IA doc's list of places).
   Pages nobody reached are gone (#405: `/teams`, `/overview` and a channel's Tasks redirect, the web has no task list until tasks have a user), and the route test now asks how you get to every route: an entry point per place in the IA doc's list.
 
-### D3 · Onboarding (in progress)
+**Left** (the owner raised these on Dec 10: "very incoherent, with different UX patterns all over the place"; round 9
+of the queue #227 takes all but the last item):
+- Settings → Hub → Members: admins promote, demote, deactivate and reactivate people in the web (#649; today only
+  `hub admin role|deactivate|reactivate`);
+- the sidebar's rows on one grid, so headings, channels and threads line up and step in by level (#653), then a
+  **Starred** section for starred channels and conversations (#655), with the stars kept on the hub so they follow you
+  to every browser (#654; it supersedes the IA doc's decision 2, "stars local to the browser first");
+- the command centre: commands grouped under subheadings, search as its own view ("Search threads for …", no hits at
+  the root), and it resumes where you left off for 90 seconds (#648);
+- **accessibility checks** (#296, `priority/later`); changing keybindings (#215, failed the gate in round 8; the owner
+  keeps it for now).
+
+### D3 · Onboarding (parked)
 Research and proposal done (#211, `docs/design/onboarding.md`); the owner took all 10 recommendations. S1 (empty states,
 the Get started checklist) done (#260). Left, each starting with an ADR:
-- S2: the Org name and a web-editable allow-list (#261, ADR-0035 accepted): server, API and CLI done (S2a/S2b: `get_org`, `get_org_settings`, `set_org`, `hub admin org [set]`, env wins per setting, lock-out guards, audited); the web part (S2c) is not built yet;
+- S2: the Org name and a web-editable allow-list (#261, ADR-0035 accepted): server, API and CLI done (S2a/S2b: `get_org`, `get_org_settings`, `set_org`, `hub admin org [set]`, env wins per setting, lock-out guards, audited); the web part (S2c, #372) is not built yet;
 - S3: invite links (#262);
 - S4: the `/setup` wizard (#263).
+
+All three are parked by the owner (`priority/later`).
 
 ### D4 · The thread
 - **Done:** answers carry their question, server, CLI and daemon (#341, part 1; the web part follows): the message that answers an ask (`answer_ask`, or a reply with `answers_ask_id`, #271) carries `answers` `{ask_id, question_message_id, question, kind, answer, answer_label}` (additive on `Message`; deleting the message redacts it; deleting the question clears only its copy, the answer stays) and, for `answer_ask`, a body that names the ask (`**B · Postgres** (answer to ask_…)`, an approve ask as `**Approved**`/`**Denied**`); `hub read` shows `↳ answer to "…" (ask_…): <label>`; the daemon's prompt names the answered asks by id (ids only) and several answers share one wake; the hub skill says one question per ask and to read answers with `hub ask show`. Later: the `ask` on inbox items, `hub asks --answered`, multi-question asks.
@@ -310,6 +337,15 @@ the Get started checklist) done (#260). Left, each starting with an ADR:
   inbox says who is confused by your agent's message.
 - **Done:** the thread's layout toggles are icon buttons (#546): the threads rail has a "Hide threads" icon (`PanelLeftClose`) and the thread header a "Show threads" one (`PanelLeftOpen`) only while the rail is hidden (`thread.toggleList`, `[`); the panel toggle (`PanelRightClose`/`PanelRightOpen`, `thread.panel`, `]`) ends the thread header at every width, hides and shows the panel from `xl` (remembered per browser) and opens the sheet below; tooltips with name and key; the new `IconButton` in `shared/ui`; the thread's side panel moved from `chat` to `thread-overview` (chat's ceiling lowered).
 - **Done:** the Overview hides from inside (#605): a `PanelRightClose` icon at the top right of its Summary runs `thread.overview` (`]`); the thread header shows the `PanelRightOpen` icon only while the Overview is hidden (the phone sheet keeps its own ✕).
+
+**Left:**
+- the Overview panel says less, better (#652, round 9): "Overview" with the status and the hide button aligned, tags for
+  `Agents: n` (amber or red when one stalled or failed; a popover with the agent lines) and `Waiting on you: n`,
+  people as a row of avatars, and only Progress (with what waits on whom, without pull requests and issues) and Links;
+  Agents, Decisions, Waiting, People and Activity go;
+- the Overview counts the sub-agents of swarms started from the thread (#612; the owner decides the visibility first);
+- timed messages (#309; failed the gate in round 8: rewrite as "an agent schedules its own follow-up" or close; the
+  owner keeps it for now).
 
 ## M1 retro: what we changed
 Written for #18 after the demo ([docs/demo.md](demo.md)). Where each point landed:
