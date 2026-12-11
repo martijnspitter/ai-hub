@@ -21,6 +21,7 @@ import { SearchDetailView } from "./views/search-detail.view";
  */
 export const searchCommandView = defineCommandView({
 	id: "search",
+	resumable: true,
 	title: "commandCentre.view.search",
 	placeholder: "search.placeholder",
 	source: "remote",

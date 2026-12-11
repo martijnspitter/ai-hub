@@ -96,7 +96,7 @@ test.beforeEach(async ({ page }) => {
 	await mockSwarms(page, [1, 2, 3, 4, 5].map((n) => swarm(n)).concat(swarm(6, "stopped")));
 });
 
-test("the sidebar lists every channel you are in, alphabetical, with the starred ones pinned first", async ({
+test("the sidebar lists every channel you are in, alphabetical, with the starred ones first, in Starred", async ({
 	page,
 }) => {
 	await starSpaces(page, "spc_ops");
@@ -123,7 +123,7 @@ test("the sidebar lists every channel you are in, alphabetical, with the starred
 	await expect(nav.getByRole("link", { name: /All (channels|direct)/ })).toHaveCount(0);
 });
 
-test("a star is local to the browser: starring from the header pins the channel first and survives a reload", async ({
+test("a star is local to the browser: starring from the header moves the channel to Starred and survives a reload", async ({
 	page,
 }) => {
 	await page.goto("/channels/web-app");
@@ -140,7 +140,6 @@ test("a star is local to the browser: starring from the header pins the channel 
 });
 
 test("sections fold, and stay folded after a reload", async ({ page }) => {
-	await starSpaces(page, "spc_ops");
 	await page.goto("/");
 	const fold = conversations(page).getByRole("button", { name: "Fold or open Channels" });
 	await expect(conversations(page).getByRole("link", { name: "#ops" })).toBeVisible();

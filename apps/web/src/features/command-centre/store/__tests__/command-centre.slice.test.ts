@@ -5,6 +5,7 @@ import {
 	commandCentreReducer,
 	maxRecents,
 	recentRemembered,
+	resumeWindowMs,
 } from "../command-centre.slice";
 
 const initial = commandCentreReducer(undefined, { type: "init" });
@@ -15,10 +16,7 @@ describe("command centre slice", () => {
 		expect(searching.query).toBe("inb");
 
 		const closed = commandCentreReducer(searching, commandCentreChanged({ panel: null }));
-		expect(closed).toMatchObject({ panel: null, query: "" });
-
-		const opened = commandCentreReducer(searching, commandCentreChanged({ panel: "search" }));
-		expect(opened).toMatchObject({ panel: "search", query: "" });
+		expect(closed).toMatchObject({ panel: null, query: "inb" });
 	});
 
 	it("opens directly in a view, with the text", () => {
@@ -39,7 +37,7 @@ describe("command centre slice", () => {
 			commandCentreChanged({ panel: "search", view: "search" }),
 		);
 		state = commandCentreReducer(state, commandCentreChanged({ escape: true }));
-		expect(state).toMatchObject({ panel: null, stack: [] });
+		expect(state).toMatchObject({ panel: null, stack: [{ view: "search" }] });
 	});
 
 	it("pushes a view carrying the text over, and Esc pops it before closing", () => {
@@ -54,6 +52,144 @@ describe("command centre slice", () => {
 
 		state = commandCentreReducer(state, commandCentreChanged({ escape: true }));
 		expect(state).toMatchObject({ panel: null, query: "", stack: [] });
+	});
+
+	describe("resuming where the person left off (#648)", () => {
+		const resumable = ["search", "chat.direct"];
+		const at = (now: number) => ({ at: now, resumable });
+		const open = (state: typeof initial, now: number, rest = {}) =>
+			commandCentreReducer(state, commandCentreChanged({ panel: "search", ...at(now), ...rest }));
+		const close = (state: typeof initial, now: number, rest = {}) =>
+			commandCentreReducer(state, commandCentreChanged({ panel: null, ...at(now), ...rest }));
+		/** Search, a query, the "where" choice and a highlighted row, closed at t=1000. */
+		const leftInSearch = () => {
+			let state = open(initial, 0);
+			state = commandCentreReducer(state, commandCentreChanged({ push: { view: "search" } }));
+			state = commandCentreReducer(
+				state,
+				commandCentreChanged({
+					query: "migration in:#dev",
+					accessory: "direct",
+					highlighted: "t2",
+				}),
+			);
+			return close(state, 1000);
+		};
+
+		it("closing keeps the stack, the text and the highlight; opening restores them", () => {
+			const closed = leftInSearch();
+			expect(closed).toMatchObject({
+				panel: null,
+				query: "migration in:#dev",
+				highlighted: "t2",
+				stack: [{ view: "search", accessory: "direct" }],
+			});
+
+			expect(open(closed, 1000 + resumeWindowMs)).toMatchObject({
+				panel: "search",
+				query: "migration in:#dev",
+				highlighted: "t2",
+				stack: [{ view: "search", accessory: "direct" }],
+				floor: 0,
+			});
+		});
+
+		it("Esc from the floor view closes and remembers it", () => {
+			let state = open(initial, 0, { view: "search" });
+			state = commandCentreReducer(
+				state,
+				commandCentreChanged({ query: "mig", highlighted: "t1" }),
+			);
+			state = commandCentreReducer(state, commandCentreChanged({ escape: true, at: 10 }));
+			expect(open(state, 20)).toMatchObject({
+				query: "mig",
+				highlighted: "t1",
+				floor: 1,
+				stack: [{ view: "search" }],
+			});
+		});
+
+		it("starts at the root after more than 90 seconds closed", () => {
+			const reopened = open(leftInSearch(), 1000 + resumeWindowMs + 1);
+			expect(reopened).toMatchObject({ panel: "search", query: "", stack: [], highlighted: null });
+		});
+
+		it("starts at the root after an item ran and closed it", () => {
+			const closed = close(open(leftInSearch(), 2000), 3000, { reset: true });
+			expect(open(closed, 3500)).toMatchObject({ query: "", stack: [], highlighted: null });
+		});
+
+		it("resumes an explicit view that is on top, and starts fresh in it otherwise", () => {
+			const resumed = open(leftInSearch(), 2000, { view: "search" });
+			expect(resumed).toMatchObject({
+				query: "migration in:#dev",
+				highlighted: "t2",
+				stack: [{ view: "search", accessory: "direct" }],
+			});
+
+			const fresh = open(leftInSearch(), 2000, { view: "chat.direct" });
+			expect(fresh).toMatchObject({
+				query: "",
+				highlighted: null,
+				floor: 1,
+				stack: [{ view: "chat.direct", accessory: null }],
+			});
+		});
+
+		it("a deep link's own query replaces the remembered one", () => {
+			const linked = open(leftInSearch(), 2000, { view: "search", query: "release" });
+			expect(linked).toMatchObject({
+				query: "release",
+				highlighted: null,
+				stack: [{ view: "search" }],
+			});
+		});
+
+		it("drops views that read what is on screen, from the top down, to the root when none is left", () => {
+			let state = open(initial, 0);
+			state = commandCentreReducer(state, commandCentreChanged({ push: { view: "search" } }));
+			state = commandCentreReducer(
+				state,
+				commandCentreChanged({ push: { view: "references.linkIssue" }, highlighted: "x" }),
+			);
+			const closed = close(state, 10);
+			expect(open(closed, 20)).toMatchObject({ stack: [{ view: "search" }], highlighted: null });
+
+			const onlyBound = close(
+				commandCentreReducer(
+					open(initial, 0),
+					commandCentreChanged({ push: { view: "references.linkIssue" } }),
+				),
+				10,
+			);
+			expect(open(onlyBound, 20)).toMatchObject({ stack: [] });
+		});
+
+		it("an explicit context-bound view starts fresh, never resumed", () => {
+			const closed = close(
+				commandCentreReducer(
+					open(initial, 0),
+					commandCentreChanged({ push: { view: "references.linkIssue" }, query: "ENG" }),
+				),
+				10,
+			);
+			expect(open(closed, 20, { view: "references.linkIssue" })).toMatchObject({
+				query: "",
+				stack: [{ view: "references.linkIssue" }],
+			});
+		});
+
+		it("the keyboard help closing doesn't touch what was remembered", () => {
+			const toHelp = commandCentreReducer(
+				leftInSearch(),
+				commandCentreChanged({ panel: "help", at: 1500 }),
+			);
+			const closedHelp = commandCentreReducer(
+				toHelp,
+				commandCentreChanged({ panel: null, at: 1600 }),
+			);
+			expect(open(closedHelp, 1700)).toMatchObject({ stack: [{ view: "search" }] });
+		});
 	});
 
 	it("keeps the accessory option of the view on top, and forgets what was highlighted when the view changes", () => {

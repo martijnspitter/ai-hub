@@ -32,7 +32,9 @@ Reference event projection of spaces (channels and direct conversations), thread
   nothing and take `open` ("run a command, then open the result").
 - `toThreadTitle` and `toStateLabel` (a thread's title and its "Closed"/"Archived" mark) live here; the sidebar's thread rows (`channel-threads`) and
   the lists share them.
-- The sidebar lists direct conversations (10 most recent, plus unread, starred, open: `directNavEntries`) and your channels.
+- The sidebar lists starred spaces first (`starredNavEntries`, #655: channels, then conversations; only there, not in their own sections),
+  then direct conversations (10 most recent unstarred, plus unread, open: `directNavEntries`) and your other channels. `j`/`k` run Starred, Direct, Channels;
+  `⌘K` offers `sidebar.toggleStar` ("Star or unstar this space") in a channel or conversation (the open space is published by `useSpaceStar`).
   "New" opens the command centre in `chat.direct` (`conversation.new`, `g d`), "+" in `chat.channels` (`channel.browse`, `g c`:
   All / Joined / Not joined, `↵` opens or joins, `⌘↵` joins and stays, no match offers "Create #name"). There are no "All" pages:
   `/direct` and `/channels` redirect home.
@@ -235,7 +237,7 @@ newer read cancels the older with an `AbortSignal`), operators as chips (`shared
 message around it (`get_thread` with `around`). The snippet is parsed to `<mark>` segments (`shared/lib/search-snippet.ts`), never
 HTML. With nothing typed it lists **recent threads** (`toRecentThreadItems`: the store's, plus one quiet `is:open` read, max 10).
 The command centre's root shows no hits (#648); its last row "Search threads for …" and "Search threads…" (`/`) push the view. `/search?q=` is a deep link
-(`CommandViewLinkView` runs `commandCentre.open`).
+(`CommandViewLinkView` runs `commandCentre.open`). Search is `resumable`: closing the command centre keeps its stack for 90 seconds (see command-centre).
 
 ## command-centre
 `⌘K`, the command views (drill-down; contract in `apps/web/AGENTS.md`) and the keyboard help `?`. Both list actions by their `group` (`core/actions/action-groups.ts`): subheadings at the idle root (the groups of what is on screen first, `onScreenGroups`), one flat ranked list while typing, one section per group in `?`. Base UI `Dialog` and

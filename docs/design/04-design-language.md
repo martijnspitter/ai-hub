@@ -205,7 +205,10 @@ Each pattern says what it is for, how it behaves, and what it is built from; the
   help (`?`) has the same groups in the same order, and a row says where its keys work when that isn't everywhere; each row shows its keybinding as key caps; `↑↓` move, `enter` runs the action through the command bus,
   `Esc` closes. Actions that need values the view doesn't have are not listed. The root lists commands and places, never
   search results (#648): while text is typed it ends with one row "Search threads for “…”", a command that pushes the search view
-  with the text; with nothing else matching it is the only row.
+  with the text; with nothing else matching it is the only row. **It resumes where you left off** (#648): closing (click
+  outside, `⌘K`, `Esc` from the first view) keeps the views, the typed text (selected again on reopen), the accessory choice
+  and the highlighted row for 90 seconds; running an item, sign-out, a reload or a longer wait starts at the root. A view that
+  reads what is on screen (a thread to link, a handoff) never resumes.
 - **Drill-down** (a view of the command centre, #403): *a command that needs its own list pushes a view into the command
   centre.* The window stays; the search bar gains a **breadcrumb** (`Search ›`) and the typed text goes with you; the view
   has its own placeholder, rows, and states (idle with its help text, loading, nothing found, failed), and optionally an
