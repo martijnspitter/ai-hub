@@ -92,6 +92,32 @@ test("Ctrl+K opens the command centre; an action is found, run with enter, and r
 	await expect(palette(page).getByRole("option").first()).toContainText("Go to the inbox");
 });
 
+test("the idle root lists commands under subheadings, the groups of what is on screen first", async ({
+	page,
+}) => {
+	await open(page, "/channels/dev/threads/msg_root");
+	await openPalette(page);
+	const headings = palette(page).locator('[role="group"]').locator(":scope > :first-child");
+	const labels = await headings.allTextContents();
+	expect(labels[0]).toBe("Thread");
+	expect(labels).toContain("Navigation");
+	expect(labels.at(-1)).toBe("Places");
+	await expect(palette(page).getByRole("option", { name: /Go to the inbox/ })).toBeVisible();
+	await page.screenshot({ path: screenshotPath("648-command-centre-groups.png") });
+});
+
+test("typing makes one flat list without subheadings; each row's hint says its group", async ({
+	page,
+}) => {
+	await open(page, "/channels/dev");
+	await openPalette(page);
+	await page.keyboard.type("inbox");
+	const inbox = palette(page).getByRole("option", { name: /Go to the inbox/ });
+	await expect(inbox).toContainText("Navigation");
+	// No subheading: "Navigation" only appears inside the row's hint.
+	await expect(palette(page).getByText("Navigation", { exact: true })).toHaveCount(1);
+});
+
 test("the root never searches: no thread or message hits and no /v1/search request, only the Search threads row", async ({
 	page,
 }) => {
@@ -145,7 +171,24 @@ test("? shows the keyboard help with every action and its keys", async ({ page }
 	await expect(help).toBeVisible();
 	const inbox = help.getByRole("listitem").filter({ hasText: "Go to the inbox" });
 	await expect(inbox.locator("kbd")).toHaveText(["G", "I"]);
-	await expect(help.getByRole("region", { name: "In a thread" })).toBeVisible();
+	// One section per group, in the command centre's order; a row says where its keys work when not everywhere.
+	await expect(help.getByRole("region")).toHaveText([
+		/^Navigation/,
+		/^Thread/,
+		/^Channel/,
+		/^Inbox and asks/,
+		/^Agent/,
+		/^Composer/,
+		/^Preferences/,
+		/^App/,
+	]);
+	await expect(
+		help
+			.getByRole("region", { name: "Thread" })
+			.getByRole("listitem")
+			.filter({ hasText: "In a thread" })
+			.first(),
+	).toBeVisible();
 	await page.screenshot({ path: screenshotPath("213-keyboard-help.png") });
 
 	await page.keyboard.press("Escape");

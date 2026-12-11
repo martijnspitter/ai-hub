@@ -10,6 +10,7 @@ import { OpenCommandViewCommand } from "@/core/commands/open-command-view.comman
 export const searchActions = [
 	defineAction({
 		id: "search.open",
+		group: "navigation",
 		label: "actions.search.open",
 		where: "global",
 		keybinding: "/",
@@ -18,6 +19,7 @@ export const searchActions = [
 	// `path` is the hit's thread with `?message=<id>`: the thread opens scrolled to the matching message.
 	defineAction({
 		id: "search.openResult",
+		group: "navigation",
 		label: "actions.search.openResult",
 		where: "global",
 		command: ({ data }) => (data.path ? NavigateCommand({ path: data.path }) : null),
@@ -25,6 +27,7 @@ export const searchActions = [
 	// `path` is the same with `&panel=thread`: the thread opens behind the command centre, which stays on its results.
 	defineAction({
 		id: "search.openResultInPanel",
+		group: "navigation",
 		label: "actions.search.openResultInPanel",
 		where: "global",
 		command: ({ data }) => (data.path ? NavigateCommand({ path: data.path }) : null),
@@ -32,6 +35,7 @@ export const searchActions = [
 	// `text` is the link to the message.
 	defineAction({
 		id: "search.copyLink",
+		group: "navigation",
 		label: "actions.search.copyLink",
 		where: "global",
 		command: ({ data }) => (data.text ? CopyTextCommand({ text: data.text }) : null),

@@ -197,8 +197,11 @@ Each pattern says what it is for, how it behaves, and what it is built from; the
   32px (44px on touch) icon button, top right, shown on hover and focus.
 - **Toast** (notices): top-right below the page headers (never over a composer), `shadow-overlay`, max 3, dismissable, auto-dismiss only for success; errors stay
   until dismissed. Each is a `notice` with `notice.dismiss`.
-- **Command centre** (`⌘K`): a dialog with a search field and grouped results (suggested for this view, recent, actions,
-  places); each row shows its keybinding as key caps; `↑↓` move, `enter` runs the action through the command bus,
+- **Command centre** (`⌘K`): a dialog with a search field and results under subheadings: recent (up to 5), the action groups of what is on
+  screen (Thread in a thread, Channel in a channel, Inbox and asks in the inbox), the other groups in a fixed order (Navigation,
+  Thread, Channel, Inbox and asks, Agent, Composer, Preferences, App), then places (up to 8). While text is typed it is
+  one flat list ranked by match, with no subheadings: each row's hint says its group ("Channel" for a place). The keyboard
+  help (`?`) has the same groups in the same order, and a row says where its keys work when that isn't everywhere; each row shows its keybinding as key caps; `↑↓` move, `enter` runs the action through the command bus,
   `Esc` closes. Actions that need values the view doesn't have are not listed. The root lists commands and places, never
   search results (#648): while text is typed it ends with one row "Search threads for “…”", a command that pushes the search view
   with the text; with nothing else matching it is the only row.

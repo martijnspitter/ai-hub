@@ -8,6 +8,7 @@ import { CopySessionTailCommand } from "../commands/copy-session-tail.command";
 export const sessionTailActions = [
 	defineAction({
 		id: "session.copyTailCommand",
+		group: "agent",
 		label: "actions.session.copyTailCommand",
 		where: "own-session",
 		keybinding: "c",

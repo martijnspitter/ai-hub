@@ -6,6 +6,7 @@ export const commandCentreActions = [
 	// view is open it shows the actions of the highlighted item instead, as in Raycast.
 	defineAction({
 		id: "commandCentre.open",
+		group: "app",
 		label: "actions.commandCentre.open",
 		where: "global",
 		keybinding: "mod+k",
@@ -22,6 +23,7 @@ export const commandCentreActions = [
 	// Drills into the view in the context (`view`), carrying the typed text over, or replacing it with `query`.
 	defineAction({
 		id: "commandCentre.push",
+		group: "app",
 		label: "actions.commandCentre.push",
 		where: "global",
 		command: ({ data }) =>
@@ -33,6 +35,7 @@ export const commandCentreActions = [
 	}),
 	defineAction({
 		id: "keyboardHelp.open",
+		group: "app",
 		label: "actions.keyboardHelp.open",
 		where: "global",
 		keybinding: "?",

@@ -5,6 +5,7 @@ import { DismissNoticeCommand } from "../commands/dismiss-notice.command";
 export const noticeActions = [
 	defineAction({
 		id: "notice.dismiss",
+		group: "app",
 		label: "actions.notice.dismiss",
 		where: "global",
 		command: ({ data }) =>

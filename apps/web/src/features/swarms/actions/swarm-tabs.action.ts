@@ -8,6 +8,7 @@ import { NavigateCommand } from "@/core/commands/navigate.command";
 export const swarmTabActions = [
 	defineAction({
 		id: "swarms.live",
+		group: "agent",
 		label: "actions.swarms.live",
 		where: "swarms",
 		keybinding: "1",
@@ -15,6 +16,7 @@ export const swarmTabActions = [
 	}),
 	defineAction({
 		id: "swarms.archived",
+		group: "agent",
 		label: "actions.swarms.archived",
 		where: "swarms",
 		keybinding: "2",

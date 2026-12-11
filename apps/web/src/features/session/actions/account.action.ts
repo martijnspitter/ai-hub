@@ -9,6 +9,7 @@ import { SetMeCommand } from "../commands/set-me.command";
 export const accountActions = [
 	defineAction({
 		id: "session.devSignIn",
+		group: "app",
 		label: "actions.session.devSignIn",
 		where: "global",
 		command: ({ data }) =>
@@ -18,6 +19,7 @@ export const accountActions = [
 	}),
 	defineAction({
 		id: "session.setName",
+		group: "preferences",
 		label: "actions.session.setName",
 		where: "global",
 		command: ({ data }) =>
@@ -27,6 +29,7 @@ export const accountActions = [
 	}),
 	defineAction({
 		id: "session.signOut",
+		group: "app",
 		label: "actions.session.signOut",
 		where: "global",
 		command: () => DeleteSessionCommand(),

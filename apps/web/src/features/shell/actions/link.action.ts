@@ -5,6 +5,7 @@ import { OpenLinkCommand } from "@/core/commands/open-link.command";
 export const linkActions = [
 	defineAction({
 		id: "link.open",
+		group: "navigation",
 		label: "actions.link.open",
 		where: "global",
 		command: ({ data }) => (data.url ? OpenLinkCommand({ url: data.url }) : null),

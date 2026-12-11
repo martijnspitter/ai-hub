@@ -5,6 +5,7 @@ import { CopyTextCommand } from "@/core/commands/copy-text.command";
 export const clipboardActions = [
 	defineAction({
 		id: "code.copy",
+		group: "app",
 		label: "actions.code.copy",
 		where: "global",
 		command: ({ data }) => (data.text ? CopyTextCommand({ text: data.text }) : null),

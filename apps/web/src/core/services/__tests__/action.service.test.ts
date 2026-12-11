@@ -21,6 +21,7 @@ function recordingBus() {
 
 describe("ActionService", () => {
 	const action = defineAction({
+		group: "app",
 		id: "ping.send",
 		label: "nav.work",
 		where: "global",

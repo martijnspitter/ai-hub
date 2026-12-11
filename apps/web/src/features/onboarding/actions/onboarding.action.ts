@@ -5,6 +5,7 @@ import { DismissOnboardingCommand } from "../commands/dismiss-onboarding.command
 export const onboardingActions = [
 	defineAction({
 		id: "onboarding.dismiss",
+		group: "app",
 		label: "actions.onboarding.dismiss",
 		where: "global",
 		command: () => DismissOnboardingCommand(),

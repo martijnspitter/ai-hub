@@ -1,4 +1,5 @@
 import type { ActionDefinition } from "@/core/actions/action";
+import { type ActionGroup, actionGroupLabel, actionGroups } from "@/core/actions/action-groups";
 import { translate } from "@/core/i18n/translate";
 import { fuzzyScore } from "@/shared/lib/fuzzy";
 import type {
@@ -34,16 +35,38 @@ const searchActionId = "search.open";
 const actionId = (action: ActionDefinition) => `action:${action.id}`;
 
 /**
- * What the command centre lists. Without a search: what the current view suggests (its own actions), the recent
- * items, then the global actions and a few places. With one: the actions and places that fuzzy-match, best first, then one row that searches threads for the text
- * (a command, not a result: the root never lists search results).
+ * The groups of what is on screen: those with an available action that is not global (Thread in a thread, Channel in a
+ * channel, Inbox and asks in the inbox), in the fixed order. The idle root lists them right after the recent items.
+ */
+export function onScreenGroups(actions: readonly ActionDefinition[]): ActionGroup[] {
+	const present = new Set(
+		actions.filter((action) => action.where !== "global").map((action) => action.group),
+	);
+	return actionGroups.filter((group) => present.has(group));
+}
+
+/**
+ * What the command centre lists. Without a search: the recent items, the groups of what is on screen, the other
+ * groups in their fixed order, then a few places. With one: a single list of the actions and places that fuzzy-match,
+ * best first (each row's hint says its group), then one row that searches threads for the text (a command, not a
+ * result: the root never lists search results).
  */
 export function toCommandCentreGroups(input: CommandCentreInput): CommandCentreGroupViewModel[] {
 	const { actions, sequenceOf, places, recents, query, mac } = input;
 	const actionItem = (action: ActionDefinition): CommandCentreItemViewModel => ({
 		id: actionId(action),
 		label: translate(action.label),
-		hint: action.where === "global" ? "" : whereLabel(action.where),
+		hint:
+			query.trim() === ""
+				? action.where === "global"
+					? ""
+					: whereLabel(action.where)
+				: action.where === "global"
+					? translate(actionGroupLabel(action.group))
+					: translate("commandCentre.actionHint", {
+							area: translate(actionGroupLabel(action.group)),
+							where: whereLabel(action.where),
+						}),
 		keys: keyCaps(sequenceOf(action.id), mac),
 	});
 	const placeItem = (place: Place): CommandCentreItemViewModel => ({
@@ -59,12 +82,10 @@ export function toCommandCentreGroups(input: CommandCentreInput): CommandCentreG
 		keys: [],
 	});
 	const group = (
-		kind: "suggested" | "recent" | "actions" | "places",
+		value: string,
+		label: string,
 		items: readonly CommandCentreItemViewModel[],
-	): CommandCentreGroupViewModel[] =>
-		items.length === 0
-			? []
-			: [{ value: kind, label: translate(`commandCentre.group.${kind}`), items }];
+	): CommandCentreGroupViewModel[] => (items.length === 0 ? [] : [{ value, label, items }]);
 
 	if (query.trim() !== "") {
 		const found = <T>(
@@ -84,44 +105,34 @@ export function toCommandCentreGroups(input: CommandCentreInput): CommandCentreG
 				.filter((scored): scored is Scored => scored !== null)
 				.sort((a, b) => b.score - a.score)
 				.slice(0, limit);
-		// The group with the best match comes first, so enter runs the best match whatever it is.
-		return [
-			{
-				kind: "actions" as const,
-				// "Search threads…" would repeat the row that ends the list, and could not carry the text.
-				found: found(
-					actions.filter((action) => action.id !== searchActionId),
-					actionItem,
-					() => "",
-					actions.length,
-				),
-			},
-			{
-				kind: "places" as const,
-				found: found(places, placeItem, (place) => place.hint, maxPlacesFound),
-			},
+		// One list, best match first whatever it is, so enter runs the best match.
+		const ranked = [
+			// "Search threads…" would repeat the row that ends the list, and could not carry the text.
+			...found(
+				actions.filter((action) => action.id !== searchActionId),
+				actionItem,
+				() => "",
+				actions.length,
+			),
+			...found(places, placeItem, (place) => place.hint, maxPlacesFound),
 		]
-			.sort((a, b) => (b.found[0]?.score ?? -Infinity) - (a.found[0]?.score ?? -Infinity))
-			.flatMap(({ kind, found: scored }) =>
-				group(
-					kind,
-					scored.map((entry) => entry.item),
-				),
-			)
-			.concat([
-				{
-					value: "search",
-					label: "",
-					items: [
-						{
-							id: `search:${query.trim()}`,
-							label: translate("commandCentre.searchThreads", { query: query.trim() }),
-							hint: "",
-							keys: [],
-						},
-					],
-				},
-			]);
+			.sort((a, b) => b.score - a.score)
+			.map((entry) => entry.item);
+		return [
+			...group("found", "", ranked),
+			{
+				value: "search",
+				label: "",
+				items: [
+					{
+						id: `search:${query.trim()}`,
+						label: translate("commandCentre.searchThreads", { query: query.trim() }),
+						hint: "",
+						keys: [],
+					},
+				],
+			},
+		];
 	}
 
 	const items = new Map<string, CommandCentreItemViewModel>([
@@ -138,17 +149,20 @@ export function toCommandCentreGroups(input: CommandCentreInput): CommandCentreG
 			used.add(id);
 			return [item];
 		});
-	const suggested = take(actions.filter((action) => action.where !== "global").map(actionId));
 	const recent = take(recents);
-	const rest = take(actions.map(actionId));
-	const somePlaces = take(places.map((place) => place.id).filter((id) => !used.has(id))).slice(
-		0,
-		maxPlacesIdle,
+	const onScreen = onScreenGroups(actions);
+	const order = [...onScreen, ...actionGroups.filter((name) => !onScreen.includes(name))];
+	const byGroup = order.flatMap((name) =>
+		group(
+			name,
+			translate(actionGroupLabel(name)),
+			take(actions.filter((action) => action.group === name).map(actionId)),
+		),
 	);
+	const somePlaces = take(places.map((place) => place.id)).slice(0, maxPlacesIdle);
 	return [
-		...group("suggested", suggested),
-		...group("recent", recent),
-		...group("actions", rest),
-		...group("places", somePlaces),
+		...group("recent", translate("commandCentre.group.recent"), recent),
+		...byGroup,
+		...group("places", translate("commandCentre.group.places"), somePlaces),
 	];
 }
