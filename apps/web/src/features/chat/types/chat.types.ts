@@ -17,6 +17,8 @@ export interface DirectConversation {
 export interface DirectConversationSnapshot {
 	readonly conversation: DirectConversation;
 	readonly participants: readonly Actor[];
+	/** Whether you starred it, as the list said: seeds the stars feature, which keeps where stars stand now. */
+	readonly starred: boolean;
 }
 
 /** Someone in the org (`list_users`); their agent is `@<handle>/agent`. */

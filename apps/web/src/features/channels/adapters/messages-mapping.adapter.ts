@@ -36,6 +36,7 @@ export function toChannel(channel: ApiChannel): Channel {
 		...(channel.repo ? { repo: channel.repo } : {}),
 		...(channel.repo && channel.repo_removed ? { repoRemoved: true } : {}),
 		...(channel.notify ? { notify: toNotifyMode(channel.notify) } : {}),
+		...(channel.starred ? { starred: true } : {}),
 	};
 }
 

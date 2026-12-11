@@ -35,6 +35,7 @@ Reference event projection of spaces (channels and direct conversations), thread
 - The sidebar lists starred spaces first (`starredNavEntries`, #655: channels, then conversations; only there, not in their own sections),
   then direct conversations (10 most recent unstarred, plus unread, open: `directNavEntries`) and your other channels. `j`/`k` run Starred, Direct, Channels;
   `⌘K` offers `sidebar.toggleStar` ("Star or unstar this space") in a channel or conversation (the open space is published by `useSpaceStar`).
+  Stars are the hub's (see `stars`); folds stay in this browser (`UiPrefs`).
   "New" opens the command centre in `chat.direct` (`conversation.new`, `g d`), "+" in `chat.channels` (`channel.browse`, `g c`:
   All / Joined / Not joined, `↵` opens or joins, `⌘↵` joins and stays, no match offers "Create #name"). There are no "All" pages:
   `/direct` and `/channels` redirect home.
@@ -50,6 +51,21 @@ Reference event projection of spaces (channels and direct conversations), thread
   never brings back an older one. Reactions (`reaction.added|removed`, idempotent per actor and emoji; a snapshot never drops
   what events brought) are the actions `reaction.pick` (`r`, on the message under pointer or focus; `message-scope.mapper.ts`),
   `reaction.add|remove|close`, nothing predicted.
+
+## stars
+Which channels and direct conversations you starred, on the hub, so a star follows you to every browser (#654, #663; IA decision 2).
+- Operations: `set_channel_star`, `set_direct_conversation_star` (remote commands with one optimistic dispatch, `starSet`; a refused
+  call is taken back by its settler, an accepted one is settled by the event). The action `sidebar.toggleStar` picks the command from
+  its context (`spaceKind`: `channel` or `direct`, `starred`: now) and is run by the sidebar's star buttons, the header star
+  (`SpaceStarView`) and `⌘K`.
+- Event: `space.star_set` (your own unit only; only your own actor's are projected). The `stars` slice holds the starred space ids,
+  seeded by the bootstrap's channels, `list_channels` (`channelsLoaded`) and `list_direct_conversations` (a settler on that command),
+  and it reads as one list for channels and conversations: `useChatNav` and the header star read `useStarredRepository`.
+- **The move** (#663): once the conversations' stars are known, `useMoveLocalStars` (mounted by the sidebar) runs `StarsService.loadLocalStars`:
+  `take_local_stars` (local; reads the stars an older version kept in `localStorage` and drops `starred` from the preferences),
+  then one star command per entry the hub doesn't have starred yet (a channel by id or by name for the oldest entries, a conversation by
+  id; nothing is ever unstarred, so another browser's choices stand; entries that match nothing are dropped). `UiPrefs` has no `starred`.
+- Entry points: `SpaceStarView`, `useStarredRepository`, `useMoveLocalStars`, `starsFeature`.
 
 ## channel-threads
 A channel in the sidebar unfolds into its last threads (#553). Operation `list_threads` with `participant=me` and `limit=5` (your unit's

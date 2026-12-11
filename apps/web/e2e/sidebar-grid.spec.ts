@@ -18,6 +18,7 @@ import {
 	mockServerInfo,
 	mockSession,
 	mockSidebarThreads,
+	starSpaces,
 	thread,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
@@ -159,11 +160,9 @@ test("a Starred row sits in the grid: heading at level 0, rows at 1, a starred c
 	page,
 }) => {
 	await page.addInitScript(() => {
-		localStorage.setItem(
-			"ai-hub:sidebar",
-			JSON.stringify({ starred: ["spc_dev", "spc_dm_bob"], folded: [], unfolded: ["spc_dev"] }),
-		);
+		localStorage.setItem("ai-hub:ui-prefs", JSON.stringify({ folded: [], unfolded: ["spc_dev"] }));
 	});
+	await starSpaces(page, "spc_dev", "spc_dm_bob");
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.goto("/");
 	const aside = page.locator("aside");
@@ -186,12 +185,7 @@ test("a Starred row sits in the grid: heading at level 0, rows at 1, a starred c
 });
 
 test("the drawer shows the Starred section too", async ({ page }) => {
-	await page.addInitScript(() => {
-		localStorage.setItem(
-			"ai-hub:sidebar",
-			JSON.stringify({ starred: ["spc_dev", "spc_dm_bob"], folded: [], unfolded: [] }),
-		);
-	});
+	await starSpaces(page, "spc_dev", "spc_dm_bob");
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto("/");
 	await page.getByRole("button", { name: "Open navigation" }).click();
