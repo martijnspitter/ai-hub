@@ -43,8 +43,8 @@
 
 /*
  * Who wrote a message (#398, docs/design/04 §9): `data-voice` (from the author mapper) is emphasis on top of the shape,
- * badge and words. A person's message sits on one faint tint (`surface-person`); an agent's stays on the page, indented
- * (22px, 12px on a narrow screen); the hub's notices stay neutral. In high contrast a tint gets a 1px outline, because
+ * badge and words. A person's message sits on one faint tint (`surface-person`); an agent's stays on the page, never indented
+ * (#657: indentation means hierarchy); the hub's notices stay neutral. In high contrast a tint gets a 1px outline, because
  * on near-black the tint alone barely shows.
  */
 @layer components {
@@ -54,13 +54,7 @@
 		border-radius: 0 var(--radius-control, 0.375rem) var(--radius-control, 0.375rem) 0;
 	}
 	[data-voice="agent"] {
-		margin-left: 22px;
 		padding-block: 0.25rem;
-	}
-	@media (max-width: 767.98px) {
-		[data-voice="agent"] {
-			margin-left: 12px;
-		}
 	}
 	:root[data-theme="high-contrast"] [data-voice="person"] {
 		outline: 1px solid var(--color-line);
