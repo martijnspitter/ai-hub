@@ -17,6 +17,9 @@ export const en = {
 	"settings.section.repos": "Repos",
 	"settings.section.repos.description":
 		"The repos of this organisation: the ones channels and threads can work in.",
+	"settings.section.connections": "Connections",
+	"settings.section.connections.description":
+		"Connect this hub to GitHub and Linear, so threads show the live state of what they reference.",
 	"settings.section.about": "About",
 	"settings.section.about.description": "The hub this app talks to.",
 	"settings.section.audit": "Audit log",
@@ -31,6 +34,7 @@ export const en = {
 	"actions.settings.notifications": "Go to notification settings",
 	"actions.settings.agent": "Go to my agent's settings",
 	"actions.settings.repos": "Go to the hub's repos",
+	"actions.settings.connections": "Go to the hub's connections",
 	"actions.settings.about": "Go to the hub's about page",
 	"actions.settings.audit": "Go to the hub's audit log",
 	"actions.settings.back": "Leave settings and go back to the app",

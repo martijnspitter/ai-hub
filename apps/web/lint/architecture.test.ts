@@ -277,7 +277,7 @@ describe("web architecture", () => {
 		const readOrDraft = /^(?:load\w*|change\w*|restore|notify)$/;
 		/** The draft and selection commands a handler may execute directly (typing is a command, not an action). */
 		const draftCalls =
-			/\.(?:changeDraft|changeConfirmation|changeNote|changeDevLogin|changeProfileForm|changeSelection|changeActivityLimit|change|publish)\(/;
+			/\.(?:changeDraft|changeDraftFile|changeConfirmation|changeNote|changeDevLogin|changeProfileForm|changeSelection|changeActivityLimit|change|publish)\(/;
 		/** Services that are not data services: they run the other services' commands. */
 		const notDataServices = new Set([
 			"ActionServiceToken",
