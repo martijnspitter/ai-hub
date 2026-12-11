@@ -81,6 +81,7 @@ export interface OpenThreadViewModel {
 	/** `messages` as the list draws them: the hub's event lines (#636) apart, folded when there are many. */
 	readonly rows: readonly EventRunRow<MessageViewModel>[];
 	readonly pending: readonly PendingMessageViewModel[];
+	readonly myUserId: string | null; // who you are, for what waits on you in the Overview
 	/** Ids of the messages I posted in it, for the working line's "your message is next" (#384). */
 	readonly myMessageIds: ReadonlySet<string>;
 }

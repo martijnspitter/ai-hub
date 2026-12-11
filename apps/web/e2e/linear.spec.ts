@@ -310,6 +310,30 @@ test("the thread's header has the same action: a button that opens the command c
 	);
 });
 
+test("a view that reads the thread on screen is not resumed: closed, then ⌘K from another place is the root (#648)", async ({
+	page,
+}) => {
+	await open(page, overviewOf("msg_root", { live_events: true }));
+	await page.getByRole("button", { name: "Link a Linear issue" }).click();
+	await expect(palette(page).getByRole("combobox")).toHaveAttribute(
+		"placeholder",
+		"Paste a Linear issue key or URL…",
+	);
+
+	// Click outside: it closes and would remember, but this view is bound to the thread it was opened in.
+	await page.mouse.click(5, 5);
+	await expect(palette(page)).toBeHidden();
+	await page
+		.getByRole("navigation", { name: "Conversations" })
+		.getByRole("link", { name: "#dev" })
+		.click();
+	await openPalette(page);
+	await expect(palette(page).getByRole("combobox")).not.toHaveAttribute(
+		"placeholder",
+		"Paste a Linear issue key or URL…",
+	);
+});
+
 test("Unlink removes the issue from the Overview, and its pill from the message, live", async ({
 	page,
 }) => {
@@ -478,7 +502,6 @@ for (const theme of themes) {
 			await page.screenshot({ path: screenshotPath(`linear-${size.name}-${theme}.png`) });
 			if (size.name === "390") {
 				await page.goto("/channels/dev/threads/msg_root?panel=overview");
-				await page.getByRole("tab", { name: "Links" }).click();
 			}
 			await expect(page.getByTestId("reference-row")).toHaveCount(2);
 			await page.screenshot({ path: screenshotPath(`linear-${size.name}-${theme}-panel.png`) });

@@ -501,22 +501,25 @@ test("the sheet keeps the Summary fixed, and a long segment scrolls inside it (#
 	const sheet = page.getByRole("dialog", { name: "Overview" });
 	const summary = sheet.locator('[data-section="summary"]');
 	await expect(summary).toBeVisible();
-	await expect(summary.getByRole("button")).toHaveCount(0);
+	// The sheet's own title says "Overview": the head starts with the status, with no title and no hide button.
+	await expect(summary.locator('[data-item="title"]')).toHaveCount(0);
+	await expect(summary.getByRole("button", { name: "Hide the Overview" })).toHaveCount(0);
 	await settled(sheet);
 
-	const panel = sheet.getByRole("tabpanel");
+	// Only Progress has anything: no segments, its body scrolls under the head.
+	await expect(sheet.getByRole("tablist")).toHaveCount(0);
+	const panel = sheet.locator("[data-segment-body]");
 	expect(await panel.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
 	const before = await summary.boundingBox();
 	await panel.evaluate((el) => el.scrollTo(0, el.scrollHeight));
 	await expect(sheet.getByText("Topic number 60")).toBeVisible();
-	// The Summary and the segments stay where they were.
+	// The head stays where it was.
 	expect(await summary.boundingBox()).toEqual(before);
-	await expect(sheet.getByRole("tab", { name: "Progress" })).toBeInViewport();
-	await expect(sheet.getByRole("tablist")).toBeInViewport();
+	await expect(summary).toBeInViewport();
 	await page.screenshot({ path: screenshotPath("549-sheet-scroll.png") });
 });
 
-test("the sheet's seven segments don't overlap, and each one is reachable and clickable (#549)", async ({
+test("the sheet's two segments don't overlap, and each one is reachable and clickable (#549, #652)", async ({
 	page,
 }) => {
 	await mockThreadOverview(page, "msg_review", () => busyOverview);
@@ -526,7 +529,7 @@ test("the sheet's seven segments don't overlap, and each one is reachable and cl
 	const sheet = page.getByRole("dialog", { name: "Overview" });
 	await settled(sheet);
 	const tabs = sheet.getByRole("tab");
-	await expect(tabs).toHaveCount(7);
+	await expect(tabs).toHaveCount(2);
 	const boxes = await tabs.evaluateAll((nodes) =>
 		nodes.map((node) => {
 			const b = node.getBoundingClientRect();
@@ -543,8 +546,7 @@ test("the sheet's seven segments don't overlap, and each one is reachable and cl
 		const next = boxes[i + 1];
 		if (next) expect(box.right <= next.left, `${box.label} and ${next.label} overlap`).toBe(true);
 	}
-	// Every segment can be reached: the row scrolls, and tapping one scrolls it into view and opens it.
-	for (const name of ["Decisions", "Waiting", "Links", "People", "Activity", "Progress"]) {
+	for (const name of ["Links", "Progress"]) {
 		const tab = sheet.getByRole("tab", { name });
 		await tab.tap();
 		await expect(tab).toHaveAttribute("aria-selected", "true");
@@ -563,43 +565,27 @@ test("the sheet's sections are segments, and nothing in them is too small to tap
 	await settled(sheet);
 
 	const segments = sheet.getByRole("tablist", { name: "Sections of the Overview" });
-	await expect(segments.getByRole("tab")).toHaveText([
-		"Progress",
-		"Decisions",
-		"Agents",
-		"Waiting",
-		"Links",
-		"People",
-		"Activity",
-	]);
-	// The Summary is fixed above the segments; Progress is the first segment.
+	// Pull requests and issues are Links' only; Progress has the other topics.
+	await expect(segments.getByRole("tab")).toHaveText(["Progress", "Links"]);
+	// The head is fixed above the segments; Progress is the first segment.
 	await expect(sheet.locator('[data-section="summary"]')).toBeVisible();
-	await expect(sheet.getByText("4 topics · 1 done · 1 in progress · 1 waiting")).toBeVisible();
-	await expectTouchTargets(page, sheet);
-	await segments.getByRole("tab", { name: "Decisions" }).tap();
-	await expect(sheet.getByText("Anna has it")).toBeVisible();
-	await expectTouchTargets(page, sheet);
-	await segments.getByRole("tab", { name: "Progress" }).tap();
-	await expect(sheet.getByText("4 topics · 1 done · 1 in progress · 1 waiting")).toBeVisible();
+	await expect(sheet.getByText("3 topics · 1 in progress · 1 waiting")).toBeVisible();
 	await expect(sheet.getByText("Odd one")).toBeVisible();
+	await expect(sheet.getByText("acme/web-app#12", { exact: true })).toHaveCount(0);
 	await expectTouchTargets(page, sheet);
+	// The tags: agents in a popover, what waits on you jumps to its message.
+	await sheet.getByRole("button", { name: "Agents: 1" }).tap();
+	await expect(page.getByText("Anna's agent is working…")).toBeVisible();
+	await page.keyboard.press("Escape");
 	await page.screenshot({ path: screenshotPath("278-sheet-progress.png") });
-	await segments.getByRole("tab", { name: "Agents" }).tap();
-	await expect(sheet.getByText("Anna's agent is working…")).toBeVisible();
-	await expectTouchTargets(page, sheet);
 
-	await segments.getByRole("tab", { name: "Waiting" }).tap();
-	await expect(sheet.getByText("May I merge #12 now that CI is green?")).toBeVisible();
 	await segments.getByRole("tab", { name: "Links" }).tap();
 	await expect(sheet.getByText("State unknown")).toBeVisible();
 	await expectTouchTargets(page, sheet);
-	await segments.getByRole("tab", { name: "People" }).tap();
 	await expect(sheet.getByRole("button", { name: "Add someone" })).toBeVisible();
-	await expectTouchTargets(page, sheet);
-	await segments.getByRole("tab", { name: "Activity" }).tap();
-	await sheet.getByRole("button", { name: "Show the message" }).tap();
+	await sheet.getByRole("button", { name: "Waiting on you: 1" }).tap();
 	await expect(sheet).toHaveCount(0);
-	await expect(page).toHaveURL(/threads\/msg_review\?message=msg_review$/);
+	await expect(page).toHaveURL(/threads\/msg_review\?message=msg_reply$/);
 });
 
 for (const theme of themes) {
@@ -612,10 +598,11 @@ for (const theme of themes) {
 		await expect(sheet.locator('[data-section="summary"]')).toBeVisible();
 		await settled(sheet);
 		await page.screenshot({ path: screenshotPath(`302-sheet-summary-${theme}.png`) });
-		await sheet.getByRole("tab", { name: "Agents" }).tap();
-		await expect(sheet.getByText("Anna's agent is working…")).toBeVisible();
+		await sheet.getByRole("button", { name: "Agents: 1" }).tap();
+		await expect(page.getByText("Anna's agent is working…")).toBeVisible();
 		await animationsDone(page);
 		await page.screenshot({ path: screenshotPath(`390-sheet-agents-${theme}.png`) });
+		await page.keyboard.press("Escape");
 		await sheet.getByRole("tab", { name: "Links" }).tap();
 		await expect(sheet.getByText("State unknown")).toBeVisible();
 		await animationsDone(page); // the tab indicator slides

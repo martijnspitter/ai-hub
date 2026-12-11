@@ -11,37 +11,43 @@ export interface SidebarSpace {
 	readonly unfolded: boolean;
 }
 
+const rowsOf = (
+	spaces: readonly SidebarSpace[],
+	threads: Readonly<Record<string, readonly ThreadSummary[]>>,
+): SidebarRow[] =>
+	spaces.flatMap((space) =>
+		space.name === ""
+			? [{ id: space.spaceId, openPath: paths.conversation(space.spaceId) }]
+			: [
+					{
+						id: space.spaceId,
+						openPath: paths.channel(space.name),
+						itemContexts: ["channel"],
+						itemData: { channelId: space.spaceId, channelNotify: space.notifyMode },
+					},
+					...(space.unfolded ? (threads[space.spaceId] ?? []) : []).map((thread) => ({
+						id: thread.id,
+						openPath: paths.channelThread(space.name, thread.id),
+					})),
+				],
+	);
+
 /**
- * The rows the sidebar's keyboard moves through (`j`/`k`), in the order shown (#553): the direct conversations, then each
- * channel followed by its threads while it is unfolded. A folded section has no rows. A channel row's own actions
- * (`→`/`←` and the channel's menu) apply to it through the `channel` context.
+ * The rows the sidebar's keyboard moves through (`j`/`k`), in the order shown (#553, #655): the starred spaces, the
+ * direct conversations, then each channel followed by its threads while it is unfolded (a starred channel too, in
+ * Starred). A folded section has no rows. A channel row's own actions (`→`/`←` and the channel's menu) apply to it
+ * through the `channel` context.
  */
 export function toSidebarRows(
-	direct: readonly SidebarSpace[],
-	channels: readonly SidebarSpace[],
+	sections: {
+		readonly starred: readonly SidebarSpace[];
+		readonly direct: readonly SidebarSpace[];
+		readonly channels: readonly SidebarSpace[];
+	},
 	threads: Readonly<Record<string, readonly ThreadSummary[]>>,
 	folded: readonly string[],
 ): SidebarRow[] {
-	return [
-		...(folded.includes("direct")
-			? []
-			: direct.map((space) => ({
-					id: space.spaceId,
-					openPath: paths.conversation(space.spaceId),
-				}))),
-		...(folded.includes("channels")
-			? []
-			: channels.flatMap((channel) => [
-					{
-						id: channel.spaceId,
-						openPath: paths.channel(channel.name),
-						itemContexts: ["channel"],
-						itemData: { channelId: channel.spaceId, channelNotify: channel.notifyMode },
-					},
-					...(channel.unfolded ? (threads[channel.spaceId] ?? []) : []).map((thread) => ({
-						id: thread.id,
-						openPath: paths.channelThread(channel.name, thread.id),
-					})),
-				])),
-	];
+	return (["starred", "direct", "channels"] as const).flatMap((section) =>
+		folded.includes(section) ? [] : rowsOf(sections[section], threads),
+	);
 }

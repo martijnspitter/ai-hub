@@ -1,4 +1,5 @@
 import type { ActionRegistry } from "@/core/actions/action-registry";
+import { CommandViewRegistryToken } from "@/core/actions/command-view";
 import type { CommandBus } from "@/core/commands/command-bus";
 import { CommandBusToken } from "@/core/commands/command-bus";
 import { OpenCommandViewCommand } from "@/core/commands/open-command-view.command";
@@ -8,9 +9,9 @@ import { ActionServiceToken } from "@/core/services/action.service";
 import { commandCentreActions } from "./actions/command-centre.action";
 import {
 	ChangeCommandCentreCommand,
-	changeCommandCentreHandler,
+	createChangeCommandCentreHandler,
 } from "./commands/change-command-centre.command";
-import { openCommandViewHandler } from "./commands/open-command-view.command";
+import { createOpenCommandViewHandler } from "./commands/open-command-view.command";
 import { RememberRecentCommand, rememberRecentHandler } from "./commands/remember-recent.command";
 import { CommandCentreService, CommandCentreServiceToken } from "./services/command-centre.service";
 import { commandCentreReducer } from "./store/command-centre.slice";
@@ -26,10 +27,19 @@ function registerCommandCentreFeature(
 		(c) =>
 			new CommandCentreService(c.resolve(CommandBusToken), registry, c.resolve(ActionServiceToken)),
 	);
+	const stamp = {
+		now: () => Date.now(),
+		resumable: () =>
+			container
+				.resolve(CommandViewRegistryToken)
+				.all()
+				.filter((view) => view.resumable === true)
+				.map((view) => view.id),
+	};
 	bus
-		.register(ChangeCommandCentreCommand, changeCommandCentreHandler)
+		.register(ChangeCommandCentreCommand, createChangeCommandCentreHandler(stamp))
 		.register(RememberRecentCommand, rememberRecentHandler)
-		.register(OpenCommandViewCommand, openCommandViewHandler);
+		.register(OpenCommandViewCommand, createOpenCommandViewHandler(stamp));
 }
 
 /** The feature, as `app/features.ts` lists it. */

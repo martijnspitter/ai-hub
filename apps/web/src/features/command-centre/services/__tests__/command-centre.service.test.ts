@@ -67,7 +67,7 @@ describe("CommandCentreService.run", () => {
 		await service.run("action:ping", context);
 
 		expect(executed).toEqual([
-			ChangeCommandCentreCommand({ panel: null }),
+			ChangeCommandCentreCommand({ panel: null, reset: true }),
 			Ping(),
 			RememberRecentCommand("action:ping"),
 		]);
@@ -79,7 +79,7 @@ describe("CommandCentreService.run", () => {
 		await service.run("place:/channels/dev", context);
 
 		expect(executed).toEqual([
-			ChangeCommandCentreCommand({ panel: null }),
+			ChangeCommandCentreCommand({ panel: null, reset: true }),
 			NavigateCommand({ path: "/channels/dev" }),
 			RememberRecentCommand("place:/channels/dev"),
 		]);
@@ -102,8 +102,8 @@ describe("CommandCentreService.run", () => {
 		await service.run("action:gone", context);
 
 		expect(executed).toEqual([
-			ChangeCommandCentreCommand({ panel: null }),
-			ChangeCommandCentreCommand({ panel: null }),
+			ChangeCommandCentreCommand({ panel: null, reset: true }),
+			ChangeCommandCentreCommand({ panel: null, reset: true }),
 		]);
 	});
 });
@@ -119,7 +119,7 @@ describe("CommandCentreService.runItem", () => {
 		});
 
 		expect(executed).toEqual([
-			ChangeCommandCentreCommand({ panel: null }),
+			ChangeCommandCentreCommand({ panel: null, reset: true }),
 			NavigateCommand({ path: "/inbox" }),
 		]);
 	});

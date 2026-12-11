@@ -1,4 +1,5 @@
-// The Overview's layout (#549): a fixed Summary, and folding sections that scroll inside, never off screen. At
+// The Overview's layout (#549, #652): a fixed head (one aligned row, tags, people, goal), and the folding sections
+// Progress and Links that scroll inside, never off screen. At
 // 1440×900 the panel sits beside the thread; at 1024×700 it is the sheet over it (`?panel=thread`). The phone's sheet is
 // in narrow.spec.ts.
 import { expect, type Locator, type Page, test } from "./fixtures";
@@ -54,8 +55,8 @@ const busy = overviewOf("msg_root", {
 		version: 1,
 		status: "running",
 		agent_status: "running",
-		goal: "A fixed Summary and folding sections",
-		decisions: Array.from({ length: 12 }, (_, i) => ({ text: `Decision ${i + 1}` })),
+		goal: "A fixed head and folding sections",
+		decisions: [],
 		open_points: [],
 		steps: [],
 		updated_at: "2026-12-01T10:30:00Z",
@@ -74,17 +75,26 @@ const busy = overviewOf("msg_root", {
 			since: "2026-12-01T10:30:00Z",
 		},
 	],
+	references: [
+		{
+			kind: "pull_request",
+			repo: "acme/web-app",
+			number: 12,
+			url: "https://github.com/acme/web-app/pull/12",
+			label: "acme/web-app#12",
+			title: "Retry migration",
+			state: "open",
+		},
+		{
+			kind: "either",
+			repo: "acme/web-app",
+			number: 7,
+			url: "https://github.com/acme/web-app/issues/7",
+			label: "acme/web-app#7",
+			state: "unknown",
+		},
+	],
 	participants: [anna, annasAgent],
-	activity: {
-		items: Array.from({ length: 15 }, (_, i) => ({
-			type: "ask_answered" as const,
-			at: "2026-12-01T10:40:00Z",
-			actor: anna,
-			subject_id: `ask_${i}`,
-			title: `Question ${i}`,
-		})),
-		more: false,
-	},
 });
 
 async function open(
@@ -121,17 +131,9 @@ async function open(
 const section = (panel: Locator, id: string) => panel.locator(`section[data-section="${id}"]`);
 const headerOf = (panel: Locator, id: string) => section(panel, id).locator(":scope > h3");
 const bodyOf = (panel: Locator, id: string) => panel.locator(`[data-fold-body="${id}"]`);
-const allIds = [
-	"progress",
-	"decisions",
-	"agents",
-	"waiting",
-	"references",
-	"participants",
-	"activity",
-];
+const allIds = ["progress", "references"];
 
-/** Every header (and the Summary) is inside the panel's box, so nothing was pushed off screen. */
+/** Every header (and the head) is inside the panel's box, so nothing was pushed off screen. */
 async function expectHeadersOnScreen(panel: Locator, page: Page) {
 	const box = await panel.boundingBox();
 	const viewport = page.viewportSize();
@@ -150,23 +152,59 @@ async function expectHeadersOnScreen(panel: Locator, page: Page) {
 	}
 }
 
+const middle = (b: { y: number; height: number }) => b.y + b.height / 2;
+
 for (const size of sizes) {
 	test.describe(`${size.width}×${size.height}`, () => {
-		test("the Summary is fixed: it can't be folded, and says title, status, agents and goal", async ({
+		test("the head is one aligned row: Overview, the status and the hide button share their middle", async ({
 			page,
 		}) => {
 			const panel = await open(page, size);
 			const summary = panel.locator('[data-section="summary"]');
-			// Nothing folds it; the only control is the panel's own hide button (#605).
-			await expect(summary.getByRole("button")).toHaveCount(1);
+			const title = await summary.locator('[data-item="title"]').boundingBox();
+			const status = await summary.locator('[data-item="status"]').boundingBox();
+			const hide = await summary.getByRole("button", { name: "Hide the Overview" }).boundingBox();
+			if (!(title && status && hide)) throw new Error("no boxes");
+
+			await expect(summary.locator('[data-item="title"]')).toHaveText("Overview");
+			// The row is the icon button's height; each item is centred in it.
+			expect(Math.abs(title.y - hide.y), "title and icon share their top").toBeLessThanOrEqual(1);
+			expect(Math.abs(middle(title) - middle(hide)), "title middle").toBeLessThanOrEqual(1);
+			expect(Math.abs(middle(status) - middle(hide)), "status middle").toBeLessThanOrEqual(1);
+			// Left to right: title, status, hide.
+			expect(title.x + title.width).toBeLessThanOrEqual(status.x + 1);
+			expect(status.x + status.width).toBeLessThanOrEqual(hide.x + 1);
+		});
+
+		test("the tags sit under the row, then the people, then the goal; no title of the thread", async ({
+			page,
+		}) => {
+			const panel = await open(page, size);
+			const summary = panel.locator('[data-section="summary"]');
+			const row = await summary.locator('[data-item="row"]').boundingBox();
+			const tags = await summary.locator('[data-item="tags"]').boundingBox();
+			const people = await summary.getByRole("list", { name: "People" }).boundingBox();
+			const goal = await summary.locator('[data-item="goal"]').boundingBox();
+			if (!(row && tags && people && goal)) throw new Error("no boxes");
+			expect(tags.y).toBeGreaterThanOrEqual(row.y + row.height - 1);
+			expect(people.y).toBeGreaterThanOrEqual(tags.y + tags.height - 1);
+			expect(goal.y).toBeGreaterThanOrEqual(people.y + people.height - 1);
+			await expect(summary.getByText("Agents: 1")).toBeVisible();
+			await expect(summary.getByText("Waiting on you: 1")).toBeVisible();
+			await expect(summary.locator('[data-item="goal"]')).toHaveText(
+				"A fixed head and folding sections",
+			);
+			await expect(panel.getByText("Plan for #549")).toHaveCount(0);
+		});
+
+		test("the head is fixed: nothing folds it, and the only buttons are the tags, avatars, Add someone and hide", async ({
+			page,
+		}) => {
+			const panel = await open(page, size);
+			const summary = panel.locator('[data-section="summary"]');
 			await expect(summary.getByRole("button", { name: "Hide the Overview" })).toBeVisible();
-			await expect(summary.locator('[data-item="title"]')).toHaveText(/Plan for #549/);
 			await expect(summary.locator('[data-item="status"]')).toHaveText("Running");
 			await expect(summary.locator('[data-item="status"] svg')).toBeVisible();
-			await expect(summary.locator('[data-item="agents"]')).toHaveText("1 agent · 1 working");
-			await expect(summary.locator('[data-item="goal"]')).toHaveText(
-				"A fixed Summary and folding sections",
-			);
 			// Folding every section leaves it where it is.
 			await page.keyboard.press("Shift+O");
 			await expect(headerOf(panel, "progress").getByRole("button")).toHaveAttribute(
@@ -176,14 +214,35 @@ for (const size of sizes) {
 			await expect(summary).toBeVisible();
 		});
 
-		test("an empty thread says what is missing for each item of the Summary", async ({ page }) => {
+		test("the agents tag opens a popover with the agent's line", async ({ page }) => {
+			const panel = await open(page, size);
+			await panel.getByRole("button", { name: "Agents: 1" }).click();
+			await expect(page.getByText("Anna's agent is working…")).toBeVisible();
+		});
+
+		test("an empty thread has only the head and one line, and says what is missing", async ({
+			page,
+		}) => {
 			const panel = await open(page, size, overviewOf("msg_root"));
 			const summary = panel.locator('[data-section="summary"]');
-			await expect(summary.locator('[data-item="agents"]')).toHaveText("No agents yet");
+			await expect(summary.getByText("Agents: 0")).toBeVisible();
 			await expect(summary.locator('[data-item="goal"]')).toHaveText(
 				"No goal yet: the agent sets it",
 			);
 			await expect(summary.locator('[data-item="status"]')).toHaveText("Idle");
+			await expect(summary.locator('[data-item="nothing"]')).toHaveText(
+				"Nothing to track yet: asks, handoffs, open points and links show up here.",
+			);
+			await expect(panel.locator("section[data-section]:not([data-section=summary])")).toHaveCount(
+				0,
+			);
+		});
+
+		test("a section with nothing is left out: only links, only Links", async ({ page }) => {
+			const panel = await open(page, size, overviewOf("msg_root", { references: busy.references }));
+			await expect(section(panel, "references")).toBeVisible();
+			await expect(section(panel, "progress")).toHaveCount(0);
+			await expect(panel.locator('[data-item="nothing"]')).toHaveCount(0);
 		});
 
 		test("Progress with 60 topics scrolls inside itself while every header stays on screen", async ({
@@ -204,99 +263,75 @@ for (const size of sizes) {
 			).toBe(true);
 		});
 
-		test("two expanded sections share the space, each with room to read", async ({ page }) => {
-			const panel = await open(page, size, busy, [
-				"agents",
-				"waiting",
-				"references",
-				"participants",
-			]);
-			const progress = await bodyOf(panel, "progress").boundingBox();
-			const activity = await bodyOf(panel, "activity").boundingBox();
-			const decisions = await bodyOf(panel, "decisions").boundingBox();
-			expect(progress?.height ?? 0).toBeGreaterThan(40);
-			expect(activity?.height ?? 0).toBeGreaterThan(40);
-			expect(decisions?.height ?? 0).toBeGreaterThan(40);
-			await expectHeadersOnScreen(panel, page);
-			// The long ones scroll, the panel doesn't.
-			expect(
-				await bodyOf(panel, "progress").evaluate((el) => el.scrollHeight > el.clientHeight),
-			).toBe(true);
-		});
-
-		test("a long section takes the rest, short ones take only their content", async ({ page }) => {
-			const panel = await open(page, size, busy, [
-				"decisions",
-				"references",
-				"participants",
-				"activity",
-			]);
-			const progress = bodyOf(panel, "progress");
-			expect((await progress.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(120);
-			expect(await progress.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
-			for (const id of ["agents", "waiting"]) {
-				const body = bodyOf(panel, id);
-				await expect(body).toBeVisible();
-				const { height, content } = await body.evaluate((el) => ({
-					height: el.getBoundingClientRect().height,
-					content: el.scrollHeight,
-				}));
-				expect(height, `${id} is no taller than its content`).toBeLessThanOrEqual(content + 1);
-			}
-			await expectHeadersOnScreen(panel, page);
-		});
-
-		test("every section open at once still keeps every header on screen", async ({ page }) => {
+		test("both sections open share the space, each with room to read, and a short one takes only its content", async ({
+			page,
+		}) => {
 			const panel = await open(page, size);
+			const progress = await bodyOf(panel, "progress").boundingBox();
+			expect(progress?.height ?? 0).toBeGreaterThanOrEqual(120);
+			const links = bodyOf(panel, "references");
+			await expect(links).toBeVisible();
+			const { height, content } = await links.evaluate((el) => ({
+				height: el.getBoundingClientRect().height,
+				content: el.scrollHeight,
+			}));
+			expect(height, "Links is no taller than its content").toBeLessThanOrEqual(content + 1);
+			await expectHeadersOnScreen(panel, page);
+		});
+
+		test("folded Progress shows its counts and bar under its title, full width", async ({
+			page,
+		}) => {
+			const panel = await open(page, size, busy, ["progress"]);
+			const glance = panel.locator('[data-glance="progress"]');
+			await expect(glance).toBeVisible();
+			await expect(glance.locator("[data-bucket]")).toHaveCount(3);
+			await expect(glance).toContainText("60 topics");
+			await expect(section(panel, "progress").locator("[data-fold-body]")).toHaveCount(0);
+
+			// The header row is "Progress" alone; the glance sits below it.
+			await expect(headerOf(panel, "progress")).toHaveText("Progress");
+			const header = await headerOf(panel, "progress").boundingBox();
+			const below = await glance.boundingBox();
+			const column = await section(panel, "progress").boundingBox();
+			if (!(header && below && column)) throw new Error("no boxes");
+			expect(below.y).toBeGreaterThanOrEqual(header.y + header.height - 1);
+			expect(below.width).toBeGreaterThan(column.width - 8);
+			await expectHeadersOnScreen(panel, page);
+		});
+
+		test("a folded Links is just its title", async ({ page }) => {
+			const panel = await open(page, size, busy, ["references"]);
+			await expect(section(panel, "references")).toHaveText("Pull requests and issues");
+		});
+
+		test("folds remembered for the sections that are gone are ignored", async ({ page }) => {
+			const panel = await open(page, size, busy, ["decisions", "agents", "waiting", "activity"]);
 			for (const id of allIds) {
 				await expect(headerOf(panel, id).getByRole("button")).toHaveAttribute(
 					"aria-expanded",
 					"true",
 				);
 			}
-			await expectHeadersOnScreen(panel, page);
-		});
-
-		test("folded Progress keeps its bar; the other folded sections are just their title", async ({
-			page,
-		}) => {
-			const panel = await open(page, size, busy, allIds);
-			const glance = panel.locator('[data-glance="progress"]');
-			await expect(glance).toBeVisible();
-			await expect(glance.locator("[data-bucket]")).toHaveCount(3);
-			await expect(glance).toContainText("60 topics");
-			await expect(section(panel, "progress").locator("[data-fold-body]")).toHaveCount(0);
-			for (const [id, title] of [
-				["decisions", "Decisions"],
-				["agents", "Agents at work"],
-				["waiting", "Waiting on"],
-				["references", "Pull requests and issues"],
-				["participants", "Participants"],
-				["activity", "Activity"],
-			] as const) {
-				await expect(section(panel, id)).toHaveText(title);
-			}
-			await expectHeadersOnScreen(panel, page);
 		});
 
 		test("the fold state survives a reload", async ({ page }) => {
 			const panel = await open(page, size);
-			await headerOf(panel, "waiting").getByRole("button").click();
-			await expect(headerOf(panel, "waiting").getByRole("button")).toHaveAttribute(
+			await headerOf(panel, "references").getByRole("button").click();
+			await expect(headerOf(panel, "references").getByRole("button")).toHaveAttribute(
 				"aria-expanded",
 				"false",
 			);
 			await page.reload();
-			await expect(
-				headerOf(page.getByRole("complementary", { name: "Overview" }), "waiting").getByRole(
-					"button",
-				),
-			).toHaveAttribute("aria-expanded", "false");
-			await expect(
-				headerOf(page.getByRole("complementary", { name: "Overview" }), "agents").getByRole(
-					"button",
-				),
-			).toHaveAttribute("aria-expanded", "true");
+			const again = page.getByRole("complementary", { name: "Overview" });
+			await expect(headerOf(again, "references").getByRole("button")).toHaveAttribute(
+				"aria-expanded",
+				"false",
+			);
+			await expect(headerOf(again, "progress").getByRole("button")).toHaveAttribute(
+				"aria-expanded",
+				"true",
+			);
 		});
 
 		test("Shift+O folds every section, and opens them all again", async ({ page }) => {
@@ -322,7 +357,7 @@ for (const size of sizes) {
 for (const theme of themes) {
 	test(`the Overview's layout in ${theme}`, async ({ page }) => {
 		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-		const panel = await open(page, sizes[0], busy, ["references", "participants"]);
+		const panel = await open(page, sizes[0], busy, ["references"]);
 		await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
 		await expect(panel.locator('[data-item="status"]')).toBeVisible();
 		await page.screenshot({ path: screenshotPath(`549-overview-${theme}.png`) });

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { channelNavEntries, directNavEntries, unreadMarker } from "../nav-entries.mapper";
+import {
+	channelNavEntries,
+	directNavEntries,
+	starredNavEntries,
+	unreadMarker,
+} from "../nav-entries.mapper";
 
 const conversations = (count: number, unread: Record<string, number> = {}) =>
 	Array.from({ length: count }, (_, index) => ({
@@ -23,11 +28,10 @@ describe("directNavEntries", () => {
 
 		expect(ids(shown)).toEqual([..."1234567890".split("").map((_, i) => `c${i + 1}`), "c12"]);
 	});
-	it("pins a starred conversation first, even an old one", () => {
+	it("leaves starred conversations to Starred: they don't count towards the ten", () => {
 		const shown = directNavEntries(conversations(12), ["c12", "c3"], null);
 
-		expect(ids(shown).slice(0, 3)).toEqual(["c3", "c12", "c1"]);
-		expect(ids(shown)).toHaveLength(11);
+		expect(ids(shown)).toEqual(["c1", "c2", "c4", "c5", "c6", "c7", "c8", "c9", "c10", "c11"]);
 	});
 	it("keeps the open conversation even when it is old", () => {
 		expect(ids(directNavEntries(conversations(12), [], "c11"))).toContain("c11");
@@ -35,15 +39,43 @@ describe("directNavEntries", () => {
 });
 
 describe("channelNavEntries", () => {
-	it("lists every channel as given and pins the starred ones first", () => {
-		const entries = [
-			{ spaceId: "a", unread: 0 },
-			{ spaceId: "b", unread: 3 },
-			{ spaceId: "c", unread: 0 },
+	const entries = [
+		{ spaceId: "a", unread: 0 },
+		{ spaceId: "b", unread: 3 },
+		{ spaceId: "c", unread: 0 },
+	];
+	it("lists every channel as given", () => {
+		expect(ids(channelNavEntries(entries, []))).toEqual(["a", "b", "c"]);
+	});
+	it("leaves a starred channel to Starred", () => {
+		expect(ids(channelNavEntries(entries, ["c"]))).toEqual(["a", "b"]);
+	});
+});
+
+describe("starredNavEntries", () => {
+	const channels = [
+		{ spaceId: "a", unread: 0 },
+		{ spaceId: "b", unread: 0 },
+		{ spaceId: "c", unread: 0 },
+	];
+	it("is empty while nothing is starred", () => {
+		expect(starredNavEntries(channels, conversations(3), [])).toEqual([]);
+	});
+	it("holds starred channels first, then starred conversations latest first, each once", () => {
+		const starred = ["c2", "c", "a", "c12", "gone"];
+		const shown = starredNavEntries(channels, conversations(12), starred);
+
+		expect(ids(shown)).toEqual(["a", "c", "c2", "c12"]);
+	});
+	it("shares no space with the other sections", () => {
+		const starred = ["b", "c3", "c11"];
+		const all = [
+			...starredNavEntries(channels, conversations(12), starred),
+			...channelNavEntries(channels, starred),
+			...directNavEntries(conversations(12), starred, null),
 		];
 
-		expect(ids(channelNavEntries(entries, []))).toEqual(["a", "b", "c"]);
-		expect(ids(channelNavEntries(entries, ["c"]))).toEqual(["c", "a", "b"]);
+		expect(new Set(ids(all)).size).toBe(all.length);
 	});
 });
 

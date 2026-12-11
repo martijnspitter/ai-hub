@@ -210,7 +210,10 @@ Each pattern says what it is for, how it behaves, and what it is built from; the
   with the text; with nothing else matching it is the only row. **Shape:** wider than tall on a wide screen (about 1.7 : 1):
   `max-w-3xl` by at most 28rem (never more than the viewport allows), `max-w-5xl` with a detail pane, still near the top;
   about 8 rows show before the list scrolls. A phone is unchanged (full screen). While typing, a tie between two matches goes
-  to the action about the place.
+  to the action about the place. **It resumes where you left off** (#648): closing (click
+  outside, `⌘K`, `Esc` from the first view) keeps the views, the typed text (selected again on reopen), the accessory choice
+  and the highlighted row for 90 seconds; running an item, sign-out, a reload or a longer wait starts at the root. A view that
+  reads what is on screen (a thread to link, a handoff) never resumes.
 - **Drill-down** (a view of the command centre, #403): *a command that needs its own list pushes a view into the command
   centre.* The window stays; the search bar gains a **breadcrumb** (`Search ›`) and the typed text goes with you; the view
   has its own placeholder, rows, and states (idle with its help text, loading, nothing found, failed), and optionally an
@@ -249,7 +252,7 @@ The owner answers asks and approvals from a phone, so below 768px the shell chan
   content and order as the sidebar. Opens from the `☰` button; closes with the scrim, `✕`, `Esc`, or a choice. Focus moves
   in and returns to `☰`. (No swipe, choice 1.)
 - **Sheet.** The thread side panel becomes a **bottom sheet**, 78% high, rounded top corners, grabber, `shadow-overlay`
-  over the scrim. Sections become segments (#390): Agents, Waiting, Links, People, Activity, with **Summary first** once it exists (#302, #278). Closes
+  over the scrim. The head (the status, the tags, the people, the goal; no title, the sheet's own says "Overview") stays above the segments Progress and Links (#652); a segment with nothing is left out, and with only one there are no tabs. Closes
   with the scrim, `✕`, `Esc` or a downward drag. It never holds the only way to do something (the rule of the side panel).
 - **Command centre.** Full screen, a search field with Cancel, 48px rows; key caps appear only when a keyboard is attached.
 - **Composer.** Docked above the on-screen keyboard (track `visualViewport`), 16px text so the browser does not zoom on

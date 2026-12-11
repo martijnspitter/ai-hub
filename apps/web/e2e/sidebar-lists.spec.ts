@@ -9,6 +9,7 @@ import {
 	directConversation,
 	message,
 	mockChannels,
+	mockChannelThreads,
 	mockConversations,
 	mockConversationThreads,
 	mockCreateConversation,
@@ -16,9 +17,11 @@ import {
 	mockLiveEventStream,
 	mockServerInfo,
 	mockSession,
+	mockSidebarThreads,
 	mockUsers,
 	otherChannel,
 	starSpaces,
+	thread,
 	user,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
@@ -41,6 +44,12 @@ const conversations = people.map((who, index) =>
 );
 
 const nav = (page: Page) => page.getByRole("navigation", { name: "Conversations" });
+const section = (page: Page, name: string) =>
+	nav(page)
+		.locator("section")
+		.filter({ has: page.getByRole("heading", { level: 2, name, exact: true }) });
+const starred = (page: Page) => section(page, "Starred");
+const direct = (page: Page) => section(page, "Direct");
 const dmLinks = (page: Page) => nav(page).getByRole("link", { name: /^Person / });
 
 test.beforeEach(async ({ page }) => {
@@ -85,7 +94,7 @@ test("Direct holds the 10 most recent conversations; the oldest is reached throu
 	);
 });
 
-test("an old unread conversation stays visible, and a starred one is pinned first", async ({
+test("an old unread conversation stays visible, and a starred one is in Starred", async ({
 	page,
 }) => {
 	await starSpaces(page, "spc_dm_4");
@@ -114,8 +123,11 @@ test("an old unread conversation stays visible, and a starred one is pinned firs
 
 	await page.goto("/");
 
+	// Person 4 is in Starred, not in Direct: Direct holds the ten most recent others (1–3, 5–11, 10 is cut off) and the unread one.
 	await expect(dmLinks(page)).toHaveCount(11);
 	await expect(dmLinks(page).first()).toHaveText("Person 4");
+	await expect(starred(page).getByRole("link", { name: "Person 4" })).toBeVisible();
+	await expect(direct(page).getByRole("link", { name: "Person 4" })).toHaveCount(0);
 	const oldest = nav(page).getByRole("link", { name: /Person 11/ });
 	await expect(oldest).toBeVisible();
 	await expect(oldest.getByLabel("1 unread")).toBeVisible();
@@ -185,10 +197,127 @@ for (const theme of ["light", "dark", "high-contrast"] as const) {
 			otherChannel("release", "What ships when", 3),
 		]);
 		await page.goto("/");
-		await expect(dmLinks(page)).toHaveCount(10);
+		await expect(dmLinks(page)).toHaveCount(11);
 		await page.evaluate((value) => {
 			document.documentElement.dataset.theme = value;
 		}, theme);
 		await page.screenshot({ path: screenshotPath(`282-sidebar-${theme}.png`) });
 	});
 }
+
+test.describe("the Starred section (#655)", () => {
+	const dev = channel("dev");
+	const ops = channel("ops");
+	const sidebarThread = {
+		...message("msg_ops", "msg_ops", people[0] ?? anna, "Ops thread", "2026-12-01T09:00:00Z"),
+		channel_id: ops.id,
+	};
+
+	test.beforeEach(async ({ page }) => {
+		await mockChannels(page, [dev, ops, channel("random")]);
+		await mockConversations(page, conversations);
+		await mockInbox(page, []);
+	});
+
+	test("there is no Starred section while nothing is starred", async ({ page }) => {
+		await page.goto("/");
+		await expect(page.getByRole("heading", { level: 2, name: "Direct" })).toBeVisible();
+		await expect(page.getByRole("heading", { level: 2, name: "Starred" })).toHaveCount(0);
+	});
+
+	test("holds starred channels (alphabetical) then conversations (latest first), above Direct, and only there", async ({
+		page,
+	}) => {
+		await starSpaces(page, "spc_dm_5", "spc_ops", "spc_dm_2", "spc_dev");
+		await page.goto("/");
+
+		const headings = nav(page).getByRole("heading", { level: 2 });
+		await expect(headings).toHaveText(["Starred", "Direct", "Channels"]);
+		await expect(starred(page).getByRole("link")).toHaveText([
+			"#dev",
+			"#ops",
+			"Person 2",
+			"Person 5",
+		]);
+		await expect(starred(page).getByRole("button", { name: /^Unstar / })).toHaveCount(4);
+		// Not also in their own sections; a starred conversation doesn't count towards Direct's 10.
+		await expect(direct(page).getByRole("link")).toHaveCount(9);
+		await expect(direct(page).getByRole("link", { name: "Person 2" })).toHaveCount(0);
+		await expect(section(page, "Channels").getByRole("link")).toHaveText(["#random"]);
+	});
+
+	test("unstarring moves the row back at once, and starring moves it in", async ({ page }) => {
+		await starSpaces(page, "spc_ops", "spc_dm_3");
+		await page.goto("/");
+		await starred(page).getByRole("button", { name: "Unstar #ops" }).click();
+		await expect(starred(page).getByRole("link", { name: "#ops" })).toHaveCount(0);
+		await expect(section(page, "Channels").getByRole("link", { name: "#ops" })).toBeVisible();
+
+		await starred(page).getByRole("button", { name: "Unstar Person 3" }).click();
+		// The last one leaves: the section is gone.
+		await expect(page.getByRole("heading", { level: 2, name: "Starred" })).toHaveCount(0);
+		await expect(direct(page).getByRole("link", { name: "Person 3" })).toBeVisible();
+
+		await section(page, "Channels").getByRole("button", { name: "Star #dev" }).click();
+		await expect(starred(page).getByRole("link", { name: "#dev" })).toBeVisible();
+	});
+
+	test("folds like the others, remembered, and a starred channel unfolds its threads", async ({
+		page,
+	}) => {
+		await starSpaces(page, "spc_ops");
+		await mockSidebarThreads(page, ops, () => ({
+			mine: [{ ...thread(sidebarThread, 0, sidebarThread.created_at), channel_name: "ops" }],
+			active: [{ ...thread(sidebarThread, 0, sidebarThread.created_at), channel_name: "ops" }],
+		}));
+		await page.goto("/");
+
+		await starred(page).getByRole("button", { name: "Show threads in #ops" }).click();
+		await expect(starred(page).getByRole("link", { name: "Ops thread" })).toBeVisible();
+		await expect(section(page, "Channels").getByRole("link", { name: "Ops thread" })).toHaveCount(
+			0,
+		);
+
+		const fold = nav(page).getByRole("button", { name: "Fold or open Starred" });
+		await fold.click();
+		await expect(starred(page).getByRole("link")).toHaveCount(0);
+		await page.reload();
+		await expect(nav(page).getByRole("button", { name: "Fold or open Starred" })).toHaveAttribute(
+			"aria-expanded",
+			"false",
+		);
+	});
+
+	test("j and k run through Starred, then Direct, then Channels", async ({ page }) => {
+		await starSpaces(page, "spc_ops", "spc_dm_4");
+		await page.goto("/");
+		await starred(page).getByRole("link", { name: "#ops" }).focus();
+		const selected = nav(page).locator('[aria-current="true"]');
+		await page.keyboard.press("j");
+		await expect(selected).toContainText("Person 4");
+		await page.keyboard.press("j");
+		await expect(selected).toContainText("Person 1");
+		await page.keyboard.press("k");
+		await page.keyboard.press("k");
+		await expect(selected).toContainText("#ops");
+	});
+
+	test("⌘K offers Star and Unstar in a channel and in a conversation", async ({ page }) => {
+		await mockChannelThreads(page, dev, []);
+		await mockConversationThreads(page, "spc_dm_2", []);
+		await page.goto("/channels/dev");
+		await expect(page.getByRole("heading", { level: 1, name: "#dev" })).toBeVisible();
+		await page.keyboard.press("ControlOrMeta+k");
+		const palette = page.getByRole("dialog", { name: "Command centre" });
+		await palette.getByRole("combobox", { name: "Search actions and places" }).fill("star");
+		await palette.getByRole("option", { name: /Star or unstar this space/ }).click();
+		await expect(starred(page).getByRole("link", { name: "#dev" })).toBeVisible();
+
+		await page.goto("/direct/spc_dm_2");
+		await expect(page.getByRole("heading", { level: 1, name: "Person 2" })).toBeVisible();
+		await page.keyboard.press("ControlOrMeta+k");
+		await palette.getByRole("combobox", { name: "Search actions and places" }).fill("star");
+		await palette.getByRole("option", { name: /Star or unstar this space/ }).click();
+		await expect(starred(page).getByRole("link")).toHaveText(["#dev", "Person 2"]);
+	});
+});

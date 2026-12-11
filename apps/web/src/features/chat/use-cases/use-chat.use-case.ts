@@ -277,6 +277,7 @@ export function useChat(
 				list: threadList,
 				messages: threadMessages,
 				rows: toEventRuns(threadMessages),
+				myUserId: me?.user.id ?? null,
 				myMessageIds: new Set(
 					thread.messages
 						.filter((m) => m.author.id === me?.actor.id || m.author.id === me?.user.id)

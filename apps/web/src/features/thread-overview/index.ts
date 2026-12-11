@@ -1,6 +1,6 @@
 // Public surface of the thread overview: where a thread stands now, the sections of its panel (#390).
 
-export { toThreadOverviewViewModel } from "./services/thread-overview.mapper";
+export { peopleOf, toThreadOverviewViewModel } from "./services/thread-overview.mapper";
 
 export { threadOverviewFeature } from "./thread-overview.feature";
 export type { ThreadOverview } from "./types/overview.types";

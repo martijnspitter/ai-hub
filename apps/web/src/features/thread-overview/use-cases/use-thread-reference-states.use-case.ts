@@ -8,7 +8,6 @@ import {
 	overviewDebounceMs,
 	ThreadOverviewServiceToken,
 } from "../services/thread-overview.service";
-import { ACTIVITY_PAGE } from "../types/overview.types";
 
 /**
  * The state of the thread's pull requests and issues the hub knows (#636), as the Overview last read it and as
@@ -26,10 +25,7 @@ export function useThreadReferenceStates(threadId: string): ReferenceStates {
 		if (read) {
 			return;
 		}
-		const wait = setTimeout(
-			() => void service.loadOverview(scope, threadId, ACTIVITY_PAGE),
-			overviewDebounceMs,
-		);
+		const wait = setTimeout(() => void service.loadOverview(scope, threadId), overviewDebounceMs);
 		return () => clearTimeout(wait);
 	}, [service, scope, threadId, read]);
 	useEffect(() => () => void scopes.end(scope), [scopes, scope]);

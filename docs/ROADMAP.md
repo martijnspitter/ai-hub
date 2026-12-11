@@ -298,14 +298,14 @@ of the queue #227 takes all but the last item; Settings → Hub → Connections 
 make admin or member, deactivate (after a question, Cancel focused) and reactivate, the hub's `last_admin` hint, live
 from the `user.*` events, `g b`, admins only) are done, see M3):
 - the sidebar's rows on one grid (**done** in #653: `NavRow`, three levels, in the sidebar, drawer and settings), then a
-  **Starred** section for starred channels and conversations (#655), with the stars kept on the hub so they follow you
+  **Starred** section for starred channels and conversations (**done** in #655: above Direct, `⌘K` Star/Unstar, local stars until #663), with the stars kept on the hub so they follow you
   to every browser (#654; it supersedes the IA doc's decision 2, "stars local to the browser first"; **server part done**:
   `set_channel_star` and `set_direct_conversation_star` (person-only), `space.star_set` to your own unit, `starred` on
-  channels and direct conversations, API 0.4.18; the web part, reading `starred` and moving the local stars, is still to do);
+  channels and direct conversations, API 0.4.18; the web part, reading `starred` and moving the local stars, is still to do, #663);
 - the command centre: commands grouped under subheadings, search as its own view ("Search threads for …", no hits at
   the root), and it resumes where you left off for 90 seconds (#648); progress: part 1 of 3, the root lists commands and places, never search results, and ends a typed list with
   "Search threads for …" (`g /` is gone); part 2 of 3: every action has a `group`, the idle root has subheadings (the groups of
-  what is on screen first), a typed list is flat and ranked, `?` and `docs/design/actions.md` use the same groups; and the popup is wider than tall and the place you're in comes first ("This thread", "This channel", "Inbox"…, #666);
+  what is on screen first), a typed list is flat and ranked, `?` and `docs/design/actions.md` use the same groups; part 3: it resumes where you left off for 90 seconds; and the popup is wider than tall and the place you're in comes first ("This thread", "This channel", "Inbox"…, #666);
 - **accessibility checks** (#296, `priority/later`); changing keybindings (#215, failed the gate in round 8; the owner
   keeps it for now).
 
@@ -359,11 +359,12 @@ All three are parked by the owner (`priority/later`).
 - **Done:** the thread's layout toggles are icon buttons (#546): the threads rail has a "Hide threads" icon (`PanelLeftClose`) and the thread header a "Show threads" one (`PanelLeftOpen`) only while the rail is hidden (`thread.toggleList`, `[`); the panel toggle (`PanelRightClose`/`PanelRightOpen`, `thread.panel`, `]`) ends the thread header at every width, hides and shows the panel from `xl` (remembered per browser) and opens the sheet below; tooltips with name and key; the new `IconButton` in `shared/ui`; the thread's side panel moved from `chat` to `thread-overview` (chat's ceiling lowered).
 - **Done:** the Overview hides from inside (#605): a `PanelRightClose` icon at the top right of its Summary runs `thread.overview` (`]`); the thread header shows the `PanelRightOpen` icon only while the Overview is hidden (the phone sheet keeps its own ✕).
 
-**Left:**
-- the Overview panel says less, better (#652, round 9): "Overview" with the status and the hide button aligned, tags for
+- **Done:** the Overview panel says less, better (#652, round 9): "Overview" with the status and the hide button aligned, tags for
   `Agents: n` (amber or red when one stalled or failed; a popover with the agent lines) and `Waiting on you: n`,
-  people as a row of avatars, and only Progress (with what waits on whom, without pull requests and issues) and Links;
-  Agents, Decisions, Waiting, People and Activity go;
+  people as a row of avatars (`shared/ui/avatar-row.tsx`), and only Progress (with what waits on whom, without pull requests and issues; folded, its counts and bar sit under its title) and Links;
+  Agents, Decisions, Waiting, People and Activity go (the web no longer reads the activity).
+
+**Left:**
 - the Overview counts the sub-agents of swarms started from the thread (#612; the owner decides the visibility first);
 - timed messages (#309; failed the gate in round 8: rewrite as "an agent schedules its own follow-up" or close; the
   owner keeps it for now).

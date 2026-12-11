@@ -193,12 +193,15 @@ test("the thread panel offers it on your own agent's line, and not on another pe
 	);
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.goto("/channels/dev/threads/msg_root");
+	// The agents' lines are in the popover of the `Agents` tag (#652).
 	const panel = page.getByRole("complementary", { name: "Overview" });
-	await expect(panel.getByText("Bob's agent is working…")).toBeVisible();
+	await panel.getByRole("button", { name: "Agents: 2" }).click();
+	const popover = page.getByRole("dialog");
+	await expect(popover.getByText("Bob's agent is working…")).toBeVisible();
 
 	await expect(copy(page)).toHaveCount(1);
 	await expect(
-		panel.getByRole("listitem").filter({ hasText: "Bob's agent" }).getByRole("button"),
+		popover.getByRole("listitem").filter({ hasText: "Bob's agent" }).getByRole("button"),
 	).toHaveCount(0);
 	await copy(page).click();
 	expect(await clipboard(page)).toBe(command);
