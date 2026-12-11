@@ -15,7 +15,12 @@ import { useChatMeRepository } from "../repositories/use-chat-me.repository";
 import { useConversationsRepository } from "../repositories/use-conversations.repository";
 import { ChatServiceToken } from "../services/chat.service";
 import { conversationLabel } from "../services/conversation-label.mapper";
-import { channelNavEntries, directNavEntries, unreadMarker } from "../services/nav-entries.mapper";
+import {
+	channelNavEntries,
+	directNavEntries,
+	starredNavEntries,
+	unreadMarker,
+} from "../services/nav-entries.mapper";
 
 export interface NavEntryViewModel {
 	/** The space id (`spc_…`). */
@@ -41,8 +46,8 @@ export interface NavEntryViewModel {
 }
 
 /**
- * The sidebar holds your conversations (docs/design/05 §6, #282): the 10 most recent direct conversations (older
- * unread ones too) and every channel you are a member of, starred ones pinned first in each. "New" and "+" open the
+ * The sidebar holds your conversations (docs/design/05 §6, #282): the starred ones in a section of their own (#655),
+ * the 10 most recent other direct conversations (older unread ones too) and every other channel you are a member of. "New" and "+" open the
  * pickers. Stars and folds are kept per browser. Opening one only navigates: items clear when their thread is opened
  * (#238) or by hand. A channel unfolds into its last threads (#553, `features/channel-threads`); `j`/`k` move through
  * the rows, those threads included, while one has focus.
@@ -116,12 +121,23 @@ export function useChatNav() {
 				channel.name,
 			),
 		}));
-	const directEntries = directNavEntries(direct, prefs.starred, conversationId ?? null);
-	const channelRows = channelNavEntries(channelEntries, prefs.starred);
-	const { selectedId, handlers: rows } = useSidebarRows(directEntries, channelRows);
+	// The one place "is this starred" is read: `prefs.starred` (this browser; the hub's stars replace it, #663).
+	const starredIds = prefs.starred;
+	const starredEntries = starredNavEntries(channelEntries, direct, starredIds);
+	const directEntries = directNavEntries(direct, starredIds, conversationId ?? null);
+	const channelRows = channelNavEntries(channelEntries, starredIds);
+	const { selectedId, handlers: rows } = useSidebarRows({
+		starred: starredEntries,
+		direct: directEntries,
+		channels: channelRows,
+	});
 	return {
 		viewModel: {
 			selectedId,
+			starred: {
+				entries: starredEntries,
+				folded: prefs.folded.includes("starred"),
+			},
 			direct: {
 				entries: directEntries,
 				folded: prefs.folded.includes("direct"),

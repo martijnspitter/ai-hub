@@ -93,7 +93,7 @@ link, with the values its command needs; it appears in the command centre only w
 | `nav.swarms` | Go to my agent's swarms | `g r` | `navigate` |
 | `nav.agents` | Go to the agents | `g p` | `navigate` |
 | `nav.getStarted` | Go to get started |  | `navigate` |
-| `sidebar.toggleStar` | Star or unstar a space |  | `toggle_star` |
+| `sidebar.toggleStar` | Star or unstar this space |  | `toggle_star` |
 | `sidebar.toggleSection` | Fold or open a sidebar section |  | `toggle_section` |
 | `swarmSettings.save` | Save the swarm settings |  | `set_swarm_settings` |
 | `theme.set` | Choose a theme |  | `set_theme` |

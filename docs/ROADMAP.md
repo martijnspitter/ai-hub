@@ -290,10 +290,10 @@ of the queue #227 takes all but the last item; Settings → Hub → Connections 
 - Settings → Hub → Members: admins promote, demote, deactivate and reactivate people in the web (#649; today only
   `hub admin role|deactivate|reactivate`);
 - the sidebar's rows on one grid (**done** in #653: `NavRow`, three levels, in the sidebar, drawer and settings), then a
-  **Starred** section for starred channels and conversations (#655), with the stars kept on the hub so they follow you
+  **Starred** section for starred channels and conversations (**done** in #655: above Direct, `⌘K` Star/Unstar, local stars until #663), with the stars kept on the hub so they follow you
   to every browser (#654; it supersedes the IA doc's decision 2, "stars local to the browser first"; **server part done**:
   `set_channel_star` and `set_direct_conversation_star` (person-only), `space.star_set` to your own unit, `starred` on
-  channels and direct conversations, API 0.4.18; the web part, reading `starred` and moving the local stars, is still to do);
+  channels and direct conversations, API 0.4.18; the web part, reading `starred` and moving the local stars, is still to do, #663);
 - the command centre: commands grouped under subheadings, search as its own view ("Search threads for …", no hits at
   the root), and it resumes where you left off for 90 seconds (#648);
 - **accessibility checks** (#296, `priority/later`); changing keybindings (#215, failed the gate in round 8; the owner

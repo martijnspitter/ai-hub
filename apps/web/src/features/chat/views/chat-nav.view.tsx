@@ -96,7 +96,56 @@ function Unread({ count, dot }: { count: number; dot: boolean }) {
 	) : null;
 }
 
-/** The sidebar's conversations: the latest direct ones and every channel you are in; "New" and "+" open the pickers. */
+/** A channel (with its fold chevron, menu and threads) or a direct conversation: the same row in every section. */
+function SpaceRow({
+	entry,
+	viewModel,
+	handlers,
+}: {
+	entry: NavEntryViewModel;
+	viewModel: { selectedId: string | null };
+	handlers: ReturnType<typeof useChatNav>["handlers"];
+}) {
+	const selection = { selectedId: viewModel.selectedId, onSelect: handlers.onSelect };
+	if (entry.name === "") {
+		return (
+			<Row entry={entry} level={1} selection={selection} onToggleStar={handlers.onToggleStar}>
+				<SpaceLinkView
+					link={{ kind: "direct", conversationId: entry.spaceId }}
+					className={navRowControl}
+				>
+					<span className={labelClass(entry)}>{entry.label}</span>
+					<Unread count={entry.unread} dot={entry.dot} />
+				</SpaceLinkView>
+			</Row>
+		);
+	}
+	return (
+		<Fragment>
+			<Row
+				entry={entry}
+				level={1}
+				selection={selection}
+				lead={<ChannelFoldToggleView channel={entry} />}
+				onToggleStar={handlers.onToggleStar}
+				onToggleMute={handlers.onToggleMute}
+				onToggleFollow={handlers.onToggleFollow}
+			>
+				<SpaceLinkView link={{ kind: "channel", channel: entry.name }} className={navRowControl}>
+					<span className={labelClass(entry)}>{entry.label}</span>
+					<Unread count={entry.unread} dot={entry.dot} />
+				</SpaceLinkView>
+			</Row>
+			<ChannelThreadsView
+				channel={entry}
+				selectedId={viewModel.selectedId}
+				onSelect={handlers.onSelect}
+			/>
+		</Fragment>
+	);
+}
+
+/** The sidebar's conversations: the starred ones, the latest direct ones and every channel you are in; "New" and "+" open the pickers. */
 export function ChatNavView() {
 	const { viewModel, handlers } = useChatNav();
 	return (
@@ -110,6 +159,25 @@ export function ChatNavView() {
 				}
 			}}
 		>
+			{viewModel.starred.entries.length > 0 && (
+				<NavSection
+					title={translate("nav.starred")}
+					foldLabel={translate("nav.fold", { section: translate("nav.starred") })}
+					folded={viewModel.starred.folded}
+					onToggle={() => handlers.onToggleSection("starred")}
+				>
+					<ul className="flex flex-col gap-0.5">
+						{viewModel.starred.entries.map((space) => (
+							<SpaceRow
+								key={space.spaceId}
+								entry={space}
+								viewModel={viewModel}
+								handlers={handlers}
+							/>
+						))}
+					</ul>
+				</NavSection>
+			)}
 			<NavSection
 				title={translate("nav.direct")}
 				foldLabel={translate("nav.fold", { section: translate("nav.direct") })}
@@ -128,21 +196,12 @@ export function ChatNavView() {
 			>
 				<ul className="flex flex-col gap-0.5">
 					{viewModel.direct.entries.map((conversation) => (
-						<Row
+						<SpaceRow
 							key={conversation.spaceId}
 							entry={conversation}
-							level={1}
-							selection={{ selectedId: viewModel.selectedId, onSelect: handlers.onSelect }}
-							onToggleStar={handlers.onToggleStar}
-						>
-							<SpaceLinkView
-								link={{ kind: "direct", conversationId: conversation.spaceId }}
-								className={navRowControl}
-							>
-								<span className={labelClass(conversation)}>{conversation.label}</span>
-								<Unread count={conversation.unread} dot={conversation.dot} />
-							</SpaceLinkView>
-						</Row>
+							viewModel={viewModel}
+							handlers={handlers}
+						/>
 					))}
 				</ul>
 			</NavSection>
@@ -164,30 +223,12 @@ export function ChatNavView() {
 			>
 				<ul className="flex flex-col gap-0.5">
 					{viewModel.channels.entries.map((channel) => (
-						<Fragment key={channel.spaceId}>
-							<Row
-								entry={channel}
-								level={1}
-								selection={{ selectedId: viewModel.selectedId, onSelect: handlers.onSelect }}
-								lead={<ChannelFoldToggleView channel={channel} />}
-								onToggleStar={handlers.onToggleStar}
-								onToggleMute={handlers.onToggleMute}
-								onToggleFollow={handlers.onToggleFollow}
-							>
-								<SpaceLinkView
-									link={{ kind: "channel", channel: channel.name }}
-									className={navRowControl}
-								>
-									<span className={labelClass(channel)}>{channel.label}</span>
-									<Unread count={channel.unread} dot={channel.dot} />
-								</SpaceLinkView>
-							</Row>
-							<ChannelThreadsView
-								channel={channel}
-								selectedId={viewModel.selectedId}
-								onSelect={handlers.onSelect}
-							/>
-						</Fragment>
+						<SpaceRow
+							key={channel.spaceId}
+							entry={channel}
+							viewModel={viewModel}
+							handlers={handlers}
+						/>
 					))}
 				</ul>
 			</NavSection>
