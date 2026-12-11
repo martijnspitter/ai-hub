@@ -1736,6 +1736,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/command-invocations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The command invocations of my agent (daemon)
+         * @description The invocations recorded for the calling agent (`run_command`), oldest first, in one `state` (default `queued`). The
+         *     daemon on the agent's runner polls this to pick up the commands it must run (ADR-0038, #430). Agent tokens only,
+         *     never a session token (403 `token_scope`): a harness session can't take an invocation. `next_cursor` is always
+         *     null: at most `limit` come back and the daemon asks again, so the rest follow.
+         */
+        get: operations["list_command_invocations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/command-invocations/{invocation_id}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take a queued invocation to run it (daemon)
+         * @description The daemon takes a `queued` invocation of its agent: it becomes `running` (event `command.started`, in the
+         *     invocation's thread). 409 `invocation_taken` when another process took it first or it isn't queued any more; 404
+         *     `invocation_not_found` for one that isn't the caller's agent's. Agent tokens only, never a session token.
+         */
+        post: operations["start_command_invocation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/command-invocations/{invocation_id}/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report how a command invocation ended (daemon)
+         * @description The daemon reports a `running` invocation `done` or `failed` (event `command.finished`, in the invocation's thread).
+         *     A `failed` one says why in `reason`: a short sentence of the daemon's own (the extension's folder isn't linked on
+         *     this machine, the prompt file is missing, the turn failed). Never a path, a prompt's text or the turn's output.
+         *     Reporting again changes nothing. Agent tokens only, never a session token.
+         */
+        post: operations["finish_command_invocation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/scope-requests": {
         parameters: {
             query?: never;
@@ -4217,13 +4285,22 @@ export interface components {
             args: {
                 [key: string]: string;
             };
-            /**
-             * @description `queued` until a runner picks it up.
-             * @enum {string}
-             */
-            state: "queued";
+            state: components["schemas"]["CommandInvocationState"];
+            /** @description Why it failed (`failed` only), the daemon's own short sentence. */
+            reason?: string;
             /** Format: date-time */
             created_at: string;
+        };
+        /**
+         * @description `queued` until the daemon on the agent's runner takes it, `running` while its turn runs, then `done` or `failed`.
+         * @enum {string}
+         */
+        CommandInvocationState: "queued" | "running" | "done" | "failed";
+        FinishCommandInvocationRequest: {
+            /** @enum {string} */
+            state: "done" | "failed";
+            /** @description Why it failed. A short sentence; never a path, a prompt's text or the turn's output. */
+            reason?: string;
         };
         /** @description One thing an agent remembers (glossary: Agent memory). */
         MemoryEntry: {
@@ -5345,9 +5422,28 @@ export interface components {
             agent_id: string;
             invoker_id: string;
             thread_id?: string;
+            /** @description None of the agent's runners was connected as the invocation was recorded; it waits for one. */
+            runner_offline?: boolean;
             args?: {
                 [key: string]: string;
             };
+        };
+        /** @description The payload of `command.started` (extensions module): the daemon on the agent's runner took a queued invocation. */
+        CommandStartedPayload: {
+            invocation_id: string;
+            agent_id: string;
+            /** @description The runner that took it, when it is a runner's. */
+            runner_id?: string;
+            thread_id?: string;
+        };
+        /** @description The payload of `command.finished` (extensions module): how an invocation ended. Never holds a prompt's text or a path. */
+        CommandFinishedPayload: {
+            invocation_id: string;
+            agent_id: string;
+            /** @description `done` or `failed`. */
+            state: string;
+            reason?: string;
+            thread_id?: string;
         };
         /** @description The payload of `extension.registered` (extensions module): an extension's declared catalog; it replaces the installer's earlier one for that id. */
         ExtensionRegisteredPayload: {
@@ -6021,7 +6117,9 @@ export interface components {
             "ask.expired"?: components["schemas"]["AskExpiredPayload"];
             "channel.created"?: components["schemas"]["ChannelCreatedPayload"];
             "channel.repo_set"?: components["schemas"]["ChannelRepoSetPayload"];
+            "command.finished"?: components["schemas"]["CommandFinishedPayload"];
             "command.invoked"?: components["schemas"]["CommandInvokedPayload"];
+            "command.started"?: components["schemas"]["CommandStartedPayload"];
             "connection.created"?: components["schemas"]["ConnectionCreatedPayload"];
             "connection.event_received"?: components["schemas"]["ConnectionEventReceivedPayload"];
             "connection.revoked"?: components["schemas"]["ConnectionRevokedPayload"];
@@ -6560,6 +6658,12 @@ export interface components {
             /** @description A lead wake: the swarm (`swm_…`) whose sub-agent ended. The hub checks its own swarm record. */
             swarm_id?: string;
             /**
+             * @description A command run (ADR-0038, #430): the invocation (`cmi_…`) the turn runs for. The hub checks its own record: it is
+             *     the agent's, `running`, in the session's thread; the scope is `agent` when the agent's owner asked for it, else
+             *     `thread`.
+             */
+            command_invocation_id?: string;
+            /**
              * @description How the runner names the session (`thread msg_…`, `sub-agent 2`): shown as `via.label` of what the token
              *     writes. Only the runner sets it, here; the `Hub-Session-Label` header of a session token is ignored.
              */
@@ -7060,6 +7164,8 @@ export interface components {
         ConnectionId: string;
         /** @description Extension id from its manifest (`acme-standup`), as in list_extensions. */
         ExtensionId: string;
+        /** @description Command invocation id (`cmi_…`), as run_command returned it. */
+        InvocationId: string;
         /** @description Command id from its manifest (`standup`), as in list_commands. */
         CommandId: string;
         /** @description Memory entry id (`mem_…`) from list_memory. */
@@ -10987,6 +11093,206 @@ export interface operations {
                      *         "since": "monday"
                      *       },
                      *       "state": "queued",
+                     *       "created_at": "2026-12-10T09:05:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["CommandInvocation"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    list_command_invocations: {
+        parameters: {
+            query?: {
+                /** @description Only invocations in this state. Default `queued`. */
+                state?: components["schemas"]["CommandInvocationState"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The invocations, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "id": "cmi_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *           "extension_id": "acme-standup",
+                     *           "command_id": "standup",
+                     *           "kind": "prompt",
+                     *           "effects": "read",
+                     *           "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *           "agent": {
+                     *             "type": "agent",
+                     *             "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *             "handle": "anna-agent",
+                     *             "display_name": "Anna's agent"
+                     *           },
+                     *           "invoker": {
+                     *             "type": "user",
+                     *             "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *             "handle": "anna",
+                     *             "display_name": "Anna"
+                     *           },
+                     *           "args": {
+                     *             "since": "monday"
+                     *           },
+                     *           "state": "queued",
+                     *           "created_at": "2026-12-10T09:05:00Z"
+                     *         }
+                     *       ],
+                     *       "next_cursor": null
+                     *     }
+                     */
+                    "application/json": {
+                        data: components["schemas"]["CommandInvocation"][];
+                        next_cursor: components["schemas"]["NextCursor"];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    start_command_invocation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Command invocation id (`cmi_…`), as run_command returned it. */
+                invocation_id: components["parameters"]["InvocationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The invocation, running. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "cmi_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *       "extension_id": "acme-standup",
+                     *       "command_id": "standup",
+                     *       "kind": "prompt",
+                     *       "effects": "read",
+                     *       "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *       "agent": {
+                     *         "type": "agent",
+                     *         "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *         "handle": "anna-agent",
+                     *         "display_name": "Anna's agent"
+                     *       },
+                     *       "invoker": {
+                     *         "type": "user",
+                     *         "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *         "handle": "anna",
+                     *         "display_name": "Anna"
+                     *       },
+                     *       "args": {
+                     *         "since": "monday"
+                     *       },
+                     *       "state": "running",
+                     *       "created_at": "2026-12-10T09:05:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["CommandInvocation"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    finish_command_invocation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Command invocation id (`cmi_…`), as run_command returned it. */
+                invocation_id: components["parameters"]["InvocationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "state": "failed",
+                 *       "reason": "The extension acme-standup isn't linked on this machine (hub extension link)."
+                 *     }
+                 */
+                "application/json": components["schemas"]["FinishCommandInvocationRequest"];
+            };
+        };
+        responses: {
+            /** @description The invocation, ended. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "cmi_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *       "extension_id": "acme-standup",
+                     *       "command_id": "standup",
+                     *       "kind": "prompt",
+                     *       "effects": "read",
+                     *       "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *       "agent": {
+                     *         "type": "agent",
+                     *         "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *         "handle": "anna-agent",
+                     *         "display_name": "Anna's agent"
+                     *       },
+                     *       "invoker": {
+                     *         "type": "user",
+                     *         "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *         "handle": "anna",
+                     *         "display_name": "Anna"
+                     *       },
+                     *       "args": {
+                     *         "since": "monday"
+                     *       },
+                     *       "state": "failed",
+                     *       "reason": "The extension acme-standup isn't linked on this machine (hub extension link).",
                      *       "created_at": "2026-12-10T09:05:00Z"
                      *     }
                      */

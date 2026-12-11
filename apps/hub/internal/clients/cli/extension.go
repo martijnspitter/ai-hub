@@ -176,6 +176,23 @@ run for an agent only in a turn you started yourself.`,
 	return cmd
 }
 
+// linkedDirFor says where on this machine the extension linked for this server lives: the daemon reads the prompts of a command
+// from there (read at each call, so linking again or unlinking applies at once).
+func linkedDirFor(sys system, server string) func(extensionID string) (string, bool) {
+	return func(id string) (string, bool) {
+		f, err := loadLinked(sys)
+		if err != nil {
+			return "", false
+		}
+		for _, e := range f.Extensions {
+			if e.Server == server && e.ID == id {
+				return e.Dir, true
+			}
+		}
+		return "", false
+	}
+}
+
 func rememberLinked(sys system, l linkedExtension) error {
 	f, err := loadLinked(sys)
 	if err != nil {

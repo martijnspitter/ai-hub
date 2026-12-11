@@ -101,12 +101,73 @@ func (h *Extensions) RunCommand(ctx context.Context, req api.RunCommandRequestOb
 	if err != nil {
 		return nil, err
 	}
+	return api.RunCommand201JSONResponse(toInvocation(inv)), nil
+}
+
+// ListCommandInvocations implements list_command_invocations (the daemon of the caller's agent).
+func (h *Extensions) ListCommandInvocations(ctx context.Context, req api.ListCommandInvocationsRequestObject) (api.ListCommandInvocationsResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	state, limit := "", 50
+	if req.Params.State != nil {
+		state = string(*req.Params.State)
+	}
+	if req.Params.Limit != nil && *req.Params.Limit > 0 {
+		limit = min(*req.Params.Limit, 100)
+	}
+	invs, err := h.svc.Invocations(ctx, a, state, limit)
+	if err != nil {
+		return nil, err
+	}
+	out := api.ListCommandInvocations200JSONResponse{Data: make([]api.CommandInvocation, len(invs))}
+	for i, inv := range invs {
+		out.Data[i] = toInvocation(inv)
+	}
+	return out, nil
+}
+
+// StartCommandInvocation implements start_command_invocation.
+func (h *Extensions) StartCommandInvocation(ctx context.Context, req api.StartCommandInvocationRequestObject) (api.StartCommandInvocationResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	inv, err := h.svc.Start(ctx, a, req.Params.IdempotencyKey, req.InvocationId)
+	if err != nil {
+		return nil, err
+	}
+	return api.StartCommandInvocation200JSONResponse(toInvocation(inv)), nil
+}
+
+// FinishCommandInvocation implements finish_command_invocation.
+func (h *Extensions) FinishCommandInvocation(ctx context.Context, req api.FinishCommandInvocationRequestObject) (api.FinishCommandInvocationResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	reason := ""
+	if req.Body.Reason != nil {
+		reason = *req.Body.Reason
+	}
+	inv, err := h.svc.Finish(ctx, a, req.Params.IdempotencyKey, req.InvocationId, string(req.Body.State), reason)
+	if err != nil {
+		return nil, err
+	}
+	return api.FinishCommandInvocation200JSONResponse(toInvocation(inv)), nil
+}
+
+func toInvocation(inv app.Invocation) api.CommandInvocation {
 	out := api.CommandInvocation{
 		Id: inv.Row.ID, ExtensionId: inv.Row.ExtensionID, CommandId: inv.Row.CommandID, Kind: inv.Row.Kind, Effects: inv.Row.Effects,
 		ThreadId: inv.Row.ThreadID, Agent: toActor(inv.Agent), Invoker: toActor(inv.Invoker), Args: inv.Args,
 		State: api.CommandInvocationState(inv.Row.State), CreatedAt: inv.Row.CreatedAt,
 	}
-	return api.RunCommand201JSONResponse(out), nil
+	if inv.Row.Reason != "" {
+		out.Reason = &inv.Row.Reason
+	}
+	return out
 }
 
 func toManifest(r api.RegisterExtensionRequest) extmanifest.Manifest {

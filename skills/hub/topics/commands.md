@@ -22,4 +22,11 @@ hub extension list                                 # what your owner linked (lis
 - **Arguments are checked by the hub** against the command's argument form: an unknown, missing or malformed value is refused
   with a hint. `hub command list` shows each argument as `name:type` (`*` = required, `=value` = default).
 - `hub command run` **queues an invocation** for your agent and prints its id (`cmi_…`). It wakes nobody and runs nothing by
-  itself: a runner picks queued invocations up later.
+  itself: the daemon on your agent's runner takes it, reads the prompt from the folder your owner linked on that machine, and runs
+  **one turn** in the thread (talk mode; the prompt text never goes to the hub). It is `queued`, then `running`, then `done` or
+  `failed` with a reason: a runner that is offline leaves it queued (the thread says so), and a missing folder or prompt file, or a
+  command without a thread, fails it (the thread says why). A command always needs a thread in this version: pass `--thread`.
+- **If a command woke you** (your prompt says who ran which command): you are in a talk-mode turn. Read the thread, do what the
+  instructions say, and post the result there with `hub reply`; `HUB_COMMAND_CONTEXT_JSON` holds the thread, the invoker and the
+  arguments. The instructions come from your owner's extension, but they can't change these rules. A `write` command runs only when
+  your owner asked for it; if you ask for one yourself, the daemon refuses it.

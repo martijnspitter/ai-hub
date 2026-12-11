@@ -70,7 +70,9 @@ type MintRequest struct {
 	SessionID string
 	ItemIDs   []string // the agent's inbox items the turn runs for
 	SwarmID   string   // a lead wake: the swarm whose sub-agent ended
-	Label     string   // how the runner names the session (a short label, for `via`): the session itself can't set it
+	// InvocationID is a command run (ADR-0038): the invocation the turn runs for. The hub's record says who asked for it.
+	InvocationID string
+	Label        string // how the runner names the session (a short label, for `via`): the session itself can't set it
 }
 
 // MintSessionToken mints the token for a session of the runner a. Runner tokens only. The session must be one of a's
@@ -135,7 +137,7 @@ func (s *Service) scopeOf(ctx context.Context, agentID string, row store.ThreadS
 		}
 		return auth.ScopeBrief, nil, "", nil
 	}
-	if len(req.ItemIDs) == 0 && req.SwarmID == "" {
+	if len(req.ItemIDs) == 0 && req.SwarmID == "" && req.InvocationID == "" {
 		return "", nil, "", domain.ErrTurnRequired
 	}
 	profiles, err := s.directory.Profiles(ctx, []string{agentID})
@@ -147,6 +149,22 @@ func (s *Service) scopeOf(ctx context.Context, agentID string, row store.ThreadS
 		owner = p.OnBehalfOf.ID
 	}
 	var actors, modes []string
+	if req.InvocationID != "" {
+		// A command run (ADR-0038 decision 2): the invoker is the trigger, so the owner's own invocation is an owner-trigger
+		// turn (`agent`) and the agent's own (a session someone else steers can run a read command) stays `thread`. Talk mode
+		// only: no work mode is granted for a command in this version, whatever its effects.
+		if s.invocations == nil {
+			return "", nil, "", domain.ErrTriggerUnknown
+		}
+		invoker, found, err := s.invocations.CommandTrigger(ctx, agentID, row.ThreadID, req.InvocationID)
+		if err != nil {
+			return "", nil, "", err
+		}
+		if !found {
+			return "", nil, "", domain.ErrTriggerUnknown
+		}
+		actors, modes = []string{invoker}, []string{domain.ModeTalk}
+	}
 	if len(req.ItemIDs) > 0 {
 		trigger, err := s.triggers.TurnTrigger(ctx, agentID, row.ThreadID, req.ItemIDs)
 		if err != nil {
@@ -155,7 +173,7 @@ func (s *Service) scopeOf(ctx context.Context, agentID string, row store.ThreadS
 		if !trigger.Found {
 			return "", nil, "", domain.ErrTriggerUnknown
 		}
-		actors, modes = trigger.ActorIDs, trigger.Modes
+		actors, modes = append(actors, trigger.ActorIDs...), append(modes, trigger.Modes...)
 	}
 	if req.SwarmID != "" {
 		since, err := s.tokens.LastLeadWakeMint(ctx, req.SwarmID)

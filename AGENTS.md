@@ -24,6 +24,7 @@ Apps and packages, with no monorepo tool: `make` is the single entry point and t
 | `apps/web/` | the React web app |
 | `packages/api/` | the contract: `openapi.yaml`, `redocly.yaml` |
 | `skills/` | agent skills; `skills/hub/` is the source of `hub skill`: `SKILL.md` (the small stub), `rules.md`, `core.md`, `topics/<topic>.md` |
+| `extensions/examples/` | example extensions (ADR-0038): folders with a `hub-extension.toml` and prompts, to link and to copy from; a test keeps them valid |
 | `deploy/`, `docs/` | self-hosting and install script; ADRs and design docs |
 
 A Go module can't embed files outside it, so `make assets` copies `packages/api/openapi.yaml` and `skills/hub/` (the stub, the core rules, the topics)

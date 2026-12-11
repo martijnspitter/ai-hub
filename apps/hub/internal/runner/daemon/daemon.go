@@ -65,6 +65,10 @@ type Config struct {
 	BeforeSubAgentWorktree func()
 	// BeforeSubAgentSession, for tests only, runs once a sub-agent is taken and before its session starts.
 	BeforeSubAgentSession func()
+	// CommandPoll is how often it looks for command invocations to take (default 5s). ExtensionDir says where on this machine an
+	// extension the owner linked lives (hub extension link remembers it); nil: none is linked. The prompt is read from there.
+	CommandPoll  time.Duration
+	ExtensionDir func(extensionID string) (dir string, ok bool)
 	// BeforeHarness, for tests only, runs in a turn's goroutine just before the harness starts.
 	BeforeHarness   func(threadID string)
 	SwarmKeySkew    time.Duration // clock skew allowed between the hub and this machine when a sub-agent is matched to its lead's turn (default 5s)
@@ -143,6 +147,9 @@ func (c Config) withDefaults() Config {
 	}
 	if c.SwarmKeySkew <= 0 {
 		c.SwarmKeySkew = 5 * time.Second
+	}
+	if c.CommandPoll <= 0 {
+		c.CommandPoll = 5 * time.Second
 	}
 	if c.SwarmPoll <= 0 {
 		c.SwarmPoll = 5 * time.Second
@@ -237,6 +244,7 @@ type Daemon struct {
 	leadWakes        map[string]bool               // swarms (key hash) with a lead wake waiting in a thread queue (#195)
 	turns            int                           // turns running now: the runner is working while there are any
 	subAgents        map[string]context.CancelFunc // sub-agents running here (#175), by swarm id and number, with what stops them
+	commands         map[string]*commandRun        // command invocations taken and not yet run, by invocation id (guarded by mu)
 	wg               sync.WaitGroup
 
 	shared sharedFiles // files that live isolated turns share, like the copy of the owner's pi login (#480)
@@ -335,6 +343,11 @@ func (d *Daemon) Run(ctx context.Context) error {
 	go func() {
 		defer d.wg.Done()
 		d.guard("watch swarms", func() { d.watchSwarms(swarmCtx) })
+	}()
+	d.wg.Add(1)
+	go func() {
+		defer d.wg.Done()
+		d.guard("watch commands", func() { d.watchCommands(swarmCtx) })
 	}()
 	d.wg.Add(1)
 	go func() {
@@ -635,9 +648,14 @@ func takeBatch(items []client.InboxItem) (batch, rest []client.InboxItem) {
 	if len(items) == 0 {
 		return nil, nil
 	}
+	if _, ok := commandInvocationID(items[0].Id); ok {
+		return items[:1], items[1:] // a command runs alone: its own prompt, its own token
+	}
 	_, wake := leadWakeHash(items[0].Id)
 	for _, it := range items {
-		if _, w := leadWakeHash(it.Id); w == wake {
+		if _, isCommand := commandInvocationID(it.Id); isCommand {
+			rest = append(rest, it)
+		} else if _, w := leadWakeHash(it.Id); w == wake {
 			batch = append(batch, it)
 		} else {
 			rest = append(rest, it)
@@ -668,6 +686,10 @@ func (d *Daemon) turn(ctx context.Context, threadID string, items []client.Inbox
 	log := d.log.With("thread", threadID, "items", len(items))
 	if _, ok := leadWakeHash(items[0].Id); ok {
 		d.leadWakeTurn(ctx, threadID, items)
+		return
+	}
+	if _, ok := commandInvocationID(items[0].Id); ok {
+		d.commandTurn(ctx, threadID, items)
 		return
 	}
 	d.countTurn(1)

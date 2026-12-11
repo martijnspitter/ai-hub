@@ -234,9 +234,17 @@ says the grip is back.
     runner come later, each after the commands.
   - **Progress on #430, slice 1 (server and CLI):** the `extensions` module (`extension.registered`, `extension.unlinked`,
     `command.invoked`), `hub extension link|list|unlink`, `hub command list|run`, the manifest parser (`internal/shared/extmanifest`) and
-    the hub skill topic `commands`. An invocation is recorded and stays `queued`: nothing wakes the agent yet.
-    **Left:** slice 2 (the daemon renders the prompt on the runner and runs the invocation in the thread, the example extension) and
-    the web part (`⌘K` drill-down with the argument form, `/id` in the composer, a group in the command centre).
+    the hub skill topic `commands`. An invocation is recorded and stays `queued`.
+  - **Progress on #430, slice 2 (server, daemon, CLI, examples; API 0.4.19, migration 00072):** the daemon on the agent's runner takes the
+    queued invocations of its own agent (`list_command_invocations`, `start_command_invocation`, `finish_command_invocation`), reads the prompt
+    from the folder `hub extension link` remembered, fills in the arguments and runs one owner-trigger turn in the thread (talk mode, the
+    invocation's own session token, `HUB_COMMAND_CONTEXT_JSON`). `queued → running → done | failed` is `command.started` and
+    `command.finished`; a missing folder or prompt file, or a command without a thread, fails with a reason the thread shows; an offline runner
+    leaves it queued and the thread says so. The prompt's text never reaches the hub. The example extension is in `extensions/examples/`
+    (`gate`, `standup`, `summarize`).
+    **Left:** the web part (`⌘K` drill-down with the argument form, `/id` in the composer, a group in the command centre, the event lines);
+    a token scoped to the one run and the manifest's declared operations (ADR-0038 decision 4, ADR-0034 amendment 2); a command's work-mode turn
+    and a command without a thread; a daemon that crashed mid-run leaves its invocation `running`.
 - **Personal connections:** a person connects their own Linear or GitHub, so their agent can use it on their behalf.
 - Slack notifications.
 

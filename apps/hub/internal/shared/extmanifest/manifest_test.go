@@ -1,6 +1,8 @@
 package extmanifest_test
 
 import (
+	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -136,5 +138,83 @@ func TestLoadChecksThePromptFiles(t *testing.T) {
 	}
 	if _, err := extmanifest.Load(fstest.MapFS{}); err == nil {
 		t.Fatal("a folder with no manifest loaded")
+	}
+}
+
+func TestReadsAPromptFromTheFolderAndRendersIt(t *testing.T) {
+	t.Parallel()
+	fsys := fstest.MapFS{
+		extmanifest.ManifestFile: {Data: []byte(good)},
+		"prompts/standup.md":     {Data: []byte("Write the standup since {{arg.since}} for #{{arg.channel}} in {{thread}}. Never {{arg.since}}.")},
+	}
+	text, err := extmanifest.ReadPrompt(fsys, "standup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// One pass: a value that holds a placeholder isn't filled again; a placeholder nobody gave stays as written.
+	got := extmanifest.RenderPrompt(text, map[string]string{"arg.since": "monday {{arg.channel}}", "thread": "msg_1"})
+	if want := "Write the standup since monday {{arg.channel}} for #{{arg.channel}} in msg_1. Never monday {{arg.channel}}."; got != want {
+		t.Fatalf("rendered:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestReadingAPromptFailsInShortSentencesWithoutAPath(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct {
+		fsys fstest.MapFS
+		want string
+	}{
+		"no manifest":       {fstest.MapFS{}, "no hub-extension.toml any more"},
+		"broken manifest":   {fstest.MapFS{extmanifest.ManifestFile: {Data: []byte("id = ")}}, "manifest isn't valid any more"},
+		"no prompt file":    {fstest.MapFS{extmanifest.ManifestFile: {Data: []byte(good)}}, "missing, empty or not a regular file"},
+		"an empty prompt":   {fstest.MapFS{extmanifest.ManifestFile: {Data: []byte(good)}, "prompts/standup.md": {Data: nil}}, "missing, empty or not a regular file"},
+		"a huge prompt":     {fstest.MapFS{extmanifest.ManifestFile: {Data: []byte(good)}, "prompts/standup.md": {Data: make([]byte, extmanifest.MaxPromptFileBytes+1)}}, "is over 64 KiB"},
+		"not text":          {fstest.MapFS{extmanifest.ManifestFile: {Data: []byte(good)}, "prompts/standup.md": {Data: []byte{0xff, 0xfe}}}, "isn't UTF-8 text"},
+		"a command it lost": {fstest.MapFS{extmanifest.ManifestFile: {Data: []byte(good)}}, ""},
+	}
+	for name, c := range cases {
+		id := "standup"
+		if name == "a command it lost" {
+			id, c.want = "gone", "has no command gone any more"
+		}
+		_, err := extmanifest.ReadPrompt(c.fsys, id)
+		if err == nil || !strings.Contains(err.Error(), c.want) || strings.Contains(err.Error(), "prompts/") {
+			t.Errorf("%s: %v, want %q and no path", name, err, c.want)
+		}
+	}
+}
+
+// The example extension of the repository (extensions/examples) stays a valid one: it parses, every prompt reads, and a prompt
+// asks only for placeholders a run fills.
+func TestTheExampleExtensionIsValid(t *testing.T) {
+	t.Parallel()
+	fsys := os.DirFS("../../../../../extensions/examples/hub-examples")
+	m, err := extmanifest.Load(fsys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.ID != "hub-examples" || len(m.Commands) != 3 {
+		t.Fatalf("the example's catalog: %+v", m)
+	}
+	known := regexp.MustCompile(`\{\{(thread|invoker|command|arg\.([a-z][a-z0-9-]*))\}\}`)
+	anyPlaceholder := regexp.MustCompile(`\{\{[^}]*\}\}`)
+	for _, c := range m.Commands {
+		text, err := extmanifest.ReadPrompt(fsys, c.ID)
+		if err != nil {
+			t.Fatalf("%s: %v", c.ID, err)
+		}
+		declared := map[string]bool{}
+		for _, a := range c.Args {
+			declared[a.ID] = true
+		}
+		for _, p := range anyPlaceholder.FindAllString(text, -1) {
+			sub := known.FindStringSubmatch(p)
+			if sub == nil || (sub[2] != "" && !declared[sub[2]]) {
+				t.Errorf("%s: the prompt uses %s, which a run doesn't fill", c.ID, p)
+			}
+		}
+		if c.Effects != extmanifest.EffectsRead {
+			t.Errorf("%s: the examples only read", c.ID)
+		}
 	}
 }

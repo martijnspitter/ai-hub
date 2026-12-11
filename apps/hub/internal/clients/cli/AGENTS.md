@@ -64,4 +64,4 @@
   refused) and sends the hub the declared catalog only. **A prompt's text and its path never leave the machine**: the request type has no field
   for them, and `TestLinkingAnExtensionTellsTheHubTheCatalogAndNeverThePrompt` records every request body. The folder is remembered in the
   config dir (`extensions.json`, per server). Linking and unlinking are person-only (the hub refuses agent tokens); `list` and `run` are open to
-  agents, `run` only queues an invocation (the hub wakes nobody). The manifest's TOML library is used in `extmanifest.Parse` alone.
+  agents, `run` only queues an invocation (the hub wakes nobody; the daemon on the agent's runner takes it, `runner/daemon/README.md`, and finds the folder through `linkedDirFor`, which reads `extensions.json` at each call). The manifest's TOML library is used in `extmanifest.Parse` alone.
