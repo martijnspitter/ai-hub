@@ -1,0 +1,52 @@
+import { defineCommandForm } from "@/core/actions/command-view";
+import { HubApiClientToken } from "@/core/adapters/hub-api.adapter";
+import type { CommandBus } from "@/core/commands/command-bus";
+import { CommandBusToken } from "@/core/commands/command-bus";
+import type { Container } from "@/core/di/container";
+import { defineFeature } from "@/core/di/feature";
+import { extensionsActions } from "./actions/extensions.action";
+import { createExtensionsAdapter, ExtensionsAdapterToken } from "./adapters/extensions.adapter";
+import { ChangeFormCommand, changeFormHandler } from "./commands/change-form.command";
+import { ListCommandsCommand } from "./commands/list-commands.command";
+import { NeedsThreadCommand, needsThreadHandler } from "./commands/needs-thread.command";
+import { createRunCommandHandler, RunCommandCommand } from "./commands/run-command.command";
+import { ExtensionsService, ExtensionsServiceToken } from "./services/extensions.service";
+import { extensionsReducer } from "./store/extensions.slice";
+import { extensionsEventTypes } from "./store/extensions-events";
+import { ArgumentFormView } from "./views/argument-form.view";
+
+/** The id of the form view `commandCentre.push` opens for a command with arguments (`param`: `<extension>/<command>`). */
+export const argumentsViewId = "extensions.arguments";
+
+/**
+ * The argument form of an extension's command (#668): a form view of the command centre, not a list. It acts on the
+ * thread on screen behind the command centre, so it is never resumed (#648).
+ */
+const argumentsCommandView = defineCommandForm({
+	id: argumentsViewId,
+	title: "extensions.view.arguments",
+	Form: ArgumentFormView,
+});
+
+/** Wires the extensions feature (your linked commands in `⌘K` and the composer, #668) into the app container and bus. */
+function registerExtensionsFeature(container: Container, bus: CommandBus): void {
+	container
+		.register(ExtensionsAdapterToken, (c) => createExtensionsAdapter(c.resolve(HubApiClientToken)))
+		.register(ExtensionsServiceToken, (c) => new ExtensionsService(c.resolve(CommandBusToken)));
+	const adapter = container.resolve(ExtensionsAdapterToken);
+	bus
+		.register(ListCommandsCommand, ListCommandsCommand.handler(adapter))
+		.register(RunCommandCommand, createRunCommandHandler(adapter))
+		.register(ChangeFormCommand, changeFormHandler)
+		.register(NeedsThreadCommand, needsThreadHandler);
+}
+
+/** The feature, as `app/features.ts` lists it. */
+export const extensionsFeature = defineFeature({
+	name: "extensions",
+	reducers: { extensions: extensionsReducer },
+	eventTypes: extensionsEventTypes,
+	actions: [...extensionsActions],
+	commandViews: [argumentsCommandView],
+	register: ({ container, bus }) => registerExtensionsFeature(container, bus),
+});

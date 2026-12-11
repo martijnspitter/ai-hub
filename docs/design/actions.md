@@ -144,6 +144,12 @@ link, with the values its command needs; it appears in the command centre only w
 | `stop.dismiss` | Cancel the stop | Everywhere |  |  |
 | `session.stop` | Stop the selected session | On the selected session | `shift+x` | `stop_thread_session` |
 
+## Extensions
+
+| Action | What it does | Where | Keys | Command |
+|---|---|---|---|---|
+| `extensions.run` | Run a command from an extension | Everywhere |  | `run_command` |
+
 ## Composer
 
 | Action | What it does | Where | Keys | Command |
@@ -193,6 +199,7 @@ link, with the values its command needs; it appears in the command centre only w
 |---|---|---|---|---|
 | `commandCentre.open` | Open the command centre | Everywhere | `mod+k` | `change_command_centre` |
 | `commandCentre.push` | Open a view in the command centre | Everywhere |  | `change_command_centre` |
+| `commandCentre.close` | Close the command centre | In a command's form |  | `change_command_centre` |
 | `keyboardHelp.open` | Show the keyboard help | Everywhere | `?` | `change_command_centre` |
 | `notice.dismiss` | Dismiss a notice | Everywhere |  | `dismiss_notice` |
 | `onboarding.dismiss` | Hide the Get started checklist | Everywhere |  | `dismiss_onboarding` |

@@ -108,7 +108,7 @@ const commandCentreSlice = createSlice({
 				state.panel = change.panel;
 			}
 			if (change.push) {
-				stack = push(stack, change.push.view, change.push.query);
+				stack = push(stack, change.push.view, change.push.query, change.push.param);
 			}
 			if (change.pop) {
 				stack = pop(stack);

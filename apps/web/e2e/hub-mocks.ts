@@ -1687,6 +1687,8 @@ export async function mockGetMe(page: Page, me: () => HubBootstrap["me"]) {
  */
 export async function mockQuietReads(page: Page) {
 	await mockEventStream(page);
+	// The command centre and the composer read your extensions' commands (#668): none, unless a spec mocks them.
+	await mockCommands(page, []);
 	await mockRunners(page, []);
 	// Settings → My agent lists the org's repos and, per runner, where it works in them (#618): none, unless a spec mocks them.
 	await page.route(
@@ -1754,4 +1756,68 @@ export async function mockQuietReads(page: Page) {
 			return route.fulfill({ json: overviewOf(threadId) });
 		},
 	);
+}
+
+type Command = components["schemas"]["Command"];
+type CommandInvocation = components["schemas"]["CommandInvocation"];
+type RunCommandRequest = components["schemas"]["RunCommandRequest"];
+
+/** Answers `GET /v1/me/commands` (list_commands) with the commands of the person's linked extensions. */
+export async function mockCommands(page: Page, commands: readonly Command[]) {
+	await page.route(
+		(url) => url.pathname === "/v1/me/commands",
+		(route) => route.fulfill({ json: { data: commands, next_cursor: null } }),
+	);
+}
+
+/**
+ * Answers `POST /v1/me/extensions/{extension}/commands/{command}/invocations` (run_command) with a queued invocation, or
+ * the problem `respond` returns; records what was asked (the path's ids and the body).
+ */
+export async function mockRunCommand(
+	page: Page,
+	respond: (asked: {
+		extension: string;
+		command: string;
+		body: RunCommandRequest;
+	}) => { problem: Problem } | undefined = () => undefined,
+) {
+	const asked: { extension: string; command: string; body: RunCommandRequest }[] = [];
+	await page.route(
+		(url) => /^\/v1\/me\/extensions\/[^/]+\/commands\/[^/]+\/invocations$/.test(url.pathname),
+		(route) => {
+			const [, , , , extension = "", , command = ""] = new URL(
+				route.request().url(),
+			).pathname.split("/");
+			const request = {
+				extension,
+				command,
+				body: route.request().postDataJSON() as RunCommandRequest,
+			};
+			asked.push(request);
+			const refused = respond(request);
+			if (refused) {
+				return route.fulfill({
+					status: refused.problem.status,
+					contentType: "application/problem+json",
+					json: refused.problem,
+				});
+			}
+			const invocation: CommandInvocation = {
+				id: "cmi_1",
+				extension_id: extension,
+				command_id: command,
+				kind: "prompt",
+				effects: "read",
+				thread_id: request.body.thread ?? null,
+				agent: annasAgent,
+				invoker: anna,
+				args: request.body.args ?? {},
+				state: "queued",
+				created_at: "2026-12-10T09:05:00Z",
+			};
+			return route.fulfill({ status: 201, json: invocation });
+		},
+	);
+	return asked;
 }

@@ -7,6 +7,8 @@ export interface StackEntry {
 	readonly view: string;
 	/** The accessory option the person chose in this view; null until they do (the view's default). */
 	readonly accessory: string | null;
+	/** What a form view acts on (`<extension>/<command>`), carried by the push that opened it; absent for a list view. */
+	readonly param?: string;
 }
 
 export interface CommandStack {
@@ -30,11 +32,19 @@ export function openStack(view: string | null, query = ""): CommandStack {
 	};
 }
 
-/** Drills into `view`. `query` replaces the text, which is carried over otherwise. */
-export function push(stack: CommandStack, view: string, query?: string): CommandStack {
+/** Drills into `view`. `query` replaces the text, which is carried over otherwise; `param` is what a form view acts on. */
+export function push(
+	stack: CommandStack,
+	view: string,
+	query?: string,
+	param?: string,
+): CommandStack {
 	return {
 		...stack,
-		entries: [...stack.entries, { view, accessory: null }],
+		entries: [
+			...stack.entries,
+			{ view, accessory: null, ...(param === undefined ? {} : { param }) },
+		],
 		query: query ?? stack.query,
 	};
 }

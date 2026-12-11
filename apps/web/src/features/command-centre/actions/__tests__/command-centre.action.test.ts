@@ -36,4 +36,19 @@ describe("command centre actions", () => {
 		);
 		expect(action("commandCentre.push").command(emptyActionContext)).toBeNull();
 	});
+
+	it("commandCentre.push hands a form view its param, and commandCentre.close closes and resets", () => {
+		expect(
+			action("commandCentre.push").command(
+				contextOf({ view: "extensions.arguments", query: "", param: "acme-flow/gate" }),
+			),
+		).toEqual(
+			ChangeCommandCentreCommand({
+				push: { view: "extensions.arguments", query: "", param: "acme-flow/gate" },
+			}),
+		);
+		expect(action("commandCentre.close").command(emptyActionContext)).toEqual(
+			ChangeCommandCentreCommand({ panel: null, reset: true }),
+		);
+	});
 });

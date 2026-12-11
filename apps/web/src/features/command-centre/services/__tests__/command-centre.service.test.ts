@@ -10,6 +10,7 @@ import { RememberRecentCommand } from "../../commands/remember-recent.command";
 import { CommandCentreService } from "../command-centre.service";
 
 const Ping = defineCommand<void, void>("ping", "local");
+const RunStub = defineCommand<Record<string, string>, void>("run_command", "remote");
 
 function setup() {
 	const executed: AnyCommand[] = [];
@@ -34,8 +35,21 @@ function setup() {
 			where: "global",
 			command: ({ data }) =>
 				data.view
-					? ChangeCommandCentreCommand({ push: { view: data.view, query: data.query ?? "" } })
+					? ChangeCommandCentreCommand({
+							push: {
+								view: data.view,
+								query: data.query ?? "",
+								...(data.param ? { param: data.param } : {}),
+							},
+						})
 					: null,
+		}),
+		defineAction({
+			group: "extensions",
+			id: "extensions.run",
+			label: "nav.work",
+			where: "global",
+			command: ({ data }) => RunStub(data),
 		}),
 		defineAction({
 			group: "app",
@@ -92,6 +106,33 @@ describe("CommandCentreService.run", () => {
 
 		expect(executed).toEqual([
 			ChangeCommandCentreCommand({ push: { view: "search", query: "a:b" } }),
+		]);
+	});
+
+	it("opens a command's argument form through commandCentre.push with the command as its param, staying open", async () => {
+		const { executed, service } = setup();
+
+		await service.run("extension:form:acme-flow/gate", context);
+
+		expect(executed).toEqual([
+			ChangeCommandCentreCommand({
+				push: { view: "extensions.arguments", query: "", param: "acme-flow/gate" },
+			}),
+		]);
+	});
+
+	it("runs a command without arguments at once in the thread on screen, and remembers it", async () => {
+		const { executed, service } = setup();
+
+		await service.run("extension:run:acme-flow/standup", {
+			contexts: ["thread"],
+			data: { threadId: "msg_1" },
+		});
+
+		expect(executed).toEqual([
+			ChangeCommandCentreCommand({ panel: null, reset: true }),
+			RunStub({ extensionId: "acme-flow", commandId: "standup", threadId: "msg_1" }),
+			RememberRecentCommand("extension:run:acme-flow/standup"),
 		]);
 	});
 

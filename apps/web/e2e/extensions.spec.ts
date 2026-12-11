@@ -1,0 +1,380 @@
+// Prompt commands from extensions in the web (#668): the Extensions group of the command centre with an argument form, `/id`
+// in the composer, the state of an invocation in the thread, and the live catalog.
+
+import type { components } from "../src/shared/api/schema.gen";
+import { expect, type Page, test } from "./fixtures";
+import {
+	annasAgent,
+	channel,
+	hubEvent,
+	message,
+	messagePosted,
+	mockChannels,
+	mockChannelThreads,
+	mockCommands,
+	mockLiveEventStream,
+	mockPost,
+	mockRunCommand,
+	mockServerInfo,
+	mockSession,
+	mockThread,
+	starSpaces,
+	thread,
+} from "./hub-mocks";
+import { screenshotPath } from "./screenshots";
+
+type Command = components["schemas"]["Command"];
+
+const dev = channel("dev", "Building the hub with the hub");
+const root = message(
+	"msg_root",
+	"msg_root",
+	annasAgent,
+	"Starting on the deploy plan.",
+	"2026-12-01T10:05:00Z",
+);
+
+const gate: Command = {
+	extension_id: "acme-flow",
+	extension_name: "Acme flow",
+	id: "gate",
+	kind: "prompt",
+	title: "Is this needed?",
+	description: "Asks whether a ticket still needs doing.",
+	effects: "read",
+	args: [
+		{
+			id: "ticket",
+			title: "Ticket",
+			description: "The ticket number",
+			type: "integer",
+			required: true,
+		},
+		{
+			id: "depth",
+			title: "Depth",
+			type: "choice",
+			required: false,
+			default: "short",
+			options: ["short", "long"],
+		},
+	],
+};
+const standup: Command = {
+	extension_id: "acme-flow",
+	extension_name: "Acme flow",
+	id: "standup",
+	kind: "prompt",
+	title: "Write my standup",
+	description: "Three lines for the team channel.",
+	effects: "write",
+	args: [],
+};
+
+async function setup(page: Page) {
+	const stream = await mockLiveEventStream(page);
+	await mockServerInfo(page);
+	await mockSession(page);
+	await starSpaces(page, dev.id);
+	await mockChannels(page, [dev]);
+	await mockChannelThreads(page, dev, [thread(root, 0, root.created_at)]);
+	await mockThread(page, thread(root, 0, root.created_at), [root]);
+	await mockCommands(page, [gate, standup]);
+	return stream;
+}
+
+const palette = (page: Page) => page.getByRole("dialog", { name: "Command centre" });
+
+async function openThread(page: Page) {
+	await page.goto("/channels/dev/threads/msg_root");
+	await expect(page.getByRole("combobox", { name: "Reply in thread" })).toBeVisible();
+}
+
+async function openPalette(page: Page) {
+	await page.keyboard.press("Control+k");
+	await expect(
+		palette(page).getByRole("combobox", { name: "Search actions and places" }),
+	).toBeFocused();
+}
+
+const invoked = (seq: number, runnerOffline = false) =>
+	hubEvent(seq, "command.invoked", "thread:msg_root", {
+		invocation_id: "cmi_1",
+		user_id: "usr_anna",
+		extension_id: "acme-flow",
+		command_id: "gate",
+		kind: "prompt",
+		effects: "read",
+		agent_id: "agt_anna",
+		invoker_id: "usr_anna",
+		thread_id: "msg_root",
+		runner_offline: runnerOffline,
+		args: { ticket: "430", depth: "short" },
+	});
+
+test("⌘K → Is this needed? → the argument form → run: the state, then the agent's answer, appear in the thread", async ({
+	page,
+}) => {
+	const stream = await setup(page);
+	const asked = await mockRunCommand(page);
+	await openThread(page);
+
+	await openPalette(page);
+	await expect(palette(page).getByText("Extensions", { exact: true })).toBeVisible();
+	await page.keyboard.type("is this needed");
+	await expect(palette(page).getByRole("option").first()).toContainText("Is this needed?");
+	await expect(palette(page).getByRole("option").first()).toContainText("/gate · Acme flow");
+	await page.keyboard.press("Enter");
+
+	// The form is built from the declared schema: a required number, a choice with its default.
+	const form = palette(page).getByRole("form", { name: "Is this needed?" });
+	await expect(form.getByText("Asks whether a ticket still needs doing.")).toBeVisible();
+	await expect(form.getByText("required")).toBeVisible();
+	await expect(form.getByRole("textbox", { name: /Ticket/ })).toBeFocused();
+	await expect(form.getByRole("combobox", { name: "Depth" })).toContainText("short");
+	await page.screenshot({ path: screenshotPath("668-argument-form.png") });
+
+	// Not runnable yet: it says what is missing, and nothing is sent.
+	await form.getByRole("button", { name: "Run" }).click();
+	await expect(form.getByRole("alert")).toHaveText("Ticket is required.");
+	expect(asked).toHaveLength(0);
+
+	await form.getByRole("textbox", { name: /Ticket/ }).fill("430");
+	await form.getByRole("button", { name: "Run" }).click();
+	await expect(palette(page)).toBeHidden();
+	expect(asked).toEqual([
+		{
+			extension: "acme-flow",
+			command: "gate",
+			body: { thread: "msg_root", args: { ticket: "430", depth: "short" } },
+		},
+	]);
+
+	// The invocation's life arrives as events and shows under the thread's messages.
+	const lines = page.getByRole("list", { name: "Commands in this thread" });
+	stream.publish(invoked(1));
+	await expect(lines).toContainText("/gate is queued for your agent.");
+	stream.publish(
+		hubEvent(2, "command.started", "thread:msg_root", {
+			invocation_id: "cmi_1",
+			agent_id: "agt_anna",
+			thread_id: "msg_root",
+		}),
+	);
+	await expect(lines).toContainText("/gate is running with your agent.");
+	stream.publish(
+		hubEvent(3, "command.finished", "thread:msg_root", {
+			invocation_id: "cmi_1",
+			agent_id: "agt_anna",
+			state: "done",
+			thread_id: "msg_root",
+		}),
+		messagePosted(
+			4,
+			message(
+				"msg_answer",
+				"msg_root",
+				annasAgent,
+				"Yes: the ticket is still needed.",
+				"2026-12-01T10:07:00Z",
+			),
+		),
+	);
+	await expect(lines).toContainText("/gate is done.");
+	await expect(
+		page.getByRole("article").filter({ hasText: "the ticket is still needed" }),
+	).toBeVisible();
+});
+
+test("a refusal of the hub lands on the field it is about, with its hint, and the form stays open", async ({
+	page,
+}) => {
+	await setup(page);
+	await mockRunCommand(page, () => ({
+		problem: {
+			type: "about:blank",
+			title: "the argument ticket is not valid: no such ticket",
+			status: 422,
+			code: "invalid_argument",
+			hint: "Fix the value and run the command again.",
+		},
+	}));
+	await openThread(page);
+	await openPalette(page);
+	await page.keyboard.type("is this needed");
+	await expect(palette(page).getByRole("option").first()).toContainText("Is this needed?");
+	await page.keyboard.press("Enter");
+	const form = palette(page).getByRole("form", { name: "Is this needed?" });
+	await form.getByRole("textbox", { name: /Ticket/ }).fill("999");
+	await form.getByRole("button", { name: "Run" }).click();
+
+	await expect(form.getByRole("alert")).toHaveText(
+		"the argument ticket is not valid: no such ticket Fix the value and run the command again.",
+	);
+	await expect(form.getByRole("textbox", { name: /Ticket/ })).toHaveAttribute(
+		"aria-invalid",
+		"true",
+	);
+	// Typing again clears it.
+	await form.getByRole("textbox", { name: /Ticket/ }).fill("430");
+	await expect(form.getByRole("alert")).toHaveCount(0);
+});
+
+test("a command without arguments runs at once in the thread; outside a thread its form says it needs one", async ({
+	page,
+}) => {
+	await setup(page);
+	const asked = await mockRunCommand(page);
+	await page.goto("/channels/dev");
+	await expect(page.getByRole("combobox", { name: "Message #dev" })).toBeVisible();
+
+	await openPalette(page);
+	await page.keyboard.type("standup");
+	await expect(palette(page).getByRole("option").first()).toContainText("Write my standup");
+	await page.keyboard.press("Enter");
+	const form = palette(page).getByRole("form", { name: "Write my standup" });
+	await expect(form.getByRole("status")).toContainText("A command runs in a thread");
+	await expect(form.getByRole("button", { name: "Run" })).toBeDisabled();
+	expect(asked).toHaveLength(0);
+
+	await page.keyboard.press("Escape");
+	await page.keyboard.press("Escape");
+	await openThread(page);
+	await openPalette(page);
+	await page.keyboard.type("standup");
+	await expect(palette(page).getByRole("option").first()).toContainText("Write my standup");
+	await page.keyboard.press("Enter");
+	await expect(palette(page)).toBeHidden();
+	expect(asked).toEqual([
+		{ extension: "acme-flow", command: "standup", body: { thread: "msg_root", args: {} } },
+	]);
+});
+
+test("the state of an invocation: waiting for the runner, and failed with the daemon's reason", async ({
+	page,
+}) => {
+	const stream = await setup(page);
+	await openThread(page);
+	const lines = page.getByRole("list", { name: "Commands in this thread" });
+
+	stream.publish(invoked(1, true));
+	await expect(lines).toContainText("/gate is waiting for your agent's runner.");
+	stream.publish(
+		hubEvent(2, "command.finished", "thread:msg_root", {
+			invocation_id: "cmi_1",
+			agent_id: "agt_anna",
+			state: "failed",
+			reason: "the prompt file is missing",
+			thread_id: "msg_root",
+		}),
+	);
+	await expect(lines).toContainText("/gate failed.");
+	await expect(lines).toContainText("the prompt file is missing");
+	await page.screenshot({ path: screenshotPath("668-invocation-failed.png") });
+});
+
+test("/ at the start of the composer offers your commands; /gate 430 runs one instead of posting", async ({
+	page,
+}) => {
+	await setup(page);
+	const asked = await mockRunCommand(page);
+	const posts = await mockPost(page, "/v1/threads/msg_root/replies", ({ body }) =>
+		message("msg_new", "msg_root", annasAgent, body, "2026-12-01T10:08:00Z"),
+	);
+	await openThread(page);
+	const composer = page.getByRole("combobox", { name: "Reply in thread" });
+
+	await composer.pressSequentially("/");
+	const options = page.getByRole("listbox", { name: "People and agents" }).getByRole("option");
+	await expect(options).toHaveText([
+		/^\/gate\s*Is this needed\?$/,
+		/^\/standup\s*Write my standup$/,
+	]);
+	await composer.pressSequentially("ga");
+	await expect(options).toHaveText([/^\/gate\s*Is this needed\?$/]);
+	await composer.press("Enter");
+	await expect(composer).toHaveValue("/gate ");
+	await composer.pressSequentially("430 depth=long");
+	await composer.press("Enter");
+
+	await expect(composer).toHaveValue("");
+	expect(asked).toEqual([
+		{
+			extension: "acme-flow",
+			command: "gate",
+			body: { thread: "msg_root", args: { ticket: "430", depth: "long" } },
+		},
+	]);
+	expect(posts).toHaveLength(0);
+});
+
+test("an unknown /xyz posts as text, as before", async ({ page }) => {
+	await setup(page);
+	const asked = await mockRunCommand(page);
+	const posts = await mockPost(page, "/v1/threads/msg_root/replies", ({ body }) =>
+		message("msg_new", "msg_root", annasAgent, body, "2026-12-01T10:08:00Z"),
+	);
+	await openThread(page);
+	const composer = page.getByRole("combobox", { name: "Reply in thread" });
+
+	await composer.fill("/xyz 1");
+	await composer.press("Enter");
+
+	await expect.poll(() => posts.length).toBe(1);
+	expect(posts[0]?.postDataJSON()).toMatchObject({ body: "/xyz 1" });
+	expect(asked).toHaveLength(0);
+});
+
+test("a command in a composer that starts a thread says it needs one, and keeps the text", async ({
+	page,
+}) => {
+	await setup(page);
+	const asked = await mockRunCommand(page);
+	await page.goto("/channels/dev");
+	const composer = page.getByRole("combobox", { name: "Message #dev" });
+
+	await composer.fill("/gate 430");
+	await composer.press("Enter");
+
+	await expect(page.getByText("A command runs in a thread")).toBeVisible();
+	await expect(composer).toHaveValue("/gate 430");
+	expect(asked).toHaveLength(0);
+});
+
+test("the catalog is live: a linked extension appears and an unlinked one goes, without a reload", async ({
+	page,
+}) => {
+	const stream = await setup(page);
+	await mockCommands(page, []);
+	await openThread(page);
+	await openPalette(page);
+	await page.keyboard.type("standup");
+	await expect(palette(page).getByRole("option", { name: /Write my standup/ })).toHaveCount(0);
+
+	stream.publish(
+		hubEvent(1, "extension.registered", "unit:usr_anna", {
+			user_id: "usr_anna",
+			extension_id: "acme-flow",
+			name: "Acme flow",
+			version: "1.0.0",
+			commands: [
+				{
+					id: "standup",
+					kind: "prompt",
+					title: "Write my standup",
+					description: "Three lines for the team channel.",
+					effects: "write",
+				},
+			],
+		}),
+	);
+	await expect(palette(page).getByRole("option", { name: /Write my standup/ })).toBeVisible();
+
+	stream.publish(
+		hubEvent(2, "extension.unlinked", "unit:usr_anna", {
+			user_id: "usr_anna",
+			extension_id: "acme-flow",
+		}),
+	);
+	await expect(palette(page).getByRole("option", { name: /Write my standup/ })).toHaveCount(0);
+});

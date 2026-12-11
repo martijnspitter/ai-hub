@@ -8,6 +8,7 @@ export const en = {
 	"actionGroup.channel": "Channel",
 	"actionGroup.inbox": "Inbox and asks",
 	"actionGroup.agent": "Agent",
+	"actionGroup.extensions": "Extensions",
 	"actionGroup.composer": "Composer",
 	"actionGroup.preferences": "Preferences",
 	"actionGroup.app": "App",

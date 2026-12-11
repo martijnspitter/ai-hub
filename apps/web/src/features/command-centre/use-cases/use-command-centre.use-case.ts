@@ -13,13 +13,18 @@ export function useCommandCentre() {
 	const service = useInjected(CommandCentreServiceToken);
 	const views = useInjected(CommandViewRegistryToken);
 	const { panel, stack } = useCommandCentreRepository();
-	const view = views.get(stack.at(-1)?.view ?? "") ?? null;
+	const top = stack.at(-1);
+	const found = views.get(top?.view ?? "") ?? null;
+	// A form view draws its own body (an extension command's arguments); the rest are lists.
+	const form = found && "Form" in found ? { Form: found.Form, param: top?.param ?? "" } : null;
+	const view = found && !("Form" in found) ? found : null;
 	const narrow = useLayoutRepository().narrow;
 
 	return {
 		viewModel: {
 			open: panel === "search",
 			view,
+			form,
 			// A view with a detail pane makes the window wider; a narrow screen has no pane.
 			wide: view?.Detail !== undefined && !narrow,
 		},

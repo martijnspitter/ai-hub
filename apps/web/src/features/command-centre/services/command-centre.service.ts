@@ -5,6 +5,7 @@ import type { CommandResult } from "@/core/commands/command";
 import type { ICommandBus } from "@/core/commands/command-bus";
 import { createToken } from "@/core/di/container";
 import type { IActionService } from "@/core/services/action.service";
+import { argumentsViewId } from "@/features/extensions";
 import { searchCommandView } from "@/features/search";
 import { ChangeCommandCentreCommand } from "../commands/change-command-centre.command";
 import { RememberRecentCommand } from "../commands/remember-recent.command";
@@ -51,6 +52,10 @@ export class CommandCentreService implements ICommandCentreService {
 			);
 			return;
 		}
+		if (kind === "extension") {
+			await this.#runExtensionCommand(rest[0] ?? "", rest.slice(1).join(":"), itemId, context);
+			return;
+		}
 		// Close first: an action that opens the keyboard help replaces the command centre with it. Running an item
 		// finishes the task, so the next opening starts at the root.
 		await this.change({ panel: null, reset: true });
@@ -64,6 +69,29 @@ export class CommandCentreService implements ICommandCentreService {
 				return;
 			}
 		}
+		await this.#bus.execute(RememberRecentCommand(itemId));
+	}
+
+	/** `extension:run:<ext>/<command>` runs at once in the thread on screen; `extension:form:…` opens its argument form. */
+	async #runExtensionCommand(
+		mode: string,
+		ref: string,
+		itemId: string,
+		context: ActionContext,
+	): Promise<void> {
+		if (mode === "form") {
+			await this.#actions.runById(
+				"commandCentre.push",
+				contextOf({ view: argumentsViewId, query: "", param: ref }),
+			);
+			return;
+		}
+		await this.change({ panel: null, reset: true });
+		const [extensionId = "", commandId = ""] = ref.split("/");
+		await this.#actions.runById(
+			"extensions.run",
+			contextOf({ extensionId, commandId, threadId: context.data.threadId ?? "" }),
+		);
 		await this.#bus.execute(RememberRecentCommand(itemId));
 	}
 
