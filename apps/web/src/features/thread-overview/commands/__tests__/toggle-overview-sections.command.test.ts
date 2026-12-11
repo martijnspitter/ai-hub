@@ -41,7 +41,7 @@ describe("ToggleOverviewSectionsCommand handler (#549)", () => {
 		run(ToggleOverviewSectionsCommand(), context);
 		run(ToggleOverviewSectionsCommand(), context);
 
-		const folded = (list: string[]) => uiPrefsChanged({ starred: [], folded: list, unfolded: [] });
+		const folded = (list: string[]) => uiPrefsChanged({ folded: list, unfolded: [] });
 		expect(dispatched).toEqual([
 			folded(["channels", ...all]),
 			folded(["channels", ...all]),

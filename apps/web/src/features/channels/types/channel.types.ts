@@ -30,6 +30,8 @@ export interface Channel {
 	readonly repoRemoved?: boolean;
 	/** Your own setting for it; omitted (read as `normal`) when the hub doesn't say. */
 	readonly notify?: NotifyMode;
+	/** Whether you starred it, as `list_channels` said when it was read; the stars feature keeps where stars stand now. */
+	readonly starred?: boolean;
 }
 
 /**

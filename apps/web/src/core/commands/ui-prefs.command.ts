@@ -5,12 +5,6 @@ import { type CommandHandler, defineCommand } from "./command";
 /** Local command: reads the sidebar's preferences of this browser into the store. */
 export const LoadUiPrefsCommand = defineCommand<void, void>("load_ui_prefs", "local");
 
-/** Local command: stars a space or takes its star off (docs/design/05, C's rule). */
-export const ToggleStarCommand = defineCommand<{ readonly spaceId: string }, void>(
-	"toggle_star",
-	"local",
-);
-
 /** The section whose fold means the thread's details panel is hidden beside the thread (from `xl`, #546). */
 export const overviewPref = "overview";
 
@@ -31,14 +25,6 @@ export function createLoadUiPrefsHandler(
 ): CommandHandler<ReturnType<typeof LoadUiPrefsCommand>> {
 	return (_command, { dispatch }) => {
 		dispatch(uiPrefsChanged(prefs.read()));
-	};
-}
-
-export function createToggleStarHandler(
-	prefs: IUiPrefsAdapter,
-): CommandHandler<ReturnType<typeof ToggleStarCommand>> {
-	return (command, { dispatch }) => {
-		dispatch(uiPrefsChanged(prefs.toggleStar(command.payload.spaceId)));
 	};
 }
 

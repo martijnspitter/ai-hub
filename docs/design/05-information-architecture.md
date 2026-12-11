@@ -7,7 +7,8 @@
 > the sidebar; 7 Get started at `/get-started` (confirmed by the onboarding decisions, #211). Built in #232, #233, #234.
 > **Amended (owner, 2026-12-10):** decision 2 is superseded: stars move to the hub so they follow you to every browser
 > (#654), and starred channels and conversations get a Starred section of their own (#655). The hub keeps the stars
-> since #654 (server part); until the web reads them, the sidebar below still describes local stars.
+> since #654 (server part) and the web reads and writes them since #663; the first load of a browser that still has local
+> stars sends them to the hub once and drops them from its preferences (folds stay local).
 >
 > *Original status:* proposal for the owner. Nothing in `apps/web` changes with this document. Per
 > [ADR-0033](../adr/0033-design-system-foundations.md) (concepts before building) the owner picks a sidebar variant
@@ -214,8 +215,8 @@ section 3 and the panel rules in section 4 are the same either way, so that swit
 
 1. **Remove Teams and Overview** from the sidebar until they have a feature (the "later" badges are permanent noise)? Their routes can stay.
 2. **Stars/pins are per person on the server** (so they follow you across browsers) or local to the browser first? **Stars on the hub since #654**
-   (`set_channel_star`, `set_direct_conversation_star`, event `space.star_set`; channels and conversations carry `starred`); the web reads them with the
-   web part of #654.
+   (`set_channel_star`, `set_direct_conversation_star`, event `space.star_set`; channels and conversations carry `starred`); the web reads and writes
+   them since #663 (`features/stars`: the star commands, the projection of `space.star_set`, and the one-time move of a browser's local stars).
 3. **Settings are their own place with their own sidebar** (owner's decision, #283; it replaces "one Settings page with tabs", and #232 part 2's Settings
    tabs are dropped). The profile menu opens it, the whole sidebar is swapped for the settings navigation, each section is a route, and Back (`Esc`) returns
    to where you were. Swarm settings are Settings → Agent; the cockpit keeps its link.

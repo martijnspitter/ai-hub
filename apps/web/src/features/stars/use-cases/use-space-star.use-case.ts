@@ -2,31 +2,24 @@ import { useEffect, useId } from "react";
 import { contextOf } from "@/core/actions/action";
 import { useInjected } from "@/core/di/use-injected";
 import { translate } from "@/core/i18n/translate";
-import { useUiPrefsRepository } from "@/core/repositories/use-ui-prefs.repository";
 import { ActionServiceToken } from "@/core/services/action.service";
-import { UiPrefsServiceToken } from "@/core/services/ui-prefs.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
+import { useStarredRepository } from "../repositories/use-starred.repository";
 
 /**
- * The star in a chat's header: starred spaces sit in the sidebar's Starred section (#655). Local to this browser.
- * `label` is what the space is called ("#dev").
+ * The star in a chat's header: starred spaces sit in the sidebar's Starred section (#655), on the hub (#663).
+ * `label` is what the space is called ("#dev"); `kind` says whether it is a channel or a direct conversation.
  */
-export function useSpaceStar(spaceId: string, label: string) {
-	const sidebar = useInjected(UiPrefsServiceToken);
+export function useSpaceStar(spaceId: string, label: string, kind: "channel" | "direct") {
 	const actions = useInjected(ActionServiceToken);
 	const scopes = useInjected(ViewScopeServiceToken);
 	const scope = useId();
-	const prefs = useUiPrefsRepository();
-	const starred = prefs.starred.includes(spaceId);
-
-	useEffect(() => {
-		void sidebar.loadPrefs();
-	}, [sidebar]);
+	const starred = useStarredRepository().includes(spaceId);
 
 	// The open space is in the action context, so `⌘K` offers "Star or unstar this space" in a channel or conversation (#655).
 	useEffect(() => {
-		void actions.publish(scope, ["space"], { spaceId });
-	}, [actions, scope, spaceId]);
+		void actions.publish(scope, ["space"], { spaceId, spaceKind: kind, starred: String(starred) });
+	}, [actions, scope, spaceId, kind, starred]);
 	useEffect(() => () => void scopes.end(scope), [scopes, scope]);
 
 	return {
@@ -35,7 +28,11 @@ export function useSpaceStar(spaceId: string, label: string) {
 			label: translate(starred ? "nav.unstar" : "nav.star", { name: label }),
 		},
 		handlers: {
-			onToggle: () => void actions.runById("sidebar.toggleStar", contextOf({ spaceId })),
+			onToggle: () =>
+				void actions.runById(
+					"sidebar.toggleStar",
+					contextOf({ spaceId, spaceKind: kind, starred: String(starred) }),
+				),
 		},
 	};
 }

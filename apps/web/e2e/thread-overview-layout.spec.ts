@@ -103,10 +103,7 @@ async function open(
 	await page.addInitScript(
 		(list) => {
 			if (localStorage.getItem("ai-hub:ui-prefs") === null) {
-				localStorage.setItem(
-					"ai-hub:ui-prefs",
-					JSON.stringify({ starred: [], folded: list, unfolded: [] }),
-				);
+				localStorage.setItem("ai-hub:ui-prefs", JSON.stringify({ folded: list, unfolded: [] }));
 			}
 		},
 		folded.map((id) => `overview.${id}`),

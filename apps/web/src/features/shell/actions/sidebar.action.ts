@@ -1,7 +1,7 @@
 import { defineAction } from "@/core/actions/action";
 import { ChangeSelectionCommand } from "@/core/commands/change-selection.command";
 import { NavigateCommand } from "@/core/commands/navigate.command";
-import { ToggleSectionCommand, ToggleStarCommand } from "@/core/commands/ui-prefs.command";
+import { ToggleSectionCommand } from "@/core/commands/ui-prefs.command";
 
 /** `j`/`k` through the sidebar's rows while one has focus (#553); `sidebar-row` publishes the rows and the selected one. */
 function moveRow(how: "next" | "previous") {
@@ -15,15 +15,8 @@ function moveRow(how: "next" | "previous") {
 			: null;
 }
 
-/** What the sidebar remembers per browser (docs/design/05): star a space, fold a section; and its keyboard rows. */
+/** What the sidebar remembers per browser (docs/design/05): fold a section; and its keyboard rows. (Stars are the hub's: `features/stars`.) */
 export const sidebarActions = [
-	defineAction({
-		id: "sidebar.toggleStar",
-		group: "navigation",
-		label: "actions.sidebar.toggleStar",
-		where: "global",
-		command: ({ data }) => (data.spaceId ? ToggleStarCommand({ spaceId: data.spaceId }) : null),
-	}),
 	defineAction({
 		id: "sidebar.toggleSection",
 		group: "navigation",

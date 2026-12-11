@@ -28,7 +28,7 @@ export type OlderThreadsSpace =
 	| { readonly kind: "direct"; readonly conversationId: string };
 
 export interface IChatService {
-	loadConversations(): Promise<CommandResult<void>>;
+	loadConversations(): Promise<CommandResult<unknown>>;
 	loadChannels(): Promise<CommandResult<void>>;
 	loadPeople(): Promise<CommandResult<void>>;
 	/** A channel (by name) and its threads. */
@@ -56,7 +56,7 @@ export class ChatService implements IChatService {
 		this.#bus = bus;
 	}
 
-	loadConversations(): Promise<CommandResult<void>> {
+	loadConversations(): Promise<CommandResult<unknown>> {
 		return this.#bus.execute(ListDirectConversationsCommand());
 	}
 

@@ -7,4 +7,5 @@ export const ListDirectConversationsCommand = defineReadCommand({
 	type: "list_direct_conversations",
 	read: (a: IChatAdapter) => a.listDirectConversations(),
 	store: conversationsLoaded,
+	returns: true,
 });
