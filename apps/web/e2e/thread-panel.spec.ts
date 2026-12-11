@@ -559,12 +559,12 @@ test("Progress counts its topics without the pull requests, puts what waits firs
 	await expect(progress.getByText("3 topics · 1 done · 1 stuck · 1 waiting")).toBeVisible();
 	await expect(progress.getByText("acme/web-app#12")).toHaveCount(0);
 	// The waiting ask is the first row.
-	await expect(progress.getByRole("listitem").first()).toContainText(
+	await expect(progress.getByRole("listitem").nth(0)).toContainText(
 		"May I merge #12 now that CI is green?",
 	);
 	// Only the rows that name a message jump: an open point's or step's id is the thread's (#600).
 	await expect(progress.getByRole("button", { name: "Show the message" })).toHaveCount(1);
-	await progress.getByRole("button", { name: "Show the message" }).first().click();
+	await progress.getByRole("button", { name: "Show the message" }).click();
 	await expect(page).toHaveURL(/message=msg_reply/);
 });
 
