@@ -5,6 +5,7 @@ import { AnswerLineView } from "@/features/chat";
 import { ThreadOverviewBodyView } from "@/features/thread-overview";
 import { visualizationViewerLabels } from "@/features/visualization";
 import { Avatar } from "@/shared/ui/avatar";
+import { AvatarRow } from "@/shared/ui/avatar-row";
 import { Badge, type BadgeTone } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Checkbox } from "@/shared/ui/checkbox";
@@ -32,7 +33,6 @@ import { useWorkshop } from "../use-cases/use-workshop.use-case";
 
 const noOverviewHandlers = {
 	onToggleFold: () => undefined,
-	onShowMore: () => undefined,
 	onCopyTail: () => undefined,
 	onRetry: () => undefined,
 	onJump: () => undefined,
@@ -437,6 +437,12 @@ export function WorkshopView() {
 							<Avatar shape="round" initials={translate("workshop.sample.initials")} />
 							<Avatar shape="hexagon" />
 							<Avatar shape="square" />
+						</div>
+					</Specimen>
+					<Specimen label={translate("workshop.avatarRow")}>
+						<div className="flex w-72 flex-col gap-3" data-specimen="avatar-row">
+							<AvatarRow {...viewModel.panel.people} />
+							<AvatarRow {...viewModel.panel.fewPeople} />
 						</div>
 					</Specimen>
 					<Specimen label={translate("workshop.units")}>

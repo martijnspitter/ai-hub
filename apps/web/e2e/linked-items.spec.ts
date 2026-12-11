@@ -335,7 +335,6 @@ for (const theme of themes) {
 			await page.screenshot({ path: screenshotPath(`linked-items-${size.name}-${theme}.png`) });
 			if (size.panel) {
 				await page.goto("/channels/dev/threads/msg_root?panel=overview");
-				await page.getByRole("tab", { name: "Links" }).click();
 			}
 			await expect(page.getByText("No live events")).toBeVisible();
 			await page.screenshot({

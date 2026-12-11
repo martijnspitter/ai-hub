@@ -89,7 +89,7 @@ export function ChatView({
 				/>
 				<ThreadSidePanelView
 					threadId={viewModel.thread.id}
-					title={viewModel.thread.title}
+					myUserId={viewModel.thread.myUserId}
 					threadPath={viewModel.thread.threadPath}
 					myMessageIds={viewModel.thread.myMessageIds}
 					open={viewModel.thread.panelOpen}

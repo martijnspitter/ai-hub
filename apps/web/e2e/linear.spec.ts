@@ -478,7 +478,6 @@ for (const theme of themes) {
 			await page.screenshot({ path: screenshotPath(`linear-${size.name}-${theme}.png`) });
 			if (size.name === "390") {
 				await page.goto("/channels/dev/threads/msg_root?panel=overview");
-				await page.getByRole("tab", { name: "Links" }).click();
 			}
 			await expect(page.getByTestId("reference-row")).toHaveCount(2);
 			await page.screenshot({ path: screenshotPath(`linear-${size.name}-${theme}-panel.png`) });

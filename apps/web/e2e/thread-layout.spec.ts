@@ -134,12 +134,11 @@ test("the side panel says where the thread stands, and what is missing (#214, #3
 
 	const panel = page.getByRole("complementary", { name: "Overview" });
 	await expect(panel).toBeVisible();
-	await expect(panel.getByRole("button", { name: "Fold or open Participants" })).toBeVisible();
-	await expect(panel.getByRole("listitem").filter({ hasText: "Anna's agent" })).toHaveCount(1);
-	await expect(panel.getByRole("listitem").filter({ hasText: "Bob" })).toHaveCount(1);
-	await expect(panel.getByText("No agent is working on this thread.")).toBeVisible();
-	await expect(panel.getByText("No pull requests or issues yet.")).toBeVisible();
-	await expect(panel.getByText("Nothing has happened here yet.")).toBeVisible();
+	const people = panel.getByRole("list", { name: "People" });
+	await expect(people.getByRole("link", { name: /Anna's agent/ })).toHaveCount(1);
+	await expect(people.getByRole("button", { name: /^Bob/ })).toHaveCount(1);
+	await expect(panel.getByText("Agents: 0")).toBeVisible();
+	await expect(panel.getByText(/Nothing to track yet/)).toBeVisible();
 
 	// Below xl the thread keeps the room.
 	await page.setViewportSize({ width: 1100, height: 900 });

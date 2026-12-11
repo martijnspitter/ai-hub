@@ -219,7 +219,7 @@ The owner answers asks and approvals from a phone, so below 768px the shell chan
   content and order as the sidebar. Opens from the `☰` button; closes with the scrim, `✕`, `Esc`, or a choice. Focus moves
   in and returns to `☰`. (No swipe, choice 1.)
 - **Sheet.** The thread side panel becomes a **bottom sheet**, 78% high, rounded top corners, grabber, `shadow-overlay`
-  over the scrim. Sections become segments (#390): Agents, Waiting, Links, People, Activity, with **Summary first** once it exists (#302, #278). Closes
+  over the scrim. The head (the status, the tags, the people, the goal; no title, the sheet's own says "Overview") stays above the segments Progress and Links (#652); a segment with nothing is left out, and with only one there are no tabs. Closes
   with the scrim, `✕`, `Esc` or a downward drag. It never holds the only way to do something (the rule of the side panel).
 - **Command centre.** Full screen, a search field with Cancel, 48px rows; key caps appear only when a keyboard is attached.
 - **Composer.** Docked above the on-screen keyboard (track `visualViewport`), 16px text so the browser does not zoom on

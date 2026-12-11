@@ -5,14 +5,13 @@ import { SidePanel } from "@/shared/ui/side-panel";
 import { ThreadOverviewView } from "./thread-overview.view";
 
 /**
- * Quiet's details panel beside an open thread: where the thread stands (#390), the sections of `features/thread-overview`: the Summary (the newest status card, #302), agents at work, what it waits on, pull requests
- * and issues, participants and activity. Shown from `xl` up; below that `?panel=overview` (`]`) shows it as a sheet, and on a phone as a bottom sheet of
+ * Quiet's details panel beside an open thread: where the thread stands (#390), the head (status, agents and waiting-on-you tags, people, goal) and the sections Progress and Links (#652). Shown from `xl` up; below that `?panel=overview` (`]`) shows it as a sheet, and on a phone as a bottom sheet of
  * segments. Hiding it is its own button (#605).
  */
 export function ThreadSidePanelView({
 	threadId,
-	title,
 	threadPath,
+	myUserId,
 	myMessageIds,
 	open,
 	hiddenWide,
@@ -22,10 +21,10 @@ export function ThreadSidePanelView({
 	onHide,
 }: {
 	threadId: string;
-	/** The thread's title, for the Summary. */
-	title: string;
 	/** The thread's own path, for jumping to one of its messages. */
 	threadPath: string;
+	/** Who I am: what waits on me is tagged. */
+	myUserId: string | null;
 	/** Ids of the messages I posted in it. */
 	myMessageIds: ReadonlySet<string>;
 	/** `?panel=overview`: below `xl` the panel is then shown as a sheet. */
@@ -52,7 +51,7 @@ export function ThreadSidePanelView({
 					<ThreadOverviewView
 						layout="segments"
 						threadId={threadId}
-						title={title}
+						myUserId={myUserId}
 						threadPath={threadPath}
 						myMessageIds={myMessageIds}
 						dismissPath={closeHref}
@@ -72,7 +71,7 @@ export function ThreadSidePanelView({
 				layout="sections"
 				onHide={onHide}
 				threadId={threadId}
-				title={title}
+				myUserId={myUserId}
 				threadPath={threadPath}
 				myMessageIds={myMessageIds}
 				dismissPath={open ? closeHref : null}

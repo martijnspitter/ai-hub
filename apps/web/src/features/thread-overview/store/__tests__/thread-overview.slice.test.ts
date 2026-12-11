@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { eventsReceived, type HubEvent } from "@/core/store/events";
 import { signedOut } from "@/core/store/session";
-import { ACTIVITY_PAGE, type ThreadOverview } from "../../types/overview.types";
+import type { ThreadOverview } from "../../types/overview.types";
 import {
-	activityLimitChanged,
-	selectActivityLimit,
 	selectOverviewRevision,
 	selectThreadOverview,
 	threadOverviewLoaded,
@@ -34,20 +32,13 @@ const overview: ThreadOverview = {
 	liveEvents: null,
 	participants: [],
 	overview: {
-		version: 0,
 		status: "idle",
 		goal: "",
-		decisions: [],
-		openPoints: [],
-		steps: [],
-		updatedAt: null,
-		updatedBy: null,
 	},
 	topics: {
 		counts: { total: 0, done: 0, inProgress: 0, notStarted: 0, stuck: 0, waiting: 0 },
 		items: [],
 	},
-	activity: { items: [], more: false },
 };
 
 const init = threadOverviewReducer(undefined, { type: "@@init" });
@@ -111,13 +102,6 @@ describe("thread overview slice", () => {
 
 		expect(selectOverviewRevision(root(s), "msg_1")).toBe(2);
 		expect(selectOverviewRevision(root(s), "msg_9")).toBe(1);
-	});
-
-	it("asks for a page of activity at first, and for what the person chose after", () => {
-		expect(selectActivityLimit(root(init), "msg_1")).toBe(ACTIVITY_PAGE);
-		const s = threadOverviewReducer(init, activityLimitChanged({ threadId: "msg_1", limit: 40 }));
-		expect(selectActivityLimit(root(s), "msg_1")).toBe(40);
-		expect(selectActivityLimit(root(s), "msg_2")).toBe(ACTIVITY_PAGE);
 	});
 
 	it("forgets everything when signing out", () => {

@@ -2,14 +2,12 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import { eventsReceived, isEventOfType } from "@/core/store/events";
 import { signedOut } from "@/core/store/session";
 import { withLinkedItemChange, withoutLinkedIssue } from "@/features/references";
-import { ACTIVITY_PAGE, type ThreadOverview } from "../types/overview.types";
+import type { ThreadOverview } from "../types/overview.types";
 import { overviewRelevantTypes } from "./thread-overview-events";
 
 interface ThreadOverviewState {
 	/** What the hub last said about a thread; only threads someone opened the panel of. */
 	readonly byThread: Record<string, ThreadOverview>;
-	/** How many activity entries each thread's panel asks for ("Show more" raises it). */
-	readonly activityLimit: Record<string, number>;
 	/** Counts the events that may have changed a thread's overview; a view reads it again when this moves. */
 	readonly revisions: Record<string, number>;
 	/** Events that named no thread: they count for every thread. */
@@ -18,7 +16,6 @@ interface ThreadOverviewState {
 
 const initialState: ThreadOverviewState = {
 	byThread: {},
-	activityLimit: {},
 	revisions: {},
 	anyRevision: 0,
 };
@@ -33,9 +30,6 @@ const threadOverviewSlice = createSlice({
 			// The overview is never changed in place, so its readonly arrays are kept as they are.
 			state.byThread[action.payload.threadId] =
 				action.payload as unknown as (typeof state.byThread)[string];
-		},
-		activityLimitChanged(state, action: PayloadAction<{ threadId: string; limit: number }>) {
-			state.activityLimit[action.payload.threadId] = action.payload.limit;
 		},
 	},
 	extraReducers: (builder) => {
@@ -72,7 +66,7 @@ const threadOverviewSlice = createSlice({
 	},
 });
 
-export const { threadOverviewLoaded, activityLimitChanged } = threadOverviewSlice.actions;
+export const { threadOverviewLoaded } = threadOverviewSlice.actions;
 export const threadOverviewReducer = threadOverviewSlice.reducer;
 
 export interface ThreadOverviewRootState {
@@ -81,9 +75,6 @@ export interface ThreadOverviewRootState {
 
 export const selectThreadOverview = (state: ThreadOverviewRootState, threadId: string) =>
 	state.threadOverview.byThread[threadId];
-
-export const selectActivityLimit = (state: ThreadOverviewRootState, threadId: string): number =>
-	state.threadOverview.activityLimit[threadId] ?? ACTIVITY_PAGE;
 
 /** How many events may have changed the thread's overview so far. */
 export const selectOverviewRevision = (state: ThreadOverviewRootState, threadId: string): number =>

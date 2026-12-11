@@ -2,7 +2,6 @@ import { type CommandResult, withQuietFailure } from "@/core/commands/command";
 import type { ICommandBus } from "@/core/commands/command-bus";
 import { createToken } from "@/core/di/container";
 import type { IViewScopeService } from "@/core/services/view-scope.service";
-import { ChangeActivityLimitCommand } from "../commands/change-activity-limit.command";
 import { GetThreadOverviewCommand } from "../commands/get-thread-overview.command";
 import type { ThreadOverview } from "../types/overview.types";
 
@@ -11,15 +10,9 @@ export const overviewDebounceMs = 400;
 
 export interface IThreadOverviewService {
 	/** Reads where a thread stands; quietly, the panel shows its own state when it fails. Its status is `overview`. */
-	loadOverview(
-		scope: string,
-		threadId: string,
-		activityLimit: number,
-	): Promise<CommandResult<ThreadOverview>>;
+	loadOverview(scope: string, threadId: string): Promise<CommandResult<ThreadOverview>>;
 	/** Reads again after a pause; each call cancels the wait before it. */
-	loadOverviewSoon(scope: string, threadId: string, activityLimit: number): void;
-	/** Asks for more (or fewer) activity entries of a thread. */
-	changeActivityLimit(threadId: string, limit: number): Promise<CommandResult<void>>;
+	loadOverviewSoon(scope: string, threadId: string): void;
 }
 
 export const ThreadOverviewServiceToken =
@@ -43,25 +36,21 @@ export class ThreadOverviewService implements IThreadOverviewService {
 		}
 	}
 
-	loadOverview(scope: string, threadId: string, activityLimit: number) {
+	loadOverview(scope: string, threadId: string) {
 		this.#cancel(scope);
 		return this.#scopes.track(scope, "overview", () =>
-			this.#bus.execute(withQuietFailure(GetThreadOverviewCommand({ threadId, activityLimit }))),
+			this.#bus.execute(withQuietFailure(GetThreadOverviewCommand({ threadId }))),
 		);
 	}
 
-	loadOverviewSoon(scope: string, threadId: string, activityLimit: number): void {
+	loadOverviewSoon(scope: string, threadId: string): void {
 		this.#cancel(scope);
 		this.#waiting.set(
 			scope,
 			setTimeout(() => {
 				this.#waiting.delete(scope);
-				void this.loadOverview(scope, threadId, activityLimit);
+				void this.loadOverview(scope, threadId);
 			}, overviewDebounceMs),
 		);
-	}
-
-	changeActivityLimit(threadId: string, limit: number) {
-		return this.#bus.execute(ChangeActivityLimitCommand({ threadId, limit }));
 	}
 }

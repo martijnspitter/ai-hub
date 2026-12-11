@@ -1,5 +1,5 @@
-// The thread panel says where the thread stands (#390): agents at work, what it waits on, pull requests and issues,
-// participants and activity, from `get_thread_overview`, kept fresh by the events of the thread.
+// The thread panel says where the thread stands (#390, #652): a head (status, `Agents: n`, `Waiting on you: n`, people,
+// goal) and the sections Progress and Links, from `get_thread_overview`, kept fresh by the events of the thread.
 import { expect, type Page, test } from "./fixtures";
 import {
 	activityChanged,
@@ -63,19 +63,57 @@ const asking = {
 	since: "2026-12-01T10:30:00Z",
 };
 
-test("an empty thread says what is missing in each section, Summary included", async ({ page }) => {
+const askTopic = {
+	kind: "ask" as const,
+	title: asking.title,
+	bucket: "waiting" as const,
+	state: "open",
+	who: [anna],
+	id: "ask_1",
+	message_id: "msg_reply",
+};
+
+const topicsOf = (items: Overview["topics"]["items"]): Overview["topics"] => ({
+	items,
+	counts: { total: items.length, done: 0, in_progress: 0, not_started: 0, stuck: 0, waiting: 0 },
+});
+
+test("an empty thread hides its sections and says so in one line; the head says what is missing", async ({
+	page,
+}) => {
 	await open(page, { current: overviewOf("msg_root") });
 
-	await expect(panel(page).getByText("No agent is working on this thread.")).toBeVisible();
-	await expect(panel(page).getByText("Nothing is waiting on anyone.")).toBeVisible();
-	await expect(panel(page).getByText("No pull requests or issues yet.")).toBeVisible();
-	await expect(panel(page).getByText("Nobody has written here yet.")).toBeVisible();
-	await expect(panel(page).getByText("Nothing has happened here yet.")).toBeVisible();
-	await expect(panel(page).getByText(/An agent fills this in as the work moves/)).toBeVisible();
-	await expect(panel(page).getByText(/No topics yet/)).toBeVisible();
-	// The old sections are gone, not kept beside the new ones.
+	await expect(
+		panel(page).getByText(
+			"Nothing to track yet: asks, handoffs, open points and links show up here.",
+		),
+	).toBeVisible();
+	await expect(panel(page).getByText("Agents: 0")).toBeVisible();
+	await expect(panel(page).getByRole("button", { name: "Agents: 0" })).toHaveCount(0);
+	await expect(panel(page).getByText(/Waiting on you/)).toHaveCount(0);
+	await expect(panel(page).getByText(/No goal yet/)).toBeVisible();
+	await expect(panel(page).locator("[data-section]:not([data-section=summary])")).toHaveCount(0);
+	// The sections it lost, and the old ones before them.
+	for (const gone of ["Decisions", "Waiting on", "Participants", "Activity", "Agents at work"]) {
+		await expect(panel(page).getByText(gone, { exact: true })).toHaveCount(0);
+	}
 	await expect(panel(page).getByText("Session log")).toHaveCount(0);
 	await expect(panel(page).getByText("Linked items")).toHaveCount(0);
+});
+
+test("the head is the panel's name, not the thread's title", async ({ page }) => {
+	await open(page, { current: overviewOf("msg_root") });
+
+	await expect(panel(page).locator('[data-item="title"]')).toHaveText("Overview");
+	await expect(panel(page).getByText("Plan for #390")).toHaveCount(0);
+});
+
+test("the panel never asks for the activity", async ({ page }) => {
+	const { requests } = await open(page, { current: overviewOf("msg_root") });
+	await expect(panel(page).getByText("Agents: 0")).toBeVisible();
+
+	expect(requests.length).toBeGreaterThan(0);
+	expect(requests.every((limit) => limit === 0)).toBe(true);
 });
 
 test("the panel updates live when a session starts, an ask is answered and a PR is linked", async ({
@@ -83,12 +121,12 @@ test("the panel updates live when a session starts, an ask is answered and a PR 
 }) => {
 	const overview = { current: overviewOf("msg_root") };
 	const { stream, requests } = await open(page, overview);
-	await expect(panel(page).getByText("No agent is working on this thread.")).toBeVisible();
+	await expect(panel(page).getByText("Agents: 0")).toBeVisible();
 	// Read once when the panel opened, and not again without an event.
 	await quietPeriod(page);
 	expect(requests).toHaveLength(1);
 
-	// A session starts.
+	// A session starts: the tag counts it and its popover says what it does.
 	overview.current = overviewOf("msg_root", {
 		agents: [
 			{
@@ -100,35 +138,27 @@ test("the panel updates live when a session starts, an ask is answered and a PR 
 		],
 	});
 	stream.publish(activityChanged(1, "msg_root", annasAgent, "working", "2026-12-01T10:35:00Z"));
-	await expect(panel(page).getByText("Anna's agent is working…")).toBeVisible();
+	await panel(page).getByRole("button", { name: "Agents: 1" }).click();
+	await expect(page.getByText("Anna's agent is working…")).toBeVisible();
+	await page.keyboard.press("Escape");
 
-	// An ask is asked, then answered.
-	overview.current = overviewOf("msg_root", { waiting_on: [asking] });
+	// An ask is asked: it is a topic, says who it waits on and waits on me.
+	overview.current = overviewOf("msg_root", {
+		waiting_on: [asking],
+		topics: topicsOf([askTopic]),
+	});
 	stream.publish(
 		hubEvent(2, "ask.created", "thread:msg_root", askCreatedPayload("ask_1", "msg_root")),
 	);
 	await expect(panel(page).getByText("May I merge #12 now that CI is green?")).toBeVisible();
 	await expect(panel(page).getByText(/Waiting on Anna · since/)).toBeVisible();
+	await expect(panel(page).getByText("Waiting on you: 1")).toBeVisible();
 
-	overview.current = overviewOf("msg_root", {
-		activity: {
-			items: [
-				{
-					type: "ask_answered",
-					at: "2026-12-01T10:40:00Z",
-					actor: anna,
-					subject_id: "ask_1",
-					title: "May I merge #12 now that CI is green?",
-				},
-			],
-			more: false,
-		},
-	});
+	// It is answered: no topic, and nothing waits on me.
+	overview.current = overviewOf("msg_root");
 	stream.publish(hubEvent(3, "ask.answered", "ask:ask_1", askAnsweredPayload("ask_1")));
-	await expect(panel(page).getByText("Nothing is waiting on anyone.")).toBeVisible();
-	await expect(
-		panel(page).getByText("Anna answered: May I merge #12 now that CI is green?"),
-	).toBeVisible();
+	await expect(panel(page).getByText("Waiting on you")).toHaveCount(0);
+	await expect(panel(page).getByText("May I merge #12 now that CI is green?")).toHaveCount(0);
 
 	// A pull request is linked: its state is unknown until a card says.
 	overview.current = overviewOf("msg_root", {
@@ -178,7 +208,7 @@ test("the panel updates live when a session starts, an ask is answered and a PR 
 test("a burst of events is one read", async ({ page }) => {
 	const overview = { current: overviewOf("msg_root") };
 	const { stream, requests } = await open(page, overview);
-	await expect(panel(page).getByText("Nothing is waiting on anyone.")).toBeVisible();
+	await expect(panel(page).getByText("Agents: 0")).toBeVisible();
 	expect(requests).toHaveLength(1);
 
 	stream.publish(
@@ -200,80 +230,106 @@ test("a burst of events is one read", async ({ page }) => {
 	expect(requests).toHaveLength(2);
 });
 
-test("a section folds, and stays folded after a reload", async ({ page }) => {
+test("Progress folds, shows its counts and bar under its title, and stays folded after a reload", async ({
+	page,
+}) => {
 	await open(page, {
-		current: overviewOf("msg_root", { waiting_on: [asking] }),
+		current: overviewOf("msg_root", {
+			waiting_on: [asking],
+			topics: {
+				items: [askTopic],
+				counts: { total: 1, done: 0, in_progress: 0, not_started: 0, stuck: 0, waiting: 1 },
+			},
+		}),
 	});
-	const fold = panel(page).getByRole("button", { name: "Fold or open Waiting on" });
+	const fold = panel(page).getByRole("button", { name: "Fold or open Progress" });
 	await expect(fold).toHaveAttribute("aria-expanded", "true");
 	await expect(panel(page).getByText("May I merge #12 now that CI is green?")).toBeVisible();
+	await expect(panel(page).locator('[data-glance="progress"]')).toHaveCount(0);
 
 	await fold.click();
 	await expect(fold).toHaveAttribute("aria-expanded", "false");
 	await expect(panel(page).getByText("May I merge #12 now that CI is green?")).toHaveCount(0);
+	const glance = panel(page).locator('[data-glance="progress"]');
+	await expect(glance).toContainText("1 topic · 1 waiting");
+
+	// The counts and the bar are under the header, full width, not squeezed beside "Progress".
+	const header = await fold.boundingBox();
+	const below = await glance.boundingBox();
+	const column = await panel(page).locator('[data-section="progress"]').boundingBox();
+	expect(header && below && column).toBeTruthy();
+	if (header && below && column) {
+		expect(below.y).toBeGreaterThanOrEqual(header.y + header.height - 1);
+		expect(below.width).toBeGreaterThan(column.width - 8);
+	}
 
 	await page.reload();
-	await expect(
-		panel(page).getByRole("button", { name: "Fold or open Waiting on" }),
-	).toHaveAttribute("aria-expanded", "false");
+	await expect(panel(page).getByRole("button", { name: "Fold or open Progress" })).toHaveAttribute(
+		"aria-expanded",
+		"false",
+	);
 	await expect(panel(page).getByText("May I merge #12 now that CI is green?")).toHaveCount(0);
-	await expect(panel(page).getByText("No agent is working on this thread.")).toBeVisible();
 });
 
-test("show more asks for more activity, until the hub has no more", async ({ page }) => {
-	const entry = (n: number) => ({
-		type: "reference_linked" as const,
-		at: `2026-12-01T10:${String(10 + n).padStart(2, "0")}:00Z`,
-		subject_id: `msg_${n}`,
-		title: `Link ${n}`,
-	});
-	const requests = await (async () => {
-		await open(page, { current: overviewOf("msg_root") });
-		return mockThreadOverview(page, "msg_root", (limit) =>
-			overviewOf("msg_root", {
-				activity: {
-					items: Array.from({ length: Math.min(limit, 30) }, (_, i) => entry(i)),
-					more: limit < 30,
-				},
-			}),
-		);
-	})();
-	await page.reload();
-	await expect(panel(page).getByText("Link 0 was linked")).toBeVisible();
-	const showMore = panel(page).getByRole("button", { name: "Show more" });
-	await expect(showMore).toBeVisible();
-	expect(requests.at(-1)).toBe(20);
-
-	await showMore.click();
-	await expect(panel(page).getByText("Link 29 was linked")).toBeVisible();
-	expect(requests.at(-1)).toBe(40);
-	await expect(showMore).toHaveCount(0);
-});
-
-test("a linked item's activity jumps to its message", async ({ page }) => {
+test("Waiting on you appears only when something waits on me, and jumps to its message", async ({
+	page,
+}) => {
 	await open(page, {
 		current: overviewOf("msg_root", {
-			activity: {
-				items: [
-					{
-						type: "reference_linked",
-						at: "2026-12-01T10:45:00Z",
-						actor: annasAgent,
-						subject_id: "msg_reply",
-						title: "acme/web-app#12",
-					},
-				],
-				more: false,
-			},
+			waiting_on: [
+				asking,
+				{ ...asking, id: "hnd_1", kind: "handoff", title: "Fix CI", who: [bob] },
+			],
+			topics: topicsOf([
+				askTopic,
+				{ ...askTopic, kind: "handoff", id: "hnd_1", title: "Fix CI", who: [bob] },
+			]),
 		}),
 	});
-	await panel(page).getByRole("button", { name: "Show the message" }).click();
-	await expect(page).toHaveURL(/\/threads\/msg_root\?message=msg_reply$/);
+	const tag = panel(page).getByRole("button", { name: "Waiting on you: 1" });
+	await expect(tag).toBeVisible();
+	await tag.click();
+	await expect(page).toHaveURL(/message=msg_reply/);
 });
 
-test("Add someone starts a mention in the reply box", async ({ page }) => {
-	await open(page, { current: overviewOf("msg_root", { participants: [annasAgent, bob] }) });
-	await expect(panel(page).getByRole("listitem").filter({ hasText: "Bob" })).toHaveCount(1);
+test("nothing waits on me when the ask is Bob's: no tag, but the row says who it waits on", async ({
+	page,
+}) => {
+	await open(page, {
+		current: overviewOf("msg_root", {
+			waiting_on: [{ ...asking, who: [bob] }],
+			topics: topicsOf([{ ...askTopic, who: [bob] }]),
+		}),
+	});
+	await expect(panel(page).getByText(/Waiting on Bob · since/)).toBeVisible();
+	await expect(panel(page).getByText(/Waiting on you/)).toHaveCount(0);
+});
+
+test("people are avatars with their names on hover; more than eight is +n with a popover; Add someone starts a mention", async ({
+	page,
+}) => {
+	const guests = Array.from({ length: 9 }, (_, i) => ({
+		type: "user" as const,
+		id: `usr_g${i}`,
+		handle: `guest${i}`,
+		display_name: `Guest ${i}`,
+	}));
+	await open(page, {
+		current: overviewOf("msg_root", { participants: [annasAgent, bob, ...guests] }),
+	});
+	const people = panel(page).getByRole("list", { name: "People" });
+	// Eight avatars (each named for assistive technology) and the rest behind +3.
+	await expect(people.getByRole("button", { name: /^(Bob|Guest)/ })).toHaveCount(7);
+	await expect(people.getByRole("link", { name: /Anna's agent/ })).toHaveCount(1);
+	await people.getByRole("button", { name: /^Bob/ }).hover();
+	await expect(page.getByText("Bob @bob", { exact: true })).toBeVisible();
+
+	const more = panel(page).getByRole("button", { name: "3 more people" });
+	await expect(more).toHaveText("+3");
+	await more.click();
+	await expect(page.getByText("Guest 8")).toBeVisible();
+	await expect(page.getByText("Guest 6")).toHaveCount(1);
+	await page.keyboard.press("Escape");
 
 	await panel(page).getByRole("button", { name: "Add someone" }).click();
 	const composer = page.getByRole("combobox").last();
@@ -299,7 +355,7 @@ test("a failed read says so and tries again", async ({ page }) => {
 	await expect(panel(page).getByText("Couldn't load where this thread stands.")).toBeVisible();
 	state.failing = false;
 	await panel(page).getByRole("button", { name: "Try again" }).click();
-	await expect(panel(page).getByText("No agent is working on this thread.")).toBeVisible();
+	await expect(panel(page).getByText("Agents: 0")).toBeVisible();
 });
 
 const themes = ["light", "dark", "high-contrast"] as const;
@@ -312,15 +368,6 @@ for (const theme of themes) {
 					counts: { total: 4, done: 1, in_progress: 1, not_started: 0, stuck: 0, waiting: 1 },
 					items: [
 						{
-							kind: "ask",
-							title: "May I merge #12 now that CI is green?",
-							bucket: "waiting",
-							state: "open",
-							who: [anna],
-							id: "ask_1",
-							message_id: "msg_reply",
-						},
-						{
 							kind: "open_point",
 							title: "Wording",
 							bucket: "in_progress",
@@ -328,6 +375,7 @@ for (const theme of themes) {
 							who: [],
 							id: "msg_review",
 						},
+						askTopic,
 						{
 							kind: "reference",
 							title: "acme/web-app#12",
@@ -382,93 +430,32 @@ for (const theme of themes) {
 					status: "running",
 					agent_status: "running",
 					goal: "The Overview shows where the thread stands",
-					decisions: [
-						{ text: "Reuse the jump action", message_id: "msg_review" },
-						{ text: "No editor in the Overview" },
-					],
-					open_points: [
-						{
-							text: "Wording of the empty line",
-							state: "in_progress",
-							owner: anna,
-						},
-						{ text: "Colours in high contrast", state: "stuck" },
-					],
-					steps: [
-						{ title: "Names", state: "done" },
-						{ title: "Layout", state: "working" },
-					],
-					updated_at: "2026-12-01T10:36:00Z",
-					updated_by: annasAgent,
-				},
-				activity: {
-					items: [
-						{
-							type: "ask_asked",
-							at: "2026-12-01T10:30:00Z",
-							actor: annasAgent,
-							subject_id: "ask_1",
-							title: asking.title,
-						},
-					],
-					more: true,
+					decisions: [],
+					open_points: [],
+					steps: [],
 				},
 			}),
 		});
-		await expect(panel(page).getByText("Anna's agent is working…")).toBeVisible();
-		await expect(panel(page).getByText("Anna has it")).toBeVisible();
+		await expect(panel(page).getByText("Agents: 1")).toBeVisible();
+		await expect(panel(page).getByText("Waiting on you: 1")).toBeVisible();
+		await expect(panel(page).getByText("Odd one")).toBeVisible();
+		// Links are the pull requests' and issues' one place: Progress has no row for them.
+		await expect(
+			panel(page).locator('[data-section="progress"]').getByText("acme/web-app#12"),
+		).toHaveCount(0);
+		await expect(
+			panel(page).locator('[data-section="references"]').getByText("Retry migration"),
+		).toBeVisible();
 		await page.screenshot({ path: screenshotPath(`390-thread-panel-${theme}.png`) });
 	});
 }
 
-test("the Summary says where the thread stands, and Decisions shows the Overview's decisions that jump, points with state and owner, steps, an unknown state as open (#548)", async ({
-	page,
-}) => {
-	await open(page, {
-		current: overviewOf("msg_root", {
-			overview: {
-				version: 2,
-				status: "blocked",
-				agent_status: "blocked",
-				goal: "Show where the thread stands",
-				decisions: [
-					{ text: "Reuse the jump action", message_id: "msg_root" },
-					{ text: "No editor" },
-				],
-				open_points: [
-					{ text: "Wording", state: "in_progress", owner: anna },
-					{ text: "Parked idea", state: "paused" as never },
-				],
-				steps: [{ title: "Schema", state: "done" }],
-				updated_at: "2026-12-01T10:30:00Z",
-				updated_by: annasAgent,
-			},
-		}),
-	});
-	// The Summary (#549) says where the thread stands; the card's decisions and points are the Decisions section.
-	const summary = panel(page).locator('[data-section="summary"]');
-	await expect(summary.getByText("Blocked")).toBeVisible();
-	await expect(summary.getByText("Show where the thread stands")).toBeVisible();
-	const decisions = panel(page).locator('[data-section="decisions"]');
-	await expect(decisions.getByText("In progress")).toBeVisible();
-	await expect(decisions.getByText("Anna has it")).toBeVisible();
-	await expect(decisions.getByText(/Updated .* by Anna's agent/)).toBeVisible();
-	await expect(decisions.getByText("Open", { exact: true })).toBeVisible();
-	await expect(decisions.getByText("Schema")).toBeVisible();
-	await expect(decisions.getByText("An agent fills this in as the work moves")).toHaveCount(0);
-
-	// Only the decision that names a message has a jump.
-	await expect(decisions.getByRole("button", { name: "Show where it was decided" })).toHaveCount(1);
-	await decisions.getByRole("button", { name: "Show where it was decided" }).click();
-	await expect(page).toHaveURL(/message=msg_root/);
-});
-
-test("a thread.overview_updated event updates the Overview live, and its Activity says who set what (#548)", async ({
+test("the head says where the thread stands, and a thread.overview_updated event updates it live (#548)", async ({
 	page,
 }) => {
 	const overview = { current: overviewOf("msg_root") };
 	const { stream } = await open(page, overview);
-	await expect(panel(page).getByText(/An agent fills this in as the work moves/)).toBeVisible();
+	await expect(panel(page).getByText("No goal yet: the agent sets it")).toBeVisible();
 
 	overview.current = overviewOf("msg_root", {
 		overview: {
@@ -482,19 +469,16 @@ test("a thread.overview_updated event updates the Overview live, and its Activit
 			updated_at: "2026-12-01T10:40:00Z",
 			updated_by: annasAgent,
 		},
-		activity: {
-			items: [
-				{
-					type: "overview_updated",
-					at: "2026-12-01T10:40:00Z",
-					actor: annasAgent,
-					subject_id: "msg_root",
-					title: "waiting on the staging DB",
-					state: "blocked",
-				},
-			],
-			more: false,
-		},
+		topics: topicsOf([
+			{
+				kind: "open_point",
+				title: "Waiting on the staging DB",
+				bucket: "stuck",
+				state: "stuck",
+				who: [],
+				id: "msg_root",
+			},
+		]),
 	});
 	stream.publish(
 		hubEvent(1, "thread.overview_updated", "thread:msg_root", {
@@ -508,8 +492,9 @@ test("a thread.overview_updated event updates the Overview live, and its Activit
 	const summary = panel(page).locator('[data-section="summary"]');
 	await expect(summary.getByText("Move staging to the new region")).toBeVisible();
 	await expect(summary.getByText("Blocked")).toBeVisible();
+	// The open point is a Progress topic now; there is no Decisions section for it.
 	await expect(
-		panel(page).getByText("Anna's agent set blocked: waiting on the staging DB"),
+		panel(page).locator('[data-section="progress"]').getByText("Waiting on the staging DB"),
 	).toBeVisible();
 });
 
@@ -538,23 +523,16 @@ test("an open point's topic carries the thread id and doesn't jump to a message 
 	await expect(progress.getByRole("button", { name: "Show the message" })).toHaveCount(0);
 });
 
-test("the Progress says how many topics there are and how far each is; a row jumps to its message (#278)", async ({
+test("Progress counts its topics without the pull requests, puts what waits first, and a row jumps to its message (#278, #652)", async ({
 	page,
 }) => {
 	await open(page, {
 		current: overviewOf("msg_root", {
+			waiting_on: [asking],
 			topics: {
-				counts: { total: 3, done: 1, in_progress: 0, not_started: 0, stuck: 1, waiting: 1 },
+				// The hub counts the pull request too; the panel counts the rows it shows.
+				counts: { total: 4, done: 2, in_progress: 0, not_started: 0, stuck: 1, waiting: 1 },
 				items: [
-					{
-						kind: "ask",
-						title: "May I merge?",
-						bucket: "waiting",
-						state: "open",
-						who: [anna],
-						id: "ask_1",
-						message_id: "msg_reply",
-					},
 					{
 						kind: "handoff",
 						title: "Fix CI",
@@ -564,15 +542,45 @@ test("the Progress says how many topics there are and how far each is; a row jum
 						id: "hnd_1",
 					},
 					{ kind: "step", title: "Plan", bucket: "done", state: "done", who: [], id: "msg_root" },
+					askTopic,
+					{
+						kind: "reference",
+						title: "acme/web-app#12",
+						bucket: "done",
+						state: "merged",
+						who: [],
+						id: "msg_pr",
+					},
 				],
 			},
 		}),
 	});
 	const progress = panel(page).locator('[data-section="progress"]');
 	await expect(progress.getByText("3 topics · 1 done · 1 stuck · 1 waiting")).toBeVisible();
-	await expect(progress.getByText("May I merge?")).toBeVisible();
+	await expect(progress.getByText("acme/web-app#12")).toHaveCount(0);
+	// The waiting ask is the first row.
+	await expect(progress.getByRole("listitem").first()).toContainText(
+		"May I merge #12 now that CI is green?",
+	);
 	// Only the rows that name a message jump: an open point's or step's id is the thread's (#600).
 	await expect(progress.getByRole("button", { name: "Show the message" })).toHaveCount(1);
 	await progress.getByRole("button", { name: "Show the message" }).first().click();
 	await expect(page).toHaveURL(/message=msg_reply/);
+});
+
+test("the agents tag turns red when an agent failed, and its popover says so", async ({ page }) => {
+	const overview = { current: overviewOf("msg_root") };
+	const { stream } = await open(page, overview);
+	const tag = panel(page).locator('[data-tag="agents"]');
+	await expect(tag).toHaveAttribute("data-tone", "neutral");
+
+	overview.current = overviewOf("msg_root", {
+		agents: [
+			{ agent: annasAgent, state: "failed", runner_offline: false, since: "2026-12-01T10:35:00Z" },
+		],
+	});
+	stream.publish(activityChanged(1, "msg_root", annasAgent, "failed", "2026-12-01T10:35:00Z"));
+	await expect(tag).toHaveAttribute("data-tone", "danger");
+	await panel(page).getByRole("button", { name: "Agents: 1" }).click();
+	await expect(page.getByRole("dialog").getByText("Anna's agent couldn't finish.")).toBeVisible();
 });

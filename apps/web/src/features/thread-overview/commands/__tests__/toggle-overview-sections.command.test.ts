@@ -17,15 +17,7 @@ function memory(): IStorageAdapter {
 	};
 }
 
-const all = [
-	"overview.progress",
-	"overview.decisions",
-	"overview.agents",
-	"overview.waiting",
-	"overview.references",
-	"overview.participants",
-	"overview.activity",
-];
+const all = ["overview.progress", "overview.references"];
 
 describe("ToggleOverviewSectionsCommand handler (#549)", () => {
 	it("folds every section but never the Summary, opens them all again, and leaves other folds alone", () => {
@@ -37,7 +29,7 @@ describe("ToggleOverviewSectionsCommand handler (#549)", () => {
 
 		run(ToggleOverviewSectionsCommand(), context);
 		// One is open again by hand: the key folds what is left.
-		prefs.toggleSection("overview.agents");
+		prefs.toggleSection("overview.references");
 		run(ToggleOverviewSectionsCommand(), context);
 		run(ToggleOverviewSectionsCommand(), context);
 
