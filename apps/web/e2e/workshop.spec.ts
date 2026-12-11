@@ -125,6 +125,15 @@ for (const theme of themes) {
 			await page.keyboard.press("Escape");
 			await expect(dialog).toBeHidden();
 
+			// The form dialog: wider, with a value to copy and a file to pick (the Connect dialog's parts).
+			await workshop.getByRole("button", { name: "Open form dialog" }).click();
+			const formDialog = page.getByRole("dialog", { name: "Connect a service" });
+			await expect(formDialog.getByRole("textbox", { name: "Webhook URL" })).toBeVisible();
+			await expect(formDialog.getByRole("button", { name: "Copy the webhook URL" })).toBeVisible();
+			await expect(formDialog.locator('input[type="file"]')).toHaveAttribute("accept", ".pem");
+			await page.keyboard.press("Escape");
+			await expect(formDialog).toBeHidden();
+
 			await workshop.getByRole("button", { name: "Open menu" }).click();
 			const menu = page.getByRole("menu");
 			await expect(menu.getByRole("menuitem", { name: /Open thread/ })).toBeVisible();

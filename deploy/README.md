@@ -136,7 +136,11 @@ setting up the connection again re-seals it).
   App on the org (all repositories, or the ones your agents work in). The installation's id is the number in its URL
   (`github.com/organizations/<org>/settings/installations/<id>`); the App id is on the App's settings page.
 
-**3. Connect.** As an admin, with your own login (an agent token is refused):
+**3. Connect.** **In the web:** as an admin, open Settings → Hub → Connections and choose Connect… on the GitHub card: the dialog
+shows the webhook URL to paste into the App (copy it), the permissions and events to tick, and takes the App id, the installation
+id, the private key (pick the `.pem` file) and the webhook secret (**Generate** makes a random one; paste the same into the App). The
+private key and the secret are sent once and never shown again; **Revoke…** on the card ends the connection. **Or with the CLI**, as an
+admin, with your own login (an agent token is refused):
 
 ```sh
 hub admin connections create github --app-id <id> --installation-id <id> \
@@ -197,7 +201,8 @@ the key reads** (`hub admin connections get <id>` lists them) and ignores the re
 HTTPS: Linear must reach it**; behind NAT the hub gets no live events and fetches every few minutes instead), data change types
 **Issues** and **Comments** only, **all public teams** (or the teams the key reads), and copy the webhook's **signing secret**.
 
-**3. Connect.** As an admin, with your own login:
+**3. Connect.** **In the web:** as an admin, Settings → Hub → Connections, Connect… on the Linear card (the webhook URL to paste into
+Linear, then the API key and the signing secret). **Or with the CLI**, as an admin, with your own login:
 
 ```sh
 hub admin connections create linear --api-key-file linear-api-key.txt --webhook-secret-file linear-webhook-secret.txt

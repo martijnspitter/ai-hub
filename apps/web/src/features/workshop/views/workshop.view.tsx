@@ -9,8 +9,10 @@ import { Badge, type BadgeTone } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { Combobox } from "@/shared/ui/combobox";
+import { CopyField } from "@/shared/ui/copy-field";
 import { Dialog, DialogClose } from "@/shared/ui/dialog";
 import { fieldClass } from "@/shared/ui/field-styles";
+import { FilePickButton } from "@/shared/ui/file-pick-button";
 import { Icon } from "@/shared/ui/icon";
 import { IconButton } from "@/shared/ui/icon-button";
 import { Input } from "@/shared/ui/input";
@@ -62,6 +64,7 @@ const sampleChart = JSON.stringify({
 	},
 });
 const copyNothing = () => Promise.resolve(true);
+const pickNothing = () => undefined;
 const downloadNothing = () => undefined;
 
 const tones: readonly BadgeTone[] = ["neutral", "accent", "success", "warning", "danger"];
@@ -217,6 +220,24 @@ export function WorkshopView() {
 							defaultValue={translate("workshop.sample.value")}
 						/>
 					</Specimen>
+					<Specimen label={translate("workshop.copyField")}>
+						<CopyField
+							id="workshop-copy-field"
+							fieldLabel={translate("workshop.sample.copyFieldLabel")}
+							value={translate("workshop.sample.copyFieldValue")}
+							label={translate("workshop.sample.copy")}
+							copiedLabel={translate("workshop.sample.copied")}
+							copyAriaLabel={translate("workshop.sample.copyAria")}
+							onCopy={copyNothing}
+						/>
+					</Specimen>
+					<Specimen label={translate("workshop.filePick")}>
+						<div>
+							<FilePickButton accept=".pem" onPick={pickNothing}>
+								{translate("workshop.sample.pickFile")}
+							</FilePickButton>
+						</div>
+					</Specimen>
 				</Section>
 
 				<Section id="ws-choice" title={translate("workshop.choice")}>
@@ -306,6 +327,39 @@ export function WorkshopView() {
 								</>
 							}
 						/>
+					</Specimen>
+					<Specimen label={translate("workshop.formDialog")}>
+						<Dialog
+							trigger={<Button>{translate("workshop.open.formDialog")}</Button>}
+							title={translate("workshop.sample.formDialogTitle")}
+							description={translate("workshop.sample.formDialogDescription")}
+							size="wide"
+							footer={
+								<>
+									<DialogClose render={<Button>{translate("workshop.sample.cancel")}</Button>} />
+									<DialogClose
+										render={
+											<Button variant="primary">{translate("workshop.sample.confirm")}</Button>
+										}
+									/>
+								</>
+							}
+						>
+							<CopyField
+								id="workshop-form-copy-field"
+								fieldLabel={translate("workshop.sample.copyFieldLabel")}
+								value={translate("workshop.sample.copyFieldValue")}
+								label={translate("workshop.sample.copy")}
+								copiedLabel={translate("workshop.sample.copied")}
+								copyAriaLabel={translate("workshop.sample.copyAria")}
+								onCopy={copyNothing}
+							/>
+							<div>
+								<FilePickButton accept=".pem" onPick={pickNothing}>
+									{translate("workshop.sample.pickFile")}
+								</FilePickButton>
+							</div>
+						</Dialog>
 					</Specimen>
 					<Specimen label={translate("workshop.popover")}>
 						<Popover
