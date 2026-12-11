@@ -3,6 +3,7 @@ import { useInjected } from "@/core/di/use-injected";
 import { useLayoutRepository } from "@/core/repositories/use-layout.repository";
 import { useCommandCentreRepository } from "../repositories/use-command-centre.repository";
 import { CommandCentreServiceToken } from "../services/command-centre.service";
+import { commandCentreInputId } from "../views/command-centre-bar.view";
 
 /**
  * The command centre's frame (`⌘K`): the dialog and which of its bodies is on top, the root list or the view the person
@@ -23,6 +24,14 @@ export function useCommandCentre() {
 			wide: view?.Detail !== undefined && !narrow,
 		},
 		handlers: {
+			/** Opening focuses the box with the remembered text selected: typing replaces it, `⌫` clears it (#648). */
+			initialFocus: (): HTMLElement | null => {
+				const input = document.getElementById(commandCentreInputId);
+				if (input instanceof HTMLInputElement) {
+					input.select();
+				}
+				return input;
+			},
 			onOpenChange: (next: boolean, reason: string) =>
 				void service.change(
 					next ? { panel: "search" } : reason === "escape-key" ? { escape: true } : { panel: null },

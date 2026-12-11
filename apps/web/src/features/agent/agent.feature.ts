@@ -37,6 +37,7 @@ import { GrantDetailView } from "./views/grant-detail.view";
  */
 const grantsCommandView = defineCommandView({
 	id: "agent.grants",
+	resumable: true,
 	title: "commandCentre.view.grants",
 	placeholder: "agent.grantView.placeholder",
 	source: "local",

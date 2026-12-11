@@ -65,6 +65,7 @@ import { DirectDetailView } from "./views/direct-detail.view";
  */
 const directCommandView = defineCommandView({
 	id: "chat.direct",
+	resumable: true,
 	title: "commandCentre.view.direct",
 	placeholder: "chat.direct.placeholder",
 	source: "local",
@@ -86,6 +87,7 @@ const directCommandView = defineCommandView({
  */
 const channelsCommandView = defineCommandView({
 	id: "chat.channels",
+	resumable: true,
 	title: "commandCentre.view.channels",
 	placeholder: "channels.view.placeholder",
 	source: "local",

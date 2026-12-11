@@ -75,6 +75,12 @@ export interface CommandViewDefinition {
 	 * (fuzzy). `remote`: the view's own source answers the query (server side, debounced and cancellable); no filtering.
 	 */
 	readonly source: "local" | "remote";
+	/**
+	 * The view survives closing the command centre (#648): `⌘K` again within 90 seconds lands in it. Default false: a view
+	 * that reads the action context of what is on screen (a thread to link, a handoff) would act on the wrong one after
+	 * the person moved. Restoring drops non-resumable views from the top down.
+	 */
+	readonly resumable?: boolean;
 	/** An optional dropdown beside the search bar; its options come with the data. */
 	readonly accessory?: { readonly label: TranslationKey; readonly defaultOption: string };
 	/** The detail pane for the highlighted item, shown when the screen is wide enough. */
