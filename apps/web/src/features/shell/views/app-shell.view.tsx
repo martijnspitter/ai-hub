@@ -18,20 +18,25 @@ import { Dialog } from "@/shared/ui/dialog";
 import { Icon } from "@/shared/ui/icon";
 import { KeyCaps } from "@/shared/ui/key-caps";
 import { Logo } from "@/shared/ui/logo";
+import { type NavLevel, NavRow, navRowControl } from "@/shared/ui/nav-row";
 import type { NavPlaceViewModel } from "../types/shell.types";
 import { useAppShell } from "../use-cases/use-app-shell.use-case";
 
-function PlaceLink({ place, exact }: { place: NavPlaceViewModel; exact?: boolean }) {
+function PlaceLink({
+	place,
+	exact,
+	level = 0,
+}: {
+	place: NavPlaceViewModel;
+	exact?: boolean;
+	level?: NavLevel;
+}) {
 	return (
-		<CommandLink
-			href={place.to}
-			className="flex items-center gap-2 rounded-control px-2 py-1 text-ink-muted hover:bg-hover hover:text-ink"
-			exact={exact ?? false}
-			activeClassName="bg-selected font-medium text-ink"
-		>
-			<Icon name={place.icon} />
-			{place.label}
-		</CommandLink>
+		<NavRow level={level} lead={<Icon name={place.icon} />}>
+			<CommandLink href={place.to} className={navRowControl} exact={exact ?? false}>
+				{place.label}
+			</CommandLink>
+		</NavRow>
 	);
 }
 
@@ -93,10 +98,8 @@ function SidebarContent({
 							<PlaceLink place={viewModel.places.work} exact />
 							<GetStartedNavView />
 							<MeNavView />
-							<div className="ml-4 flex flex-col gap-0.5">
-								<PlaceLink place={viewModel.places.sessions} />
-								<SwarmsNavView />
-							</div>
+							<PlaceLink place={viewModel.places.sessions} level={1} />
+							<SwarmsNavView />
 						</nav>
 					</div>
 					<div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto">
