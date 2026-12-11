@@ -9,23 +9,21 @@ import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import { AgentServiceToken, useSessionTailRepository } from "@/features/agent";
 import { useNow } from "@/shared/lib/use-now";
 import {
-	useActivityLimitRepository,
 	useOverviewRevisionRepository,
 	useThreadOverviewRepository,
 } from "../repositories/use-thread-overview.repository";
 import { toThreadOverviewViewModel } from "../services/thread-overview.mapper";
 import { ThreadOverviewServiceToken } from "../services/thread-overview.service";
-import { ACTIVITY_MAX, ACTIVITY_PAGE } from "../types/overview.types";
 
 /** How often a queued agent's line is read against the clock; its minutes move slowly. */
 const CLOCK_TICK_MS = 5000;
 
 export interface ThreadOverviewProps {
 	readonly threadId: string;
-	/** The thread's title, for the Summary. */
-	readonly title: string;
 	/** The thread's own path: a jump to one of its messages is this path with `?message=`. */
 	readonly threadPath: string;
+	/** Who I am: what waits on me is `Waiting on you`. */
+	readonly myUserId: string | null;
 	/** Ids of the messages I posted in the thread: they tell "your message is next" from someone else's. */
 	readonly myMessageIds: ReadonlySet<string>;
 	/** Where an action leaves to when the panel is a sheet over the thread (so the sheet closes); null beside it. */
@@ -35,13 +33,13 @@ export interface ThreadOverviewProps {
 
 /**
  * What the thread panel shows (#390): `get_thread_overview` read when the panel opens, and again, after a short pause,
- * when an event that can change it arrives (`revision`). "Show more" raises the activity limit and reads again.
+ * when an event that can change it arrives (`revision`).
  * Jumping to a message, adding someone and folding a section are actions.
  */
 export function useThreadOverview({
 	threadId,
-	title,
 	threadPath,
+	myUserId,
 	myMessageIds,
 	dismissPath,
 	onHide,
@@ -53,25 +51,24 @@ export function useThreadOverview({
 	const scopes = useInjected(ViewScopeServiceToken);
 	const scope = useId();
 	const overview = useThreadOverviewRepository(threadId);
-	const activityLimit = useActivityLimitRepository(threadId);
 	const revision = useOverviewRevisionRepository(threadId);
 	const load = useLoadStatusRepository(scope, "overview");
 	const { folded } = useUiPrefsRepository();
 	const published = useActionContextRepository();
 
-	// Read when the thread opens and when the person asks for more activity.
+	// Read when the thread opens.
 	useEffect(() => {
-		void service.loadOverview(scope, threadId, activityLimit);
+		void service.loadOverview(scope, threadId);
 		// Your agent's sessions and runners tell which agent line may copy its terminal command, and where to run it (#413); read quietly.
 		void agent.loadSessionTailTargetsQuietly();
-	}, [service, agent, scope, threadId, activityLimit]);
+	}, [service, agent, scope, threadId]);
 
 	// An event that can change the overview: read again after a pause. Not before the first read has something to
 	// replace (that read is already on its way).
 	// biome-ignore lint/correctness/useExhaustiveDependencies: only a new event (revision) reads again
 	useEffect(() => {
 		if (revision > 0 && overview) {
-			service.loadOverviewSoon(scope, threadId, activityLimit);
+			service.loadOverviewSoon(scope, threadId);
 		}
 	}, [revision]);
 
@@ -83,12 +80,11 @@ export function useThreadOverview({
 	const viewModel = toThreadOverviewViewModel(overview, {
 		load,
 		folded,
-		activityLimit,
 		myMessageIds,
+		myUserId,
 		canAddSomeone: published.contexts.includes("composer"),
 		now,
 		threadId,
-		title,
 		tails,
 	});
 
@@ -98,12 +94,7 @@ export function useThreadOverview({
 			onHide,
 			onToggleFold: (section: string) =>
 				void actions.runById("sidebar.toggleSection", contextOf({ section })),
-			onShowMore: () =>
-				void service.changeActivityLimit(
-					threadId,
-					Math.min(activityLimit + ACTIVITY_PAGE, ACTIVITY_MAX),
-				),
-			onRetry: () => void service.loadOverview(scope, threadId, activityLimit),
+			onRetry: () => void service.loadOverview(scope, threadId),
 			onCopyTail: (sessionId: string, runnerName: string) =>
 				void actions.runById("session.copyTailCommand", contextOf({ sessionId, runnerName })),
 			onJump: (messageId: string) =>

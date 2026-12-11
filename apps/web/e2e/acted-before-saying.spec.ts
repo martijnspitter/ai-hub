@@ -172,10 +172,13 @@ test("the thread Overview's Agents line notes your agent's session, not another 
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.goto("/channels/dev/threads/msg_root");
 
+	// The agents' lines are in the popover of the `Agents` tag (#652).
 	const panel = page.getByRole("complementary", { name: "Overview" });
-	await expect(panel.getByText("Anna's agent is working…")).toBeVisible();
-	await expect(panel.getByTestId("acted-note")).toHaveText(noteText);
-	await expect(panel.getByTestId("acted-note")).toHaveAttribute("title", "First action: Edit");
+	await panel.getByRole("button", { name: "Agents: 1" }).click();
+	const popover = page.getByRole("dialog");
+	await expect(popover.getByText("Anna's agent is working…")).toBeVisible();
+	await expect(popover.getByTestId("acted-note")).toHaveText(noteText);
+	await expect(popover.getByTestId("acted-note")).toHaveAttribute("title", "First action: Edit");
 });
 
 test("My agent counts the open sessions that acted first; ended ones drop out", async ({

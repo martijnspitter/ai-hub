@@ -27,23 +27,23 @@ describe("ThreadOverviewService", () => {
 	beforeEach(() => vi.useFakeTimers());
 	afterEach(() => vi.useRealTimers());
 
-	it("reads the overview quietly, tracked as `overview`, with the activity limit", async () => {
+	it("reads the overview quietly, tracked as `overview`", async () => {
 		const { executed, tracked, service } = setup();
-		await service.loadOverview("s1", "msg_1", 40);
+		await service.loadOverview("s1", "msg_1");
 
 		expect(tracked).toEqual(["s1:overview"]);
 		expect(executed[0]).toMatchObject({
 			type: "get_thread_overview",
-			payload: { threadId: "msg_1", activityLimit: 40 },
+			payload: { threadId: "msg_1" },
 			meta: { quietFailure: true },
 		});
 	});
 
 	it("reads again once after a burst of events", async () => {
 		const { executed, service } = setup();
-		service.loadOverviewSoon("s1", "msg_1", 20);
+		service.loadOverviewSoon("s1", "msg_1");
 		await vi.advanceTimersByTimeAsync(overviewDebounceMs - 10);
-		service.loadOverviewSoon("s1", "msg_1", 20);
+		service.loadOverviewSoon("s1", "msg_1");
 		await vi.advanceTimersByTimeAsync(overviewDebounceMs - 10);
 		expect(executed).toEqual([]);
 
@@ -53,21 +53,10 @@ describe("ThreadOverviewService", () => {
 
 	it("a read now cancels the wait for a later one", async () => {
 		const { executed, service } = setup();
-		service.loadOverviewSoon("s1", "msg_1", 20);
-		await service.loadOverview("s1", "msg_1", 40);
+		service.loadOverviewSoon("s1", "msg_1");
+		await service.loadOverview("s1", "msg_1");
 		await vi.advanceTimersByTimeAsync(overviewDebounceMs * 2);
 
-		expect(executed.map((command) => command.payload)).toEqual([
-			{ threadId: "msg_1", activityLimit: 40 },
-		]);
-	});
-
-	it("changes the activity limit with a local command", async () => {
-		const { executed, service } = setup();
-		await service.changeActivityLimit("msg_1", 40);
-		expect(executed[0]).toMatchObject({
-			type: "change_activity_limit",
-			payload: { threadId: "msg_1", limit: 40 },
-		});
+		expect(executed.map((command) => command.payload)).toEqual([{ threadId: "msg_1" }]);
 	});
 });
