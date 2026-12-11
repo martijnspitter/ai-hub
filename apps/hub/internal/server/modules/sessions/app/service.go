@@ -52,7 +52,9 @@ type Service struct {
 	triggers  auth.SessionTriggers // what triggered a thread's turns: the hub's wake and handoff records (asks)
 	tokens    auth.SessionTokens   // the token store (identity)
 	subAgents SubAgents            // sub-agents' state, for their tokens (swarms)
-	cascade   RepoCascade          // where a new thread's repo comes from (#291)
+	// invocations says who asked for a command run, for its turn's token (extensions); nil: no command run mints.
+	invocations Invocations
+	cascade     RepoCascade // where a new thread's repo comes from (#291)
 }
 
 // SubAgents is what the sessions module knows about swarms' sub-agents: a session on a sub-agent's brief thread is the
@@ -64,6 +66,15 @@ type SubAgents interface {
 	// ended since the previous lead-wake mint (nil: never).
 	LeadWakeAllowed(ctx context.Context, agentID, swarmID, threadID string, since *time.Time) (bool, error)
 }
+
+// Invocations is what the sessions module knows about command runs (ADR-0038): the extensions module implements it.
+type Invocations interface {
+	// CommandTrigger is who asked for the invocation, found only when it is the agent's, running, and in this thread.
+	CommandTrigger(ctx context.Context, agentID, threadID, invocationID string) (invokerID string, found bool, err error)
+}
+
+// WithInvocations wires command runs: a turn that runs an invocation may mint its token.
+func WithInvocations(i Invocations) Option { return func(s *Service) { s.invocations = i } }
 
 // Option configures the service.
 type Option func(*Service)

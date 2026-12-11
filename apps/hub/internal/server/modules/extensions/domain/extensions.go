@@ -15,13 +15,23 @@ const (
 	TypeExtensionRegistered = "extension.registered"
 	TypeExtensionUnlinked   = "extension.unlinked"
 	TypeCommandInvoked      = "command.invoked"
+	TypeCommandStarted      = "command.started"
+	TypeCommandFinished     = "command.finished"
 )
 
 // Limits.
 const MaxExtensions = 20
 
-// Invocation states. Only queued exists until a runner picks one up (slice 2 of #430).
-const StateQueued = "queued"
+// Invocation states: queued until the daemon on the agent's runner takes it, running while its turn runs, then done or failed.
+const (
+	StateQueued  = "queued"
+	StateRunning = "running"
+	StateDone    = "done"
+	StateFailed  = "failed"
+)
+
+// MaxReasonRunes bounds the reason a failed invocation carries.
+const MaxReasonRunes = 300
 
 // Arg is one declared argument of a command.
 type Arg struct {
@@ -78,6 +88,9 @@ type CommandInvoked struct {
 	AgentID      string `json:"agent_id"`   // the agent that runs it: the invoker's own
 	InvokerID    string `json:"invoker_id"` // who asked: the person, or the agent itself
 	ThreadID     string `json:"thread_id,omitempty"`
+	// RunnerOffline: none of the agent's runners was connected as the invocation was recorded, so it waits for one (the thread
+	// says so, as for a message, #279). Optional, so version 1 stays.
+	RunnerOffline bool `json:"runner_offline,omitempty"`
 	// Args are the checked argument values, defaults filled in.
 	Args map[string]string `json:"args,omitempty"`
 }
@@ -85,8 +98,40 @@ type CommandInvoked struct {
 // EventType implements kernel.Event.
 func (CommandInvoked) EventType() string { return TypeCommandInvoked }
 
+// CommandStarted records that the daemon on the agent's runner took a queued invocation: its turn starts.
+type CommandStarted struct {
+	InvocationID string `json:"invocation_id"`
+	AgentID      string `json:"agent_id"`
+	RunnerID     string `json:"runner_id,omitempty"`
+	ThreadID     string `json:"thread_id,omitempty"`
+}
+
+// EventType implements kernel.Event.
+func (CommandStarted) EventType() string { return TypeCommandStarted }
+
+// CommandFinished records how an invocation ended: done, or failed with the daemon's own short reason (never a prompt's text, a
+// path or the turn's output).
+type CommandFinished struct {
+	InvocationID string `json:"invocation_id"`
+	AgentID      string `json:"agent_id"`
+	State        string `json:"state"`
+	Reason       string `json:"reason,omitempty"`
+	ThreadID     string `json:"thread_id,omitempty"`
+}
+
+// EventType implements kernel.Event.
+func (CommandFinished) EventType() string { return TypeCommandFinished }
+
 // Errors.
 var (
+	ErrInvocationNotFound = kernel.NotFound("invocation_not_found", "no such command invocation for this agent",
+		"The daemon takes only the invocations of its own agent (hub command run records them).")
+	ErrInvocationTaken = kernel.Conflict("invocation_taken", "another process took this invocation first, or it isn't queued any more",
+		"Nothing to do: the process that took it runs it.")
+	ErrInvocationNotRunning = kernel.Conflict("invocation_not_running", "this invocation isn't running",
+		"Take it first (start_command_invocation); only a running one is finished.")
+	ErrInvalidFinish = kernel.Invalid("invalid_finish_state", "an invocation ends done or failed",
+		"Send state done, or failed with a short reason.")
 	ErrTooManyExtensions = kernel.Conflict("too_many_extensions", "you have linked 20 extensions already",
 		"Unlink one you don't use (hub extension unlink <id>) before linking another.")
 	ErrExtensionNotFound = kernel.NotFound("extension_not_found", "no such extension linked by you",
@@ -135,6 +180,8 @@ type Run struct {
 	InvokerID    string
 	ThreadID     string
 	Args         map[string]string
+	// RunnerOffline: none of the agent's runners is connected now.
+	RunnerOffline bool
 	// OwnerTurn says the invoker may run commands that write: a person, or an agent in its owner's own turn. False for an agent
 	// in a session someone else's words started (ADR-0038 decision 5).
 	OwnerTurn bool
@@ -155,7 +202,7 @@ func Invoke(cmd *Command, r Run) ([]kernel.Event, error) {
 	}
 	return []kernel.Event{CommandInvoked{
 		InvocationID: r.InvocationID, UserID: r.UserID, ExtensionID: r.ExtensionID, CommandID: cmd.ID, Kind: cmd.Kind,
-		Effects: cmd.Effects, AgentID: r.AgentID, InvokerID: r.InvokerID, ThreadID: r.ThreadID, Args: args,
+		Effects: cmd.Effects, AgentID: r.AgentID, InvokerID: r.InvokerID, ThreadID: r.ThreadID, RunnerOffline: r.RunnerOffline, Args: args,
 	}}, nil
 }
 
@@ -213,4 +260,42 @@ func quote(s string) string {
 		s = s[:40] + "…"
 	}
 	return `"` + s + `"`
+}
+
+// Invocation is what the decisions below need of a recorded invocation.
+type Invocation struct {
+	ID       string
+	AgentID  string
+	ThreadID string
+	State    string
+}
+
+// Start decides taking a queued invocation: only a queued one is taken, by one process. runnerID is the runner's, when it is one.
+func Start(inv Invocation, runnerID string) ([]kernel.Event, error) {
+	if inv.State != StateQueued {
+		return nil, ErrInvocationTaken
+	}
+	return []kernel.Event{CommandStarted{InvocationID: inv.ID, AgentID: inv.AgentID, RunnerID: runnerID, ThreadID: inv.ThreadID}}, nil
+}
+
+// Finish decides ending a running invocation as done, or failed with a reason. Reporting the state it already has changes nothing
+// (a retry is safe); a queued invocation isn't finished, it is taken first, and one that ended differently stays as it ended.
+func Finish(inv Invocation, state, reason string) ([]kernel.Event, error) {
+	if state != StateDone && state != StateFailed {
+		return nil, ErrInvalidFinish
+	}
+	switch inv.State {
+	case state:
+		return nil, nil
+	case StateRunning:
+	default:
+		return nil, ErrInvocationNotRunning
+	}
+	if state == StateDone {
+		reason = ""
+	}
+	if r := []rune(reason); len(r) > MaxReasonRunes {
+		reason = string(r[:MaxReasonRunes-1]) + "…"
+	}
+	return []kernel.Event{CommandFinished{InvocationID: inv.ID, AgentID: inv.AgentID, State: state, Reason: reason, ThreadID: inv.ThreadID}}, nil
 }

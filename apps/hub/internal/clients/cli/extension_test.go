@@ -208,3 +208,35 @@ func TestAnAgentCannotLinkOrUnlink(t *testing.T) {
 		t.Fatalf("the agent running a command: %d %q %q", code, out, errOut)
 	}
 }
+
+// The daemon finds a linked extension's folder through the same file `hub extension link` writes, for its own hub only, and sees
+// a link or an unlink at once.
+func TestTheDaemonFindsALinkedExtensionsFolderForItsOwnHubOnly(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	sys := system{getenv: func(k string) string {
+		if k == "HUB_CONFIG_DIR" {
+			return dir
+		}
+		return ""
+	}}
+	find := linkedDirFor(sys, "https://hub.acme.test")
+	if _, ok := find("acme-gate"); ok {
+		t.Fatal("found an extension nobody linked")
+	}
+	if err := rememberLinked(sys, linkedExtension{Server: "https://hub.acme.test", ID: "acme-gate", Dir: "/src/gate"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := rememberLinked(sys, linkedExtension{Server: "https://other.test", ID: "acme-gate", Dir: "/src/elsewhere"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := find("acme-gate"); !ok || got != "/src/gate" {
+		t.Fatalf("linked for this hub: %q %v", got, ok)
+	}
+	if err := forgetLinked(sys, "https://hub.acme.test", "acme-gate"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := find("acme-gate"); ok {
+		t.Fatal("found an extension that was unlinked")
+	}
+}

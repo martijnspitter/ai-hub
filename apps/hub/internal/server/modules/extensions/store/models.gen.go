@@ -22,6 +22,11 @@ type CommandInvocation struct {
 	State       string
 	EventID     string
 	CreatedAt   time.Time
+	Scope       string
+	Reason      string
+	RunnerID    *string
+	StartedAt   *time.Time
+	FinishedAt  *time.Time
 }
 
 type Extension struct {

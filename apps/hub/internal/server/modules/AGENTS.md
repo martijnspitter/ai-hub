@@ -140,7 +140,7 @@ column on `messages` (`search`, config `hub_search`), so edits, deletes and rebu
 - **Personal**: every query is keyed by the installer (a person, or an agent's owner). Someone else's command is `command_not_found` (404), the
   same answer as for one that doesn't exist. Linking is `x-person-only`.
 - **`run_command` records `command.invoked`** (state `queued`, read model `command_invocations`) for the invoker's own agent. No inbox item, no wake:
-  the daemon picks queued invocations up in slice 2 (thread, extension id, command id, args, invoker, agent, as in the event). A `write` command
+  the daemon on the agent's runner picks queued invocations up (thread, extension id, command id, args, invoker, agent, as in the event). A `write` command
   needs `OwnerTurn` (`domain.Invoke`: a person, or an agent whose session scope is `agent` or that has no session); a `thread` session may run
   `read` commands in its own thread only (`sessionTargets["RunCommand"]` makes it name one), a `brief` token none. A test per refusal in
   `internal/server/extensions_test.go`.

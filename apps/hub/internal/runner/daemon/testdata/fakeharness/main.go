@@ -53,6 +53,7 @@ type Turn struct {
 	TokenPerm    uint32    `json:"token_perm"`     // the permission bits of $HUB_TOKEN_FILE
 	ProbeThread  int       `json:"probe_thread"`   // the status of a reply in $FAKE_HARNESS_PROBE_THREAD with its own token: 0 when not tried
 	ProbeRunners int       `json:"probe_runners"`  // the status of list_runners with its own token (runner administration is never a session's)
+	CommandJSON  string    `json:"command_json"`   // $HUB_COMMAND_CONTEXT_JSON: what a command's turn is about
 	Start        time.Time `json:"start"`
 	End          time.Time `json:"end"`
 }
@@ -70,7 +71,7 @@ func run() error {
 	args := os.Args[1:]
 	turn := Turn{Args: args, Start: time.Now(), Harness: os.Getenv("HUB_HARNESS"), SessionLabel: os.Getenv("HUB_SESSION_LABEL"),
 		TokenFile: os.Getenv("HUB_TOKEN_FILE"), TokenInEnv: os.Getenv("HUB_TOKEN") != "", Trigger: os.Getenv("HUB_TRIGGER"),
-		Repo: os.Getenv("HUB_REPO")}
+		Repo: os.Getenv("HUB_REPO"), CommandJSON: os.Getenv("HUB_COMMAND_CONTEXT_JSON")}
 	turn.Dir, _ = os.Getwd()
 	turn.Home, turn.SecretInEnv = os.Getenv("HOME"), os.Getenv("FAKE_HARNESS_SECRET") != ""
 	// A "canary-path" file in the working directory names a file a sandbox must not let it read.

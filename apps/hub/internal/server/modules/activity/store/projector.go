@@ -10,6 +10,7 @@ import (
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/activity/domain"
 	asksevents "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/events"
+	extensionsevents "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/extensions/events"
 	messagingevents "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/events"
 	sessionsevents "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/sessions/events"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
@@ -48,6 +49,10 @@ func NewProjector() Projector {
 	eventstore.On(r, sessionsevents.TypeSessionHeld, onSessionHeld)
 	eventstore.On(r, sessionsevents.TypeSessionReleased, onSessionReleased)
 	eventstore.On(r, messagingevents.TypeMessagePosted, onMessagePosted)
+	// A command run for the agent in a thread (ADR-0038): it waits for its runner like a wake, and a run that ended without
+	// a session ever starting says so.
+	eventstore.On(r, extensionsevents.TypeCommandInvoked, onCommandInvoked)
+	eventstore.On(r, extensionsevents.TypeCommandFinished, onCommandFinished)
 	return Projector{router: r}
 }
 
@@ -169,6 +174,44 @@ func onMessagePosted(ctx context.Context, q *Queries, e eventstore.Recorded, ev 
 		return q.ClearQueued(ctx, ClearQueuedParams{ThreadID: row.ThreadID, AgentID: row.AgentID, ChangedBy: e.ID})
 	}
 	return nil
+}
+
+// onCommandInvoked queues the agent in the thread the command runs in, unless a turn of it runs: the command waits behind it.
+func onCommandInvoked(ctx context.Context, q *Queries, e eventstore.Recorded, ev extensionsevents.CommandInvoked) error {
+	if ev.ThreadID == "" {
+		return nil
+	}
+	row, err := q.ActivityOf(ctx, ActivityOfParams{ThreadID: ev.ThreadID, AgentID: ev.AgentID})
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	if err == nil && domain.HoldsAWake(row.State) {
+		return nil
+	}
+	return set(ctx, q, e, ev.ThreadID, ev.AgentID, domain.StateQueued, ev.RunnerOffline, nil, nil)
+}
+
+// onCommandFinished ends the queued state of a command that never got a session (its prompt was missing, say): failed says so,
+// done leaves nothing going on. A run that had a session is ended by the session's own release.
+func onCommandFinished(ctx context.Context, q *Queries, e eventstore.Recorded, ev extensionsevents.CommandFinished) error {
+	if ev.ThreadID == "" {
+		return nil
+	}
+	row, err := q.ActivityOf(ctx, ActivityOfParams{ThreadID: ev.ThreadID, AgentID: ev.AgentID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if row.State != domain.StateQueued {
+		return nil
+	}
+	state := domain.StateIdle
+	if ev.State == "failed" {
+		state = domain.StateFailed
+	}
+	return set(ctx, q, e, ev.ThreadID, ev.AgentID, state, false, nil, nil)
 }
 
 // onSession runs f for the thread a session answers; a session from before the activity read model is skipped.

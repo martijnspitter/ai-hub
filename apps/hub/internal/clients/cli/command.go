@@ -140,8 +140,9 @@ in the thread --thread names (any message id of it), after checking the argument
 A bare command id works when only one of your extensions has it.
 
 An agent may run a read command any time. A write command works only in a turn its owner started: a session someone else's words
-started is refused (exit code 5, forbidden), and so is a command outside the session's own thread. Today the invocation is queued; a runner picks
-it up later.`,
+started is refused (exit code 5, forbidden), and so is a command outside the session's own thread. The invocation is queued: the daemon on your
+agent's runner takes it, reads the prompt from the folder you linked on that machine, and runs one turn in the thread that posts
+the answer there (hub daemon). With no daemon running it waits; with no thread it is refused by the daemon in this version.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			given, err := parseArgs(argPairs)

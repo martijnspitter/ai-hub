@@ -1,0 +1,45 @@
+# An example extension for the hub (ADR-0038): three prompt commands, no code. Link it with
+#   hub extension link packages/hub-examples
+# and run one in a thread:
+#   hub command run hub-examples/gate --arg subject=430 --thread msg_…
+id = "hub-examples"
+name = "Hub examples"
+version = "0.1.0"
+
+[[commands]]
+kind = "prompt"
+id = "gate"
+title = "Is this needed?"
+description = "Run the project-management gate on an issue number or a piece of text, and say pass, park or close."
+effects = "read"
+prompt = "prompts/gate.md"
+
+[[commands.args]]
+id = "subject"
+title = "Issue number or text"
+description = "An issue number (430, #430) or the idea in a sentence."
+type = "string"
+required = true
+
+[[commands]]
+kind = "prompt"
+id = "standup"
+title = "Write my standup"
+description = "Three lines: what my agent's threads did since yesterday."
+effects = "read"
+prompt = "prompts/standup.md"
+
+[[commands.args]]
+id = "since"
+title = "Since"
+type = "choice"
+options = ["yesterday", "monday"]
+default = "yesterday"
+
+[[commands]]
+kind = "prompt"
+id = "summarize"
+title = "Summarize this thread"
+description = "The thread so far: what was decided, what is open, who waits on whom."
+effects = "read"
+prompt = "prompts/summarize.md"
