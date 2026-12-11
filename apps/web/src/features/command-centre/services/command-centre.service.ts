@@ -51,8 +51,9 @@ export class CommandCentreService implements ICommandCentreService {
 			);
 			return;
 		}
-		// Close first: an action that opens the keyboard help replaces the command centre with it.
-		await this.change({ panel: null });
+		// Close first: an action that opens the keyboard help replaces the command centre with it. Running an item
+		// finishes the task, so the next opening starts at the root.
+		await this.change({ panel: null, reset: true });
 		if (kind === "result") {
 			await this.#actions.runById("search.openResult", contextOf({ path: target }));
 			return;
@@ -72,7 +73,7 @@ export class CommandCentreService implements ICommandCentreService {
 
 	async runItem(action: CommandItemAction): Promise<void> {
 		if (action.stays !== true) {
-			await this.change({ panel: null });
+			await this.change({ panel: null, reset: true });
 		}
 		await this.#actions.runById(action.actionId, contextOf(action.data));
 	}

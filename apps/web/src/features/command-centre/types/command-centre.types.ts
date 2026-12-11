@@ -19,6 +19,12 @@ export interface CommandCentreChange {
 	readonly highlighted?: string | null;
 	/** Shows or hides the action panel (`⌘K`) of the highlighted item. */
 	readonly actions?: boolean;
+	/** With `panel: null`: an item ran, so the next opening starts at the root instead of resuming (#648). */
+	readonly reset?: boolean;
+	/** Stamped by the handler (the reducer stays pure): when this happened, in epoch milliseconds. */
+	readonly at?: number;
+	/** Stamped by the handler: the registered views that survive a close (`resumable`), the rest are dropped on restore. */
+	readonly resumable?: readonly string[];
 }
 
 /** Somewhere to go: a channel, a direct conversation, a thread, a person or an agent. */
