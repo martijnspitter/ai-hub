@@ -21,13 +21,13 @@ export interface CommandCentreChange {
 	readonly actions?: boolean;
 }
 
-/** Somewhere to go: a channel, a direct conversation, a thread, a person or an agent. */
+/** Somewhere to go: a channel, a direct conversation, a person or an agent. */
 export interface Place {
 	/** `place:<path>`: also what the recents remember. */
 	readonly id: string;
-	readonly kind: "channel" | "conversation" | "thread" | "person" | "agent";
+	readonly kind: "channel" | "conversation" | "person" | "agent";
 	readonly label: string;
-	/** A second line: the topic, the handle, the space a thread is in. */
+	/** A second line: the topic, the handle, the space it is in. */
 	readonly hint: string;
 	readonly path: string;
 }

@@ -36,10 +36,19 @@ link, with the values its command needs; it appears in the command centre only w
 | `commandCentre.open` | Open the command centre | `mod+k` | `change_command_centre` |
 | `commandCentre.push` | Open a view in the command centre |  | `change_command_centre` |
 | `keyboardHelp.open` | Show the keyboard help | `?` | `change_command_centre` |
+| `connections.compose` | Connect a service… |  |  |
+| `connections.cancelCompose` | Close the connect dialog and forget what was typed |  | `change_connection_draft` |
+| `connections.generateSecret` | Generate a webhook secret |  | `generate_webhook_secret` |
+| `connections.create` | Connect the org to a service |  |  |
+| `connections.askRevoke` | Revoke a connection… |  | `change_connection_revocation` |
+| `connections.cancelRevoke` | Keep the connection |  | `change_connection_revocation` |
+| `connections.revoke` | Revoke the connection |  | `revoke_connection` |
 | `handoff.compose` | Hand off to this agent |  | `change_handoff_draft` |
 | `handoff.create` | Send the handoff |  | `create_handoff` |
 | `ask.sendNow` | Send the answer just given now |  | `send_answer_ask_now` |
 | `thread.markRead` | Mark a thread you read as read |  | `mark_thread_read` |
+| `members.cancelAsk` | Keep this person as they are |  | `change_member_confirmation` |
+| `members.deactivate` | Deactivate a person |  |  |
 | `notice.dismiss` | Dismiss a notice |  | `dismiss_notice` |
 | `notifications.enable` | Turn on notifications |  | `enable_notifications` |
 | `notifications.disable` | Turn off notifications |  | `disable_notifications` |
@@ -57,8 +66,7 @@ link, with the values its command needs; it appears in the command centre only w
 | `repos.askRemove` | Remove a repo from the org's list… |  | `change_repo_removal` |
 | `repos.cancelRemove` | Keep the repo on the list |  | `change_repo_removal` |
 | `repos.remove` | Remove the repo from the org's list |  | `remove_repo` |
-| `search.open` | Search messages | `/` | `open_command_view` |
-| `search.goTo` | Go to search | `g /` | `open_command_view` |
+| `search.open` | Search threads… | `/` | `open_command_view` |
 | `search.openResult` | Open the thread at the message |  | `navigate` |
 | `search.openResultInPanel` | Open the thread with its Overview |  | `navigate` |
 | `search.copyLink` | Copy the link to the message |  | `copy_text` |
@@ -71,6 +79,8 @@ link, with the values its command needs; it appears in the command centre only w
 | `settings.notifications` | Go to notification settings | `g n` | `open_settings` |
 | `settings.agent` | Go to my agent's settings | `g e` | `open_settings` |
 | `settings.repos` | Go to the hub's repos | `g h` | `open_settings` |
+| `settings.members` | Go to the hub's members | `g b` | `open_settings` |
+| `settings.connections` | Go to the hub's connections | `g k` | `open_settings` |
 | `settings.about` | Go to the hub's about page | `g o` | `open_settings` |
 | `settings.audit` | Go to the hub's audit log | `g u` | `open_settings` |
 | `app.reload` | Reload the app |  | `reload_app` |
@@ -184,6 +194,16 @@ link, with the values its command needs; it appears in the command centre only w
 |---|---|---|---|
 | `inbox.open` | Open the thread of the selected inbox item | `o` | `navigate` |
 | `inbox.done` | Mark the selected inbox item done | `e` | `complete_inbox_item` |
+
+## On the selected person
+
+| Action | What it does | Keys | Command |
+|---|---|---|---|
+| `members.makeAdmin` | Make this person an admin |  | `set_user_role` |
+| `members.makeMember` | Make this person a member |  | `set_user_role` |
+| `members.askMakeMember` | Make myself a member… |  |  |
+| `members.askDeactivate` | Deactivate this person… |  | `change_member_confirmation` |
+| `members.reactivate` | Reactivate this person |  | `reactivate_user` |
 
 ## With an agent's summary open
 

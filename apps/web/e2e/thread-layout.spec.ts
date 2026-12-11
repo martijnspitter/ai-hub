@@ -190,7 +190,7 @@ test.describe("the Overview is in the URL (#232)", () => {
 		await page.keyboard.press("Control+k");
 		const palette = page.getByRole("dialog", { name: "Command centre" });
 		await expect(
-			palette.getByRole("combobox", { name: "Search actions, places and messages" }),
+			palette.getByRole("combobox", { name: "Search actions and places" }),
 		).toBeFocused();
 		await page.keyboard.type("Overview");
 		await palette.getByRole("option", { name: /Show or hide the Overview/ }).click();

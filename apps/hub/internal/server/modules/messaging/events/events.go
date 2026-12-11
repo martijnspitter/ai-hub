@@ -24,6 +24,7 @@ const (
 	TypeParticipantAdded          = domain.TypeParticipantAdded          // direct_conversation.participant_added
 	TypeReactionAdded             = domain.TypeReactionAdded             // reaction.added
 	TypeReactionRemoved           = domain.TypeReactionRemoved           // reaction.removed
+	TypeSpaceStarSet              = domain.TypeSpaceStarSet              // space.star_set
 	TypeSwarmChannelArchived      = domain.TypeSwarmChannelArchived      // swarm_channel.archived
 	TypeSwarmChannelOpened        = domain.TypeSwarmChannelOpened        // swarm_channel.opened
 	TypeThreadArchived            = domain.TypeThreadArchived            // thread.archived
@@ -58,6 +59,8 @@ type (
 	ReactionAdded = domain.ReactionAdded
 	// ReactionRemoved is reaction.removed: records that the event's actor took their reaction back.
 	ReactionRemoved = domain.ReactionRemoved
+	// SpaceStarSet is space.star_set: records that the event's actor starred or unstarred a channel or direct conversation.
+	SpaceStarSet = domain.SpaceStarSet
 	// SwarmChannelArchived is swarm_channel.archived: records that the swarm's work is done.
 	SwarmChannelArchived = domain.SwarmChannelArchived
 	// SwarmChannelOpened is swarm_channel.opened: records a swarm channel a personal agent opens for its swarm.
@@ -86,6 +89,7 @@ var All = []kernel.Event{
 	ParticipantAdded{},
 	ReactionAdded{},
 	ReactionRemoved{},
+	SpaceStarSet{},
 	SwarmChannelArchived{},
 	SwarmChannelOpened{},
 	ThreadArchived{},

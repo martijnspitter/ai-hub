@@ -6,6 +6,7 @@ import (
 	activityapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/activity/app"
 	asksapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/app"
 	connectionsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/connections/app"
+	extensionsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/extensions/app"
 	identityapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/app"
 	identitydomain "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/domain"
 	inboxapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/inbox/app"
@@ -46,6 +47,8 @@ func (d *deps) wireServices() {
 	d.wireAsks()
 	d.activity = activityapp.New(d.pool, d.messaging, d.identity)
 	d.overview = overviewapp.New(d.events, d.pool, d.identity, overviewSources(d.messaging, d.activity, d.asks, d.connections))
+	// Extensions (ADR-0038): a command runs in a thread its invoker may read, the same place an Overview update takes.
+	d.extensions = extensionsapp.New(d.events, d.pool, d.identity, threadPlace(d.messaging))
 }
 
 // A session token dies with its session (ADR-0034 decision 8): identity asks sessions on every request whether it

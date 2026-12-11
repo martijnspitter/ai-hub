@@ -37,6 +37,7 @@ linters:
             - $gostd
             - github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel
             - github.com/martijnspitter/ai-hub/apps/hub/internal/shared/cards # the card catalog (ADR-0026): pure, stdlib and kernel only
+            - github.com/martijnspitter/ai-hub/apps/hub/internal/shared/extmanifest # the manifest rules (ADR-0038): pure, stdlib and the TOML decoder; the hub checks a catalog with the CLI's own rules
           deny:
             - pkg: net/http
               desc: "domain is pure (ADR-0015): HTTP belongs in <module>/http"
@@ -1051,6 +1052,89 @@ linters:
               desc: "modules talk through events or exported app interfaces, not asks/store (ADR-0015)"
             - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/httpapi
               desc: "modules talk through events or exported app interfaces, not asks/httpapi (ADR-0015)"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/domain
+              desc: "modules talk through events or exported app interfaces, not identity/domain (ADR-0015)"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/store
+              desc: "modules talk through events or exported app interfaces, not identity/store (ADR-0015)"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/httpapi
+              desc: "modules talk through events or exported app interfaces, not identity/httpapi (ADR-0015)"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/inbox/domain
+              desc: "modules talk through events or exported app interfaces, not inbox/domain (ADR-0015)"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/inbox/store
+              desc: "modules talk through events or exported app interfaces, not inbox/store (ADR-0015)"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/inbox/httpapi
+              desc: "modules talk through events or exported app interfaces, not inbox/httpapi (ADR-0015)"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/memory/domain
+              desc: "modules talk through events or exported app interfaces, not memory/domain (ADR-0015)"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/memory/store
+              desc: "modules talk through events or exported app interfaces, not memory/store (ADR-0015)"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/memory/httpapi
+              desc: "modules talk through events or exported app interfaces, not memory/httpapi (ADR-0015)"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/domain
+              desc: "modules talk through events or exported app interfaces, not messaging/domain (ADR-0015)"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/store
+              desc: "modules talk through events or exported app interfaces, not messaging/store (ADR-0015)"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/httpapi
+              desc: "modules talk through events or exported app interfaces, not messaging/httpapi (ADR-0015)"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/onboarding/domain
+              desc: "modules talk through events or exported app interfaces, not onboarding/domain (ADR-0015)"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/onboarding/store
+              desc: "modules talk through events or exported app interfaces, not onboarding/store (ADR-0015)"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/onboarding/httpapi
+              desc: "modules talk through events or exported app interfaces, not onboarding/httpapi (ADR-0015)"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/overview/domain
+              desc: "modules talk through events or exported app interfaces, not overview/domain (ADR-0015)"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/overview/store
+              desc: "modules talk through events or exported app interfaces, not overview/store (ADR-0015)"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/overview/httpapi
+              desc: "modules talk through events or exported app interfaces, not overview/httpapi (ADR-0015)"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/push/domain
+              desc: "modules talk through events or exported app interfaces, not push/domain (ADR-0015)"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/push/store
+              desc: "modules talk through events or exported app interfaces, not push/store (ADR-0015)"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/push/httpapi
+              desc: "modules talk through events or exported app interfaces, not push/httpapi (ADR-0015)"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/sessions/domain
+              desc: "modules talk through events or exported app interfaces, not sessions/domain (ADR-0015)"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/sessions/store
+              desc: "modules talk through events or exported app interfaces, not sessions/store (ADR-0015)"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/sessions/httpapi
+              desc: "modules talk through events or exported app interfaces, not sessions/httpapi (ADR-0015)"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/swarms/domain
+              desc: "modules talk through events or exported app interfaces, not swarms/domain (ADR-0015)"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/swarms/store
+              desc: "modules talk through events or exported app interfaces, not swarms/store (ADR-0015)"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/swarms/httpapi
+              desc: "modules talk through events or exported app interfaces, not swarms/httpapi (ADR-0015)"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/work/domain
+              desc: "modules talk through events or exported app interfaces, not work/domain (ADR-0015)"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/work/store
+              desc: "modules talk through events or exported app interfaces, not work/store (ADR-0015)"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/work/httpapi
+              desc: "modules talk through events or exported app interfaces, not work/httpapi (ADR-0015)"
+        module-extensions-is-isolated:
+          files:
+            - "**/internal/server/modules/extensions/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/activity/domain
+              desc: "modules talk through events or exported app interfaces, not activity/domain (ADR-0015)"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/activity/store
+              desc: "modules talk through events or exported app interfaces, not activity/store (ADR-0015)"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/activity/httpapi
+              desc: "modules talk through events or exported app interfaces, not activity/httpapi (ADR-0015)"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/domain
+              desc: "modules talk through events or exported app interfaces, not asks/domain (ADR-0015)"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/store
+              desc: "modules talk through events or exported app interfaces, not asks/store (ADR-0015)"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/httpapi
+              desc: "modules talk through events or exported app interfaces, not asks/httpapi (ADR-0015)"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/connections/domain
+              desc: "modules talk through events or exported app interfaces, not connections/domain (ADR-0015)"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/connections/store
+              desc: "modules talk through events or exported app interfaces, not connections/store (ADR-0015)"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/connections/httpapi
+              desc: "modules talk through events or exported app interfaces, not connections/httpapi (ADR-0015)"
             - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/domain
               desc: "modules talk through events or exported app interfaces, not identity/domain (ADR-0015)"
             - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/store

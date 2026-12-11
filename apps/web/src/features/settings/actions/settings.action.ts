@@ -53,6 +53,20 @@ export const settingsActions = [
 		command: () => withThenOpen(OpenSettingsCommand({ section: "repos" })),
 	}),
 	defineAction({
+		id: "settings.members",
+		label: "actions.settings.members",
+		where: "global",
+		keybinding: "g b",
+		command: () => withThenOpen(OpenSettingsCommand({ section: "members" })),
+	}),
+	defineAction({
+		id: "settings.connections",
+		label: "actions.settings.connections",
+		where: "global",
+		keybinding: "g k",
+		command: () => withThenOpen(OpenSettingsCommand({ section: "connections" })),
+	}),
+	defineAction({
 		id: "settings.about",
 		label: "actions.settings.about",
 		where: "global",

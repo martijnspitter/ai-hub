@@ -213,6 +213,7 @@ type ChannelView struct {
 	MemberCount int
 	IsMember    bool
 	CreatedBy   auth.Profile
+	Starred     bool   // the caller's own star (#654)
 	Notify      string // the caller's own mute or follow setting (#295); empty when views carry none
 	// RepoRemoved: the channel's repo was removed from the org's list (#603); the channel keeps it.
 	RepoRemoved bool
@@ -255,6 +256,7 @@ type DirectView struct {
 	Space        store.Space
 	Participants []auth.Profile
 	CreatedBy    auth.Profile
+	Starred      bool // the caller's own star (#654)
 }
 
 const (

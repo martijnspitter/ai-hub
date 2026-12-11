@@ -21,6 +21,8 @@ describe("settings actions", () => {
 			["settings.notifications", "notifications"],
 			["settings.agent", "agent"],
 			["settings.repos", "repos"],
+			["settings.members", "members"],
+			["settings.connections", "connections"],
 			["settings.about", "about"],
 			["settings.audit", "audit"],
 		] as const) {

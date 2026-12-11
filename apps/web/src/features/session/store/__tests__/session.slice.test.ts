@@ -112,6 +112,27 @@ describe("session slice names (#402)", () => {
 		expect(me(derived)?.agent.custom_name).toBeUndefined();
 	});
 
+	it("follows your own role: another admin made you a member, and the Hub settings follow", () => {
+		const demoted = sessionReducer(
+			signedIn,
+			eventsReceived([event("user.role_changed", { user_id: "usr_anna", role: "member" })]),
+		);
+		expect(me(demoted)?.user.role).toBe("member");
+		const promoted = sessionReducer(
+			demoted,
+			eventsReceived([event("user.role_changed", { user_id: "usr_anna", role: "admin" })]),
+		);
+		expect(me(promoted)?.user.role).toBe("admin");
+	});
+
+	it("keeps your role when someone else's changes", () => {
+		const next = sessionReducer(
+			signedIn,
+			eventsReceived([event("user.role_changed", { user_id: "usr_bob", role: "member" })]),
+		);
+		expect(me(next)?.user.role).toBe("admin");
+	});
+
 	it("takes you as the hub says after a read again", () => {
 		const fresh = { ...bootstrapExample.me, user: { ...bootstrapExample.me.user, version: 7 } };
 		expect(me(sessionReducer(signedIn, meRefreshed(fresh)))?.user.version).toBe(7);
