@@ -1233,6 +1233,39 @@ export async function mockConnectionsAdmin(page: Page, initial: ConnectionFixtur
 	return hub;
 }
 
+/**
+ * Settings → Hub → Members (#649): `GET /v1/users` answers `hub.users` (deactivated people carry `deactivated_at`), and
+ * the three admin writes are recorded in `hub.calls` (`"role:usr_bob:admin"`, `"deactivate:usr_bob"`,
+ * `"reactivate:usr_bob"`). Like the real hub they change nothing the page shows: the event does. `hub.problem` fails the
+ * next write once.
+ */
+export async function mockMembersAdmin(page: Page, users: User[]) {
+	const hub = { users: [...users], calls: [] as string[], problem: null as Problem | null };
+	await page.route(
+		(url) => url.pathname === "/v1/users",
+		(route) => route.fulfill({ json: { data: hub.users, next_cursor: null } }),
+	);
+	await page.route(
+		(url) => /^\/v1\/admin\/users\/[^/]+\/(role|deactivate|reactivate)$/.test(url.pathname),
+		(route) => {
+			const [, , , , id = "", action = ""] = new URL(route.request().url()).pathname.split("/");
+			const body = route.request().postDataJSON() as { role?: string } | null;
+			hub.calls.push(action === "role" ? `role:${id}:${body?.role}` : `${action}:${id}`);
+			const problem = hub.problem;
+			hub.problem = null;
+			if (problem) {
+				return route.fulfill({
+					status: problem.status,
+					contentType: "application/problem+json",
+					json: problem,
+				});
+			}
+			return route.fulfill({ json: hub.users.find((u) => u.id === id) ?? hub.users[0] });
+		},
+	);
+	return hub;
+}
+
 /** Answers `POST /v1/handoffs` (create_handoff) with `respond` (a problem fails it); records the bodies sent. */
 export async function mockCreateHandoff(
 	page: Page,

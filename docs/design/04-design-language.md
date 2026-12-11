@@ -277,7 +277,8 @@ share three looks (`field-styles.ts`): the field, the popup (the overlay step of
 highlighted row is `selected`). Rules: no copy inside a component (the caller passes `translate`d labels), semantic colour
 classes only, a visible focus ring everywhere, disabled is `opacity-50` and not clickable, an invalid field has a danger
 border (and `aria-invalid`), never colour alone. A `Menu` item and a `Dialog` button run an action: the caller passes the
-handler that runs it through `IActionService`.
+handler that runs it through `IActionService`. On a phone a `Menu` takes `sheet` (the caller passes `layout.narrow`) and becomes a bottom
+sheet of 44px items instead of a popup (#649).
 
 **The workshop** (`/workshop`, dev server and the e2e build only) shows every component in every state. Playwright opens it in
 light, dark and high contrast, checks the states and the overlays (dialog, menu, select, popover, tooltip) and screenshots

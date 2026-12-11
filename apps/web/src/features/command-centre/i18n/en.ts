@@ -57,6 +57,7 @@ export const en = {
 	"keyboard.where.sidebarRow": "With a row of the sidebar selected",
 	"keyboard.where.threadRow": "On the selected thread",
 	"keyboard.where.grant": "On the selected grant",
+	"keyboard.where.member": "On the selected person",
 	"keyboard.where.ownSession": "On a session of your agent",
 	"keyboard.where.workSession": "On the selected session",
 	"keyboard.where.inboxItem": "On the selected inbox item",

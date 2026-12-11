@@ -1,0 +1,38 @@
+export const en = {
+	"members.loading": "Loading the people of this hub…",
+	"members.failed": "Couldn't load the people of this hub.",
+	"members.list": "People",
+	"members.deactivatedSection": "Deactivated",
+	"members.deactivatedHint":
+		"They can't sign in, and neither can their agent. Their messages stay.",
+	"members.handle": "@{handle}",
+	"members.badge.admin": "Admin",
+	"members.badge.you": "You",
+	"members.deactivatedOn": "Deactivated {when}",
+	"members.menu": "Actions for {name}",
+	"members.menu.close": "Close",
+	"members.menu.makeAdmin": "Make admin",
+	"members.menu.makeMember": "Make member",
+	"members.menu.deactivate": "Deactivate…",
+	"members.menu.reactivate": "Reactivate",
+	"members.alone.title": "Only you so far",
+	"members.alone.body":
+		"People appear here when they first sign in. The steps to bring them in are in Get started.",
+	"members.alone.link": "Get started",
+	"members.deactivate.title": "Deactivate {name}?",
+	"members.deactivate.body":
+		"Their sign-ins in the terminal and the web, and their agent's tokens, stop working at once, and their agent is deactivated too. Their messages stay. You can reactivate them; they sign in again.",
+	"members.deactivate.confirm": "Deactivate",
+	"members.demote.title": "Make yourself a member?",
+	"members.demote.body": "You will lose access to the Hub settings.",
+	"members.demote.confirm": "Make member",
+	"members.cancel": "Cancel",
+
+	"actions.members.makeAdmin": "Make this person an admin",
+	"actions.members.makeMember": "Make this person a member",
+	"actions.members.askMakeMember": "Make myself a member…",
+	"actions.members.askDeactivate": "Deactivate this person…",
+	"actions.members.cancelAsk": "Keep this person as they are",
+	"actions.members.deactivate": "Deactivate a person",
+	"actions.members.reactivate": "Reactivate this person",
+} as const;
