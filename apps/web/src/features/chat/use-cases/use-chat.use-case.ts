@@ -1,6 +1,7 @@
 import { useEffect, useId } from "react";
 import { contextOf } from "@/core/actions/action";
 import { useListSelection } from "@/core/actions/use-list-selection";
+import { usePlace } from "@/core/actions/use-place";
 import type { CommandResult } from "@/core/commands/command";
 import { overviewPref } from "@/core/commands/ui-prefs.command";
 import { useInjected } from "@/core/di/use-injected";
@@ -410,6 +411,27 @@ export function useChat(
 	const toggleThreadFollow = () =>
 		threadId && void actions.runById("thread.toggleFollow", contextOf({ threadId, threadNotify }));
 	const channelNotify = channel?.notify ?? "normal";
+	// The place for the command centre (#666): a thread comes first, with its channel around it; the channel's own
+	// ids go along so "mute the channel" works from the thread.
+	const channelIds = channel
+		? {
+				channelId: channel.id,
+				channelName: channel.name,
+				channelNotify,
+				channelRepo: channel.repo ?? "",
+			}
+		: {};
+	usePlace(
+		threadId !== null
+			? "thread"
+			: space.kind === "channel"
+				? "channel"
+				: space.kind === "direct"
+					? "direct"
+					: null,
+		threadId !== null ? { threadId, ...channelIds } : channelIds,
+		threadId !== null && space.kind === "channel" ? "channel" : null,
+	);
 	const toggleChannelMute = () =>
 		channel &&
 		void actions.runById("channel.toggleMute", contextOf({ channelId: channel.id, channelNotify }));

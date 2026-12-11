@@ -1,6 +1,7 @@
 import { useEffect, useId } from "react";
 import { emptyActionContext } from "@/core/actions/action";
 import { useListSelection } from "@/core/actions/use-list-selection";
+import { usePlace } from "@/core/actions/use-place";
 import { useInjected } from "@/core/di/use-injected";
 import { useLoadStatusRepository } from "@/core/repositories/use-request-status.repository";
 import { ActionServiceToken } from "@/core/services/action.service";
@@ -47,6 +48,7 @@ export function useSwarmList(tab: SwarmListTab) {
 	const archived = list?.archived.map(swarmRowViewModel) ?? [];
 	// The rows of the tab on screen are the list (`j`/`k`/`enter`).
 	const shown = tab === "archived" ? archived : live;
+	usePlace("swarms");
 	const selection = useListSelection(
 		scope,
 		shown.map((row) => ({ id: row.id, openPath: row.href })),

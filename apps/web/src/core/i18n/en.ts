@@ -12,6 +12,15 @@ export const en = {
 	"actionGroup.preferences": "Preferences",
 	"actionGroup.app": "App",
 
+	"actionPlace.thread": "This thread",
+	"actionPlace.channel": "This channel",
+	"actionPlace.direct": "This conversation",
+	"actionPlace.inbox": "Inbox",
+	"actionPlace.agent": "This agent",
+	"actionPlace.settings": "Settings",
+	"actionPlace.swarms": "Swarms",
+	"actionPlace.work": "Work",
+
 	"common.retry": "Try again",
 	"common.cancel": "Cancel",
 	"actor.handle": "@{handle}",

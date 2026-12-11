@@ -92,19 +92,75 @@ test("Ctrl+K opens the command centre; an action is found, run with enter, and r
 	await expect(palette(page).getByRole("option").first()).toContainText("Go to the inbox");
 });
 
-test("the idle root lists commands under subheadings, the groups of what is on screen first", async ({
+const headingsOf = (page: Page) =>
+	palette(page).locator('[role="group"]').locator(":scope > :first-child").allTextContents();
+
+test("the idle root lists commands under subheadings, the place's section first, then the rest", async ({
 	page,
 }) => {
 	await open(page, "/channels/dev/threads/msg_root");
 	await openPalette(page);
-	const headings = palette(page).locator('[role="group"]').locator(":scope > :first-child");
-	const labels = await headings.allTextContents();
-	expect(labels[0]).toBe("Thread");
+	const labels = await headingsOf(page);
+	// A thread inside a channel: its own section, then the channel's (#666).
+	expect(labels.slice(0, 2)).toEqual(["This thread", "This channel"]);
 	expect(labels).toContain("Navigation");
 	expect(labels.at(-1)).toBe("Places");
 	await expect(palette(page).getByRole("option", { name: /Go to the inbox/ })).toBeVisible();
 	await page.screenshot({ path: screenshotPath("648-command-centre-groups.png") });
 });
+
+test("in a channel the first section is This channel, with its actions, not the list's Navigation (#666)", async ({
+	page,
+}) => {
+	await open(page, "/channels/dev");
+	// A selected thread row publishes the list's `j`/`k`: on screen, but not the place.
+	await page.keyboard.press("j");
+	await openPalette(page);
+	expect((await headingsOf(page))[0]).toBe("This channel");
+	await expect(
+		palette(page).getByRole("option", { name: /Mute or unmute the channel/ }),
+	).toBeVisible();
+});
+
+test("in the inbox the first section is Inbox, with the selected item's actions (#666)", async ({
+	page,
+}) => {
+	const mention = message("msg_men", "msg_men", bob, "@anna can you look?", "2026-12-01T10:40:00Z");
+	const item: InboxItem = {
+		id: "inb_men",
+		kind: "mention",
+		state: "pending",
+		recipient: anna,
+		message_id: mention.id,
+		thread_id: mention.thread_id,
+		channel_id: dev.id,
+		message: mention,
+		created_at: mention.created_at,
+		updated_at: mention.created_at,
+	};
+	await mockInbox(page, [item]);
+	await page.goto("/inbox");
+	await expect(page.getByRole("list", { name: "Inbox" }).getByRole("listitem")).toHaveCount(1);
+	await page.keyboard.press("j");
+	await openPalette(page);
+	expect((await headingsOf(page))[0]).toBe("Inbox");
+});
+
+for (const theme of ["light", "dark", "high-contrast"] as const) {
+	test(`the command centre is wider than tall, ${theme} (#666)`, async ({ page }) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await open(page, "/channels/dev/threads/msg_root");
+		await page.evaluate(
+			(value) => document.documentElement.setAttribute("data-theme", value),
+			theme,
+		);
+		await openPalette(page);
+		const size = await palette(page).boundingBox();
+		expect(size).not.toBeNull();
+		expect((size?.width ?? 0) / (size?.height ?? 1)).toBeGreaterThanOrEqual(1.5);
+		await page.screenshot({ path: screenshotPath(`666-command-centre-${theme}.png`) });
+	});
+}
 
 test("typing makes one flat list without subheadings; each row's hint says its group", async ({
 	page,
@@ -164,8 +220,15 @@ test("keys typed into a field run nothing, but Ctrl+K still opens the command ce
 	await expect(palette(page)).toBeVisible();
 });
 
+test("? opens the help on the place's section: a thread's group first (#666)", async ({ page }) => {
+	await open(page, "/channels/dev/threads/msg_root");
+	await page.keyboard.press("?");
+	const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+	await expect(help.getByRole("region").nth(0)).toContainText("Thread");
+});
+
 test("? shows the keyboard help with every action and its keys", async ({ page }) => {
-	await open(page, "/");
+	await open(page, "/me");
 	await page.keyboard.press("?");
 	const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });
 	await expect(help).toBeVisible();

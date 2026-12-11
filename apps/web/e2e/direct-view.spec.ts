@@ -58,6 +58,13 @@ async function openByKey(page: Page) {
 	await expect(box(page)).toBeFocused();
 }
 
+test("a view with a detail pane is wider than tall too (#666)", async ({ page }) => {
+	await openByKey(page);
+	await expect(detail(page)).toBeVisible();
+	const size = await palette(page).boundingBox();
+	expect((size?.width ?? 0) / (size?.height ?? 1)).toBeGreaterThanOrEqual(1.5);
+});
+
 test("g d opens the view with everyone you can talk to, you left out", async ({ page }) => {
 	await openByKey(page);
 	await expect(rows(page)).toHaveText([

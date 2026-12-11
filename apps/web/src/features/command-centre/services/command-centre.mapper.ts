@@ -1,5 +1,12 @@
 import type { ActionDefinition } from "@/core/actions/action";
-import { type ActionGroup, actionGroupLabel, actionGroups } from "@/core/actions/action-groups";
+import {
+	type ActionGroup,
+	type ActionPlace,
+	actionGroupLabel,
+	actionGroups,
+	actionPlaceLabel,
+	placeGroups,
+} from "@/core/actions/action-groups";
 import { translate } from "@/core/i18n/translate";
 import { fuzzyScore } from "@/shared/lib/fuzzy";
 import type {
@@ -18,6 +25,8 @@ export interface CommandCentreInput {
 	readonly recents: readonly string[];
 	readonly query: string;
 	readonly mac: boolean;
+	/** The place the page published, and the one around it (a thread inside a channel); none on a page without one. */
+	readonly place?: { readonly place: ActionPlace | null; readonly parent: ActionPlace | null };
 }
 
 /** Places shown without a search, and at most for one. */
@@ -34,25 +43,27 @@ const searchActionId = "search.open";
 
 const actionId = (action: ActionDefinition) => `action:${action.id}`;
 
-/**
- * The groups of what is on screen: those with an available action that is not global (Thread in a thread, Channel in a
- * channel, Inbox and asks in the inbox), in the fixed order. The idle root lists them right after the recent items.
- */
-export function onScreenGroups(actions: readonly ActionDefinition[]): ActionGroup[] {
-	const present = new Set(
-		actions.filter((action) => action.where !== "global").map((action) => action.group),
+/** What a tie between two matches gives to an action about the place: less than one matching letter. */
+const placeBoost = 0.5;
+
+/** The places the root starts with: the one you're in, then the one around it. */
+function placeSections(input: CommandCentreInput["place"]): ActionPlace[] {
+	return [input?.place ?? null, input?.parent ?? null].filter(
+		(place): place is ActionPlace => place !== null,
 	);
-	return actionGroups.filter((group) => present.has(group));
 }
 
 /**
- * What the command centre lists. Without a search: the recent items, the groups of what is on screen, the other
- * groups in their fixed order, then a few places. With one: a single list of the actions and places that fuzzy-match,
+ * What the command centre lists. Without a search: the section of the place you're in ("This thread"; then the one
+ * around it), the recent items, the other groups in their fixed order, then a few places. With one: a single list of the actions and places that fuzzy-match,
  * best first (each row's hint says its group), then one row that searches threads for the text (a command, not a
  * result: the root never lists search results).
  */
 export function toCommandCentreGroups(input: CommandCentreInput): CommandCentreGroupViewModel[] {
 	const { actions, sequenceOf, places, recents, query, mac } = input;
+	const sections = placeSections(input.place);
+	const aboutPlace = (action: ActionDefinition) =>
+		sections.some((place) => placeGroups[place].includes(action.group));
 	const actionItem = (action: ActionDefinition): CommandCentreItemViewModel => ({
 		id: actionId(action),
 		label: translate(action.label),
@@ -93,13 +104,15 @@ export function toCommandCentreGroups(input: CommandCentreInput): CommandCentreG
 			toItem: (value: T) => CommandCentreItemViewModel,
 			hintOf: (value: T) => string,
 			limit: number,
+			boostOf: (value: T) => number = () => 0,
 		): Scored[] =>
 			list
 				.map((value): Scored | null => {
 					const item = toItem(value);
 					const byLabel = fuzzyScore(query, item.label);
 					const byHint = fuzzyScore(query, hintOf(value));
-					const score = Math.max(byLabel ?? Number.NEGATIVE_INFINITY, (byHint ?? -1e9) - 3);
+					const score =
+						Math.max(byLabel ?? Number.NEGATIVE_INFINITY, (byHint ?? -1e9) - 3) + boostOf(value);
 					return byLabel === null && byHint === null ? null : { item, score };
 				})
 				.filter((scored): scored is Scored => scored !== null)
@@ -113,6 +126,7 @@ export function toCommandCentreGroups(input: CommandCentreInput): CommandCentreG
 				actionItem,
 				() => "",
 				actions.length,
+				(action) => (aboutPlace(action) ? placeBoost : 0),
 			),
 			...found(places, placeItem, (place) => place.hint, maxPlacesFound),
 		]
@@ -149,10 +163,15 @@ export function toCommandCentreGroups(input: CommandCentreInput): CommandCentreG
 			used.add(id);
 			return [item];
 		});
+	const inPlaces = sections.flatMap((place) =>
+		group(
+			`place:${place}`,
+			translate(actionPlaceLabel(place)),
+			take(actions.filter((action) => placeGroups[place].includes(action.group)).map(actionId)),
+		),
+	);
 	const recent = take(recents);
-	const onScreen = onScreenGroups(actions);
-	const order = [...onScreen, ...actionGroups.filter((name) => !onScreen.includes(name))];
-	const byGroup = order.flatMap((name) =>
+	const byGroup = actionGroups.flatMap((name: ActionGroup) =>
 		group(
 			name,
 			translate(actionGroupLabel(name)),
@@ -161,6 +180,7 @@ export function toCommandCentreGroups(input: CommandCentreInput): CommandCentreG
 	);
 	const somePlaces = take(places.map((place) => place.id)).slice(0, maxPlacesIdle);
 	return [
+		...inPlaces,
 		...group("recent", translate("commandCentre.group.recent"), recent),
 		...byGroup,
 		...group("places", translate("commandCentre.group.places"), somePlaces),

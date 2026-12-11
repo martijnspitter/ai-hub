@@ -1,5 +1,6 @@
 import { useEffect, useId } from "react";
 import { contextOf } from "@/core/actions/action";
+import { usePlace } from "@/core/actions/use-place";
 import { useInjected } from "@/core/di/use-injected";
 import { ActionServiceToken } from "@/core/services/action.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
@@ -23,6 +24,7 @@ export function useSettingsSidebar() {
 	const isAdmin = useIsAdminRepository();
 	const returnTo = useSettingsReturnRepository() ?? "/";
 
+	usePlace("settings");
 	useEffect(() => {
 		void actions.publish(scope, ["settings"], { returnTo });
 	}, [actions, scope, returnTo]);

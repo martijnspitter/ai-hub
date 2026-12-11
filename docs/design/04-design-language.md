@@ -198,14 +198,19 @@ Each pattern says what it is for, how it behaves, and what it is built from; the
   32px (44px on touch) icon button, top right, shown on hover and focus.
 - **Toast** (notices): top-right below the page headers (never over a composer), `shadow-overlay`, max 3, dismissable, auto-dismiss only for success; errors stay
   until dismissed. Each is a `notice` with `notice.dismiss`.
-- **Command centre** (`⌘K`): a dialog with a search field and results under subheadings: recent (up to 5), the action groups of what is on
-  screen (Thread in a thread, Channel in a channel, Inbox and asks in the inbox), the other groups in a fixed order (Navigation,
+- **Command centre** (`⌘K`): a dialog with a search field and results under subheadings: **the place you're in first**
+  (#666: the page publishes one place, and its section is titled after it: "This thread", "This channel", "This conversation", "Inbox",
+  "This agent", "Settings", "Swarms", "Work"; it lists that place's actions that can run now, whatever their `where`; in a thread inside a
+  channel, "This channel" comes second), recent (up to 5), the other groups in a fixed order (Navigation,
   Thread, Channel, Inbox and asks, Agent, Composer, Preferences, App), then places (up to 8). While text is typed it is
   one flat list ranked by match, with no subheadings: each row's hint says its group ("Channel" for a place). The keyboard
-  help (`?`) has the same groups in the same order, and a row says where its keys work when that isn't everywhere; each row shows its keybinding as key caps; `↑↓` move, `enter` runs the action through the command bus,
+  help (`?`) has the same groups in the same order (the place's group first), and a row says where its keys work when that isn't everywhere; each row shows its keybinding as key caps; `↑↓` move, `enter` runs the action through the command bus,
   `Esc` closes. Actions that need values the view doesn't have are not listed. The root lists commands and places, never
   search results (#648): while text is typed it ends with one row "Search threads for “…”", a command that pushes the search view
-  with the text; with nothing else matching it is the only row. **It resumes where you left off** (#648): closing (click
+  with the text; with nothing else matching it is the only row. **Shape:** wider than tall on a wide screen (about 1.7 : 1):
+  `max-w-3xl` by at most 28rem (never more than the viewport allows), `max-w-5xl` with a detail pane, still near the top;
+  about 8 rows show before the list scrolls. A phone is unchanged (full screen). While typing, a tie between two matches goes
+  to the action about the place. **It resumes where you left off** (#648): closing (click
   outside, `⌘K`, `Esc` from the first view) keeps the views, the typed text (selected again on reopen), the accessory choice
   and the highlighted row for 90 seconds; running an item, sign-out, a reload or a longer wait starts at the root. A view that
   reads what is on screen (a thread to link, a handoff) never resumes.

@@ -40,3 +40,66 @@ const labels: Readonly<Record<ActionGroup, TranslationKey>> = {
 export function actionGroupLabel(group: ActionGroup): TranslationKey {
 	return labels[group];
 }
+
+/**
+ * Where a person is: the one thing a page publishes besides its contexts (`usePlace`). It decides which group of the
+ * command centre comes first and which actions win a tie while typing. `direct` is a direct conversation.
+ */
+export type ActionPlace =
+	| "thread"
+	| "channel"
+	| "direct"
+	| "inbox"
+	| "agent"
+	| "settings"
+	| "swarms"
+	| "work";
+
+/**
+ * The groups that belong to each place: the one place where groups and places meet. A place's section lists the
+ * runnable actions of these groups whatever their `where` (mute the channel is `global` and still about the channel).
+ */
+export const placeGroups: Readonly<Record<ActionPlace, readonly ActionGroup[]>> = {
+	thread: ["thread"],
+	channel: ["channel"],
+	direct: ["channel"],
+	inbox: ["inbox"],
+	agent: ["agent"],
+	settings: ["preferences"],
+	swarms: ["agent"],
+	work: ["agent"],
+};
+
+const placeLabels: Readonly<Record<ActionPlace, TranslationKey>> = {
+	thread: "actionPlace.thread",
+	channel: "actionPlace.channel",
+	direct: "actionPlace.direct",
+	inbox: "actionPlace.inbox",
+	agent: "actionPlace.agent",
+	settings: "actionPlace.settings",
+	swarms: "actionPlace.swarms",
+	work: "actionPlace.work",
+};
+
+/** The section's title: "This thread", "This channel", "Inbox"… */
+export function actionPlaceLabel(place: ActionPlace): TranslationKey {
+	return placeLabels[place];
+}
+
+/** The keys of the action context's data that carry the place (`usePlace` publishes them). */
+export const placeKey = "place";
+export const parentPlaceKey = "parentPlace";
+
+const places = Object.keys(placeGroups);
+
+function asPlace(value: string | undefined): ActionPlace | null {
+	return value !== undefined && places.includes(value) ? (value as ActionPlace) : null;
+}
+
+/** The place the page published, and the one around it (a thread inside a channel), or none. */
+export function placesOf(data: Readonly<Record<string, string>>): {
+	readonly place: ActionPlace | null;
+	readonly parent: ActionPlace | null;
+} {
+	return { place: asPlace(data[placeKey]), parent: asPlace(data[parentPlaceKey]) };
+}

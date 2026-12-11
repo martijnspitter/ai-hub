@@ -1,6 +1,7 @@
 import { useEffect, useId } from "react";
 import { contextOf } from "@/core/actions/action";
 import { useListSelection } from "@/core/actions/use-list-selection";
+import { usePlace } from "@/core/actions/use-place";
 import { useInjected } from "@/core/di/use-injected";
 import { translate } from "@/core/i18n/translate";
 import {
@@ -67,6 +68,7 @@ export function useAgentCockpit() {
 	const sessionList = sessionsViewModel(Object.values(sessions ?? {}), Date.now(), tails);
 	const grantList = wakeGrantsViewModel(Object.values(grants ?? {}), Date.now());
 	// Sessions, then grants, are one list: `j`/`k`, and "revoke" on the selected grant.
+	usePlace("agent", agentId ? { agentId } : {});
 	const list = useListSelection(scope, toCockpitRows(sessionList, grantList));
 
 	return {

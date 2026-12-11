@@ -23,8 +23,8 @@ export function CommandCentreView() {
 						aria-label={translate("commandCentre.label")}
 						initialFocus={handlers.initialFocus}
 						className={cx(
-							"flex max-h-[min(32rem,calc(100dvh-8rem))] w-full flex-col overflow-hidden rounded-overlay border border-line bg-surface text-ink shadow-overlay max-md:h-(--app-height,100dvh) max-md:max-h-none max-md:max-w-none max-md:rounded-none max-md:border-0",
-							viewModel.wide ? "max-w-4xl" : "max-w-xl",
+							"flex max-h-[min(28rem,calc(100dvh-8rem))] w-full flex-col overflow-hidden rounded-overlay border border-line bg-surface text-ink shadow-overlay max-md:h-(--app-height,100dvh) max-md:max-h-none max-md:max-w-none max-md:rounded-none max-md:border-0",
+							viewModel.wide ? "max-w-5xl" : "max-w-3xl",
 						)}
 					>
 						{viewModel.view ? (

@@ -1,6 +1,7 @@
 import { useEffect, useId } from "react";
 import { contextOf } from "@/core/actions/action";
 import { useListSelection } from "@/core/actions/use-list-selection";
+import { usePlace } from "@/core/actions/use-place";
 import { useInjected } from "@/core/di/use-injected";
 import { useLoadStatusRepository } from "@/core/repositories/use-request-status.repository";
 import { ActionServiceToken } from "@/core/services/action.service";
@@ -48,6 +49,7 @@ export function useWorkStatus() {
 	const swarms = status ? workSwarmsViewModel(status, Date.now()) : [];
 	const sections = status ? workSectionsViewModel(status, Date.now(), tails) : [];
 	// The page's rows are one list: `j`/`k`/`enter`, and "stop sub-agent" or "stop session" on the selected row.
+	usePlace("work");
 	const list = useListSelection(scope, toWorkSelectables(swarms, sections));
 
 	return {
