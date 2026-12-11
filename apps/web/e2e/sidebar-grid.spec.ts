@@ -154,3 +154,57 @@ test("hover and selection span the row's full width at every level", async ({ pa
 	await expect(selected).toHaveCSS("background-color", /^(?!rgba\(0, 0, 0, 0\))/);
 	expect(Math.round((await selected.boundingBox())?.width ?? 0)).toBe(Math.round(widths[0] ?? 0));
 });
+
+test("a Starred row sits in the grid: heading at level 0, rows at 1, a starred channel's threads at 2", async ({
+	page,
+}) => {
+	await page.addInitScript(() => {
+		localStorage.setItem(
+			"ai-hub:sidebar",
+			JSON.stringify({ starred: ["spc_dev", "spc_dm_bob"], folded: [], unfolded: ["spc_dev"] }),
+		);
+	});
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.goto("/");
+	const aside = page.locator("aside");
+	await expect(aside.getByRole("link", { name: "Fix the build" })).toBeVisible();
+	const edgeRow = aside.locator("[data-nav-level]").first();
+	const starred = aside
+		.locator("section")
+		.filter({ has: page.getByRole("heading", { name: "Starred" }) });
+	const expected: Array<[string | RegExp, number, number]> = [
+		["Starred", 8, 32],
+		["#dev", 24, 48],
+		["Fix the build", 40, 64],
+		["Bob", 24, 48],
+	];
+	for (const [name, slot, label] of expected) {
+		const found = await columns(rowOf(starred, name), edgeRow);
+		expect.soft(found, String(name)).toEqual({ slot, label });
+	}
+	await aside.screenshot({ path: screenshotPath("655-sidebar-starred.png") });
+});
+
+test("the drawer shows the Starred section too", async ({ page }) => {
+	await page.addInitScript(() => {
+		localStorage.setItem(
+			"ai-hub:sidebar",
+			JSON.stringify({ starred: ["spc_dev", "spc_dm_bob"], folded: [], unfolded: [] }),
+		);
+	});
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto("/");
+	await page.getByRole("button", { name: "Open navigation" }).click();
+	const drawer = page.getByRole("dialog", { name: "Navigation" });
+	const headings = drawer.getByRole("heading", { level: 2 });
+	await expect(headings.filter({ hasText: /^(Starred|Direct|Channels)$/ })).toHaveText([
+		"Starred",
+		"Direct",
+		"Channels",
+	]);
+	const starred = drawer
+		.locator("section")
+		.filter({ has: page.getByRole("heading", { name: "Starred" }) });
+	await expect(starred.getByRole("link")).toHaveText(["#dev", "Bob"]);
+	await page.screenshot({ path: screenshotPath("655-drawer-starred.png") });
+});

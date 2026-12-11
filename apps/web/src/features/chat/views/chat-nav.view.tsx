@@ -10,6 +10,8 @@ import { Selectable } from "@/shared/ui/selectable";
 import { type NavEntryViewModel, useChatNav } from "../use-cases/use-chat-nav.use-case";
 import { SpaceLinkView } from "./space-link.view";
 
+type ChatNav = ReturnType<typeof useChatNav>;
+
 const actionClass =
 	"rounded-control px-1 font-medium text-accent-strong text-sm hover:underline focus-visible:outline-2 focus-visible:outline-focus";
 
@@ -34,8 +36,8 @@ function Row({
 	lead?: ReactNode;
 	level: NavLevel;
 	onToggleStar: (spaceId: string) => void;
-	onToggleMute?: (spaceId: string, notify: string) => void;
-	onToggleFollow?: (spaceId: string, notify: string) => void;
+	onToggleMute?: ((spaceId: string, notify: string) => void) | undefined;
+	onToggleFollow?: ((spaceId: string, notify: string) => void) | undefined;
 }) {
 	return (
 		<Selectable
@@ -96,9 +98,79 @@ function Unread({ count, dot }: { count: number; dot: boolean }) {
 	) : null;
 }
 
-/** The sidebar's conversations: the latest direct ones and every channel you are in; "New" and "+" open the pickers. */
+/** A channel (with its fold chevron, menu and threads) or a direct conversation: the same row in every section. */
+function SpaceRow({ entry, nav }: { entry: NavEntryViewModel; nav: ChatNav }) {
+	const { viewModel, handlers } = nav;
+	const selection = { selectedId: viewModel.selectedId, onSelect: handlers.onSelect };
+	const channel = entry.name !== "";
+	return (
+		<Fragment>
+			<Row
+				entry={entry}
+				level={1}
+				selection={selection}
+				lead={channel ? <ChannelFoldToggleView channel={entry} /> : undefined}
+				onToggleStar={handlers.onToggleStar}
+				onToggleMute={channel ? handlers.onToggleMute : undefined}
+				onToggleFollow={channel ? handlers.onToggleFollow : undefined}
+			>
+				<SpaceLinkView
+					link={
+						channel
+							? { kind: "channel", channel: entry.name }
+							: { kind: "direct", conversationId: entry.spaceId }
+					}
+					className={navRowControl}
+				>
+					<span className={labelClass(entry)}>{entry.label}</span>
+					<Unread count={entry.unread} dot={entry.dot} />
+				</SpaceLinkView>
+			</Row>
+			{channel && (
+				<ChannelThreadsView
+					channel={entry}
+					selectedId={viewModel.selectedId}
+					onSelect={handlers.onSelect}
+				/>
+			)}
+		</Fragment>
+	);
+}
+
+/** One section of spaces (Starred, Direct, Channels): the same rows, its own heading, fold and action. */
+function SpaceSection({
+	section,
+	title,
+	nav,
+	action,
+}: {
+	section: "starred" | "direct" | "channels";
+	title: string;
+	nav: ChatNav;
+	action?: ReactNode;
+}) {
+	const { entries, folded } = nav.viewModel[section];
+	return (
+		<NavSection
+			title={title}
+			foldLabel={translate("nav.fold", { section: title })}
+			folded={folded}
+			onToggle={() => nav.handlers.onToggleSection(section)}
+			action={action}
+		>
+			<ul className="flex flex-col gap-0.5">
+				{entries.map((space) => (
+					<SpaceRow key={space.spaceId} entry={space} nav={nav} />
+				))}
+			</ul>
+		</NavSection>
+	);
+}
+
+/** The sidebar's conversations: the starred ones, the latest direct ones and every channel you are in; "New" and "+" open the pickers. */
 export function ChatNavView() {
-	const { viewModel, handlers } = useChatNav();
+	const nav = useChatNav();
+	const { viewModel, handlers } = nav;
 	return (
 		<nav
 			aria-label={translate("chat.nav")}
@@ -110,11 +182,13 @@ export function ChatNavView() {
 				}
 			}}
 		>
-			<NavSection
+			{viewModel.starred.entries.length > 0 && (
+				<SpaceSection section="starred" title={translate("nav.starred")} nav={nav} />
+			)}
+			<SpaceSection
+				section="direct"
 				title={translate("nav.direct")}
-				foldLabel={translate("nav.fold", { section: translate("nav.direct") })}
-				folded={viewModel.direct.folded}
-				onToggle={() => handlers.onToggleSection("direct")}
+				nav={nav}
 				action={
 					<button
 						type="button"
@@ -125,32 +199,11 @@ export function ChatNavView() {
 						{translate("chat.new.short")}
 					</button>
 				}
-			>
-				<ul className="flex flex-col gap-0.5">
-					{viewModel.direct.entries.map((conversation) => (
-						<Row
-							key={conversation.spaceId}
-							entry={conversation}
-							level={1}
-							selection={{ selectedId: viewModel.selectedId, onSelect: handlers.onSelect }}
-							onToggleStar={handlers.onToggleStar}
-						>
-							<SpaceLinkView
-								link={{ kind: "direct", conversationId: conversation.spaceId }}
-								className={navRowControl}
-							>
-								<span className={labelClass(conversation)}>{conversation.label}</span>
-								<Unread count={conversation.unread} dot={conversation.dot} />
-							</SpaceLinkView>
-						</Row>
-					))}
-				</ul>
-			</NavSection>
-			<NavSection
+			/>
+			<SpaceSection
+				section="channels"
 				title={translate("nav.channels")}
-				foldLabel={translate("nav.fold", { section: translate("nav.channels") })}
-				folded={viewModel.channels.folded}
-				onToggle={() => handlers.onToggleSection("channels")}
+				nav={nav}
 				action={
 					<button
 						type="button"
@@ -161,36 +214,7 @@ export function ChatNavView() {
 						{translate("channels.browse.short")}
 					</button>
 				}
-			>
-				<ul className="flex flex-col gap-0.5">
-					{viewModel.channels.entries.map((channel) => (
-						<Fragment key={channel.spaceId}>
-							<Row
-								entry={channel}
-								level={1}
-								selection={{ selectedId: viewModel.selectedId, onSelect: handlers.onSelect }}
-								lead={<ChannelFoldToggleView channel={channel} />}
-								onToggleStar={handlers.onToggleStar}
-								onToggleMute={handlers.onToggleMute}
-								onToggleFollow={handlers.onToggleFollow}
-							>
-								<SpaceLinkView
-									link={{ kind: "channel", channel: channel.name }}
-									className={navRowControl}
-								>
-									<span className={labelClass(channel)}>{channel.label}</span>
-									<Unread count={channel.unread} dot={channel.dot} />
-								</SpaceLinkView>
-							</Row>
-							<ChannelThreadsView
-								channel={channel}
-								selectedId={viewModel.selectedId}
-								onSelect={handlers.onSelect}
-							/>
-						</Fragment>
-					))}
-				</ul>
-			</NavSection>
+			/>
 		</nav>
 	);
 }
