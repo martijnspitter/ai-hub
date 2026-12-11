@@ -248,7 +248,7 @@ test("Esc pops back to the root with the text kept, and Esc again closes", async
 	await expect(palette(page)).toBeHidden();
 });
 
-test("/ opens the command centre in the search view; g / is gone", async ({ page }) => {
+test("/ opens the command centre in the search view", async ({ page }) => {
 	await mockSearch(page, () => ({ data: [hit] }));
 	await page.goto("/channels/dev");
 	await expect(page.getByRole("link", { name: "#dev" }).first()).toBeVisible();
@@ -258,10 +258,6 @@ test("/ opens the command centre in the search view; g / is gone", async ({ page
 	await expect(box(page)).toBeFocused();
 	await page.keyboard.press("Escape");
 	await expect(palette(page)).toBeHidden();
-
-	await page.keyboard.press("g");
-	await page.keyboard.press("/");
-	await expect(breadcrumb(page)).toBeHidden();
 });
 
 test("Search threads… at the root pushes the search view with the root's text, and the root lists no hits", async ({

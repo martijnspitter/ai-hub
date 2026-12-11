@@ -152,16 +152,12 @@ test("a command-centre query survives the breakpoint, and reads nothing again", 
 	await expect(page.getByRole("link", { name: "#dev" }).first()).toBeVisible();
 	await page.keyboard.press("Control+k");
 	const box = page.getByRole("combobox", { name: "Search actions and places" });
-	const searched = page.waitForRequest(
-		(request) => new URL(request.url()).pathname === "/v1/search",
-	);
 	await box.fill("inbox");
-	await searched; // the debounced search is out before we count what a resize reads
 	await renderSettled(page);
 
 	const reads = await countReads(page, () => cross(page));
-	await expect(
-		page.getByRole("combobox", { name: "Search actions and places" }),
-	).toHaveValue("inbox");
+	await expect(page.getByRole("combobox", { name: "Search actions and places" })).toHaveValue(
+		"inbox",
+	);
 	expect(reads).toEqual([]);
 });

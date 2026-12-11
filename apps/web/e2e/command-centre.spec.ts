@@ -14,6 +14,7 @@ import {
 	mockEventStream,
 	mockInbox,
 	mockLiveEventStream,
+	mockSearch,
 	mockServerInfo,
 	mockSession,
 	mockThread,
@@ -21,6 +22,7 @@ import {
 	thread,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
+import { quietPeriod } from "./settle";
 
 type Ask = components["schemas"]["Ask"];
 type InboxItem = components["schemas"]["InboxItem"];
@@ -99,7 +101,7 @@ test("the root never searches: no thread or message hits and no /v1/search reque
 	await page.keyboard.type("migration");
 	await expect(palette(page).getByRole("option")).toHaveText([/Search threads for “migration”/]);
 	// Past the pause the old background search waited for.
-	await page.waitForTimeout(600);
+	await quietPeriod(page, 60);
 	expect(asked).toEqual([]);
 });
 

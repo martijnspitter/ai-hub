@@ -70,9 +70,7 @@ test("Direct holds the 10 most recent conversations; the oldest is reached throu
 
 	await nav(page).getByRole("button", { name: "New conversation" }).click();
 	const palette = page.getByRole("dialog", { name: "Command centre" });
-	await palette
-		.getByRole("combobox", { name: "Search actions and places" })
-		.fill("person11");
+	await palette.getByRole("combobox", { name: "Search actions and places" }).fill("person11");
 	await palette
 		.getByRole("listbox")
 		.getByRole("option", { name: /^Person 11\s*@person11/ })
