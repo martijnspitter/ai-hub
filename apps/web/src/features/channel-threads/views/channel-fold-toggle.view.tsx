@@ -14,9 +14,10 @@ export function ChannelFoldToggleView({
 			aria-label={viewModel.label}
 			aria-expanded={viewModel.unfolded}
 			onClick={handlers.onToggle}
-			className="rounded-control p-1 text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-focus"
+			// In the row's 16px slot; on a phone it is 44px, centred on the slot, so it overflows without moving the grid.
+			className="pointer-events-auto relative size-4 shrink-0 min-h-0 min-w-0 rounded-control text-ink-muted max-md:size-11 hover:text-ink focus-visible:outline-2 focus-visible:outline-focus"
 		>
-			<Icon name={viewModel.unfolded ? "chevronDown" : "chevronRight"} className="size-3" />
+			<Icon name={viewModel.unfolded ? "chevronDown" : "chevronRight"} className="mx-auto size-3" />
 		</button>
 	);
 }

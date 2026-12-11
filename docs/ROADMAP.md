@@ -281,7 +281,7 @@ the components, workshop and list selection (#224); polish (#228); the logo, "Se
 of the queue #227 takes all but the last item):
 - Settings → Hub → Members: admins promote, demote, deactivate and reactivate people in the web (#649; today only
   `hub admin role|deactivate|reactivate`);
-- the sidebar's rows on one grid, so headings, channels and threads line up and step in by level (#653), then a
+- the sidebar's rows on one grid (**done** in #653: `NavRow`, three levels, in the sidebar, drawer and settings), then a
   **Starred** section for starred channels and conversations (#655), with the stars kept on the hub so they follow you
   to every browser (#654; it supersedes the IA doc's decision 2, "stars local to the browser first");
 - the command centre: commands grouped under subheadings, search as its own view ("Search threads for …", no hits at
