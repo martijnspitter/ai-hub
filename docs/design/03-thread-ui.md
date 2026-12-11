@@ -65,7 +65,7 @@ AIG), with a shape reserved for agents and "on behalf of" attribution (Atlassian
   deterministically from the person's id (FNV-1a). An agent uses its owner's colour, so a person's and their agent's
   messages read as one unit. A thin left rule on each message block carries it; the avatar uses it too.
 - **Emphasis (#398, variant D):** a person's message (mine included) sits on one faint tint, `surface-person`; an agent's
-  message stays unboxed and is indented 22px (12px on a phone) with a quieter, muted author line and compact metadata; the
+  message stays unboxed and is not indented (#657: indentation means hierarchy, used only where something belongs to the row above, e.g. the sidebar's levels) with a quieter, muted author line and compact metadata; the
   hub's notices keep their neutral look. In high contrast a tinted block gets a 1px `line` outline. The tint is emphasis only:
   hexagon, badge and words still carry the distinction, and the unit colour still groups a person with their agent.
 - **A named agent (#402):** its owner may give it a name of its own ("Ziggy"; `custom_name` on the agent, `display_name` is

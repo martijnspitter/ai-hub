@@ -188,15 +188,15 @@ for (const colorScheme of ["light", "dark"] as const) {
 	});
 }
 
-// People are tinted, agents indented and untinted, the hub neutral (#398, variant D): emphasis on top of shape and words.
+// People are tinted, agents untinted and not indented (#657), the hub neutral (#398, variant D): emphasis on top of shape and words.
 const themes = ["light", "dark", "high-contrast"] as const;
 const viewports = [
-	{ name: "desktop", width: 1280, height: 800, indent: 22 },
-	{ name: "narrow", width: 390, height: 844, indent: 12 },
+	{ name: "desktop", width: 1280, height: 800 },
+	{ name: "narrow", width: 390, height: 844 },
 ] as const;
 
 for (const viewport of viewports) {
-	test(`people are tinted, agents indented and plain, the hub neutral (${viewport.name})`, async ({
+	test(`people are tinted, agents plain and not indented, the hub neutral (${viewport.name})`, async ({
 		page,
 	}) => {
 		await page.setViewportSize({ width: viewport.width, height: viewport.height });
@@ -228,7 +228,7 @@ for (const viewport of viewports) {
 			const seen = await look(agent);
 			expect(seen.tinted).toBe(false);
 			expect(seen.transparent).toBe(true);
-			expect(seen.indent).toBe(viewport.indent);
+			expect(seen.indent).toBe(0);
 			// Never colour alone: the hexagon and the badge stay.
 			await expect(agent.locator("[data-avatar=hexagon]")).toHaveCount(1);
 			await expect(agent.getByText("Agent", { exact: true })).toBeVisible();
@@ -257,5 +257,61 @@ for (const theme of themes) {
 		await page.screenshot({ path: screenshotPath(`398-authors-${theme}.png`) });
 		await page.setViewportSize({ width: 390, height: 844 });
 		await page.screenshot({ path: screenshotPath(`398-authors-narrow-${theme}.png`) });
+	});
+}
+
+// Indentation means hierarchy (#657): no message is indented by who wrote it, in a thread or in a list of threads.
+const mine = message("msg_a", "msg_a", anna, "A person started this.", "2026-12-01T09:00:00Z");
+const theirs = message(
+	"msg_b",
+	"msg_b",
+	annasAgent,
+	"An agent started this.",
+	"2026-12-01T09:30:00Z",
+	{
+		harness: "pi",
+	},
+);
+
+for (const viewport of viewports) {
+	test(`every message's unit bar and text start at the same x, in a thread and in a list (${viewport.name})`, async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: viewport.width, height: viewport.height });
+		await mockChannelThreads(page, dev, [
+			thread(mine, 2, "2026-12-01T09:10:00Z"),
+			thread(theirs, 1, "2026-12-01T09:40:00Z"),
+		]);
+		const left = (locator: Locator) =>
+			locator.evaluate((element) => element.getBoundingClientRect().left);
+		const textLeft = (locator: Locator) =>
+			locator.evaluate((element) => {
+				const text = element.querySelector("p");
+				return text ? text.getBoundingClientRect().left : Number.NaN;
+			});
+
+		await page.goto("/channels/dev/threads/msg_1");
+		const articles = pane(page).getByRole("article");
+		await expect(articles).toHaveCount(messages.length);
+		const xs = await articles.evaluateAll((elements) =>
+			elements.map((element) => element.getBoundingClientRect().left),
+		);
+		expect(xs.length).toBe(messages.length);
+		expect(new Set(xs).size).toBe(1);
+
+		await page.goto("/channels/dev");
+		const list = page.getByRole("list", { name: "Messages" });
+		const rows = list.getByRole("listitem");
+		const person = rows.filter({ hasText: "A person started this." });
+		const agent = rows.filter({ hasText: "An agent started this." });
+		await expect(rows).toHaveCount(2);
+		const personBar = await left(person.getByRole("article"));
+		const agentBar = await left(agent.getByRole("article"));
+		expect(agentBar).toBe(personBar);
+		for (const row of [person, agent]) {
+			const text = await textLeft(row.getByRole("article"));
+			const footer = await left(row.locator("footer a").first());
+			expect(footer).toBe(text);
+		}
 	});
 }
