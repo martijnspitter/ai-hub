@@ -7,6 +7,7 @@ import (
 	activityhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/activity/httpapi"
 	askshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/httpapi"
 	connectionshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/connections/httpapi"
+	extensionshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/extensions/httpapi"
 	identityhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/httpapi"
 	inboxhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/inbox/httpapi"
 	memoryhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/memory/httpapi"
@@ -86,6 +87,9 @@ func (d *deps) handlers(system *systemHandlers) apiHandlers {
 		Sessions: sessionshttp.New(d.sessions),
 		// Agent memory (#84): events scoped actor:<agent id>, so the agent's unit sees them like its sessions.
 		Memory: memoryhttp.New(d.memory),
+		// Extensions and their commands (ADR-0038, #430): a person's declared catalog (events scoped actor:<user id>) and the queued
+		// invocations of its commands (scoped like the thread they run in). The hub never reads or runs extension code.
+		Extensions: extensionshttp.New(d.extensions),
 		// The "Get started" checklist (#260): a read model of facts other modules' events already hold; the person's
 		// own only (events scoped actor:<user id>).
 		Onboarding: onboardinghttp.New(d.onboarding),

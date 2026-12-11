@@ -345,6 +345,10 @@ Not events: reads, typing indicators, cursor positions, rejected commands (logge
   `reply` items, never `ask` and `mention`; following adds `follow` items for every message; a thread's own mode wins
   over its channel's. Visibility is checked when set (a thread you can't read is `thread_not_found`); agents have their own
   settings, changed in an owner turn only (`x-session-scope: agent`). Channel and thread views carry the caller's `notify`.
+- **Stars** (#654): a person's own pin of a channel or direct conversation. `space.star_set {space_id, starred}` (version 1; the
+  actor is the person, scope `actor:<id>` so only their unit sees it), projected by messaging into `space_stars` (unstarred is
+  no row). `set_channel_star` and `set_direct_conversation_star` are person-only (`x-person-only`, an agent never stars for its
+  owner); a space you can't see is 404; setting what is set records nothing. Channel and direct conversation views carry the caller's `starred`.
 - **Threads close and are archived** (#287): `threads.state` is `open`, `closed` or `archived`. `close_thread` (any reader;
   an agent only in an owner turn) records `thread.closed {reason: manual}`, `reopen_thread` records `thread.reopened` (after
   `thread.unarchived` for an archived thread). A policy in the message's own transaction reopens a closed or archived thread

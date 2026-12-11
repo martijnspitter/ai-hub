@@ -89,7 +89,7 @@ test.beforeEach(async ({ page }) => {
 
 const palette = (page: Page) => page.getByRole("dialog", { name: "Command centre" });
 const box = (page: Page) =>
-	palette(page).getByRole("combobox", { name: "Search actions, places and messages" });
+	palette(page).getByRole("combobox", { name: "Search actions and places" });
 const rows = (page: Page) => palette(page).getByRole("listbox").getByRole("option");
 const breadcrumb = (page: Page) => palette(page).getByText("Hand off to", { exact: true });
 const detail = (page: Page) => palette(page).getByRole("region", { name: "The agent" });

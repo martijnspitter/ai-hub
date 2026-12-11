@@ -234,7 +234,7 @@ newer read cancels the older with an `AbortSignal`), operators as chips (`shared
 (a channel is `in:#name` added to the query; direct is filtered on the client), a detail pane reading the best match with one
 message around it (`get_thread` with `around`). The snippet is parsed to `<mark>` segments (`shared/lib/search-snippet.ts`), never
 HTML. With nothing typed it lists **recent threads** (`toRecentThreadItems`: the store's, plus one quiet `is:open` read, max 10).
-The command centre's list shows the first hits; "Search messages for …" pushes the view. `/search?q=` is a deep link
+The command centre's root shows no hits (#648); its last row "Search threads for …" and "Search threads…" (`/`) push the view. `/search?q=` is a deep link
 (`CommandViewLinkView` runs `commandCentre.open`).
 
 ## command-centre
@@ -258,6 +258,50 @@ and the arrows are the viewer's own keys (like a canvas's, handled before the pa
 small drawing) to 800%, with the percentage shown. Copy source is `code.copy`; `visualization.download` saves the SVG as
 drawn or a PNG painted from it on a canvas (`adapters/download.adapter.ts`, twice the size, on the viewer's background).
 
+## connections
+Settings → Hub → Connections (#650, `ConnectionsView`, `/settings/connections`, `g k`, admins only: `adminOnly` in the settings mapper, and the
+hub answers 403 `admin_required` to anyone else). One card per service, GitHub and Linear: not connected (what the connection gives,
+**Connect…**), connected (a **Connected** badge, who connected it and when, GitHub's App id and installation id, Linear's workspace and the
+teams it reads with "Only these teams' issues are linked.", **Revoke…**), and the revoked ones folded under it, newest first. The slice is
+seeded by `list_connections` (`ListConnectionsCommand`, a `defineReadCommand`, with the names from `list_users`) and projected from
+`connection.created` and `connection.revoked` (merged by id; a snapshot never undoes a revocation; reset on `signedOut`), so a connection
+made with the CLI shows up without a reload. Actions: `connections.compose` (opens the Connect dialog of a kind), `connections.cancelCompose`,
+`connections.generateSecret`, `connections.create` (`create_connection`, a quiet failure: the dialog shows the problem), `connections.askRevoke`
+→ `connections.revoke` (`revoke_connection`, Cancel focused) and `connections.cancelRevoke`, plus `settings.connections`. Nothing is predicted:
+the card changes with the event, never with the response. **The Connect dialog** (a wide `Dialog`: steps, the webhook URL from the window's
+origin with Copy and the line that it must be the public HTTPS address, the permissions and events to tick, then the fields: App id,
+installation id, private key (pick the `.pem` file or paste it; once it is in the draft only "ready (N lines)" shows), webhook secret with
+Generate and Copy for GitHub; API key and signing secret for Linear). **Secrets (ADR-0012):** the private key, API key and webhook secret live
+only in the dialog's draft (`drafts` of the slice, by view scope), which goes on Cancel, on a successful Connect and when the view unmounts
+(`viewScopeEnded`), and on `signedOut`; they are `type="password"`, `autocomplete="off"`, no spellcheck, and never in a notice (the failure is
+quiet), the URL, a log or the command spy (types only). Reading the file and `crypto.getRandomValues` are the `connection-input` adapter's
+(`pick_private_key`, `generate_webhook_secret`, local commands). A refused Connect keeps what was typed (so the admin can fix one field) and
+puts the hub's answer on its field with the hint: `invalid_private_key` on the key, `invalid_github_app` on the App id, `invalid_api_key`,
+`invalid_webhook_secret`, and `connection_unverified` and anything else on the form; `connection_exists` closes the dialog and reads the list
+again (another admin was faster); `master_key_missing` becomes a banner on the page with the hub's hint and greys Connect out until a
+connection exists. New in `shared/ui` (and the workshop): `CopyButton`, `CopyField`, `FilePickButton`, `ScrollIntoView` and `Dialog`'s `size="wide"`.
+
+## members
+Settings → Hub → Members (#649, `MembersView`, `/settings/members`, `g b`, admins only: `adminOnly` in the settings mapper; a member who
+opens the URL is told it is for admins, with a link to their profile settings, and the hub answers 403 `admin_required` anyway). Everyone in
+the org (`list_users`, all pages; personal agents follow their owner and aren't listed): avatar, name, `@handle`, email, an **Admin** badge,
+**You** on your own row. Active people come first (admins, then members, each by name), then **Deactivated** as its own section with the date.
+The row's ⋯ menu offers **Make admin** or **Make member** (`set_user_role`), **Deactivate…** (`deactivate_user`) and, on a deactivated
+person, **Reactivate** (`reactivate_user`); on a phone the menu is a sheet with 44px items (`Menu`'s `sheet`, in `shared/ui` and the workshop).
+The words are the hub's own: deactivate and reactivate, never "suspend". The slice is seeded by `list_members` (a `defineReadCommand` over
+`list_users`; the chat feature owns the `list_users` command type) and projected from `user.joined`, `user.role_changed`, `user.deactivated`,
+`user.reactivated` and renames (merged by id; what an event said stays over an older snapshot; reset on `signedOut`), so a change made with the
+CLI shows without a reload. Nothing is optimistic: `set_user_role`, `deactivate_user` and `reactivate_user` are remote commands that dispatch
+nothing, the row moves when the event arrives. **Asking first:** `members.askDeactivate` and, for your own row, `members.askMakeMember`
+open the confirmation `Dialog` (a draft by view scope, Cancel focused; "You will lose access to the Hub settings."), `members.cancelAsk` drops
+it, and `members.deactivate` / `members.makeMember` are what its Confirm runs (`members.deactivate` needs `confirmed`, so `⌘K` on a selected
+row never skips the question). **The server decides:** the only active admin's Make member and Deactivate… are greyed out as a prediction, but
+the hub's 409 `last_admin` is what refuses, and the failure notice shows its hint. The rows are a list selection (`j`/`k`): the selected row
+publishes the context `member` (`userId`, `name`, `role`, `active`, `self`, `scope`), so `members.makeAdmin`, `members.makeMember`,
+`members.askMakeMember`, `members.askDeactivate` and `members.reactivate` are in `⌘K` and the `?` help while it is selected, each only where it
+applies; plus `settings.members` (`g b`). If another admin changes **your** role, the session follows `user.role_changed` (`me.user.role`), so the
+Hub admin sections disappear live. States: loading, failed (Try again) and "Only you so far" with a link to Get started.
+
 ## theme, settings, notices, audit, workshop
 `theme`: `theme.set|cycle`, per browser, `data-theme` on `<html>`. `settings`: Settings pages (Profile, My agent,
-Notifications, Hub: Repos, About, Audit log; see `repos` for Repos). `notices`: the toast stack. `audit`: the audit log view. `workshop`: dev-only component gallery (`/workshop`).
+Notifications, Hub: Repos, Members, Connections, About, Audit log; see `repos` for Repos, `members` for Members and `connections` for Connections). `notices`: the toast stack. `audit`: the audit log view. `workshop`: dev-only component gallery (`/workshop`).

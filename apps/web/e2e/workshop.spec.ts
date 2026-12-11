@@ -125,6 +125,15 @@ for (const theme of themes) {
 			await page.keyboard.press("Escape");
 			await expect(dialog).toBeHidden();
 
+			// The form dialog: wider, with a value to copy and a file to pick (the Connect dialog's parts).
+			await workshop.getByRole("button", { name: "Open form dialog" }).click();
+			const formDialog = page.getByRole("dialog", { name: "Connect a service" });
+			await expect(formDialog.getByRole("textbox", { name: "Webhook URL" })).toBeVisible();
+			await expect(formDialog.getByRole("button", { name: "Copy the webhook URL" })).toBeVisible();
+			await expect(formDialog.locator('input[type="file"]')).toHaveAttribute("accept", ".pem");
+			await page.keyboard.press("Escape");
+			await expect(formDialog).toBeHidden();
+
 			await workshop.getByRole("button", { name: "Open menu" }).click();
 			const menu = page.getByRole("menu");
 			await expect(menu.getByRole("menuitem", { name: /Open thread/ })).toBeVisible();
@@ -135,6 +144,13 @@ for (const theme of themes) {
 			await shoot(menu, `workshop-menu-${theme}.png`, info, `214-workshop-menu-${theme}.png`);
 			await page.keyboard.press("Escape");
 			await expect(menu).toBeHidden();
+
+			// The menu as a sheet (phone): a bottom sheet of 44px items that closes when one is chosen.
+			await workshop.getByRole("button", { name: "Actions for Bob" }).click();
+			const sheet = page.getByRole("dialog", { name: "Actions for Bob" });
+			await expect(sheet.getByRole("button", { name: "Open thread" })).toBeVisible();
+			await sheet.getByRole("button", { name: "Open thread" }).click();
+			await expect(sheet).toBeHidden();
 
 			// The diagram viewer: full screen, the drawing fitted, in this theme.
 			await page.setViewportSize({ width: 1280, height: 800 });
@@ -178,7 +194,7 @@ test("the workshop exists only in the dev server and the e2e build", async ({ pa
 test.describe("the command centre drill-down demo", () => {
 	const palette = (page: Page) => page.getByRole("dialog", { name: "Command centre" });
 	const box = (page: Page) =>
-		palette(page).getByRole("combobox", { name: "Search actions, places and messages" });
+		palette(page).getByRole("combobox", { name: "Search actions and places" });
 
 	async function openDemo(page: Page, name: RegExp, theme: (typeof themes)[number] = "light") {
 		await open(page, theme);

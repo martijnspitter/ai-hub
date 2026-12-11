@@ -131,7 +131,7 @@ const grant: WakeGrant = {
 
 const palette = (page: Page) => page.getByRole("dialog", { name: "Command centre" });
 const box = (page: Page) =>
-	palette(page).getByRole("combobox", { name: "Search actions, places and messages" });
+	palette(page).getByRole("combobox", { name: "Search actions and places" });
 const rows = (page: Page) => palette(page).getByRole("listbox").getByRole("option");
 const crumb = (page: Page, text: string) => palette(page).getByText(text, { exact: true });
 

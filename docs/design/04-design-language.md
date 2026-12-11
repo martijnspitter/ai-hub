@@ -126,8 +126,9 @@ with their initials and 3:1 against the page in every theme (generator tests).
 token `surface-person` (light `oklch(0.962 0.017 273)`, dark `oklch(0.255 0.03 273)`, high contrast `oklch(0.165 0.05 273)`,
 solved by the generator: ink, muted and accent text keep 4.5:1 on it in every theme). It is deliberately subtle (1.05 to 1.3
 against `surface`, never a boundary), so in high contrast a tinted block also gets a 1px `line` outline. An agent's message
-stays on the page, indented 22px (12px on a phone), with a muted author line and compact metadata; the hub's notices stay
-neutral. See [03](03-thread-ui.md) §2 and the study in `concepts/thread-authors/`.
+stays on the page, **never indented** (owner, Dec 11, #657: indentation means hierarchy, so it is used only where something
+belongs to the row above, e.g. the sidebar's levels; an agent's message belongs to nothing above it), with a muted author line
+and compact metadata; every message's unit bar and author line start at the same x. The hub's notices stay neutral. See [03](03-thread-ui.md) §2 and the study in `concepts/thread-authors/`.
 
 ## 9a. The logo (#247)
 
@@ -148,6 +149,20 @@ Each pattern says what it is for, how it behaves, and what it is built from; the
   icon), a title that truncates, one muted second line, trailing meta (time, a `Badge`). The selected row is `selected`
   with the keyboard focus outline; the focused row is the target of `j`/`k` and its actions (`enter` opens). A row that opens something is clickable anywhere (`Selectable` `onOpen` + `openHref`, #552): children that do their own thing (links, buttons, inputs) and a text selection don't open it, `⌘`/`ctrl`-click and middle click open `openHref` in a new tab, and the row keeps a real link for keyboards. Group
   headings are `text-xs font-medium text-ink-muted`, not capitals.
+- **Sidebar row** (`NavRow`, #653): every row of the sidebar and of the settings sidebar is the same grid: `px-2`, a **16px
+  slot** (an icon, a fold chevron centred in it, or empty), `gap-2`, the label, then the trailing controls (unread badge,
+  mention dot, notify menu, star, working dot, "Closed") at the right edge. A level steps in by **16px of padding**, never a
+  margin, so the hover and selected backgrounds span the row's full width and only the content moves. `NavSection` is the
+  heading row of a level (chevron in the slot, text in the label column). One row per level shares one label column:
+
+  | Level | Slot at | Label at | Rows |
+  |---|---|---|---|
+  | 0 | 8px | 32px | Inbox, Work in progress, Get started, My agent, Agents; the **Direct** and **Channels** headings; settings group headings and "Back to app" |
+  | 1 | 24px | 48px | a direct conversation, a channel (fold chevron in the slot), Sessions, the Swarms heading; settings sections |
+  | 2 | 40px | 64px | a channel's threads and "More in #channel"; a swarm and "More swarms" |
+
+  The link or button is the row's only control and stretches over the whole row. In the drawer the rows are the same grid, 44px high.
+  Draw a sidebar row only with `NavRow`; the workshop shows every level, folded, selected and with trailing controls.
 - **Thread** ([03](03-thread-ui.md)): header (title, task state, hand-off, close), blocks not bubbles with a unit-colour rule,
   composer at the bottom; the thread list is a compact column beside it (`[` hides it, `Esc` closes). Quiet adds a
   permanent column for the **Overview**.
@@ -172,6 +187,11 @@ Each pattern says what it is for, how it behaves, and what it is built from; the
   it. Never only colour: the danger tone is text plus words.
 - **Dialog** (Base UI `Dialog`): centred, `rounded-overlay`, `shadow-overlay` over `scrim`; focus moves in and returns
   on close; `Esc` closes; the primary action is the right-most button; destructive confirmations name what is lost.
+  **A form with several fields** (#650, Connect GitHub) is a dialog too: `size="wide"`, the form scrolls inside it
+  while the buttons stay, the steps first, then values to copy (`CopyField`: read-only, with a copy button), a file
+  to pick (`FilePickButton`), then the fields; a server problem shows on its field (danger text and the hint, scrolled
+  into view with `ScrollIntoView`), a secret field is `type="password"`. The primary button is outside the form and
+  submits it (`form` attribute).
 - **Diagram viewer** (#551, `shared/ui/visualization-viewer.tsx`): a dialog over the whole viewport (`shadow-overlay`, no
   margin), a bar with the title, zoom out and in, the percentage, fit, actual size, copy source, download SVG and PNG and
   close, then the drawing on `surface-sunken`. Controls are 36px, 44px on a narrow screen. The expand button on a block is a
@@ -180,7 +200,9 @@ Each pattern says what it is for, how it behaves, and what it is built from; the
   until dismissed. Each is a `notice` with `notice.dismiss`.
 - **Command centre** (`⌘K`): a dialog with a search field and grouped results (suggested for this view, recent, actions,
   places); each row shows its keybinding as key caps; `↑↓` move, `enter` runs the action through the command bus,
-  `Esc` closes. Actions that need values the view doesn't have are not listed.
+  `Esc` closes. Actions that need values the view doesn't have are not listed. The root lists commands and places, never
+  search results (#648): while text is typed it ends with one row "Search threads for “…”", a command that pushes the search view
+  with the text; with nothing else matching it is the only row.
 - **Drill-down** (a view of the command centre, #403): *a command that needs its own list pushes a view into the command
   centre.* The window stays; the search bar gains a **breadcrumb** (`Search ›`) and the typed text goes with you; the view
   has its own placeholder, rows, and states (idle with its help text, loading, nothing found, failed), and optionally an
@@ -251,12 +273,13 @@ profile lists, and the session log beyond its summary.
 
 **Components** (`apps/web/src/shared/ui`, on [Base UI](https://base-ui.com) for behaviour and our tokens for looks): `Button`,
 `Input`, `Textarea`, `Select`, `Combobox`, `Checkbox`, `Switch`, `Dialog`, `Popover`, `Menu`, `Tooltip`, `Toast`, `Tabs`,
-`Avatar` (person round, agent hexagon, hub square), `Badge`, and the patterns of §10: `List`/`ListRow` and `SidePanel`. They
+`Avatar` (person round, agent hexagon, hub square), `Badge`, `CopyButton`/`CopyField`, `FilePickButton`, `ScrollIntoView`, and the patterns of §10: `List`/`ListRow` and `SidePanel`. They
 share three looks (`field-styles.ts`): the field, the popup (the overlay step of the elevation ladder) and a popup row (the
 highlighted row is `selected`). Rules: no copy inside a component (the caller passes `translate`d labels), semantic colour
 classes only, a visible focus ring everywhere, disabled is `opacity-50` and not clickable, an invalid field has a danger
 border (and `aria-invalid`), never colour alone. A `Menu` item and a `Dialog` button run an action: the caller passes the
-handler that runs it through `IActionService`.
+handler that runs it through `IActionService`. On a phone a `Menu` takes `sheet` (the caller passes `layout.narrow`) and becomes a bottom
+sheet of 44px items instead of a popup (#649).
 
 **The workshop** (`/workshop`, dev server and the e2e build only) shows every component in every state. Playwright opens it in
 light, dark and high contrast, checks the states and the overlays (dialog, menu, select, popover, tooltip) and screenshots

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.4.16
+  version: 0.4.19
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, MCP and integrations (ADR-0016).
@@ -70,6 +70,8 @@ tags:
     description: The machines that run an agent's sessions, their keys, tokens and presence (ADR-0006).
   - name: memory
     description: What an agent remembers across threads, read by its unit and written by its owner and itself (#84).
+  - name: extensions
+    description: "Extensions a person linked from their machine and the commands they declare (ADR-0038, #430)."
   - name: work
     description: Work in progress at a glance (#176).
   - name: scope-requests
@@ -1103,6 +1105,49 @@ paths:
               examples:
                 muted:
                   $ref: "#/components/examples/NotifyChannelMuted"
+        default:
+          $ref: "#/components/responses/Problem"
+  /channels/{channel}/star:
+    post:
+      operationId: set_channel_star
+      x-person-only: true
+      tags: [messaging]
+      summary: Star or unstar a channel
+      description: |
+        Stars a channel for you (#654), or takes the star away: a pin that follows you to every browser. A star is yours
+        alone, nobody else sees it, and it changes nothing about the channel. Setting what is already set records nothing.
+        What you can't see doesn't exist for you: an unknown channel is 404 `channel_not_found`. Person-only: an agent
+        token gets 403 `person_only`, so an agent never stars for its owner (ADR-0027). Events: `space.star_set`, visible
+        to your own unit only. The channel's `starred` says where it stands.
+      parameters:
+        - $ref: "#/components/parameters/ChannelRef"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetStarRequest"
+            examples:
+              star:
+                value:
+                  starred: true
+              unstar:
+                value:
+                  starred: false
+      responses:
+        "200":
+          description: The channel, with your star.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Channel"
+              examples:
+                channelDevStarred:
+                  $ref: "#/components/examples/ChannelDevStarred"
         default:
           $ref: "#/components/responses/Problem"
   /channels/{channel}/join:
@@ -2527,6 +2572,43 @@ paths:
                   $ref: "#/components/examples/DirectWithBob"
         default:
           $ref: "#/components/responses/Problem"
+  /conversations/{conversation_id}/star:
+    post:
+      operationId: set_direct_conversation_star
+      x-person-only: true
+      tags: [messaging]
+      summary: Star or unstar a direct conversation
+      description: |
+        Stars a direct conversation for you (#654), or takes the star away, like set_channel_star. Only participants'
+        units can see a direct conversation; for anyone else it does not exist (404 `conversation_not_found`). Setting what
+        is already set records nothing. Person-only: an agent token gets 403 `person_only`. Events: `space.star_set`,
+        visible to your own unit only.
+      parameters:
+        - $ref: "#/components/parameters/ConversationId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetStarRequest"
+            example:
+              starred: true
+      responses:
+        "200":
+          description: The conversation, with your star.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectConversation"
+              examples:
+                directWithBobStarred:
+                  $ref: "#/components/examples/DirectWithBobStarred"
+        default:
+          $ref: "#/components/responses/Problem"
   /conversations/{conversation_id}/threads:
     get:
       operationId: list_direct_conversation_threads
@@ -3469,6 +3551,405 @@ paths:
       responses:
         "204":
           description: Removed.
+        default:
+          $ref: "#/components/responses/Problem"
+  /me/extensions:
+    get:
+      operationId: list_extensions
+      x-session-scope: thread
+      tags: [extensions]
+      summary: The extensions I linked
+      description: |
+        The extensions linked by you (with a person token) or by your agent's owner (with an agent token), each with the
+        commands it declared (ADR-0038). The catalog is personal: nobody else's extension is ever listed. The hub holds
+        only what the manifest declares; a prompt's text never reaches it.
+      responses:
+        "200":
+          description: The linked extensions, by id.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Extension"
+                  next_cursor:
+                    $ref: "#/components/schemas/NextCursor"
+              example:
+                data:
+                  - id: acme-standup
+                    name: Standup
+                    version: 0.1.0
+                    min_hub_version: 0.1.0
+                    registered_at: "2026-12-10T09:00:00Z"
+                    commands:
+                      - id: standup
+                        kind: prompt
+                        title: Write my standup
+                        description: Three lines for the team channel.
+                        effects: write
+                        args:
+                          - id: since
+                            title: Since
+                            type: choice
+                            required: false
+                            default: yesterday
+                            options: [yesterday, monday]
+                next_cursor: null
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: register_extension
+      x-person-only: true
+      tags: [extensions]
+      summary: Link an extension (declare its catalog)
+      description: |
+        Registers what the `hub` CLI read from an extension's `hub-extension.toml` on your machine (`hub extension link`): its
+        id, name, version and commands with their argument forms and effects. Linking an id again **replaces** its catalog.
+        The catalog is personal (ADR-0038 decision 7): only you, and your agent, see and run it. The hub checks the same
+        rules as the CLI (422 `invalid_manifest`) and never reads or runs code: the request has no prompt text. At most 20
+        extensions (409 `too_many_extensions`). Owner-only (ADR-0027): agent tokens get 403 `person_only`.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterExtensionRequest"
+            example:
+              id: acme-standup
+              name: Standup
+              version: 0.1.0
+              min_hub_version: 0.1.0
+              commands:
+                - id: standup
+                  kind: prompt
+                  title: Write my standup
+                  description: Three lines for the team channel.
+                  effects: write
+                  args:
+                    - id: since
+                      title: Since
+                      type: choice
+                      required: false
+                      default: yesterday
+                      options: [yesterday, monday]
+      responses:
+        "201":
+          description: The extension, as the hub holds it now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Extension"
+              example:
+                id: acme-standup
+                name: Standup
+                version: 0.1.0
+                min_hub_version: 0.1.0
+                registered_at: "2026-12-10T09:00:00Z"
+                commands:
+                  - id: standup
+                    kind: prompt
+                    title: Write my standup
+                    description: Three lines for the team channel.
+                    effects: write
+                    args:
+                      - id: since
+                        title: Since
+                        type: choice
+                        required: false
+                        default: yesterday
+                        options: [yesterday, monday]
+        default:
+          $ref: "#/components/responses/Problem"
+  /me/extensions/{extension_id}:
+    delete:
+      operationId: unlink_extension
+      x-person-only: true
+      tags: [extensions]
+      summary: Unlink an extension
+      description: |
+        Removes the extension and its catalog from the hub. Invocations already queued stay as history. Nothing on your
+        machine is touched. 404 `extension_not_found` for an id you haven't linked. Owner-only (ADR-0027).
+      parameters:
+        - $ref: "#/components/parameters/ExtensionId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      responses:
+        "204":
+          description: Unlinked.
+        default:
+          $ref: "#/components/responses/Problem"
+  /me/commands:
+    get:
+      operationId: list_commands
+      x-session-scope: thread
+      tags: [extensions]
+      summary: The commands I can run
+      description: |
+        Every command of the extensions you linked (a person token), or that your agent's owner linked (an agent token), as
+        one list for `hub command list` and the command centre. Personal: nobody else's commands appear.
+      responses:
+        "200":
+          description: The commands, by extension and the manifest's order.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Command"
+                  next_cursor:
+                    $ref: "#/components/schemas/NextCursor"
+              example:
+                data:
+                  - extension_id: acme-standup
+                    extension_name: Standup
+                    id: standup
+                    kind: prompt
+                    title: Write my standup
+                    description: Three lines for the team channel.
+                    effects: write
+                    args: []
+                next_cursor: null
+        default:
+          $ref: "#/components/responses/Problem"
+  /me/extensions/{extension_id}/commands/{command_id}/invocations:
+    post:
+      operationId: run_command
+      x-session-scope: thread
+      tags: [extensions]
+      summary: Run a command
+      description: |
+        Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
+        the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
+        in). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
+        must be in your catalog (or your owner's, for an agent): someone else's personal command is 404
+        `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
+        a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
+        names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
+        The invocation is **queued**: this operation wakes nobody and runs nothing. The daemon on the agent's runner takes it
+        (`list_command_invocations`, `start_command_invocation`: `running`), runs one turn in the thread and reports `done` or
+        `failed` (`finish_command_invocation`); while no runner is connected it waits, and the thread says so (ADR-0038).
+      parameters:
+        - $ref: "#/components/parameters/ExtensionId"
+        - $ref: "#/components/parameters/CommandId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RunCommandRequest"
+            example:
+              thread: msg_01jd7k6n9fexbr5q2w8y3zt4hn
+              args:
+                since: monday
+      responses:
+        "201":
+          description: The invocation, queued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommandInvocation"
+              example:
+                id: cmi_01jd7k6n9fexbr5q2w8y3zt4hn
+                extension_id: acme-standup
+                command_id: standup
+                kind: prompt
+                effects: write
+                thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hn
+                agent:
+                  type: agent
+                  id: agt_01jd7k6n9fexbr5q2w8y3zt4hm
+                  handle: anna-agent
+                  display_name: Anna's agent
+                invoker:
+                  type: user
+                  id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                  handle: anna
+                  display_name: Anna
+                args:
+                  since: monday
+                state: queued
+                created_at: "2026-12-10T09:05:00Z"
+        default:
+          $ref: "#/components/responses/Problem"
+  /command-invocations:
+    get:
+      operationId: list_command_invocations
+      tags: [extensions]
+      summary: The command invocations of my agent (daemon)
+      description: |
+        The invocations recorded for the calling agent (`run_command`), oldest first, in one `state` (default `queued`). The
+        daemon on the agent's runner polls this to pick up the commands it must run (ADR-0038, #430). Agent tokens only,
+        never a session token (403 `token_scope`): a harness session can't take an invocation. `next_cursor` is always
+        null: at most `limit` come back and the daemon asks again, so the rest follow.
+      parameters:
+        - name: state
+          in: query
+          required: false
+          description: Only invocations in this state. Default `queued`.
+          schema:
+            $ref: "#/components/schemas/CommandInvocationState"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: The invocations, oldest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CommandInvocation"
+                  next_cursor:
+                    $ref: "#/components/schemas/NextCursor"
+              example:
+                data:
+                  - id: cmi_01jd7k6n9fexbr5q2w8y3zt4hn
+                    extension_id: acme-standup
+                    command_id: standup
+                    kind: prompt
+                    effects: read
+                    thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hn
+                    agent:
+                      type: agent
+                      id: agt_01jd7k6n9fexbr5q2w8y3zt4hm
+                      handle: anna-agent
+                      display_name: Anna's agent
+                    invoker:
+                      type: user
+                      id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                      handle: anna
+                      display_name: Anna
+                    args:
+                      since: monday
+                    state: queued
+                    created_at: "2026-12-10T09:05:00Z"
+                next_cursor: null
+        default:
+          $ref: "#/components/responses/Problem"
+  /command-invocations/{invocation_id}/start:
+    post:
+      operationId: start_command_invocation
+      tags: [extensions]
+      summary: Take a queued invocation to run it (daemon)
+      description: |
+        The daemon takes a `queued` invocation of its agent: it becomes `running` (event `command.started`, in the
+        invocation's thread). 409 `invocation_taken` when another process took it first or it isn't queued any more; 404
+        `invocation_not_found` for one that isn't the caller's agent's. Agent tokens only, never a session token.
+      parameters:
+        - $ref: "#/components/parameters/InvocationId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      responses:
+        "200":
+          description: The invocation, running.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommandInvocation"
+              example:
+                id: cmi_01jd7k6n9fexbr5q2w8y3zt4hn
+                extension_id: acme-standup
+                command_id: standup
+                kind: prompt
+                effects: read
+                thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hn
+                agent:
+                  type: agent
+                  id: agt_01jd7k6n9fexbr5q2w8y3zt4hm
+                  handle: anna-agent
+                  display_name: Anna's agent
+                invoker:
+                  type: user
+                  id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                  handle: anna
+                  display_name: Anna
+                args:
+                  since: monday
+                state: running
+                created_at: "2026-12-10T09:05:00Z"
+        default:
+          $ref: "#/components/responses/Problem"
+  /command-invocations/{invocation_id}/finish:
+    post:
+      operationId: finish_command_invocation
+      tags: [extensions]
+      summary: Report how a command invocation ended (daemon)
+      description: |
+        The daemon reports a `running` invocation `done` or `failed` (event `command.finished`, in the invocation's thread).
+        A `failed` one says why in `reason`: a short sentence of the daemon's own (the extension's folder isn't linked on
+        this machine, the prompt file is missing, the turn failed). Never a path, a prompt's text or the turn's output.
+        Reporting again changes nothing. Agent tokens only, never a session token.
+      parameters:
+        - $ref: "#/components/parameters/InvocationId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FinishCommandInvocationRequest"
+            example:
+              state: failed
+              reason: "The extension acme-standup isn't linked on this machine (hub extension link)."
+      responses:
+        "200":
+          description: The invocation, ended.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommandInvocation"
+              example:
+                id: cmi_01jd7k6n9fexbr5q2w8y3zt4hn
+                extension_id: acme-standup
+                command_id: standup
+                kind: prompt
+                effects: read
+                thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hn
+                agent:
+                  type: agent
+                  id: agt_01jd7k6n9fexbr5q2w8y3zt4hm
+                  handle: anna-agent
+                  display_name: Anna's agent
+                invoker:
+                  type: user
+                  id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                  handle: anna
+                  display_name: Anna
+                args:
+                  since: monday
+                state: failed
+                reason: "The extension acme-standup isn't linked on this machine (hub extension link)."
+                created_at: "2026-12-10T09:05:00Z"
         default:
           $ref: "#/components/responses/Problem"
   /scope-requests:
@@ -6326,6 +6807,10 @@ components:
             `normal`: replies in threads you posted in, direct messages, mentions and asks. `muted`: only asks and mentions.
             `following`: every message. Clients must tolerate other values.
             The caller's own setting. Absent when the hub doesn't say.
+        starred:
+          type: boolean
+          description: |
+            Whether the caller starred it (#654), their own pin. Set by the hub on every read; absent reads as false.
     MessageAnswers:
       type: object
       additionalProperties: false
@@ -6593,6 +7078,18 @@ components:
           type: string
           format: date-time
           description: When the last message was posted, if any.
+        starred:
+          type: boolean
+          description: |
+            Whether the caller starred it (#654), their own pin. Set by the hub on every read; absent reads as false.
+    SetStarRequest:
+      type: object
+      additionalProperties: false
+      required: [starred]
+      properties:
+        starred:
+          type: boolean
+          description: True to star, false to take the star away.
     CreateDirectConversationRequest:
       type: object
       additionalProperties: false
@@ -7587,6 +8084,214 @@ components:
         command:
           type: string
           description: A shell command line, safe to copy as shown.
+    CommandArg:
+      type: object
+      description: One argument of a command, as its manifest declares it (ADR-0038).
+      additionalProperties: false
+      required: [id, title, type, required]
+      properties:
+        id:
+          type: string
+          maxLength: 40
+          description: Lower-case letters, digits and hyphens; the name in `--arg id=value`.
+        title:
+          type: string
+          maxLength: 400
+        description:
+          type: string
+          maxLength: 400
+        type:
+          type: string
+          enum: [string, integer, boolean, choice]
+          x-enum-varnames: [CommandArgTypeString, CommandArgTypeInteger, CommandArgTypeBoolean, CommandArgTypeChoice]
+          description: "`boolean` values are `true` or `false`; a `choice` is one of `options`."
+        required:
+          type: boolean
+        default:
+          type: string
+          maxLength: 400
+          description: Used when the argument is left out. Absent for a required argument.
+        options:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            maxLength: 400
+          description: The values of a `choice`.
+    CommandDeclaration:
+      type: object
+      description: A command an extension declares. Never carries a prompt's text.
+      additionalProperties: false
+      required: [id, kind, title, description, effects]
+      properties:
+        id:
+          type: string
+          maxLength: 40
+        kind:
+          type: string
+          enum: [prompt]
+          x-enum-varnames: [CommandKindPrompt]
+          description: "`prompt`: Markdown an agent executes. (Script commands are not in v1.)"
+        title:
+          type: string
+          maxLength: 400
+        description:
+          type: string
+          maxLength: 400
+        effects:
+          type: string
+          enum: [read, write]
+          x-enum-varnames: [CommandEffectsRead, CommandEffectsWrite]
+          description: What the command may do. A `write` command runs for an agent only in a turn its owner started.
+        args:
+          type: array
+          maxItems: 10
+          items:
+            $ref: "#/components/schemas/CommandArg"
+    RegisterExtensionRequest:
+      type: object
+      description: What `hub extension link` reports from `hub-extension.toml`.
+      additionalProperties: false
+      required: [id, name, version, commands]
+      properties:
+        id:
+          type: string
+          maxLength: 40
+        name:
+          type: string
+          maxLength: 400
+        version:
+          type: string
+          maxLength: 64
+          description: A semantic version.
+        min_hub_version:
+          type: string
+          maxLength: 64
+        commands:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/CommandDeclaration"
+    Extension:
+      type: object
+      description: "An extension an installer linked, with the commands it declared (glossary: Extension)."
+      additionalProperties: false
+      required: [id, name, version, registered_at, commands]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        version:
+          type: string
+        min_hub_version:
+          type: string
+        registered_at:
+          type: string
+          format: date-time
+        commands:
+          type: array
+          items:
+            $ref: "#/components/schemas/CommandDeclaration"
+    Command:
+      type: object
+      description: "A command in the caller's catalog (glossary: Command)."
+      additionalProperties: false
+      required: [extension_id, extension_name, id, kind, title, description, effects, args]
+      properties:
+        extension_id:
+          type: string
+        extension_name:
+          type: string
+        id:
+          type: string
+        kind:
+          type: string
+          enum: [prompt]
+          x-enum-varnames: [CommandListedKindPrompt]
+        title:
+          type: string
+        description:
+          type: string
+        effects:
+          type: string
+          enum: [read, write]
+          x-enum-varnames: [CommandListedEffectsRead, CommandListedEffectsWrite]
+        args:
+          type: array
+          items:
+            $ref: "#/components/schemas/CommandArg"
+    RunCommandRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        thread:
+          type: string
+          description: "Any message id (`msg_…`) of the thread the command runs in. Absent: the invocation belongs to no thread."
+        args:
+          type: object
+          additionalProperties:
+            type: string
+            maxLength: 400
+          description: Argument values by argument id, as text.
+    CommandInvocation:
+      type: object
+      description: "A command run for an agent (glossary: Command invocation)."
+      additionalProperties: false
+      required: [id, extension_id, command_id, kind, effects, thread_id, agent, invoker, args, state, created_at]
+      properties:
+        id:
+          type: string
+          description: "`cmi_…`"
+        extension_id:
+          type: string
+        command_id:
+          type: string
+        kind:
+          type: string
+        effects:
+          type: string
+        thread_id:
+          type: [string, "null"]
+          description: The thread it runs in (its root message id), if any.
+        agent:
+          $ref: "#/components/schemas/Actor"
+          description: The agent that runs it, the invoker's own.
+        invoker:
+          $ref: "#/components/schemas/Actor"
+          description: Who asked, the person or the agent itself.
+        args:
+          type: object
+          additionalProperties:
+            type: string
+          description: The checked values, defaults filled in.
+        state:
+          $ref: "#/components/schemas/CommandInvocationState"
+        reason:
+          type: string
+          description: "Why it failed (`failed` only), the daemon's own short sentence."
+        created_at:
+          type: string
+          format: date-time
+    CommandInvocationState:
+      type: string
+      enum: [queued, running, done, failed]
+      x-enum-varnames: [CommandInvocationStateQueued, CommandInvocationStateRunning, CommandInvocationStateDone, CommandInvocationStateFailed]
+      description: "`queued` until the daemon on the agent's runner takes it, `running` while its turn runs, then `done` or `failed`."
+    FinishCommandInvocationRequest:
+      type: object
+      additionalProperties: false
+      required: [state]
+      properties:
+        state:
+          type: string
+          enum: [done, failed]
+          x-enum-varnames: [CommandFinishStateDone, CommandFinishStateFailed]
+        reason:
+          type: string
+          maxLength: 300
+          description: Why it failed. A short sentence; never a path, a prompt's text or the turn's output.
     MemoryEntry:
       type: object
       description: "One thing an agent remembers (glossary: Agent memory)."
@@ -9452,6 +10157,101 @@ components:
         ci_failed:
           type: integer
           description: Checks that ended and didn't pass.
+    CommandInvokedPayload:
+      description: "The payload of `command.invoked` (extensions module): a command run for an agent, queued. Never holds a prompt's text."
+      type: object
+      additionalProperties: false
+      required: [invocation_id, user_id, extension_id, command_id, kind, effects, agent_id, invoker_id]
+      properties:
+        invocation_id:
+          type: string
+        user_id:
+          type: string
+          description: The installer, whose catalog holds the command.
+        extension_id:
+          type: string
+        command_id:
+          type: string
+        kind:
+          type: string
+        effects:
+          type: string
+        agent_id:
+          type: string
+          description: The agent that runs it, the invoker's own.
+        invoker_id:
+          type: string
+        thread_id:
+          type: string
+        runner_offline:
+          type: boolean
+          description: None of the agent's runners was connected as the invocation was recorded; it waits for one.
+        args:
+          type: object
+          additionalProperties:
+            type: string
+    CommandStartedPayload:
+      description: "The payload of `command.started` (extensions module): the daemon on the agent's runner took a queued invocation."
+      type: object
+      additionalProperties: false
+      required: [invocation_id, agent_id]
+      properties:
+        invocation_id:
+          type: string
+        agent_id:
+          type: string
+        runner_id:
+          type: string
+          description: The runner that took it, when it is a runner's.
+        thread_id:
+          type: string
+    CommandFinishedPayload:
+      description: "The payload of `command.finished` (extensions module): how an invocation ended. Never holds a prompt's text or a path."
+      type: object
+      additionalProperties: false
+      required: [invocation_id, agent_id, state]
+      properties:
+        invocation_id:
+          type: string
+        agent_id:
+          type: string
+        state:
+          type: string
+          description: "`done` or `failed`."
+        reason:
+          type: string
+        thread_id:
+          type: string
+    ExtensionRegisteredPayload:
+      description: "The payload of `extension.registered` (extensions module): an extension's declared catalog; it replaces the installer's earlier one for that id."
+      type: object
+      additionalProperties: false
+      required: [user_id, extension_id, name, version]
+      properties:
+        user_id:
+          type: string
+        extension_id:
+          type: string
+        name:
+          type: string
+        version:
+          type: string
+        min_hub_version:
+          type: string
+        commands:
+          type: array
+          items:
+            $ref: "#/components/schemas/CommandDeclaration"
+    ExtensionUnlinkedPayload:
+      description: "The payload of `extension.unlinked` (extensions module): an installer removed an extension and its catalog."
+      type: object
+      additionalProperties: false
+      required: [user_id, extension_id]
+      properties:
+        user_id:
+          type: string
+        extension_id:
+          type: string
     MemoryEntryAddedPayload:
       description: "The payload of `memory.entry_added` (memory module): records a new memory entry of an agent."
       type: object
@@ -10148,6 +10948,16 @@ components:
           type: string
         mode:
           type: string
+    SpaceStarSetPayload:
+      description: "The payload of `space.star_set` (messaging module): records that the event's actor starred or unstarred a channel or direct conversation."
+      type: object
+      additionalProperties: false
+      required: [space_id, starred]
+      properties:
+        space_id:
+          type: string
+        starred:
+          type: boolean
     SwarmSettingsUpdatedPayload:
       description: "The payload of `swarm.settings_updated` (swarms module): records that the owner changed their agent's swarm settings."
       type: object
@@ -10753,6 +11563,12 @@ components:
           "$ref": "#/components/schemas/ChannelCreatedPayload"
         "channel.repo_set":
           "$ref": "#/components/schemas/ChannelRepoSetPayload"
+        "command.finished":
+          "$ref": "#/components/schemas/CommandFinishedPayload"
+        "command.invoked":
+          "$ref": "#/components/schemas/CommandInvokedPayload"
+        "command.started":
+          "$ref": "#/components/schemas/CommandStartedPayload"
         "connection.created":
           "$ref": "#/components/schemas/ConnectionCreatedPayload"
         "connection.event_received":
@@ -10763,6 +11579,10 @@ components:
           "$ref": "#/components/schemas/DirectConversationCreatedPayload"
         "direct_conversation.participant_added":
           "$ref": "#/components/schemas/DirectConversationParticipantAddedPayload"
+        "extension.registered":
+          "$ref": "#/components/schemas/ExtensionRegisteredPayload"
+        "extension.unlinked":
+          "$ref": "#/components/schemas/ExtensionUnlinkedPayload"
         "handoff.accepted":
           "$ref": "#/components/schemas/HandoffAcceptedPayload"
         "handoff.declined":
@@ -10849,6 +11669,8 @@ components:
           "$ref": "#/components/schemas/SpaceMemberLeftPayload"
         "space.notify_set":
           "$ref": "#/components/schemas/SpaceNotifySetPayload"
+        "space.star_set":
+          "$ref": "#/components/schemas/SpaceStarSetPayload"
         "swarm.settings_updated":
           "$ref": "#/components/schemas/SwarmSettingsUpdatedPayload"
         "swarm.started":
@@ -11595,6 +12417,12 @@ components:
         swarm_id:
           type: string
           description: "A lead wake: the swarm (`swm_…`) whose sub-agent ended. The hub checks its own swarm record."
+        command_invocation_id:
+          type: string
+          description: |
+            A command run (ADR-0038, #430): the invocation (`cmi_…`) the turn runs for. The hub checks its own record: it is
+            the agent's, `running`, in the session's thread; the scope is `agent` when the agent's owner asked for it, else
+            `thread`.
         label:
           type: string
           maxLength: 120
@@ -12426,6 +13254,27 @@ components:
       description: Connection id (`con_…`) from list_connections.
       schema:
         type: string
+    ExtensionId:
+      name: extension_id
+      in: path
+      required: true
+      description: Extension id from its manifest (`acme-standup`), as in list_extensions.
+      schema:
+        type: string
+    InvocationId:
+      name: invocation_id
+      in: path
+      required: true
+      description: Command invocation id (`cmi_…`), as run_command returned it.
+      schema:
+        type: string
+    CommandId:
+      name: command_id
+      in: path
+      required: true
+      description: Command id from its manifest (`standup`), as in list_commands.
+      schema:
+        type: string
     MemoryEntryId:
       name: entry_id
       in: path
@@ -12620,6 +13469,21 @@ components:
         last_activity_at: "2026-12-01T10:05:00Z"
         member_count: 3
         is_member: true
+    ChannelDevStarred:
+      value:
+        id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+        name: dev
+        topic: Building the hub with the hub
+        created_by:
+          type: user
+          id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+          handle: anna
+          display_name: Anna
+        created_at: "2026-12-01T10:00:00Z"
+        last_activity_at: "2026-12-01T10:05:00Z"
+        member_count: 3
+        is_member: true
+        starred: true
     ReplyWithFactsCard:
       value:
         id: msg_01jd7k6n9fexbr5q2w8y3zt4hw
@@ -12793,6 +13657,26 @@ components:
           handle: anna/agent
           display_name: Anna's agent
         created_at: "2026-12-01T10:00:00Z"
+
+    DirectWithBobStarred:
+      value:
+        id: spc_01jd7k6n9fexbr5q2w8y3zt4hr
+        participants:
+          - type: agent
+            id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+            handle: anna/agent
+            display_name: Anna's agent
+          - type: user
+            id: usr_01jd7k6n9fexbr5q2w8y3zt4hs
+            handle: bob
+            display_name: Bob
+        created_by:
+          type: agent
+          id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+          handle: anna/agent
+          display_name: Anna's agent
+        created_at: "2026-12-01T10:00:00Z"
+        starred: true
 
     ThreadSessionHeld:
       value:

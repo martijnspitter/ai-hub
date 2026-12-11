@@ -1,0 +1,14 @@
+{
+  "type": "command.started",
+  "version": 1,
+  "required": [
+    "agent_id",
+    "invocation_id"
+  ],
+  "example": {
+    "invocation_id": "x",
+    "agent_id": "x",
+    "runner_id": "x",
+    "thread_id": "x"
+  }
+}

@@ -133,3 +133,15 @@ column on `messages` (`search`, config `hub_search`), so edits, deletes and rebu
   earlier deliveries' `comment_body` (a redaction is recorded by a later event, so it skips the removing delivery itself). Webhook:
   HMAC hex in constant time, then the body's `webhookTimestamp` within a minute, then once per delivery id. Comments of issues no thread
   is linked to are not recorded. `Place` (messaging's, as for the Overview's update) says who may link or unlink.
+
+## Extensions (ADR-0038, #430)
+`extensions` holds a person's declared catalog and the invocations of its commands. **It never reads or runs extension code and never sees a prompt's text**:
+`extension.registered` carries ids, titles, argument forms and effects (the same `extmanifest.CheckCatalog` the CLI runs), nothing else.
+- **Personal**: every query is keyed by the installer (a person, or an agent's owner). Someone else's command is `command_not_found` (404), the
+  same answer as for one that doesn't exist. Linking is `x-person-only`.
+- **`run_command` records `command.invoked`** (state `queued`, read model `command_invocations`) for the invoker's own agent. No inbox item, no wake:
+  the daemon on the agent's runner picks queued invocations up (thread, extension id, command id, args, invoker, agent, as in the event). A `write` command
+  needs `OwnerTurn` (`domain.Invoke`: a person, or an agent whose session scope is `agent` or that has no session); a `thread` session may run
+  `read` commands in its own thread only (`sessionTargets["RunCommand"]` makes it name one), a `brief` token none. A test per refusal in
+  `internal/server/extensions_test.go`.
+- The event's scope is the thread's (`threadPlace`, as for the Overview) or the agent's unit when no thread is named; catalog events are the person's unit.

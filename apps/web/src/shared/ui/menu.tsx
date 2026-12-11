@@ -1,6 +1,7 @@
 import { Menu as BaseMenu } from "@base-ui/react/menu";
-import type { ReactElement, ReactNode } from "react";
+import { cloneElement, type ReactElement, type ReactNode, useState } from "react";
 import { cx } from "../lib/cx";
+import { Dialog } from "./dialog";
 import { popupClass, popupItemClass } from "./field-styles";
 import { KeyCaps } from "./key-caps";
 
@@ -27,6 +28,11 @@ export interface MenuProps {
 	/** The label of the list of items. */
 	readonly "aria-label"?: string;
 	readonly children?: ReactNode;
+	/**
+	 * On a phone (the caller knows: `layout.narrow`) the menu is a sheet that rises from the bottom, its items 44px
+	 * tall, instead of a popup next to the trigger; `title` heads the sheet and `closeLabel` names its close button.
+	 */
+	readonly sheet?: { readonly title: string; readonly closeLabel: string } | undefined;
 }
 
 /** A menu of actions: arrow keys, type-ahead and `Esc` come from Base UI; each item shows its keys. */
@@ -38,7 +44,11 @@ export function Menu({
 	onOpenChange,
 	finalFocus,
 	"aria-label": ariaLabel,
+	sheet,
 }: MenuProps) {
+	if (sheet) {
+		return <MenuSheet trigger={trigger} items={items} {...sheet} />;
+	}
 	return (
 		<BaseMenu.Root
 			{...(defaultOpen !== undefined ? { defaultOpen } : {})}
@@ -72,5 +82,60 @@ export function Menu({
 				</BaseMenu.Positioner>
 			</BaseMenu.Portal>
 		</BaseMenu.Root>
+	);
+}
+
+/** The menu on a phone: a bottom sheet of full-width, 44px items; choosing one closes it and runs the item. */
+function MenuSheet({
+	trigger,
+	items,
+	title,
+	closeLabel,
+}: {
+	readonly trigger: ReactElement;
+	readonly items: readonly MenuItem[];
+	readonly title: string;
+	readonly closeLabel: string;
+}) {
+	const [open, setOpen] = useState(false);
+	return (
+		<>
+			{cloneElement(trigger as ReactElement<{ onClick?: () => void }>, {
+				onClick: () => setOpen(true),
+			})}
+			<Dialog
+				placement="sheet"
+				open={open}
+				onOpenChange={setOpen}
+				title={title}
+				closeLabel={closeLabel}
+			>
+				<div className="flex flex-col gap-2 px-4 pb-6">
+					<p aria-hidden="true" className="pr-12 font-semibold text-base">
+						{title}
+					</p>
+					<ul className="flex flex-col">
+						{items.map((item) => (
+							<li key={item.id}>
+								<button
+									type="button"
+									disabled={item.disabled ?? false}
+									onClick={() => {
+										setOpen(false);
+										item.onSelect();
+									}}
+									className={cx(
+										"flex min-h-11 w-full items-center rounded-control px-3 text-left text-sm hover:bg-hover disabled:pointer-events-none disabled:opacity-50",
+										item.tone === "danger" && "text-danger",
+									)}
+								>
+									{item.label}
+								</button>
+							</li>
+						))}
+					</ul>
+				</div>
+			</Dialog>
+		</>
 	);
 }

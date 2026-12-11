@@ -158,6 +158,8 @@ func newRootCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra
 		newAgentCmd(opts, stdin, stdout, stderr),
 		newAgentsCmd(opts, stdout),
 		newMemoryCmd(opts, stdin, stdout),
+		newExtensionCmd(opts, stdout),
+		newCommandCmd(opts, stdout),
 		newOverviewCmd(opts, stdin, stdout),
 		newLinkCmd(opts, stdout),
 		newUnlinkCmd(opts, stdout),

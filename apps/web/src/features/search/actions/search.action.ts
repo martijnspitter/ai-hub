@@ -4,7 +4,7 @@ import { NavigateCommand } from "@/core/commands/navigate.command";
 import { OpenCommandViewCommand } from "@/core/commands/open-command-view.command";
 
 /**
- * Search (#314, #403): a view of the command centre. `/` and `g /` open the command centre in it; each result offers
+ * Search (#314, #403): a view of the command centre. `/` opens the command centre in it ("Search threads…"); each result offers
  * the actions below (`↵`, `⌘↵`, `⌘K`).
  */
 export const searchActions = [
@@ -13,13 +13,6 @@ export const searchActions = [
 		label: "actions.search.open",
 		where: "global",
 		keybinding: "/",
-		command: () => OpenCommandViewCommand({ view: "search" }),
-	}),
-	defineAction({
-		id: "search.goTo",
-		label: "actions.search.goTo",
-		where: "global",
-		keybinding: "g /",
 		command: () => OpenCommandViewCommand({ view: "search" }),
 	}),
 	// `path` is the hit's thread with `?message=<id>`: the thread opens scrolled to the matching message.

@@ -80,6 +80,7 @@ type Turn struct {
 	ProbeRunners int       `json:"probe_runners"`
 	Cut          bool      `json:"cut"`
 	Limited      bool      `json:"limited"`
+	CommandJSON  string    `json:"command_json"`
 	Start        time.Time `json:"start"`
 	End          time.Time `json:"end"`
 }
