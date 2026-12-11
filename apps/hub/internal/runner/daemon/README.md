@@ -277,6 +277,35 @@ runs until the harness exits (`done`, or `failed` on a non-zero exit); `hub swar
   (their trigger is their brief) and in the agent's write rate limit.
 - Sub-agents are work sessions of your agent: they run with your rights, outside `--isolation` like your own work mode.
 
+## Commands from extensions (#430, ADR-0038)
+`hub command run` records an invocation for the invoker's own agent (`command.invoked`, `queued`); nothing wakes it. The daemon takes it
+from there: it is **not an inbox item**, it goes through the thread's queue like a lead wake (`commands.go`, `commandPrefix`), so it never runs
+next to another turn of that thread, and it takes a slot of `--max-parallel`.
+- **Pickup:** every `CommandPoll` (5 s) the daemon lists the `queued` invocations of its own agent (`list_command_invocations`: the hub keys it
+  by the caller's agent; a session token can't call it) and takes each (`start_command_invocation`: `running`, one process wins). With no daemon
+  running, or the runner offline, an invocation waits `queued` and the thread says so (activity `queued`, `runner_offline`, as for a message, #367).
+  The extension's folder comes from what `hub extension link` remembered on this machine (`extensions.json`, `Config.ExtensionDir`, read at each
+  call). With **several runners for one agent**, whichever takes it first runs it, and fails it when it hasn't the folder.
+- **Render locally:** `extmanifest.ReadPrompt` reads the command's prompt file from the folder (re-parsing the manifest: a plain, non-empty, UTF-8
+  file under 64 KiB) and `RenderPrompt` fills `{{arg.<id>}}`, `{{thread}}`, `{{invoker}}` and `{{command}}` in one pass (a value holding a
+  placeholder is not filled again; values are put on one line). The turn's prompt is `Recipe.CommandPrompt`: who ran which command, where to read
+  the thread, how to report with `hub reply`, the hub skill's core rules, then the rendered instructions. `HUB_COMMAND_CONTEXT_JSON` (thread,
+  message = the thread's root, invoker, arguments) is in the turn's environment, never in argv. **The prompt text never reaches the hub**:
+  `TestAQueuedCommandRunsAsAnOwnerTriggerTurn…` records every request the daemon and its harness make and looks for it.
+- **The turn:** one turn in the invocation's thread, **talk mode** always (a command never gets work mode here, whatever its effects), in the
+  thread's home by the repo cascade, with `HUB_TRIGGER` = the thread. A runner's daemon mints the session token **from the invocation**
+  (`create_session_token` with `command_invocation_id`; the hub checks its own record: the agent's, `running`, in this thread): `agent` scope
+  (owner-trigger) when the owner asked, `thread` when the agent asked. A `write` command runs only when its owner asked for it: the daemon
+  refuses one an agent asked for, and one whose token isn't `agent`. A daemon on a plain agent token has no per-session token (as for any turn).
+- **States:** `queued → running → done | failed` (`command.started`, `command.finished`). `failed` carries the daemon's own sentence, never a path,
+  a prompt's text or the turn's output: the extension isn't linked here, the folder or its manifest is no longer valid, the prompt file is missing,
+  the command has no thread (a turn needs a thread's session), no checkout of the thread's repo, a session held by another process (tried
+  `MaxAttempts` times), the turn failed, or the daemon stopped. A refusal before the turn also says so **in the thread**, as the agent. A usage
+  limit or a lost connection waits like any turn (the invocation stays `running`).
+- **Not built:** a token scoped to the one run and the operations the manifest declares (ADR-0038 decision 4), a work-mode turn for a command,
+  a command without a thread, and finishing a `running` invocation whose daemon crashed (it stays `running`; a daemon that is stopped says
+  `failed`).
+
 ## Recipes (tested versions)
 | Harness | Start | Resume | Talk mode |
 |---|---|---|---|

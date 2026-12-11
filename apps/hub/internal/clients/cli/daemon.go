@@ -190,6 +190,7 @@ hub runners shows "keeping awake" while the assertion is held.`,
 				Isolation: sandbox.name, IsolationVersion: sandbox.version, ClaudeCredential: sandbox.claudeCredential, AllowDomains: allowDomains, Env: opts.sys.envList(),
 				MaxParallel: maxParallel, FreshFor: freshFor, LimitWindow: limitWindow, Logger: slog.New(handler), LogHarnessOutput: debug, Runner: inventory,
 				RunnerID: creds.runnerID, KeepAwake: keepAwakeOverride, Model: model, SubAgentModel: subAgentModel, MaxSubAgents: maxSubAgents, SwarmKeyFile: swarmKeyFile(),
+				ExtensionDir: linkedDirFor(opts.sys, s.server),
 			})
 			return d.Run(ctx)
 		},

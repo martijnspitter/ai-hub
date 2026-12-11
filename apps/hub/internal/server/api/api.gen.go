@@ -354,13 +354,22 @@ func (e CommandDeclarationKind) Valid() bool {
 
 // Defines values for CommandInvocationState.
 const (
-	CommandInvocationStateQueued CommandInvocationState = "queued"
+	CommandInvocationStateDone    CommandInvocationState = "done"
+	CommandInvocationStateFailed  CommandInvocationState = "failed"
+	CommandInvocationStateQueued  CommandInvocationState = "queued"
+	CommandInvocationStateRunning CommandInvocationState = "running"
 )
 
 // Valid indicates whether the value is a known member of the CommandInvocationState enum.
 func (e CommandInvocationState) Valid() bool {
 	switch e {
+	case CommandInvocationStateDone:
+		return true
+	case CommandInvocationStateFailed:
+		return true
 	case CommandInvocationStateQueued:
+		return true
+	case CommandInvocationStateRunning:
 		return true
 	default:
 		return false
@@ -460,6 +469,24 @@ func (e ExternalEventCardV1State) Valid() bool {
 	case ExternalEventCardV1StateMerged:
 		return true
 	case ExternalEventCardV1StateOpen:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FinishCommandInvocationRequestState.
+const (
+	CommandFinishStateDone   FinishCommandInvocationRequestState = "done"
+	CommandFinishStateFailed FinishCommandInvocationRequestState = "failed"
+)
+
+// Valid indicates whether the value is a known member of the FinishCommandInvocationRequestState enum.
+func (e FinishCommandInvocationRequestState) Valid() bool {
+	switch e {
+	case CommandFinishStateDone:
+		return true
+	case CommandFinishStateFailed:
 		return true
 	default:
 		return false
@@ -2607,6 +2634,17 @@ type CommandDeclarationEffects string
 // CommandDeclarationKind `prompt`: Markdown an agent executes. (Script commands are not in v1.)
 type CommandDeclarationKind string
 
+// CommandFinishedPayload The payload of `command.finished` (extensions module): how an invocation ended. Never holds a prompt's text or a path.
+type CommandFinishedPayload struct {
+	AgentId      string  `json:"agent_id"`
+	InvocationId string  `json:"invocation_id"`
+	Reason       *string `json:"reason,omitempty"`
+
+	// State `done` or `failed`.
+	State    string  `json:"state"`
+	ThreadId *string `json:"thread_id,omitempty"`
+}
+
 // CommandInvocation A command run for an agent (glossary: Command invocation).
 type CommandInvocation struct {
 	// Agent The agent that runs it, the invoker's own.
@@ -2626,14 +2664,17 @@ type CommandInvocation struct {
 	Invoker Actor  `json:"invoker"`
 	Kind    string `json:"kind"`
 
-	// State `queued` until a runner picks it up.
+	// Reason Why it failed (`failed` only), the daemon's own short sentence.
+	Reason *string `json:"reason,omitempty"`
+
+	// State `queued` until the daemon on the agent's runner takes it, `running` while its turn runs, then `done` or `failed`.
 	State CommandInvocationState `json:"state"`
 
 	// ThreadId The thread it runs in (its root message id), if any.
 	ThreadId *string `json:"thread_id"`
 }
 
-// CommandInvocationState `queued` until a runner picks it up.
+// CommandInvocationState `queued` until the daemon on the agent's runner takes it, `running` while its turn runs, then `done` or `failed`.
 type CommandInvocationState string
 
 // CommandInvokedPayload The payload of `command.invoked` (extensions module): a command run for an agent, queued. Never holds a prompt's text.
@@ -2647,10 +2688,23 @@ type CommandInvokedPayload struct {
 	InvocationId string             `json:"invocation_id"`
 	InvokerId    string             `json:"invoker_id"`
 	Kind         string             `json:"kind"`
-	ThreadId     *string            `json:"thread_id,omitempty"`
+
+	// RunnerOffline None of the agent's runners was connected as the invocation was recorded; it waits for one.
+	RunnerOffline *bool   `json:"runner_offline,omitempty"`
+	ThreadId      *string `json:"thread_id,omitempty"`
 
 	// UserId The installer, whose catalog holds the command.
 	UserId string `json:"user_id"`
+}
+
+// CommandStartedPayload The payload of `command.started` (extensions module): the daemon on the agent's runner took a queued invocation.
+type CommandStartedPayload struct {
+	AgentId      string `json:"agent_id"`
+	InvocationId string `json:"invocation_id"`
+
+	// RunnerId The runner that took it, when it is a runner's.
+	RunnerId *string `json:"runner_id,omitempty"`
+	ThreadId *string `json:"thread_id,omitempty"`
 }
 
 // Connection A connector set up with credentials (ADR-0037). The credentials are never part of it.
@@ -2881,6 +2935,11 @@ type CreateHandoffRequest struct {
 
 // CreateSessionTokenRequest Names the session to mint for and what its turn is for. Never a scope, a mode or a thread: the hub decides those.
 type CreateSessionTokenRequest struct {
+	// CommandInvocationId A command run (ADR-0038, #430): the invocation (`cmi_…`) the turn runs for. The hub checks its own record: it is
+	// the agent's, `running`, in the session's thread; the scope is `agent` when the agent's owner asked for it, else
+	// `thread`.
+	CommandInvocationId *string `json:"command_invocation_id,omitempty"`
+
 	// ItemIds The agent's inbox items (`inb_…`) the turn runs for: each in the session's thread, with an approved wake or
 	// handoff. Not for a sub-agent's session.
 	ItemIds *[]string `json:"item_ids,omitempty"`
@@ -3063,8 +3122,14 @@ type EventPayloads struct {
 	// ChannelRepoSet The payload of `channel.repo_set` (messaging module): records that a member set or cleared (Repo "") the repo of a channel.
 	ChannelRepoSet *ChannelRepoSetPayload `json:"channel.repo_set,omitempty"`
 
+	// CommandFinished The payload of `command.finished` (extensions module): how an invocation ended. Never holds a prompt's text or a path.
+	CommandFinished *CommandFinishedPayload `json:"command.finished,omitempty"`
+
 	// CommandInvoked The payload of `command.invoked` (extensions module): a command run for an agent, queued. Never holds a prompt's text.
 	CommandInvoked *CommandInvokedPayload `json:"command.invoked,omitempty"`
+
+	// CommandStarted The payload of `command.started` (extensions module): the daemon on the agent's runner took a queued invocation.
+	CommandStarted *CommandStartedPayload `json:"command.started,omitempty"`
 
 	// ConnectionCreated The payload of `connection.created` (connections module): records that an admin set up a connection. The event's actor is who did. It holds no secret: the App's id and the installation's id are identifiers, not credentials.
 	ConnectionCreated *ConnectionCreatedPayload `json:"connection.created,omitempty"`
@@ -3444,6 +3509,16 @@ type FieldError struct {
 	// Field JSON pointer or parameter name, e.g. `/body` or `limit`.
 	Field string `json:"field"`
 }
+
+// FinishCommandInvocationRequest defines model for FinishCommandInvocationRequest.
+type FinishCommandInvocationRequest struct {
+	// Reason Why it failed. A short sentence; never a path, a prompt's text or the turn's output.
+	Reason *string                             `json:"reason,omitempty"`
+	State  FinishCommandInvocationRequestState `json:"state"`
+}
+
+// FinishCommandInvocationRequestState defines model for FinishCommandInvocationRequest.State.
+type FinishCommandInvocationRequestState string
 
 // FinishHandoffRequest defines model for FinishHandoffRequest.
 type FinishHandoffRequest struct {
@@ -6500,6 +6575,9 @@ type IfMatch = string
 // InboxItemId defines model for InboxItemId.
 type InboxItemId = string
 
+// InvocationId defines model for InvocationId.
+type InvocationId = string
+
 // Limit defines model for Limit.
 type Limit = int
 
@@ -6983,6 +7061,49 @@ type ListThreadsParams struct {
 
 // ListThreadsParamsParticipant defines parameters for ListThreads.
 type ListThreadsParamsParticipant string
+
+// ListCommandInvocationsParams defines parameters for ListCommandInvocations.
+type ListCommandInvocationsParams struct {
+	// State Only invocations in this state. Default `queued`.
+	State *CommandInvocationState `form:"state,omitempty" json:"state,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// FinishCommandInvocationParams defines parameters for FinishCommandInvocation.
+type FinishCommandInvocationParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// StartCommandInvocationParams defines parameters for StartCommandInvocation.
+type StartCommandInvocationParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
 
 // ListDirectConversationsParams defines parameters for ListDirectConversations.
 type ListDirectConversationsParams struct {
@@ -8257,6 +8378,9 @@ type SetChannelRepoJSONRequestBody = SetChannelRepoRequest
 // SetChannelStarJSONRequestBody defines body for SetChannelStar for application/json ContentType.
 type SetChannelStarJSONRequestBody = SetStarRequest
 
+// FinishCommandInvocationJSONRequestBody defines body for FinishCommandInvocation for application/json ContentType.
+type FinishCommandInvocationJSONRequestBody = FinishCommandInvocationRequest
+
 // CreateDirectConversationJSONRequestBody defines body for CreateDirectConversation for application/json ContentType.
 type CreateDirectConversationJSONRequestBody = CreateDirectConversationRequest
 
@@ -8881,6 +9005,15 @@ type ServerInterface interface {
 	// ListThreads List a channel's threads
 	// (GET /channels/{channel}/threads)
 	ListThreads(w http.ResponseWriter, r *http.Request, channel ChannelRef, params ListThreadsParams)
+	// ListCommandInvocations The command invocations of my agent (daemon)
+	// (GET /command-invocations)
+	ListCommandInvocations(w http.ResponseWriter, r *http.Request, params ListCommandInvocationsParams)
+	// FinishCommandInvocation Report how a command invocation ended (daemon)
+	// (POST /command-invocations/{invocation_id}/finish)
+	FinishCommandInvocation(w http.ResponseWriter, r *http.Request, invocationId InvocationId, params FinishCommandInvocationParams)
+	// StartCommandInvocation Take a queued invocation to run it (daemon)
+	// (POST /command-invocations/{invocation_id}/start)
+	StartCommandInvocation(w http.ResponseWriter, r *http.Request, invocationId InvocationId, params StartCommandInvocationParams)
 	// ListDirectConversations List my direct conversations
 	// (GET /conversations)
 	ListDirectConversations(w http.ResponseWriter, r *http.Request, params ListDirectConversationsParams)
@@ -12148,6 +12281,274 @@ func (siw *ServerInterfaceWrapper) ListThreads(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListThreads(w, r, channel, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListCommandInvocations operation middleware
+func (siw *ServerInterfaceWrapper) ListCommandInvocations(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListCommandInvocationsParams
+
+	// ------------- Optional query parameter "state" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "state", r.URL.Query(), &params.State, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "state"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "state", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListCommandInvocations(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// FinishCommandInvocation operation middleware
+func (siw *ServerInterfaceWrapper) FinishCommandInvocation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "invocation_id" -------------
+	var invocationId InvocationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "invocation_id", r.PathValue("invocation_id"), &invocationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "invocation_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params FinishCommandInvocationParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.FinishCommandInvocation(w, r, invocationId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartCommandInvocation operation middleware
+func (siw *ServerInterfaceWrapper) StartCommandInvocation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "invocation_id" -------------
+	var invocationId InvocationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "invocation_id", r.PathValue("invocation_id"), &invocationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "invocation_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params StartCommandInvocationParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartCommandInvocation(w, r, invocationId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -20261,6 +20662,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/me/extensions/{extension_id}", wrapper.UnlinkExtension)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/commands", wrapper.ListCommands)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/extensions/{extension_id}/commands/{command_id}/invocations", wrapper.RunCommand)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/command-invocations", wrapper.ListCommandInvocations)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/command-invocations/{invocation_id}/start", wrapper.StartCommandInvocation)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/command-invocations/{invocation_id}/finish", wrapper.FinishCommandInvocation)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/scope-requests", wrapper.ListScopeRequests)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/scope-requests", wrapper.RequestScope)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/scope-requests/{scope_request_id}", wrapper.GetScopeRequest)
@@ -22232,6 +22636,131 @@ type ListThreadsdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ListThreadsdefaultApplicationProblemPlusJSONResponse) VisitListThreadsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCommandInvocationsRequestObject struct {
+	Params ListCommandInvocationsParams
+}
+
+type ListCommandInvocationsResponseObject interface {
+	VisitListCommandInvocationsResponse(w http.ResponseWriter) error
+}
+
+type ListCommandInvocations200JSONResponse struct {
+	Data []CommandInvocation `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
+func (response ListCommandInvocations200JSONResponse) VisitListCommandInvocationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCommandInvocationsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListCommandInvocationsdefaultApplicationProblemPlusJSONResponse) VisitListCommandInvocationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FinishCommandInvocationRequestObject struct {
+	InvocationId InvocationId `json:"invocation_id"`
+	Params       FinishCommandInvocationParams
+	Body         *FinishCommandInvocationJSONRequestBody
+}
+
+type FinishCommandInvocationResponseObject interface {
+	VisitFinishCommandInvocationResponse(w http.ResponseWriter) error
+}
+
+type FinishCommandInvocation200JSONResponse CommandInvocation
+
+func (response FinishCommandInvocation200JSONResponse) VisitFinishCommandInvocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FinishCommandInvocationdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response FinishCommandInvocationdefaultApplicationProblemPlusJSONResponse) VisitFinishCommandInvocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartCommandInvocationRequestObject struct {
+	InvocationId InvocationId `json:"invocation_id"`
+	Params       StartCommandInvocationParams
+}
+
+type StartCommandInvocationResponseObject interface {
+	VisitStartCommandInvocationResponse(w http.ResponseWriter) error
+}
+
+type StartCommandInvocation200JSONResponse CommandInvocation
+
+func (response StartCommandInvocation200JSONResponse) VisitStartCommandInvocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartCommandInvocationdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response StartCommandInvocationdefaultApplicationProblemPlusJSONResponse) VisitStartCommandInvocationResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -26372,6 +26901,15 @@ type StrictServerInterface interface {
 	// ListThreads List a channel's threads
 	// (GET /channels/{channel}/threads)
 	ListThreads(ctx context.Context, request ListThreadsRequestObject) (ListThreadsResponseObject, error)
+	// ListCommandInvocations The command invocations of my agent (daemon)
+	// (GET /command-invocations)
+	ListCommandInvocations(ctx context.Context, request ListCommandInvocationsRequestObject) (ListCommandInvocationsResponseObject, error)
+	// FinishCommandInvocation Report how a command invocation ended (daemon)
+	// (POST /command-invocations/{invocation_id}/finish)
+	FinishCommandInvocation(ctx context.Context, request FinishCommandInvocationRequestObject) (FinishCommandInvocationResponseObject, error)
+	// StartCommandInvocation Take a queued invocation to run it (daemon)
+	// (POST /command-invocations/{invocation_id}/start)
+	StartCommandInvocation(ctx context.Context, request StartCommandInvocationRequestObject) (StartCommandInvocationResponseObject, error)
 	// ListDirectConversations List my direct conversations
 	// (GET /conversations)
 	ListDirectConversations(ctx context.Context, request ListDirectConversationsRequestObject) (ListDirectConversationsResponseObject, error)
@@ -28015,6 +28553,93 @@ func (sh *strictHandler) ListThreads(w http.ResponseWriter, r *http.Request, cha
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListThreadsResponseObject); ok {
 		if err := validResponse.VisitListThreadsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListCommandInvocations operation middleware
+func (sh *strictHandler) ListCommandInvocations(w http.ResponseWriter, r *http.Request, params ListCommandInvocationsParams) {
+	var request ListCommandInvocationsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListCommandInvocations(ctx, request.(ListCommandInvocationsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListCommandInvocations")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListCommandInvocationsResponseObject); ok {
+		if err := validResponse.VisitListCommandInvocationsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// FinishCommandInvocation operation middleware
+func (sh *strictHandler) FinishCommandInvocation(w http.ResponseWriter, r *http.Request, invocationId InvocationId, params FinishCommandInvocationParams) {
+	var request FinishCommandInvocationRequestObject
+
+	request.InvocationId = invocationId
+	request.Params = params
+
+	var body FinishCommandInvocationJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.FinishCommandInvocation(ctx, request.(FinishCommandInvocationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "FinishCommandInvocation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(FinishCommandInvocationResponseObject); ok {
+		if err := validResponse.VisitFinishCommandInvocationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartCommandInvocation operation middleware
+func (sh *strictHandler) StartCommandInvocation(w http.ResponseWriter, r *http.Request, invocationId InvocationId, params StartCommandInvocationParams) {
+	var request StartCommandInvocationRequestObject
+
+	request.InvocationId = invocationId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StartCommandInvocation(ctx, request.(StartCommandInvocationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartCommandInvocation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartCommandInvocationResponseObject); ok {
+		if err := validResponse.VisitStartCommandInvocationResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -352,13 +352,22 @@ func (e CommandDeclarationKind) Valid() bool {
 
 // Defines values for CommandInvocationState.
 const (
-	CommandInvocationStateQueued CommandInvocationState = "queued"
+	CommandInvocationStateDone    CommandInvocationState = "done"
+	CommandInvocationStateFailed  CommandInvocationState = "failed"
+	CommandInvocationStateQueued  CommandInvocationState = "queued"
+	CommandInvocationStateRunning CommandInvocationState = "running"
 )
 
 // Valid indicates whether the value is a known member of the CommandInvocationState enum.
 func (e CommandInvocationState) Valid() bool {
 	switch e {
+	case CommandInvocationStateDone:
+		return true
+	case CommandInvocationStateFailed:
+		return true
 	case CommandInvocationStateQueued:
+		return true
+	case CommandInvocationStateRunning:
 		return true
 	default:
 		return false
@@ -458,6 +467,24 @@ func (e ExternalEventCardV1State) Valid() bool {
 	case ExternalEventCardV1StateMerged:
 		return true
 	case ExternalEventCardV1StateOpen:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FinishCommandInvocationRequestState.
+const (
+	CommandFinishStateDone   FinishCommandInvocationRequestState = "done"
+	CommandFinishStateFailed FinishCommandInvocationRequestState = "failed"
+)
+
+// Valid indicates whether the value is a known member of the FinishCommandInvocationRequestState enum.
+func (e FinishCommandInvocationRequestState) Valid() bool {
+	switch e {
+	case CommandFinishStateDone:
+		return true
+	case CommandFinishStateFailed:
 		return true
 	default:
 		return false
@@ -2605,6 +2632,17 @@ type CommandDeclarationEffects string
 // CommandDeclarationKind `prompt`: Markdown an agent executes. (Script commands are not in v1.)
 type CommandDeclarationKind string
 
+// CommandFinishedPayload The payload of `command.finished` (extensions module): how an invocation ended. Never holds a prompt's text or a path.
+type CommandFinishedPayload struct {
+	AgentId      string  `json:"agent_id"`
+	InvocationId string  `json:"invocation_id"`
+	Reason       *string `json:"reason,omitempty"`
+
+	// State `done` or `failed`.
+	State    string  `json:"state"`
+	ThreadId *string `json:"thread_id,omitempty"`
+}
+
 // CommandInvocation A command run for an agent (glossary: Command invocation).
 type CommandInvocation struct {
 	// Agent The agent that runs it, the invoker's own.
@@ -2624,14 +2662,17 @@ type CommandInvocation struct {
 	Invoker Actor  `json:"invoker"`
 	Kind    string `json:"kind"`
 
-	// State `queued` until a runner picks it up.
+	// Reason Why it failed (`failed` only), the daemon's own short sentence.
+	Reason *string `json:"reason,omitempty"`
+
+	// State `queued` until the daemon on the agent's runner takes it, `running` while its turn runs, then `done` or `failed`.
 	State CommandInvocationState `json:"state"`
 
 	// ThreadId The thread it runs in (its root message id), if any.
 	ThreadId *string `json:"thread_id"`
 }
 
-// CommandInvocationState `queued` until a runner picks it up.
+// CommandInvocationState `queued` until the daemon on the agent's runner takes it, `running` while its turn runs, then `done` or `failed`.
 type CommandInvocationState string
 
 // CommandInvokedPayload The payload of `command.invoked` (extensions module): a command run for an agent, queued. Never holds a prompt's text.
@@ -2645,10 +2686,23 @@ type CommandInvokedPayload struct {
 	InvocationId string             `json:"invocation_id"`
 	InvokerId    string             `json:"invoker_id"`
 	Kind         string             `json:"kind"`
-	ThreadId     *string            `json:"thread_id,omitempty"`
+
+	// RunnerOffline None of the agent's runners was connected as the invocation was recorded; it waits for one.
+	RunnerOffline *bool   `json:"runner_offline,omitempty"`
+	ThreadId      *string `json:"thread_id,omitempty"`
 
 	// UserId The installer, whose catalog holds the command.
 	UserId string `json:"user_id"`
+}
+
+// CommandStartedPayload The payload of `command.started` (extensions module): the daemon on the agent's runner took a queued invocation.
+type CommandStartedPayload struct {
+	AgentId      string `json:"agent_id"`
+	InvocationId string `json:"invocation_id"`
+
+	// RunnerId The runner that took it, when it is a runner's.
+	RunnerId *string `json:"runner_id,omitempty"`
+	ThreadId *string `json:"thread_id,omitempty"`
 }
 
 // Connection A connector set up with credentials (ADR-0037). The credentials are never part of it.
@@ -2879,6 +2933,11 @@ type CreateHandoffRequest struct {
 
 // CreateSessionTokenRequest Names the session to mint for and what its turn is for. Never a scope, a mode or a thread: the hub decides those.
 type CreateSessionTokenRequest struct {
+	// CommandInvocationId A command run (ADR-0038, #430): the invocation (`cmi_…`) the turn runs for. The hub checks its own record: it is
+	// the agent's, `running`, in the session's thread; the scope is `agent` when the agent's owner asked for it, else
+	// `thread`.
+	CommandInvocationId *string `json:"command_invocation_id,omitempty"`
+
 	// ItemIds The agent's inbox items (`inb_…`) the turn runs for: each in the session's thread, with an approved wake or
 	// handoff. Not for a sub-agent's session.
 	ItemIds *[]string `json:"item_ids,omitempty"`
@@ -3061,8 +3120,14 @@ type EventPayloads struct {
 	// ChannelRepoSet The payload of `channel.repo_set` (messaging module): records that a member set or cleared (Repo "") the repo of a channel.
 	ChannelRepoSet *ChannelRepoSetPayload `json:"channel.repo_set,omitempty"`
 
+	// CommandFinished The payload of `command.finished` (extensions module): how an invocation ended. Never holds a prompt's text or a path.
+	CommandFinished *CommandFinishedPayload `json:"command.finished,omitempty"`
+
 	// CommandInvoked The payload of `command.invoked` (extensions module): a command run for an agent, queued. Never holds a prompt's text.
 	CommandInvoked *CommandInvokedPayload `json:"command.invoked,omitempty"`
+
+	// CommandStarted The payload of `command.started` (extensions module): the daemon on the agent's runner took a queued invocation.
+	CommandStarted *CommandStartedPayload `json:"command.started,omitempty"`
 
 	// ConnectionCreated The payload of `connection.created` (connections module): records that an admin set up a connection. The event's actor is who did. It holds no secret: the App's id and the installation's id are identifiers, not credentials.
 	ConnectionCreated *ConnectionCreatedPayload `json:"connection.created,omitempty"`
@@ -3442,6 +3507,16 @@ type FieldError struct {
 	// Field JSON pointer or parameter name, e.g. `/body` or `limit`.
 	Field string `json:"field"`
 }
+
+// FinishCommandInvocationRequest defines model for FinishCommandInvocationRequest.
+type FinishCommandInvocationRequest struct {
+	// Reason Why it failed. A short sentence; never a path, a prompt's text or the turn's output.
+	Reason *string                             `json:"reason,omitempty"`
+	State  FinishCommandInvocationRequestState `json:"state"`
+}
+
+// FinishCommandInvocationRequestState defines model for FinishCommandInvocationRequest.State.
+type FinishCommandInvocationRequestState string
 
 // FinishHandoffRequest defines model for FinishHandoffRequest.
 type FinishHandoffRequest struct {
@@ -6498,6 +6573,9 @@ type IfMatch = string
 // InboxItemId defines model for InboxItemId.
 type InboxItemId = string
 
+// InvocationId defines model for InvocationId.
+type InvocationId = string
+
 // Limit defines model for Limit.
 type Limit = int
 
@@ -6981,6 +7059,49 @@ type ListThreadsParams struct {
 
 // ListThreadsParamsParticipant defines parameters for ListThreads.
 type ListThreadsParamsParticipant string
+
+// ListCommandInvocationsParams defines parameters for ListCommandInvocations.
+type ListCommandInvocationsParams struct {
+	// State Only invocations in this state. Default `queued`.
+	State *CommandInvocationState `form:"state,omitempty" json:"state,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// FinishCommandInvocationParams defines parameters for FinishCommandInvocation.
+type FinishCommandInvocationParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// StartCommandInvocationParams defines parameters for StartCommandInvocation.
+type StartCommandInvocationParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
 
 // ListDirectConversationsParams defines parameters for ListDirectConversations.
 type ListDirectConversationsParams struct {
@@ -8254,6 +8375,9 @@ type SetChannelRepoJSONRequestBody = SetChannelRepoRequest
 
 // SetChannelStarJSONRequestBody defines body for SetChannelStar for application/json ContentType.
 type SetChannelStarJSONRequestBody = SetStarRequest
+
+// FinishCommandInvocationJSONRequestBody defines body for FinishCommandInvocation for application/json ContentType.
+type FinishCommandInvocationJSONRequestBody = FinishCommandInvocationRequest
 
 // CreateDirectConversationJSONRequestBody defines body for CreateDirectConversation for application/json ContentType.
 type CreateDirectConversationJSONRequestBody = CreateDirectConversationRequest
@@ -9615,6 +9739,49 @@ type ClientInterface interface {
 	// Corresponds with GET /channels/{channel}/threads (the `ListThreads` operationId).
 	ListThreads(ctx context.Context, channel ChannelRef, params *ListThreadsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListCommandInvocations The command invocations of my agent (daemon)
+	//
+	// The invocations recorded for the calling agent (`run_command`), oldest first, in one `state` (default `queued`). The
+	// daemon on the agent's runner polls this to pick up the commands it must run (ADR-0038, #430). Agent tokens only,
+	// never a session token (403 `token_scope`): a harness session can't take an invocation. `next_cursor` is always
+	// null: at most `limit` come back and the daemon asks again, so the rest follow.
+	//
+	// Corresponds with GET /command-invocations (the `ListCommandInvocations` operationId).
+	ListCommandInvocations(ctx context.Context, params *ListCommandInvocationsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FinishCommandInvocationWithBody Report how a command invocation ended (daemon)
+	//
+	// The daemon reports a `running` invocation `done` or `failed` (event `command.finished`, in the invocation's thread).
+	// A `failed` one says why in `reason`: a short sentence of the daemon's own (the extension's folder isn't linked on
+	// this machine, the prompt file is missing, the turn failed). Never a path, a prompt's text or the turn's output.
+	// Reporting again changes nothing. Agent tokens only, never a session token.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /command-invocations/{invocation_id}/finish (the `FinishCommandInvocation` operationId).
+	FinishCommandInvocationWithBody(ctx context.Context, invocationId InvocationId, params *FinishCommandInvocationParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FinishCommandInvocation Report how a command invocation ended (daemon)
+	//
+	// The daemon reports a `running` invocation `done` or `failed` (event `command.finished`, in the invocation's thread).
+	// A `failed` one says why in `reason`: a short sentence of the daemon's own (the extension's folder isn't linked on
+	// this machine, the prompt file is missing, the turn failed). Never a path, a prompt's text or the turn's output.
+	// Reporting again changes nothing. Agent tokens only, never a session token.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /command-invocations/{invocation_id}/finish (the `FinishCommandInvocation` operationId).
+	FinishCommandInvocation(ctx context.Context, invocationId InvocationId, params *FinishCommandInvocationParams, body FinishCommandInvocationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StartCommandInvocation Take a queued invocation to run it (daemon)
+	//
+	// The daemon takes a `queued` invocation of its agent: it becomes `running` (event `command.started`, in the
+	// invocation's thread). 409 `invocation_taken` when another process took it first or it isn't queued any more; 404
+	// `invocation_not_found` for one that isn't the caller's agent's. Agent tokens only, never a session token.
+	//
+	// Corresponds with POST /command-invocations/{invocation_id}/start (the `StartCommandInvocation` operationId).
+	StartCommandInvocation(ctx context.Context, invocationId InvocationId, params *StartCommandInvocationParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListDirectConversations List my direct conversations
 	//
 	// Direct conversations you can see: those with you or your personal agent among the participants
@@ -10128,7 +10295,9 @@ type ClientInterface interface {
 	// `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 	// a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 	// names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
-	// The invocation is **queued**: this operation wakes nobody and runs nothing, a runner picks it up later (ADR-0038).
+	// The invocation is **queued**: this operation wakes nobody and runs nothing. The daemon on the agent's runner takes it
+	// (`list_command_invocations`, `start_command_invocation`: `running`), runs one turn in the thread and reports `done` or
+	// `failed` (`finish_command_invocation`); while no runner is connected it waits, and the thread says so (ADR-0038).
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -10144,7 +10313,9 @@ type ClientInterface interface {
 	// `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 	// a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 	// names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
-	// The invocation is **queued**: this operation wakes nobody and runs nothing, a runner picks it up later (ADR-0038).
+	// The invocation is **queued**: this operation wakes nobody and runs nothing. The daemon on the agent's runner takes it
+	// (`list_command_invocations`, `start_command_invocation`: `running`), runs one turn in the thread and reports `done` or
+	// `failed` (`finish_command_invocation`); while no runner is connected it waits, and the thread says so (ADR-0038).
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -13033,6 +13204,89 @@ func (c *Client) ListThreads(ctx context.Context, channel ChannelRef, params *Li
 	return c.Client.Do(req)
 }
 
+// ListCommandInvocations The command invocations of my agent (daemon)
+//
+// The invocations recorded for the calling agent (`run_command`), oldest first, in one `state` (default `queued`). The
+// daemon on the agent's runner polls this to pick up the commands it must run (ADR-0038, #430). Agent tokens only,
+// never a session token (403 `token_scope`): a harness session can't take an invocation. `next_cursor` is always
+// null: at most `limit` come back and the daemon asks again, so the rest follow.
+//
+// Corresponds with GET /command-invocations (the `ListCommandInvocations` operationId).
+func (c *Client) ListCommandInvocations(ctx context.Context, params *ListCommandInvocationsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListCommandInvocationsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// FinishCommandInvocationWithBody Report how a command invocation ended (daemon)
+//
+// The daemon reports a `running` invocation `done` or `failed` (event `command.finished`, in the invocation's thread).
+// A `failed` one says why in `reason`: a short sentence of the daemon's own (the extension's folder isn't linked on
+// this machine, the prompt file is missing, the turn failed). Never a path, a prompt's text or the turn's output.
+// Reporting again changes nothing. Agent tokens only, never a session token.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /command-invocations/{invocation_id}/finish (the `FinishCommandInvocation` operationId).
+func (c *Client) FinishCommandInvocationWithBody(ctx context.Context, invocationId InvocationId, params *FinishCommandInvocationParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFinishCommandInvocationRequestWithBody(c.Server, invocationId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// FinishCommandInvocation Report how a command invocation ended (daemon)
+//
+// The daemon reports a `running` invocation `done` or `failed` (event `command.finished`, in the invocation's thread).
+// A `failed` one says why in `reason`: a short sentence of the daemon's own (the extension's folder isn't linked on
+// this machine, the prompt file is missing, the turn failed). Never a path, a prompt's text or the turn's output.
+// Reporting again changes nothing. Agent tokens only, never a session token.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /command-invocations/{invocation_id}/finish (the `FinishCommandInvocation` operationId).
+func (c *Client) FinishCommandInvocation(ctx context.Context, invocationId InvocationId, params *FinishCommandInvocationParams, body FinishCommandInvocationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFinishCommandInvocationRequest(c.Server, invocationId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StartCommandInvocation Take a queued invocation to run it (daemon)
+//
+// The daemon takes a `queued` invocation of its agent: it becomes `running` (event `command.started`, in the
+// invocation's thread). 409 `invocation_taken` when another process took it first or it isn't queued any more; 404
+// `invocation_not_found` for one that isn't the caller's agent's. Agent tokens only, never a session token.
+//
+// Corresponds with POST /command-invocations/{invocation_id}/start (the `StartCommandInvocation` operationId).
+func (c *Client) StartCommandInvocation(ctx context.Context, invocationId InvocationId, params *StartCommandInvocationParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartCommandInvocationRequest(c.Server, invocationId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListDirectConversations List my direct conversations
 //
 // Direct conversations you can see: those with you or your personal agent among the participants
@@ -13996,7 +14250,9 @@ func (c *Client) UnlinkExtension(ctx context.Context, extensionId ExtensionId, p
 // `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 // a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 // names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
-// The invocation is **queued**: this operation wakes nobody and runs nothing, a runner picks it up later (ADR-0038).
+// The invocation is **queued**: this operation wakes nobody and runs nothing. The daemon on the agent's runner takes it
+// (`list_command_invocations`, `start_command_invocation`: `running`), runs one turn in the thread and reports `done` or
+// `failed` (`finish_command_invocation`); while no runner is connected it waits, and the thread says so (ADR-0038).
 //
 // Takes any type of body and a specified content type.
 //
@@ -14022,7 +14278,9 @@ func (c *Client) RunCommandWithBody(ctx context.Context, extensionId ExtensionId
 // `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 // a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 // names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
-// The invocation is **queued**: this operation wakes nobody and runs nothing, a runner picks it up later (ADR-0038).
+// The invocation is **queued**: this operation wakes nobody and runs nothing. The daemon on the agent's runner takes it
+// (`list_command_invocations`, `start_command_invocation`: `running`), runs one turn in the thread and reports `done` or
+// `failed` (`finish_command_invocation`); while no runner is connected it waits, and the thread says so (ADR-0038).
 //
 // Takes a body of the `application/json` content type.
 //
@@ -19411,6 +19669,245 @@ func NewListThreadsRequest(server string, channel ChannelRef, params *ListThread
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListCommandInvocationsRequest constructs an http.Request for the ListCommandInvocations method
+func NewListCommandInvocationsRequest(server string, params *ListCommandInvocationsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/command-invocations"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.State != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "state", *params.State, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewFinishCommandInvocationRequest calls the generic FinishCommandInvocation builder with application/json body
+func NewFinishCommandInvocationRequest(server string, invocationId InvocationId, params *FinishCommandInvocationParams, body FinishCommandInvocationJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewFinishCommandInvocationRequestWithBody(server, invocationId, params, "application/json", bodyReader)
+}
+
+// NewFinishCommandInvocationRequestWithBody constructs an http.Request for the FinishCommandInvocation method, with any body, and a specified content type
+func NewFinishCommandInvocationRequestWithBody(server string, invocationId InvocationId, params *FinishCommandInvocationParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "invocation_id", invocationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/command-invocations/" + pathParam0 + "/finish"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewStartCommandInvocationRequest constructs an http.Request for the StartCommandInvocation method
+func NewStartCommandInvocationRequest(server string, invocationId InvocationId, params *StartCommandInvocationParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "invocation_id", invocationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/command-invocations/" + pathParam0 + "/start"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
 	}
 
 	return req, nil
@@ -27569,6 +28066,53 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /channels/{channel}/threads (the `ListThreads` operationId).
 	ListThreadsWithResponse(ctx context.Context, channel ChannelRef, params *ListThreadsParams, reqEditors ...RequestEditorFn) (*ListThreadsResponse, error)
 
+	// ListCommandInvocationsWithResponse The command invocations of my agent (daemon)
+	//
+	// The invocations recorded for the calling agent (`run_command`), oldest first, in one `state` (default `queued`). The
+	// daemon on the agent's runner polls this to pick up the commands it must run (ADR-0038, #430). Agent tokens only,
+	// never a session token (403 `token_scope`): a harness session can't take an invocation. `next_cursor` is always
+	// null: at most `limit` come back and the daemon asks again, so the rest follow.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /command-invocations (the `ListCommandInvocations` operationId).
+	ListCommandInvocationsWithResponse(ctx context.Context, params *ListCommandInvocationsParams, reqEditors ...RequestEditorFn) (*ListCommandInvocationsResponse, error)
+
+	// FinishCommandInvocationWithBodyWithResponse Report how a command invocation ended (daemon)
+	//
+	// The daemon reports a `running` invocation `done` or `failed` (event `command.finished`, in the invocation's thread).
+	// A `failed` one says why in `reason`: a short sentence of the daemon's own (the extension's folder isn't linked on
+	// this machine, the prompt file is missing, the turn failed). Never a path, a prompt's text or the turn's output.
+	// Reporting again changes nothing. Agent tokens only, never a session token.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /command-invocations/{invocation_id}/finish (the `FinishCommandInvocation` operationId).
+	FinishCommandInvocationWithBodyWithResponse(ctx context.Context, invocationId InvocationId, params *FinishCommandInvocationParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*FinishCommandInvocationResponse, error)
+
+	// FinishCommandInvocationWithResponse Report how a command invocation ended (daemon)
+	//
+	// The daemon reports a `running` invocation `done` or `failed` (event `command.finished`, in the invocation's thread).
+	// A `failed` one says why in `reason`: a short sentence of the daemon's own (the extension's folder isn't linked on
+	// this machine, the prompt file is missing, the turn failed). Never a path, a prompt's text or the turn's output.
+	// Reporting again changes nothing. Agent tokens only, never a session token.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /command-invocations/{invocation_id}/finish (the `FinishCommandInvocation` operationId).
+	FinishCommandInvocationWithResponse(ctx context.Context, invocationId InvocationId, params *FinishCommandInvocationParams, body FinishCommandInvocationJSONRequestBody, reqEditors ...RequestEditorFn) (*FinishCommandInvocationResponse, error)
+
+	// StartCommandInvocationWithResponse Take a queued invocation to run it (daemon)
+	//
+	// The daemon takes a `queued` invocation of its agent: it becomes `running` (event `command.started`, in the
+	// invocation's thread). 409 `invocation_taken` when another process took it first or it isn't queued any more; 404
+	// `invocation_not_found` for one that isn't the caller's agent's. Agent tokens only, never a session token.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /command-invocations/{invocation_id}/start (the `StartCommandInvocation` operationId).
+	StartCommandInvocationWithResponse(ctx context.Context, invocationId InvocationId, params *StartCommandInvocationParams, reqEditors ...RequestEditorFn) (*StartCommandInvocationResponse, error)
+
 	// ListDirectConversationsWithResponse List my direct conversations
 	//
 	// Direct conversations you can see: those with you or your personal agent among the participants
@@ -28128,7 +28672,9 @@ type ClientWithResponsesInterface interface {
 	// `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 	// a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 	// names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
-	// The invocation is **queued**: this operation wakes nobody and runs nothing, a runner picks it up later (ADR-0038).
+	// The invocation is **queued**: this operation wakes nobody and runs nothing. The daemon on the agent's runner takes it
+	// (`list_command_invocations`, `start_command_invocation`: `running`), runs one turn in the thread and reports `done` or
+	// `failed` (`finish_command_invocation`); while no runner is connected it waits, and the thread says so (ADR-0038).
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -28144,7 +28690,9 @@ type ClientWithResponsesInterface interface {
 	// `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 	// a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 	// names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
-	// The invocation is **queued**: this operation wakes nobody and runs nothing, a runner picks it up later (ADR-0038).
+	// The invocation is **queued**: this operation wakes nobody and runs nothing. The daemon on the agent's runner takes it
+	// (`list_command_invocations`, `start_command_invocation`: `running`), runs one turn in the thread and reports `done` or
+	// `failed` (`finish_command_invocation`); while no runner is connected it waits, and the thread says so (ADR-0038).
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -31937,6 +32485,160 @@ func (r ListThreadsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ListThreadsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListCommandInvocationsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data []CommandInvocation `json:"data"`
+
+		// NextCursor Opaque cursor for the next page, or null when there are no more items.
+		NextCursor *NextCursor `json:"next_cursor"`
+	}
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListCommandInvocationsResponse) GetJSON200() *struct {
+	Data []CommandInvocation `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListCommandInvocationsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListCommandInvocationsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListCommandInvocationsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListCommandInvocationsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListCommandInvocationsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type FinishCommandInvocationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *CommandInvocation
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r FinishCommandInvocationResponse) GetJSON200() *CommandInvocation {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r FinishCommandInvocationResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r FinishCommandInvocationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r FinishCommandInvocationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r FinishCommandInvocationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r FinishCommandInvocationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type StartCommandInvocationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *CommandInvocation
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r StartCommandInvocationResponse) GetJSON200() *CommandInvocation {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r StartCommandInvocationResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r StartCommandInvocationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StartCommandInvocationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StartCommandInvocationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StartCommandInvocationResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -38008,6 +38710,77 @@ func (c *ClientWithResponses) ListThreadsWithResponse(ctx context.Context, chann
 	return ParseListThreadsResponse(rsp)
 }
 
+// ListCommandInvocationsWithResponse The command invocations of my agent (daemon)
+//
+// The invocations recorded for the calling agent (`run_command`), oldest first, in one `state` (default `queued`). The
+// daemon on the agent's runner polls this to pick up the commands it must run (ADR-0038, #430). Agent tokens only,
+// never a session token (403 `token_scope`): a harness session can't take an invocation. `next_cursor` is always
+// null: at most `limit` come back and the daemon asks again, so the rest follow.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /command-invocations (the `ListCommandInvocations` operationId).
+func (c *ClientWithResponses) ListCommandInvocationsWithResponse(ctx context.Context, params *ListCommandInvocationsParams, reqEditors ...RequestEditorFn) (*ListCommandInvocationsResponse, error) {
+	rsp, err := c.ListCommandInvocations(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListCommandInvocationsResponse(rsp)
+}
+
+// FinishCommandInvocationWithBodyWithResponse Report how a command invocation ended (daemon)
+//
+// The daemon reports a `running` invocation `done` or `failed` (event `command.finished`, in the invocation's thread).
+// A `failed` one says why in `reason`: a short sentence of the daemon's own (the extension's folder isn't linked on
+// this machine, the prompt file is missing, the turn failed). Never a path, a prompt's text or the turn's output.
+// Reporting again changes nothing. Agent tokens only, never a session token.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /command-invocations/{invocation_id}/finish (the `FinishCommandInvocation` operationId).
+func (c *ClientWithResponses) FinishCommandInvocationWithBodyWithResponse(ctx context.Context, invocationId InvocationId, params *FinishCommandInvocationParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*FinishCommandInvocationResponse, error) {
+	rsp, err := c.FinishCommandInvocationWithBody(ctx, invocationId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFinishCommandInvocationResponse(rsp)
+}
+
+// FinishCommandInvocationWithResponse Report how a command invocation ended (daemon)
+//
+// The daemon reports a `running` invocation `done` or `failed` (event `command.finished`, in the invocation's thread).
+// A `failed` one says why in `reason`: a short sentence of the daemon's own (the extension's folder isn't linked on
+// this machine, the prompt file is missing, the turn failed). Never a path, a prompt's text or the turn's output.
+// Reporting again changes nothing. Agent tokens only, never a session token.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /command-invocations/{invocation_id}/finish (the `FinishCommandInvocation` operationId).
+func (c *ClientWithResponses) FinishCommandInvocationWithResponse(ctx context.Context, invocationId InvocationId, params *FinishCommandInvocationParams, body FinishCommandInvocationJSONRequestBody, reqEditors ...RequestEditorFn) (*FinishCommandInvocationResponse, error) {
+	rsp, err := c.FinishCommandInvocation(ctx, invocationId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFinishCommandInvocationResponse(rsp)
+}
+
+// StartCommandInvocationWithResponse Take a queued invocation to run it (daemon)
+//
+// The daemon takes a `queued` invocation of its agent: it becomes `running` (event `command.started`, in the
+// invocation's thread). 409 `invocation_taken` when another process took it first or it isn't queued any more; 404
+// `invocation_not_found` for one that isn't the caller's agent's. Agent tokens only, never a session token.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /command-invocations/{invocation_id}/start (the `StartCommandInvocation` operationId).
+func (c *ClientWithResponses) StartCommandInvocationWithResponse(ctx context.Context, invocationId InvocationId, params *StartCommandInvocationParams, reqEditors ...RequestEditorFn) (*StartCommandInvocationResponse, error) {
+	rsp, err := c.StartCommandInvocation(ctx, invocationId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartCommandInvocationResponse(rsp)
+}
+
 // ListDirectConversationsWithResponse List my direct conversations
 //
 // Direct conversations you can see: those with you or your personal agent among the participants
@@ -38837,7 +39610,9 @@ func (c *ClientWithResponses) UnlinkExtensionWithResponse(ctx context.Context, e
 // `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 // a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 // names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
-// The invocation is **queued**: this operation wakes nobody and runs nothing, a runner picks it up later (ADR-0038).
+// The invocation is **queued**: this operation wakes nobody and runs nothing. The daemon on the agent's runner takes it
+// (`list_command_invocations`, `start_command_invocation`: `running`), runs one turn in the thread and reports `done` or
+// `failed` (`finish_command_invocation`); while no runner is connected it waits, and the thread says so (ADR-0038).
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -38859,7 +39634,9 @@ func (c *ClientWithResponses) RunCommandWithBodyWithResponse(ctx context.Context
 // `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 // a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 // names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
-// The invocation is **queued**: this operation wakes nobody and runs nothing, a runner picks it up later (ADR-0038).
+// The invocation is **queued**: this operation wakes nobody and runs nothing. The daemon on the agent's runner takes it
+// (`list_command_invocations`, `start_command_invocation`: `running`), runs one turn in the thread and reports `done` or
+// `failed` (`finish_command_invocation`); while no runner is connected it waits, and the thread says so (ADR-0038).
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -42531,6 +43308,110 @@ func ParseListThreadsResponse(rsp *http.Response) (*ListThreadsResponse, error) 
 			// NextCursor Opaque cursor for the next page, or null when there are no more items.
 			NextCursor *NextCursor `json:"next_cursor"`
 		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListCommandInvocationsResponse parses an HTTP response from a ListCommandInvocationsWithResponse call
+func ParseListCommandInvocationsResponse(rsp *http.Response) (*ListCommandInvocationsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListCommandInvocationsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data []CommandInvocation `json:"data"`
+
+			// NextCursor Opaque cursor for the next page, or null when there are no more items.
+			NextCursor *NextCursor `json:"next_cursor"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseFinishCommandInvocationResponse parses an HTTP response from a FinishCommandInvocationWithResponse call
+func ParseFinishCommandInvocationResponse(rsp *http.Response) (*FinishCommandInvocationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &FinishCommandInvocationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CommandInvocation
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseStartCommandInvocationResponse parses an HTTP response from a StartCommandInvocationWithResponse call
+func ParseStartCommandInvocationResponse(rsp *http.Response) (*StartCommandInvocationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StartCommandInvocationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CommandInvocation
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

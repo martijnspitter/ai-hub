@@ -233,9 +233,17 @@ says the grip is back.
     runner come later, each after the commands.
   - **Progress on #430, slice 1 (server and CLI):** the `extensions` module (`extension.registered`, `extension.unlinked`,
     `command.invoked`), `hub extension link|list|unlink`, `hub command list|run`, the manifest parser (`internal/shared/extmanifest`) and
-    the hub skill topic `commands`. An invocation is recorded and stays `queued`: nothing wakes the agent yet.
-    **Left:** slice 2 (the daemon renders the prompt on the runner and runs the invocation in the thread, the example extension) and
-    the web part (`⌘K` drill-down with the argument form, `/id` in the composer, a group in the command centre).
+    the hub skill topic `commands`. An invocation is recorded and stays `queued`.
+  - **Progress on #430, slice 2 (server, daemon, CLI, examples; API 0.4.19, migration 00072):** the daemon on the agent's runner takes the
+    queued invocations of its own agent (`list_command_invocations`, `start_command_invocation`, `finish_command_invocation`), reads the prompt
+    from the folder `hub extension link` remembered, fills in the arguments and runs one owner-trigger turn in the thread (talk mode, the
+    invocation's own session token, `HUB_COMMAND_CONTEXT_JSON`). `queued → running → done | failed` is `command.started` and
+    `command.finished`; a missing folder or prompt file, or a command without a thread, fails with a reason the thread shows; an offline runner
+    leaves it queued and the thread says so. The prompt's text never reaches the hub. The example extension is in `packages/hub-examples/`
+    (`gate`, `standup`, `summarize`).
+    **Left:** the web part (`⌘K` drill-down with the argument form, `/id` in the composer, a group in the command centre, the event lines);
+    a token scoped to the one run and the manifest's declared operations (ADR-0038 decision 4, ADR-0034 amendment 2); a command's work-mode turn
+    and a command without a thread; a daemon that crashed mid-run leaves its invocation `running`.
 - **Personal connections:** a person connects their own Linear or GitHub, so their agent can use it on their behalf.
 - Slack notifications.
 
@@ -285,9 +293,10 @@ the components, workshop and list selection (#224); polish (#228); the logo, "Se
   Pages nobody reached are gone (#405: `/teams`, `/overview` and a channel's Tasks redirect, the web has no task list until tasks have a user), and the route test now asks how you get to every route: an entry point per place in the IA doc's list.
 
 **Left** (the owner raised these on Dec 10: "very incoherent, with different UX patterns all over the place"; round 9
-of the queue #227 takes all but the last item; Settings → Hub → Connections (#650) is done, see M3):
-- Settings → Hub → Members: admins promote, demote, deactivate and reactivate people in the web (#649; today only
-  `hub admin role|deactivate|reactivate`);
+of the queue #227 takes all but the last item; Settings → Hub → Connections (#650) and Settings → Hub → Members
+(#649, **done**, web only: everyone in the org with Admin and You, the deactivated apart with the date, a row menu to
+make admin or member, deactivate (after a question, Cancel focused) and reactivate, the hub's `last_admin` hint, live
+from the `user.*` events, `g b`, admins only) are done, see M3):
 - the sidebar's rows on one grid (**done** in #653: `NavRow`, three levels, in the sidebar, drawer and settings), then a
   **Starred** section for starred channels and conversations (**done** in #655: above Direct, `⌘K` Star/Unstar, local stars until #663), with the stars kept on the hub so they follow you
   to every browser (#654; it supersedes the IA doc's decision 2, "stars local to the browser first"; **server part done**:
@@ -324,7 +333,8 @@ All three are parked by the owner (`priority/later`).
   for `HUB_THREAD_ARCHIVE_AFTER` (48 h); archived threads leave channel lists (`archived=true`) and Work in progress, and stay
   reachable by link, search (`is:open|closed|archived`) and `hub read`; `hub close`, `hub reopen`, `hub read --archived`;
   the agent visibly responding (#279: the thread shows "will pick this up…", "starting…", a rotating "pondering…", "waiting…" or a failed turn under its last message, from `thread.agent_activity_changed` events scoped like the thread; the sidebar and thread-list mark is still to do); the working line also says "· your message is next" or "· N messages waiting" when messages queue behind a long turn (#384, from `queued_count` and `queued_message_ids`), and a wake still queued after two minutes says "No runner has picked this up yet · 5 min" (#332, from `state` and `since` and the client clock, no server change); replying to an ask answers it (#271: a text ask is answered by its addressee's reply in one write, a choice or approve ask only leaves their inbox; wake asks and agents never).
-- **Done:** people and agents tell apart at a glance in a thread (#398, variant D of the study in `docs/design/concepts/thread-authors/`): a person's message (yours too) sits on one faint tint, the new semantic token `surface-person` (generated for all three themes, AA for ink, muted and accent text on it, with a 1px outline in high contrast); an agent's stays unboxed, indented 22px (12px on a phone) with a quieter author line; the hub's notices stay neutral; `data-voice` comes from the author mapper; the hexagon, `Agent` badge, "on behalf of" and unit colour are unchanged;
+- **Done:** people and agents tell apart at a glance in a thread (#398, variant D of the study in `docs/design/concepts/thread-authors/`): a person's message (yours too) sits on one faint tint, the new semantic token `surface-person` (generated for all three themes, AA for ink, muted and accent text on it, with a 1px outline in high contrast); an agent's stays unboxed with a quieter author line (the indent it had here was dropped in #657: indentation means hierarchy); the hub's notices stay neutral; `data-voice` comes from the author mapper; the hexagon, `Agent` badge, "on behalf of" and unit colour are unchanged;
+- **Done:** no indentation for agents, anywhere (#657, round 9 of #227; owner, Dec 11: indentation means hierarchy): the `margin-left` of `[data-voice="agent"]` is gone, so every message's unit bar and author line start at the same x in a thread and in every list of threads, wide and on a phone, pending messages included; a row's footer (replies, last reply, state badge) lines up with the message's text. The person's tint and the rest of variant D stay. Playwright checks the shared x and the footer alignment.
 - **Done:** closing settles your inbox and Archive puts a thread away now, server and CLI (#545, part 1; the web part follows): a manual `thread.closed` completes the closer's open mention, dm, reply and follow items for the thread, and their personal agent's when a person closes (an agent clears only its own, ADR-0027), in the same write (inbox policy, the existing `done` event); `close_thread` and the new `archive_thread` (from any state: an open thread is closed first, `thread.archived` reason `manual`, the timer's `timer`) take `open_asks` `keep` (default) | `refuse` (409 `thread_has_open_asks` naming the asks) | `cancel` (close anyway: `ask.cancelled` reason `thread_closed`, `cancel_reason` on the ask, the item dismissed); `hub archive` and `--cancel-asks` on `hub close`/`hub archive`. The web part (Close/Archive in the header and `⌘K`, the confirmation) follows.
 - **Done:** Close and Archive in the web, with the open-ask confirmation (#584, web part of #545, which is now done): the new `thread-lifecycle` feature owns `close_thread` and `archive_thread` (both send `open_asks: refuse` first; the adapter turns the 409 `thread_has_open_asks` into the open asks, so no problem notice shows); `thread.close` (`x`) and `thread.archive` (`shift+e`) in the thread header (Close button, Archive icon button), in `⌘K`, and on the thread selected in a channel's list (`thread-row`); the confirmation "1 question for you is still open: answer it, or close anyway" in the thread, or inside `⌘K` (the `thread.closeConfirm` view) when started there, and "Close anyway" repeats the call with `cancel`; the inbox marker and the channel list change through the events. Closes #545.
 - **Done:** closing and archiving threads, web part (#352): `thread.close` (`x`) and `thread.reopen` (`shift+r`) actions and header buttons

@@ -406,6 +406,29 @@ export function WorkshopView() {
 							]}
 						/>
 					</Specimen>
+					<Specimen label={translate("workshop.menuSheet")}>
+						<Menu
+							aria-label={translate("workshop.open.menuSheet")}
+							sheet={{
+								title: translate("workshop.open.menuSheet"),
+								closeLabel: translate("workshop.sample.sheetClose"),
+							}}
+							trigger={
+								<Button aria-label={translate("workshop.open.menuSheet")}>
+									<Icon name="more" />
+								</Button>
+							}
+							items={[
+								{ id: "open", label: translate("workshop.sample.menuOpen"), onSelect: nothing },
+								{
+									id: "stop",
+									label: translate("workshop.sample.menuStop"),
+									tone: "danger",
+									onSelect: nothing,
+								},
+							]}
+						/>
+					</Specimen>
 					<Specimen label={translate("workshop.tooltip")}>
 						<Tooltip label={translate("workshop.sample.tooltip")}>
 							<Button>{translate("workshop.open.tooltip")}</Button>

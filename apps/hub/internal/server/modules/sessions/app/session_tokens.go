@@ -70,7 +70,9 @@ type MintRequest struct {
 	SessionID string
 	ItemIDs   []string // the agent's inbox items the turn runs for
 	SwarmID   string   // a lead wake: the swarm whose sub-agent ended
-	Label     string   // how the runner names the session (a short label, for `via`): the session itself can't set it
+	// InvocationID is a command run (ADR-0038): the invocation the turn runs for. The hub's record says who asked for it.
+	InvocationID string
+	Label        string // how the runner names the session (a short label, for `via`): the session itself can't set it
 }
 
 // MintSessionToken mints the token for a session of the runner a. Runner tokens only. The session must be one of a's
@@ -135,7 +137,7 @@ func (s *Service) scopeOf(ctx context.Context, agentID string, row store.ThreadS
 		}
 		return auth.ScopeBrief, nil, "", nil
 	}
-	if len(req.ItemIDs) == 0 && req.SwarmID == "" {
+	if len(req.ItemIDs) == 0 && req.SwarmID == "" && req.InvocationID == "" {
 		return "", nil, "", domain.ErrTurnRequired
 	}
 	profiles, err := s.directory.Profiles(ctx, []string{agentID})
@@ -147,6 +149,13 @@ func (s *Service) scopeOf(ctx context.Context, agentID string, row store.ThreadS
 		owner = p.OnBehalfOf.ID
 	}
 	var actors, modes []string
+	if req.InvocationID != "" {
+		invoker, err := s.commandInvoker(ctx, agentID, row.ThreadID, req.InvocationID)
+		if err != nil {
+			return "", nil, "", err
+		}
+		actors, modes = []string{invoker}, []string{domain.ModeTalk}
+	}
 	if len(req.ItemIDs) > 0 {
 		trigger, err := s.triggers.TurnTrigger(ctx, agentID, row.ThreadID, req.ItemIDs)
 		if err != nil {
@@ -155,25 +164,11 @@ func (s *Service) scopeOf(ctx context.Context, agentID string, row store.ThreadS
 		if !trigger.Found {
 			return "", nil, "", domain.ErrTriggerUnknown
 		}
-		actors, modes = trigger.ActorIDs, trigger.Modes
+		actors, modes = append(actors, trigger.ActorIDs...), append(modes, trigger.Modes...)
 	}
 	if req.SwarmID != "" {
-		since, err := s.tokens.LastLeadWakeMint(ctx, req.SwarmID)
-		if err != nil {
+		if actors, modes, err = s.leadWakeTrigger(ctx, agentID, owner, row.ThreadID, req.SwarmID, actors, modes); err != nil {
 			return "", nil, "", err
-		}
-		ok, err := s.subAgents.LeadWakeAllowed(ctx, agentID, req.SwarmID, row.ThreadID, since)
-		if err != nil {
-			return "", nil, "", err
-		}
-		if !ok || owner == "" {
-			return "", nil, "", domain.ErrTriggerUnknown
-		}
-		if !slices.Contains(actors, owner) {
-			actors = append(actors, owner)
-		}
-		if modes == nil {
-			modes = []string{domain.ModeWork} // the lead's wake turn is work mode: it started the swarm in the owner's work turn
 		}
 	}
 	if row.Mode == domain.ModeWork && !slices.Contains(modes, domain.ModeWork) {
@@ -186,6 +181,47 @@ func (s *Service) scopeOf(ctx context.Context, agentID string, row store.ThreadS
 		}
 	}
 	return scope, actors, req.SwarmID, nil
+}
+
+// leadWakeTrigger adds a lead wake to the turn's trigger (#195): the swarm must be the agent's, working, started from this thread,
+// with a sub-agent that ended since the previous lead-wake mint. The wake is the owner's own: its turn is work mode.
+func (s *Service) leadWakeTrigger(ctx context.Context, agentID, owner, threadID, swarmID string, actors, modes []string) ([]string, []string, error) {
+	since, err := s.tokens.LastLeadWakeMint(ctx, swarmID)
+	if err != nil {
+		return nil, nil, err
+	}
+	ok, err := s.subAgents.LeadWakeAllowed(ctx, agentID, swarmID, threadID, since)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !ok || owner == "" {
+		return nil, nil, domain.ErrTriggerUnknown
+	}
+	if !slices.Contains(actors, owner) {
+		actors = append(actors, owner)
+	}
+	if modes == nil {
+		modes = []string{domain.ModeWork} // the lead's wake turn is work mode: it started the swarm in the owner's work turn
+	}
+	return actors, modes, nil
+}
+
+// commandInvoker is who asked for the command run the turn is for (ADR-0038 decision 2): the invoker is the trigger, so the
+// owner's own invocation is an owner-trigger turn (`agent`) and the agent's own (a session someone else steers can run a read
+// command) stays `thread`. Talk mode only: no work mode is granted for a command, whatever its effects. The hub's record must
+// have the invocation running for this agent in this thread.
+func (s *Service) commandInvoker(ctx context.Context, agentID, threadID, invocationID string) (string, error) {
+	if s.invocations == nil {
+		return "", domain.ErrTriggerUnknown
+	}
+	invoker, found, err := s.invocations.CommandTrigger(ctx, agentID, threadID, invocationID)
+	if err != nil {
+		return "", err
+	}
+	if !found {
+		return "", domain.ErrTriggerUnknown
+	}
+	return invoker, nil
 }
 
 // RevokeSessionToken ends a session token of a session of the runner a when its turn ends. Runner tokens only; a token

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.4.18
+  version: 0.4.19
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, MCP and integrations (ADR-0016).
@@ -3742,7 +3742,9 @@ paths:
         `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
         a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
         names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
-        The invocation is **queued**: this operation wakes nobody and runs nothing, a runner picks it up later (ADR-0038).
+        The invocation is **queued**: this operation wakes nobody and runs nothing. The daemon on the agent's runner takes it
+        (`list_command_invocations`, `start_command_invocation`: `running`), runs one turn in the thread and reports `done` or
+        `failed` (`finish_command_invocation`); while no runner is connected it waits, and the thread says so (ADR-0038).
       parameters:
         - $ref: "#/components/parameters/ExtensionId"
         - $ref: "#/components/parameters/CommandId"
@@ -3787,6 +3789,166 @@ paths:
                 args:
                   since: monday
                 state: queued
+                created_at: "2026-12-10T09:05:00Z"
+        default:
+          $ref: "#/components/responses/Problem"
+  /command-invocations:
+    get:
+      operationId: list_command_invocations
+      tags: [extensions]
+      summary: The command invocations of my agent (daemon)
+      description: |
+        The invocations recorded for the calling agent (`run_command`), oldest first, in one `state` (default `queued`). The
+        daemon on the agent's runner polls this to pick up the commands it must run (ADR-0038, #430). Agent tokens only,
+        never a session token (403 `token_scope`): a harness session can't take an invocation. `next_cursor` is always
+        null: at most `limit` come back and the daemon asks again, so the rest follow.
+      parameters:
+        - name: state
+          in: query
+          required: false
+          description: Only invocations in this state. Default `queued`.
+          schema:
+            $ref: "#/components/schemas/CommandInvocationState"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: The invocations, oldest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CommandInvocation"
+                  next_cursor:
+                    $ref: "#/components/schemas/NextCursor"
+              example:
+                data:
+                  - id: cmi_01jd7k6n9fexbr5q2w8y3zt4hn
+                    extension_id: acme-standup
+                    command_id: standup
+                    kind: prompt
+                    effects: read
+                    thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hn
+                    agent:
+                      type: agent
+                      id: agt_01jd7k6n9fexbr5q2w8y3zt4hm
+                      handle: anna-agent
+                      display_name: Anna's agent
+                    invoker:
+                      type: user
+                      id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                      handle: anna
+                      display_name: Anna
+                    args:
+                      since: monday
+                    state: queued
+                    created_at: "2026-12-10T09:05:00Z"
+                next_cursor: null
+        default:
+          $ref: "#/components/responses/Problem"
+  /command-invocations/{invocation_id}/start:
+    post:
+      operationId: start_command_invocation
+      tags: [extensions]
+      summary: Take a queued invocation to run it (daemon)
+      description: |
+        The daemon takes a `queued` invocation of its agent: it becomes `running` (event `command.started`, in the
+        invocation's thread). 409 `invocation_taken` when another process took it first or it isn't queued any more; 404
+        `invocation_not_found` for one that isn't the caller's agent's. Agent tokens only, never a session token.
+      parameters:
+        - $ref: "#/components/parameters/InvocationId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      responses:
+        "200":
+          description: The invocation, running.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommandInvocation"
+              example:
+                id: cmi_01jd7k6n9fexbr5q2w8y3zt4hn
+                extension_id: acme-standup
+                command_id: standup
+                kind: prompt
+                effects: read
+                thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hn
+                agent:
+                  type: agent
+                  id: agt_01jd7k6n9fexbr5q2w8y3zt4hm
+                  handle: anna-agent
+                  display_name: Anna's agent
+                invoker:
+                  type: user
+                  id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                  handle: anna
+                  display_name: Anna
+                args:
+                  since: monday
+                state: running
+                created_at: "2026-12-10T09:05:00Z"
+        default:
+          $ref: "#/components/responses/Problem"
+  /command-invocations/{invocation_id}/finish:
+    post:
+      operationId: finish_command_invocation
+      tags: [extensions]
+      summary: Report how a command invocation ended (daemon)
+      description: |
+        The daemon reports a `running` invocation `done` or `failed` (event `command.finished`, in the invocation's thread).
+        A `failed` one says why in `reason`: a short sentence of the daemon's own (the extension's folder isn't linked on
+        this machine, the prompt file is missing, the turn failed). Never a path, a prompt's text or the turn's output.
+        Reporting again changes nothing. Agent tokens only, never a session token.
+      parameters:
+        - $ref: "#/components/parameters/InvocationId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FinishCommandInvocationRequest"
+            example:
+              state: failed
+              reason: "The extension acme-standup isn't linked on this machine (hub extension link)."
+      responses:
+        "200":
+          description: The invocation, ended.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommandInvocation"
+              example:
+                id: cmi_01jd7k6n9fexbr5q2w8y3zt4hn
+                extension_id: acme-standup
+                command_id: standup
+                kind: prompt
+                effects: read
+                thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hn
+                agent:
+                  type: agent
+                  id: agt_01jd7k6n9fexbr5q2w8y3zt4hm
+                  handle: anna-agent
+                  display_name: Anna's agent
+                invoker:
+                  type: user
+                  id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                  handle: anna
+                  display_name: Anna
+                args:
+                  since: monday
+                state: failed
+                reason: "The extension acme-standup isn't linked on this machine (hub extension link)."
                 created_at: "2026-12-10T09:05:00Z"
         default:
           $ref: "#/components/responses/Problem"
@@ -8105,13 +8267,31 @@ components:
             type: string
           description: The checked values, defaults filled in.
         state:
+          $ref: "#/components/schemas/CommandInvocationState"
+        reason:
           type: string
-          enum: [queued]
-          x-enum-varnames: [CommandInvocationStateQueued]
-          description: "`queued` until a runner picks it up."
+          description: "Why it failed (`failed` only), the daemon's own short sentence."
         created_at:
           type: string
           format: date-time
+    CommandInvocationState:
+      type: string
+      enum: [queued, running, done, failed]
+      x-enum-varnames: [CommandInvocationStateQueued, CommandInvocationStateRunning, CommandInvocationStateDone, CommandInvocationStateFailed]
+      description: "`queued` until the daemon on the agent's runner takes it, `running` while its turn runs, then `done` or `failed`."
+    FinishCommandInvocationRequest:
+      type: object
+      additionalProperties: false
+      required: [state]
+      properties:
+        state:
+          type: string
+          enum: [done, failed]
+          x-enum-varnames: [CommandFinishStateDone, CommandFinishStateFailed]
+        reason:
+          type: string
+          maxLength: 300
+          description: Why it failed. A short sentence; never a path, a prompt's text or the turn's output.
     MemoryEntry:
       type: object
       description: "One thing an agent remembers (glossary: Agent memory)."
@@ -10003,10 +10183,45 @@ components:
           type: string
         thread_id:
           type: string
+        runner_offline:
+          type: boolean
+          description: None of the agent's runners was connected as the invocation was recorded; it waits for one.
         args:
           type: object
           additionalProperties:
             type: string
+    CommandStartedPayload:
+      description: "The payload of `command.started` (extensions module): the daemon on the agent's runner took a queued invocation."
+      type: object
+      additionalProperties: false
+      required: [invocation_id, agent_id]
+      properties:
+        invocation_id:
+          type: string
+        agent_id:
+          type: string
+        runner_id:
+          type: string
+          description: The runner that took it, when it is a runner's.
+        thread_id:
+          type: string
+    CommandFinishedPayload:
+      description: "The payload of `command.finished` (extensions module): how an invocation ended. Never holds a prompt's text or a path."
+      type: object
+      additionalProperties: false
+      required: [invocation_id, agent_id, state]
+      properties:
+        invocation_id:
+          type: string
+        agent_id:
+          type: string
+        state:
+          type: string
+          description: "`done` or `failed`."
+        reason:
+          type: string
+        thread_id:
+          type: string
     ExtensionRegisteredPayload:
       description: "The payload of `extension.registered` (extensions module): an extension's declared catalog; it replaces the installer's earlier one for that id."
       type: object
@@ -11348,8 +11563,12 @@ components:
           "$ref": "#/components/schemas/ChannelCreatedPayload"
         "channel.repo_set":
           "$ref": "#/components/schemas/ChannelRepoSetPayload"
+        "command.finished":
+          "$ref": "#/components/schemas/CommandFinishedPayload"
         "command.invoked":
           "$ref": "#/components/schemas/CommandInvokedPayload"
+        "command.started":
+          "$ref": "#/components/schemas/CommandStartedPayload"
         "connection.created":
           "$ref": "#/components/schemas/ConnectionCreatedPayload"
         "connection.event_received":
@@ -12198,6 +12417,12 @@ components:
         swarm_id:
           type: string
           description: "A lead wake: the swarm (`swm_…`) whose sub-agent ended. The hub checks its own swarm record."
+        command_invocation_id:
+          type: string
+          description: |
+            A command run (ADR-0038, #430): the invocation (`cmi_…`) the turn runs for. The hub checks its own record: it is
+            the agent's, `running`, in the session's thread; the scope is `agent` when the agent's owner asked for it, else
+            `thread`.
         label:
           type: string
           maxLength: 120
@@ -13034,6 +13259,13 @@ components:
       in: path
       required: true
       description: Extension id from its manifest (`acme-standup`), as in list_extensions.
+      schema:
+        type: string
+    InvocationId:
+      name: invocation_id
+      in: path
+      required: true
+      description: Command invocation id (`cmi_…`), as run_command returned it.
       schema:
         type: string
     CommandId:

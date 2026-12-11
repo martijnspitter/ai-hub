@@ -126,8 +126,9 @@ with their initials and 3:1 against the page in every theme (generator tests).
 token `surface-person` (light `oklch(0.962 0.017 273)`, dark `oklch(0.255 0.03 273)`, high contrast `oklch(0.165 0.05 273)`,
 solved by the generator: ink, muted and accent text keep 4.5:1 on it in every theme). It is deliberately subtle (1.05 to 1.3
 against `surface`, never a boundary), so in high contrast a tinted block also gets a 1px `line` outline. An agent's message
-stays on the page, indented 22px (12px on a phone), with a muted author line and compact metadata; the hub's notices stay
-neutral. See [03](03-thread-ui.md) §2 and the study in `concepts/thread-authors/`.
+stays on the page, **never indented** (owner, Dec 11, #657: indentation means hierarchy, so it is used only where something
+belongs to the row above, e.g. the sidebar's levels; an agent's message belongs to nothing above it), with a muted author line
+and compact metadata; every message's unit bar and author line start at the same x. The hub's notices stay neutral. See [03](03-thread-ui.md) §2 and the study in `concepts/thread-authors/`.
 
 ## 9a. The logo (#247)
 
@@ -277,7 +278,8 @@ share three looks (`field-styles.ts`): the field, the popup (the overlay step of
 highlighted row is `selected`). Rules: no copy inside a component (the caller passes `translate`d labels), semantic colour
 classes only, a visible focus ring everywhere, disabled is `opacity-50` and not clickable, an invalid field has a danger
 border (and `aria-invalid`), never colour alone. A `Menu` item and a `Dialog` button run an action: the caller passes the
-handler that runs it through `IActionService`.
+handler that runs it through `IActionService`. On a phone a `Menu` takes `sheet` (the caller passes `layout.narrow`) and becomes a bottom
+sheet of 44px items instead of a popup (#649).
 
 **The workshop** (`/workshop`, dev server and the e2e build only) shows every component in every state. Playwright opens it in
 light, dark and high contrast, checks the states and the overlays (dialog, menu, select, popover, tooltip) and screenshots
