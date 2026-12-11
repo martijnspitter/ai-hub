@@ -4,14 +4,12 @@ import { ChannelFoldToggleView, ChannelThreadsView } from "@/features/channel-th
 import { NotifyMenuView } from "@/features/notifications";
 import { Badge } from "@/shared/ui/badge";
 import { Icon } from "@/shared/ui/icon";
+import { type NavLevel, NavRow, navRowControl } from "@/shared/ui/nav-row";
 import { NavSection } from "@/shared/ui/nav-section";
 import { Selectable } from "@/shared/ui/selectable";
 import { type NavEntryViewModel, useChatNav } from "../use-cases/use-chat-nav.use-case";
 import { SpaceLinkView } from "./space-link.view";
 
-const entryClass =
-	"flex min-w-0 flex-1 items-center justify-between gap-2 rounded-control px-2 py-1 text-ink-muted hover:bg-hover hover:text-ink";
-const active = "bg-selected font-medium text-ink";
 const actionClass =
 	"rounded-control px-1 font-medium text-accent-strong text-sm hover:underline focus-visible:outline-2 focus-visible:outline-focus";
 
@@ -23,6 +21,7 @@ function Row({
 	children,
 	selection,
 	lead,
+	level,
 	onToggleStar,
 	onToggleMute,
 	onToggleFollow,
@@ -33,6 +32,7 @@ function Row({
 	selection: { selectedId: string | null; onSelect: (id: string) => void };
 	/** What comes before the link: a channel's fold chevron. */
 	lead?: ReactNode;
+	level: NavLevel;
 	onToggleStar: (spaceId: string) => void;
 	onToggleMute?: (spaceId: string, notify: string) => void;
 	onToggleFollow?: (spaceId: string, notify: string) => void;
@@ -41,31 +41,39 @@ function Row({
 		<Selectable
 			selected={selection.selectedId === entry.spaceId}
 			onSelect={() => selection.onSelect(entry.spaceId)}
-			className="group flex items-center"
+			className="group"
 		>
-			{lead}
-			{children}
-			{entry.notify && onToggleMute && onToggleFollow && (
-				<NotifyMenuView
-					notify={entry.notify}
-					onToggleMute={() => onToggleMute(entry.spaceId, entry.notifyMode)}
-					onToggleFollow={() => onToggleFollow(entry.spaceId, entry.notifyMode)}
-					revealOnHover={!entry.notifyMark}
-				/>
-			)}
-			<button
-				type="button"
-				aria-label={entry.starLabel}
-				aria-pressed={entry.starred}
-				onClick={() => onToggleStar(entry.spaceId)}
-				className={
-					entry.starred
-						? "rounded-control p-1 text-accent-strong focus-visible:outline-2 focus-visible:outline-focus"
-						: "rounded-control p-1 text-ink-muted opacity-0 hover:text-ink focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-focus group-hover:opacity-100"
+			<NavRow
+				level={level}
+				lead={lead}
+				trail={
+					<>
+						{entry.notify && onToggleMute && onToggleFollow && (
+							<NotifyMenuView
+								notify={entry.notify}
+								onToggleMute={() => onToggleMute(entry.spaceId, entry.notifyMode)}
+								onToggleFollow={() => onToggleFollow(entry.spaceId, entry.notifyMode)}
+								revealOnHover={!entry.notifyMark}
+							/>
+						)}
+						<button
+							type="button"
+							aria-label={entry.starLabel}
+							aria-pressed={entry.starred}
+							onClick={() => onToggleStar(entry.spaceId)}
+							className={
+								entry.starred
+									? "rounded-control p-1 text-accent-strong focus-visible:outline-2 focus-visible:outline-focus"
+									: "rounded-control p-1 text-ink-muted opacity-0 hover:text-ink focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-focus group-hover:opacity-100"
+							}
+						>
+							<Icon name="star" className={entry.starred ? "size-3 fill-current" : "size-3"} />
+						</button>
+					</>
 				}
 			>
-				<Icon name="star" className={entry.starred ? "size-3 fill-current" : "size-3"} />
-			</button>
+				{children}
+			</NavRow>
 		</Selectable>
 	);
 }
@@ -123,13 +131,13 @@ export function ChatNavView() {
 						<Row
 							key={conversation.spaceId}
 							entry={conversation}
+							level={1}
 							selection={{ selectedId: viewModel.selectedId, onSelect: handlers.onSelect }}
 							onToggleStar={handlers.onToggleStar}
 						>
 							<SpaceLinkView
 								link={{ kind: "direct", conversationId: conversation.spaceId }}
-								className={entryClass}
-								activeClassName={active}
+								className={navRowControl}
 							>
 								<span className={labelClass(conversation)}>{conversation.label}</span>
 								<Unread count={conversation.unread} dot={conversation.dot} />
@@ -159,6 +167,7 @@ export function ChatNavView() {
 						<Fragment key={channel.spaceId}>
 							<Row
 								entry={channel}
+								level={1}
 								selection={{ selectedId: viewModel.selectedId, onSelect: handlers.onSelect }}
 								lead={<ChannelFoldToggleView channel={channel} />}
 								onToggleStar={handlers.onToggleStar}
@@ -167,8 +176,7 @@ export function ChatNavView() {
 							>
 								<SpaceLinkView
 									link={{ kind: "channel", channel: channel.name }}
-									className={entryClass}
-									activeClassName={active}
+									className={navRowControl}
 								>
 									<span className={labelClass(channel)}>{channel.label}</span>
 									<Unread count={channel.unread} dot={channel.dot} />
