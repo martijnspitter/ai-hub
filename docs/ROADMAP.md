@@ -232,6 +232,11 @@ says the grip is back.
     your own runner) and prompt commands (Markdown your own agent runs). Output is data (a message or a card), never web
     code. No marketplace; each person installs on their own runner. Connectors, link handlers, event hooks and a service
     runner come later, each after the commands.
+  - **Progress on #430, slice 1 (server and CLI):** the `extensions` module (`extension.registered`, `extension.unlinked`,
+    `command.invoked`), `hub extension link|list|unlink`, `hub command list|run`, the manifest parser (`internal/shared/extmanifest`) and
+    the hub skill topic `commands`. An invocation is recorded and stays `queued`: nothing wakes the agent yet.
+    **Left:** slice 2 (the daemon renders the prompt on the runner and runs the invocation in the thread, the example extension) and
+    the web part (`⌘K` drill-down with the argument form, `/id` in the composer, a group in the command centre).
 - **Personal connections:** a person connects their own Linear or GitHub, so their agent can use it on their behalf.
 - Slack notifications.
 

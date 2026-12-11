@@ -1,0 +1,28 @@
+{
+  "type": "command.invoked",
+  "version": 1,
+  "required": [
+    "agent_id",
+    "command_id",
+    "effects",
+    "extension_id",
+    "invocation_id",
+    "invoker_id",
+    "kind",
+    "user_id"
+  ],
+  "example": {
+    "invocation_id": "x",
+    "user_id": "x",
+    "extension_id": "x",
+    "command_id": "x",
+    "kind": "x",
+    "effects": "x",
+    "agent_id": "x",
+    "invoker_id": "x",
+    "thread_id": "x",
+    "args": {
+      "x": "x"
+    }
+  }
+}

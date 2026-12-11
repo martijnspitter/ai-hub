@@ -84,6 +84,15 @@ var sessionTargets = map[string]sessionTarget{
 	// The agent's own: memory, asks and the directory (ADR-0034 decision 6 accepts memory and asks).
 	"ListMemory": {}, "AddMemoryEntry": {}, "EditMemoryEntry": {}, "DeleteMemoryEntry": {},
 	"ListAsks": {}, "GetAsk": {},
+	// Commands of the owner's extensions (ADR-0038): listing is open; running a command in a thread is a write to that thread
+	// (the token's own threads only, and it must name one), and a write command needs an owner-trigger turn (the extensions domain).
+	"ListExtensions": {}, "ListCommands": {},
+	"RunCommand": {accessWrite, func(r any) string {
+		if body := r.(api.RunCommandRequestObject).Body; body != nil && body.Thread != nil {
+			return *body.Thread
+		}
+		return ""
+	}},
 	// Scope asks: the session's own, answered by its owner with a person token (never a session's).
 	"RequestScope": {}, "GetScopeRequest": {}, "ListScopeRequests": {},
 	"GetMe": {}, "ListAgents": {}, "GetAgentProfile": {}, "GetAgentPresence": {},

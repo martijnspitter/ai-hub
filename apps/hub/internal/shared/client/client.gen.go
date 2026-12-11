@@ -260,6 +260,111 @@ func (e CloseThreadRequestOpenAsks) Valid() bool {
 	}
 }
 
+// Defines values for CommandEffects.
+const (
+	CommandListedEffectsRead  CommandEffects = "read"
+	CommandListedEffectsWrite CommandEffects = "write"
+)
+
+// Valid indicates whether the value is a known member of the CommandEffects enum.
+func (e CommandEffects) Valid() bool {
+	switch e {
+	case CommandListedEffectsRead:
+		return true
+	case CommandListedEffectsWrite:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CommandKind.
+const (
+	CommandListedKindPrompt CommandKind = "prompt"
+)
+
+// Valid indicates whether the value is a known member of the CommandKind enum.
+func (e CommandKind) Valid() bool {
+	switch e {
+	case CommandListedKindPrompt:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CommandArgType.
+const (
+	CommandArgTypeBoolean CommandArgType = "boolean"
+	CommandArgTypeChoice  CommandArgType = "choice"
+	CommandArgTypeInteger CommandArgType = "integer"
+	CommandArgTypeString  CommandArgType = "string"
+)
+
+// Valid indicates whether the value is a known member of the CommandArgType enum.
+func (e CommandArgType) Valid() bool {
+	switch e {
+	case CommandArgTypeBoolean:
+		return true
+	case CommandArgTypeChoice:
+		return true
+	case CommandArgTypeInteger:
+		return true
+	case CommandArgTypeString:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CommandDeclarationEffects.
+const (
+	CommandEffectsRead  CommandDeclarationEffects = "read"
+	CommandEffectsWrite CommandDeclarationEffects = "write"
+)
+
+// Valid indicates whether the value is a known member of the CommandDeclarationEffects enum.
+func (e CommandDeclarationEffects) Valid() bool {
+	switch e {
+	case CommandEffectsRead:
+		return true
+	case CommandEffectsWrite:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CommandDeclarationKind.
+const (
+	CommandKindPrompt CommandDeclarationKind = "prompt"
+)
+
+// Valid indicates whether the value is a known member of the CommandDeclarationKind enum.
+func (e CommandDeclarationKind) Valid() bool {
+	switch e {
+	case CommandKindPrompt:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CommandInvocationState.
+const (
+	CommandInvocationStateQueued CommandInvocationState = "queued"
+)
+
+// Valid indicates whether the value is a known member of the CommandInvocationState enum.
+func (e CommandInvocationState) Valid() bool {
+	switch e {
+	case CommandInvocationStateQueued:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreateAskRequestKind.
 const (
 	CreateAskKindApprove CreateAskRequestKind = "approve"
@@ -2438,6 +2543,111 @@ type CloseThreadRequest struct {
 // is also for someone else stays open (only the caller's item for it is dismissed).
 type CloseThreadRequestOpenAsks string
 
+// Command A command in the caller's catalog (glossary: Command).
+type Command struct {
+	Args          []CommandArg   `json:"args"`
+	Description   string         `json:"description"`
+	Effects       CommandEffects `json:"effects"`
+	ExtensionId   string         `json:"extension_id"`
+	ExtensionName string         `json:"extension_name"`
+	Id            string         `json:"id"`
+	Kind          CommandKind    `json:"kind"`
+	Title         string         `json:"title"`
+}
+
+// CommandEffects defines model for Command.Effects.
+type CommandEffects string
+
+// CommandKind defines model for Command.Kind.
+type CommandKind string
+
+// CommandArg One argument of a command, as its manifest declares it (ADR-0038).
+type CommandArg struct {
+	// Default Used when the argument is left out. Absent for a required argument.
+	Default     *string `json:"default,omitempty"`
+	Description *string `json:"description,omitempty"`
+
+	// Id Lower-case letters, digits and hyphens; the name in `--arg id=value`.
+	Id string `json:"id"`
+
+	// Options The values of a `choice`.
+	Options  *[]string `json:"options,omitempty"`
+	Required bool      `json:"required"`
+	Title    string    `json:"title"`
+
+	// Type `boolean` values are `true` or `false`; a `choice` is one of `options`.
+	Type CommandArgType `json:"type"`
+}
+
+// CommandArgType `boolean` values are `true` or `false`; a `choice` is one of `options`.
+type CommandArgType string
+
+// CommandDeclaration A command an extension declares. Never carries a prompt's text.
+type CommandDeclaration struct {
+	Args        *[]CommandArg `json:"args,omitempty"`
+	Description string        `json:"description"`
+
+	// Effects What the command may do. A `write` command runs for an agent only in a turn its owner started.
+	Effects CommandDeclarationEffects `json:"effects"`
+	Id      string                    `json:"id"`
+
+	// Kind `prompt`: Markdown an agent executes. (Script commands are not in v1.)
+	Kind  CommandDeclarationKind `json:"kind"`
+	Title string                 `json:"title"`
+}
+
+// CommandDeclarationEffects What the command may do. A `write` command runs for an agent only in a turn its owner started.
+type CommandDeclarationEffects string
+
+// CommandDeclarationKind `prompt`: Markdown an agent executes. (Script commands are not in v1.)
+type CommandDeclarationKind string
+
+// CommandInvocation A command run for an agent (glossary: Command invocation).
+type CommandInvocation struct {
+	// Agent The agent that runs it, the invoker's own.
+	Agent Actor `json:"agent"`
+
+	// Args The checked values, defaults filled in.
+	Args        map[string]string `json:"args"`
+	CommandId   string            `json:"command_id"`
+	CreatedAt   time.Time         `json:"created_at"`
+	Effects     string            `json:"effects"`
+	ExtensionId string            `json:"extension_id"`
+
+	// Id `cmi_…`
+	Id string `json:"id"`
+
+	// Invoker Who asked, the person or the agent itself.
+	Invoker Actor  `json:"invoker"`
+	Kind    string `json:"kind"`
+
+	// State `queued` until a runner picks it up.
+	State CommandInvocationState `json:"state"`
+
+	// ThreadId The thread it runs in (its root message id), if any.
+	ThreadId *string `json:"thread_id"`
+}
+
+// CommandInvocationState `queued` until a runner picks it up.
+type CommandInvocationState string
+
+// CommandInvokedPayload The payload of `command.invoked` (extensions module): a command run for an agent, queued. Never holds a prompt's text.
+type CommandInvokedPayload struct {
+	// AgentId The agent that runs it, the invoker's own.
+	AgentId      string             `json:"agent_id"`
+	Args         *map[string]string `json:"args,omitempty"`
+	CommandId    string             `json:"command_id"`
+	Effects      string             `json:"effects"`
+	ExtensionId  string             `json:"extension_id"`
+	InvocationId string             `json:"invocation_id"`
+	InvokerId    string             `json:"invoker_id"`
+	Kind         string             `json:"kind"`
+	ThreadId     *string            `json:"thread_id,omitempty"`
+
+	// UserId The installer, whose catalog holds the command.
+	UserId string `json:"user_id"`
+}
+
 // Connection A connector set up with credentials (ADR-0037). The credentials are never part of it.
 type Connection struct {
 	// AppId The GitHub App's id; 0 for Linear.
@@ -2845,6 +3055,9 @@ type EventPayloads struct {
 	// ChannelRepoSet The payload of `channel.repo_set` (messaging module): records that a member set or cleared (Repo "") the repo of a channel.
 	ChannelRepoSet *ChannelRepoSetPayload `json:"channel.repo_set,omitempty"`
 
+	// CommandInvoked The payload of `command.invoked` (extensions module): a command run for an agent, queued. Never holds a prompt's text.
+	CommandInvoked *CommandInvokedPayload `json:"command.invoked,omitempty"`
+
 	// ConnectionCreated The payload of `connection.created` (connections module): records that an admin set up a connection. The event's actor is who did. It holds no secret: the App's id and the installation's id are identifiers, not credentials.
 	ConnectionCreated *ConnectionCreatedPayload `json:"connection.created,omitempty"`
 
@@ -2859,6 +3072,12 @@ type EventPayloads struct {
 
 	// DirectConversationParticipantAdded The payload of `direct_conversation.participant_added` (messaging module): records someone joining a direct conversation.
 	DirectConversationParticipantAdded *DirectConversationParticipantAddedPayload `json:"direct_conversation.participant_added,omitempty"`
+
+	// ExtensionRegistered The payload of `extension.registered` (extensions module): an extension's declared catalog; it replaces the installer's earlier one for that id.
+	ExtensionRegistered *ExtensionRegisteredPayload `json:"extension.registered,omitempty"`
+
+	// ExtensionUnlinked The payload of `extension.unlinked` (extensions module): an installer removed an extension and its catalog.
+	ExtensionUnlinked *ExtensionUnlinkedPayload `json:"extension.unlinked,omitempty"`
 
 	// HandoffAccepted The payload of `handoff.accepted` (asks module): records that the owner accepted a handoff, as work or for talk only.
 	HandoffAccepted *HandoffAcceptedPayload `json:"handoff.accepted,omitempty"`
@@ -3102,6 +3321,32 @@ type EventPayloads struct {
 
 	// WakeRequested The payload of `wake.requested` (asks module): records a wake request and the policy's decision about it.
 	WakeRequested *WakeRequestedPayload `json:"wake.requested,omitempty"`
+}
+
+// Extension An extension an installer linked, with the commands it declared (glossary: Extension).
+type Extension struct {
+	Commands      []CommandDeclaration `json:"commands"`
+	Id            string               `json:"id"`
+	MinHubVersion *string              `json:"min_hub_version,omitempty"`
+	Name          string               `json:"name"`
+	RegisteredAt  time.Time            `json:"registered_at"`
+	Version       string               `json:"version"`
+}
+
+// ExtensionRegisteredPayload The payload of `extension.registered` (extensions module): an extension's declared catalog; it replaces the installer's earlier one for that id.
+type ExtensionRegisteredPayload struct {
+	Commands      *[]CommandDeclaration `json:"commands,omitempty"`
+	ExtensionId   string                `json:"extension_id"`
+	MinHubVersion *string               `json:"min_hub_version,omitempty"`
+	Name          string                `json:"name"`
+	UserId        string                `json:"user_id"`
+	Version       string                `json:"version"`
+}
+
+// ExtensionUnlinkedPayload The payload of `extension.unlinked` (extensions module): an installer removed an extension and its catalog.
+type ExtensionUnlinkedPayload struct {
+	ExtensionId string `json:"extension_id"`
+	UserId      string `json:"user_id"`
 }
 
 // ExternalEventCardV1 The `external_event@1` card (ADR-0037 decision 2, #423): an event line in a thread, a change of a pull request or an
@@ -4155,6 +4400,17 @@ type RebuiltProjections struct {
 	Seq int64 `json:"seq"`
 }
 
+// RegisterExtensionRequest What `hub extension link` reports from `hub-extension.toml`.
+type RegisterExtensionRequest struct {
+	Commands      []CommandDeclaration `json:"commands"`
+	Id            string               `json:"id"`
+	MinHubVersion *string              `json:"min_hub_version,omitempty"`
+	Name          string               `json:"name"`
+
+	// Version A semantic version.
+	Version string `json:"version"`
+}
+
 // RegisterRunnerRequest defines model for RegisterRunnerRequest.
 type RegisterRunnerRequest struct {
 	// Name The machine, e.g. "hub daemon on anna-mbp". Defaults to "runner".
@@ -4299,6 +4555,15 @@ type RequestWakeRequest struct {
 
 	// Mode `talk`: a read-only session. `work`: a session that may change code (ADR-0008).
 	Mode WakeMode `json:"mode"`
+}
+
+// RunCommandRequest defines model for RunCommandRequest.
+type RunCommandRequest struct {
+	// Args Argument values by argument id, as text.
+	Args *map[string]string `json:"args,omitempty"`
+
+	// Thread Any message id (`msg_…`) of the thread the command runs in. Absent: the invocation belongs to no thread.
+	Thread *string `json:"thread,omitempty"`
 }
 
 // Runner A machine that runs an agent's sessions (ADR-0006), registered by its owner with a public key.
@@ -6185,11 +6450,17 @@ type AskId = string
 // ChannelRef defines model for ChannelRef.
 type ChannelRef = string
 
+// CommandId defines model for CommandId.
+type CommandId = string
+
 // ConnectionId defines model for ConnectionId.
 type ConnectionId = string
 
 // ConversationId defines model for ConversationId.
 type ConversationId = string
+
+// ExtensionId defines model for ExtensionId.
+type ExtensionId = string
 
 // HandoffId defines model for HandoffId.
 type HandoffId = string
@@ -7055,6 +7326,57 @@ type ListWakeGrantsParams struct {
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// RegisterExtensionParams defines parameters for RegisterExtension.
+type RegisterExtensionParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// UnlinkExtensionParams defines parameters for UnlinkExtension.
+type UnlinkExtensionParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// RunCommandParams defines parameters for RunCommand.
+type RunCommandParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // DismissOnboardingParams defines parameters for DismissOnboarding.
 type DismissOnboardingParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
@@ -7901,6 +8223,12 @@ type SetAgentProfileJSONRequestBody = SetAgentProfileRequest
 
 // SetSwarmSettingsJSONRequestBody defines body for SetSwarmSettings for application/json ContentType.
 type SetSwarmSettingsJSONRequestBody = SetSwarmSettingsRequest
+
+// RegisterExtensionJSONRequestBody defines body for RegisterExtension for application/json ContentType.
+type RegisterExtensionJSONRequestBody = RegisterExtensionRequest
+
+// RunCommandJSONRequestBody defines body for RunCommand for application/json ContentType.
+type RunCommandJSONRequestBody = RunCommandRequest
 
 // SetMeJSONRequestBody defines body for SetMe for application/json ContentType.
 type SetMeJSONRequestBody = SetMeRequest
@@ -9628,6 +9956,89 @@ type ClientInterface interface {
 	//
 	// Corresponds with DELETE /me/agent/wake-grants/{grant_id} (the `RevokeWakeGrant` operationId).
 	RevokeWakeGrant(ctx context.Context, grantId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListCommands The commands I can run
+	//
+	// Every command of the extensions you linked (a person token), or that your agent's owner linked (an agent token), as
+	// one list for `hub command list` and the command centre. Personal: nobody else's commands appear.
+	//
+	// Corresponds with GET /me/commands (the `ListCommands` operationId).
+	ListCommands(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListExtensions The extensions I linked
+	//
+	// The extensions linked by you (with a person token) or by your agent's owner (with an agent token), each with the
+	// commands it declared (ADR-0038). The catalog is personal: nobody else's extension is ever listed. The hub holds
+	// only what the manifest declares; a prompt's text never reaches it.
+	//
+	// Corresponds with GET /me/extensions (the `ListExtensions` operationId).
+	ListExtensions(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RegisterExtensionWithBody Link an extension (declare its catalog)
+	//
+	// Registers what the `hub` CLI read from an extension's `hub-extension.toml` on your machine (`hub extension link`): its
+	// id, name, version and commands with their argument forms and effects. Linking an id again **replaces** its catalog.
+	// The catalog is personal (ADR-0038 decision 7): only you, and your agent, see and run it. The hub checks the same
+	// rules as the CLI (422 `invalid_manifest`) and never reads or runs code: the request has no prompt text. At most 20
+	// extensions (409 `too_many_extensions`). Owner-only (ADR-0027): agent tokens get 403 `person_only`.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /me/extensions (the `RegisterExtension` operationId).
+	RegisterExtensionWithBody(ctx context.Context, params *RegisterExtensionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RegisterExtension Link an extension (declare its catalog)
+	//
+	// Registers what the `hub` CLI read from an extension's `hub-extension.toml` on your machine (`hub extension link`): its
+	// id, name, version and commands with their argument forms and effects. Linking an id again **replaces** its catalog.
+	// The catalog is personal (ADR-0038 decision 7): only you, and your agent, see and run it. The hub checks the same
+	// rules as the CLI (422 `invalid_manifest`) and never reads or runs code: the request has no prompt text. At most 20
+	// extensions (409 `too_many_extensions`). Owner-only (ADR-0027): agent tokens get 403 `person_only`.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /me/extensions (the `RegisterExtension` operationId).
+	RegisterExtension(ctx context.Context, params *RegisterExtensionParams, body RegisterExtensionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UnlinkExtension Unlink an extension
+	//
+	// Removes the extension and its catalog from the hub. Invocations already queued stay as history. Nothing on your
+	// machine is touched. 404 `extension_not_found` for an id you haven't linked. Owner-only (ADR-0027).
+	//
+	// Corresponds with DELETE /me/extensions/{extension_id} (the `UnlinkExtension` operationId).
+	UnlinkExtension(ctx context.Context, extensionId ExtensionId, params *UnlinkExtensionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RunCommandWithBody Run a command
+	//
+	// Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
+	// the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
+	// in). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
+	// must be in your catalog (or your owner's, for an agent): someone else's personal command is 404
+	// `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
+	// a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
+	// names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
+	// The invocation is **queued**: this operation wakes nobody and runs nothing, a runner picks it up later (ADR-0038).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /me/extensions/{extension_id}/commands/{command_id}/invocations (the `RunCommand` operationId).
+	RunCommandWithBody(ctx context.Context, extensionId ExtensionId, commandId CommandId, params *RunCommandParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RunCommand Run a command
+	//
+	// Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
+	// the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
+	// in). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
+	// must be in your catalog (or your owner's, for an agent): someone else's personal command is 404
+	// `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
+	// a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
+	// names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
+	// The invocation is **queued**: this operation wakes nobody and runs nothing, a runner picks it up later (ADR-0038).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /me/extensions/{extension_id}/commands/{command_id}/invocations (the `RunCommand` operationId).
+	RunCommand(ctx context.Context, extensionId ExtensionId, commandId CommandId, params *RunCommandParams, body RunCommandJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetOnboarding Get my "Get started" checklist
 	//
@@ -13264,6 +13675,159 @@ func (c *Client) ListWakeGrants(ctx context.Context, params *ListWakeGrantsParam
 // Corresponds with DELETE /me/agent/wake-grants/{grant_id} (the `RevokeWakeGrant` operationId).
 func (c *Client) RevokeWakeGrant(ctx context.Context, grantId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRevokeWakeGrantRequest(c.Server, grantId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListCommands The commands I can run
+//
+// Every command of the extensions you linked (a person token), or that your agent's owner linked (an agent token), as
+// one list for `hub command list` and the command centre. Personal: nobody else's commands appear.
+//
+// Corresponds with GET /me/commands (the `ListCommands` operationId).
+func (c *Client) ListCommands(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListCommandsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListExtensions The extensions I linked
+//
+// The extensions linked by you (with a person token) or by your agent's owner (with an agent token), each with the
+// commands it declared (ADR-0038). The catalog is personal: nobody else's extension is ever listed. The hub holds
+// only what the manifest declares; a prompt's text never reaches it.
+//
+// Corresponds with GET /me/extensions (the `ListExtensions` operationId).
+func (c *Client) ListExtensions(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListExtensionsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RegisterExtensionWithBody Link an extension (declare its catalog)
+//
+// Registers what the `hub` CLI read from an extension's `hub-extension.toml` on your machine (`hub extension link`): its
+// id, name, version and commands with their argument forms and effects. Linking an id again **replaces** its catalog.
+// The catalog is personal (ADR-0038 decision 7): only you, and your agent, see and run it. The hub checks the same
+// rules as the CLI (422 `invalid_manifest`) and never reads or runs code: the request has no prompt text. At most 20
+// extensions (409 `too_many_extensions`). Owner-only (ADR-0027): agent tokens get 403 `person_only`.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /me/extensions (the `RegisterExtension` operationId).
+func (c *Client) RegisterExtensionWithBody(ctx context.Context, params *RegisterExtensionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRegisterExtensionRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RegisterExtension Link an extension (declare its catalog)
+//
+// Registers what the `hub` CLI read from an extension's `hub-extension.toml` on your machine (`hub extension link`): its
+// id, name, version and commands with their argument forms and effects. Linking an id again **replaces** its catalog.
+// The catalog is personal (ADR-0038 decision 7): only you, and your agent, see and run it. The hub checks the same
+// rules as the CLI (422 `invalid_manifest`) and never reads or runs code: the request has no prompt text. At most 20
+// extensions (409 `too_many_extensions`). Owner-only (ADR-0027): agent tokens get 403 `person_only`.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /me/extensions (the `RegisterExtension` operationId).
+func (c *Client) RegisterExtension(ctx context.Context, params *RegisterExtensionParams, body RegisterExtensionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRegisterExtensionRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UnlinkExtension Unlink an extension
+//
+// Removes the extension and its catalog from the hub. Invocations already queued stay as history. Nothing on your
+// machine is touched. 404 `extension_not_found` for an id you haven't linked. Owner-only (ADR-0027).
+//
+// Corresponds with DELETE /me/extensions/{extension_id} (the `UnlinkExtension` operationId).
+func (c *Client) UnlinkExtension(ctx context.Context, extensionId ExtensionId, params *UnlinkExtensionParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUnlinkExtensionRequest(c.Server, extensionId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RunCommandWithBody Run a command
+//
+// Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
+// the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
+// in). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
+// must be in your catalog (or your owner's, for an agent): someone else's personal command is 404
+// `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
+// a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
+// names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
+// The invocation is **queued**: this operation wakes nobody and runs nothing, a runner picks it up later (ADR-0038).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /me/extensions/{extension_id}/commands/{command_id}/invocations (the `RunCommand` operationId).
+func (c *Client) RunCommandWithBody(ctx context.Context, extensionId ExtensionId, commandId CommandId, params *RunCommandParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRunCommandRequestWithBody(c.Server, extensionId, commandId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RunCommand Run a command
+//
+// Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
+// the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
+// in). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
+// must be in your catalog (or your owner's, for an agent): someone else's personal command is 404
+// `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
+// a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
+// names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
+// The invocation is **queued**: this operation wakes nobody and runs nothing, a runner picks it up later (ADR-0038).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /me/extensions/{extension_id}/commands/{command_id}/invocations (the `RunCommand` operationId).
+func (c *Client) RunCommand(ctx context.Context, extensionId ExtensionId, commandId CommandId, params *RunCommandParams, body RunCommandJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRunCommandRequest(c.Server, extensionId, commandId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -20705,6 +21269,326 @@ func NewRevokeWakeGrantRequest(server string, grantId string) (*http.Request, er
 	return req, nil
 }
 
+// NewListCommandsRequest constructs an http.Request for the ListCommands method
+func NewListCommandsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/me/commands"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListExtensionsRequest constructs an http.Request for the ListExtensions method
+func NewListExtensionsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/me/extensions"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRegisterExtensionRequest calls the generic RegisterExtension builder with application/json body
+func NewRegisterExtensionRequest(server string, params *RegisterExtensionParams, body RegisterExtensionJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRegisterExtensionRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewRegisterExtensionRequestWithBody constructs an http.Request for the RegisterExtension method, with any body, and a specified content type
+func NewRegisterExtensionRequestWithBody(server string, params *RegisterExtensionParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/me/extensions"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewUnlinkExtensionRequest constructs an http.Request for the UnlinkExtension method
+func NewUnlinkExtensionRequest(server string, extensionId ExtensionId, params *UnlinkExtensionParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "extension_id", extensionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/me/extensions/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewRunCommandRequest calls the generic RunCommand builder with application/json body
+func NewRunCommandRequest(server string, extensionId ExtensionId, commandId CommandId, params *RunCommandParams, body RunCommandJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRunCommandRequestWithBody(server, extensionId, commandId, params, "application/json", bodyReader)
+}
+
+// NewRunCommandRequestWithBody constructs an http.Request for the RunCommand method, with any body, and a specified content type
+func NewRunCommandRequestWithBody(server string, extensionId ExtensionId, commandId CommandId, params *RunCommandParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "extension_id", extensionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "command_id", commandId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/me/extensions/" + pathParam0 + "/commands/" + pathParam1 + "/invocations"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewGetOnboardingRequest constructs an http.Request for the GetOnboarding method
 func NewGetOnboardingRequest(server string) (*http.Request, error) {
 	var err error
@@ -26741,6 +27625,95 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with DELETE /me/agent/wake-grants/{grant_id} (the `RevokeWakeGrant` operationId).
 	RevokeWakeGrantWithResponse(ctx context.Context, grantId string, reqEditors ...RequestEditorFn) (*RevokeWakeGrantResponse, error)
 
+	// ListCommandsWithResponse The commands I can run
+	//
+	// Every command of the extensions you linked (a person token), or that your agent's owner linked (an agent token), as
+	// one list for `hub command list` and the command centre. Personal: nobody else's commands appear.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /me/commands (the `ListCommands` operationId).
+	ListCommandsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListCommandsResponse, error)
+
+	// ListExtensionsWithResponse The extensions I linked
+	//
+	// The extensions linked by you (with a person token) or by your agent's owner (with an agent token), each with the
+	// commands it declared (ADR-0038). The catalog is personal: nobody else's extension is ever listed. The hub holds
+	// only what the manifest declares; a prompt's text never reaches it.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /me/extensions (the `ListExtensions` operationId).
+	ListExtensionsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListExtensionsResponse, error)
+
+	// RegisterExtensionWithBodyWithResponse Link an extension (declare its catalog)
+	//
+	// Registers what the `hub` CLI read from an extension's `hub-extension.toml` on your machine (`hub extension link`): its
+	// id, name, version and commands with their argument forms and effects. Linking an id again **replaces** its catalog.
+	// The catalog is personal (ADR-0038 decision 7): only you, and your agent, see and run it. The hub checks the same
+	// rules as the CLI (422 `invalid_manifest`) and never reads or runs code: the request has no prompt text. At most 20
+	// extensions (409 `too_many_extensions`). Owner-only (ADR-0027): agent tokens get 403 `person_only`.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /me/extensions (the `RegisterExtension` operationId).
+	RegisterExtensionWithBodyWithResponse(ctx context.Context, params *RegisterExtensionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RegisterExtensionResponse, error)
+
+	// RegisterExtensionWithResponse Link an extension (declare its catalog)
+	//
+	// Registers what the `hub` CLI read from an extension's `hub-extension.toml` on your machine (`hub extension link`): its
+	// id, name, version and commands with their argument forms and effects. Linking an id again **replaces** its catalog.
+	// The catalog is personal (ADR-0038 decision 7): only you, and your agent, see and run it. The hub checks the same
+	// rules as the CLI (422 `invalid_manifest`) and never reads or runs code: the request has no prompt text. At most 20
+	// extensions (409 `too_many_extensions`). Owner-only (ADR-0027): agent tokens get 403 `person_only`.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /me/extensions (the `RegisterExtension` operationId).
+	RegisterExtensionWithResponse(ctx context.Context, params *RegisterExtensionParams, body RegisterExtensionJSONRequestBody, reqEditors ...RequestEditorFn) (*RegisterExtensionResponse, error)
+
+	// UnlinkExtensionWithResponse Unlink an extension
+	//
+	// Removes the extension and its catalog from the hub. Invocations already queued stay as history. Nothing on your
+	// machine is touched. 404 `extension_not_found` for an id you haven't linked. Owner-only (ADR-0027).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /me/extensions/{extension_id} (the `UnlinkExtension` operationId).
+	UnlinkExtensionWithResponse(ctx context.Context, extensionId ExtensionId, params *UnlinkExtensionParams, reqEditors ...RequestEditorFn) (*UnlinkExtensionResponse, error)
+
+	// RunCommandWithBodyWithResponse Run a command
+	//
+	// Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
+	// the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
+	// in). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
+	// must be in your catalog (or your owner's, for an agent): someone else's personal command is 404
+	// `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
+	// a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
+	// names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
+	// The invocation is **queued**: this operation wakes nobody and runs nothing, a runner picks it up later (ADR-0038).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /me/extensions/{extension_id}/commands/{command_id}/invocations (the `RunCommand` operationId).
+	RunCommandWithBodyWithResponse(ctx context.Context, extensionId ExtensionId, commandId CommandId, params *RunCommandParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RunCommandResponse, error)
+
+	// RunCommandWithResponse Run a command
+	//
+	// Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
+	// the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
+	// in). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
+	// must be in your catalog (or your owner's, for an agent): someone else's personal command is 404
+	// `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
+	// a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
+	// names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
+	// The invocation is **queued**: this operation wakes nobody and runs nothing, a runner picks it up later (ADR-0038).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /me/extensions/{extension_id}/commands/{command_id}/invocations (the `RunCommand` operationId).
+	RunCommandWithResponse(ctx context.Context, extensionId ExtensionId, commandId CommandId, params *RunCommandParams, body RunCommandJSONRequestBody, reqEditors ...RequestEditorFn) (*RunCommandResponse, error)
+
 	// GetOnboardingWithResponse Get my "Get started" checklist
 	//
 	// The person's onboarding checklist (#260, docs/design/onboarding.md §3.3). Its items tick themselves from what
@@ -31923,6 +32896,259 @@ func (r RevokeWakeGrantResponse) ContentType() string {
 	return ""
 }
 
+type ListCommandsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data []Command `json:"data"`
+
+		// NextCursor Opaque cursor for the next page, or null when there are no more items.
+		NextCursor *NextCursor `json:"next_cursor"`
+	}
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListCommandsResponse) GetJSON200() *struct {
+	Data []Command `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListCommandsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListCommandsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListCommandsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListCommandsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListCommandsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListExtensionsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data []Extension `json:"data"`
+
+		// NextCursor Opaque cursor for the next page, or null when there are no more items.
+		NextCursor *NextCursor `json:"next_cursor"`
+	}
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListExtensionsResponse) GetJSON200() *struct {
+	Data []Extension `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListExtensionsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListExtensionsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListExtensionsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListExtensionsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListExtensionsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RegisterExtensionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Extension
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r RegisterExtensionResponse) GetJSON201() *Extension {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RegisterExtensionResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RegisterExtensionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RegisterExtensionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RegisterExtensionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RegisterExtensionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UnlinkExtensionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UnlinkExtensionResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UnlinkExtensionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UnlinkExtensionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UnlinkExtensionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UnlinkExtensionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RunCommandResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *CommandInvocation
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r RunCommandResponse) GetJSON201() *CommandInvocation {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RunCommandResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RunCommandResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RunCommandResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RunCommandResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RunCommandResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetOnboardingResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -36908,6 +38134,137 @@ func (c *ClientWithResponses) RevokeWakeGrantWithResponse(ctx context.Context, g
 	return ParseRevokeWakeGrantResponse(rsp)
 }
 
+// ListCommandsWithResponse The commands I can run
+//
+// Every command of the extensions you linked (a person token), or that your agent's owner linked (an agent token), as
+// one list for `hub command list` and the command centre. Personal: nobody else's commands appear.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /me/commands (the `ListCommands` operationId).
+func (c *ClientWithResponses) ListCommandsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListCommandsResponse, error) {
+	rsp, err := c.ListCommands(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListCommandsResponse(rsp)
+}
+
+// ListExtensionsWithResponse The extensions I linked
+//
+// The extensions linked by you (with a person token) or by your agent's owner (with an agent token), each with the
+// commands it declared (ADR-0038). The catalog is personal: nobody else's extension is ever listed. The hub holds
+// only what the manifest declares; a prompt's text never reaches it.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /me/extensions (the `ListExtensions` operationId).
+func (c *ClientWithResponses) ListExtensionsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListExtensionsResponse, error) {
+	rsp, err := c.ListExtensions(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListExtensionsResponse(rsp)
+}
+
+// RegisterExtensionWithBodyWithResponse Link an extension (declare its catalog)
+//
+// Registers what the `hub` CLI read from an extension's `hub-extension.toml` on your machine (`hub extension link`): its
+// id, name, version and commands with their argument forms and effects. Linking an id again **replaces** its catalog.
+// The catalog is personal (ADR-0038 decision 7): only you, and your agent, see and run it. The hub checks the same
+// rules as the CLI (422 `invalid_manifest`) and never reads or runs code: the request has no prompt text. At most 20
+// extensions (409 `too_many_extensions`). Owner-only (ADR-0027): agent tokens get 403 `person_only`.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /me/extensions (the `RegisterExtension` operationId).
+func (c *ClientWithResponses) RegisterExtensionWithBodyWithResponse(ctx context.Context, params *RegisterExtensionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RegisterExtensionResponse, error) {
+	rsp, err := c.RegisterExtensionWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRegisterExtensionResponse(rsp)
+}
+
+// RegisterExtensionWithResponse Link an extension (declare its catalog)
+//
+// Registers what the `hub` CLI read from an extension's `hub-extension.toml` on your machine (`hub extension link`): its
+// id, name, version and commands with their argument forms and effects. Linking an id again **replaces** its catalog.
+// The catalog is personal (ADR-0038 decision 7): only you, and your agent, see and run it. The hub checks the same
+// rules as the CLI (422 `invalid_manifest`) and never reads or runs code: the request has no prompt text. At most 20
+// extensions (409 `too_many_extensions`). Owner-only (ADR-0027): agent tokens get 403 `person_only`.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /me/extensions (the `RegisterExtension` operationId).
+func (c *ClientWithResponses) RegisterExtensionWithResponse(ctx context.Context, params *RegisterExtensionParams, body RegisterExtensionJSONRequestBody, reqEditors ...RequestEditorFn) (*RegisterExtensionResponse, error) {
+	rsp, err := c.RegisterExtension(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRegisterExtensionResponse(rsp)
+}
+
+// UnlinkExtensionWithResponse Unlink an extension
+//
+// Removes the extension and its catalog from the hub. Invocations already queued stay as history. Nothing on your
+// machine is touched. 404 `extension_not_found` for an id you haven't linked. Owner-only (ADR-0027).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /me/extensions/{extension_id} (the `UnlinkExtension` operationId).
+func (c *ClientWithResponses) UnlinkExtensionWithResponse(ctx context.Context, extensionId ExtensionId, params *UnlinkExtensionParams, reqEditors ...RequestEditorFn) (*UnlinkExtensionResponse, error) {
+	rsp, err := c.UnlinkExtension(ctx, extensionId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUnlinkExtensionResponse(rsp)
+}
+
+// RunCommandWithBodyWithResponse Run a command
+//
+// Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
+// the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
+// in). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
+// must be in your catalog (or your owner's, for an agent): someone else's personal command is 404
+// `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
+// a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
+// names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
+// The invocation is **queued**: this operation wakes nobody and runs nothing, a runner picks it up later (ADR-0038).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /me/extensions/{extension_id}/commands/{command_id}/invocations (the `RunCommand` operationId).
+func (c *ClientWithResponses) RunCommandWithBodyWithResponse(ctx context.Context, extensionId ExtensionId, commandId CommandId, params *RunCommandParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RunCommandResponse, error) {
+	rsp, err := c.RunCommandWithBody(ctx, extensionId, commandId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRunCommandResponse(rsp)
+}
+
+// RunCommandWithResponse Run a command
+//
+// Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
+// the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
+// in). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
+// must be in your catalog (or your owner's, for an agent): someone else's personal command is 404
+// `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
+// a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
+// names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
+// The invocation is **queued**: this operation wakes nobody and runs nothing, a runner picks it up later (ADR-0038).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /me/extensions/{extension_id}/commands/{command_id}/invocations (the `RunCommand` operationId).
+func (c *ClientWithResponses) RunCommandWithResponse(ctx context.Context, extensionId ExtensionId, commandId CommandId, params *RunCommandParams, body RunCommandJSONRequestBody, reqEditors ...RequestEditorFn) (*RunCommandResponse, error) {
+	rsp, err := c.RunCommand(ctx, extensionId, commandId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRunCommandResponse(rsp)
+}
+
 // GetOnboardingWithResponse Get my "Get started" checklist
 //
 // The person's onboarding checklist (#260, docs/design/onboarding.md §3.3). Its items tick themselves from what
@@ -41520,6 +42877,177 @@ func ParseRevokeWakeGrantResponse(rsp *http.Response) (*RevokeWakeGrantResponse,
 	switch {
 	case rsp.StatusCode == 204:
 		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListCommandsResponse parses an HTTP response from a ListCommandsWithResponse call
+func ParseListCommandsResponse(rsp *http.Response) (*ListCommandsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListCommandsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data []Command `json:"data"`
+
+			// NextCursor Opaque cursor for the next page, or null when there are no more items.
+			NextCursor *NextCursor `json:"next_cursor"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListExtensionsResponse parses an HTTP response from a ListExtensionsWithResponse call
+func ParseListExtensionsResponse(rsp *http.Response) (*ListExtensionsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListExtensionsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data []Extension `json:"data"`
+
+			// NextCursor Opaque cursor for the next page, or null when there are no more items.
+			NextCursor *NextCursor `json:"next_cursor"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRegisterExtensionResponse parses an HTTP response from a RegisterExtensionWithResponse call
+func ParseRegisterExtensionResponse(rsp *http.Response) (*RegisterExtensionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RegisterExtensionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Extension
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUnlinkExtensionResponse parses an HTTP response from a UnlinkExtensionWithResponse call
+func ParseUnlinkExtensionResponse(rsp *http.Response) (*UnlinkExtensionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UnlinkExtensionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRunCommandResponse parses an HTTP response from a RunCommandWithResponse call
+func ParseRunCommandResponse(rsp *http.Response) (*RunCommandResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RunCommandResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest CommandInvocation
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem
