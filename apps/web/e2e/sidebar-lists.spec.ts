@@ -310,7 +310,7 @@ test.describe("the Starred section (#655)", () => {
 		await page.keyboard.press("ControlOrMeta+k");
 		const palette = page.getByRole("dialog", { name: "Command centre" });
 		await palette
-			.getByRole("combobox", { name: "Search actions, places and messages" })
+			.getByRole("combobox", { name: "Search actions and places" })
 			.fill("star");
 		await palette.getByRole("option", { name: /Star or unstar this space/ }).click();
 		await expect(starred(page).getByRole("link", { name: "#dev" })).toBeVisible();
@@ -319,7 +319,7 @@ test.describe("the Starred section (#655)", () => {
 		await expect(page.getByRole("heading", { level: 1, name: "Person 2" })).toBeVisible();
 		await page.keyboard.press("ControlOrMeta+k");
 		await palette
-			.getByRole("combobox", { name: "Search actions, places and messages" })
+			.getByRole("combobox", { name: "Search actions and places" })
 			.fill("star");
 		await palette.getByRole("option", { name: /Star or unstar this space/ }).click();
 		await expect(starred(page).getByRole("link")).toHaveText(["#dev", "Person 2"]);
