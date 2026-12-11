@@ -556,6 +556,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/channels/{channel}/star": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Star or unstar a channel
+         * @description Stars a channel for you (#654), or takes the star away: a pin that follows you to every browser. A star is yours
+         *     alone, nobody else sees it, and it changes nothing about the channel. Setting what is already set records nothing.
+         *     What you can't see doesn't exist for you: an unknown channel is 404 `channel_not_found`. Person-only: an agent
+         *     token gets 403 `person_only`, so an agent never stars for its owner (ADR-0027). Events: `space.star_set`, visible
+         *     to your own unit only. The channel's `starred` says where it stands.
+         */
+        post: operations["set_channel_star"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/channels/{channel}/join": {
         parameters: {
             query?: never;
@@ -1205,6 +1229,29 @@ export interface paths {
         get: operations["get_direct_conversation"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/conversations/{conversation_id}/star": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Star or unstar a direct conversation
+         * @description Stars a direct conversation for you (#654), or takes the star away, like set_channel_star. Only participants'
+         *     units can see a direct conversation; for anyone else it does not exist (404 `conversation_not_found`). Setting what
+         *     is already set records nothing. Person-only: an agent token gets 403 `person_only`. Events: `space.star_set`,
+         *     visible to your own unit only.
+         */
+        post: operations["set_direct_conversation_star"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3267,6 +3314,8 @@ export interface components {
              * @enum {string}
              */
             notify?: "normal" | "muted" | "following";
+            /** @description Whether the caller starred it (#654), their own pin. Set by the hub on every read; absent reads as false. */
+            starred?: boolean;
         };
         /**
          * @description The ask this message answers (#341), set by the hub on the message that carries an answer: the one `answer_ask` posts,
@@ -3466,6 +3515,12 @@ export interface components {
              * @description When the last message was posted, if any.
              */
             last_activity_at?: string;
+            /** @description Whether the caller starred it (#654), their own pin. Set by the hub on every read; absent reads as false. */
+            starred?: boolean;
+        };
+        SetStarRequest: {
+            /** @description True to star, false to take the star away. */
+            starred: boolean;
         };
         CreateDirectConversationRequest: {
             /** @description Handles of the people and agents to talk to (`bob`, `bob/agent`). You are added yourself. */
@@ -5717,6 +5772,11 @@ export interface components {
             space_id: string;
             mode: string;
         };
+        /** @description The payload of `space.star_set` (messaging module): records that the event's actor starred or unstarred a channel or direct conversation. */
+        SpaceStarSetPayload: {
+            space_id: string;
+            starred: boolean;
+        };
         /** @description The payload of `swarm.settings_updated` (swarms module): records that the owner changed their agent's swarm settings. */
         SwarmSettingsUpdatedPayload: {
             agent_id: string;
@@ -6072,6 +6132,7 @@ export interface components {
             "space.member_joined"?: components["schemas"]["SpaceMemberJoinedPayload"];
             "space.member_left"?: components["schemas"]["SpaceMemberLeftPayload"];
             "space.notify_set"?: components["schemas"]["SpaceNotifySetPayload"];
+            "space.star_set"?: components["schemas"]["SpaceStarSetPayload"];
             "swarm.settings_updated"?: components["schemas"]["SwarmSettingsUpdatedPayload"];
             "swarm.started"?: components["schemas"]["SwarmStartedPayload"];
             "swarm.stopped"?: components["schemas"]["SwarmStoppedPayload"];
@@ -8229,6 +8290,47 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    set_channel_star: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Channel id (`spc_…`) or name (`dev`). */
+                channel: components["parameters"]["ChannelRef"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetStarRequest"];
+            };
+        };
+        responses: {
+            /** @description The channel, with your star. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Channel"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     join_channel: {
         parameters: {
             query?: never;
@@ -9656,6 +9758,52 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description The conversation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectConversation"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    set_direct_conversation_star: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Direct conversation id (`spc_…`). */
+                conversation_id: components["parameters"]["ConversationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "starred": true
+                 *     }
+                 */
+                "application/json": components["schemas"]["SetStarRequest"];
+            };
+        };
+        responses: {
+            /** @description The conversation, with your star. */
             200: {
                 headers: {
                     [name: string]: unknown;

@@ -103,7 +103,7 @@ func (s *Service) Direct(ctx context.Context, a auth.Actor, id string) (DirectVi
 	if !d.VisibleTo(unit) {
 		return DirectView{}, domain.ErrConversationNotFound
 	}
-	views, err := s.directViews(ctx, []store.Space{sp})
+	views, err := s.directViews(ctx, a, []store.Space{sp})
 	if err != nil {
 		return DirectView{}, err
 	}
@@ -146,11 +146,11 @@ func (s *Service) ListDirect(ctx context.Context, a auth.Actor, after string, li
 		}
 		rows = kept
 	}
-	views, err := s.directViews(ctx, rows)
+	views, err := s.directViews(ctx, a, rows)
 	return views, next, err
 }
 
-func (s *Service) directViews(ctx context.Context, spaces []store.Space) ([]DirectView, error) {
+func (s *Service) directViews(ctx context.Context, a auth.Actor, spaces []store.Space) ([]DirectView, error) {
 	spaceIDs := make([]string, len(spaces))
 	actorIDs := make([]string, 0, len(spaces))
 	for i, sp := range spaces {
@@ -170,9 +170,13 @@ func (s *Service) directViews(ctx context.Context, spaces []store.Space) ([]Dire
 	if err != nil {
 		return nil, err
 	}
+	starred, err := s.starred(ctx, a, spaceIDs)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]DirectView, len(spaces))
 	for i, sp := range spaces {
-		out[i] = DirectView{Space: sp, Participants: pick(profiles, bySpace[sp.ID]), CreatedBy: profiles[sp.CreatedBy]}
+		out[i] = DirectView{Space: sp, Participants: pick(profiles, bySpace[sp.ID]), CreatedBy: profiles[sp.CreatedBy], Starred: starred[sp.ID]}
 	}
 	return out, nil
 }
