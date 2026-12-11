@@ -24,18 +24,24 @@ import (
 // who may read it; a thread they can't read is not found (messaging decides).
 type Placer func(ctx context.Context, a auth.Actor, ref string) (threadID, scope string, err error)
 
+// Runners says whether an agent has a runner connected, inside the command's transaction (identity implements it).
+type Runners interface {
+	HasOnlineRunner(ctx context.Context, tx pgx.Tx, agentID string) (bool, error)
+}
+
 // Service is the extensions module's application service.
 type Service struct {
 	events    *eventstore.Store
 	q         *store.Queries
 	directory auth.Directory
 	place     Placer
+	runners   Runners
 }
 
 // New creates the service. directory resolves the invoker's agent and the actors of an invocation (identity); place resolves a
-// thread (messaging).
-func New(events *eventstore.Store, pool *pgxpool.Pool, directory auth.Directory, place Placer) *Service {
-	return &Service{events: events, q: store.New(pool), directory: directory, place: place}
+// thread (messaging); runners says whether the agent's runner is connected (identity).
+func New(events *eventstore.Store, pool *pgxpool.Pool, directory auth.Directory, place Placer, runners Runners) *Service {
+	return &Service{events: events, q: store.New(pool), directory: directory, place: place, runners: runners}
 }
 
 var errNoAgent = kernel.NotFound("agent_not_found", "you have no personal agent", "Every person gets one when they first sign in.")
@@ -183,7 +189,8 @@ func (s *Service) Commands(ctx context.Context, a auth.Actor) ([]Command, error)
 
 // Run records the invocation of a command in a's catalog for a's agent, in the thread ref names (when it does). The
 // arguments are checked against the command's schema; a write command needs an owner-trigger turn (a person, or an agent
-// with an `agent` session token or no session). Nothing is woken: the invocation is queued.
+// with an `agent` session token or no session). Nothing is woken: the invocation is queued, for the daemon on the agent's
+// runner to take (List, Start, Finish).
 func (s *Service) Run(ctx context.Context, a auth.Actor, idemKey, extensionID, commandID, ref string, args map[string]string) (Invocation, error) {
 	user := installerOf(a)
 	agentID, err := s.agentOf(ctx, a)
@@ -203,9 +210,13 @@ func (s *Service) Run(ctx context.Context, a auth.Actor, idemKey, extensionID, c
 			if err != nil {
 				return eventstore.Decision[string]{}, err
 			}
+			online, err := s.runners.HasOnlineRunner(ctx, tx, agentID)
+			if err != nil {
+				return eventstore.Decision[string]{}, err
+			}
 			events, err := domain.Invoke(cmd, domain.Run{
 				InvocationID: id, UserID: user, ExtensionID: extensionID, AgentID: agentID, InvokerID: a.ID, ThreadID: threadID, Args: args,
-				OwnerTurn: a.Session == nil || a.Session.Scope == auth.ScopeAgent,
+				OwnerTurn: a.Session == nil || a.Session.Scope == auth.ScopeAgent, RunnerOffline: !online,
 			})
 			if err != nil {
 				return eventstore.Decision[string]{}, err
@@ -231,15 +242,11 @@ func (s *Service) invocation(ctx context.Context, id string) (Invocation, error)
 	if err != nil {
 		return Invocation{}, err
 	}
-	var args map[string]string
-	if err := json.Unmarshal(row.Args, &args); err != nil {
-		return Invocation{}, err
-	}
 	profiles, err := s.directory.Profiles(ctx, []string{row.AgentID, row.InvokerID})
 	if err != nil {
 		return Invocation{}, err
 	}
-	return Invocation{Row: row, Args: args, Agent: profileOf(profiles, row.AgentID), Invoker: profileOf(profiles, row.InvokerID)}, nil
+	return toInvocation(row, profiles)
 }
 
 func profileOf(profiles map[string]auth.Profile, id string) auth.Profile {
@@ -276,4 +283,125 @@ func toEvents(user string, events []kernel.Event) []eventstore.NewEvent {
 		out[i] = eventstore.NewEvent{Subject: "extension:" + user, Scope: auth.ActorScope(user), Data: e}
 	}
 	return out
+}
+
+var errNotAgent = kernel.Forbidden("agent_only", "this operation is for an agent's daemon: use the agent's token",
+	"The daemon of your agent's runner takes command invocations; a person asks for one with hub command run.")
+
+// daemonAgent is the agent whose invocations the caller handles: the agent behind an agent token that isn't a session's (a
+// harness session can't take an invocation, only the daemon can).
+func daemonAgent(a auth.Actor) (string, error) {
+	if a.Kind != auth.KindAgent || a.Session != nil {
+		return "", errNotAgent
+	}
+	return a.ID, nil
+}
+
+// Invocations lists the caller's agent's invocations in a state (queued, when empty), oldest first: what its daemon picks up.
+func (s *Service) Invocations(ctx context.Context, a auth.Actor, state string, limit int) ([]Invocation, error) {
+	agentID, err := daemonAgent(a)
+	if err != nil {
+		return nil, err
+	}
+	if state == "" {
+		state = domain.StateQueued
+	}
+	rows, err := s.q.ListInvocations(ctx, store.ListInvocationsParams{AgentID: agentID, State: state, Limit: int32(limit)})
+	if err != nil {
+		return nil, err
+	}
+	profiles, err := s.directory.Profiles(ctx, invocationActors(rows))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Invocation, len(rows))
+	for i, r := range rows {
+		if out[i], err = toInvocation(r, profiles); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+func invocationActors(rows []store.CommandInvocation) []string {
+	var ids []string
+	for _, r := range rows {
+		ids = append(ids, r.AgentID, r.InvokerID)
+	}
+	return ids
+}
+
+func toInvocation(row store.CommandInvocation, profiles map[string]auth.Profile) (Invocation, error) {
+	var args map[string]string
+	if err := json.Unmarshal(row.Args, &args); err != nil {
+		return Invocation{}, err
+	}
+	return Invocation{Row: row, Args: args, Agent: profileOf(profiles, row.AgentID), Invoker: profileOf(profiles, row.InvokerID)}, nil
+}
+
+// Start takes a queued invocation of the caller's agent: it becomes running, once, for one process. Not the agent's: not found.
+func (s *Service) Start(ctx context.Context, a auth.Actor, idemKey, invocationID string) (Invocation, error) {
+	return s.advance(ctx, a, "start_command_invocation", idemKey, invocationID, "", func(inv domain.Invocation) ([]kernel.Event, error) {
+		return domain.Start(inv, a.RunnerID)
+	})
+}
+
+// Finish ends a running invocation of the caller's agent as done, or failed with the daemon's reason.
+func (s *Service) Finish(ctx context.Context, a auth.Actor, idemKey, invocationID, state, reason string) (Invocation, error) {
+	return s.advance(ctx, a, "finish_command_invocation", idemKey, invocationID, state+"\x00"+reason, func(inv domain.Invocation) ([]kernel.Event, error) {
+		return domain.Finish(inv, state, reason)
+	})
+}
+
+// advance runs a decision on the caller's agent's own invocation, in the invocation's scope.
+func (s *Service) advance(ctx context.Context, a auth.Actor, op, idemKey, invocationID, fingerprint string, decide func(domain.Invocation) ([]kernel.Event, error)) (Invocation, error) {
+	agentID, err := daemonAgent(a)
+	if err != nil {
+		return Invocation{}, err
+	}
+	_, err = eventstore.Execute(ctx, s.events, a.Command(op, idemKey, eventstore.HashRequest(invocationID, fingerprint)),
+		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
+			row, err := store.New(tx).LockInvocation(ctx, store.LockInvocationParams{ID: invocationID, AgentID: agentID})
+			if errors.Is(err, pgx.ErrNoRows) {
+				return eventstore.Decision[string]{}, domain.ErrInvocationNotFound
+			}
+			if err != nil {
+				return eventstore.Decision[string]{}, err
+			}
+			thread := ""
+			if row.ThreadID != nil {
+				thread = *row.ThreadID
+			}
+			events, err := decide(domain.Invocation{ID: row.ID, AgentID: row.AgentID, ThreadID: thread, State: row.State})
+			if err != nil {
+				return eventstore.Decision[string]{}, err
+			}
+			subject := "extension:" + row.UserID
+			if thread != "" {
+				subject = "thread:" + thread
+			}
+			out := make([]eventstore.NewEvent, len(events))
+			for i, e := range events {
+				out[i] = eventstore.NewEvent{Subject: subject, Scope: row.Scope, Data: e}
+			}
+			return eventstore.Decision[string]{Events: out, Result: invocationID}, nil
+		})
+	if err != nil {
+		return Invocation{}, err
+	}
+	return s.invocation(ctx, invocationID)
+}
+
+// CommandTrigger says who asked for the invocation, when it is the agent's, running, and in this thread: the sessions module
+// binds a command run's session token to it (ADR-0034, ADR-0038).
+func (s *Service) CommandTrigger(ctx context.Context, agentID, threadID, invocationID string) (string, bool, error) {
+	row, err := s.q.InvocationByID(ctx, invocationID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	ok := row.AgentID == agentID && row.State == domain.StateRunning && row.ThreadID != nil && *row.ThreadID == threadID
+	return row.InvokerID, ok, nil
 }

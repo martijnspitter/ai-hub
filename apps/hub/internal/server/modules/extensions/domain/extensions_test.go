@@ -77,3 +77,32 @@ func TestAWriteCommandNeedsAnOwnerTurn(t *testing.T) {
 		Args: map[string]string{"channel": "eng", "since": "yesterday"},
 	})
 }
+
+func TestStartTakesOnlyAQueuedInvocation(t *testing.T) {
+	inv := Invocation{ID: "cmi_1", AgentID: "agt_anna", ThreadID: "msg_1", State: StateQueued}
+	start := func(i Invocation) func(state) ([]kernel.Event, error) {
+		return func(state) ([]kernel.Event, error) { return Start(i, "run_1") }
+	}
+	kerneltest.Given(t, state{}, none).When(start(inv)).Then(CommandStarted{InvocationID: "cmi_1", AgentID: "agt_anna", RunnerID: "run_1", ThreadID: "msg_1"})
+	for _, taken := range []string{StateRunning, StateDone, StateFailed} {
+		inv.State = taken
+		kerneltest.Given(t, state{}, none).When(start(inv)).ThenError("invocation_taken")
+	}
+}
+
+func TestFinishEndsARunningInvocation(t *testing.T) {
+	inv := Invocation{ID: "cmi_1", AgentID: "agt_anna", ThreadID: "msg_1", State: StateRunning}
+	finish := func(i Invocation, to, reason string) func(state) ([]kernel.Event, error) {
+		return func(state) ([]kernel.Event, error) { return Finish(i, to, reason) }
+	}
+	kerneltest.Given(t, state{}, none).When(finish(inv, StateDone, "ignored")).Then(CommandFinished{InvocationID: "cmi_1", AgentID: "agt_anna", State: StateDone, ThreadID: "msg_1"})
+	kerneltest.Given(t, state{}, none).When(finish(inv, StateFailed, "the prompt file is missing")).Then(
+		CommandFinished{InvocationID: "cmi_1", AgentID: "agt_anna", State: StateFailed, Reason: "the prompt file is missing", ThreadID: "msg_1"})
+	kerneltest.Given(t, state{}, none).When(finish(inv, "stopped", "")).ThenError("invalid_finish_state")
+	// A queued one is taken first; reporting the state it already has changes nothing.
+	queued, done := inv, inv
+	queued.State, done.State = StateQueued, StateDone
+	kerneltest.Given(t, state{}, none).When(finish(queued, StateDone, "")).ThenError("invocation_not_running")
+	kerneltest.Given(t, state{}, none).When(finish(done, StateDone, "")).Then()
+	kerneltest.Given(t, state{}, none).When(finish(done, StateFailed, "late")).ThenError("invocation_not_running")
+}

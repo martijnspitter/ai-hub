@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	asksevents "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/events"
+	extensionsevents "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/extensions/events"
 	messagingevents "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/events"
 	sessionsevents "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/sessions/events"
 )
@@ -23,6 +24,8 @@ func TestProjectorHandlesExactlyTheseEventTypes(t *testing.T) {
 		sessionsevents.TypeSessionHeld,
 		sessionsevents.TypeSessionReleased,
 		messagingevents.TypeMessagePosted,
+		extensionsevents.TypeCommandInvoked,
+		extensionsevents.TypeCommandFinished,
 	}
 	slices.Sort(want)
 	if got := NewProjector().router.Types(); !slices.Equal(got, want) {

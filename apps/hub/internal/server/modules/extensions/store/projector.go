@@ -26,6 +26,16 @@ func NewProjector() Projector {
 		return q.DeleteExtension(ctx, DeleteExtensionParams{UserID: ev.UserID, ID: ev.ExtensionID})
 	})
 	eventstore.On(r, domain.TypeCommandInvoked, onInvoked)
+	eventstore.On(r, domain.TypeCommandStarted, func(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.CommandStarted) error {
+		var runner *string
+		if ev.RunnerID != "" {
+			runner = &ev.RunnerID
+		}
+		return q.MarkInvocationStarted(ctx, MarkInvocationStartedParams{ID: ev.InvocationID, RunnerID: runner, StartedAt: &e.OccurredAt})
+	})
+	eventstore.On(r, domain.TypeCommandFinished, func(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.CommandFinished) error {
+		return q.MarkInvocationFinished(ctx, MarkInvocationFinishedParams{ID: ev.InvocationID, State: ev.State, Reason: ev.Reason, FinishedAt: &e.OccurredAt})
+	})
 	return Projector{router: r}
 }
 
@@ -89,7 +99,7 @@ func onInvoked(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain
 	}
 	return q.InsertInvocation(ctx, InsertInvocationParams{
 		ID: ev.InvocationID, UserID: ev.UserID, ExtensionID: ev.ExtensionID, CommandID: ev.CommandID, Kind: ev.Kind, Effects: ev.Effects,
-		AgentID: ev.AgentID, InvokerID: ev.InvokerID, ThreadID: thread, Args: args, EventID: e.ID, CreatedAt: e.OccurredAt,
+		AgentID: ev.AgentID, InvokerID: ev.InvokerID, ThreadID: thread, Args: args, EventID: e.ID, CreatedAt: e.OccurredAt, Scope: e.Scope,
 	})
 }
 

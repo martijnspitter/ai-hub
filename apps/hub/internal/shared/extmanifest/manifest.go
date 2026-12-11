@@ -9,6 +9,7 @@
 package extmanifest
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"path"
@@ -353,4 +354,63 @@ func clip(s string) string {
 		return s
 	}
 	return string([]rune(s)[:40]) + "…"
+}
+
+// MaxPromptFileBytes bounds the prompt file a runner reads.
+const MaxPromptFileBytes = 64 << 10
+
+// ReadPrompt reads the text of a prompt command from the extension's folder (the daemon's end of ADR-0038: the prompt is read
+// and rendered on the machine, never sent to the hub). The manifest is parsed again, so a folder that changed since it was linked
+// is read as it is now. The errors are short sentences without a path: they may reach the thread as a reason.
+func ReadPrompt(fsys fs.FS, commandID string) (string, error) {
+	raw, err := fs.ReadFile(fsys, ManifestFile)
+	if err != nil {
+		return "", fmt.Errorf("the linked folder has no %s any more: link it again (hub extension link)", ManifestFile)
+	}
+	m, err := Parse(raw)
+	if err != nil {
+		return "", fmt.Errorf("the linked folder's manifest isn't valid any more: %s", firstProblem(err))
+	}
+	for _, c := range m.Commands {
+		if c.ID != commandID {
+			continue
+		}
+		if c.Kind != KindPrompt {
+			return "", fmt.Errorf("the command %s isn't a prompt command", commandID)
+		}
+		info, err := fs.Lstat(fsys, c.Prompt)
+		if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
+			return "", fmt.Errorf("the prompt file of %s is missing, empty or not a regular file", commandID)
+		}
+		data, err := fs.ReadFile(fsys, c.Prompt)
+		switch {
+		case err != nil:
+			return "", fmt.Errorf("the prompt file of %s can't be read", commandID)
+		case len(data) > MaxPromptFileBytes:
+			return "", fmt.Errorf("the prompt file of %s is over %d KiB", commandID, MaxPromptFileBytes>>10)
+		case !utf8.Valid(data):
+			return "", fmt.Errorf("the prompt file of %s isn't UTF-8 text", commandID)
+		}
+		return string(data), nil
+	}
+	return "", fmt.Errorf("the linked folder has no command %s any more: link it again (hub extension link)", commandID)
+}
+
+func firstProblem(err error) string {
+	var p Problems
+	if errors.As(err, &p) && len(p) > 0 {
+		return p[0]
+	}
+	return clip(err.Error())
+}
+
+// RenderPrompt fills a prompt's placeholders, `{{name}}`, from vars, in one pass (a value that holds a placeholder is not filled
+// again). A placeholder nobody gave a value stays as written, so a missing optional argument shows. The arguments of a command
+// are `{{arg.<id>}}`; the context is `{{thread}}`, `{{invoker}}` and `{{command}}`.
+func RenderPrompt(text string, vars map[string]string) string {
+	pairs := make([]string, 0, 2*len(vars))
+	for k, v := range vars {
+		pairs = append(pairs, "{{"+k+"}}", v)
+	}
+	return strings.NewReplacer(pairs...).Replace(text)
 }
