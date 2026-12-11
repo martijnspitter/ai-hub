@@ -8,6 +8,7 @@ import { SetSwarmSettingsCommand } from "../commands/set-swarm-settings.command"
 export const swarmSettingsActions = [
 	defineAction({
 		id: "swarmSettings.save",
+		group: "agent",
 		label: "actions.swarmSettings.save",
 		where: "global",
 		command: ({ data }) =>

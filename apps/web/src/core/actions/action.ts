@@ -4,6 +4,7 @@
 
 import type { AnyCommand } from "../commands/command";
 import type { TranslationKey } from "../i18n/translate";
+import type { ActionGroup } from "./action-groups";
 
 /** Where an action applies: everywhere, or while a view that publishes this context is on screen. */
 type ActionWhere = "global" | (string & {});
@@ -28,6 +29,8 @@ export interface ActionDefinition {
 	/** `area.verb`, the same everywhere (keybinding storage, the command centre, the help overlay). */
 	readonly id: string;
 	readonly label: TranslationKey;
+	/** What it is about: the subheading in the command centre and the section in the keyboard help. */
+	readonly group: ActionGroup;
 	readonly where: ActionWhere;
 	/** Default keybinding: chords like `g i`, `mod+k`, `escape`. See `shared/lib/chord.ts`. */
 	readonly keybinding?: string;

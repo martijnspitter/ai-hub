@@ -9,6 +9,7 @@ import { RemovePushSubscriptionCommand } from "../commands/remove-push-subscript
 export const pushActions = [
 	defineAction({
 		id: "push.enable",
+		group: "preferences",
 		label: "actions.push.enable",
 		where: "global",
 		command: ({ data }) =>
@@ -18,6 +19,7 @@ export const pushActions = [
 	}),
 	defineAction({
 		id: "push.disable",
+		group: "preferences",
 		label: "actions.push.disable",
 		where: "global",
 		command: () => RemovePushSubscriptionCommand(),

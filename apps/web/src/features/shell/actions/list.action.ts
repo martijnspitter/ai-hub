@@ -22,6 +22,7 @@ function move(how: "next" | "previous" | "first" | "last") {
 export const listActions = [
 	defineAction({
 		id: "list.next",
+		group: "navigation",
 		label: "actions.list.next",
 		where: "list",
 		keybinding: "j",
@@ -29,6 +30,7 @@ export const listActions = [
 	}),
 	defineAction({
 		id: "list.previous",
+		group: "navigation",
 		label: "actions.list.previous",
 		where: "list",
 		keybinding: "k",
@@ -36,6 +38,7 @@ export const listActions = [
 	}),
 	defineAction({
 		id: "list.first",
+		group: "navigation",
 		label: "actions.list.first",
 		where: "list",
 		keybinding: "g g",
@@ -43,6 +46,7 @@ export const listActions = [
 	}),
 	defineAction({
 		id: "list.last",
+		group: "navigation",
 		label: "actions.list.last",
 		where: "list",
 		keybinding: "shift+g",
@@ -50,6 +54,7 @@ export const listActions = [
 	}),
 	defineAction({
 		id: "list.open",
+		group: "navigation",
 		label: "actions.list.open",
 		where: "list",
 		keybinding: "enter",
@@ -58,6 +63,7 @@ export const listActions = [
 	// Only a list whose items have a side panel publishes `previewPath` (the agents directory).
 	defineAction({
 		id: "list.preview",
+		group: "navigation",
 		label: "actions.list.preview",
 		where: "list-preview",
 		keybinding: "space",

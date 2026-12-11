@@ -6,7 +6,14 @@ import { ActionRegistry } from "../action-registry";
 const Ping = defineCommand<void, void>("ping", "local");
 
 const action = (id: string, extra: Partial<ActionDefinition> = {}) =>
-	defineAction({ id, label: "nav.work", where: "global", command: () => Ping(), ...extra });
+	defineAction({
+		id,
+		group: "app",
+		label: "nav.work",
+		where: "global",
+		command: () => Ping(),
+		...extra,
+	});
 
 const none = { contexts: [], data: {} };
 const inThread = { contexts: ["thread"], data: { closePath: "/me" } };

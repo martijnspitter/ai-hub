@@ -8,6 +8,7 @@ import { SetRunnerSettingsCommand } from "../commands/set-runner-settings.comman
 export const runnerActions = [
 	defineAction({
 		id: "settings.runner.keepAwake",
+		group: "agent",
 		label: "actions.settings.runner.keepAwake",
 		where: "global",
 		command: ({ data }) =>
