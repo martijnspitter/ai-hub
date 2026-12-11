@@ -1,0 +1,12 @@
+{
+  "type": "space.star_set",
+  "version": 1,
+  "required": [
+    "space_id",
+    "starred"
+  ],
+  "example": {
+    "space_id": "x",
+    "starred": true
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "type": "extension.registered",
+  "version": 1,
+  "required": [
+    "extension_id",
+    "name",
+    "user_id",
+    "version"
+  ],
+  "example": {
+    "user_id": "x",
+    "extension_id": "x",
+    "name": "x",
+    "version": "x",
+    "min_hub_version": "x",
+    "commands": [
+      {
+        "id": "x",
+        "kind": "x",
+        "title": "x",
+        "description": "x",
+        "effects": "x",
+        "args": [
+          {
+            "id": "x",
+            "title": "x",
+            "description": "x",
+            "type": "x",
+            "required": true,
+            "default": "x",
+            "options": [
+              "x"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

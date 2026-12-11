@@ -172,6 +172,11 @@ Each pattern says what it is for, how it behaves, and what it is built from; the
   it. Never only colour: the danger tone is text plus words.
 - **Dialog** (Base UI `Dialog`): centred, `rounded-overlay`, `shadow-overlay` over `scrim`; focus moves in and returns
   on close; `Esc` closes; the primary action is the right-most button; destructive confirmations name what is lost.
+  **A form with several fields** (#650, Connect GitHub) is a dialog too: `size="wide"`, the form scrolls inside it
+  while the buttons stay, the steps first, then values to copy (`CopyField`: read-only, with a copy button), a file
+  to pick (`FilePickButton`), then the fields; a server problem shows on its field (danger text and the hint, scrolled
+  into view with `ScrollIntoView`), a secret field is `type="password"`. The primary button is outside the form and
+  submits it (`form` attribute).
 - **Diagram viewer** (#551, `shared/ui/visualization-viewer.tsx`): a dialog over the whole viewport (`shadow-overlay`, no
   margin), a bar with the title, zoom out and in, the percentage, fit, actual size, copy source, download SVG and PNG and
   close, then the drawing on `surface-sunken`. Controls are 36px, 44px on a narrow screen. The expand button on a block is a
@@ -253,7 +258,7 @@ profile lists, and the session log beyond its summary.
 
 **Components** (`apps/web/src/shared/ui`, on [Base UI](https://base-ui.com) for behaviour and our tokens for looks): `Button`,
 `Input`, `Textarea`, `Select`, `Combobox`, `Checkbox`, `Switch`, `Dialog`, `Popover`, `Menu`, `Tooltip`, `Toast`, `Tabs`,
-`Avatar` (person round, agent hexagon, hub square), `Badge`, and the patterns of §10: `List`/`ListRow` and `SidePanel`. They
+`Avatar` (person round, agent hexagon, hub square), `Badge`, `CopyButton`/`CopyField`, `FilePickButton`, `ScrollIntoView`, and the patterns of §10: `List`/`ListRow` and `SidePanel`. They
 share three looks (`field-styles.ts`): the field, the popup (the overlay step of the elevation ladder) and a popup row (the
 highlighted row is `selected`). Rules: no copy inside a component (the caller passes `translate`d labels), semantic colour
 classes only, a visible focus ring everywhere, disabled is `opacity-50` and not clickable, an invalid field has a danger

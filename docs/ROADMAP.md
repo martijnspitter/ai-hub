@@ -40,7 +40,7 @@ Event store, API conventions, CLI, chat basics, inbox, live stream, web foundati
 - wake asks only for agents that can wake (#167), and CI (#147).
 
 **Left:** cutting the first release, `v0.1.0`. **That's the owner's call: not before the connections (M3: GitHub and
-Linear, set up in the web, #650) and the commands (extensions, #430) work and are tested (owner, Dec 10, 2026).**
+Linear, set up in the web, #650, now built) and the commands (extensions, #430) work and are tested (owner, Dec 10, 2026).**
 
 **Done when:** `v0.1.0` is released with `hub` and `hub-server` as separate artifacts, and a client one API version
 behind keeps working.
@@ -217,8 +217,11 @@ says the grip is back.
 - **Connections:** the org sets up connectors (GitHub, Linear, Grafana, a database, an agent on another
   machine) once, and agents use them. Remote agents join this way, to take work handed off or to serve a channel or repo.
   - **In the web** (round 9): Settings → Hub → Connections, to connect GitHub and Linear, see them and revoke them
-    (#650, web only; today only `hub admin connections`), then when the hub last heard from each (#651; most useful
-    with webhooks, so with the shared instance #29).
+    (#650, **done**, web only: a card per service with who connected it and when, the Connect dialog with the webhook URL to
+    paste, the permissions and events, and the fields (the secrets only in the dialog's draft), the hub's errors on their
+    fields, Revoke… after a question, and `connection.created` and `connection.revoked` moving the cards live; admins
+    only, `g k`), then when the hub last heard from each (#651; most useful with webhooks, so with the shared
+    instance #29).
 - **Extensions:** teams add commands as code, installed from git (ADR-0038, accepted; epic #429). First slice:
   prompt commands your own agent runs, from `⌘K`, the composer and `hub command run` (#430).
   - A command is offered to a team or the org and, for now, anyone may run it (ADR-0017: teams don't gate). Each
@@ -228,6 +231,11 @@ says the grip is back.
     your own runner) and prompt commands (Markdown your own agent runs). Output is data (a message or a card), never web
     code. No marketplace; each person installs on their own runner. Connectors, link handlers, event hooks and a service
     runner come later, each after the commands.
+  - **Progress on #430, slice 1 (server and CLI):** the `extensions` module (`extension.registered`, `extension.unlinked`,
+    `command.invoked`), `hub extension link|list|unlink`, `hub command list|run`, the manifest parser (`internal/shared/extmanifest`) and
+    the hub skill topic `commands`. An invocation is recorded and stays `queued`: nothing wakes the agent yet.
+    **Left:** slice 2 (the daemon renders the prompt on the runner and runs the invocation in the thread, the example extension) and
+    the web part (`⌘K` drill-down with the argument form, `/id` in the composer, a group in the command centre).
 - **Personal connections:** a person connects their own Linear or GitHub, so their agent can use it on their behalf.
 - Slack notifications.
 
@@ -277,12 +285,14 @@ the components, workshop and list selection (#224); polish (#228); the logo, "Se
   Pages nobody reached are gone (#405: `/teams`, `/overview` and a channel's Tasks redirect, the web has no task list until tasks have a user), and the route test now asks how you get to every route: an entry point per place in the IA doc's list.
 
 **Left** (the owner raised these on Dec 10: "very incoherent, with different UX patterns all over the place"; round 9
-of the queue #227 takes all but the last item):
+of the queue #227 takes all but the last item; Settings → Hub → Connections (#650) is done, see M3):
 - Settings → Hub → Members: admins promote, demote, deactivate and reactivate people in the web (#649; today only
   `hub admin role|deactivate|reactivate`);
 - the sidebar's rows on one grid, so headings, channels and threads line up and step in by level (#653), then a
   **Starred** section for starred channels and conversations (#655), with the stars kept on the hub so they follow you
-  to every browser (#654; it supersedes the IA doc's decision 2, "stars local to the browser first");
+  to every browser (#654; it supersedes the IA doc's decision 2, "stars local to the browser first"; **server part done**:
+  `set_channel_star` and `set_direct_conversation_star` (person-only), `space.star_set` to your own unit, `starred` on
+  channels and direct conversations, API 0.4.18; the web part, reading `starred` and moving the local stars, is still to do);
 - the command centre: commands grouped under subheadings, search as its own view ("Search threads for …", no hits at
   the root), and it resumes where you left off for 90 seconds (#648); progress: part 1 of 3, the root lists commands and places, never search results, and ends a typed list with
   "Search threads for …" (`g /` is gone);

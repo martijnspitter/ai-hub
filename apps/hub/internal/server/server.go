@@ -14,6 +14,7 @@ import (
 	activityapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/activity/app"
 	asksapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/app"
 	connectionsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/connections/app"
+	extensionsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/extensions/app"
 	identityapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/app"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/google"
 	identityhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/httpapi"
@@ -158,6 +159,7 @@ type deps struct {
 	swarms      *swarmsapp.Service
 	sessions    *sessionsapp.Service
 	memory      *memoryapp.Service
+	extensions  *extensionsapp.Service
 	overview    *overviewapp.Service
 	push        *pushapp.Service
 	onboarding  *onboardingapp.Service

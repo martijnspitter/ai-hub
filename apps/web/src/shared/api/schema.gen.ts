@@ -556,6 +556,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/channels/{channel}/star": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Star or unstar a channel
+         * @description Stars a channel for you (#654), or takes the star away: a pin that follows you to every browser. A star is yours
+         *     alone, nobody else sees it, and it changes nothing about the channel. Setting what is already set records nothing.
+         *     What you can't see doesn't exist for you: an unknown channel is 404 `channel_not_found`. Person-only: an agent
+         *     token gets 403 `person_only`, so an agent never stars for its owner (ADR-0027). Events: `space.star_set`, visible
+         *     to your own unit only. The channel's `starred` says where it stands.
+         */
+        post: operations["set_channel_star"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/channels/{channel}/join": {
         parameters: {
             query?: never;
@@ -1211,6 +1235,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/conversations/{conversation_id}/star": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Star or unstar a direct conversation
+         * @description Stars a direct conversation for you (#654), or takes the star away, like set_channel_star. Only participants'
+         *     units can see a direct conversation; for anyone else it does not exist (404 `conversation_not_found`). Setting what
+         *     is already set records nothing. Person-only: an agent token gets 403 `person_only`. Events: `space.star_set`,
+         *     visible to your own unit only.
+         */
+        post: operations["set_direct_conversation_star"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/conversations/{conversation_id}/threads": {
         parameters: {
             query?: never;
@@ -1635,6 +1682,105 @@ export interface paths {
          *     the agent may both correct any entry. Editing without a change records nothing.
          */
         patch: operations["edit_memory_entry"];
+        trace?: never;
+    };
+    "/me/extensions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The extensions I linked
+         * @description The extensions linked by you (with a person token) or by your agent's owner (with an agent token), each with the
+         *     commands it declared (ADR-0038). The catalog is personal: nobody else's extension is ever listed. The hub holds
+         *     only what the manifest declares; a prompt's text never reaches it.
+         */
+        get: operations["list_extensions"];
+        put?: never;
+        /**
+         * Link an extension (declare its catalog)
+         * @description Registers what the `hub` CLI read from an extension's `hub-extension.toml` on your machine (`hub extension link`): its
+         *     id, name, version and commands with their argument forms and effects. Linking an id again **replaces** its catalog.
+         *     The catalog is personal (ADR-0038 decision 7): only you, and your agent, see and run it. The hub checks the same
+         *     rules as the CLI (422 `invalid_manifest`) and never reads or runs code: the request has no prompt text. At most 20
+         *     extensions (409 `too_many_extensions`). Owner-only (ADR-0027): agent tokens get 403 `person_only`.
+         */
+        post: operations["register_extension"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/extensions/{extension_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Unlink an extension
+         * @description Removes the extension and its catalog from the hub. Invocations already queued stay as history. Nothing on your
+         *     machine is touched. 404 `extension_not_found` for an id you haven't linked. Owner-only (ADR-0027).
+         */
+        delete: operations["unlink_extension"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/commands": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The commands I can run
+         * @description Every command of the extensions you linked (a person token), or that your agent's owner linked (an agent token), as
+         *     one list for `hub command list` and the command centre. Personal: nobody else's commands appear.
+         */
+        get: operations["list_commands"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/extensions/{extension_id}/commands/{command_id}/invocations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run a command
+         * @description Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
+         *     the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
+         *     in). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
+         *     must be in your catalog (or your owner's, for an agent): someone else's personal command is 404
+         *     `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
+         *     a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
+         *     names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
+         *     The invocation is **queued**: this operation wakes nobody and runs nothing, a runner picks it up later (ADR-0038).
+         */
+        post: operations["run_command"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/scope-requests": {
@@ -3168,6 +3314,8 @@ export interface components {
              * @enum {string}
              */
             notify?: "normal" | "muted" | "following";
+            /** @description Whether the caller starred it (#654), their own pin. Set by the hub on every read; absent reads as false. */
+            starred?: boolean;
         };
         /**
          * @description The ask this message answers (#341), set by the hub on the message that carries an answer: the one `answer_ask` posts,
@@ -3367,6 +3515,12 @@ export interface components {
              * @description When the last message was posted, if any.
              */
             last_activity_at?: string;
+            /** @description Whether the caller starred it (#654), their own pin. Set by the hub on every read; absent reads as false. */
+            starred?: boolean;
+        };
+        SetStarRequest: {
+            /** @description True to star, false to take the star away. */
+            starred: boolean;
         };
         CreateDirectConversationRequest: {
             /** @description Handles of the people and agents to talk to (`bob`, `bob/agent`). You are added yourself. */
@@ -4025,6 +4179,106 @@ export interface components {
             key: string;
             /** @description A shell command line, safe to copy as shown. */
             command: string;
+        };
+        /** @description One argument of a command, as its manifest declares it (ADR-0038). */
+        CommandArg: {
+            /** @description Lower-case letters, digits and hyphens; the name in `--arg id=value`. */
+            id: string;
+            title: string;
+            description?: string;
+            /**
+             * @description `boolean` values are `true` or `false`; a `choice` is one of `options`.
+             * @enum {string}
+             */
+            type: "string" | "integer" | "boolean" | "choice";
+            required: boolean;
+            /** @description Used when the argument is left out. Absent for a required argument. */
+            default?: string;
+            /** @description The values of a `choice`. */
+            options?: string[];
+        };
+        /** @description A command an extension declares. Never carries a prompt's text. */
+        CommandDeclaration: {
+            id: string;
+            /**
+             * @description `prompt`: Markdown an agent executes. (Script commands are not in v1.)
+             * @enum {string}
+             */
+            kind: "prompt";
+            title: string;
+            description: string;
+            /**
+             * @description What the command may do. A `write` command runs for an agent only in a turn its owner started.
+             * @enum {string}
+             */
+            effects: "read" | "write";
+            args?: components["schemas"]["CommandArg"][];
+        };
+        /** @description What `hub extension link` reports from `hub-extension.toml`. */
+        RegisterExtensionRequest: {
+            id: string;
+            name: string;
+            /** @description A semantic version. */
+            version: string;
+            min_hub_version?: string;
+            commands: components["schemas"]["CommandDeclaration"][];
+        };
+        /** @description An extension an installer linked, with the commands it declared (glossary: Extension). */
+        Extension: {
+            id: string;
+            name: string;
+            version: string;
+            min_hub_version?: string;
+            /** Format: date-time */
+            registered_at: string;
+            commands: components["schemas"]["CommandDeclaration"][];
+        };
+        /** @description A command in the caller's catalog (glossary: Command). */
+        Command: {
+            extension_id: string;
+            extension_name: string;
+            id: string;
+            /** @enum {string} */
+            kind: "prompt";
+            title: string;
+            description: string;
+            /** @enum {string} */
+            effects: "read" | "write";
+            args: components["schemas"]["CommandArg"][];
+        };
+        RunCommandRequest: {
+            /** @description Any message id (`msg_…`) of the thread the command runs in. Absent: the invocation belongs to no thread. */
+            thread?: string;
+            /** @description Argument values by argument id, as text. */
+            args?: {
+                [key: string]: string;
+            };
+        };
+        /** @description A command run for an agent (glossary: Command invocation). */
+        CommandInvocation: {
+            /** @description `cmi_…` */
+            id: string;
+            extension_id: string;
+            command_id: string;
+            kind: string;
+            effects: string;
+            /** @description The thread it runs in (its root message id), if any. */
+            thread_id: string | null;
+            /** @description The agent that runs it, the invoker's own. */
+            agent: components["schemas"]["Actor"];
+            /** @description Who asked, the person or the agent itself. */
+            invoker: components["schemas"]["Actor"];
+            /** @description The checked values, defaults filled in. */
+            args: {
+                [key: string]: string;
+            };
+            /**
+             * @description `queued` until a runner picks it up.
+             * @enum {string}
+             */
+            state: "queued";
+            /** Format: date-time */
+            created_at: string;
         };
         /** @description One thing an agent remembers (glossary: Agent memory). */
         MemoryEntry: {
@@ -5133,6 +5387,37 @@ export interface components {
             /** @description Checks that ended and didn't pass. */
             ci_failed?: number;
         };
+        /** @description The payload of `command.invoked` (extensions module): a command run for an agent, queued. Never holds a prompt's text. */
+        CommandInvokedPayload: {
+            invocation_id: string;
+            /** @description The installer, whose catalog holds the command. */
+            user_id: string;
+            extension_id: string;
+            command_id: string;
+            kind: string;
+            effects: string;
+            /** @description The agent that runs it, the invoker's own. */
+            agent_id: string;
+            invoker_id: string;
+            thread_id?: string;
+            args?: {
+                [key: string]: string;
+            };
+        };
+        /** @description The payload of `extension.registered` (extensions module): an extension's declared catalog; it replaces the installer's earlier one for that id. */
+        ExtensionRegisteredPayload: {
+            user_id: string;
+            extension_id: string;
+            name: string;
+            version: string;
+            min_hub_version?: string;
+            commands?: components["schemas"]["CommandDeclaration"][];
+        };
+        /** @description The payload of `extension.unlinked` (extensions module): an installer removed an extension and its catalog. */
+        ExtensionUnlinkedPayload: {
+            user_id: string;
+            extension_id: string;
+        };
         /** @description The payload of `memory.entry_added` (memory module): records a new memory entry of an agent. */
         MemoryEntryAddedPayload: {
             entry_id: string;
@@ -5487,6 +5772,11 @@ export interface components {
             space_id: string;
             mode: string;
         };
+        /** @description The payload of `space.star_set` (messaging module): records that the event's actor starred or unstarred a channel or direct conversation. */
+        SpaceStarSetPayload: {
+            space_id: string;
+            starred: boolean;
+        };
         /** @description The payload of `swarm.settings_updated` (swarms module): records that the owner changed their agent's swarm settings. */
         SwarmSettingsUpdatedPayload: {
             agent_id: string;
@@ -5791,11 +6081,14 @@ export interface components {
             "ask.expired"?: components["schemas"]["AskExpiredPayload"];
             "channel.created"?: components["schemas"]["ChannelCreatedPayload"];
             "channel.repo_set"?: components["schemas"]["ChannelRepoSetPayload"];
+            "command.invoked"?: components["schemas"]["CommandInvokedPayload"];
             "connection.created"?: components["schemas"]["ConnectionCreatedPayload"];
             "connection.event_received"?: components["schemas"]["ConnectionEventReceivedPayload"];
             "connection.revoked"?: components["schemas"]["ConnectionRevokedPayload"];
             "direct_conversation.created"?: components["schemas"]["DirectConversationCreatedPayload"];
             "direct_conversation.participant_added"?: components["schemas"]["DirectConversationParticipantAddedPayload"];
+            "extension.registered"?: components["schemas"]["ExtensionRegisteredPayload"];
+            "extension.unlinked"?: components["schemas"]["ExtensionUnlinkedPayload"];
             "handoff.accepted"?: components["schemas"]["HandoffAcceptedPayload"];
             "handoff.declined"?: components["schemas"]["HandoffDeclinedPayload"];
             "handoff.finished"?: components["schemas"]["HandoffFinishedPayload"];
@@ -5839,6 +6132,7 @@ export interface components {
             "space.member_joined"?: components["schemas"]["SpaceMemberJoinedPayload"];
             "space.member_left"?: components["schemas"]["SpaceMemberLeftPayload"];
             "space.notify_set"?: components["schemas"]["SpaceNotifySetPayload"];
+            "space.star_set"?: components["schemas"]["SpaceStarSetPayload"];
             "swarm.settings_updated"?: components["schemas"]["SwarmSettingsUpdatedPayload"];
             "swarm.started"?: components["schemas"]["SwarmStartedPayload"];
             "swarm.stopped"?: components["schemas"]["SwarmStoppedPayload"];
@@ -6825,6 +7119,10 @@ export interface components {
         IfMatch: string;
         /** @description Connection id (`con_…`) from list_connections. */
         ConnectionId: string;
+        /** @description Extension id from its manifest (`acme-standup`), as in list_extensions. */
+        ExtensionId: string;
+        /** @description Command id from its manifest (`standup`), as in list_commands. */
+        CommandId: string;
         /** @description Memory entry id (`mem_…`) from list_memory. */
         MemoryEntryId: string;
         /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
@@ -7987,6 +8285,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Notify"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    set_channel_star: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Channel id (`spc_…`) or name (`dev`). */
+                channel: components["parameters"]["ChannelRef"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetStarRequest"];
+            };
+        };
+        responses: {
+            /** @description The channel, with your star. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Channel"];
                 };
             };
             default: components["responses"]["Problem"];
@@ -9430,6 +9769,52 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    set_direct_conversation_star: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Direct conversation id (`spc_…`). */
+                conversation_id: components["parameters"]["ConversationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "starred": true
+                 *     }
+                 */
+                "application/json": components["schemas"]["SetStarRequest"];
+            };
+        };
+        responses: {
+            /** @description The conversation, with your star. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectConversation"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     list_direct_conversation_threads: {
         parameters: {
             query?: {
@@ -10441,6 +10826,319 @@ export interface operations {
                      *     }
                      */
                     "application/json": components["schemas"]["MemoryEntry"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    list_extensions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The linked extensions, by id. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "id": "acme-standup",
+                     *           "name": "Standup",
+                     *           "version": "0.1.0",
+                     *           "min_hub_version": "0.1.0",
+                     *           "registered_at": "2026-12-10T09:00:00Z",
+                     *           "commands": [
+                     *             {
+                     *               "id": "standup",
+                     *               "kind": "prompt",
+                     *               "title": "Write my standup",
+                     *               "description": "Three lines for the team channel.",
+                     *               "effects": "write",
+                     *               "args": [
+                     *                 {
+                     *                   "id": "since",
+                     *                   "title": "Since",
+                     *                   "type": "choice",
+                     *                   "required": false,
+                     *                   "default": "yesterday",
+                     *                   "options": [
+                     *                     "yesterday",
+                     *                     "monday"
+                     *                   ]
+                     *                 }
+                     *               ]
+                     *             }
+                     *           ]
+                     *         }
+                     *       ],
+                     *       "next_cursor": null
+                     *     }
+                     */
+                    "application/json": {
+                        data: components["schemas"]["Extension"][];
+                        next_cursor: components["schemas"]["NextCursor"];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    register_extension: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "acme-standup",
+                 *       "name": "Standup",
+                 *       "version": "0.1.0",
+                 *       "min_hub_version": "0.1.0",
+                 *       "commands": [
+                 *         {
+                 *           "id": "standup",
+                 *           "kind": "prompt",
+                 *           "title": "Write my standup",
+                 *           "description": "Three lines for the team channel.",
+                 *           "effects": "write",
+                 *           "args": [
+                 *             {
+                 *               "id": "since",
+                 *               "title": "Since",
+                 *               "type": "choice",
+                 *               "required": false,
+                 *               "default": "yesterday",
+                 *               "options": [
+                 *                 "yesterday",
+                 *                 "monday"
+                 *               ]
+                 *             }
+                 *           ]
+                 *         }
+                 *       ]
+                 *     }
+                 */
+                "application/json": components["schemas"]["RegisterExtensionRequest"];
+            };
+        };
+        responses: {
+            /** @description The extension, as the hub holds it now. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "acme-standup",
+                     *       "name": "Standup",
+                     *       "version": "0.1.0",
+                     *       "min_hub_version": "0.1.0",
+                     *       "registered_at": "2026-12-10T09:00:00Z",
+                     *       "commands": [
+                     *         {
+                     *           "id": "standup",
+                     *           "kind": "prompt",
+                     *           "title": "Write my standup",
+                     *           "description": "Three lines for the team channel.",
+                     *           "effects": "write",
+                     *           "args": [
+                     *             {
+                     *               "id": "since",
+                     *               "title": "Since",
+                     *               "type": "choice",
+                     *               "required": false,
+                     *               "default": "yesterday",
+                     *               "options": [
+                     *                 "yesterday",
+                     *                 "monday"
+                     *               ]
+                     *             }
+                     *           ]
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Extension"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    unlink_extension: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Extension id from its manifest (`acme-standup`), as in list_extensions. */
+                extension_id: components["parameters"]["ExtensionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unlinked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    list_commands: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The commands, by extension and the manifest's order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "extension_id": "acme-standup",
+                     *           "extension_name": "Standup",
+                     *           "id": "standup",
+                     *           "kind": "prompt",
+                     *           "title": "Write my standup",
+                     *           "description": "Three lines for the team channel.",
+                     *           "effects": "write",
+                     *           "args": []
+                     *         }
+                     *       ],
+                     *       "next_cursor": null
+                     *     }
+                     */
+                    "application/json": {
+                        data: components["schemas"]["Command"][];
+                        next_cursor: components["schemas"]["NextCursor"];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    run_command: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Extension id from its manifest (`acme-standup`), as in list_extensions. */
+                extension_id: components["parameters"]["ExtensionId"];
+                /** @description Command id from its manifest (`standup`), as in list_commands. */
+                command_id: components["parameters"]["CommandId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "thread": "msg_01jd7k6n9fexbr5q2w8y3zt4hn",
+                 *       "args": {
+                 *         "since": "monday"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["RunCommandRequest"];
+            };
+        };
+        responses: {
+            /** @description The invocation, queued. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "cmi_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *       "extension_id": "acme-standup",
+                     *       "command_id": "standup",
+                     *       "kind": "prompt",
+                     *       "effects": "write",
+                     *       "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *       "agent": {
+                     *         "type": "agent",
+                     *         "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *         "handle": "anna-agent",
+                     *         "display_name": "Anna's agent"
+                     *       },
+                     *       "invoker": {
+                     *         "type": "user",
+                     *         "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *         "handle": "anna",
+                     *         "display_name": "Anna"
+                     *       },
+                     *       "args": {
+                     *         "since": "monday"
+                     *       },
+                     *       "state": "queued",
+                     *       "created_at": "2026-12-10T09:05:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["CommandInvocation"];
                 };
             };
             default: components["responses"]["Problem"];

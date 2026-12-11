@@ -108,6 +108,32 @@ func (h *Messaging) JoinChannel(ctx context.Context, req api.JoinChannelRequestO
 	return api.JoinChannel200JSONResponse(toChannel(v)), nil
 }
 
+// SetChannelStar implements set_channel_star.
+func (h *Messaging) SetChannelStar(ctx context.Context, req api.SetChannelStarRequestObject) (api.SetChannelStarResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	v, err := h.svc.SetChannelStar(ctx, a, req.Params.IdempotencyKey, req.Channel, req.Body.Starred)
+	if err != nil {
+		return nil, err
+	}
+	return api.SetChannelStar200JSONResponse(toChannel(v)), nil
+}
+
+// SetDirectConversationStar implements set_direct_conversation_star.
+func (h *Messaging) SetDirectConversationStar(ctx context.Context, req api.SetDirectConversationStarRequestObject) (api.SetDirectConversationStarResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	v, err := h.svc.SetDirectConversationStar(ctx, a, req.Params.IdempotencyKey, req.ConversationId, req.Body.Starred)
+	if err != nil {
+		return nil, err
+	}
+	return api.SetDirectConversationStar200JSONResponse(toDirectConversation(v)), nil
+}
+
 // LeaveChannel implements leave_channel.
 func (h *Messaging) LeaveChannel(ctx context.Context, req api.LeaveChannelRequestObject) (api.LeaveChannelResponseObject, error) {
 	a, err := auth.Require(ctx)
@@ -396,7 +422,7 @@ func toActors(ps []auth.Profile) []api.Actor {
 func toDirectConversation(v app.DirectView) api.DirectConversation {
 	return api.DirectConversation{
 		Id: v.Space.ID, Participants: toActors(v.Participants), CreatedBy: toActor(v.CreatedBy),
-		CreatedAt: v.Space.CreatedAt, LastActivityAt: v.Space.LastActivityAt,
+		CreatedAt: v.Space.CreatedAt, LastActivityAt: v.Space.LastActivityAt, Starred: &v.Starred,
 	}
 }
 
@@ -407,7 +433,7 @@ func toChannel(v app.ChannelView) api.Channel {
 	c := api.Channel{
 		Id: v.Space.ID, Name: str(v.Space.Name), Topic: v.Space.Topic, CreatedBy: toActor(v.CreatedBy),
 		CreatedAt: v.Space.CreatedAt, LastActivityAt: v.Space.LastActivityAt, MemberCount: v.MemberCount, IsMember: v.IsMember,
-		Repo: optional(v.Space.Repo), RepoRemoved: removedFlag(v.RepoRemoved),
+		Repo: optional(v.Space.Repo), RepoRemoved: removedFlag(v.RepoRemoved), Starred: &v.Starred,
 	}
 	if v.Notify != "" {
 		mode := api.ChannelNotify(v.Notify)

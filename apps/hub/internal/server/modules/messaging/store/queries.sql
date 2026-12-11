@@ -348,3 +348,17 @@ SELECT EXISTS (
     SELECT 1 FROM messages m, jsonb_array_elements(m.cards) c
     WHERE m.id = sqlc.arg(message_id) AND c->>'type' = sqlc.arg(card_type)::text AND c->'data'->>'change' = ANY(sqlc.arg(changes)::text[])
 )::bool;
+
+-- name: StarSpace :exec
+INSERT INTO space_stars (actor_id, space_id, updated_at) VALUES ($1, $2, $3)
+ON CONFLICT (actor_id, space_id) DO UPDATE SET updated_at = EXCLUDED.updated_at;
+
+-- name: UnstarSpace :exec
+DELETE FROM space_stars WHERE actor_id = $1 AND space_id = $2;
+
+-- name: IsSpaceStarred :one
+SELECT EXISTS (SELECT 1 FROM space_stars WHERE actor_id = $1 AND space_id = $2);
+
+-- name: StarredSpaces :many
+-- Which of the spaces the actor starred.
+SELECT space_id FROM space_stars WHERE actor_id = sqlc.arg(actor_id)::text AND space_id = ANY(sqlc.arg(space_ids)::text[]);

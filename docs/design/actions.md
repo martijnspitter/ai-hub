@@ -36,6 +36,13 @@ link, with the values its command needs; it appears in the command centre only w
 | `commandCentre.open` | Open the command centre | `mod+k` | `change_command_centre` |
 | `commandCentre.push` | Open a view in the command centre |  | `change_command_centre` |
 | `keyboardHelp.open` | Show the keyboard help | `?` | `change_command_centre` |
+| `connections.compose` | Connect a service… |  |  |
+| `connections.cancelCompose` | Close the connect dialog and forget what was typed |  | `change_connection_draft` |
+| `connections.generateSecret` | Generate a webhook secret |  | `generate_webhook_secret` |
+| `connections.create` | Connect the org to a service |  |  |
+| `connections.askRevoke` | Revoke a connection… |  | `change_connection_revocation` |
+| `connections.cancelRevoke` | Keep the connection |  | `change_connection_revocation` |
+| `connections.revoke` | Revoke the connection |  | `revoke_connection` |
 | `handoff.compose` | Hand off to this agent |  | `change_handoff_draft` |
 | `handoff.create` | Send the handoff |  | `create_handoff` |
 | `ask.sendNow` | Send the answer just given now |  | `send_answer_ask_now` |
@@ -70,6 +77,7 @@ link, with the values its command needs; it appears in the command centre only w
 | `settings.notifications` | Go to notification settings | `g n` | `open_settings` |
 | `settings.agent` | Go to my agent's settings | `g e` | `open_settings` |
 | `settings.repos` | Go to the hub's repos | `g h` | `open_settings` |
+| `settings.connections` | Go to the hub's connections | `g k` | `open_settings` |
 | `settings.about` | Go to the hub's about page | `g o` | `open_settings` |
 | `settings.audit` | Go to the hub's audit log | `g u` | `open_settings` |
 | `app.reload` | Reload the app |  | `reload_app` |

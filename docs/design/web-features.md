@@ -260,6 +260,29 @@ and the arrows are the viewer's own keys (like a canvas's, handled before the pa
 small drawing) to 800%, with the percentage shown. Copy source is `code.copy`; `visualization.download` saves the SVG as
 drawn or a PNG painted from it on a canvas (`adapters/download.adapter.ts`, twice the size, on the viewer's background).
 
+## connections
+Settings → Hub → Connections (#650, `ConnectionsView`, `/settings/connections`, `g k`, admins only: `adminOnly` in the settings mapper, and the
+hub answers 403 `admin_required` to anyone else). One card per service, GitHub and Linear: not connected (what the connection gives,
+**Connect…**), connected (a **Connected** badge, who connected it and when, GitHub's App id and installation id, Linear's workspace and the
+teams it reads with "Only these teams' issues are linked.", **Revoke…**), and the revoked ones folded under it, newest first. The slice is
+seeded by `list_connections` (`ListConnectionsCommand`, a `defineReadCommand`, with the names from `list_users`) and projected from
+`connection.created` and `connection.revoked` (merged by id; a snapshot never undoes a revocation; reset on `signedOut`), so a connection
+made with the CLI shows up without a reload. Actions: `connections.compose` (opens the Connect dialog of a kind), `connections.cancelCompose`,
+`connections.generateSecret`, `connections.create` (`create_connection`, a quiet failure: the dialog shows the problem), `connections.askRevoke`
+→ `connections.revoke` (`revoke_connection`, Cancel focused) and `connections.cancelRevoke`, plus `settings.connections`. Nothing is predicted:
+the card changes with the event, never with the response. **The Connect dialog** (a wide `Dialog`: steps, the webhook URL from the window's
+origin with Copy and the line that it must be the public HTTPS address, the permissions and events to tick, then the fields: App id,
+installation id, private key (pick the `.pem` file or paste it; once it is in the draft only "ready (N lines)" shows), webhook secret with
+Generate and Copy for GitHub; API key and signing secret for Linear). **Secrets (ADR-0012):** the private key, API key and webhook secret live
+only in the dialog's draft (`drafts` of the slice, by view scope), which goes on Cancel, on a successful Connect and when the view unmounts
+(`viewScopeEnded`), and on `signedOut`; they are `type="password"`, `autocomplete="off"`, no spellcheck, and never in a notice (the failure is
+quiet), the URL, a log or the command spy (types only). Reading the file and `crypto.getRandomValues` are the `connection-input` adapter's
+(`pick_private_key`, `generate_webhook_secret`, local commands). A refused Connect keeps what was typed (so the admin can fix one field) and
+puts the hub's answer on its field with the hint: `invalid_private_key` on the key, `invalid_github_app` on the App id, `invalid_api_key`,
+`invalid_webhook_secret`, and `connection_unverified` and anything else on the form; `connection_exists` closes the dialog and reads the list
+again (another admin was faster); `master_key_missing` becomes a banner on the page with the hub's hint and greys Connect out until a
+connection exists. New in `shared/ui` (and the workshop): `CopyButton`, `CopyField`, `FilePickButton`, `ScrollIntoView` and `Dialog`'s `size="wide"`.
+
 ## theme, settings, notices, audit, workshop
 `theme`: `theme.set|cycle`, per browser, `data-theme` on `<html>`. `settings`: Settings pages (Profile, My agent,
-Notifications, Hub: Repos, About, Audit log; see `repos` for Repos). `notices`: the toast stack. `audit`: the audit log view. `workshop`: dev-only component gallery (`/workshop`).
+Notifications, Hub: Repos, Connections, About, Audit log; see `repos` for Repos and `connections` for Connections). `notices`: the toast stack. `audit`: the audit log view. `workshop`: dev-only component gallery (`/workshop`).
