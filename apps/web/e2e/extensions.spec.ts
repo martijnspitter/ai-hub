@@ -122,8 +122,9 @@ test("⌘K → Is this needed? → the argument form → run: the state, then th
 	await openPalette(page);
 	await expect(palette(page).getByText("Extensions", { exact: true })).toBeVisible();
 	await page.keyboard.type("is this needed");
-	await expect(palette(page).getByRole("option").first()).toContainText("Is this needed?");
-	await expect(palette(page).getByRole("option").first()).toContainText("/gate · Acme flow");
+	await expect(palette(page).getByRole("option", { name: /Is this needed\?/ })).toContainText(
+		"/gate · Acme flow",
+	);
 	await page.keyboard.press("Enter");
 
 	// The form is built from the declared schema: a required number, a choice with its default.
@@ -202,7 +203,7 @@ test("a refusal of the hub lands on the field it is about, with its hint, and th
 	await openThread(page);
 	await openPalette(page);
 	await page.keyboard.type("is this needed");
-	await expect(palette(page).getByRole("option").first()).toContainText("Is this needed?");
+	await expect(palette(page).getByRole("option", { name: /Is this needed\?/ })).toBeVisible();
 	await page.keyboard.press("Enter");
 	const form = palette(page).getByRole("form", { name: "Is this needed?" });
 	await form.getByRole("textbox", { name: /Ticket/ }).fill("999");
@@ -230,7 +231,7 @@ test("a command without arguments runs at once in the thread; outside a thread i
 
 	await openPalette(page);
 	await page.keyboard.type("standup");
-	await expect(palette(page).getByRole("option").first()).toContainText("Write my standup");
+	await expect(palette(page).getByRole("option", { name: /Write my standup/ })).toBeVisible();
 	await page.keyboard.press("Enter");
 	const form = palette(page).getByRole("form", { name: "Write my standup" });
 	await expect(form.getByRole("status")).toContainText("A command runs in a thread");
@@ -242,7 +243,7 @@ test("a command without arguments runs at once in the thread; outside a thread i
 	await openThread(page);
 	await openPalette(page);
 	await page.keyboard.type("standup");
-	await expect(palette(page).getByRole("option").first()).toContainText("Write my standup");
+	await expect(palette(page).getByRole("option", { name: /Write my standup/ })).toBeVisible();
 	await page.keyboard.press("Enter");
 	await expect(palette(page)).toBeHidden();
 	expect(asked).toEqual([
