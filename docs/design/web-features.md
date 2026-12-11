@@ -240,7 +240,7 @@ The command centre's root shows no hits (#648); its last row "Search threads for
 (`CommandViewLinkView` runs `commandCentre.open`).
 
 ## command-centre
-`⌘K`, the command views (drill-down; contract in `apps/web/AGENTS.md`) and the keyboard help `?`. Both list actions by their `group` (`core/actions/action-groups.ts`): subheadings at the idle root (the groups of what is on screen first, `onScreenGroups`), one flat ranked list while typing, one section per group in `?`. Base UI `Dialog` and
+`⌘K`, the command views (drill-down; contract in `apps/web/AGENTS.md`) and the keyboard help `?`. Both list actions by their `group` (`core/actions/action-groups.ts`): subheadings at the idle root (the place's section first: a page publishes one `place` with `usePlace` (`core/actions/use-place.ts`: `thread`, `channel`, `direct`, `inbox`, `agent`, `settings`, `swarms`, `work`, plus the place around it, a thread's channel), `placeGroups` in `action-groups.ts` says which groups belong to it, and the section lists those actions whatever their `where`, #666; contexts that are only on screen, like a list or the reply box, decide nothing), a tie boost for those actions while typing, one flat ranked list while typing, one section per group in `?`. Base UI `Dialog` and
 `Autocomplete`; the shell renders `KeyboardSystemView`.
 
 ## shell

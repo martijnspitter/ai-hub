@@ -1,4 +1,5 @@
 import { useEffect, useId } from "react";
+import { usePlace } from "@/core/actions/use-place";
 import { useInjected } from "@/core/di/use-injected";
 import { translate } from "@/core/i18n/translate";
 import { useLoadStatusRepository } from "@/core/repositories/use-request-status.repository";
@@ -20,6 +21,7 @@ export function useAgentProfile(agentId: string) {
 	const scope = useId();
 	const profile = useAgentProfileRepository(agentId);
 	const myAgentId = useMyAgentIdRepository();
+	usePlace("agent", { agentId });
 	const load = useLoadStatusRepository(scope, "profile");
 
 	useEffect(() => {

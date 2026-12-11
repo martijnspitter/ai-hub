@@ -1,6 +1,7 @@
 import { useEffect, useId } from "react";
 import { contextOf } from "@/core/actions/action";
 import { useListSelection } from "@/core/actions/use-list-selection";
+import { usePlace } from "@/core/actions/use-place";
 import { useInjected } from "@/core/di/use-injected";
 import { useLayoutRepository } from "@/core/repositories/use-layout.repository";
 import { useLoadStatusRepository } from "@/core/repositories/use-request-status.repository";
@@ -40,6 +41,7 @@ export function useInbox() {
 		toInboxItemViewModel(record, confirming, pending, notes, { expanded, narrow }),
 	);
 	// The list and its selected item: `j`/`k`/`enter`, and the item's own actions (open, done, approve, deny).
+	usePlace("inbox");
 	const list = useListSelection(scope, toInboxRows(itemViewModels, scope));
 
 	return {
