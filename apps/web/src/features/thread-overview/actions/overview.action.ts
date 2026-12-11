@@ -8,6 +8,7 @@ import { ToggleOverviewSectionsCommand } from "../commands/toggle-overview-secti
 export const overviewActions = [
 	defineAction({
 		id: "overview.toggleSections",
+		group: "thread",
 		label: "actions.overview.toggleSections",
 		where: "thread",
 		keybinding: "shift+o",

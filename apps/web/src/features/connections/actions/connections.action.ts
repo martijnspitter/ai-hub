@@ -19,6 +19,7 @@ import { RevokeConnectionCommand } from "../commands/revoke-connection.command";
 export const connectionsActions = [
 	defineAction({
 		id: "connections.compose",
+		group: "preferences",
 		label: "actions.connections.compose",
 		where: "global",
 		command: ({ data }) => {
@@ -30,6 +31,7 @@ export const connectionsActions = [
 	}),
 	defineAction({
 		id: "connections.cancelCompose",
+		group: "preferences",
 		label: "actions.connections.cancelCompose",
 		where: "global",
 		command: ({ data }) =>
@@ -37,6 +39,7 @@ export const connectionsActions = [
 	}),
 	defineAction({
 		id: "connections.generateSecret",
+		group: "preferences",
 		label: "actions.connections.generateSecret",
 		where: "global",
 		command: ({ data }) =>
@@ -44,6 +47,7 @@ export const connectionsActions = [
 	}),
 	defineAction({
 		id: "connections.create",
+		group: "preferences",
 		label: "actions.connections.create",
 		where: "global",
 		command: ({ data }) => {
@@ -64,6 +68,7 @@ export const connectionsActions = [
 	}),
 	defineAction({
 		id: "connections.askRevoke",
+		group: "preferences",
 		label: "actions.connections.askRevoke",
 		where: "global",
 		command: ({ data }) =>
@@ -76,6 +81,7 @@ export const connectionsActions = [
 	}),
 	defineAction({
 		id: "connections.cancelRevoke",
+		group: "preferences",
 		label: "actions.connections.cancelRevoke",
 		where: "global",
 		command: ({ data }) =>
@@ -85,6 +91,7 @@ export const connectionsActions = [
 	}),
 	defineAction({
 		id: "connections.revoke",
+		group: "preferences",
 		label: "actions.connections.revoke",
 		where: "global",
 		command: ({ data }) => (data.id ? RevokeConnectionCommand({ id: data.id }) : null),

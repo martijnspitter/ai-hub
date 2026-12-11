@@ -9,12 +9,14 @@ import { NavigateCommand } from "@/core/commands/navigate.command";
 export const agentsActions = [
 	defineAction({
 		id: "agents.filter",
+		group: "agent",
 		label: "actions.agents.filter",
 		where: "global",
 		command: ({ data }) => (data.path ? NavigateCommand({ path: data.path }) : null),
 	}),
 	defineAction({
 		id: "agents.panelClose",
+		group: "agent",
 		label: "actions.agents.panelClose",
 		where: "agent-panel",
 		keybinding: "escape",

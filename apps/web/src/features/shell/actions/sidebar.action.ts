@@ -19,12 +19,14 @@ function moveRow(how: "next" | "previous") {
 export const sidebarActions = [
 	defineAction({
 		id: "sidebar.toggleStar",
+		group: "navigation",
 		label: "actions.sidebar.toggleStar",
 		where: "global",
 		command: ({ data }) => (data.spaceId ? ToggleStarCommand({ spaceId: data.spaceId }) : null),
 	}),
 	defineAction({
 		id: "sidebar.toggleSection",
+		group: "navigation",
 		label: "actions.sidebar.toggleSection",
 		where: "global",
 		command: ({ data }) => (data.section ? ToggleSectionCommand({ section: data.section }) : null),
@@ -32,6 +34,7 @@ export const sidebarActions = [
 	// Registered before the list actions: while a sidebar row has focus, these keys are the sidebar's (action-contexts.ts).
 	defineAction({
 		id: "sidebar.next",
+		group: "navigation",
 		label: "actions.sidebar.next",
 		where: "sidebar-row",
 		keybinding: "j",
@@ -39,6 +42,7 @@ export const sidebarActions = [
 	}),
 	defineAction({
 		id: "sidebar.previous",
+		group: "navigation",
 		label: "actions.sidebar.previous",
 		where: "sidebar-row",
 		keybinding: "k",
@@ -46,6 +50,7 @@ export const sidebarActions = [
 	}),
 	defineAction({
 		id: "sidebar.open",
+		group: "navigation",
 		label: "actions.sidebar.open",
 		where: "sidebar-row",
 		keybinding: "enter",

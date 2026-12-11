@@ -240,7 +240,7 @@ The command centre's root shows no hits (#648); its last row "Search threads for
 (`CommandViewLinkView` runs `commandCentre.open`). Search is `resumable`: closing the command centre keeps its stack for 90 seconds (see command-centre).
 
 ## command-centre
-`⌘K`, the command views (drill-down; contract in `apps/web/AGENTS.md`) and the keyboard help `?`. Base UI `Dialog` and
+`⌘K`, the command views (drill-down; contract in `apps/web/AGENTS.md`) and the keyboard help `?`. Both list actions by their `group` (`core/actions/action-groups.ts`): subheadings at the idle root (the groups of what is on screen first, `onScreenGroups`), one flat ranked list while typing, one section per group in `?`. Base UI `Dialog` and
 `Autocomplete`; the shell renders `KeyboardSystemView`.
 
 ## shell

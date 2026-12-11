@@ -11,6 +11,7 @@ import { RemoveReactionCommand } from "../commands/remove-reaction.command";
 export const reactionActions = [
 	defineAction({
 		id: "reaction.pick",
+		group: "thread",
 		label: "actions.reaction.pick",
 		where: "thread",
 		keybinding: "r",
@@ -26,6 +27,7 @@ export const reactionActions = [
 	}),
 	defineAction({
 		id: "reaction.close",
+		group: "thread",
 		label: "actions.reaction.close",
 		where: "global",
 		command: ({ data }) =>
@@ -35,6 +37,7 @@ export const reactionActions = [
 	}),
 	defineAction({
 		id: "reaction.add",
+		group: "thread",
 		label: "actions.reaction.add",
 		where: "global",
 		command: ({ data }) =>
@@ -44,6 +47,7 @@ export const reactionActions = [
 	}),
 	defineAction({
 		id: "reaction.remove",
+		group: "thread",
 		label: "actions.reaction.remove",
 		where: "global",
 		command: ({ data }) =>

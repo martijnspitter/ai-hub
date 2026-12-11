@@ -56,7 +56,8 @@ a failing test names the rule.
   catch JSX text and `aria-label`/`title`/`placeholder`/`alt`/`label`, not strings a use case builds without `translate()`:
   reviewers check those. API problems are `problem.<code>` keys.
 - **Every user intent is an action, and every action is one command.** An action
-  (`features/<name>/actions/<name>.action.ts`, `defineAction` from `core/actions`) has an id, a label key, where it applies
+  (`features/<name>/actions/<name>.action.ts`, `defineAction` from `core/actions`) has an id, a label key, a `group` (what it is about: `core/actions/action-groups.ts` holds the groups, their labels and order once; the
+  command centre and the keyboard help list by it; TypeScript makes every action declare one), where it applies
   (`global` or a published context: `thread`, `inbox-item`, `ask`, `sub-agent`…), a default keybinding and `command(context)`,
   which returns exactly one command (or null). No logic in it: no `await`, dispatch, hooks, I/O or loops. Typing in a field is
   a command (a draft change) but not an action.

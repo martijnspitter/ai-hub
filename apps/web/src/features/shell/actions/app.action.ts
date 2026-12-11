@@ -5,6 +5,7 @@ import { ReloadAppCommand } from "@/core/commands/reload-app.command";
 export const appActions = [
 	defineAction({
 		id: "app.reload",
+		group: "app",
 		label: "actions.app.reload",
 		where: "global",
 		command: () => ReloadAppCommand(),

@@ -59,10 +59,13 @@ interface KeyboardHelpRowViewModel {
 	readonly id: string;
 	readonly label: string;
 	readonly keys: readonly string[];
+	/** Where its keys work, when that isn't everywhere ("In a thread"); empty otherwise. */
+	readonly where: string;
 }
 
 export interface KeyboardHelpSectionViewModel {
-	readonly where: string;
+	/** The action group. */
+	readonly group: string;
 	readonly label: string;
 	readonly rows: readonly KeyboardHelpRowViewModel[];
 }

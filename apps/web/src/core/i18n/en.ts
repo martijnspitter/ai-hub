@@ -3,6 +3,15 @@
 export const en = {
 	"app.name": "AI Hub",
 
+	"actionGroup.navigation": "Navigation",
+	"actionGroup.thread": "Thread",
+	"actionGroup.channel": "Channel",
+	"actionGroup.inbox": "Inbox and asks",
+	"actionGroup.agent": "Agent",
+	"actionGroup.composer": "Composer",
+	"actionGroup.preferences": "Preferences",
+	"actionGroup.app": "App",
+
 	"common.retry": "Try again",
 	"common.cancel": "Cancel",
 	"actor.handle": "@{handle}",

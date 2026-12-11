@@ -8,6 +8,7 @@ import { ReopenThreadCommand } from "../commands/reopen-thread.command";
 export const threadStateActions = [
 	defineAction({
 		id: "thread.reopen",
+		group: "thread",
 		label: "actions.thread.reopen",
 		where: "thread",
 		keybinding: "shift+r",

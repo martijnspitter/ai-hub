@@ -6,6 +6,7 @@ export const askContextActions = [
 	// "Show context" (#621): opens or closes what the asker handed over; `data.expanded` is how the card is now.
 	defineAction({
 		id: "ask.context",
+		group: "inbox",
 		label: "actions.ask.context",
 		where: "ask",
 		keybinding: "space",

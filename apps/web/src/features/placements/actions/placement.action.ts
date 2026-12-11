@@ -9,6 +9,7 @@ import { SetRunnerPlacementCommand } from "../commands/set-runner-placement.comm
 export const placementActions = [
 	defineAction({
 		id: "settings.runner.placement",
+		group: "agent",
 		label: "actions.settings.runner.placement",
 		where: "global",
 		command: ({ data }) => {

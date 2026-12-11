@@ -12,6 +12,7 @@ import { CreateHandoffCommand } from "../commands/create-handoff.command";
 export const handoffActions = [
 	defineAction({
 		id: "handoff.choose",
+		group: "thread",
 		label: "actions.handoff.choose",
 		where: "thread",
 		command: ({ data }) =>
@@ -21,6 +22,7 @@ export const handoffActions = [
 	}),
 	defineAction({
 		id: "handoff.compose",
+		group: "thread",
 		label: "actions.handoff.compose",
 		where: "global",
 		command: ({ data }) =>
@@ -33,6 +35,7 @@ export const handoffActions = [
 	}),
 	defineAction({
 		id: "handoff.create",
+		group: "thread",
 		label: "actions.handoff.create",
 		where: "global",
 		command: ({ data }) =>

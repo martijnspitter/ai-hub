@@ -18,6 +18,7 @@ const noteOf = (note: string | undefined) => (note?.trim() ? { note: note.trim()
 export const askActions = [
 	defineAction({
 		id: "ask.answer",
+		group: "inbox",
 		label: "actions.ask.answer",
 		where: "ask",
 		command: ({ data }) =>
@@ -50,6 +51,7 @@ export const askActions = [
 	// "Add a note" (#406): opens the note field of the selected choice or approve ask; the note is sent with its answer.
 	defineAction({
 		id: "ask.note",
+		group: "inbox",
 		label: "actions.ask.note",
 		where: "ask",
 		keybinding: "n",
@@ -60,6 +62,7 @@ export const askActions = [
 	}),
 	defineAction({
 		id: "ask.approve",
+		group: "inbox",
 		label: "actions.ask.approve",
 		where: "ask",
 		keybinding: "a",
@@ -83,6 +86,7 @@ export const askActions = [
 	}),
 	defineAction({
 		id: "ask.deny",
+		group: "inbox",
 		label: "actions.ask.deny",
 		where: "ask",
 		keybinding: "d",
@@ -98,6 +102,7 @@ export const askActions = [
 	// The toast's Undo, and `mod+z` while a toast shows (the toast publishes the `pending-answer` context).
 	defineAction({
 		id: "ask.undo",
+		group: "inbox",
 		label: "actions.ask.undo",
 		where: "pending-answer",
 		keybinding: "mod+z",
@@ -106,6 +111,7 @@ export const askActions = [
 	// Closing the toast sends the waiting answer now.
 	defineAction({
 		id: "ask.sendNow",
+		group: "inbox",
 		label: "actions.ask.sendNow",
 		where: "global",
 		command: ({ data }) => (data.askId ? SendAnswerAskNowCommand({ askId: data.askId }) : null),

@@ -1,16 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { defineAction } from "@/core/actions/action";
+import type { ActionGroup } from "@/core/actions/action-groups";
 import { NavigateCommand } from "@/core/commands/navigate.command";
 import { translate } from "@/core/i18n/translate";
 import type { Place } from "../../types/command-centre.types";
-import { toCommandCentreGroups } from "../command-centre.mapper";
+import { onScreenGroups, toCommandCentreGroups } from "../command-centre.mapper";
 
-const go = (id: string, label: "nav.inbox" | "nav.work" | "nav.sessions", where = "global") =>
-	defineAction({ id, label, where, command: () => NavigateCommand({ path: "/" }) });
+const go = (
+	id: string,
+	label: "nav.inbox" | "nav.work" | "nav.sessions",
+	where = "global",
+	group: ActionGroup = "navigation",
+) => defineAction({ id, group, label, where, command: () => NavigateCommand({ path: "/" }) });
 
 const inbox = go("nav.inbox", "nav.inbox");
-const work = go("nav.work", "nav.work");
-const agent = go("nav.sessions", "nav.sessions", "thread");
+const work = go("nav.work", "nav.work", "global", "app");
+const agent = go("nav.sessions", "nav.sessions", "thread", "thread");
 
 const places: Place[] = [
 	{
@@ -42,62 +47,108 @@ const ids = (groups: ReturnType<typeof toCommandCentreGroups>) =>
 	groups.map((g) => [g.value, g.items.map((i) => i.id)]);
 
 describe("toCommandCentreGroups without a search", () => {
-	it("suggests the view's own actions first, then the global ones and some places", () => {
+	it("lists the groups of what is on screen first, then the rest in order, then some places", () => {
 		expect(ids(toCommandCentreGroups(base))).toEqual([
-			["suggested", ["action:nav.sessions"]],
-			["actions", ["action:nav.inbox", "action:nav.work"]],
+			["thread", ["action:nav.sessions"]],
+			["navigation", ["action:nav.inbox"]],
+			["app", ["action:nav.work"]],
 			["places", ["place:/channels/dev", "place:/agents/agt_1"]],
 		]);
 	});
 
-	it("lists recent items once, in the recent group", () => {
+	it("labels each group from the action groups", () => {
+		expect(toCommandCentreGroups(base).map((g) => g.label)).toEqual([
+			translate("actionGroup.thread"),
+			translate("actionGroup.navigation"),
+			translate("actionGroup.app"),
+			translate("commandCentre.group.places"),
+		]);
+	});
+
+	it("keeps the fixed order when nothing is on screen", () => {
+		const groups = toCommandCentreGroups({ ...base, actions: [work, inbox] });
+		expect(groups.slice(0, 2).map((g) => g.value)).toEqual(["navigation", "app"]);
+	});
+
+	it("puts recent items first, once", () => {
 		const groups = toCommandCentreGroups({
 			...base,
 			recents: ["place:/channels/dev", "action:nav.work", "action:gone"],
 		});
 		expect(ids(groups)).toEqual([
-			["suggested", ["action:nav.sessions"]],
 			["recent", ["place:/channels/dev", "action:nav.work"]],
-			["actions", ["action:nav.inbox"]],
+			["thread", ["action:nav.sessions"]],
+			["navigation", ["action:nav.inbox"]],
 			["places", ["place:/agents/agt_1"]],
 		]);
 	});
 
 	it("shows an action's keys as key caps", () => {
-		const [, actions] = toCommandCentreGroups(base);
-		expect(actions?.items[0]?.keys).toEqual(["G", "I"]);
+		const nav = toCommandCentreGroups(base).find((g) => g.value === "navigation");
+		expect(nav?.items[0]?.keys).toEqual(["G", "I"]);
+	});
+
+	it("finds the groups of what is on screen in one place", () => {
+		expect(onScreenGroups([inbox, work, agent])).toEqual(["thread"]);
+		expect(onScreenGroups([inbox, work])).toEqual([]);
 	});
 });
 
 describe("toCommandCentreGroups with a search", () => {
-	it("finds actions and places that fuzzy-match, best first", () => {
+	it("is one flat list without subheadings, with the group as each row's hint", () => {
 		const groups = toCommandCentreGroups({ ...base, query: "inb" });
 		expect(ids(groups)).toEqual([
-			["actions", ["action:nav.inbox"]],
+			["found", ["action:nav.inbox"]],
 			["search", ["search:inb"]],
 		]);
+		expect(groups[0]?.label).toBe("");
+		expect(groups[0]?.items[0]?.hint).toBe(translate("actionGroup.navigation"));
+	});
+
+	it("says where an action applies after its group", () => {
+		const [found] = toCommandCentreGroups({ ...base, query: "sessions" });
+		expect(found?.items[0]?.hint).toBe(
+			translate("commandCentre.actionHint", {
+				area: translate("actionGroup.thread"),
+				where: translate("keyboard.where.thread"),
+			}),
+		);
 	});
 
 	it("finds a place by its label or its hint", () => {
 		expect(ids(toCommandCentreGroups({ ...base, query: "dev" }))).toEqual([
-			["places", ["place:/channels/dev"]],
+			["found", ["place:/channels/dev"]],
 			["search", ["search:dev"]],
 		]);
 		expect(ids(toCommandCentreGroups({ ...base, query: "anna/agent" }))).toEqual([
-			["places", ["place:/agents/agt_1"]],
+			["found", ["place:/agents/agt_1"]],
 			["search", ["search:anna/agent"]],
 		]);
 	});
 
-	it("puts the group with the best match first, so enter runs the best match", () => {
-		const groups = toCommandCentreGroups({
+	it("ranks actions and places together, best match first, so enter runs the best match", () => {
+		const place: Place = {
+			id: "place:/channels/work",
+			kind: "channel",
+			label: "#work",
+			hint: "",
+			path: "/channels/work",
+		};
+		const mixed = toCommandCentreGroups({
 			...base,
-			actions: [go("nav.sessions", "nav.sessions"), ...base.actions],
-			query: "dev",
+			places: [place, ...places],
+			actions: [go("nav.sessions", "nav.sessions", "global", "navigation"), work],
+			query: "work",
 		});
-		expect(groups[0]?.value).toBe("places");
-		const byAction = toCommandCentreGroups({ ...base, query: "work" });
-		expect(byAction[0]?.value).toBe("actions");
+		expect(
+			mixed[0]?.items
+				.map((i) => i.id)
+				.slice(0, 2)
+				.sort(),
+		).toEqual(["action:nav.work", "place:/channels/work"]);
+		expect(toCommandCentreGroups({ ...base, query: "dev" })[0]?.items[0]?.id).toBe(
+			"place:/channels/dev",
+		);
 	});
 
 	it("is only the search row when nothing matches, so Enter searches", () => {
@@ -106,9 +157,8 @@ describe("toCommandCentreGroups with a search", () => {
 		]);
 	});
 
-	it("labels groups and place kinds from the translations", () => {
+	it("says a place's kind and where it is", () => {
 		const [group] = toCommandCentreGroups({ ...base, query: "dev" });
-		expect(group?.label).toBe(translate("commandCentre.group.places"));
 		expect(group?.items[0]?.hint).toBe(
 			translate("commandCentre.placeHint", {
 				kind: translate("commandCentre.kind.channel"),

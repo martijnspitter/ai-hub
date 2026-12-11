@@ -10,6 +10,7 @@ import { SetChannelRepoCommand } from "../commands/set-channel-repo.command";
 export const channelActions = [
 	defineAction({
 		id: "channel.loadOlderThreads",
+		group: "channel",
 		label: "actions.channel.loadOlderThreads",
 		where: "global",
 		command: ({ data }) =>
@@ -19,6 +20,7 @@ export const channelActions = [
 	}),
 	defineAction({
 		id: "channel.join",
+		group: "channel",
 		label: "actions.channel.join",
 		where: "global",
 		command: ({ data }) =>
@@ -26,6 +28,7 @@ export const channelActions = [
 	}),
 	defineAction({
 		id: "channel.create",
+		group: "channel",
 		label: "actions.channel.create",
 		where: "global",
 		command: ({ data }) =>
@@ -36,6 +39,7 @@ export const channelActions = [
 	// "Repo…" (#522): a channel's thread list publishes `channelId` and `channelRepo`; the choice is `channel.setRepo`.
 	defineAction({
 		id: "channel.chooseRepo",
+		group: "channel",
 		label: "actions.channel.chooseRepo",
 		where: "channel",
 		command: ({ data }) =>
@@ -44,6 +48,7 @@ export const channelActions = [
 	// The repo the channel's new threads work in (#522); `repo` is a normalised remote, or "" for none.
 	defineAction({
 		id: "channel.setRepo",
+		group: "channel",
 		label: "actions.channel.setRepo",
 		where: "global",
 		command: ({ data }) =>

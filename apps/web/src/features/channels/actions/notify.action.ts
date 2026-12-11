@@ -11,6 +11,7 @@ import { SetThreadNotifyCommand } from "../commands/set-thread-notify.command";
 export const notifyActions = [
 	defineAction({
 		id: "thread.toggleMute",
+		group: "thread",
 		label: "actions.thread.toggleMute",
 		where: "thread",
 		keybinding: "m",
@@ -24,6 +25,7 @@ export const notifyActions = [
 	}),
 	defineAction({
 		id: "thread.toggleFollow",
+		group: "thread",
 		label: "actions.thread.toggleFollow",
 		where: "thread",
 		keybinding: "f",
@@ -37,6 +39,7 @@ export const notifyActions = [
 	}),
 	defineAction({
 		id: "channel.toggleMute",
+		group: "channel",
 		label: "actions.channel.toggleMute",
 		where: "global",
 		command: ({ data }) =>
@@ -49,6 +52,7 @@ export const notifyActions = [
 	}),
 	defineAction({
 		id: "channel.toggleFollow",
+		group: "channel",
 		label: "actions.channel.toggleFollow",
 		where: "global",
 		command: ({ data }) =>

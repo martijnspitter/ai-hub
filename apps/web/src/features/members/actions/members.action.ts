@@ -22,6 +22,7 @@ import { SetUserRoleCommand } from "../commands/set-user-role.command";
 export const membersActions = [
 	defineAction({
 		id: "members.makeAdmin",
+		group: "preferences",
 		label: "actions.members.makeAdmin",
 		where: "member",
 		command: ({ data }) =>
@@ -31,6 +32,7 @@ export const membersActions = [
 	}),
 	defineAction({
 		id: "members.makeMember",
+		group: "preferences",
 		label: "actions.members.makeMember",
 		where: "member",
 		command: ({ data }) =>
@@ -40,6 +42,7 @@ export const membersActions = [
 	}),
 	defineAction({
 		id: "members.askMakeMember",
+		group: "preferences",
 		label: "actions.members.askMakeMember",
 		where: "member",
 		command: ({ data }) =>
@@ -52,6 +55,7 @@ export const membersActions = [
 	}),
 	defineAction({
 		id: "members.askDeactivate",
+		group: "preferences",
 		label: "actions.members.askDeactivate",
 		where: "member",
 		command: ({ data }) =>
@@ -64,6 +68,7 @@ export const membersActions = [
 	}),
 	defineAction({
 		id: "members.cancelAsk",
+		group: "preferences",
 		label: "actions.members.cancelAsk",
 		where: "global",
 		command: ({ data }) =>
@@ -73,6 +78,7 @@ export const membersActions = [
 	}),
 	defineAction({
 		id: "members.deactivate",
+		group: "preferences",
 		label: "actions.members.deactivate",
 		where: "global",
 		command: ({ data }) =>
@@ -80,6 +86,7 @@ export const membersActions = [
 	}),
 	defineAction({
 		id: "members.reactivate",
+		group: "preferences",
 		label: "actions.members.reactivate",
 		where: "member",
 		command: ({ data }) =>

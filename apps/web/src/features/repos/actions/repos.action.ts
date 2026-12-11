@@ -15,6 +15,7 @@ import { RemoveRepoCommand } from "../commands/remove-repo.command";
 export const reposActions = [
 	defineAction({
 		id: "repos.add",
+		group: "preferences",
 		label: "actions.repos.add",
 		where: "global",
 		command: ({ data }) =>
@@ -28,6 +29,7 @@ export const reposActions = [
 	}),
 	defineAction({
 		id: "repos.askRemove",
+		group: "preferences",
 		label: "actions.repos.askRemove",
 		where: "global",
 		command: ({ data }) =>
@@ -40,6 +42,7 @@ export const reposActions = [
 	}),
 	defineAction({
 		id: "repos.cancelRemove",
+		group: "preferences",
 		label: "actions.repos.cancelRemove",
 		where: "global",
 		command: ({ data }) =>
@@ -47,6 +50,7 @@ export const reposActions = [
 	}),
 	defineAction({
 		id: "repos.remove",
+		group: "preferences",
 		label: "actions.repos.remove",
 		where: "global",
 		command: ({ data }) => (data.repoId ? RemoveRepoCommand({ id: data.repoId }) : null),
