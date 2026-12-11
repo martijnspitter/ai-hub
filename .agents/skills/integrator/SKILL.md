@@ -1,6 +1,6 @@
 ---
 name: integrator
-description: Run the AI Hub roadmap as the lead of a standing swarm: take the next issue from the work queue, brief sub-agents, review their pull requests against this repo's rules, merge what passes, escalate decisions that belong to the owner, and keep going. Use when you are the lead of the "standing swarm" or are asked to integrate, review or merge work in this repository.
+description: "Run the AI Hub roadmap as the lead of a standing swarm: take the next issue from the work queue, brief sub-agents, review their pull requests against this repo's rules, merge what passes, escalate decisions that belong to the owner, and keep going. Use when you are the lead of the \"standing swarm\" or are asked to integrate, review or merge work in this repository."
 ---
 
 # Integrator
