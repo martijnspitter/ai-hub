@@ -304,7 +304,8 @@ from the `user.*` events, `g b`, admins only) are done, see M3):
   channels and direct conversations, API 0.4.18; the web part, reading `starred` and moving the local stars, is still to do);
 - the command centre: commands grouped under subheadings, search as its own view ("Search threads for …", no hits at
   the root), and it resumes where you left off for 90 seconds (#648); progress: part 1 of 3, the root lists commands and places, never search results, and ends a typed list with
-  "Search threads for …" (`g /` is gone);
+  "Search threads for …" (`g /` is gone); part 2 of 3: every action has a `group`, the idle root has subheadings (the groups of
+  what is on screen first), a typed list is flat and ranked, `?` and `docs/design/actions.md` use the same groups;
 - **accessibility checks** (#296, `priority/later`); changing keybindings (#215, failed the gate in round 8; the owner
   keeps it for now).
 

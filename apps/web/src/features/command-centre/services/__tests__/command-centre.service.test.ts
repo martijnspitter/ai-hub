@@ -21,12 +21,14 @@ function setup() {
 	};
 	const registry = new ActionRegistry().register(
 		defineAction({
+			group: "app",
 			id: "nav.open",
 			label: "nav.work",
 			where: "global",
 			command: ({ data }) => (data.path ? NavigateCommand({ path: data.path }) : null),
 		}),
 		defineAction({
+			group: "app",
 			id: "commandCentre.push",
 			label: "nav.work",
 			where: "global",
@@ -35,8 +37,15 @@ function setup() {
 					? ChangeCommandCentreCommand({ push: { view: data.view, query: data.query ?? "" } })
 					: null,
 		}),
-		defineAction({ id: "ping", label: "nav.work", where: "global", command: () => Ping() }),
 		defineAction({
+			group: "app",
+			id: "ping",
+			label: "nav.work",
+			where: "global",
+			command: () => Ping(),
+		}),
+		defineAction({
+			group: "app",
 			id: "needs.ask",
 			label: "nav.work",
 			where: "ask",

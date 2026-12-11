@@ -11,12 +11,14 @@ import { StopSubAgentCommand } from "../commands/stop-sub-agent.command";
 export const subAgentActions = [
 	defineAction({
 		id: "subAgent.choose",
+		group: "agent",
 		label: "actions.subAgent.choose",
 		where: "global",
 		command: () => OpenCommandViewCommand({ view: "work.subAgentsToStop" }),
 	}),
 	defineAction({
 		id: "subAgent.confirmStop",
+		group: "agent",
 		label: "actions.subAgent.confirmStop",
 		where: "global",
 		command: ({ data }) =>
@@ -33,6 +35,7 @@ export const subAgentActions = [
 	}),
 	defineAction({
 		id: "subAgent.stop",
+		group: "agent",
 		label: "actions.subAgent.stop",
 		where: "sub-agent",
 		keybinding: "shift+x",

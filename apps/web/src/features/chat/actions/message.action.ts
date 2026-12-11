@@ -18,6 +18,7 @@ import { ReplyToThreadCommand } from "../commands/reply-to-thread.command";
 export const messageActions = [
 	defineAction({
 		id: "message.send",
+		group: "composer",
 		label: "actions.message.send",
 		where: "global",
 		keybinding: "mod+enter",
@@ -56,6 +57,7 @@ export const messageActions = [
 	// is `withoutAnswer` now. A draft command, like typing.
 	defineAction({
 		id: "message.toggleAnswer",
+		group: "composer",
 		label: "actions.message.toggleAnswer",
 		where: "composer-ask",
 		keybinding: "mod+alt+a",
@@ -70,6 +72,7 @@ export const messageActions = [
 	}),
 	defineAction({
 		id: "message.discard",
+		group: "composer",
 		label: "actions.message.discard",
 		where: "global",
 		command: ({ data }) =>
@@ -77,6 +80,7 @@ export const messageActions = [
 	}),
 	defineAction({
 		id: "conversation.start",
+		group: "navigation",
 		label: "actions.conversation.start",
 		where: "global",
 		command: ({ data }) =>
@@ -90,6 +94,7 @@ export const messageActions = [
 	// `g d` and the root row: the command centre in the view of people and agents to talk to.
 	defineAction({
 		id: "conversation.new",
+		group: "navigation",
 		label: "actions.conversation.new",
 		where: "global",
 		keybinding: "g d",
@@ -97,6 +102,7 @@ export const messageActions = [
 	}),
 	defineAction({
 		id: "conversation.loadOlderThreads",
+		group: "navigation",
 		label: "actions.conversation.loadOlderThreads",
 		where: "global",
 		command: ({ data }) =>

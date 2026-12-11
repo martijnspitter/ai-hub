@@ -7,6 +7,7 @@ export const navigationActions = [
 	// takes the place of the current history entry (a link that resolves to another path, `/threads/$threadId`).
 	defineAction({
 		id: "nav.open",
+		group: "navigation",
 		label: "actions.nav.open",
 		where: "global",
 		command: ({ data }) =>
@@ -19,6 +20,7 @@ export const navigationActions = [
 	}),
 	defineAction({
 		id: "nav.work",
+		group: "navigation",
 		label: "actions.nav.work",
 		where: "global",
 		keybinding: "g w",
@@ -26,6 +28,7 @@ export const navigationActions = [
 	}),
 	defineAction({
 		id: "nav.inbox",
+		group: "navigation",
 		label: "actions.nav.inbox",
 		where: "global",
 		keybinding: "g i",
@@ -33,6 +36,7 @@ export const navigationActions = [
 	}),
 	defineAction({
 		id: "nav.sessions",
+		group: "navigation",
 		label: "actions.nav.sessions",
 		where: "global",
 		keybinding: "g x",
@@ -40,6 +44,7 @@ export const navigationActions = [
 	}),
 	defineAction({
 		id: "nav.me",
+		group: "navigation",
 		label: "actions.nav.me",
 		where: "global",
 		keybinding: "g a",
@@ -47,6 +52,7 @@ export const navigationActions = [
 	}),
 	defineAction({
 		id: "nav.swarms",
+		group: "navigation",
 		label: "actions.nav.swarms",
 		where: "global",
 		keybinding: "g r",
@@ -54,6 +60,7 @@ export const navigationActions = [
 	}),
 	defineAction({
 		id: "nav.agents",
+		group: "navigation",
 		label: "actions.nav.agents",
 		where: "global",
 		keybinding: "g p",
@@ -61,6 +68,7 @@ export const navigationActions = [
 	}),
 	defineAction({
 		id: "nav.getStarted",
+		group: "navigation",
 		label: "actions.nav.getStarted",
 		where: "global",
 		command: () => NavigateCommand({ path: "/get-started" }),

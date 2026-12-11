@@ -11,6 +11,7 @@ import { MarkThreadReadCommand } from "../commands/mark-thread-read.command";
 export const inboxActions = [
 	defineAction({
 		id: "inbox.open",
+		group: "inbox",
 		label: "actions.inbox.open",
 		where: "inbox-item",
 		keybinding: "o",
@@ -18,6 +19,7 @@ export const inboxActions = [
 	}),
 	defineAction({
 		id: "inbox.done",
+		group: "inbox",
 		label: "actions.inbox.done",
 		where: "inbox-item",
 		keybinding: "e",
@@ -25,6 +27,7 @@ export const inboxActions = [
 	}),
 	defineAction({
 		id: "thread.markRead",
+		group: "inbox",
 		label: "actions.thread.markRead",
 		where: "global",
 		command: ({ data }) =>

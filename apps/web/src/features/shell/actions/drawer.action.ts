@@ -5,6 +5,7 @@ import { ChangeDrawerCommand } from "@/core/commands/change-drawer.command";
 export const drawerActions = [
 	defineAction({
 		id: "drawer.open",
+		group: "navigation",
 		label: "actions.drawer.open",
 		where: "narrow",
 		keybinding: "g m",
@@ -12,6 +13,7 @@ export const drawerActions = [
 	}),
 	defineAction({
 		id: "drawer.close",
+		group: "navigation",
 		label: "actions.drawer.close",
 		where: "global",
 		command: () => ChangeDrawerCommand({ open: false }),
