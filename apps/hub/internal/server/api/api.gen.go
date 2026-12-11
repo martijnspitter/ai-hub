@@ -2520,8 +2520,11 @@ type Channel struct {
 
 	// RepoRemoved True when the org had `repo` on its list and an admin removed it (remove_repo, #603): the channel keeps it
 	// and reads it as removed. Absent otherwise, also for a repo the org never added.
-	RepoRemoved *bool  `json:"repo_removed,omitempty"`
-	Topic       string `json:"topic"`
+	RepoRemoved *bool `json:"repo_removed,omitempty"`
+
+	// Starred Whether the caller starred it (#654), their own pin. Set by the hub on every read; absent reads as false.
+	Starred *bool  `json:"starred,omitempty"`
+	Topic   string `json:"topic"`
 }
 
 // ChannelNotify `normal`: replies in threads you posted in, direct messages, mentions and asks. `muted`: only asks and mentions.
@@ -3026,6 +3029,9 @@ type DirectConversation struct {
 
 	// Participants People and agents in the conversation. Each one's unit (person + personal agent) can see it.
 	Participants []Actor `json:"participants"`
+
+	// Starred Whether the caller starred it (#654), their own pin. Set by the hub on every read; absent reads as false.
+	Starred *bool `json:"starred,omitempty"`
 }
 
 // DirectConversationCreatedPayload The payload of `direct_conversation.created` (messaging module): records a new direct conversation between people and/or agents.
@@ -3274,6 +3280,9 @@ type EventPayloads struct {
 
 	// SpaceNotifySet The payload of `space.notify_set` (inbox module): records that an actor chose a mode for a channel.
 	SpaceNotifySet *SpaceNotifySetPayload `json:"space.notify_set,omitempty"`
+
+	// SpaceStarSet The payload of `space.star_set` (messaging module): records that the event's actor starred or unstarred a channel or direct conversation.
+	SpaceStarSet *SpaceStarSetPayload `json:"space.star_set,omitempty"`
 
 	// SwarmSettingsUpdated The payload of `swarm.settings_updated` (swarms module): records that the owner changed their agent's swarm settings.
 	SwarmSettingsUpdated *SwarmSettingsUpdatedPayload `json:"swarm.settings_updated,omitempty"`
@@ -5143,6 +5152,12 @@ type SetRunnerSettingsRequest struct {
 	KeepAwake *bool `json:"keep_awake,omitempty"`
 }
 
+// SetStarRequest defines model for SetStarRequest.
+type SetStarRequest struct {
+	// Starred True to star, false to take the star away.
+	Starred bool `json:"starred"`
+}
+
 // SetSwarmSettingsRequest defines model for SetSwarmSettingsRequest.
 type SetSwarmSettingsRequest struct {
 	// MaxSubAgents 0 clears it; at most the hub's limit.
@@ -5185,6 +5200,12 @@ type SpaceNotifySetPayload struct {
 	ActorId string `json:"actor_id"`
 	Mode    string `json:"mode"`
 	SpaceId string `json:"space_id"`
+}
+
+// SpaceStarSetPayload The payload of `space.star_set` (messaging module): records that the event's actor starred or unstarred a channel or direct conversation.
+type SpaceStarSetPayload struct {
+	SpaceId string `json:"space_id"`
+	Starred bool   `json:"starred"`
 }
 
 // StartSwarmRequest defines model for StartSwarmRequest.
@@ -7004,6 +7025,23 @@ type SetChannelRepoParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// SetChannelStarParams defines parameters for SetChannelStar.
+type SetChannelStarParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // ListThreadsParams defines parameters for ListThreads.
 type ListThreadsParams struct {
 	// After Cursor from a previous page's `next_cursor`.
@@ -7113,6 +7151,23 @@ type PostDirectMessageParams struct {
 	// (`HUB_TRIGGER`). The hub derives the new message's `hop` from it (#95); it can only raise the count, never
 	// lower it. An unknown message, or one you can't see, fails with 422 `invalid_trigger`.
 	HubTrigger *Trigger `json:"Hub-Trigger,omitempty"`
+}
+
+// SetDirectConversationStarParams defines parameters for SetDirectConversationStar.
+type SetDirectConversationStarParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // ListDirectConversationThreadsParams defines parameters for ListDirectConversationThreads.
@@ -8320,6 +8375,9 @@ type SetChannelNotifyJSONRequestBody = SetNotifyRequest
 // SetChannelRepoJSONRequestBody defines body for SetChannelRepo for application/json ContentType.
 type SetChannelRepoJSONRequestBody = SetChannelRepoRequest
 
+// SetChannelStarJSONRequestBody defines body for SetChannelStar for application/json ContentType.
+type SetChannelStarJSONRequestBody = SetStarRequest
+
 // FinishCommandInvocationJSONRequestBody defines body for FinishCommandInvocation for application/json ContentType.
 type FinishCommandInvocationJSONRequestBody = FinishCommandInvocationRequest
 
@@ -8328,6 +8386,9 @@ type CreateDirectConversationJSONRequestBody = CreateDirectConversationRequest
 
 // PostDirectMessageJSONRequestBody defines body for PostDirectMessage for application/json ContentType.
 type PostDirectMessageJSONRequestBody = PostMessageRequest
+
+// SetDirectConversationStarJSONRequestBody defines body for SetDirectConversationStar for application/json ContentType.
+type SetDirectConversationStarJSONRequestBody = SetStarRequest
 
 // CreateHandoffJSONRequestBody defines body for CreateHandoff for application/json ContentType.
 type CreateHandoffJSONRequestBody = CreateHandoffRequest
@@ -8938,6 +8999,9 @@ type ServerInterface interface {
 	// SetChannelRepo Set a channel's repo
 	// (POST /channels/{channel}/repo)
 	SetChannelRepo(w http.ResponseWriter, r *http.Request, channel ChannelRef, params SetChannelRepoParams)
+	// SetChannelStar Star or unstar a channel
+	// (POST /channels/{channel}/star)
+	SetChannelStar(w http.ResponseWriter, r *http.Request, channel ChannelRef, params SetChannelStarParams)
 	// ListThreads List a channel's threads
 	// (GET /channels/{channel}/threads)
 	ListThreads(w http.ResponseWriter, r *http.Request, channel ChannelRef, params ListThreadsParams)
@@ -8962,6 +9026,9 @@ type ServerInterface interface {
 	// PostDirectMessage Start a thread in a direct conversation
 	// (POST /conversations/{conversation_id}/messages)
 	PostDirectMessage(w http.ResponseWriter, r *http.Request, conversationId ConversationId, params PostDirectMessageParams)
+	// SetDirectConversationStar Star or unstar a direct conversation
+	// (POST /conversations/{conversation_id}/star)
+	SetDirectConversationStar(w http.ResponseWriter, r *http.Request, conversationId ConversationId, params SetDirectConversationStarParams)
 	// ListDirectConversationThreads List a direct conversation's threads
 	// (GET /conversations/{conversation_id}/threads)
 	ListDirectConversationThreads(w http.ResponseWriter, r *http.Request, conversationId ConversationId, params ListDirectConversationThreadsParams)
@@ -12031,6 +12098,117 @@ func (siw *ServerInterfaceWrapper) SetChannelRepo(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// SetChannelStar operation middleware
+func (siw *ServerInterfaceWrapper) SetChannelStar(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "channel" -------------
+	var channel ChannelRef
+
+	err = runtime.BindStyledParameterWithOptions("simple", "channel", r.PathValue("channel"), &channel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "channel", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetChannelStarParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetChannelStar(w, r, channel, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListThreads operation middleware
 func (siw *ServerInterfaceWrapper) ListThreads(w http.ResponseWriter, r *http.Request) {
 
@@ -12675,6 +12853,117 @@ func (siw *ServerInterfaceWrapper) PostDirectMessage(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PostDirectMessage(w, r, conversationId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetDirectConversationStar operation middleware
+func (siw *ServerInterfaceWrapper) SetDirectConversationStar(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "conversation_id" -------------
+	var conversationId ConversationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "conversation_id", r.PathValue("conversation_id"), &conversationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "conversation_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetDirectConversationStarParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetDirectConversationStar(w, r, conversationId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -20322,6 +20611,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/channels/{channel}", wrapper.GetChannel)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/channels/{channel}/repo", wrapper.SetChannelRepo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/channels/{channel}/notify", wrapper.SetChannelNotify)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/channels/{channel}/star", wrapper.SetChannelStar)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/channels/{channel}/join", wrapper.JoinChannel)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/channels/{channel}/leave", wrapper.LeaveChannel)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/channels/{channel}/threads", wrapper.ListThreads)
@@ -20347,6 +20637,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/conversations", wrapper.ListDirectConversations)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/conversations", wrapper.CreateDirectConversation)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/conversations/{conversation_id}", wrapper.GetDirectConversation)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/conversations/{conversation_id}/star", wrapper.SetDirectConversationStar)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/conversations/{conversation_id}/threads", wrapper.ListDirectConversationThreads)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/conversations/{conversation_id}/messages", wrapper.PostDirectMessage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/bootstrap", wrapper.GetBootstrap)
@@ -22270,6 +22561,47 @@ func (response SetChannelRepodefaultApplicationProblemPlusJSONResponse) VisitSet
 	return err
 }
 
+type SetChannelStarRequestObject struct {
+	Channel ChannelRef `json:"channel"`
+	Params  SetChannelStarParams
+	Body    *SetChannelStarJSONRequestBody
+}
+
+type SetChannelStarResponseObject interface {
+	VisitSetChannelStarResponse(w http.ResponseWriter) error
+}
+
+type SetChannelStar200JSONResponse Channel
+
+func (response SetChannelStar200JSONResponse) VisitSetChannelStarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetChannelStardefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SetChannelStardefaultApplicationProblemPlusJSONResponse) VisitSetChannelStarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListThreadsRequestObject struct {
 	Channel ChannelRef `json:"channel"`
 	Params  ListThreadsParams
@@ -22607,6 +22939,47 @@ type PostDirectMessagedefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response PostDirectMessagedefaultApplicationProblemPlusJSONResponse) VisitPostDirectMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetDirectConversationStarRequestObject struct {
+	ConversationId ConversationId `json:"conversation_id"`
+	Params         SetDirectConversationStarParams
+	Body           *SetDirectConversationStarJSONRequestBody
+}
+
+type SetDirectConversationStarResponseObject interface {
+	VisitSetDirectConversationStarResponse(w http.ResponseWriter) error
+}
+
+type SetDirectConversationStar200JSONResponse DirectConversation
+
+func (response SetDirectConversationStar200JSONResponse) VisitSetDirectConversationStarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetDirectConversationStardefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SetDirectConversationStardefaultApplicationProblemPlusJSONResponse) VisitSetDirectConversationStarResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -26522,6 +26895,9 @@ type StrictServerInterface interface {
 	// SetChannelRepo Set a channel's repo
 	// (POST /channels/{channel}/repo)
 	SetChannelRepo(ctx context.Context, request SetChannelRepoRequestObject) (SetChannelRepoResponseObject, error)
+	// SetChannelStar Star or unstar a channel
+	// (POST /channels/{channel}/star)
+	SetChannelStar(ctx context.Context, request SetChannelStarRequestObject) (SetChannelStarResponseObject, error)
 	// ListThreads List a channel's threads
 	// (GET /channels/{channel}/threads)
 	ListThreads(ctx context.Context, request ListThreadsRequestObject) (ListThreadsResponseObject, error)
@@ -26546,6 +26922,9 @@ type StrictServerInterface interface {
 	// PostDirectMessage Start a thread in a direct conversation
 	// (POST /conversations/{conversation_id}/messages)
 	PostDirectMessage(ctx context.Context, request PostDirectMessageRequestObject) (PostDirectMessageResponseObject, error)
+	// SetDirectConversationStar Star or unstar a direct conversation
+	// (POST /conversations/{conversation_id}/star)
+	SetDirectConversationStar(ctx context.Context, request SetDirectConversationStarRequestObject) (SetDirectConversationStarResponseObject, error)
 	// ListDirectConversationThreads List a direct conversation's threads
 	// (GET /conversations/{conversation_id}/threads)
 	ListDirectConversationThreads(ctx context.Context, request ListDirectConversationThreadsRequestObject) (ListDirectConversationThreadsResponseObject, error)
@@ -28120,6 +28499,40 @@ func (sh *strictHandler) SetChannelRepo(w http.ResponseWriter, r *http.Request, 
 	}
 }
 
+// SetChannelStar operation middleware
+func (sh *strictHandler) SetChannelStar(w http.ResponseWriter, r *http.Request, channel ChannelRef, params SetChannelStarParams) {
+	var request SetChannelStarRequestObject
+
+	request.Channel = channel
+	request.Params = params
+
+	var body SetChannelStarJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetChannelStar(ctx, request.(SetChannelStarRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetChannelStar")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetChannelStarResponseObject); ok {
+		if err := validResponse.VisitSetChannelStarResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListThreads operation middleware
 func (sh *strictHandler) ListThreads(w http.ResponseWriter, r *http.Request, channel ChannelRef, params ListThreadsParams) {
 	var request ListThreadsRequestObject
@@ -28346,6 +28759,40 @@ func (sh *strictHandler) PostDirectMessage(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PostDirectMessageResponseObject); ok {
 		if err := validResponse.VisitPostDirectMessageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetDirectConversationStar operation middleware
+func (sh *strictHandler) SetDirectConversationStar(w http.ResponseWriter, r *http.Request, conversationId ConversationId, params SetDirectConversationStarParams) {
+	var request SetDirectConversationStarRequestObject
+
+	request.ConversationId = conversationId
+	request.Params = params
+
+	var body SetDirectConversationStarJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetDirectConversationStar(ctx, request.(SetDirectConversationStarRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetDirectConversationStar")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetDirectConversationStarResponseObject); ok {
+		if err := validResponse.VisitSetDirectConversationStarResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

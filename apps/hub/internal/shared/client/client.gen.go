@@ -2518,8 +2518,11 @@ type Channel struct {
 
 	// RepoRemoved True when the org had `repo` on its list and an admin removed it (remove_repo, #603): the channel keeps it
 	// and reads it as removed. Absent otherwise, also for a repo the org never added.
-	RepoRemoved *bool  `json:"repo_removed,omitempty"`
-	Topic       string `json:"topic"`
+	RepoRemoved *bool `json:"repo_removed,omitempty"`
+
+	// Starred Whether the caller starred it (#654), their own pin. Set by the hub on every read; absent reads as false.
+	Starred *bool  `json:"starred,omitempty"`
+	Topic   string `json:"topic"`
 }
 
 // ChannelNotify `normal`: replies in threads you posted in, direct messages, mentions and asks. `muted`: only asks and mentions.
@@ -3024,6 +3027,9 @@ type DirectConversation struct {
 
 	// Participants People and agents in the conversation. Each one's unit (person + personal agent) can see it.
 	Participants []Actor `json:"participants"`
+
+	// Starred Whether the caller starred it (#654), their own pin. Set by the hub on every read; absent reads as false.
+	Starred *bool `json:"starred,omitempty"`
 }
 
 // DirectConversationCreatedPayload The payload of `direct_conversation.created` (messaging module): records a new direct conversation between people and/or agents.
@@ -3272,6 +3278,9 @@ type EventPayloads struct {
 
 	// SpaceNotifySet The payload of `space.notify_set` (inbox module): records that an actor chose a mode for a channel.
 	SpaceNotifySet *SpaceNotifySetPayload `json:"space.notify_set,omitempty"`
+
+	// SpaceStarSet The payload of `space.star_set` (messaging module): records that the event's actor starred or unstarred a channel or direct conversation.
+	SpaceStarSet *SpaceStarSetPayload `json:"space.star_set,omitempty"`
 
 	// SwarmSettingsUpdated The payload of `swarm.settings_updated` (swarms module): records that the owner changed their agent's swarm settings.
 	SwarmSettingsUpdated *SwarmSettingsUpdatedPayload `json:"swarm.settings_updated,omitempty"`
@@ -5141,6 +5150,12 @@ type SetRunnerSettingsRequest struct {
 	KeepAwake *bool `json:"keep_awake,omitempty"`
 }
 
+// SetStarRequest defines model for SetStarRequest.
+type SetStarRequest struct {
+	// Starred True to star, false to take the star away.
+	Starred bool `json:"starred"`
+}
+
 // SetSwarmSettingsRequest defines model for SetSwarmSettingsRequest.
 type SetSwarmSettingsRequest struct {
 	// MaxSubAgents 0 clears it; at most the hub's limit.
@@ -5183,6 +5198,12 @@ type SpaceNotifySetPayload struct {
 	ActorId string `json:"actor_id"`
 	Mode    string `json:"mode"`
 	SpaceId string `json:"space_id"`
+}
+
+// SpaceStarSetPayload The payload of `space.star_set` (messaging module): records that the event's actor starred or unstarred a channel or direct conversation.
+type SpaceStarSetPayload struct {
+	SpaceId string `json:"space_id"`
+	Starred bool   `json:"starred"`
 }
 
 // StartSwarmRequest defines model for StartSwarmRequest.
@@ -7002,6 +7023,23 @@ type SetChannelRepoParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// SetChannelStarParams defines parameters for SetChannelStar.
+type SetChannelStarParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // ListThreadsParams defines parameters for ListThreads.
 type ListThreadsParams struct {
 	// After Cursor from a previous page's `next_cursor`.
@@ -7111,6 +7149,23 @@ type PostDirectMessageParams struct {
 	// (`HUB_TRIGGER`). The hub derives the new message's `hop` from it (#95); it can only raise the count, never
 	// lower it. An unknown message, or one you can't see, fails with 422 `invalid_trigger`.
 	HubTrigger *Trigger `json:"Hub-Trigger,omitempty"`
+}
+
+// SetDirectConversationStarParams defines parameters for SetDirectConversationStar.
+type SetDirectConversationStarParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // ListDirectConversationThreadsParams defines parameters for ListDirectConversationThreads.
@@ -8318,6 +8373,9 @@ type SetChannelNotifyJSONRequestBody = SetNotifyRequest
 // SetChannelRepoJSONRequestBody defines body for SetChannelRepo for application/json ContentType.
 type SetChannelRepoJSONRequestBody = SetChannelRepoRequest
 
+// SetChannelStarJSONRequestBody defines body for SetChannelStar for application/json ContentType.
+type SetChannelStarJSONRequestBody = SetStarRequest
+
 // FinishCommandInvocationJSONRequestBody defines body for FinishCommandInvocation for application/json ContentType.
 type FinishCommandInvocationJSONRequestBody = FinishCommandInvocationRequest
 
@@ -8326,6 +8384,9 @@ type CreateDirectConversationJSONRequestBody = CreateDirectConversationRequest
 
 // PostDirectMessageJSONRequestBody defines body for PostDirectMessage for application/json ContentType.
 type PostDirectMessageJSONRequestBody = PostMessageRequest
+
+// SetDirectConversationStarJSONRequestBody defines body for SetDirectConversationStar for application/json ContentType.
+type SetDirectConversationStarJSONRequestBody = SetStarRequest
 
 // CreateHandoffJSONRequestBody defines body for CreateHandoff for application/json ContentType.
 type CreateHandoffJSONRequestBody = CreateHandoffRequest
@@ -9640,6 +9701,32 @@ type ClientInterface interface {
 	// Corresponds with POST /channels/{channel}/repo (the `SetChannelRepo` operationId).
 	SetChannelRepo(ctx context.Context, channel ChannelRef, params *SetChannelRepoParams, body SetChannelRepoJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// SetChannelStarWithBody Star or unstar a channel
+	//
+	// Stars a channel for you (#654), or takes the star away: a pin that follows you to every browser. A star is yours
+	// alone, nobody else sees it, and it changes nothing about the channel. Setting what is already set records nothing.
+	// What you can't see doesn't exist for you: an unknown channel is 404 `channel_not_found`. Person-only: an agent
+	// token gets 403 `person_only`, so an agent never stars for its owner (ADR-0027). Events: `space.star_set`, visible
+	// to your own unit only. The channel's `starred` says where it stands.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /channels/{channel}/star (the `SetChannelStar` operationId).
+	SetChannelStarWithBody(ctx context.Context, channel ChannelRef, params *SetChannelStarParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetChannelStar Star or unstar a channel
+	//
+	// Stars a channel for you (#654), or takes the star away: a pin that follows you to every browser. A star is yours
+	// alone, nobody else sees it, and it changes nothing about the channel. Setting what is already set records nothing.
+	// What you can't see doesn't exist for you: an unknown channel is 404 `channel_not_found`. Person-only: an agent
+	// token gets 403 `person_only`, so an agent never stars for its owner (ADR-0027). Events: `space.star_set`, visible
+	// to your own unit only. The channel's `starred` says where it stands.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /channels/{channel}/star (the `SetChannelStar` operationId).
+	SetChannelStar(ctx context.Context, channel ChannelRef, params *SetChannelStarParams, body SetChannelStarJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListThreads List a channel's threads
 	//
 	// Most recent activity first. Each thread shows its first message and reply count. Archived threads (closed for a
@@ -9756,6 +9843,30 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /conversations/{conversation_id}/messages (the `PostDirectMessage` operationId).
 	PostDirectMessage(ctx context.Context, conversationId ConversationId, params *PostDirectMessageParams, body PostDirectMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetDirectConversationStarWithBody Star or unstar a direct conversation
+	//
+	// Stars a direct conversation for you (#654), or takes the star away, like set_channel_star. Only participants'
+	// units can see a direct conversation; for anyone else it does not exist (404 `conversation_not_found`). Setting what
+	// is already set records nothing. Person-only: an agent token gets 403 `person_only`. Events: `space.star_set`,
+	// visible to your own unit only.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /conversations/{conversation_id}/star (the `SetDirectConversationStar` operationId).
+	SetDirectConversationStarWithBody(ctx context.Context, conversationId ConversationId, params *SetDirectConversationStarParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetDirectConversationStar Star or unstar a direct conversation
+	//
+	// Stars a direct conversation for you (#654), or takes the star away, like set_channel_star. Only participants'
+	// units can see a direct conversation; for anyone else it does not exist (404 `conversation_not_found`). Setting what
+	// is already set records nothing. Person-only: an agent token gets 403 `person_only`. Events: `space.star_set`,
+	// visible to your own unit only.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /conversations/{conversation_id}/star (the `SetDirectConversationStar` operationId).
+	SetDirectConversationStar(ctx context.Context, conversationId ConversationId, params *SetDirectConversationStarParams, body SetDirectConversationStarJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListDirectConversationThreads List a direct conversation's threads
 	//
@@ -10184,7 +10295,9 @@ type ClientInterface interface {
 	// `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 	// a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 	// names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
-	// The invocation is **queued**: this operation wakes nobody and runs nothing, a runner picks it up later (ADR-0038).
+	// The invocation is **queued**: this operation wakes nobody and runs nothing. The daemon on the agent's runner takes it
+	// (`list_command_invocations`, `start_command_invocation`: `running`), runs one turn in the thread and reports `done` or
+	// `failed` (`finish_command_invocation`); while no runner is connected it waits, and the thread says so (ADR-0038).
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -10200,7 +10313,9 @@ type ClientInterface interface {
 	// `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 	// a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 	// names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
-	// The invocation is **queued**: this operation wakes nobody and runs nothing, a runner picks it up later (ADR-0038).
+	// The invocation is **queued**: this operation wakes nobody and runs nothing. The daemon on the agent's runner takes it
+	// (`list_command_invocations`, `start_command_invocation`: `running`), runs one turn in the thread and reports `done` or
+	// `failed` (`finish_command_invocation`); while no runner is connected it waits, and the thread says so (ADR-0038).
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -13021,6 +13136,52 @@ func (c *Client) SetChannelRepo(ctx context.Context, channel ChannelRef, params 
 	return c.Client.Do(req)
 }
 
+// SetChannelStarWithBody Star or unstar a channel
+//
+// Stars a channel for you (#654), or takes the star away: a pin that follows you to every browser. A star is yours
+// alone, nobody else sees it, and it changes nothing about the channel. Setting what is already set records nothing.
+// What you can't see doesn't exist for you: an unknown channel is 404 `channel_not_found`. Person-only: an agent
+// token gets 403 `person_only`, so an agent never stars for its owner (ADR-0027). Events: `space.star_set`, visible
+// to your own unit only. The channel's `starred` says where it stands.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /channels/{channel}/star (the `SetChannelStar` operationId).
+func (c *Client) SetChannelStarWithBody(ctx context.Context, channel ChannelRef, params *SetChannelStarParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetChannelStarRequestWithBody(c.Server, channel, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetChannelStar Star or unstar a channel
+//
+// Stars a channel for you (#654), or takes the star away: a pin that follows you to every browser. A star is yours
+// alone, nobody else sees it, and it changes nothing about the channel. Setting what is already set records nothing.
+// What you can't see doesn't exist for you: an unknown channel is 404 `channel_not_found`. Person-only: an agent
+// token gets 403 `person_only`, so an agent never stars for its owner (ADR-0027). Events: `space.star_set`, visible
+// to your own unit only. The channel's `starred` says where it stands.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /channels/{channel}/star (the `SetChannelStar` operationId).
+func (c *Client) SetChannelStar(ctx context.Context, channel ChannelRef, params *SetChannelStarParams, body SetChannelStarJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetChannelStarRequest(c.Server, channel, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListThreads List a channel's threads
 //
 // Most recent activity first. Each thread shows its first message and reply count. Archived threads (closed for a
@@ -13238,6 +13399,50 @@ func (c *Client) PostDirectMessageWithBody(ctx context.Context, conversationId C
 // Corresponds with POST /conversations/{conversation_id}/messages (the `PostDirectMessage` operationId).
 func (c *Client) PostDirectMessage(ctx context.Context, conversationId ConversationId, params *PostDirectMessageParams, body PostDirectMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPostDirectMessageRequest(c.Server, conversationId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetDirectConversationStarWithBody Star or unstar a direct conversation
+//
+// Stars a direct conversation for you (#654), or takes the star away, like set_channel_star. Only participants'
+// units can see a direct conversation; for anyone else it does not exist (404 `conversation_not_found`). Setting what
+// is already set records nothing. Person-only: an agent token gets 403 `person_only`. Events: `space.star_set`,
+// visible to your own unit only.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /conversations/{conversation_id}/star (the `SetDirectConversationStar` operationId).
+func (c *Client) SetDirectConversationStarWithBody(ctx context.Context, conversationId ConversationId, params *SetDirectConversationStarParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetDirectConversationStarRequestWithBody(c.Server, conversationId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetDirectConversationStar Star or unstar a direct conversation
+//
+// Stars a direct conversation for you (#654), or takes the star away, like set_channel_star. Only participants'
+// units can see a direct conversation; for anyone else it does not exist (404 `conversation_not_found`). Setting what
+// is already set records nothing. Person-only: an agent token gets 403 `person_only`. Events: `space.star_set`,
+// visible to your own unit only.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /conversations/{conversation_id}/star (the `SetDirectConversationStar` operationId).
+func (c *Client) SetDirectConversationStar(ctx context.Context, conversationId ConversationId, params *SetDirectConversationStarParams, body SetDirectConversationStarJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetDirectConversationStarRequest(c.Server, conversationId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -14045,7 +14250,9 @@ func (c *Client) UnlinkExtension(ctx context.Context, extensionId ExtensionId, p
 // `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 // a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 // names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
-// The invocation is **queued**: this operation wakes nobody and runs nothing, a runner picks it up later (ADR-0038).
+// The invocation is **queued**: this operation wakes nobody and runs nothing. The daemon on the agent's runner takes it
+// (`list_command_invocations`, `start_command_invocation`: `running`), runs one turn in the thread and reports `done` or
+// `failed` (`finish_command_invocation`); while no runner is connected it waits, and the thread says so (ADR-0038).
 //
 // Takes any type of body and a specified content type.
 //
@@ -14071,7 +14278,9 @@ func (c *Client) RunCommandWithBody(ctx context.Context, extensionId ExtensionId
 // `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 // a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 // names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
-// The invocation is **queued**: this operation wakes nobody and runs nothing, a runner picks it up later (ADR-0038).
+// The invocation is **queued**: this operation wakes nobody and runs nothing. The daemon on the agent's runner takes it
+// (`list_command_invocations`, `start_command_invocation`: `running`), runs one turn in the thread and reports `done` or
+// `failed` (`finish_command_invocation`); while no runner is connected it waits, and the thread says so (ADR-0038).
 //
 // Takes a body of the `application/json` content type.
 //
@@ -19275,6 +19484,99 @@ func NewSetChannelRepoRequestWithBody(server string, channel ChannelRef, params 
 	return req, nil
 }
 
+// NewSetChannelStarRequest calls the generic SetChannelStar builder with application/json body
+func NewSetChannelStarRequest(server string, channel ChannelRef, params *SetChannelStarParams, body SetChannelStarJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetChannelStarRequestWithBody(server, channel, params, "application/json", bodyReader)
+}
+
+// NewSetChannelStarRequestWithBody constructs an http.Request for the SetChannelStar method, with any body, and a specified content type
+func NewSetChannelStarRequestWithBody(server string, channel ChannelRef, params *SetChannelStarParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "channel", channel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/channels/" + pathParam0 + "/star"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewListThreadsRequest constructs an http.Request for the ListThreads method
 func NewListThreadsRequest(server string, channel ChannelRef, params *ListThreadsParams) (*http.Request, error) {
 	var err error
@@ -19894,6 +20196,99 @@ func NewPostDirectMessageRequestWithBody(server string, conversationId Conversat
 			}
 
 			req.Header.Set("Hub-Trigger", headerParam4)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewSetDirectConversationStarRequest calls the generic SetDirectConversationStar builder with application/json body
+func NewSetDirectConversationStarRequest(server string, conversationId ConversationId, params *SetDirectConversationStarParams, body SetDirectConversationStarJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetDirectConversationStarRequestWithBody(server, conversationId, params, "application/json", bodyReader)
+}
+
+// NewSetDirectConversationStarRequestWithBody constructs an http.Request for the SetDirectConversationStar method, with any body, and a specified content type
+func NewSetDirectConversationStarRequestWithBody(server string, conversationId ConversationId, params *SetDirectConversationStarParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "conversation_id", conversationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/conversations/" + pathParam0 + "/star"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
 		}
 
 	}
@@ -27631,6 +28026,32 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /channels/{channel}/repo (the `SetChannelRepo` operationId).
 	SetChannelRepoWithResponse(ctx context.Context, channel ChannelRef, params *SetChannelRepoParams, body SetChannelRepoJSONRequestBody, reqEditors ...RequestEditorFn) (*SetChannelRepoResponse, error)
 
+	// SetChannelStarWithBodyWithResponse Star or unstar a channel
+	//
+	// Stars a channel for you (#654), or takes the star away: a pin that follows you to every browser. A star is yours
+	// alone, nobody else sees it, and it changes nothing about the channel. Setting what is already set records nothing.
+	// What you can't see doesn't exist for you: an unknown channel is 404 `channel_not_found`. Person-only: an agent
+	// token gets 403 `person_only`, so an agent never stars for its owner (ADR-0027). Events: `space.star_set`, visible
+	// to your own unit only. The channel's `starred` says where it stands.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /channels/{channel}/star (the `SetChannelStar` operationId).
+	SetChannelStarWithBodyWithResponse(ctx context.Context, channel ChannelRef, params *SetChannelStarParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetChannelStarResponse, error)
+
+	// SetChannelStarWithResponse Star or unstar a channel
+	//
+	// Stars a channel for you (#654), or takes the star away: a pin that follows you to every browser. A star is yours
+	// alone, nobody else sees it, and it changes nothing about the channel. Setting what is already set records nothing.
+	// What you can't see doesn't exist for you: an unknown channel is 404 `channel_not_found`. Person-only: an agent
+	// token gets 403 `person_only`, so an agent never stars for its owner (ADR-0027). Events: `space.star_set`, visible
+	// to your own unit only. The channel's `starred` says where it stands.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /channels/{channel}/star (the `SetChannelStar` operationId).
+	SetChannelStarWithResponse(ctx context.Context, channel ChannelRef, params *SetChannelStarParams, body SetChannelStarJSONRequestBody, reqEditors ...RequestEditorFn) (*SetChannelStarResponse, error)
+
 	// ListThreadsWithResponse List a channel's threads
 	//
 	// Most recent activity first. Each thread shows its first message and reply count. Archived threads (closed for a
@@ -27757,6 +28178,30 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /conversations/{conversation_id}/messages (the `PostDirectMessage` operationId).
 	PostDirectMessageWithResponse(ctx context.Context, conversationId ConversationId, params *PostDirectMessageParams, body PostDirectMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*PostDirectMessageResponse, error)
+
+	// SetDirectConversationStarWithBodyWithResponse Star or unstar a direct conversation
+	//
+	// Stars a direct conversation for you (#654), or takes the star away, like set_channel_star. Only participants'
+	// units can see a direct conversation; for anyone else it does not exist (404 `conversation_not_found`). Setting what
+	// is already set records nothing. Person-only: an agent token gets 403 `person_only`. Events: `space.star_set`,
+	// visible to your own unit only.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /conversations/{conversation_id}/star (the `SetDirectConversationStar` operationId).
+	SetDirectConversationStarWithBodyWithResponse(ctx context.Context, conversationId ConversationId, params *SetDirectConversationStarParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetDirectConversationStarResponse, error)
+
+	// SetDirectConversationStarWithResponse Star or unstar a direct conversation
+	//
+	// Stars a direct conversation for you (#654), or takes the star away, like set_channel_star. Only participants'
+	// units can see a direct conversation; for anyone else it does not exist (404 `conversation_not_found`). Setting what
+	// is already set records nothing. Person-only: an agent token gets 403 `person_only`. Events: `space.star_set`,
+	// visible to your own unit only.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /conversations/{conversation_id}/star (the `SetDirectConversationStar` operationId).
+	SetDirectConversationStarWithResponse(ctx context.Context, conversationId ConversationId, params *SetDirectConversationStarParams, body SetDirectConversationStarJSONRequestBody, reqEditors ...RequestEditorFn) (*SetDirectConversationStarResponse, error)
 
 	// ListDirectConversationThreadsWithResponse List a direct conversation's threads
 	//
@@ -28227,7 +28672,9 @@ type ClientWithResponsesInterface interface {
 	// `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 	// a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 	// names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
-	// The invocation is **queued**: this operation wakes nobody and runs nothing, a runner picks it up later (ADR-0038).
+	// The invocation is **queued**: this operation wakes nobody and runs nothing. The daemon on the agent's runner takes it
+	// (`list_command_invocations`, `start_command_invocation`: `running`), runs one turn in the thread and reports `done` or
+	// `failed` (`finish_command_invocation`); while no runner is connected it waits, and the thread says so (ADR-0038).
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -28243,7 +28690,9 @@ type ClientWithResponsesInterface interface {
 	// `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 	// a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 	// names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
-	// The invocation is **queued**: this operation wakes nobody and runs nothing, a runner picks it up later (ADR-0038).
+	// The invocation is **queued**: this operation wakes nobody and runs nothing. The daemon on the agent's runner takes it
+	// (`list_command_invocations`, `start_command_invocation`: `running`), runs one turn in the thread and reports `done` or
+	// `failed` (`finish_command_invocation`); while no runner is connected it waits, and the thread says so (ADR-0038).
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -31936,6 +32385,54 @@ func (r SetChannelRepoResponse) ContentType() string {
 	return ""
 }
 
+type SetChannelStarResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Channel
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetChannelStarResponse) GetJSON200() *Channel {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetChannelStarResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetChannelStarResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetChannelStarResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetChannelStarResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetChannelStarResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListThreadsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -32351,6 +32848,54 @@ func (r PostDirectMessageResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r PostDirectMessageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetDirectConversationStarResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *DirectConversation
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetDirectConversationStarResponse) GetJSON200() *DirectConversation {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetDirectConversationStarResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetDirectConversationStarResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetDirectConversationStarResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetDirectConversationStarResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetDirectConversationStarResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -38107,6 +38652,44 @@ func (c *ClientWithResponses) SetChannelRepoWithResponse(ctx context.Context, ch
 	return ParseSetChannelRepoResponse(rsp)
 }
 
+// SetChannelStarWithBodyWithResponse Star or unstar a channel
+//
+// Stars a channel for you (#654), or takes the star away: a pin that follows you to every browser. A star is yours
+// alone, nobody else sees it, and it changes nothing about the channel. Setting what is already set records nothing.
+// What you can't see doesn't exist for you: an unknown channel is 404 `channel_not_found`. Person-only: an agent
+// token gets 403 `person_only`, so an agent never stars for its owner (ADR-0027). Events: `space.star_set`, visible
+// to your own unit only. The channel's `starred` says where it stands.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /channels/{channel}/star (the `SetChannelStar` operationId).
+func (c *ClientWithResponses) SetChannelStarWithBodyWithResponse(ctx context.Context, channel ChannelRef, params *SetChannelStarParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetChannelStarResponse, error) {
+	rsp, err := c.SetChannelStarWithBody(ctx, channel, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetChannelStarResponse(rsp)
+}
+
+// SetChannelStarWithResponse Star or unstar a channel
+//
+// Stars a channel for you (#654), or takes the star away: a pin that follows you to every browser. A star is yours
+// alone, nobody else sees it, and it changes nothing about the channel. Setting what is already set records nothing.
+// What you can't see doesn't exist for you: an unknown channel is 404 `channel_not_found`. Person-only: an agent
+// token gets 403 `person_only`, so an agent never stars for its owner (ADR-0027). Events: `space.star_set`, visible
+// to your own unit only. The channel's `starred` says where it stands.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /channels/{channel}/star (the `SetChannelStar` operationId).
+func (c *ClientWithResponses) SetChannelStarWithResponse(ctx context.Context, channel ChannelRef, params *SetChannelStarParams, body SetChannelStarJSONRequestBody, reqEditors ...RequestEditorFn) (*SetChannelStarResponse, error) {
+	rsp, err := c.SetChannelStar(ctx, channel, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetChannelStarResponse(rsp)
+}
+
 // ListThreadsWithResponse List a channel's threads
 //
 // Most recent activity first. Each thread shows its first message and reply count. Archived threads (closed for a
@@ -38298,6 +38881,42 @@ func (c *ClientWithResponses) PostDirectMessageWithResponse(ctx context.Context,
 		return nil, err
 	}
 	return ParsePostDirectMessageResponse(rsp)
+}
+
+// SetDirectConversationStarWithBodyWithResponse Star or unstar a direct conversation
+//
+// Stars a direct conversation for you (#654), or takes the star away, like set_channel_star. Only participants'
+// units can see a direct conversation; for anyone else it does not exist (404 `conversation_not_found`). Setting what
+// is already set records nothing. Person-only: an agent token gets 403 `person_only`. Events: `space.star_set`,
+// visible to your own unit only.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /conversations/{conversation_id}/star (the `SetDirectConversationStar` operationId).
+func (c *ClientWithResponses) SetDirectConversationStarWithBodyWithResponse(ctx context.Context, conversationId ConversationId, params *SetDirectConversationStarParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetDirectConversationStarResponse, error) {
+	rsp, err := c.SetDirectConversationStarWithBody(ctx, conversationId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetDirectConversationStarResponse(rsp)
+}
+
+// SetDirectConversationStarWithResponse Star or unstar a direct conversation
+//
+// Stars a direct conversation for you (#654), or takes the star away, like set_channel_star. Only participants'
+// units can see a direct conversation; for anyone else it does not exist (404 `conversation_not_found`). Setting what
+// is already set records nothing. Person-only: an agent token gets 403 `person_only`. Events: `space.star_set`,
+// visible to your own unit only.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /conversations/{conversation_id}/star (the `SetDirectConversationStar` operationId).
+func (c *ClientWithResponses) SetDirectConversationStarWithResponse(ctx context.Context, conversationId ConversationId, params *SetDirectConversationStarParams, body SetDirectConversationStarJSONRequestBody, reqEditors ...RequestEditorFn) (*SetDirectConversationStarResponse, error) {
+	rsp, err := c.SetDirectConversationStar(ctx, conversationId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetDirectConversationStarResponse(rsp)
 }
 
 // ListDirectConversationThreadsWithResponse List a direct conversation's threads
@@ -38991,7 +39610,9 @@ func (c *ClientWithResponses) UnlinkExtensionWithResponse(ctx context.Context, e
 // `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 // a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 // names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
-// The invocation is **queued**: this operation wakes nobody and runs nothing, a runner picks it up later (ADR-0038).
+// The invocation is **queued**: this operation wakes nobody and runs nothing. The daemon on the agent's runner takes it
+// (`list_command_invocations`, `start_command_invocation`: `running`), runs one turn in the thread and reports `done` or
+// `failed` (`finish_command_invocation`); while no runner is connected it waits, and the thread says so (ADR-0038).
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -39013,7 +39634,9 @@ func (c *ClientWithResponses) RunCommandWithBodyWithResponse(ctx context.Context
 // `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 // a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 // names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
-// The invocation is **queued**: this operation wakes nobody and runs nothing, a runner picks it up later (ADR-0038).
+// The invocation is **queued**: this operation wakes nobody and runs nothing. The daemon on the agent's runner takes it
+// (`list_command_invocations`, `start_command_invocation`: `running`), runs one turn in the thread and reports `done` or
+// `failed` (`finish_command_invocation`); while no runner is connected it waits, and the thread says so (ADR-0038).
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -42631,6 +43254,39 @@ func ParseSetChannelRepoResponse(rsp *http.Response) (*SetChannelRepoResponse, e
 	return response, nil
 }
 
+// ParseSetChannelStarResponse parses an HTTP response from a SetChannelStarWithResponse call
+func ParseSetChannelStarResponse(rsp *http.Response) (*SetChannelStarResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetChannelStarResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Channel
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListThreadsResponse parses an HTTP response from a ListThreadsWithResponse call
 func ParseListThreadsResponse(rsp *http.Response) (*ListThreadsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -42904,6 +43560,39 @@ func ParsePostDirectMessageResponse(rsp *http.Response) (*PostDirectMessageRespo
 			return nil, err
 		}
 		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetDirectConversationStarResponse parses an HTTP response from a SetDirectConversationStarWithResponse call
+func ParseSetDirectConversationStarResponse(rsp *http.Response) (*SetDirectConversationStarResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetDirectConversationStarResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DirectConversation
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem
