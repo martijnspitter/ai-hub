@@ -35,12 +35,6 @@ function setup() {
 					? ChangeCommandCentreCommand({ push: { view: data.view, query: data.query ?? "" } })
 					: null,
 		}),
-		defineAction({
-			id: "search.openResult",
-			label: "nav.work",
-			where: "global",
-			command: ({ data }) => (data.path ? NavigateCommand({ path: `${data.path}#open` }) : null),
-		}),
 		defineAction({ id: "ping", label: "nav.work", where: "global", command: () => Ping() }),
 		defineAction({
 			id: "needs.ask",
@@ -89,17 +83,6 @@ describe("CommandCentreService.run", () => {
 
 		expect(executed).toEqual([
 			ChangeCommandCentreCommand({ push: { view: "search", query: "a:b" } }),
-		]);
-	});
-
-	it("opens a message result through the search.openResult action, remembering nothing", async () => {
-		const { executed, service } = setup();
-
-		await service.run("result:/channels/dev/threads/msg_1?message=msg_2", context);
-
-		expect(executed).toEqual([
-			ChangeCommandCentreCommand({ panel: null }),
-			NavigateCommand({ path: "/channels/dev/threads/msg_1?message=msg_2#open" }),
 		]);
 	});
 

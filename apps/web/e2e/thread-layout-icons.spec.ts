@@ -126,7 +126,7 @@ test.describe("the panel toggle", () => {
 		await page.keyboard.press("Control+k");
 		const palette = page.getByRole("dialog", { name: "Command centre" });
 		await palette
-			.getByRole("combobox", { name: "Search actions, places and messages" })
+			.getByRole("combobox", { name: "Search actions and places" })
 			.fill("Overview");
 		await expect(palette.getByRole("option", { name: /Show or hide the Overview/ })).toBeVisible();
 	});

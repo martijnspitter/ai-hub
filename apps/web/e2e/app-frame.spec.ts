@@ -240,7 +240,7 @@ for (const place of places) {
 		await page.keyboard.press("Control+k");
 		const palette = page.getByRole("dialog", { name: "Command centre" });
 		await palette
-			.getByRole("combobox", { name: "Search actions, places and messages" })
+			.getByRole("combobox", { name: "Search actions and places" })
 			.fill(place.action);
 		await palette
 			.getByRole("option", { name: new RegExp(place.action) })
@@ -332,7 +332,7 @@ const palette = (page: Page) => page.getByRole("dialog", { name: "Command centre
 /** Runs an action by name from the command centre. */
 async function runFromPalette(page: Page, name: RegExp) {
 	await page.keyboard.press("Control+k");
-	const box = palette(page).getByRole("combobox", { name: "Search actions, places and messages" });
+	const box = palette(page).getByRole("combobox", { name: "Search actions and places" });
 	await expect(box).toBeFocused();
 	await palette(page).getByRole("option", { name }).click();
 	await expect(palette(page)).toBeHidden();

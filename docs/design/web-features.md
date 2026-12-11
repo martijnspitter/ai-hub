@@ -236,7 +236,7 @@ newer read cancels the older with an `AbortSignal`), operators as chips (`shared
 (a channel is `in:#name` added to the query; direct is filtered on the client), a detail pane reading the best match with one
 message around it (`get_thread` with `around`). The snippet is parsed to `<mark>` segments (`shared/lib/search-snippet.ts`), never
 HTML. With nothing typed it lists **recent threads** (`toRecentThreadItems`: the store's, plus one quiet `is:open` read, max 10).
-The command centre's list shows the first hits; "Search messages for …" pushes the view. `/search?q=` is a deep link
+The command centre's root shows no hits (#648); its last row "Search threads for …" and "Search threads…" (`/`) push the view. `/search?q=` is a deep link
 (`CommandViewLinkView` runs `commandCentre.open`).
 
 ## command-centre

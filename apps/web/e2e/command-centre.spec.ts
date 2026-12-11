@@ -60,7 +60,7 @@ const palette = (page: Page) => page.getByRole("dialog", { name: "Command centre
 async function openPalette(page: Page) {
 	await page.keyboard.press("Control+k");
 	await expect(
-		palette(page).getByRole("combobox", { name: "Search actions, places and messages" }),
+		palette(page).getByRole("combobox", { name: "Search actions and places" }),
 	).toBeFocused();
 }
 
@@ -76,10 +76,10 @@ test("Ctrl+K opens the command centre; an action is found, run with enter, and r
 	await page.screenshot({ path: screenshotPath("213-command-centre.png") });
 
 	await page.keyboard.type("inbox");
-	// The one action, then "Search messages for …" under it (the hub's messages come last).
+	// The one action, then "Search threads for …" last: a command, never a hit from the hub.
 	await expect(palette(page).getByRole("option")).toHaveText([
 		/Go to the inbox/,
-		/Search messages for/,
+		/Search threads for “inbox”/,
 	]);
 	await page.keyboard.press("Enter");
 	await expect(page).toHaveURL(/\/inbox$/);
@@ -88,6 +88,19 @@ test("Ctrl+K opens the command centre; an action is found, run with enter, and r
 	await page.keyboard.press("Control+k");
 	await expect(palette(page).getByText("Recent")).toBeVisible();
 	await expect(palette(page).getByRole("option").first()).toContainText("Go to the inbox");
+});
+
+test("the root never searches: no thread or message hits and no /v1/search request, only the Search threads row", async ({
+	page,
+}) => {
+	const asked = await mockSearch(page, () => ({ data: [] }));
+	await open(page, "/channels/dev");
+	await openPalette(page);
+	await page.keyboard.type("migration");
+	await expect(palette(page).getByRole("option")).toHaveText([/Search threads for “migration”/]);
+	// Past the pause the old background search waited for.
+	await page.waitForTimeout(600);
+	expect(asked).toEqual([]);
 });
 
 test("the command centre finds places: a channel, a thread, an agent", async ({ page }) => {

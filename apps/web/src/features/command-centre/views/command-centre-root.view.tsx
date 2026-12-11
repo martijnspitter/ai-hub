@@ -39,9 +39,11 @@ export function CommandCentreRootView() {
 				<Autocomplete.List className="py-1">
 					{(group: CommandCentreGroupViewModel) => (
 						<Autocomplete.Group key={group.value} items={group.items}>
-							<Autocomplete.GroupLabel className="px-4 pt-2 pb-1 font-medium text-ink-muted text-xs">
-								{group.label}
-							</Autocomplete.GroupLabel>
+							{group.label !== "" && (
+								<Autocomplete.GroupLabel className="px-4 pt-2 pb-1 font-medium text-ink-muted text-xs">
+									{group.label}
+								</Autocomplete.GroupLabel>
+							)}
 							<Autocomplete.Collection>
 								{(item: CommandCentreItemViewModel) => (
 									<Autocomplete.Item

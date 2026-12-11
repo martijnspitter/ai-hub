@@ -57,8 +57,7 @@ link, with the values its command needs; it appears in the command centre only w
 | `repos.askRemove` | Remove a repo from the org's list… |  | `change_repo_removal` |
 | `repos.cancelRemove` | Keep the repo on the list |  | `change_repo_removal` |
 | `repos.remove` | Remove the repo from the org's list |  | `remove_repo` |
-| `search.open` | Search messages | `/` | `open_command_view` |
-| `search.goTo` | Go to search | `g /` | `open_command_view` |
+| `search.open` | Search threads… | `/` | `open_command_view` |
 | `search.openResult` | Open the thread at the message |  | `navigate` |
 | `search.openResultInPanel` | Open the thread with its Overview |  | `navigate` |
 | `search.copyLink` | Copy the link to the message |  | `copy_text` |

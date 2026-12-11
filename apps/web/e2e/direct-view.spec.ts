@@ -28,7 +28,7 @@ const later = message("msg_2", "msg_2", anna, "Looking at it now.", "2026-12-01T
 
 const palette = (page: Page) => page.getByRole("dialog", { name: "Command centre" });
 const box = (page: Page) =>
-	palette(page).getByRole("combobox", { name: "Search actions, places and messages" });
+	palette(page).getByRole("combobox", { name: "Search actions and places" });
 const rows = (page: Page) => palette(page).getByRole("listbox").getByRole("option");
 const breadcrumb = (page: Page) => palette(page).getByText("New conversation", { exact: true });
 const detail = (page: Page) =>
@@ -74,7 +74,7 @@ test("the root row opens the same view", async ({ page }) => {
 	await expect(page.getByRole("navigation", { name: "Conversations" })).toBeVisible();
 	await page.keyboard.press("Control+k");
 	await expect(
-		palette(page).getByRole("combobox", { name: "Search actions, places and messages" }),
+		palette(page).getByRole("combobox", { name: "Search actions and places" }),
 	).toBeFocused();
 	await page.keyboard.type("direct conversation");
 	await palette(page)

@@ -151,7 +151,7 @@ test("a command-centre query survives the breakpoint, and reads nothing again", 
 	await page.goto("/channels/dev");
 	await expect(page.getByRole("link", { name: "#dev" }).first()).toBeVisible();
 	await page.keyboard.press("Control+k");
-	const box = page.getByRole("combobox", { name: "Search actions, places and messages" });
+	const box = page.getByRole("combobox", { name: "Search actions and places" });
 	const searched = page.waitForRequest(
 		(request) => new URL(request.url()).pathname === "/v1/search",
 	);
@@ -161,7 +161,7 @@ test("a command-centre query survives the breakpoint, and reads nothing again", 
 
 	const reads = await countReads(page, () => cross(page));
 	await expect(
-		page.getByRole("combobox", { name: "Search actions, places and messages" }),
+		page.getByRole("combobox", { name: "Search actions and places" }),
 	).toHaveValue("inbox");
 	expect(reads).toEqual([]);
 });
