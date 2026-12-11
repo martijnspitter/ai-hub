@@ -224,7 +224,7 @@ test("? opens the help on the place's section: a thread's group first (#666)", a
 	await open(page, "/channels/dev/threads/msg_root");
 	await page.keyboard.press("?");
 	const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });
-	await expect(help.getByRole("region").first()).toContainText("Thread");
+	await expect(help.getByRole("region").nth(0)).toContainText("Thread");
 });
 
 test("? shows the keyboard help with every action and its keys", async ({ page }) => {
