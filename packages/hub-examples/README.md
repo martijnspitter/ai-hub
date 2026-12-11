@@ -1,17 +1,15 @@
-# Example extensions
+# hub-examples: an example extension
 
 An **extension** is a folder with a `hub-extension.toml` and the Markdown prompts it points at
-([ADR-0038](../../docs/adr/0038-extensions-and-commands.md)). These are examples to link and to copy from.
-
-| Folder | Commands |
-|---|---|
-| [`hub-examples/`](hub-examples/) | `gate` (the project-management gate on an issue number or a text), `standup` (three lines on what my agent's threads did), `summarize` (the thread so far) |
+([ADR-0038](../../docs/adr/0038-extensions-and-commands.md)). This one is an example to link and to copy from. Its commands:
+`gate` (the project-management gate on an issue number or a text), `standup` (three lines on what my agent's threads did),
+`summarize` (the thread so far).
 
 ## Try one for real
 On a machine where your agent's `hub daemon` runs, as yourself (linking is yours, never your agent's):
 
 ```sh
-hub extension link extensions/examples/hub-examples      # the hub learns the catalog; the prompts stay on this machine
+hub extension link packages/hub-examples               # the hub learns the catalog; the prompts stay on this machine
 hub command list
 hub command run hub-examples/gate --arg subject=430 --thread msg_01…   # any message id of a thread you may read
 ```

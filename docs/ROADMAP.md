@@ -240,7 +240,7 @@ says the grip is back.
     from the folder `hub extension link` remembered, fills in the arguments and runs one owner-trigger turn in the thread (talk mode, the
     invocation's own session token, `HUB_COMMAND_CONTEXT_JSON`). `queued → running → done | failed` is `command.started` and
     `command.finished`; a missing folder or prompt file, or a command without a thread, fails with a reason the thread shows; an offline runner
-    leaves it queued and the thread says so. The prompt's text never reaches the hub. The example extension is in `extensions/examples/`
+    leaves it queued and the thread says so. The prompt's text never reaches the hub. The example extension is in `packages/hub-examples/`
     (`gate`, `standup`, `summarize`).
     **Left:** the web part (`⌘K` drill-down with the argument form, `/id` in the composer, a group in the command centre, the event lines);
     a token scoped to the one run and the manifest's declared operations (ADR-0038 decision 4, ADR-0034 amendment 2); a command's work-mode turn

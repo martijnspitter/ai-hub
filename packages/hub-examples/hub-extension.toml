@@ -1,5 +1,5 @@
 # An example extension for the hub (ADR-0038): three prompt commands, no code. Link it with
-#   hub extension link extensions/examples/hub-examples
+#   hub extension link packages/hub-examples
 # and run one in a thread:
 #   hub command run hub-examples/gate --arg subject=430 --thread msg_…
 id = "hub-examples"

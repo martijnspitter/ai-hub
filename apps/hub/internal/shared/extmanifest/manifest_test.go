@@ -184,11 +184,11 @@ func TestReadingAPromptFailsInShortSentencesWithoutAPath(t *testing.T) {
 	}
 }
 
-// The example extension of the repository (extensions/examples) stays a valid one: it parses, every prompt reads, and a prompt
+// The example extension of the repository (packages/hub-examples) stays a valid one: it parses, every prompt reads, and a prompt
 // asks only for placeholders a run fills.
 func TestTheExampleExtensionIsValid(t *testing.T) {
 	t.Parallel()
-	fsys := os.DirFS("../../../../../extensions/examples/hub-examples")
+	fsys := os.DirFS("../../../../../packages/hub-examples")
 	m, err := extmanifest.Load(fsys)
 	if err != nil {
 		t.Fatal(err)

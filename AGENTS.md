@@ -23,8 +23,8 @@ Apps and packages, with no monorepo tool: `make` is the single entry point and t
 | `apps/hub/` | the Go module `github.com/martijnspitter/ai-hub/apps/hub`: `cmd/hub`, `cmd/hub-server`, `internal/`, `migrations/`, `sqlc.yaml`, `tools/` (the Go tools module) |
 | `apps/web/` | the React web app |
 | `packages/api/` | the contract: `openapi.yaml`, `redocly.yaml` |
+| `packages/hub-examples/` | an example extension (ADR-0038): a `hub-extension.toml` and its prompts, to link and to copy from; a test keeps it valid |
 | `skills/` | agent skills; `skills/hub/` is the source of `hub skill`: `SKILL.md` (the small stub), `rules.md`, `core.md`, `topics/<topic>.md` |
-| `extensions/examples/` | example extensions (ADR-0038): folders with a `hub-extension.toml` and prompts, to link and to copy from; a test keeps them valid |
 | `deploy/`, `docs/` | self-hosting and install script; ADRs and design docs |
 
 A Go module can't embed files outside it, so `make assets` copies `packages/api/openapi.yaml` and `skills/hub/` (the stub, the core rules, the topics)
