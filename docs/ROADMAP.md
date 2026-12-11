@@ -359,11 +359,12 @@ All three are parked by the owner (`priority/later`).
 - **Done:** the thread's layout toggles are icon buttons (#546): the threads rail has a "Hide threads" icon (`PanelLeftClose`) and the thread header a "Show threads" one (`PanelLeftOpen`) only while the rail is hidden (`thread.toggleList`, `[`); the panel toggle (`PanelRightClose`/`PanelRightOpen`, `thread.panel`, `]`) ends the thread header at every width, hides and shows the panel from `xl` (remembered per browser) and opens the sheet below; tooltips with name and key; the new `IconButton` in `shared/ui`; the thread's side panel moved from `chat` to `thread-overview` (chat's ceiling lowered).
 - **Done:** the Overview hides from inside (#605): a `PanelRightClose` icon at the top right of its Summary runs `thread.overview` (`]`); the thread header shows the `PanelRightOpen` icon only while the Overview is hidden (the phone sheet keeps its own ✕).
 
-**Left:**
-- the Overview panel says less, better (#652, round 9): "Overview" with the status and the hide button aligned, tags for
+- **Done:** the Overview panel says less, better (#652, round 9): "Overview" with the status and the hide button aligned, tags for
   `Agents: n` (amber or red when one stalled or failed; a popover with the agent lines) and `Waiting on you: n`,
-  people as a row of avatars, and only Progress (with what waits on whom, without pull requests and issues) and Links;
-  Agents, Decisions, Waiting, People and Activity go;
+  people as a row of avatars (`shared/ui/avatar-row.tsx`), and only Progress (with what waits on whom, without pull requests and issues; folded, its counts and bar sit under its title) and Links;
+  Agents, Decisions, Waiting, People and Activity go (the web no longer reads the activity).
+
+**Left:**
 - the Overview counts the sub-agents of swarms started from the thread (#612; the owner decides the visibility first);
 - timed messages (#309; failed the gate in round 8: rewrite as "an agent schedules its own follow-up" or close; the
   owner keeps it for now).

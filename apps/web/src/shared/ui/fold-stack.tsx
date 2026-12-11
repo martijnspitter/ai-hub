@@ -21,7 +21,7 @@ interface FoldStackSection {
 	readonly foldLabel: string;
 	readonly folded: boolean;
 	readonly onToggle: () => void;
-	/** Shown in the header while folded, beside the title (Progress keeps its bar); a folded section is otherwise just its title. */
+	/** Shown under the header while folded, full width (Progress keeps its counts and bar); a folded section is otherwise just its title. */
 	readonly foldedSummary?: ReactNode;
 	readonly body: ReactNode;
 }
@@ -70,7 +70,8 @@ export function FoldStack({ head, sections, className, ...props }: FoldStackProp
 			let headers = 0;
 			for (const el of root.querySelectorAll<HTMLElement>("[data-section]")) {
 				const header = el.querySelector<HTMLElement>(":scope > h3");
-				headers += (header?.offsetHeight ?? 0) + 1; // + its border
+				const glance = el.querySelector<HTMLElement>(":scope > [data-fold-summary]");
+				headers += (header?.offsetHeight ?? 0) + (glance?.offsetHeight ?? 0) + 1; // + its border
 				const inner = el.querySelector<HTMLElement>("[data-fold-content]");
 				if (inner && el.dataset.section) contents.set(el.dataset.section, inner.offsetHeight);
 			}
@@ -102,7 +103,7 @@ export function FoldStack({ head, sections, className, ...props }: FoldStackProp
 								: "min-h-[calc(1.75rem+1px+var(--fold-min))] flex-[0_1_auto]",
 						)}
 					>
-						<h3 className="flex min-h-7 flex-none items-center gap-3 font-medium text-ink-muted text-xs">
+						<h3 className="flex min-h-7 flex-none items-center font-medium text-ink-muted text-xs">
 							<button
 								type="button"
 								aria-expanded={!section.folded}
@@ -113,8 +114,12 @@ export function FoldStack({ head, sections, className, ...props }: FoldStackProp
 								<Icon name={section.folded ? "chevronRight" : "chevronDown"} className="size-3" />
 								{section.title}
 							</button>
-							{section.folded && section.foldedSummary}
 						</h3>
+						{section.folded && section.foldedSummary && (
+							<div data-fold-summary={section.id} className="pb-2">
+								{section.foldedSummary}
+							</div>
+						)}
 						{!section.folded && (
 							<div
 								data-fold-body={section.id}

@@ -260,7 +260,6 @@ for (const theme of themes) {
 			await page.screenshot({ path: screenshotPath(`ci-state-${size.name}-${theme}.png`) });
 			if (size.panel) {
 				await page.goto("/channels/dev/threads/msg_root?panel=overview");
-				await page.getByRole("tab", { name: "Links" }).click();
 			}
 			await expect(page.getByTestId("reference-ci")).toHaveCount(2);
 			await page.screenshot({ path: screenshotPath(`ci-state-${size.name}-${theme}-panel.png`) });

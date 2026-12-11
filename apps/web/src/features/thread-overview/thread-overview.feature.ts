@@ -10,10 +10,6 @@ import {
 	createThreadOverviewAdapter,
 	ThreadOverviewAdapterToken,
 } from "./adapters/thread-overview.adapter";
-import {
-	ChangeActivityLimitCommand,
-	createChangeActivityLimitHandler,
-} from "./commands/change-activity-limit.command";
 import { GetThreadOverviewCommand } from "./commands/get-thread-overview.command";
 import {
 	createToggleOverviewSectionsHandler,
@@ -41,7 +37,6 @@ function registerThreadOverviewFeature(container: Container, bus: CommandBus): v
 		GetThreadOverviewCommand,
 		GetThreadOverviewCommand.handler(container.resolve(ThreadOverviewAdapterToken)),
 	);
-	bus.register(ChangeActivityLimitCommand, createChangeActivityLimitHandler());
 	bus.register(
 		ToggleOverviewSectionsCommand,
 		createToggleOverviewSectionsHandler(container.resolve(UiPrefsAdapterToken)),

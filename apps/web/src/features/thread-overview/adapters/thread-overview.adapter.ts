@@ -3,7 +3,6 @@ import { createToken } from "@/core/di/container";
 import { toOverviewReference } from "@/features/references";
 import type { components } from "@/shared/api/schema.gen";
 import type {
-	ActivityEntry,
 	OverviewFields,
 	OverviewPerson,
 	ThreadOverview,
@@ -15,8 +14,8 @@ type ApiOverview = components["schemas"]["ThreadOverview"];
 type ApiActor = components["schemas"]["Actor"];
 
 export interface IThreadOverviewAdapter {
-	/** Where a thread stands now (`get_thread_overview`), with at most `activityLimit` activity entries. */
-	getThreadOverview(threadId: string, activityLimit: number): Promise<ThreadOverview>;
+	/** Where a thread stands now (`get_thread_overview`). The panel shows no activity, so it asks for none. */
+	getThreadOverview(threadId: string): Promise<ThreadOverview>;
 }
 
 export const ThreadOverviewAdapterToken =
@@ -31,18 +30,8 @@ const person = (a: ApiActor): OverviewPerson => ({
 });
 
 const toFields = (o: ApiOverview["overview"]): OverviewFields => ({
-	version: o.version,
 	status: o.status,
 	goal: o.goal,
-	decisions: o.decisions.map((d) => ({ text: d.text, messageId: d.message_id ?? null })),
-	openPoints: o.open_points.map((p) => ({
-		text: p.text,
-		state: p.state,
-		owner: p.owner?.display_name ?? null,
-	})),
-	steps: o.steps.map((s) => ({ title: s.title, state: s.state })),
-	updatedAt: o.updated_at ?? null,
-	updatedBy: o.updated_by?.display_name ?? null,
 });
 
 export function toThreadOverview(o: ApiOverview): ThreadOverview {
@@ -96,28 +85,15 @@ export function toThreadOverview(o: ApiOverview): ThreadOverview {
 				}),
 			),
 		},
-		activity: {
-			items: o.activity.items.map(
-				(e): ActivityEntry => ({
-					type: e.type,
-					at: e.at,
-					actor: e.actor ? person(e.actor) : null,
-					subjectId: e.subject_id,
-					title: e.title,
-					state: e.state ?? null,
-				}),
-			),
-			more: o.activity.more,
-		},
 	};
 }
 
 export function createThreadOverviewAdapter(client: HubApiClient): IThreadOverviewAdapter {
 	return {
-		async getThreadOverview(threadId, activityLimit) {
+		async getThreadOverview(threadId) {
 			const out = await unwrap(
 				client.GET("/threads/{thread_id}/overview", {
-					params: { path: { thread_id: threadId }, query: { activity_limit: activityLimit } },
+					params: { path: { thread_id: threadId }, query: { activity_limit: 0 } },
 				}),
 			);
 			return toThreadOverview(out);

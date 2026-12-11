@@ -27,52 +27,11 @@ export interface WaitingOn {
 	readonly since: string;
 }
 
-/** One entry of the thread's activity, newest first. */
-export interface ActivityEntry {
-	readonly type: string;
-	/** RFC 3339. */
-	readonly at: string;
-	readonly actor: OverviewPerson | null;
-	/** The ask, handoff, agent or message the entry is about (a message for `reference_linked`). */
-	readonly subjectId: string;
-	readonly title: string;
-	readonly state: string | null;
-}
-
-/** One thing the agents decided; `messageId` is where, when they said. */
-interface OverviewDecision {
-	readonly text: string;
-	readonly messageId: string | null;
-}
-
-/** One open point of the Overview. `state` is as the agent set it (a state a newer hub adds is kept). */
-interface OverviewOpenPoint {
-	readonly text: string;
-	readonly state: string;
-	/** The owner's display name, when the hub knows who it is. */
-	readonly owner: string | null;
-}
-
-/** One step of the Overview; `state` keeps a value a newer hub adds. */
-interface OverviewStep {
-	readonly title: string;
-	readonly state: string;
-}
-
-/** The fields the thread's agents keep current (`overview` of the response, #548) and the status shown. */
+/** The fields the thread's agents keep current (`overview` of the response, #548) that the panel shows: the status and the goal. */
 export interface OverviewFields {
-	/** 0 when nothing was ever set. */
-	readonly version: number;
 	/** The status shown: what the agent said, overruled by the facts. `running`, `waiting`, `blocked`, `done`, `idle`; a value a newer hub adds is kept. */
 	readonly status: string;
 	readonly goal: string;
-	readonly decisions: readonly OverviewDecision[];
-	readonly openPoints: readonly OverviewOpenPoint[];
-	readonly steps: readonly OverviewStep[];
-	/** RFC 3339: when an agent last changed it; null when nothing was ever set. */
-	readonly updatedAt: string | null;
-	/** Who changed it last, by display name. */
-	readonly updatedBy: string | null;
 }
 
 /** One thing the thread is about (`topics.items`, #278). `kind` and `bucket` keep a value a newer hub adds. */
@@ -112,94 +71,28 @@ export interface ThreadOverview {
 	/** The Overview's own fields and the status shown (the deprecated `status` card is no longer read). */
 	readonly overview: OverviewFields;
 	readonly topics: ThreadTopics;
-	readonly activity: { readonly items: readonly ActivityEntry[]; readonly more: boolean };
 }
 
-/** The panel's sections that fold, top to bottom; the Summary above them is fixed (#549). */
-export type OverviewSectionId =
-	| "progress"
-	| "decisions"
-	| "agents"
-	| "waiting"
-	| "references"
-	| "participants"
-	| "activity";
+/** The panel's sections that fold, top to bottom; the head above them is fixed (#549, #652). */
+export type OverviewSectionId = "progress" | "references";
 
 /** The sections that fold, in order (`OverviewSectionId`). */
-export const foldableSections: readonly OverviewSectionId[] = [
-	"progress",
-	"decisions",
-	"agents",
-	"waiting",
-	"references",
-	"participants",
-	"activity",
-];
+export const foldableSections: readonly OverviewSectionId[] = ["progress", "references"];
 
-/** How many activity entries a thread's panel asks for at first, and how many more each "Show more" adds. */
-export const ACTIVITY_PAGE = 20;
-/** The most the API gives (`activity_limit`). */
-export const ACTIVITY_MAX = 100;
-
-/** How a section looks: whether it is folded and what it says when it has nothing. */
+/** How a section looks: whether it is folded. A section with nothing to show is left out of the panel. */
 export interface SectionViewModel {
 	readonly id: OverviewSectionId;
 	readonly title: string;
 	readonly folded: boolean;
 	/** The id the fold is remembered by (`sidebar.toggleSection`). */
 	readonly foldKey: string;
-	/** Said instead of the items; null while there are items. */
-	readonly empty: string | null;
 }
 
-/** One item of the Summary: its value, or `null` and what it says instead. */
-interface SummaryItem {
-	readonly text: string | null;
-	readonly empty: string;
-}
+/** How the head's tags are toned: the worst agent state wins. */
+export type TagTone = "neutral" | "warning" | "danger";
 
-/**
- * The Summary (#549): fixed above the folding sections, always the same four items. The status is a badge with an
- * icon, never colour alone.
- */
-export interface SummaryViewModel {
-	readonly title: SummaryItem;
-	readonly status: {
-		/** `running`, `waiting`, `blocked`, `done`, `idle`; a status a newer hub adds is kept. */
-		readonly id: string;
-		readonly label: string;
-		readonly tone: BadgeTone;
-		readonly icon: IconName;
-	};
-	/** "3 agents · 1 working"; the agents the Overview knows. */
-	readonly agents: SummaryItem & { readonly total: number; readonly working: number };
-	readonly goal: SummaryItem;
-}
-
-/** Decisions: what the Overview says was decided, what is open and the steps, owners as the author wrote them. */
-export interface DecisionsViewModel {
-	readonly decisions: readonly {
-		readonly key: string;
-		readonly text: string;
-		readonly messageId: string | null;
-	}[];
-	readonly openPoints: readonly {
-		readonly key: string;
-		readonly text: string;
-		readonly state: { readonly label: string; readonly tone: BadgeTone };
-		/** "Anna has it"; null when nobody has it. */
-		readonly owner: string | null;
-	}[];
-	readonly steps: readonly {
-		readonly key: string;
-		readonly title: string;
-		readonly state: { readonly label: string; readonly tone: BadgeTone };
-	}[];
-	/** "Updated 2 hours ago by Anna's agent"; null while nothing was set. */
-	readonly updated: string | null;
-}
-
-interface AgentRowViewModel {
+/** One agent's line in the `Agents` popover. */
+export interface AgentRowViewModel {
 	readonly id: string;
 	readonly kind: "plain" | "working" | "failed" | "stalled";
 	readonly text: string;
@@ -209,15 +102,46 @@ interface AgentRowViewModel {
 	readonly copyTail: SessionTail | null;
 }
 
-export interface WaitingRowViewModel {
-	readonly id: string;
-	readonly kindLabel: string;
+/** `Agents: 3`: a button opening the agents' lines when there are any, a plain tag when there are none. */
+export interface AgentsTagViewModel {
+	readonly label: string;
+	readonly count: number;
+	readonly tone: TagTone;
+	/** An icon beside a tone that is not neutral, so colour is never the only cue. */
+	readonly icon: IconName | null;
+	/** The popover's title. */
 	readonly title: string;
-	/** "Waiting on Anna, Bob · since Dec 1, 10:30" / "Nobody has taken it yet · since …". */
-	readonly meta: string;
+	readonly rows: readonly AgentRowViewModel[];
 }
 
-/** A participant: round with initials for a person, a hexagon with an `Agent` badge for an agent. */
+/** `Waiting on you: 1`: only while an open ask or handoff of the thread waits on you. */
+export interface WaitingOnYouTagViewModel {
+	readonly label: string;
+	readonly count: number;
+	/** The first one's message, to jump to; null when the hub names none. */
+	readonly messageId: string | null;
+}
+
+/**
+ * The head (#549, #652): the status, the agents tag, what waits on you and the goal. The status is a badge with an
+ * icon, never colour alone.
+ */
+export interface SummaryViewModel {
+	readonly status: {
+		/** `running`, `waiting`, `blocked`, `done`, `idle`; a status a newer hub adds is kept. */
+		readonly id: string;
+		readonly label: string;
+		readonly tone: BadgeTone;
+		readonly icon: IconName;
+	};
+	readonly agents: AgentsTagViewModel;
+	/** Null while nothing waits on you. */
+	readonly waitingOnYou: WaitingOnYouTagViewModel | null;
+	/** The goal, or what is missing. */
+	readonly goal: { readonly text: string | null; readonly empty: string };
+}
+
+/** A participant: round with initials for a person, a hexagon for an agent. */
 export interface PersonRowViewModel {
 	readonly key: string;
 	readonly name: string;
@@ -225,19 +149,21 @@ export interface PersonRowViewModel {
 	readonly handle: string;
 	readonly shape: "round" | "hexagon" | "square";
 	readonly initials: string | null;
-	readonly isAgent: boolean;
-	/** An agent's id, to link its profile. */
-	readonly agentId: string | null;
+	/** An agent's profile; null for a person. */
+	readonly href: string | null;
 	/** The unit colour ("1"–"8"). */
 	readonly unit: string;
 }
 
-export interface ActivityRowViewModel {
-	readonly key: string;
-	readonly text: string;
-	readonly time: string;
-	/** The message to jump to; null when the entry has none. */
-	readonly messageId: string | null;
+/** The people row: the first eight, and the rest behind `+3`. */
+export interface PeopleViewModel {
+	readonly label: string;
+	/** "+3". */
+	readonly moreText: string;
+	/** "3 more people". */
+	readonly moreLabel: string;
+	readonly shown: readonly PersonRowViewModel[];
+	readonly more: readonly PersonRowViewModel[];
 }
 
 /** One segment of the progress bar; `share` is its part of the whole, 0–1. */
@@ -254,13 +180,15 @@ export interface TopicRowViewModel {
 	readonly kindLabel: string;
 	readonly title: string;
 	readonly bucket: { readonly label: string; readonly tone: BadgeTone };
-	/** "Anna, Bob"; null when nobody is known. */
+	/** "Anna, Bob"; null when nobody is known or the row says who it waits on (`waiting`). */
 	readonly who: string | null;
+	/** "Waiting on Anna, Bob · since Dec 1, 10:30": an open ask or handoff; null for the other topics. */
+	readonly waiting: string | null;
 	/** The message to jump to; null when the topic has none. */
 	readonly messageId: string | null;
 }
 
-/** The Progress: a counts line, a bar of segments and the topics. */
+/** The Progress: a counts line, a bar of segments and the topics (without pull requests and issues). */
 export interface ProgressViewModel {
 	/** "7 topics · 3 done · 1 in progress"; buckets with none are left out. */
 	readonly line: string;
@@ -274,23 +202,17 @@ export interface ThreadOverviewViewModel {
 	/** "Add someone" has a reply box to start a mention in. */
 	readonly canAddSomeone: boolean;
 	readonly summary: SummaryViewModel;
-	/** `card` is null while the thread has no decisions or open points (`empty` then says so). */
-	readonly decisions: SectionViewModel & { readonly card: DecisionsViewModel | null };
-	/** `progress` is null while the thread has no topics (`empty` then says so). */
+	readonly people: PeopleViewModel;
+	/** The sections that have something to show, in order; an empty one is left out. */
+	readonly sections: readonly OverviewSectionId[];
+	/** Said when no section has anything; null otherwise. */
+	readonly nothing: string | null;
 	readonly progress: SectionViewModel & { readonly progress: ProgressViewModel | null };
-	readonly agents: SectionViewModel & { readonly rows: readonly AgentRowViewModel[] };
-	readonly waiting: SectionViewModel & { readonly rows: readonly WaitingRowViewModel[] };
 	readonly references: SectionViewModel & {
 		readonly rows: readonly ReferenceRowViewModel[];
 		/** The thread, for "Unlink" on a Linear issue. */
 		readonly threadId: string;
 		/** "No live events" (quiet); null otherwise. */
 		readonly note: string | null;
-	};
-	readonly participants: SectionViewModel & { readonly rows: readonly PersonRowViewModel[] };
-	readonly activity: SectionViewModel & {
-		readonly rows: readonly ActivityRowViewModel[];
-		/** "Show more" while the hub has more entries and we may ask for them; null otherwise. */
-		readonly showMore: string | null;
 	};
 }

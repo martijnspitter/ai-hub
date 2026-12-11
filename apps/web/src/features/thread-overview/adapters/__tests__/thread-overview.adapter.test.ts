@@ -25,7 +25,7 @@ const base = {
 };
 
 describe("toThreadOverview overview", () => {
-	it("maps the Overview's fields and the status shown", () => {
+	it("maps the status shown and the goal, and no activity", () => {
 		const out = toThreadOverview({
 			...base,
 			overview: {
@@ -52,19 +52,8 @@ describe("toThreadOverview overview", () => {
 			},
 		});
 
-		expect(out.overview).toEqual({
-			version: 3,
-			status: "blocked",
-			goal: "Ship it",
-			decisions: [
-				{ text: "A", messageId: "msg_a" },
-				{ text: "B", messageId: null },
-			],
-			openPoints: [{ text: "C", state: "open", owner: "Anna" }],
-			steps: [{ title: "Schema", state: "done" }],
-			updatedAt: "2026-12-01T10:00:00Z",
-			updatedBy: "Anna's agent",
-		});
+		expect(out.overview).toEqual({ status: "blocked", goal: "Ship it" });
+		expect(out).not.toHaveProperty("activity");
 	});
 
 	it("maps an Overview nothing was set on, and ignores the deprecated status", () => {
@@ -76,13 +65,7 @@ describe("toThreadOverview overview", () => {
 				card: { title: "T", state: "done" },
 			},
 		});
-		expect(out.overview).toMatchObject({
-			version: 0,
-			status: "idle",
-			goal: "",
-			updatedAt: null,
-			updatedBy: null,
-		});
+		expect(out.overview).toEqual({ status: "idle", goal: "" });
 		expect(out).not.toHaveProperty("status");
 	});
 });

@@ -5,7 +5,11 @@ import { translate } from "@/core/i18n/translate";
 import { ActionServiceToken } from "@/core/services/action.service";
 import { type AgentActivity, toActivityIndicator } from "@/features/activity";
 import type { AnswerLineViewModel } from "@/features/chat";
-import { type ThreadOverview, toThreadOverviewViewModel } from "@/features/thread-overview";
+import {
+	peopleOf,
+	type ThreadOverview,
+	toThreadOverviewViewModel,
+} from "@/features/thread-overview";
 
 /** Sample data for the component workshop: the options, rows and notices the specimens are drawn with. */
 export function useWorkshop() {
@@ -78,6 +82,14 @@ export function useWorkshop() {
 			ownerId: "usr_anna",
 		};
 		const at = "2026-12-01T10:30:00Z";
+		// More people than the avatar row shows: the rest is behind `+3`.
+		const crowd = Array.from({ length: 9 }, (_, i) => ({
+			id: `usr_guest_${i}`,
+			type: i % 3 === 0 ? "agent" : "user",
+			handle: `guest${i}`,
+			name: `${translate("workshop.sample.person")} ${i + 1}`,
+			ownerId: null,
+		}));
 		const full: ThreadOverview = {
 			threadId: "msg_sample",
 			state: "open",
@@ -154,19 +166,13 @@ export function useWorkshop() {
 					ci: null,
 				},
 			],
-			participants: [anna, agent],
+			participants: [anna, agent, ...crowd],
 			overview: {
-				version: 3,
 				status: "running",
 				goal: "Show where the thread stands",
-				decisions: [{ text: "No editor in the Overview", messageId: null }],
-				openPoints: [{ text: "Wording", state: "in_progress", owner: "Anna" }],
-				steps: [],
-				updatedAt: "2026-12-01T10:36:00Z",
-				updatedBy: "Anna's agent",
 			},
 			topics: {
-				counts: { total: 3, done: 1, inProgress: 1, notStarted: 0, stuck: 0, waiting: 1 },
+				counts: { total: 4, done: 1, inProgress: 1, notStarted: 0, stuck: 0, waiting: 2 },
 				items: [
 					{
 						kind: "open_point",
@@ -187,6 +193,15 @@ export function useWorkshop() {
 						messageId: "msg_sample",
 					},
 					{
+						kind: "handoff",
+						title: translate("workshop.sample.rowOne"),
+						bucket: "waiting",
+						state: "open",
+						who: [],
+						id: "hnd_1",
+						messageId: null,
+					},
+					{
 						kind: "reference",
 						title: "acme/web-app#12",
 						bucket: "done",
@@ -196,27 +211,6 @@ export function useWorkshop() {
 						messageId: null,
 					},
 				],
-			},
-			activity: {
-				items: [
-					{
-						type: "ask_asked",
-						at,
-						actor: agent,
-						subjectId: "ask_1",
-						title: translate("workshop.sample.question"),
-						state: null,
-					},
-					{
-						type: "reference_linked",
-						at,
-						actor: agent,
-						subjectId: "msg_sample",
-						title: "acme/web-app#12",
-						state: null,
-					},
-				],
-				more: true,
 			},
 		};
 		const empty: ThreadOverview = {
@@ -228,27 +222,19 @@ export function useWorkshop() {
 			participants: [],
 			overview: {
 				...full.overview,
-				version: 0,
 				status: "idle",
 				goal: "",
-				decisions: [],
-				openPoints: [],
-				steps: [],
-				updatedAt: null,
-				updatedBy: null,
 			},
 			topics: {
 				counts: { total: 0, done: 0, inProgress: 0, notStarted: 0, stuck: 0, waiting: 0 },
 				items: [],
 			},
-			activity: { items: [], more: false },
 		};
 		const context = {
 			folded: [],
-			activityLimit: 20,
 			myMessageIds: new Set(["msg_a"]),
 			canAddSomeone: true,
-			title: translate("workshop.sample.thread"),
+			myUserId: anna.id,
 			now: Date.parse(at),
 		};
 		const model = (
@@ -273,23 +259,30 @@ export function useWorkshop() {
 				items: longTopics,
 			},
 		};
+		const [firstAgent] = full.agents;
+		const withAgent = (state: "queued" | "failed", since: string): ThreadOverview => ({
+			...full,
+			agents: firstAgent ? [{ ...firstAgent, state, since }] : [],
+		});
 		const foldKeys = (...ids: string[]) => ids.map((id) => `overview.${id}`);
-		const allIds = [
-			"progress",
-			"decisions",
-			"agents",
-			"waiting",
-			"references",
-			"participants",
-			"activity",
-		];
+		const allIds = ["progress", "references"];
 		return {
 			states: [
 				{ key: "full", label: translate("workshop.panel.full"), viewModel: model(full, "ready") },
 				{
 					key: "folded",
 					label: translate("workshop.panel.folded"),
-					viewModel: model(full, "ready", ["overview.agents", "overview.waiting"]),
+					viewModel: model(full, "ready", foldKeys("progress")),
+				},
+				{
+					key: "stalled",
+					label: translate("workshop.panel.stalled"),
+					viewModel: model(withAgent("queued", "2026-12-01T09:00:00Z"), "ready"),
+				},
+				{
+					key: "failed",
+					label: translate("workshop.panel.agentFailed"),
+					viewModel: model(withAgent("failed", at), "ready"),
 				},
 				{
 					key: "empty",
@@ -308,6 +301,8 @@ export function useWorkshop() {
 				},
 			],
 			segments: model(full, "ready"),
+			people: peopleOf([anna, agent, ...crowd]),
+			fewPeople: peopleOf([anna, agent]),
 			// The "fixed head plus scrolling folds" pattern (#549) in its four states.
 			foldStack: [
 				{
@@ -323,7 +318,7 @@ export function useWorkshop() {
 				{
 					key: "several",
 					label: translate("workshop.foldStack.several"),
-					viewModel: model(long, "ready", foldKeys("decisions", "agents", "waiting", "references")),
+					viewModel: model(long, "ready"),
 				},
 				{
 					key: "empty",
