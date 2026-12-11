@@ -187,7 +187,7 @@ test("the workshop exists only in the dev server and the e2e build", async ({ pa
 test.describe("the command centre drill-down demo", () => {
 	const palette = (page: Page) => page.getByRole("dialog", { name: "Command centre" });
 	const box = (page: Page) =>
-		palette(page).getByRole("combobox", { name: "Search actions, places and messages" });
+		palette(page).getByRole("combobox", { name: "Search actions and places" });
 
 	async function openDemo(page: Page, name: RegExp, theme: (typeof themes)[number] = "light") {
 		await open(page, theme);

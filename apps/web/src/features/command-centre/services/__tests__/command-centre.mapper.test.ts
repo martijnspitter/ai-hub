@@ -72,15 +72,20 @@ describe("toCommandCentreGroups without a search", () => {
 describe("toCommandCentreGroups with a search", () => {
 	it("finds actions and places that fuzzy-match, best first", () => {
 		const groups = toCommandCentreGroups({ ...base, query: "inb" });
-		expect(ids(groups)).toEqual([["actions", ["action:nav.inbox"]]]);
+		expect(ids(groups)).toEqual([
+			["actions", ["action:nav.inbox"]],
+			["search", ["search:inb"]],
+		]);
 	});
 
 	it("finds a place by its label or its hint", () => {
 		expect(ids(toCommandCentreGroups({ ...base, query: "dev" }))).toEqual([
 			["places", ["place:/channels/dev"]],
+			["search", ["search:dev"]],
 		]);
 		expect(ids(toCommandCentreGroups({ ...base, query: "anna/agent" }))).toEqual([
 			["places", ["place:/agents/agt_1"]],
+			["search", ["search:anna/agent"]],
 		]);
 	});
 
@@ -95,8 +100,10 @@ describe("toCommandCentreGroups with a search", () => {
 		expect(byAction[0]?.value).toBe("actions");
 	});
 
-	it("is empty when nothing matches", () => {
-		expect(toCommandCentreGroups({ ...base, query: "zzzq" })).toEqual([]);
+	it("is only the search row when nothing matches, so Enter searches", () => {
+		expect(ids(toCommandCentreGroups({ ...base, query: "zzzq" }))).toEqual([
+			["search", ["search:zzzq"]],
+		]);
 	});
 
 	it("labels groups and place kinds from the translations", () => {
@@ -111,62 +118,32 @@ describe("toCommandCentreGroups with a search", () => {
 	});
 });
 
-describe("toCommandCentreGroups with messages", () => {
-	const messages = {
-		state: "ready" as const,
-		hits: [
+describe("toCommandCentreGroups: search is a command, never results", () => {
+	it("ends the list with one row that searches threads for the trimmed text", () => {
+		const groups = toCommandCentreGroups({ ...base, query: "  a b&c " });
+		const last = groups.at(-1);
+		expect(last?.items).toEqual([
 			{
-				path: "/channels/dev/threads/msg_1?message=msg_2",
-				title: "Which migration?",
-				hint: "#dev · …",
+				id: "search:a b&c",
+				label: translate("commandCentre.searchThreads", { query: "a b&c" }),
+				hint: "",
+				keys: [],
 			},
-		],
-	};
-
-	it("puts the hub's messages after the local matches, with Search messages first", () => {
-		const groups = toCommandCentreGroups({ ...base, query: "inb", messages });
-		expect(ids(groups)).toEqual([
-			["actions", ["action:nav.inbox"]],
-			["messages", ["search:inb", "result:/channels/dev/threads/msg_1?message=msg_2"]],
 		]);
+		expect(last?.label).toBe("");
 	});
 
-	it("still offers Search messages when nothing local matches, so Enter searches", () => {
+	it("leaves out Search threads… itself while typing: the row replaces it", () => {
 		const groups = toCommandCentreGroups({
 			...base,
-			query: "zzzq",
-			messages: { state: "loading", hits: [] },
+			actions: [go("search.open", "nav.work"), ...base.actions],
+			query: "search",
 		});
-		expect(ids(groups)).toEqual([["messages", ["search:zzzq"]]]);
+		expect(ids(groups).flatMap(([, items]) => items)).not.toContain("action:search.open");
+		expect(groups.at(-1)?.items[0]?.id).toBe("search:search");
 	});
 
-	it("says in the first item whether the search is on its way, failed, found nothing or found some", () => {
-		const hintOf = (state: "loading" | "ready" | "failed", hits: typeof messages.hits) =>
-			toCommandCentreGroups({ ...base, query: "x", messages: { state, hits } }).at(-1)?.items[0]
-				?.hint;
-		expect(hintOf("loading", [])).toBe(translate("commandCentre.messages.loading"));
-		expect(hintOf("failed", [])).toBe(translate("commandCentre.messages.failed"));
-		expect(hintOf("ready", [])).toBe(translate("commandCentre.messages.none"));
-		expect(hintOf("ready", messages.hits)).toBe(translate("commandCentre.messages.more"));
-	});
-
-	it("encodes the query in the results path and shows it as typed, trimmed", () => {
-		const [group] = toCommandCentreGroups({
-			...base,
-			query: " a b&c ",
-			messages,
-			actions: [],
-			places: [],
-		});
-		expect(group?.items[0]).toMatchObject({
-			id: "search:a b&c",
-			label: translate("commandCentre.messages.search", { query: "a b&c" }),
-		});
-	});
-
-	it("lists no messages without a query", () => {
-		expect(ids(toCommandCentreGroups({ ...base, messages })).map(([kind]) => kind)).not.toContain(
-			"messages",
-		);
+	it("lists no search row without a query", () => {
+		expect(ids(toCommandCentreGroups(base)).map(([kind]) => kind)).not.toContain("search");
 	});
 });

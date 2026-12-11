@@ -70,9 +70,7 @@ test("Direct holds the 10 most recent conversations; the oldest is reached throu
 
 	await nav(page).getByRole("button", { name: "New conversation" }).click();
 	const palette = page.getByRole("dialog", { name: "Command centre" });
-	await palette
-		.getByRole("combobox", { name: "Search actions, places and messages" })
-		.fill("person11");
+	await palette.getByRole("combobox", { name: "Search actions and places" }).fill("person11");
 	await palette
 		.getByRole("listbox")
 		.getByRole("option", { name: /^Person 11\s*@person11/ })
@@ -140,7 +138,7 @@ test("New finds people and agents, the arrows move through them and enter opens"
 	await page.keyboard.press("g");
 	await page.keyboard.press("d");
 	const palette = page.getByRole("dialog", { name: "Command centre" });
-	const box = palette.getByRole("combobox", { name: "Search actions, places and messages" });
+	const box = palette.getByRole("combobox", { name: "Search actions and places" });
 	const rows = palette.getByRole("listbox").getByRole("option");
 	await expect(box).toBeFocused();
 	await expect(rows.first()).toBeVisible();

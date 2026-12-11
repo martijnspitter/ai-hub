@@ -85,8 +85,7 @@ behind keeps working.
   model, `get_usage` and `hub usage [--swarm] [--since]` sum it per day, session and swarm. Numbers only (#297);
 - cost visibility in the web app (#322): tokens and cost per session and per swarm on Work in progress (the Sessions place
   of #281 follows) and per day and week in Settings → My agent; a turn without a reported cost is "no cost reported", never $0;
-- search in the web app: `⌘K` lists local matches first, then a "Search messages for …" group from `search` (after a
-  pause in typing, cancelled by the next key); Enter opens `/search?q=` with `in:`/`from:`/`after:`/`before:`/`is:`/`has:`
+- search in the web app: `⌘K` lists actions and places, ending a typed list with a "Search threads for …" row (the root shows no hits, #648); Enter opens `/search?q=` with `in:`/`from:`/`after:`/`before:`/`is:`/`has:`
   as removable chips; a result opens its thread scrolled to the matching message (`?message=`) (#314);
 - observability, server and CLI: Prometheus `/metrics` on an internal listener (`HUB_METRICS_ADDR`, off by default;
   requests, latency, SSE connections, event appends, reactor lag, inbox waiters, runners online), one structured request
@@ -295,7 +294,8 @@ of the queue #227 takes all but the last item; Settings → Hub → Connections 
   `set_channel_star` and `set_direct_conversation_star` (person-only), `space.star_set` to your own unit, `starred` on
   channels and direct conversations, API 0.4.18; the web part, reading `starred` and moving the local stars, is still to do);
 - the command centre: commands grouped under subheadings, search as its own view ("Search threads for …", no hits at
-  the root), and it resumes where you left off for 90 seconds (#648);
+  the root), and it resumes where you left off for 90 seconds (#648); progress: part 1 of 3, the root lists commands and places, never search results, and ends a typed list with
+  "Search threads for …" (`g /` is gone);
 - **accessibility checks** (#296, `priority/later`); changing keybindings (#215, failed the gate in round 8; the owner
   keeps it for now).
 

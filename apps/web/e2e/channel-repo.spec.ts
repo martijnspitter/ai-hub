@@ -86,7 +86,7 @@ async function mockSetChannelRepo(
 
 const palette = (page: Page) => page.getByRole("dialog", { name: "Command centre" });
 const box = (page: Page) =>
-	palette(page).getByRole("combobox", { name: "Search actions, places and messages" });
+	palette(page).getByRole("combobox", { name: "Search actions and places" });
 const rows = (page: Page) => palette(page).getByRole("listbox").getByRole("option");
 const header = (page: Page) => page.getByRole("region", { name: "#dev" });
 const tag = (page: Page) => header(page).getByTestId("channel-repo-tag");
