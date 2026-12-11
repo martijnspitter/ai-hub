@@ -12,6 +12,7 @@ import { ToggleThreadListCommand } from "../commands/toggle-thread-list.command"
 export const threadActions = [
 	defineAction({
 		id: "thread.leave",
+		group: "thread",
 		label: "actions.thread.leave",
 		where: "thread",
 		keybinding: "escape",
@@ -19,6 +20,7 @@ export const threadActions = [
 	}),
 	defineAction({
 		id: "thread.next",
+		group: "thread",
 		label: "actions.thread.next",
 		where: "thread",
 		keybinding: "j",
@@ -26,6 +28,7 @@ export const threadActions = [
 	}),
 	defineAction({
 		id: "thread.previous",
+		group: "thread",
 		label: "actions.thread.previous",
 		where: "thread",
 		keybinding: "k",
@@ -34,6 +37,7 @@ export const threadActions = [
 	}),
 	defineAction({
 		id: "thread.first",
+		group: "thread",
 		label: "actions.thread.first",
 		where: "thread",
 		keybinding: "g g",
@@ -41,6 +45,7 @@ export const threadActions = [
 	}),
 	defineAction({
 		id: "thread.last",
+		group: "thread",
 		label: "actions.thread.last",
 		where: "thread",
 		keybinding: "shift+g",
@@ -50,6 +55,7 @@ export const threadActions = [
 	// that it is a sheet: `panelPath` is the open thread with its Overview shown, or without it while it is shown (`?panel=overview`).
 	defineAction({
 		id: "thread.overview",
+		group: "thread",
 		label: "actions.thread.overview",
 		where: "thread",
 		keybinding: "]",
@@ -62,6 +68,7 @@ export const threadActions = [
 	}),
 	defineAction({
 		id: "thread.toggleList",
+		group: "thread",
 		label: "actions.thread.toggleList",
 		where: "thread",
 		keybinding: "[",

@@ -11,12 +11,14 @@ import { StopThreadSessionCommand } from "../commands/stop-thread-session.comman
 export const workSessionActions = [
 	defineAction({
 		id: "session.choose",
+		group: "agent",
 		label: "actions.session.choose",
 		where: "global",
 		command: () => OpenCommandViewCommand({ view: "work.sessionsToStop" }),
 	}),
 	defineAction({
 		id: "session.confirmStop",
+		group: "agent",
 		label: "actions.session.confirmStop",
 		where: "global",
 		command: ({ data }) =>
@@ -28,6 +30,7 @@ export const workSessionActions = [
 	}),
 	defineAction({
 		id: "stop.dismiss",
+		group: "agent",
 		label: "actions.stop.dismiss",
 		where: "global",
 		command: ({ data }) =>
@@ -35,6 +38,7 @@ export const workSessionActions = [
 	}),
 	defineAction({
 		id: "session.stop",
+		group: "agent",
 		label: "actions.session.stop",
 		where: "work-session",
 		keybinding: "shift+x",

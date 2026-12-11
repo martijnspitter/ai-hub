@@ -26,6 +26,7 @@ const archive = (context: ActionContext) =>
 export const threadLifecycleActions = [
 	defineAction({
 		id: "thread.close",
+		group: "thread",
 		label: "actions.thread.closeThread",
 		where: "thread",
 		keybinding: "x",
@@ -33,6 +34,7 @@ export const threadLifecycleActions = [
 	}),
 	defineAction({
 		id: "thread.archive",
+		group: "thread",
 		label: "actions.thread.archive",
 		where: "thread",
 		keybinding: "shift+e",
@@ -40,6 +42,7 @@ export const threadLifecycleActions = [
 	}),
 	defineAction({
 		id: "thread.closeSelected",
+		group: "thread",
 		label: "actions.thread.closeSelected",
 		where: "thread-row",
 		keybinding: "x",
@@ -47,6 +50,7 @@ export const threadLifecycleActions = [
 	}),
 	defineAction({
 		id: "thread.archiveSelected",
+		group: "thread",
 		label: "actions.thread.archiveSelected",
 		where: "thread-row",
 		keybinding: "shift+e",
@@ -55,6 +59,7 @@ export const threadLifecycleActions = [
 	// "Close anyway" / "Archive anyway": the call again, cancelling the asks open for you.
 	defineAction({
 		id: "thread.confirm",
+		group: "thread",
 		label: "actions.thread.confirmClose",
 		where: "global",
 		command: ({ data }) =>
@@ -66,6 +71,7 @@ export const threadLifecycleActions = [
 	}),
 	defineAction({
 		id: "thread.keepOpen",
+		group: "thread",
 		label: "actions.thread.keepOpen",
 		where: "global",
 		command: ({ data }) =>
@@ -76,6 +82,7 @@ export const threadLifecycleActions = [
 	// The command centre showed the confirmation; the thread shows it from now on.
 	defineAction({
 		id: "thread.confirmShown",
+		group: "thread",
 		label: "actions.thread.confirmShown",
 		where: "global",
 		command: ({ data }) =>

@@ -8,6 +8,7 @@ import { SetAgentProfileCommand } from "../commands/set-agent-profile.command";
 export const profileActions = [
 	defineAction({
 		id: "profile.save",
+		group: "preferences",
 		label: "actions.profile.save",
 		where: "global",
 		command: ({ data }) =>

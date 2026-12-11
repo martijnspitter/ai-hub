@@ -19,6 +19,7 @@ import { UnlinkThreadIssueCommand } from "../commands/unlink-thread-issue.comman
 export const referencesActions = [
 	defineAction({
 		id: "references.chooseLink",
+		group: "thread",
 		label: "actions.references.chooseLink",
 		where: "thread",
 		command: ({ data }) =>
@@ -28,6 +29,7 @@ export const referencesActions = [
 	}),
 	defineAction({
 		id: "references.link",
+		group: "thread",
 		label: "actions.references.link",
 		where: "global",
 		command: ({ data }) =>
@@ -37,6 +39,7 @@ export const referencesActions = [
 	}),
 	defineAction({
 		id: "references.unlink",
+		group: "thread",
 		label: "actions.references.unlink",
 		where: "global",
 		command: ({ data }) =>
@@ -46,6 +49,7 @@ export const referencesActions = [
 	}),
 	defineAction({
 		id: "references.chooseCreateThread",
+		group: "channel",
 		label: "actions.references.chooseCreateThread",
 		where: "channel",
 		command: ({ data }) =>
@@ -55,6 +59,7 @@ export const referencesActions = [
 	}),
 	defineAction({
 		id: "references.createThread",
+		group: "channel",
 		label: "actions.references.createThread",
 		where: "global",
 		command: ({ data }) =>

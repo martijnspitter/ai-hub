@@ -25,6 +25,7 @@ describe("keybinding contexts", () => {
 	it("are refused the same key unless they are declared to exclude each other", () => {
 		const a = defineAction({
 			id: "a.run",
+			group: "app",
 			label: "x" as never,
 			where: "alpha",
 			keybinding: "x",
@@ -32,6 +33,7 @@ describe("keybinding contexts", () => {
 		});
 		const b = defineAction({
 			id: "b.run",
+			group: "app",
 			label: "x" as never,
 			where: "beta",
 			keybinding: "x",

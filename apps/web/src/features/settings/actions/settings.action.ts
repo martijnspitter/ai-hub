@@ -10,6 +10,7 @@ import { OpenSettingsCommand } from "../commands/open-settings.command";
 export const settingsActions = [
 	defineAction({
 		id: "settings.profile",
+		group: "navigation",
 		label: "actions.settings.profile",
 		where: "global",
 		keybinding: "g s",
@@ -18,6 +19,7 @@ export const settingsActions = [
 	// What the profile menu runs.
 	defineAction({
 		id: "settings.open",
+		group: "navigation",
 		label: "actions.settings.open",
 		where: "global",
 		keybinding: "mod+,",
@@ -26,6 +28,7 @@ export const settingsActions = [
 	}),
 	defineAction({
 		id: "settings.appearance",
+		group: "navigation",
 		label: "actions.settings.appearance",
 		where: "global",
 		keybinding: "g l",
@@ -33,6 +36,7 @@ export const settingsActions = [
 	}),
 	defineAction({
 		id: "settings.notifications",
+		group: "navigation",
 		label: "actions.settings.notifications",
 		where: "global",
 		keybinding: "g n",
@@ -40,6 +44,7 @@ export const settingsActions = [
 	}),
 	defineAction({
 		id: "settings.agent",
+		group: "navigation",
 		label: "actions.settings.agent",
 		where: "global",
 		keybinding: "g e",
@@ -47,6 +52,7 @@ export const settingsActions = [
 	}),
 	defineAction({
 		id: "settings.repos",
+		group: "navigation",
 		label: "actions.settings.repos",
 		where: "global",
 		keybinding: "g h",
@@ -54,6 +60,7 @@ export const settingsActions = [
 	}),
 	defineAction({
 		id: "settings.members",
+		group: "navigation",
 		label: "actions.settings.members",
 		where: "global",
 		keybinding: "g b",
@@ -61,6 +68,7 @@ export const settingsActions = [
 	}),
 	defineAction({
 		id: "settings.connections",
+		group: "navigation",
 		label: "actions.settings.connections",
 		where: "global",
 		keybinding: "g k",
@@ -68,6 +76,7 @@ export const settingsActions = [
 	}),
 	defineAction({
 		id: "settings.about",
+		group: "navigation",
 		label: "actions.settings.about",
 		where: "global",
 		keybinding: "g o",
@@ -75,6 +84,7 @@ export const settingsActions = [
 	}),
 	defineAction({
 		id: "settings.audit",
+		group: "navigation",
 		label: "actions.settings.audit",
 		where: "global",
 		keybinding: "g u",
@@ -83,6 +93,7 @@ export const settingsActions = [
 	// `returnTo` is published by the settings sidebar, so the key only exists while Settings is on screen.
 	defineAction({
 		id: "settings.back",
+		group: "navigation",
 		label: "actions.settings.back",
 		where: "settings",
 		keybinding: "escape",

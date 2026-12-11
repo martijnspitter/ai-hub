@@ -37,7 +37,9 @@ describe("the actions inventory", () => {
 
 	it("names every action with its keys and its command", () => {
 		const generated = actionsInventory(actions);
-		expect(generated).toContain("| `nav.inbox` | Go to the inbox | `g i` | `navigate` |");
-		expect(generated).toContain("| `message.send` | Send the message | `mod+enter` |");
+		expect(generated).toContain(
+			"| `nav.inbox` | Go to the inbox | Everywhere | `g i` | `navigate` |",
+		);
+		expect(generated).toContain("| `message.send` | Send the message | Everywhere | `mod+enter` |");
 	});
 });

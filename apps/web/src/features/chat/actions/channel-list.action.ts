@@ -7,6 +7,7 @@ export const channelListActions = [
 	// `g c`, the root row, the sidebar's "+" and the onboarding step: the command centre in the view of channels.
 	defineAction({
 		id: "channel.browse",
+		group: "navigation",
 		label: "actions.channel.browse",
 		where: "global",
 		keybinding: "g c",
@@ -14,6 +15,7 @@ export const channelListActions = [
 	}),
 	defineAction({
 		id: "channel.toggleArchived",
+		group: "channel",
 		label: "actions.channel.toggleArchived",
 		where: "channel",
 		command: ({ data }) => (data.togglePath ? NavigateCommand({ path: data.togglePath }) : null),

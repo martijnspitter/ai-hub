@@ -6,6 +6,7 @@ import { SetThemeCommand } from "../commands/set-theme.command";
 export const themeActions = [
 	defineAction({
 		id: "theme.set",
+		group: "preferences",
 		label: "actions.theme.set",
 		where: "global",
 		command: ({ data }) =>
@@ -13,6 +14,7 @@ export const themeActions = [
 	}),
 	defineAction({
 		id: "theme.cycle",
+		group: "preferences",
 		label: "actions.theme.cycle",
 		where: "global",
 		keybinding: "g t",

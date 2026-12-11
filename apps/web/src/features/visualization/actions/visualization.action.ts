@@ -11,6 +11,7 @@ import { OpenVisualizationViewerCommand } from "../commands/open-visualization-v
 export const visualizationActions = [
 	defineAction({
 		id: "visualization.expand",
+		group: "app",
 		label: "actions.visualization.expand",
 		where: "visualization",
 		keybinding: "shift+f",
@@ -21,12 +22,14 @@ export const visualizationActions = [
 	}),
 	defineAction({
 		id: "visualization.close",
+		group: "app",
 		label: "actions.visualization.close",
 		where: "global",
 		command: () => CloseVisualizationViewerCommand(),
 	}),
 	defineAction({
 		id: "visualization.download",
+		group: "app",
 		label: "actions.visualization.download",
 		where: "global",
 		command: ({ data }) =>

@@ -7,12 +7,14 @@ import { EnableNotificationsCommand } from "../commands/enable-notifications.com
 export const notificationsActions = [
 	defineAction({
 		id: "notifications.enable",
+		group: "preferences",
 		label: "actions.notifications.enable",
 		where: "global",
 		command: () => EnableNotificationsCommand(),
 	}),
 	defineAction({
 		id: "notifications.disable",
+		group: "preferences",
 		label: "actions.notifications.disable",
 		where: "global",
 		command: () => DisableNotificationsCommand(),
@@ -20,6 +22,7 @@ export const notificationsActions = [
 	// Run by an open thread (with `threadId`) when you read it.
 	defineAction({
 		id: "notifications.closeThread",
+		group: "preferences",
 		label: "actions.notifications.closeThread",
 		where: "global",
 		command: ({ data }) =>

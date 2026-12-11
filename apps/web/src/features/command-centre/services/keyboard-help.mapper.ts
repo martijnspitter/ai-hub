@@ -1,4 +1,5 @@
 import type { ActionDefinition } from "@/core/actions/action";
+import { actionGroupLabel, actionGroups } from "@/core/actions/action-groups";
 import { type TranslationKey, translate } from "@/core/i18n/translate";
 import { formatBinding } from "@/shared/lib/chord";
 import type { KeyboardHelpSectionViewModel } from "../types/command-centre.types";
@@ -44,23 +45,23 @@ export function keyCaps(sequence: readonly string[] | null, mac: boolean): strin
 	return sequence ? formatBinding(sequence.join(" "), mac) : [];
 }
 
-/** Every action and its keys, global ones first, then each context's, in registration order. */
+/** Every action and its keys, one section per group in the order of the command centre; a row says where its keys work when that isn't everywhere. */
 export function toKeyboardHelpSections(
 	actions: readonly ActionDefinition[],
 	sequenceOf: (id: string) => readonly string[] | null,
 	mac: boolean,
 ): KeyboardHelpSectionViewModel[] {
-	const wheres = [...new Set(["global", ...actions.map((action) => action.where)])];
-	return wheres
-		.map((where) => ({
-			where,
-			label: whereLabel(where),
+	return actionGroups
+		.map((group) => ({
+			group,
+			label: translate(actionGroupLabel(group)),
 			rows: actions
-				.filter((action) => action.where === where)
+				.filter((action) => action.group === group)
 				.map((action) => ({
 					id: action.id,
 					label: translate(action.label),
 					keys: keyCaps(sequenceOf(action.id), mac),
+					where: action.where === "global" ? "" : whereLabel(action.where),
 				})),
 		}))
 		.filter((section) => section.rows.length > 0);

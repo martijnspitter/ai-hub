@@ -9,12 +9,14 @@ import { RevokeWakeGrantCommand } from "../commands/revoke-wake-grant.command";
 export const grantActions = [
 	defineAction({
 		id: "grant.choose",
+		group: "agent",
 		label: "actions.grant.choose",
 		where: "global",
 		command: () => OpenCommandViewCommand({ view: "agent.grants" }),
 	}),
 	defineAction({
 		id: "grant.revoke",
+		group: "agent",
 		label: "actions.grant.revoke",
 		where: "grant",
 		keybinding: "shift+x",

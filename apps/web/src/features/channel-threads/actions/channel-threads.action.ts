@@ -9,6 +9,7 @@ import { ShowChannelThreadsCommand } from "@/core/commands/ui-prefs.command";
 export const channelThreadsActions = [
 	defineAction({
 		id: "channel.showThreads",
+		group: "channel",
 		label: "actions.channel.showThreads",
 		where: "channel",
 		keybinding: "arrowright",
@@ -19,6 +20,7 @@ export const channelThreadsActions = [
 	}),
 	defineAction({
 		id: "channel.hideThreads",
+		group: "channel",
 		label: "actions.channel.hideThreads",
 		where: "channel",
 		keybinding: "arrowleft",

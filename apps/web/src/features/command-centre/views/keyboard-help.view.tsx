@@ -22,7 +22,7 @@ export function KeyboardHelpView() {
 						</header>
 						{viewModel.sections.map((section) => (
 							<section
-								key={section.where}
+								key={section.group}
 								aria-label={section.label}
 								className="flex flex-col gap-1"
 							>
@@ -33,7 +33,12 @@ export function KeyboardHelpView() {
 											key={row.id}
 											className="flex items-center justify-between gap-3 border-line border-t py-1.5 text-sm first:border-t-0"
 										>
-											<span>{row.label}</span>
+											<span className="flex flex-col">
+												{row.label}
+												{row.where !== "" && (
+													<span className="text-ink-muted text-xs">{row.where}</span>
+												)}
+											</span>
 											{row.keys.length > 0 ? (
 												<KeyCaps keys={row.keys} />
 											) : (
