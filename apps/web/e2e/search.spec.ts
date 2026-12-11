@@ -1,4 +1,4 @@
-// Search as a command-centre view (#403, #314): ⌘K → "Search messages for …" pushes the search view with the text, results
+// Search as a command-centre view (#403, #314): ⌘K → "Search threads for …" pushes the search view with the text, results
 // come from the hub's `search` (debounced), the query's operators are chips, one dropdown says where, a detail pane shows
 // the best matching message on a wide screen, `↵` opens the thread at it, `Esc` goes back and then closes, and
 // `/search?q=` is a deep link into the view.
@@ -87,7 +87,7 @@ test.beforeEach(async ({ page }) => {
 
 const palette = (page: Page) => page.getByRole("dialog", { name: "Command centre" });
 const box = (page: Page) =>
-	palette(page).getByRole("combobox", { name: "Search actions, places and messages" });
+	palette(page).getByRole("combobox", { name: "Search actions and places" });
 const results = (page: Page) => palette(page).getByRole("listbox");
 const resultRow = (page: Page) =>
 	results(page).getByRole("option", { name: /Which migration do we run first/ });
@@ -100,17 +100,17 @@ async function openPalette(page: Page) {
 	await expect(box(page)).toBeFocused();
 }
 
-/** ⌘K, type, and drill into the search view with Search messages. */
+/** ⌘K, type, and drill into the search view with Search threads for …. */
 async function pushSearch(page: Page, text: string) {
 	await openPalette(page);
 	await page.keyboard.type(text);
 	await palette(page)
-		.getByRole("option", { name: /Search messages for/ })
+		.getByRole("option", { name: /Search threads for/ })
 		.click();
 	await expect(breadcrumb(page)).toBeVisible();
 }
 
-test("⌘K → type → Search messages pushes the search view with the text, and results come after a pause", async ({
+test("⌘K → type → Search threads for … pushes the search view with the text, and results come after a pause", async ({
 	page,
 }) => {
 	const asked = await mockSearch(page, () => ({ data: [hit, directHit] }));
@@ -242,13 +242,13 @@ test("Esc pops back to the root with the text kept, and Esc again closes", async
 	await expect(palette(page)).toBeVisible();
 	await expect(box(page)).toHaveValue("migration plan");
 	await expect(box(page)).toBeFocused();
-	await expect(palette(page).getByRole("option", { name: /Search messages for/ })).toBeVisible();
+	await expect(palette(page).getByRole("option", { name: /Search threads for/ })).toBeVisible();
 
 	await page.keyboard.press("Escape");
 	await expect(palette(page)).toBeHidden();
 });
 
-test("/ and g / open the command centre in the search view", async ({ page }) => {
+test("/ opens the command centre in the search view", async ({ page }) => {
 	await mockSearch(page, () => ({ data: [hit] }));
 	await page.goto("/channels/dev");
 	await expect(page.getByRole("link", { name: "#dev" }).first()).toBeVisible();
@@ -258,10 +258,20 @@ test("/ and g / open the command centre in the search view", async ({ page }) =>
 	await expect(box(page)).toBeFocused();
 	await page.keyboard.press("Escape");
 	await expect(palette(page)).toBeHidden();
+});
 
-	await page.keyboard.press("g");
-	await page.keyboard.press("/");
+test("Search threads… at the root pushes the search view with the root's text, and the root lists no hits", async ({
+	page,
+}) => {
+	const asked = await mockSearch(page, () => ({ data: [hit] }));
+	await openPalette(page);
+	await page.keyboard.type("migration");
+	await expect(palette(page).getByRole("option")).toHaveText([/Search threads for “migration”/]);
+	await page.keyboard.press("Enter");
 	await expect(breadcrumb(page)).toBeVisible();
+	await expect(box(page)).toHaveValue("migration");
+	await expect(resultRow(page)).toBeVisible();
+	expect(asked).toEqual(["migration"]);
 });
 
 test("/search?q=… is a deep link: the command centre opens in the search view with the query", async ({

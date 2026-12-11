@@ -1129,6 +1129,143 @@ export async function mockOrgRepoAdmin(
 	return hub;
 }
 
+export type ConnectionFixture = components["schemas"]["Connection"];
+
+/** An active GitHub connection set up by Anna on 10 Dec 2026 (fake ids). */
+export function githubConnection(overrides: Partial<ConnectionFixture> = {}): ConnectionFixture {
+	return {
+		id: "con_github",
+		kind: "github",
+		status: "active",
+		app_id: 123456,
+		installation_id: 7890123,
+		created_by: "usr_anna",
+		created_at: "2026-12-10T09:00:00Z",
+		revoked_by: null,
+		revoked_at: null,
+		...overrides,
+	};
+}
+
+/** An active Linear connection set up by Anna on 10 Dec 2026, reading the teams ENG and OPS. */
+export function linearConnection(overrides: Partial<ConnectionFixture> = {}): ConnectionFixture {
+	return {
+		id: "con_linear",
+		kind: "linear",
+		status: "active",
+		app_id: 0,
+		installation_id: 0,
+		workspace: "acme",
+		teams: ["ENG", "OPS"],
+		created_by: "usr_anna",
+		created_at: "2026-12-10T09:30:00Z",
+		revoked_by: null,
+		revoked_at: null,
+		...overrides,
+	};
+}
+
+/**
+ * The org's connections admin as a stateful hub: `GET /v1/admin/connections` (list_connections), `POST` of it
+ * (create_connection) and `POST /v1/admin/connections/{id}/revoke` (revoke_connection). `connections` is what the hub
+ * holds (a spec changes it to say what happened elsewhere); `created` and `revoked` record what the page sent.
+ * `problem` makes the next create or revoke fail with it (and clears itself); a create that works adds a connection
+ * of that kind. Nothing here ever echoes a secret.
+ */
+export async function mockConnectionsAdmin(page: Page, initial: ConnectionFixture[] = []) {
+	const hub = {
+		connections: [...initial],
+		created: [] as Record<string, unknown>[],
+		revoked: [] as string[],
+		problem: null as Problem | null,
+	};
+	const fail = (route: Route) => {
+		const problem = hub.problem;
+		hub.problem = null;
+		return problem
+			? route.fulfill({
+					status: problem.status,
+					contentType: "application/problem+json",
+					json: problem,
+				})
+			: null;
+	};
+	await page.route(
+		(url) => url.pathname === "/v1/admin/connections",
+		(route) => {
+			if (route.request().method() === "GET") {
+				return route.fulfill({ json: { data: hub.connections, next_cursor: null } });
+			}
+			const body = route.request().postDataJSON() as Record<string, unknown>;
+			hub.created.push(body);
+			const failed = fail(route);
+			if (failed) {
+				return failed;
+			}
+			const connection =
+				body.kind === "github"
+					? githubConnection({ id: `con_${hub.created.length}` })
+					: linearConnection({ id: `con_${hub.created.length}` });
+			hub.connections.unshift(connection);
+			return route.fulfill({ status: 201, json: connection });
+		},
+	);
+	await page.route(
+		(url) => /^\/v1\/admin\/connections\/[^/]+\/revoke$/.test(url.pathname),
+		(route) => {
+			const id = new URL(route.request().url()).pathname.split("/").at(-2) ?? "";
+			hub.revoked.push(id);
+			const failed = fail(route);
+			if (failed) {
+				return failed;
+			}
+			const known = hub.connections.find((c) => c.id === id);
+			const revoked = {
+				...(known ?? githubConnection({ id })),
+				status: "revoked",
+				revoked_by: "usr_anna",
+				revoked_at: "2026-12-11T09:00:00Z",
+			};
+			hub.connections = hub.connections.map((c) => (c.id === id ? revoked : c));
+			return route.fulfill({ json: revoked });
+		},
+	);
+	return hub;
+}
+
+/**
+ * Settings → Hub → Members (#649): `GET /v1/users` answers `hub.users` (deactivated people carry `deactivated_at`), and
+ * the three admin writes are recorded in `hub.calls` (`"role:usr_bob:admin"`, `"deactivate:usr_bob"`,
+ * `"reactivate:usr_bob"`). Like the real hub they change nothing the page shows: the event does. `hub.problem` fails the
+ * next write once.
+ */
+export async function mockMembersAdmin(page: Page, users: User[]) {
+	const hub = { users: [...users], calls: [] as string[], problem: null as Problem | null };
+	await page.route(
+		(url) => url.pathname === "/v1/users",
+		(route) => route.fulfill({ json: { data: hub.users, next_cursor: null } }),
+	);
+	await page.route(
+		(url) => /^\/v1\/admin\/users\/[^/]+\/(role|deactivate|reactivate)$/.test(url.pathname),
+		(route) => {
+			const [, , , , id = "", action = ""] = new URL(route.request().url()).pathname.split("/");
+			const body = route.request().postDataJSON() as { role?: string } | null;
+			hub.calls.push(action === "role" ? `role:${id}:${body?.role}` : `${action}:${id}`);
+			const problem = hub.problem;
+			hub.problem = null;
+			if (problem) {
+				return route.fulfill({
+					status: problem.status,
+					contentType: "application/problem+json",
+					json: problem,
+				});
+			}
+			return route.fulfill({ json: hub.users.find((u) => u.id === id) ?? hub.users[0] });
+		},
+	);
+	return hub;
+}
+
 /** Answers `POST /v1/handoffs` (create_handoff) with `respond` (a problem fails it); records the bodies sent. */
 export async function mockCreateHandoff(
 	page: Page,

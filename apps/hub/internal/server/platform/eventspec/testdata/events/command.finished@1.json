@@ -1,0 +1,16 @@
+{
+  "type": "command.finished",
+  "version": 1,
+  "required": [
+    "agent_id",
+    "invocation_id",
+    "state"
+  ],
+  "example": {
+    "invocation_id": "x",
+    "agent_id": "x",
+    "state": "x",
+    "reason": "x",
+    "thread_id": "x"
+  }
+}

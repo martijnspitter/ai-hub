@@ -411,6 +411,22 @@ func (q *Queries) IsMember(ctx context.Context, arg IsMemberParams) (bool, error
 	return exists, err
 }
 
+const isSpaceStarred = `-- name: IsSpaceStarred :one
+SELECT EXISTS (SELECT 1 FROM space_stars WHERE actor_id = $1 AND space_id = $2)
+`
+
+type IsSpaceStarredParams struct {
+	ActorID string
+	SpaceID string
+}
+
+func (q *Queries) IsSpaceStarred(ctx context.Context, arg IsSpaceStarredParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isSpaceStarred, arg.ActorID, arg.SpaceID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const lastReplySeqOf = `-- name: LastReplySeqOf :one
 SELECT coalesce(max(seq), 0)::bigint FROM messages
 WHERE thread_id = $1::text AND id <> $1::text AND author_id = $2::text
@@ -1461,6 +1477,52 @@ func (q *Queries) SpaceByID(ctx context.Context, id string) (Space, error) {
 	return i, err
 }
 
+const starSpace = `-- name: StarSpace :exec
+INSERT INTO space_stars (actor_id, space_id, updated_at) VALUES ($1, $2, $3)
+ON CONFLICT (actor_id, space_id) DO UPDATE SET updated_at = EXCLUDED.updated_at
+`
+
+type StarSpaceParams struct {
+	ActorID   string
+	SpaceID   string
+	UpdatedAt time.Time
+}
+
+func (q *Queries) StarSpace(ctx context.Context, arg StarSpaceParams) error {
+	_, err := q.db.Exec(ctx, starSpace, arg.ActorID, arg.SpaceID, arg.UpdatedAt)
+	return err
+}
+
+const starredSpaces = `-- name: StarredSpaces :many
+SELECT space_id FROM space_stars WHERE actor_id = $1::text AND space_id = ANY($2::text[])
+`
+
+type StarredSpacesParams struct {
+	ActorID  string
+	SpaceIds []string
+}
+
+// Which of the spaces the actor starred.
+func (q *Queries) StarredSpaces(ctx context.Context, arg StarredSpacesParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, starredSpaces, arg.ActorID, arg.SpaceIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var space_id string
+		if err := rows.Scan(&space_id); err != nil {
+			return nil, err
+		}
+		items = append(items, space_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const threadAuthors = `-- name: ThreadAuthors :many
 SELECT author_id FROM messages WHERE thread_id = $1 GROUP BY author_id ORDER BY min(seq)
 `
@@ -1719,6 +1781,20 @@ UPDATE threads SET state = 'closed', archived_at = NULL WHERE id = $1::text
 // Projected from thread.unarchived: closed again, and reopened by the event that follows.
 func (q *Queries) UnarchiveThread(ctx context.Context, id string) error {
 	_, err := q.db.Exec(ctx, unarchiveThread, id)
+	return err
+}
+
+const unstarSpace = `-- name: UnstarSpace :exec
+DELETE FROM space_stars WHERE actor_id = $1 AND space_id = $2
+`
+
+type UnstarSpaceParams struct {
+	ActorID string
+	SpaceID string
+}
+
+func (q *Queries) UnstarSpace(ctx context.Context, arg UnstarSpaceParams) error {
+	_, err := q.db.Exec(ctx, unstarSpace, arg.ActorID, arg.SpaceID)
 	return err
 }
 

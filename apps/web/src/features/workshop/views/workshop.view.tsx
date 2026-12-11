@@ -9,8 +9,10 @@ import { Badge, type BadgeTone } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { Combobox } from "@/shared/ui/combobox";
+import { CopyField } from "@/shared/ui/copy-field";
 import { Dialog, DialogClose } from "@/shared/ui/dialog";
 import { fieldClass } from "@/shared/ui/field-styles";
+import { FilePickButton } from "@/shared/ui/file-pick-button";
 import { Icon } from "@/shared/ui/icon";
 import { IconButton } from "@/shared/ui/icon-button";
 import { Input } from "@/shared/ui/input";
@@ -18,6 +20,7 @@ import { KeyCaps } from "@/shared/ui/key-caps";
 import { List, ListHeading, ListRow, ListRowContent } from "@/shared/ui/list";
 import { Logo } from "@/shared/ui/logo";
 import { Menu } from "@/shared/ui/menu";
+import { NavRow, navRowControl } from "@/shared/ui/nav-row";
 import { NavSection } from "@/shared/ui/nav-section";
 import { Popover } from "@/shared/ui/popover";
 import { Select } from "@/shared/ui/select";
@@ -62,6 +65,7 @@ const sampleChart = JSON.stringify({
 	},
 });
 const copyNothing = () => Promise.resolve(true);
+const pickNothing = () => undefined;
 const downloadNothing = () => undefined;
 
 const tones: readonly BadgeTone[] = ["neutral", "accent", "success", "warning", "danger"];
@@ -217,6 +221,24 @@ export function WorkshopView() {
 							defaultValue={translate("workshop.sample.value")}
 						/>
 					</Specimen>
+					<Specimen label={translate("workshop.copyField")}>
+						<CopyField
+							id="workshop-copy-field"
+							fieldLabel={translate("workshop.sample.copyFieldLabel")}
+							value={translate("workshop.sample.copyFieldValue")}
+							label={translate("workshop.sample.copy")}
+							copiedLabel={translate("workshop.sample.copied")}
+							copyAriaLabel={translate("workshop.sample.copyAria")}
+							onCopy={copyNothing}
+						/>
+					</Specimen>
+					<Specimen label={translate("workshop.filePick")}>
+						<div>
+							<FilePickButton accept=".pem" onPick={pickNothing}>
+								{translate("workshop.sample.pickFile")}
+							</FilePickButton>
+						</div>
+					</Specimen>
 				</Section>
 
 				<Section id="ws-choice" title={translate("workshop.choice")}>
@@ -307,6 +329,39 @@ export function WorkshopView() {
 							}
 						/>
 					</Specimen>
+					<Specimen label={translate("workshop.formDialog")}>
+						<Dialog
+							trigger={<Button>{translate("workshop.open.formDialog")}</Button>}
+							title={translate("workshop.sample.formDialogTitle")}
+							description={translate("workshop.sample.formDialogDescription")}
+							size="wide"
+							footer={
+								<>
+									<DialogClose render={<Button>{translate("workshop.sample.cancel")}</Button>} />
+									<DialogClose
+										render={
+											<Button variant="primary">{translate("workshop.sample.confirm")}</Button>
+										}
+									/>
+								</>
+							}
+						>
+							<CopyField
+								id="workshop-form-copy-field"
+								fieldLabel={translate("workshop.sample.copyFieldLabel")}
+								value={translate("workshop.sample.copyFieldValue")}
+								label={translate("workshop.sample.copy")}
+								copiedLabel={translate("workshop.sample.copied")}
+								copyAriaLabel={translate("workshop.sample.copyAria")}
+								onCopy={copyNothing}
+							/>
+							<div>
+								<FilePickButton accept=".pem" onPick={pickNothing}>
+									{translate("workshop.sample.pickFile")}
+								</FilePickButton>
+							</div>
+						</Dialog>
+					</Specimen>
 					<Specimen label={translate("workshop.popover")}>
 						<Popover
 							trigger={<Button>{translate("workshop.open.popover")}</Button>}
@@ -346,6 +401,29 @@ export function WorkshopView() {
 									id: "off",
 									label: translate("workshop.sample.menuDisabled"),
 									disabled: true,
+									onSelect: nothing,
+								},
+							]}
+						/>
+					</Specimen>
+					<Specimen label={translate("workshop.menuSheet")}>
+						<Menu
+							aria-label={translate("workshop.open.menuSheet")}
+							sheet={{
+								title: translate("workshop.open.menuSheet"),
+								closeLabel: translate("workshop.sample.sheetClose"),
+							}}
+							trigger={
+								<Button aria-label={translate("workshop.open.menuSheet")}>
+									<Icon name="more" />
+								</Button>
+							}
+							items={[
+								{ id: "open", label: translate("workshop.sample.menuOpen"), onSelect: nothing },
+								{
+									id: "stop",
+									label: translate("workshop.sample.menuStop"),
+									tone: "danger",
 									onSelect: nothing,
 								},
 							]}
@@ -499,8 +577,20 @@ export function WorkshopView() {
 				</Section>
 
 				<Section id="ws-nav-section" title={translate("workshop.navSection")}>
-					<Specimen label={translate("workshop.state.default")}>
-						<div className="w-60 rounded-panel border border-line bg-panel p-2">
+					<Specimen label={translate("workshop.navRow.levels")}>
+						<div
+							className="flex w-60 flex-col gap-0.5 rounded-panel border border-line bg-panel p-2"
+							data-specimen="nav-levels"
+						>
+							<NavRow
+								level={0}
+								lead={<Icon name="inbox" />}
+								trail={<Badge tone="accent">{3}</Badge>}
+							>
+								<a href="#ws-nav-section" className={navRowControl}>
+									{translate("workshop.sample.navLevel0")}
+								</a>
+							</NavRow>
 							<NavSection
 								title={translate("workshop.sample.navTitle")}
 								foldLabel={translate("workshop.sample.navFold")}
@@ -512,11 +602,41 @@ export function WorkshopView() {
 									</Button>
 								}
 							>
-								<ul className="flex flex-col gap-0.5 px-2 text-sm">
-									<li>{translate("workshop.sample.navRowOne")}</li>
-									<li>{translate("workshop.sample.navRowTwo")}</li>
-								</ul>
+								<NavRow level={1} lead={<Icon name="chevronDown" className="size-3" />}>
+									<a href="#ws-nav-section" className={navRowControl}>
+										{translate("workshop.sample.navRowOne")}
+									</a>
+								</NavRow>
+								<NavRow level={2} trail={<Badge tone="accent">{2}</Badge>}>
+									<a href="#ws-nav-section" className={navRowControl}>
+										{translate("workshop.sample.navLevel2")}
+									</a>
+								</NavRow>
+								<NavRow level={2} className="text-xs">
+									<a href="#ws-nav-section" className={navRowControl}>
+										{translate("workshop.sample.navMore")}
+									</a>
+								</NavRow>
 							</NavSection>
+						</div>
+					</Specimen>
+					<Specimen label={translate("workshop.navRow.selected")}>
+						<div className="flex w-60 flex-col gap-0.5 rounded-panel border border-line bg-panel p-2">
+							<NavRow level={0} lead={<Icon name="inbox" />}>
+								<a href="#ws-nav-section" aria-current="page" className={navRowControl}>
+									{translate("workshop.sample.navLevel0")}
+								</a>
+							</NavRow>
+							<NavRow level={1} lead={<Icon name="chevronRight" className="size-3" />}>
+								<a href="#ws-nav-section" aria-current="page" className={navRowControl}>
+									{translate("workshop.sample.navRowTwo")}
+								</a>
+							</NavRow>
+							<NavRow level={2} trail={<Badge tone="accent">{9}</Badge>}>
+								<a href="#ws-nav-section" aria-current="page" className={navRowControl}>
+									{translate("workshop.sample.navLevel2")}
+								</a>
+							</NavRow>
 						</div>
 					</Specimen>
 					<Specimen label={translate("workshop.state.folded")}>
@@ -527,9 +647,9 @@ export function WorkshopView() {
 								folded
 								onToggle={nothing}
 							>
-								<ul className="px-2 text-sm">
-									<li>{translate("workshop.sample.navRowOne")}</li>
-								</ul>
+								<NavRow level={1}>
+									<span className="py-1">{translate("workshop.sample.navRowOne")}</span>
+								</NavRow>
 							</NavSection>
 						</div>
 					</Specimen>

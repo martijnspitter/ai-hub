@@ -57,6 +57,8 @@ type sessionToken struct {
 	d    *Daemon
 	file string
 	req  client.CreateSessionTokenRequest
+	// scope is the scope the hub gave the token: it decides from its own records, never from the request.
+	scope client.SessionTokenResponseScope
 
 	closed sync.Once
 	mu     sync.Mutex
@@ -69,14 +71,20 @@ type sessionToken struct {
 // sub-agent's names neither), writes it to the session's own file and keeps it fresh until close. A hub refusal comes
 // back as a *mintError.
 func (d *Daemon) openSessionToken(ctx context.Context, sessionID string, itemIDs []string, swarmID, label string) (*sessionToken, error) {
-	file, err := d.tokenFileFor(sessionID)
+	req := client.CreateSessionTokenRequest{SessionId: sessionID, SwarmId: optional(swarmID), Label: optional(label)}
+	if len(itemIDs) > 0 {
+		req.ItemIds = &itemIDs
+	}
+	return d.openSessionTokenFor(ctx, req)
+}
+
+// openSessionTokenFor is openSessionToken for a turn the request already describes (a command's: its invocation).
+func (d *Daemon) openSessionTokenFor(ctx context.Context, req client.CreateSessionTokenRequest) (*sessionToken, error) {
+	file, err := d.tokenFileFor(req.SessionId)
 	if err != nil {
 		return nil, err
 	}
-	t := &sessionToken{d: d, file: file, req: client.CreateSessionTokenRequest{SessionId: sessionID, SwarmId: optional(swarmID), Label: optional(label)}}
-	if len(itemIDs) > 0 {
-		t.req.ItemIds = &itemIDs
-	}
+	t := &sessionToken{d: d, file: file, req: req}
 	if err := t.mint(ctx); err != nil {
 		return nil, err
 	}
@@ -120,7 +128,7 @@ func (t *sessionToken) mint(ctx context.Context) error {
 		return fmt.Errorf("write the session's token file: %w", err)
 	}
 	t.mu.Lock()
-	t.id = resp.JSON201.Id
+	t.id, t.scope = resp.JSON201.Id, resp.JSON201.Scope
 	t.mu.Unlock()
 	return nil
 }

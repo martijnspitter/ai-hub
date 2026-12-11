@@ -41,11 +41,13 @@ var visibilityIDNames = map[string]string{
 // Key `Operation` covers both callers, `Operation/carol` and `Operation/carol's agent` one. The answer must be the same
 // for a real and an unknown id, and be the status and code given here: refused before any lookup, or empty.
 var visibilityExceptions = map[string]visibilityException{
-	"AnswerAsk/carol's agent":  {403, "person_only", "owner-only: the middleware refuses an agent token before it looks at the id"},
-	"StartThreadSession/carol": {403, "thread_sessions_agents_only", "agents-only: a person is refused before the thread is looked up (the agent is walked)"},
-	"RequestScope":             {403, "session_token_only", "only a runner's session token asks for scope, so neither plain token reaches the lookup; a session's request for a direct conversation's thread is walked in session_scope_asks_test.go"},
-	"ListThreadSessions":       {200, "", "a filter, not a lookup: an id nobody can read selects no sessions, same as an unknown id (empty data)"},
-	"NextInboxItem":            {204, "", "a filter on the caller's own inbox: no item for an id nobody can read, same as an unknown id"},
+	"AnswerAsk/carol's agent":                 {403, "person_only", "owner-only: the middleware refuses an agent token before it looks at the id"},
+	"SetChannelStar/carol's agent":            {403, "person_only", "owner-only: the middleware refuses an agent token before it looks at the id (a person is walked)"},
+	"SetDirectConversationStar/carol's agent": {403, "person_only", "owner-only: the middleware refuses an agent token before it looks at the id (a person is walked)"},
+	"StartThreadSession/carol":                {403, "thread_sessions_agents_only", "agents-only: a person is refused before the thread is looked up (the agent is walked)"},
+	"RequestScope":                            {403, "session_token_only", "only a runner's session token asks for scope, so neither plain token reaches the lookup; a session's request for a direct conversation's thread is walked in session_scope_asks_test.go"},
+	"ListThreadSessions":                      {200, "", "a filter, not a lookup: an id nobody can read selects no sessions, same as an unknown id (empty data)"},
+	"NextInboxItem":                           {204, "", "a filter on the caller's own inbox: no item for an id nobody can read, same as an unknown id"},
 }
 
 type visibilityException struct {

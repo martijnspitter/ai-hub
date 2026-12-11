@@ -3,6 +3,7 @@ module github.com/martijnspitter/ai-hub/apps/hub
 go 1.27.4
 
 require (
+	github.com/BurntSushi/toml v1.6.0
 	github.com/SherClockHolmes/webpush-go v1.4.0
 	github.com/charmbracelet/x/term v0.2.2
 	github.com/coreos/go-oidc/v3 v3.21.0

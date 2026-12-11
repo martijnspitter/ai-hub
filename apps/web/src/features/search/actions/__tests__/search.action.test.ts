@@ -14,14 +14,12 @@ const action = (id: string) => {
 };
 
 describe("search actions", () => {
-	it("search.open and search.goTo open the command centre in the search view, on / and g /", () => {
-		for (const id of ["search.open", "search.goTo"]) {
-			expect(action(id).command(emptyActionContext)).toEqual(
-				OpenCommandViewCommand({ view: "search" }),
-			);
-		}
+	it("search.open opens the command centre in the search view, on /; there is no second command for it", () => {
+		expect(action("search.open").command(emptyActionContext)).toEqual(
+			OpenCommandViewCommand({ view: "search" }),
+		);
 		expect(action("search.open").keybinding).toBe("/");
-		expect(action("search.goTo").keybinding).toBe("g /");
+		expect(searchActions.some((candidate) => candidate.id === "search.goTo")).toBe(false);
 	});
 
 	it("opening a result navigates to the path in the context, and needs one", () => {

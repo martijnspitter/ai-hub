@@ -22,6 +22,13 @@ func (s *Service) notifyChannels(ctx context.Context, a auth.Actor, views []Chan
 	for i, v := range views {
 		ids[i] = v.Space.ID
 	}
+	starred, err := s.starred(ctx, a, ids)
+	if err != nil {
+		return err
+	}
+	for i := range views {
+		views[i].Starred = starred[views[i].Space.ID]
+	}
 	modes, err := s.notifyModes(ctx, a, ids)
 	if err != nil || modes == nil {
 		return err
@@ -172,7 +179,10 @@ func (s *Service) Channel(ctx context.Context, a auth.Actor, ref string) (Channe
 	if err != nil {
 		return ChannelView{}, err
 	}
-	return views[0], s.notifyChannels(ctx, a, views)
+	if err := s.notifyChannels(ctx, a, views); err != nil {
+		return ChannelView{}, err
+	}
+	return views[0], nil
 }
 
 // ListChannels returns channels by name, after the cursor (a channel name).

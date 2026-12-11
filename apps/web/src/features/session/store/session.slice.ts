@@ -1,9 +1,10 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
-import { eventsReceived } from "@/core/store/events";
+import { eventsReceived, isEventOfType } from "@/core/store/events";
 import { nameChangeOf } from "@/core/store/name-changes";
 import { bootstrapReceived, meRefreshed, signedOut } from "@/core/store/session";
 import { derivedAgentName } from "@/shared/lib/actor-names";
 import type { Me } from "../types/session.types";
+import { USER_ROLE_CHANGED } from "./session-events";
 
 /** `unknown` until the first bootstrap answers. */
 type SessionStatus = "unknown" | "signedOut" | "signedIn";
@@ -36,6 +37,18 @@ const sessionSlice = createSlice({
 			})
 			.addCase(eventsReceived, (state, action) => {
 				for (const event of action.payload) {
+					// Another admin made you a member (or an admin): the Hub settings follow, with no reload.
+					if (
+						state.me &&
+						isEventOfType(event, USER_ROLE_CHANGED) &&
+						event.payload.user_id === state.me.user.id
+					) {
+						state.me = {
+							...state.me,
+							user: { ...state.me.user, role: event.payload.role === "admin" ? "admin" : "member" },
+						};
+						continue;
+					}
 					const rename = nameChangeOf(event);
 					if (!state.me || !rename) {
 						continue;

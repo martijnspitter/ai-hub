@@ -20,6 +20,8 @@ export interface DialogProps {
 	 * (`closeLabel`) and a hidden title; the sheet also closes when its grabber is dragged down.
 	 */
 	readonly placement?: "center" | "drawer" | "sheet";
+	/** How wide a centred dialog is: `wide` for a form with several fields. */
+	readonly size?: "default" | "wide";
 	/** The label of the drawer's and sheet's close button. */
 	readonly closeLabel?: string;
 }
@@ -41,6 +43,7 @@ export function Dialog({
 	children,
 	footer,
 	placement = "center",
+	size = "default",
 	closeLabel,
 }: DialogProps) {
 	if (placement !== "center") {
@@ -68,7 +71,8 @@ export function Dialog({
 				<BaseDialog.Viewport className="fixed inset-0 flex items-center justify-center overflow-hidden p-4">
 					<BaseDialog.Popup
 						className={cx(
-							"flex w-full max-w-md flex-col gap-3 rounded-overlay border border-line bg-surface p-5 text-ink shadow-overlay outline-none",
+							"flex w-full flex-col gap-3 rounded-overlay border border-line bg-surface p-5 text-ink shadow-overlay outline-none",
+							size === "wide" ? "max-w-xl" : "max-w-md",
 							"transition-[opacity,transform] duration-[var(--duration-slow)] data-[ending-style]:scale-[0.98] data-[ending-style]:opacity-0 data-[starting-style]:scale-[0.98] data-[starting-style]:opacity-0",
 						)}
 					>

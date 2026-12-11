@@ -1,0 +1,12 @@
+{
+  "type": "extension.unlinked",
+  "version": 1,
+  "required": [
+    "extension_id",
+    "user_id"
+  ],
+  "example": {
+    "user_id": "x",
+    "extension_id": "x"
+  }
+}

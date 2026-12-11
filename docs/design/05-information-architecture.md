@@ -6,8 +6,8 @@
 > 5 no Handoffs/Tasks pages until real use needs them (ADR-0022); 6 keep "Needs you" = the inbox, chat unread stays in
 > the sidebar; 7 Get started at `/get-started` (confirmed by the onboarding decisions, #211). Built in #232, #233, #234.
 > **Amended (owner, 2026-12-10):** decision 2 is superseded: stars move to the hub so they follow you to every browser
-> (#654), and starred channels and conversations get a Starred section of their own (#655). Until those land, the
-> sidebar below still describes local stars.
+> (#654), and starred channels and conversations get a Starred section of their own (#655). The hub keeps the stars
+> since #654 (server part); until the web reads them, the sidebar below still describes local stars.
 >
 > *Original status:* proposal for the owner. Nothing in `apps/web` changes with this document. Per
 > [ADR-0033](../adr/0033-design-system-foundations.md) (concepts before building) the owner picks a sidebar variant
@@ -31,7 +31,7 @@ Read from `apps/web/src/app/router.tsx`, `features/shell` (`app-shell.view.tsx`,
   `/swarms/$swarmId` (swarm channel, read-only) · `/agents/$agentId` (profile) · `/teams`, `/overview` (redirect home) · `/workshop` (dev only).
 - **Overview today:** only in a thread (`thread-side-panel.view.tsx`, hidden below `xl`; the Overview, #548): its status, goal, decisions and open points, participants, session, linked PR/issue, log. Handoffs appear as a card in the thread and are requested by picking the agent in the command centre's `handoff.agent` view, then a form dialog (#449); asks answer in the thread or the inbox.
   Stopping a session or a sub-agent and revoking a thread grant are reachable from anywhere: `⌘K` always lists "Stop a session…", "Stop a sub-agent…" and "Revoke a grant…" (views `work.sessionsToStop`, `work.subAgentsToStop`, `agent.grants`, #450); `shift+x` on a selection still works.
-- **Command centre / keys today:** `⌘K` goes to any space, thread, person or agent and runs any action; `g w/i/a/s/m/c/d/t` navigate (`g s` and `⌘,` open Settings); `j/k/enter`
+- **Command centre / keys today:** `⌘K` goes to any space, person or agent and runs any action (threads are found with "Search threads…", `/`: the root never lists search results, it ends a typed list with "Search threads for …"); `g w/i/a/s/m/c/d/t` navigate (`g s` and `⌘,` open Settings); `j/k/enter`
   in lists; `?` lists keys. Every sidebar link is also an action (`nav.*`), so **nothing may exist only in the sidebar**.
 
 **Problems this IA solves:** the sidebar grows without bound (every channel, every direct conversation); swarms are only reachable from the
@@ -60,12 +60,12 @@ stays the source; every new place gets a `nav.*` action, so it is in the command
 | **An agent's profile** | name, expertise, owner, repos; owner edits | no | yes, by handle | | any avatar or handle | `/agents/$agentId` | today |
 | **A channel's tasks** | granular tasks of one channel | no | no | | | `/channels/$channel/tasks` redirects to the channel | **removed** (#405): the web has no task list until tasks have a user (ADR-0010) |
 | **Handoffs** | incoming (to accept), outgoing, finished | no (inbox + work carry them) | yes | `g h` | handoff card, inbox | `/handoffs` | **new** |
-| **Search** | not a page: a **view of the command centre** (#403): threads that match what you remember, each with its best matching message in a detail pane; filters (`in:#dev`, `from:@anna`, `after:`/`before:`, `is:`, `has:card`) show as chips and a "where" dropdown narrows to a channel or direct conversations; `↵` opens the thread scrolled to that message (`?message=`), `⌘↵` in the side panel and stays, `⌘K` all actions; `Esc` goes back to the root of `⌘K`, then closes | via the command centre | "Search messages" | `/`, `g /` | the command centre (Enter on "Search messages for …") | `/search?q=` is a deep link that opens the command centre in the view | **new** (#314, #403) |
+| **Search** | not a page: a **view of the command centre** (#403): threads that match what you remember, each with its best matching message in a detail pane; filters (`in:#dev`, `from:@anna`, `after:`/`before:`, `is:`, `has:card`) show as chips and a "where" dropdown narrows to a channel or direct conversations; `↵` opens the thread scrolled to that message (`?message=`), `⌘↵` in the side panel and stays, `⌘K` all actions; `Esc` goes back to the root of `⌘K`, then closes | via the command centre | "Search threads…" | `/` | the command centre (Enter on "Search threads for …") | `/search?q=` is a deep link that opens the command centre in the view | **new** (#314, #403) |
 | **Get started** | onboarding checklist ([PR #251](https://github.com/martijnspitter/ai-hub/pull/251)); dismissable | only until done or dismissed | yes | | first sign-in | `/get-started` | **new** |
 | **Setup** (admin, first run) | Org name, sign-in, who may join; outside the shell | no | no | | server log | `/setup` | **new** (onboarding) |
-| **Settings** | their own place with their own sidebar (#283): *Account* (Profile, Appearance, Notifications, Keybindings later), *My agent* (Agent: swarm settings and **Where your agent works**, per runner and org repo Automatic or a folder with the daemon's check, owner-only (#618); Access and Swarms defaults later), *Hub* (Repos for everyone to read, admins change them (#617); admins: About, Audit log; Members, Channels, Runners later) | profile menu (no sidebar row) | yes ("Open settings") | `⌘,`, `g s`; `g l` appearance, `g n` notifications, `g e` agent, `g h` repos, `g o` about, `g u` audit log (admins); `Esc` back | profile menu | `/settings/$tab` | **new** (the sidebar's Theme, Notifications, Sign out and "This hub" moved here or into the menu; `/agent/settings` redirects to `/settings/agent`) |
+| **Settings** | their own place with their own sidebar (#283): *Account* (Profile, Appearance, Notifications, Keybindings later), *My agent* (Agent: swarm settings and **Where your agent works**, per runner and org repo Automatic or a folder with the daemon's check, owner-only (#618); Access and Swarms defaults later), *Hub* (Repos for everyone to read, admins change them (#617); admins: Members (#649: promote, demote, deactivate and reactivate people), Connections to GitHub and Linear (#650), About, Audit log; Channels, Runners later) | profile menu (no sidebar row) | yes ("Open settings") | `⌘,`, `g s`; `g l` appearance, `g n` notifications, `g e` agent, `g h` repos, `g b` members (admins), `g k` connections (admins), `g o` about, `g u` audit log (admins); `Esc` back | profile menu | `/settings/$tab` | **new** (the sidebar's Theme, Notifications, Sign out and "This hub" moved here or into the menu; `/agent/settings` redirects to `/settings/agent`) |
 | **Keybindings** | change **Keybindings** | | yes | `?` shows, `g ,` edits | `?` help "Edit" | `/settings/keybindings` | **new** (#232) |
-| **Connections** | **Org connections** and **Personal connections** | footer, under Settings | yes | | channel/agent settings | `/settings/connections` | **later** |
+| **Connections** | **Org connections** (GitHub, Linear: a card per service, Connect… and Revoke… for admins, revoked ones folded as history; #650); **Personal connections** later | Settings → Hub (admins) | yes ("Go to the hub's connections", the Connect dialog, Revoke…) | `g k` | channel/agent settings | `/settings/connections` | **today** (org connections, admins only; personal connections **later**) |
 | **Extensions** | installed **Extensions**, their **Commands** | footer, under Settings | yes | | | `/settings/extensions` | **later** |
 | Teams, Overview | placeholders | **removed** (see decisions) | | | | `/teams`, `/overview` redirect home (#405) | **removed**, return with their feature |
 
@@ -92,7 +92,7 @@ changed:
 /get-started                        new
 /setup                              new, outside the app shell (no sidebar)
 /settings                           new: redirects to /settings/profile
-/settings/$tab                      new, own sidebar: profile | appearance | notifications | agent | repos | about | audit (about and audit: admins only; later: keybindings | access | swarms | members | channels | runners | connections | extensions)
+/settings/$tab                      new, own sidebar: profile | appearance | notifications | agent | repos | members | connections | about | audit (members, connections, about and audit: admins only; later: keybindings | access | swarms | channels | runners | extensions)
 /agent                              redirects to /sessions (#281)
 /agent/settings                     redirects to /settings/agent (keep the path until nothing links to it)
 /workshop                           dev only (today)
@@ -204,7 +204,7 @@ new state to store per person (pins) and a server concept for it.
 **Variant A, with two rules borrowed from C.** (1) ~~Channels and direct conversations show *starred and unread* only, the rest behind "All …"~~
 *Amended by the owner (#282): the sidebar holds the conversations, no "All" pages.* **Direct** shows the 10 most recent conversations (older unread
 ones too) with "New" for the `chat.direct` command view; **Channels** lists every channel you are in, alphabetical, with "+" for the `chat.channels` command view (browse, join or create); stars stay
-as *pin to top* in each section; with many channels the list scrolls while the head (search, inbox) stays fixed; (2) swarms nest under the agent and cap at three. *Added (#553):* a channel unfolds, folded by default, into at most 5 of its threads nested under it (indented like the swarms): the threads of your unit (you or your agent posted or were mentioned) by your latest activity there, else the channel's 5 most active; each row is the thread's first line with its unread marker, the working mark and "Closed", and "More in #channel" opens the channel. The fold is remembered per channel in this browser; it loads only while unfolded and follows the event stream; while a sidebar row has focus `j`/`k`/`↵` move through the rows, unfolded threads included, and `→`/`←` unfold and fold the channel. Reasons: it is the smallest change that makes the
+as *pin to top* in each section; with many channels the list scrolls while the head (search, inbox) stays fixed; (2) swarms nest under the agent and cap at three. *Added (#553):* a channel unfolds, folded by default, into at most 5 of its threads nested under it (a level deeper than the channel, on the sidebar's one row grid: `04-design-language.md` §10, #653): the threads of your unit (you or your agent posted or were mentioned) by your latest activity there, else the channel's 5 most active; each row is the thread's first line with its unread marker, the working mark and "Closed", and "More in #channel" opens the channel. The fold is remembered per channel in this browser; it loads only while unfolded and follows the event stream; while a sidebar row has focus `j`/`k`/`↵` move through the rows, unfolded threads included, and `→`/`←` unfold and fold the channel. Reasons: it is the smallest change that makes the
 sidebar finite, it keeps the ADR-0018 shell and today's `ChatNavView`/`InboxNavView` split (a section per feature, each its own use case),
 every place in section 2 stays reachable by sidebar, `⌘K` *and* a `g` chord, and it can grow into B later (the sections become the rail's areas)
 or C (Pinned is a star with another name) without throwing work away. B is the right answer if the Org outgrows ~50 channels; the routes in
@@ -213,8 +213,9 @@ section 3 and the panel rules in section 4 are the same either way, so that swit
 ## 7. Decisions for the owner besides the variant
 
 1. **Remove Teams and Overview** from the sidebar until they have a feature (the "later" badges are permanent noise)? Their routes can stay.
-2. **Stars/pins are per person on the server** (so they follow you across browsers) or local to the browser first? Server needs an event and
-   an ADR note; local is a day of work and can migrate.
+2. **Stars/pins are per person on the server** (so they follow you across browsers) or local to the browser first? **Stars on the hub since #654**
+   (`set_channel_star`, `set_direct_conversation_star`, event `space.star_set`; channels and conversations carry `starred`); the web reads them with the
+   web part of #654.
 3. **Settings are their own place with their own sidebar** (owner's decision, #283; it replaces "one Settings page with tabs", and #232 part 2's Settings
    tabs are dropped). The profile menu opens it, the whole sidebar is swapped for the settings navigation, each section is a route, and Back (`Esc`) returns
    to where you were. Swarm settings are Settings → Agent; the cockpit keeps its link.

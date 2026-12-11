@@ -14,6 +14,7 @@ import (
 	activityapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/activity/app"
 	asksapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/app"
 	connectionsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/connections/app"
+	extensionsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/extensions/app"
 	identityapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/app"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/google"
 	identityhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/httpapi"
@@ -146,9 +147,10 @@ type deps struct {
 	binder     *binder
 
 	// Late dependencies (bind.go): bound as soon as the module is built.
-	sessionsRef *late[*sessionsapp.Service]
-	inboxRef    *late[*inboxapp.Service]
-	asksRef     *late[*asksapp.Service]
+	sessionsRef   *late[*sessionsapp.Service]
+	inboxRef      *late[*inboxapp.Service]
+	asksRef       *late[*asksapp.Service]
+	extensionsRef *late[*extensionsapp.Service]
 
 	events *eventstore.Store
 	wake   *eventstore.Listener
@@ -158,6 +160,7 @@ type deps struct {
 	swarms      *swarmsapp.Service
 	sessions    *sessionsapp.Service
 	memory      *memoryapp.Service
+	extensions  *extensionsapp.Service
 	overview    *overviewapp.Service
 	push        *pushapp.Service
 	onboarding  *onboardingapp.Service
@@ -176,9 +179,10 @@ func newDeps(cfg config.Config, logger *slog.Logger, o options, pool *pgxpool.Po
 	obs.collectFromDatabase(pool)
 	return &deps{
 		cfg: cfg, logger: logger, o: o, pool: pool, instanceID: instanceID, obs: obs, binder: b,
-		sessionsRef: newLate[*sessionsapp.Service](b, "sessions"),
-		inboxRef:    newLate[*inboxapp.Service](b, "inbox"),
-		asksRef:     newLate[*asksapp.Service](b, "asks"),
+		sessionsRef:   newLate[*sessionsapp.Service](b, "sessions"),
+		inboxRef:      newLate[*inboxapp.Service](b, "inbox"),
+		asksRef:       newLate[*asksapp.Service](b, "asks"),
+		extensionsRef: newLate[*extensionsapp.Service](b, "extensions"),
 	}
 }
 
@@ -191,6 +195,13 @@ func (t sessionTriggers) SessionTrigger(ctx context.Context, agentID, threadID s
 
 func (t sessionTriggers) TurnTrigger(ctx context.Context, agentID, threadID string, itemIDs []string) (auth.SessionTrigger, error) {
 	return t.svc.Get().TurnTrigger(ctx, agentID, threadID, itemIDs)
+}
+
+// commandTriggers gives sessions the extensions module's record of who asked for a command run.
+type commandTriggers struct{ svc *late[*extensionsapp.Service] }
+
+func (t commandTriggers) CommandTrigger(ctx context.Context, agentID, threadID, invocationID string) (string, bool, error) {
+	return t.svc.Get().CommandTrigger(ctx, agentID, threadID, invocationID)
 }
 
 // sessionModes gives messaging the sessions module's view of which session runs a turn in a thread.

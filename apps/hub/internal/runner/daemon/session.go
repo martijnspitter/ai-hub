@@ -451,7 +451,7 @@ type Usage struct {
 }
 
 // hubEnv are the variables a woken session gets from the daemon instead of the daemon's environment.
-var hubEnv = []string{"HUB_TOKEN", "HUB_TOKEN_FILE", "HUB_AS", "HUB_SERVER", "HUB_HARNESS", "HUB_SESSION_LABEL", "HUB_TRIGGER", "HUB_REPO", "HUB_SWARM_KEY"}
+var hubEnv = []string{"HUB_TOKEN", "HUB_TOKEN_FILE", "HUB_AS", "HUB_SERVER", "HUB_HARNESS", "HUB_SESSION_LABEL", "HUB_TRIGGER", "HUB_REPO", "HUB_SWARM_KEY", "HUB_COMMAND_CONTEXT_JSON"}
 
 // execTurn is one turn of the harness.
 type execTurn struct {
@@ -480,6 +480,9 @@ type execTurn struct {
 	byPerson bool
 	label    string
 	usage    *Usage
+	// commandContext is HUB_COMMAND_CONTEXT_JSON of a command's turn (ADR-0038): thread, message, invoker and arguments. Never the
+	// prompt: that is in the argv, on this machine.
+	commandContext string
 	// continuing resumes a session whose last turn was cut off (#340, #572): the prompt says why and to carry on.
 	continuing cutOff
 }
@@ -555,6 +558,9 @@ func (d *Daemon) exec(ctx context.Context, t execTurn) (denied []string, err err
 	}
 	if t.swarmKey != "" {
 		hubVars = append(hubVars, "HUB_SWARM_KEY="+t.swarmKey)
+	}
+	if t.commandContext != "" {
+		hubVars = append(hubVars, "HUB_COMMAND_CONTEXT_JSON="+t.commandContext)
 	}
 	name, argv := r.Bin, args
 	var env []string

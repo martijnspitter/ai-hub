@@ -220,7 +220,7 @@ export function ChatView({
 								className="border-line border-t py-3 first:border-t-0 first:pt-0 hover:bg-hover data-[selected=true]:bg-selected"
 							>
 								<MessageView message={item.message} approval={handlers} />
-								<footer className="mt-2 flex items-baseline gap-2 text-xs">
+								<footer className="mt-2 flex items-baseline gap-2 pl-[calc(2px+0.75rem)] text-xs">
 									<SpaceLinkView
 										link={viewModel.link}
 										threadId={item.id}

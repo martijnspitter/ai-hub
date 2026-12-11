@@ -13,6 +13,7 @@ import (
 	activityhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/activity/httpapi"
 	askshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/httpapi"
 	connectionshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/connections/httpapi"
+	extensionshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/extensions/httpapi"
 	identityapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/app"
 	identityhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/httpapi"
 	inboxhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/inbox/httpapi"
@@ -43,6 +44,7 @@ type apiHandlers struct {
 	*askshttp.Asks
 	*sessionshttp.Sessions
 	*memoryhttp.Memory
+	*extensionshttp.Extensions
 	*onboardinghttp.Onboarding
 	*pushhttp.Push
 	*swarmshttp.Swarms

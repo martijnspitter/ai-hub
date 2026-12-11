@@ -394,7 +394,7 @@ test("the command centre unfolds and folds the open channel's threads", async ({
 	await mockSidebarThreads(page, dev, () => ({ mine, active }));
 	await page.goto("/channels/dev");
 	const centre = page.getByRole("dialog", { name: "Command centre" });
-	const search = centre.getByRole("combobox", { name: "Search actions, places and messages" });
+	const search = centre.getByRole("combobox", { name: "Search actions and places" });
 
 	await expect(sidebar(page).getByRole("link", { name: "#dev", exact: true })).toBeVisible();
 	await page.keyboard.press("Control+k");

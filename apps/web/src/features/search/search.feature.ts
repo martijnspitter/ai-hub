@@ -16,8 +16,8 @@ import { SearchDetailView } from "./views/search-detail.view";
 
 /**
  * Search as a view of the command centre (#403): threads from the hub's `search`, the query's operators as chips, a
- * "where" dropdown, and a detail pane with the best matching message. The command centre opens it from "Search messages
- * for …", `/`, `g /` and the `/search?q=` deep link.
+ * "where" dropdown, and a detail pane with the best matching message. The command centre opens it from "Search threads
+ * for …", `/` and the `/search?q=` deep link.
  */
 export const searchCommandView = defineCommandView({
 	id: "search",
