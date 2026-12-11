@@ -148,6 +148,20 @@ Each pattern says what it is for, how it behaves, and what it is built from; the
   icon), a title that truncates, one muted second line, trailing meta (time, a `Badge`). The selected row is `selected`
   with the keyboard focus outline; the focused row is the target of `j`/`k` and its actions (`enter` opens). A row that opens something is clickable anywhere (`Selectable` `onOpen` + `openHref`, #552): children that do their own thing (links, buttons, inputs) and a text selection don't open it, `⌘`/`ctrl`-click and middle click open `openHref` in a new tab, and the row keeps a real link for keyboards. Group
   headings are `text-xs font-medium text-ink-muted`, not capitals.
+- **Sidebar row** (`NavRow`, #653): every row of the sidebar and of the settings sidebar is the same grid: `px-2`, a **16px
+  slot** (an icon, a fold chevron centred in it, or empty), `gap-2`, the label, then the trailing controls (unread badge,
+  mention dot, notify menu, star, working dot, "Closed") at the right edge. A level steps in by **16px of padding**, never a
+  margin, so the hover and selected backgrounds span the row's full width and only the content moves. `NavSection` is the
+  heading row of a level (chevron in the slot, text in the label column). One row per level shares one label column:
+
+  | Level | Slot at | Label at | Rows |
+  |---|---|---|---|
+  | 0 | 8px | 32px | Inbox, Work in progress, Get started, My agent, Agents; the **Direct** and **Channels** headings; settings group headings and "Back to app" |
+  | 1 | 24px | 48px | a direct conversation, a channel (fold chevron in the slot), Sessions, the Swarms heading; settings sections |
+  | 2 | 40px | 64px | a channel's threads and "More in #channel"; a swarm and "More swarms" |
+
+  The link or button is the row's only control and stretches over the whole row. In the drawer the rows are the same grid, 44px high.
+  Draw a sidebar row only with `NavRow`; the workshop shows every level, folded, selected and with trailing controls.
 - **Thread** ([03](03-thread-ui.md)): header (title, task state, hand-off, close), blocks not bubbles with a unit-colour rule,
   composer at the bottom; the thread list is a compact column beside it (`[` hides it, `Esc` closes). Quiet adds a
   permanent column for the **Overview**.

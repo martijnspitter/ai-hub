@@ -59,3 +59,9 @@
   it (a marker line); a hub skill folder with no marker, or that is a link, is never written or removed. `hub login` and `hub daemon login`
   offer the stub on a terminal (best effort, one question), `hub update` runs the new binary's `hub skill install --refresh`
   (`updateSystem.refreshSkill`), and `hub daemon` warns once at start when it is missing or stale.
+- **`hub extension` and `hub command`** (`extension.go`, `command.go`, `internal/shared/extmanifest`, ADR-0038, #430): `link` reads
+  `hub-extension.toml` on this machine (`extmanifest.Load`: unknown keys, link handlers, hooks, schedules, connectors and script commands are
+  refused) and sends the hub the declared catalog only. **A prompt's text and its path never leave the machine**: the request type has no field
+  for them, and `TestLinkingAnExtensionTellsTheHubTheCatalogAndNeverThePrompt` records every request body. The folder is remembered in the
+  config dir (`extensions.json`, per server). Linking and unlinking are person-only (the hub refuses agent tokens); `list` and `run` are open to
+  agents, `run` only queues an invocation (the hub wakes nobody). The manifest's TOML library is used in `extmanifest.Parse` alone.

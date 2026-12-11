@@ -39,6 +39,7 @@ func NewProjector() Projector {
 	eventstore.On(r, domain.TypeMessageDeleted, onMessageDeleted)
 	eventstore.On(r, domain.TypeReactionAdded, onReactionAdded)
 	eventstore.On(r, domain.TypeReactionRemoved, onReactionRemoved)
+	eventstore.On(r, domain.TypeSpaceStarSet, onSpaceStarSet)
 	return Projector{router: r}
 }
 
@@ -192,9 +193,17 @@ func onReactionRemoved(ctx context.Context, q *Queries, e eventstore.Recorded, e
 	return q.RemoveReaction(ctx, RemoveReactionParams{MessageID: ev.MessageID, Emoji: ev.Emoji, ActorID: e.ActorID})
 }
 
+func onSpaceStarSet(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.SpaceStarSet) error {
+	if !ev.Starred {
+		return q.UnstarSpace(ctx, UnstarSpaceParams{ActorID: e.ActorID, SpaceID: ev.SpaceID})
+	}
+	return q.StarSpace(ctx, StarSpaceParams{ActorID: e.ActorID, SpaceID: ev.SpaceID, UpdatedAt: e.OccurredAt})
+}
+
 // Reset implements eventstore.Projector.
 func (Projector) Reset(ctx context.Context, tx pgx.Tx) error {
 	_, err := tx.Exec(ctx, `
+		DELETE FROM space_stars;
 		DELETE FROM message_reactions;
 		DELETE FROM space_members;
 		DELETE FROM messages;

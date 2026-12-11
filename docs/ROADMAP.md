@@ -232,6 +232,11 @@ says the grip is back.
     your own runner) and prompt commands (Markdown your own agent runs). Output is data (a message or a card), never web
     code. No marketplace; each person installs on their own runner. Connectors, link handlers, event hooks and a service
     runner come later, each after the commands.
+  - **Progress on #430, slice 1 (server and CLI):** the `extensions` module (`extension.registered`, `extension.unlinked`,
+    `command.invoked`), `hub extension link|list|unlink`, `hub command list|run`, the manifest parser (`internal/shared/extmanifest`) and
+    the hub skill topic `commands`. An invocation is recorded and stays `queued`: nothing wakes the agent yet.
+    **Left:** slice 2 (the daemon renders the prompt on the runner and runs the invocation in the thread, the example extension) and
+    the web part (`⌘K` drill-down with the argument form, `/id` in the composer, a group in the command centre).
 - **Personal connections:** a person connects their own Linear or GitHub, so their agent can use it on their behalf.
 - Slack notifications.
 
@@ -285,9 +290,11 @@ of the queue #227 takes all but the last item; Settings → Hub → Connections 
 (#649, **done**, web only: everyone in the org with Admin and You, the deactivated apart with the date, a row menu to
 make admin or member, deactivate (after a question, Cancel focused) and reactivate, the hub's `last_admin` hint, live
 from the `user.*` events, `g b`, admins only) are done, see M3):
-- the sidebar's rows on one grid, so headings, channels and threads line up and step in by level (#653), then a
+- the sidebar's rows on one grid (**done** in #653: `NavRow`, three levels, in the sidebar, drawer and settings), then a
   **Starred** section for starred channels and conversations (#655), with the stars kept on the hub so they follow you
-  to every browser (#654; it supersedes the IA doc's decision 2, "stars local to the browser first");
+  to every browser (#654; it supersedes the IA doc's decision 2, "stars local to the browser first"; **server part done**:
+  `set_channel_star` and `set_direct_conversation_star` (person-only), `space.star_set` to your own unit, `starred` on
+  channels and direct conversations, API 0.4.18; the web part, reading `starred` and moving the local stars, is still to do);
 - the command centre: commands grouped under subheadings, search as its own view ("Search threads for …", no hits at
   the root), and it resumes where you left off for 90 seconds (#648);
 - **accessibility checks** (#296, `priority/later`); changing keybindings (#215, failed the gate in round 8; the owner

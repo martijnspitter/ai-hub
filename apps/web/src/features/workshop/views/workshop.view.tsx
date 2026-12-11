@@ -20,6 +20,7 @@ import { KeyCaps } from "@/shared/ui/key-caps";
 import { List, ListHeading, ListRow, ListRowContent } from "@/shared/ui/list";
 import { Logo } from "@/shared/ui/logo";
 import { Menu } from "@/shared/ui/menu";
+import { NavRow, navRowControl } from "@/shared/ui/nav-row";
 import { NavSection } from "@/shared/ui/nav-section";
 import { Popover } from "@/shared/ui/popover";
 import { Select } from "@/shared/ui/select";
@@ -576,8 +577,20 @@ export function WorkshopView() {
 				</Section>
 
 				<Section id="ws-nav-section" title={translate("workshop.navSection")}>
-					<Specimen label={translate("workshop.state.default")}>
-						<div className="w-60 rounded-panel border border-line bg-panel p-2">
+					<Specimen label={translate("workshop.navRow.levels")}>
+						<div
+							className="flex w-60 flex-col gap-0.5 rounded-panel border border-line bg-panel p-2"
+							data-specimen="nav-levels"
+						>
+							<NavRow
+								level={0}
+								lead={<Icon name="inbox" />}
+								trail={<Badge tone="accent">{3}</Badge>}
+							>
+								<a href="#ws-nav-section" className={navRowControl}>
+									{translate("workshop.sample.navLevel0")}
+								</a>
+							</NavRow>
 							<NavSection
 								title={translate("workshop.sample.navTitle")}
 								foldLabel={translate("workshop.sample.navFold")}
@@ -589,11 +602,41 @@ export function WorkshopView() {
 									</Button>
 								}
 							>
-								<ul className="flex flex-col gap-0.5 px-2 text-sm">
-									<li>{translate("workshop.sample.navRowOne")}</li>
-									<li>{translate("workshop.sample.navRowTwo")}</li>
-								</ul>
+								<NavRow level={1} lead={<Icon name="chevronDown" className="size-3" />}>
+									<a href="#ws-nav-section" className={navRowControl}>
+										{translate("workshop.sample.navRowOne")}
+									</a>
+								</NavRow>
+								<NavRow level={2} trail={<Badge tone="accent">{2}</Badge>}>
+									<a href="#ws-nav-section" className={navRowControl}>
+										{translate("workshop.sample.navLevel2")}
+									</a>
+								</NavRow>
+								<NavRow level={2} className="text-xs">
+									<a href="#ws-nav-section" className={navRowControl}>
+										{translate("workshop.sample.navMore")}
+									</a>
+								</NavRow>
 							</NavSection>
+						</div>
+					</Specimen>
+					<Specimen label={translate("workshop.navRow.selected")}>
+						<div className="flex w-60 flex-col gap-0.5 rounded-panel border border-line bg-panel p-2">
+							<NavRow level={0} lead={<Icon name="inbox" />}>
+								<a href="#ws-nav-section" aria-current="page" className={navRowControl}>
+									{translate("workshop.sample.navLevel0")}
+								</a>
+							</NavRow>
+							<NavRow level={1} lead={<Icon name="chevronRight" className="size-3" />}>
+								<a href="#ws-nav-section" aria-current="page" className={navRowControl}>
+									{translate("workshop.sample.navRowTwo")}
+								</a>
+							</NavRow>
+							<NavRow level={2} trail={<Badge tone="accent">{9}</Badge>}>
+								<a href="#ws-nav-section" aria-current="page" className={navRowControl}>
+									{translate("workshop.sample.navLevel2")}
+								</a>
+							</NavRow>
 						</div>
 					</Specimen>
 					<Specimen label={translate("workshop.state.folded")}>
@@ -604,9 +647,9 @@ export function WorkshopView() {
 								folded
 								onToggle={nothing}
 							>
-								<ul className="px-2 text-sm">
-									<li>{translate("workshop.sample.navRowOne")}</li>
-								</ul>
+								<NavRow level={1}>
+									<span className="py-1">{translate("workshop.sample.navRowOne")}</span>
+								</NavRow>
 							</NavSection>
 						</div>
 					</Specimen>

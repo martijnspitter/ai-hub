@@ -30,6 +30,7 @@ func TestProjectorHandlesExactlyTheseEventTypes(t *testing.T) {
 		domain.TypeMessageDeleted,
 		domain.TypeReactionAdded,
 		domain.TypeReactionRemoved,
+		domain.TypeSpaceStarSet,
 	}
 	slices.Sort(want)
 	if got := NewProjector().router.Types(); !slices.Equal(got, want) {

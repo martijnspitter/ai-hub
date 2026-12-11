@@ -277,6 +277,11 @@ Each command can say who may run it. A **Script command** runs an argv on a runn
 agent executes, with no code installed.
 _Avoid_: slash command, action, skill
 
+**Command invocation**:
+One run of a **Command**, recorded for an **Agent** (the invoker's own) in a **Thread**, with its arguments checked against the
+command's argument form. It is queued until a runner picks it up; recording it wakes nobody and runs nothing.
+_Avoid_: job, task, call
+
 ## Using the app
 
 **Action**:
