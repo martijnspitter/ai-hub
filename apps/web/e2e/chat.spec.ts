@@ -227,7 +227,7 @@ test("New opens the people view of the command centre; picking one opens the con
 	await page.goto("/");
 	await page.getByRole("button", { name: "New conversation" }).click();
 	const palette = page.getByRole("dialog", { name: "Command centre" });
-	await palette.getByRole("combobox", { name: "Search actions, places and messages" }).fill("bob");
+	await palette.getByRole("combobox", { name: "Search actions and places" }).fill("bob");
 	const options = palette.getByRole("listbox").getByRole("option");
 	await expect(options).toHaveText([/Bob@bob/, /Bob's agent@bob\/agent/]);
 	await mockConversations(page, [withBob]);

@@ -152,7 +152,7 @@ const linked = (seq: number, over: Record<string, unknown> = {}) =>
 async function openPalette(page: Page) {
 	await page.keyboard.press("Control+k");
 	await expect(
-		palette(page).getByRole("combobox", { name: "Search actions, places and messages" }),
+		palette(page).getByRole("combobox", { name: "Search actions and places" }),
 	).toBeFocused();
 }
 
