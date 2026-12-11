@@ -281,9 +281,10 @@ the components, workshop and list selection (#224); polish (#228); the logo, "Se
   Pages nobody reached are gone (#405: `/teams`, `/overview` and a channel's Tasks redirect, the web has no task list until tasks have a user), and the route test now asks how you get to every route: an entry point per place in the IA doc's list.
 
 **Left** (the owner raised these on Dec 10: "very incoherent, with different UX patterns all over the place"; round 9
-of the queue #227 takes all but the last item; Settings → Hub → Connections (#650) is done, see M3):
-- Settings → Hub → Members: admins promote, demote, deactivate and reactivate people in the web (#649; today only
-  `hub admin role|deactivate|reactivate`);
+of the queue #227 takes all but the last item; Settings → Hub → Connections (#650) and Settings → Hub → Members
+(#649, **done**, web only: everyone in the org with Admin and You, the deactivated apart with the date, a row menu to
+make admin or member, deactivate (after a question, Cancel focused) and reactivate, the hub's `last_admin` hint, live
+from the `user.*` events, `g b`, admins only) are done, see M3):
 - the sidebar's rows on one grid, so headings, channels and threads line up and step in by level (#653), then a
   **Starred** section for starred channels and conversations (#655), with the stars kept on the hub so they follow you
   to every browser (#654; it supersedes the IA doc's decision 2, "stars local to the browser first");

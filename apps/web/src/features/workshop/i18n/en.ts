@@ -41,6 +41,7 @@ export const en = {
 	"workshop.open.diagramViewer": "Open diagram viewer",
 	"workshop.open.chartViewer": "Open chart viewer",
 	"workshop.menu": "Menu",
+	"workshop.menuSheet": "Menu as a sheet (phone)",
 	"workshop.tooltip": "Tooltip",
 	"workshop.toast": "Toast",
 	"workshop.tabs": "Tabs",
@@ -136,6 +137,7 @@ export const en = {
 	"workshop.open.dialog": "Open dialog",
 	"workshop.open.popover": "Open popover",
 	"workshop.open.menu": "Open menu",
+	"workshop.open.menuSheet": "Actions for Bob",
 	"workshop.open.tooltip": "Hover or focus me",
 	"workshop.sample.optionOne": "Gala",
 	"workshop.sample.optionTwo": "Fuji",
@@ -161,6 +163,7 @@ export const en = {
 	"workshop.sample.popoverTitle": "Overview",
 	"workshop.sample.popoverBody":
 		"A popover holds a little more than a menu and less than a dialog.",
+	"workshop.sample.sheetClose": "Close",
 	"workshop.sample.menuOpen": "Open thread",
 	"workshop.sample.menuDone": "Mark done",
 	"workshop.sample.menuStop": "Stop session",

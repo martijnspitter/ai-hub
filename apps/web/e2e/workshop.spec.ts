@@ -145,6 +145,13 @@ for (const theme of themes) {
 			await page.keyboard.press("Escape");
 			await expect(menu).toBeHidden();
 
+			// The menu as a sheet (phone): a bottom sheet of 44px items that closes when one is chosen.
+			await workshop.getByRole("button", { name: "Actions for Bob" }).click();
+			const sheet = page.getByRole("dialog", { name: "Actions for Bob" });
+			await expect(sheet.getByRole("button", { name: "Open thread" })).toBeVisible();
+			await sheet.getByRole("button", { name: "Open thread" }).click();
+			await expect(sheet).toBeHidden();
+
 			// The diagram viewer: full screen, the drawing fitted, in this theme.
 			await page.setViewportSize({ width: 1280, height: 800 });
 			await workshop.getByRole("button", { name: "Open diagram viewer" }).click();

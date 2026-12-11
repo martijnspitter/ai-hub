@@ -283,6 +283,27 @@ puts the hub's answer on its field with the hint: `invalid_private_key` on the k
 again (another admin was faster); `master_key_missing` becomes a banner on the page with the hub's hint and greys Connect out until a
 connection exists. New in `shared/ui` (and the workshop): `CopyButton`, `CopyField`, `FilePickButton`, `ScrollIntoView` and `Dialog`'s `size="wide"`.
 
+## members
+Settings → Hub → Members (#649, `MembersView`, `/settings/members`, `g b`, admins only: `adminOnly` in the settings mapper; a member who
+opens the URL is told it is for admins, with a link to their profile settings, and the hub answers 403 `admin_required` anyway). Everyone in
+the org (`list_users`, all pages; personal agents follow their owner and aren't listed): avatar, name, `@handle`, email, an **Admin** badge,
+**You** on your own row. Active people come first (admins, then members, each by name), then **Deactivated** as its own section with the date.
+The row's ⋯ menu offers **Make admin** or **Make member** (`set_user_role`), **Deactivate…** (`deactivate_user`) and, on a deactivated
+person, **Reactivate** (`reactivate_user`); on a phone the menu is a sheet with 44px items (`Menu`'s `sheet`, in `shared/ui` and the workshop).
+The words are the hub's own: deactivate and reactivate, never "suspend". The slice is seeded by `list_members` (a `defineReadCommand` over
+`list_users`; the chat feature owns the `list_users` command type) and projected from `user.joined`, `user.role_changed`, `user.deactivated`,
+`user.reactivated` and renames (merged by id; what an event said stays over an older snapshot; reset on `signedOut`), so a change made with the
+CLI shows without a reload. Nothing is optimistic: `set_user_role`, `deactivate_user` and `reactivate_user` are remote commands that dispatch
+nothing, the row moves when the event arrives. **Asking first:** `members.askDeactivate` and, for your own row, `members.askMakeMember`
+open the confirmation `Dialog` (a draft by view scope, Cancel focused; "You will lose access to the Hub settings."), `members.cancelAsk` drops
+it, and `members.deactivate` / `members.makeMember` are what its Confirm runs (`members.deactivate` needs `confirmed`, so `⌘K` on a selected
+row never skips the question). **The server decides:** the only active admin's Make member and Deactivate… are greyed out as a prediction, but
+the hub's 409 `last_admin` is what refuses, and the failure notice shows its hint. The rows are a list selection (`j`/`k`): the selected row
+publishes the context `member` (`userId`, `name`, `role`, `active`, `self`, `scope`), so `members.makeAdmin`, `members.makeMember`,
+`members.askMakeMember`, `members.askDeactivate` and `members.reactivate` are in `⌘K` and the `?` help while it is selected, each only where it
+applies; plus `settings.members` (`g b`). If another admin changes **your** role, the session follows `user.role_changed` (`me.user.role`), so the
+Hub admin sections disappear live. States: loading, failed (Try again) and "Only you so far" with a link to Get started.
+
 ## theme, settings, notices, audit, workshop
 `theme`: `theme.set|cycle`, per browser, `data-theme` on `<html>`. `settings`: Settings pages (Profile, My agent,
-Notifications, Hub: Repos, Connections, About, Audit log; see `repos` for Repos and `connections` for Connections). `notices`: the toast stack. `audit`: the audit log view. `workshop`: dev-only component gallery (`/workshop`).
+Notifications, Hub: Repos, Members, Connections, About, Audit log; see `repos` for Repos, `members` for Members and `connections` for Connections). `notices`: the toast stack. `audit`: the audit log view. `workshop`: dev-only component gallery (`/workshop`).

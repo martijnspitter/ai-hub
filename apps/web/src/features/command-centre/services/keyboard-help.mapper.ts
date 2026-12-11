@@ -16,6 +16,7 @@ const whereLabels: Readonly<Record<string, TranslationKey>> = {
 	swarms: "keyboard.where.swarms",
 	"agent-panel": "keyboard.where.agentPanel",
 	grant: "keyboard.where.grant",
+	member: "keyboard.where.member",
 	"own-session": "keyboard.where.ownSession",
 	"work-session": "keyboard.where.workSession",
 	"inbox-item": "keyboard.where.inboxItem",
