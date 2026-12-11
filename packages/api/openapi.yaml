@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.4.16
+  version: 0.4.17
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, MCP and integrations (ADR-0016).
@@ -70,6 +70,8 @@ tags:
     description: The machines that run an agent's sessions, their keys, tokens and presence (ADR-0006).
   - name: memory
     description: What an agent remembers across threads, read by its unit and written by its owner and itself (#84).
+  - name: extensions
+    description: "Extensions a person linked from their machine and the commands they declare (ADR-0038, #430)."
   - name: work
     description: Work in progress at a glance (#176).
   - name: scope-requests
@@ -3469,6 +3471,243 @@ paths:
       responses:
         "204":
           description: Removed.
+        default:
+          $ref: "#/components/responses/Problem"
+  /me/extensions:
+    get:
+      operationId: list_extensions
+      x-session-scope: thread
+      tags: [extensions]
+      summary: The extensions I linked
+      description: |
+        The extensions linked by you (with a person token) or by your agent's owner (with an agent token), each with the
+        commands it declared (ADR-0038). The catalog is personal: nobody else's extension is ever listed. The hub holds
+        only what the manifest declares; a prompt's text never reaches it.
+      responses:
+        "200":
+          description: The linked extensions, by id.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Extension"
+                  next_cursor:
+                    $ref: "#/components/schemas/NextCursor"
+              example:
+                data:
+                  - id: acme-standup
+                    name: Standup
+                    version: 0.1.0
+                    min_hub_version: 0.1.0
+                    registered_at: "2026-12-10T09:00:00Z"
+                    commands:
+                      - id: standup
+                        kind: prompt
+                        title: Write my standup
+                        description: Three lines for the team channel.
+                        effects: write
+                        args:
+                          - id: since
+                            title: Since
+                            type: choice
+                            required: false
+                            default: yesterday
+                            options: [yesterday, monday]
+                next_cursor: null
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: register_extension
+      x-person-only: true
+      tags: [extensions]
+      summary: Link an extension (declare its catalog)
+      description: |
+        Registers what the `hub` CLI read from an extension's `hub-extension.toml` on your machine (`hub extension link`): its
+        id, name, version and commands with their argument forms and effects. Linking an id again **replaces** its catalog.
+        The catalog is personal (ADR-0038 decision 7): only you, and your agent, see and run it. The hub checks the same
+        rules as the CLI (422 `invalid_manifest`) and never reads or runs code: the request has no prompt text. At most 20
+        extensions (409 `too_many_extensions`). Owner-only (ADR-0027): agent tokens get 403 `person_only`.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterExtensionRequest"
+            example:
+              id: acme-standup
+              name: Standup
+              version: 0.1.0
+              min_hub_version: 0.1.0
+              commands:
+                - id: standup
+                  kind: prompt
+                  title: Write my standup
+                  description: Three lines for the team channel.
+                  effects: write
+                  args:
+                    - id: since
+                      title: Since
+                      type: choice
+                      required: false
+                      default: yesterday
+                      options: [yesterday, monday]
+      responses:
+        "201":
+          description: The extension, as the hub holds it now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Extension"
+              example:
+                id: acme-standup
+                name: Standup
+                version: 0.1.0
+                min_hub_version: 0.1.0
+                registered_at: "2026-12-10T09:00:00Z"
+                commands:
+                  - id: standup
+                    kind: prompt
+                    title: Write my standup
+                    description: Three lines for the team channel.
+                    effects: write
+                    args:
+                      - id: since
+                        title: Since
+                        type: choice
+                        required: false
+                        default: yesterday
+                        options: [yesterday, monday]
+        default:
+          $ref: "#/components/responses/Problem"
+  /me/extensions/{extension_id}:
+    delete:
+      operationId: unlink_extension
+      x-person-only: true
+      tags: [extensions]
+      summary: Unlink an extension
+      description: |
+        Removes the extension and its catalog from the hub. Invocations already queued stay as history. Nothing on your
+        machine is touched. 404 `extension_not_found` for an id you haven't linked. Owner-only (ADR-0027).
+      parameters:
+        - $ref: "#/components/parameters/ExtensionId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      responses:
+        "204":
+          description: Unlinked.
+        default:
+          $ref: "#/components/responses/Problem"
+  /me/commands:
+    get:
+      operationId: list_commands
+      x-session-scope: thread
+      tags: [extensions]
+      summary: The commands I can run
+      description: |
+        Every command of the extensions you linked (a person token), or that your agent's owner linked (an agent token), as
+        one list for `hub command list` and the command centre. Personal: nobody else's commands appear.
+      responses:
+        "200":
+          description: The commands, by extension and the manifest's order.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Command"
+                  next_cursor:
+                    $ref: "#/components/schemas/NextCursor"
+              example:
+                data:
+                  - extension_id: acme-standup
+                    extension_name: Standup
+                    id: standup
+                    kind: prompt
+                    title: Write my standup
+                    description: Three lines for the team channel.
+                    effects: write
+                    args: []
+                next_cursor: null
+        default:
+          $ref: "#/components/responses/Problem"
+  /me/extensions/{extension_id}/commands/{command_id}/invocations:
+    post:
+      operationId: run_command
+      x-session-scope: thread
+      tags: [extensions]
+      summary: Run a command
+      description: |
+        Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
+        the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
+        in). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
+        must be in your catalog (or your owner's, for an agent): someone else's personal command is 404
+        `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
+        a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
+        names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
+        The invocation is **queued**: this operation wakes nobody and runs nothing, a runner picks it up later (ADR-0038).
+      parameters:
+        - $ref: "#/components/parameters/ExtensionId"
+        - $ref: "#/components/parameters/CommandId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RunCommandRequest"
+            example:
+              thread: msg_01jd7k6n9fexbr5q2w8y3zt4hn
+              args:
+                since: monday
+      responses:
+        "201":
+          description: The invocation, queued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommandInvocation"
+              example:
+                id: cmi_01jd7k6n9fexbr5q2w8y3zt4hn
+                extension_id: acme-standup
+                command_id: standup
+                kind: prompt
+                effects: write
+                thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hn
+                agent:
+                  type: agent
+                  id: agt_01jd7k6n9fexbr5q2w8y3zt4hm
+                  handle: anna-agent
+                  display_name: Anna's agent
+                invoker:
+                  type: user
+                  id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                  handle: anna
+                  display_name: Anna
+                args:
+                  since: monday
+                state: queued
+                created_at: "2026-12-10T09:05:00Z"
         default:
           $ref: "#/components/responses/Problem"
   /scope-requests:
@@ -7587,6 +7826,196 @@ components:
         command:
           type: string
           description: A shell command line, safe to copy as shown.
+    CommandArg:
+      type: object
+      description: One argument of a command, as its manifest declares it (ADR-0038).
+      additionalProperties: false
+      required: [id, title, type, required]
+      properties:
+        id:
+          type: string
+          maxLength: 40
+          description: Lower-case letters, digits and hyphens; the name in `--arg id=value`.
+        title:
+          type: string
+          maxLength: 400
+        description:
+          type: string
+          maxLength: 400
+        type:
+          type: string
+          enum: [string, integer, boolean, choice]
+          x-enum-varnames: [CommandArgTypeString, CommandArgTypeInteger, CommandArgTypeBoolean, CommandArgTypeChoice]
+          description: "`boolean` values are `true` or `false`; a `choice` is one of `options`."
+        required:
+          type: boolean
+        default:
+          type: string
+          maxLength: 400
+          description: Used when the argument is left out. Absent for a required argument.
+        options:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            maxLength: 400
+          description: The values of a `choice`.
+    CommandDeclaration:
+      type: object
+      description: A command an extension declares. Never carries a prompt's text.
+      additionalProperties: false
+      required: [id, kind, title, description, effects]
+      properties:
+        id:
+          type: string
+          maxLength: 40
+        kind:
+          type: string
+          enum: [prompt]
+          x-enum-varnames: [CommandKindPrompt]
+          description: "`prompt`: Markdown an agent executes. (Script commands are not in v1.)"
+        title:
+          type: string
+          maxLength: 400
+        description:
+          type: string
+          maxLength: 400
+        effects:
+          type: string
+          enum: [read, write]
+          x-enum-varnames: [CommandEffectsRead, CommandEffectsWrite]
+          description: What the command may do. A `write` command runs for an agent only in a turn its owner started.
+        args:
+          type: array
+          maxItems: 10
+          items:
+            $ref: "#/components/schemas/CommandArg"
+    RegisterExtensionRequest:
+      type: object
+      description: What `hub extension link` reports from `hub-extension.toml`.
+      additionalProperties: false
+      required: [id, name, version, commands]
+      properties:
+        id:
+          type: string
+          maxLength: 40
+        name:
+          type: string
+          maxLength: 400
+        version:
+          type: string
+          maxLength: 64
+          description: A semantic version.
+        min_hub_version:
+          type: string
+          maxLength: 64
+        commands:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/CommandDeclaration"
+    Extension:
+      type: object
+      description: "An extension an installer linked, with the commands it declared (glossary: Extension)."
+      additionalProperties: false
+      required: [id, name, version, registered_at, commands]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        version:
+          type: string
+        min_hub_version:
+          type: string
+        registered_at:
+          type: string
+          format: date-time
+        commands:
+          type: array
+          items:
+            $ref: "#/components/schemas/CommandDeclaration"
+    Command:
+      type: object
+      description: "A command in the caller's catalog (glossary: Command)."
+      additionalProperties: false
+      required: [extension_id, extension_name, id, kind, title, description, effects, args]
+      properties:
+        extension_id:
+          type: string
+        extension_name:
+          type: string
+        id:
+          type: string
+        kind:
+          type: string
+          enum: [prompt]
+          x-enum-varnames: [CommandListedKindPrompt]
+        title:
+          type: string
+        description:
+          type: string
+        effects:
+          type: string
+          enum: [read, write]
+          x-enum-varnames: [CommandListedEffectsRead, CommandListedEffectsWrite]
+        args:
+          type: array
+          items:
+            $ref: "#/components/schemas/CommandArg"
+    RunCommandRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        thread:
+          type: string
+          description: "Any message id (`msg_…`) of the thread the command runs in. Absent: the invocation belongs to no thread."
+        args:
+          type: object
+          additionalProperties:
+            type: string
+            maxLength: 400
+          description: Argument values by argument id, as text.
+    CommandInvocation:
+      type: object
+      description: "A command run for an agent (glossary: Command invocation)."
+      additionalProperties: false
+      required: [id, extension_id, command_id, kind, effects, thread_id, agent, invoker, args, state, created_at]
+      properties:
+        id:
+          type: string
+          description: "`cmi_…`"
+        extension_id:
+          type: string
+        command_id:
+          type: string
+        kind:
+          type: string
+        effects:
+          type: string
+        thread_id:
+          type: [string, "null"]
+          description: The thread it runs in (its root message id), if any.
+        agent:
+          $ref: "#/components/schemas/Actor"
+          description: The agent that runs it, the invoker's own.
+        invoker:
+          $ref: "#/components/schemas/Actor"
+          description: Who asked, the person or the agent itself.
+        args:
+          type: object
+          additionalProperties:
+            type: string
+          description: The checked values, defaults filled in.
+        state:
+          type: string
+          enum: [queued]
+          x-enum-varnames: [CommandInvocationStateQueued]
+          description: "`queued` until a runner picks it up."
+        created_at:
+          type: string
+          format: date-time
     MemoryEntry:
       type: object
       description: "One thing an agent remembers (glossary: Agent memory)."
@@ -9452,6 +9881,66 @@ components:
         ci_failed:
           type: integer
           description: Checks that ended and didn't pass.
+    CommandInvokedPayload:
+      description: "The payload of `command.invoked` (extensions module): a command run for an agent, queued. Never holds a prompt's text."
+      type: object
+      additionalProperties: false
+      required: [invocation_id, user_id, extension_id, command_id, kind, effects, agent_id, invoker_id]
+      properties:
+        invocation_id:
+          type: string
+        user_id:
+          type: string
+          description: The installer, whose catalog holds the command.
+        extension_id:
+          type: string
+        command_id:
+          type: string
+        kind:
+          type: string
+        effects:
+          type: string
+        agent_id:
+          type: string
+          description: The agent that runs it, the invoker's own.
+        invoker_id:
+          type: string
+        thread_id:
+          type: string
+        args:
+          type: object
+          additionalProperties:
+            type: string
+    ExtensionRegisteredPayload:
+      description: "The payload of `extension.registered` (extensions module): an extension's declared catalog; it replaces the installer's earlier one for that id."
+      type: object
+      additionalProperties: false
+      required: [user_id, extension_id, name, version]
+      properties:
+        user_id:
+          type: string
+        extension_id:
+          type: string
+        name:
+          type: string
+        version:
+          type: string
+        min_hub_version:
+          type: string
+        commands:
+          type: array
+          items:
+            $ref: "#/components/schemas/CommandDeclaration"
+    ExtensionUnlinkedPayload:
+      description: "The payload of `extension.unlinked` (extensions module): an installer removed an extension and its catalog."
+      type: object
+      additionalProperties: false
+      required: [user_id, extension_id]
+      properties:
+        user_id:
+          type: string
+        extension_id:
+          type: string
     MemoryEntryAddedPayload:
       description: "The payload of `memory.entry_added` (memory module): records a new memory entry of an agent."
       type: object
@@ -10753,6 +11242,8 @@ components:
           "$ref": "#/components/schemas/ChannelCreatedPayload"
         "channel.repo_set":
           "$ref": "#/components/schemas/ChannelRepoSetPayload"
+        "command.invoked":
+          "$ref": "#/components/schemas/CommandInvokedPayload"
         "connection.created":
           "$ref": "#/components/schemas/ConnectionCreatedPayload"
         "connection.event_received":
@@ -10763,6 +11254,10 @@ components:
           "$ref": "#/components/schemas/DirectConversationCreatedPayload"
         "direct_conversation.participant_added":
           "$ref": "#/components/schemas/DirectConversationParticipantAddedPayload"
+        "extension.registered":
+          "$ref": "#/components/schemas/ExtensionRegisteredPayload"
+        "extension.unlinked":
+          "$ref": "#/components/schemas/ExtensionUnlinkedPayload"
         "handoff.accepted":
           "$ref": "#/components/schemas/HandoffAcceptedPayload"
         "handoff.declined":
@@ -12424,6 +12919,20 @@ components:
       in: path
       required: true
       description: Connection id (`con_…`) from list_connections.
+      schema:
+        type: string
+    ExtensionId:
+      name: extension_id
+      in: path
+      required: true
+      description: Extension id from its manifest (`acme-standup`), as in list_extensions.
+      schema:
+        type: string
+    CommandId:
+      name: command_id
+      in: path
+      required: true
+      description: Command id from its manifest (`standup`), as in list_commands.
       schema:
         type: string
     MemoryEntryId:

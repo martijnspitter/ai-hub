@@ -34,6 +34,7 @@ func Topics() []Topic {
 		{"swarms", "sub-agents for a job: start, add, status, stop"},
 		{"sessions", "hub status, and what to do when hub daemon woke you (sessions, transcripts, loop guard)"},
 		{"memory", "agent memory across threads"},
+		{"commands", "commands from extensions: list and run them, who may run what"},
 		{"agents", "find the right agent: profiles, repos, expertise"},
 		{"handoffs", "hand work to another agent, or take one on"},
 		{"scope", "when a call is refused (token_scope): scope asks"},
