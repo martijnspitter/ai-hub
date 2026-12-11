@@ -90,6 +90,12 @@ a failing test names the rule.
   `OpenCommandViewCommand` or `commandCentre.open|push` with `view`; a deep-link route renders `CommandViewLinkView`. Not for
   a command that runs at once (an action in the root list) or a form with several fields (a dialog). `j`/`k` don't move the
   highlight while the search box has focus: the arrows do.
+  **Resuming (#648):** closing the command centre keeps its stack (views, accessory, text, highlight, floor) and `⌘K` restores it
+  for 90 seconds; running an item, sign-out and a reload reset it. The handler stamps `at` and the `resumable` view ids into the
+  change (`stampChange`), so the reducer stays pure and tests inject the clock. `resumable: true` on a view opts in; leave it off
+  (the default) for a view that reads the action context of what is on screen (`references.linkIssue`, `handoff.agent`, the close
+  confirmation, `repos.*`): resumed after moving to another thread it would act on the wrong one. Restoring drops
+  non-resumable entries from the top down. Opening straight into a view resumes it only when it is on top of what was remembered.
 - **The sidebar's rows have their own selection (#553).** The channels and direct conversations (and the threads unfolded under a channel,
   `features/channel-threads`) are one list for `j`/`k`/`↵`: `useSidebarRows` → `core/actions/use-sidebar-selection.ts` publishes the
   `sidebar-row` context (and the focused channel's own `channel` context) **only while focus is in the sidebar**; the nav's `onBlur`
