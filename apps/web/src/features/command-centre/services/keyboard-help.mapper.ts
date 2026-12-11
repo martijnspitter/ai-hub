@@ -1,5 +1,11 @@
 import type { ActionDefinition } from "@/core/actions/action";
-import { actionGroupLabel, actionGroups } from "@/core/actions/action-groups";
+import {
+	type ActionGroup,
+	type ActionPlace,
+	actionGroupLabel,
+	actionGroups,
+	placeGroups,
+} from "@/core/actions/action-groups";
 import { type TranslationKey, translate } from "@/core/i18n/translate";
 import { formatBinding } from "@/shared/lib/chord";
 import type { KeyboardHelpSectionViewModel } from "../types/command-centre.types";
@@ -46,13 +52,16 @@ export function keyCaps(sequence: readonly string[] | null, mac: boolean): strin
 	return sequence ? formatBinding(sequence.join(" "), mac) : [];
 }
 
-/** Every action and its keys, one section per group in the order of the command centre; a row says where its keys work when that isn't everywhere. */
+/** Every action and its keys, one section per group in the order of the command centre (the place's group first); a row says where its keys work when that isn't everywhere. */
 export function toKeyboardHelpSections(
 	actions: readonly ActionDefinition[],
 	sequenceOf: (id: string) => readonly string[] | null,
 	mac: boolean,
+	place: ActionPlace | null = null,
 ): KeyboardHelpSectionViewModel[] {
-	return actionGroups
+	// The help opens on the place's section: its groups come first.
+	const first: readonly ActionGroup[] = place ? placeGroups[place] : [];
+	return [...first, ...actionGroups.filter((group) => !first.includes(group))]
 		.map((group) => ({
 			group,
 			label: translate(actionGroupLabel(group)),

@@ -123,7 +123,7 @@ test("the sidebar lists every channel you are in, alphabetical, with the starred
 	await expect(nav.getByRole("link", { name: /All (channels|direct)/ })).toHaveCount(0);
 });
 
-test("a star is local to the browser: starring from the header moves the channel to Starred and survives a reload", async ({
+test("a star is the hub's: starring from the header moves the channel to Starred and survives a reload", async ({
 	page,
 }) => {
 	await page.goto("/channels/web-app");

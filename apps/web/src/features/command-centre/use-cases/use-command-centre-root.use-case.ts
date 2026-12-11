@@ -1,3 +1,4 @@
+import { placesOf } from "@/core/actions/action-groups";
 import { ActionRegistryToken } from "@/core/actions/action-registry";
 import { useInjected } from "@/core/di/use-injected";
 import { translate } from "@/core/i18n/translate";
@@ -40,6 +41,7 @@ export function useCommandCentreRoot() {
 						recents,
 						query,
 						mac: isMacPlatform(),
+						place: placesOf(context.data),
 					})
 				: [],
 		},

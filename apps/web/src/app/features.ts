@@ -34,6 +34,7 @@ import { serverInfoFeature } from "@/features/server-info";
 import { sessionFeature } from "@/features/session";
 import { settingsFeature } from "@/features/settings";
 import { shellFeature } from "@/features/shell";
+import { starsFeature } from "@/features/stars";
 import { swarmsFeature } from "@/features/swarms";
 import { themeFeature } from "@/features/theme";
 import { threadLifecycleFeature } from "@/features/thread-lifecycle";
@@ -48,6 +49,7 @@ export const features = [
 	noticesFeature,
 	sessionFeature,
 	channelsFeature,
+	starsFeature,
 	channelThreadsFeature,
 	inboxFeature,
 	asksFeature,

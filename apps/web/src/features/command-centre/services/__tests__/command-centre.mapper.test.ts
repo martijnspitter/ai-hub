@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { defineAction } from "@/core/actions/action";
-import type { ActionGroup } from "@/core/actions/action-groups";
+import type { ActionGroup, ActionPlace } from "@/core/actions/action-groups";
 import { NavigateCommand } from "@/core/commands/navigate.command";
 import { translate } from "@/core/i18n/translate";
 import type { CatalogCommand } from "@/features/extensions";
 import type { Place } from "../../types/command-centre.types";
-import { onScreenGroups, toCommandCentreGroups } from "../command-centre.mapper";
+import { toCommandCentreGroups } from "../command-centre.mapper";
 
 const go = (
 	id: string,
@@ -48,10 +48,10 @@ const ids = (groups: ReturnType<typeof toCommandCentreGroups>) =>
 	groups.map((g) => [g.value, g.items.map((i) => i.id)]);
 
 describe("toCommandCentreGroups without a search", () => {
-	it("lists the groups of what is on screen first, then the rest in order, then some places", () => {
+	it("lists the groups in their fixed order, then some places, when no page published a place", () => {
 		expect(ids(toCommandCentreGroups(base))).toEqual([
-			["thread", ["action:nav.sessions"]],
 			["navigation", ["action:nav.inbox"]],
+			["thread", ["action:nav.sessions"]],
 			["app", ["action:nav.work"]],
 			["places", ["place:/channels/dev", "place:/agents/agt_1"]],
 		]);
@@ -59,16 +59,11 @@ describe("toCommandCentreGroups without a search", () => {
 
 	it("labels each group from the action groups", () => {
 		expect(toCommandCentreGroups(base).map((g) => g.label)).toEqual([
-			translate("actionGroup.thread"),
 			translate("actionGroup.navigation"),
+			translate("actionGroup.thread"),
 			translate("actionGroup.app"),
 			translate("commandCentre.group.places"),
 		]);
-	});
-
-	it("keeps the fixed order when nothing is on screen", () => {
-		const groups = toCommandCentreGroups({ ...base, actions: [work, inbox] });
-		expect(groups.slice(0, 2).map((g) => g.value)).toEqual(["navigation", "app"]);
 	});
 
 	it("puts recent items first, once", () => {
@@ -78,8 +73,8 @@ describe("toCommandCentreGroups without a search", () => {
 		});
 		expect(ids(groups)).toEqual([
 			["recent", ["place:/channels/dev", "action:nav.work"]],
-			["thread", ["action:nav.sessions"]],
 			["navigation", ["action:nav.inbox"]],
+			["thread", ["action:nav.sessions"]],
 			["places", ["place:/agents/agt_1"]],
 		]);
 	});
@@ -88,10 +83,135 @@ describe("toCommandCentreGroups without a search", () => {
 		const nav = toCommandCentreGroups(base).find((g) => g.value === "navigation");
 		expect(nav?.items[0]?.keys).toEqual(["G", "I"]);
 	});
+});
 
-	it("finds the groups of what is on screen in one place", () => {
-		expect(onScreenGroups([inbox, work, agent])).toEqual(["thread"]);
-		expect(onScreenGroups([inbox, work])).toEqual([]);
+// The place a page publishes (#666): its group first, whatever the `where` of its actions.
+const act = (id: string, group: ActionGroup, where = "global") =>
+	defineAction({
+		id,
+		group,
+		label: "nav.work",
+		where,
+		command: () => NavigateCommand({ path: "/" }),
+	});
+const close = act("thread.close", "thread", "thread");
+const muteThread = act("thread.mute", "thread");
+const muteChannel = act("channel.mute", "channel");
+const startThread = act("channel.start", "channel", "channel");
+const approve = act("ask.approve", "inbox", "ask");
+// What a list publishes while a row is selected: on screen, but not the place.
+const listNext = act("list.next", "navigation", "list");
+
+const withPlace = (
+	place: ActionPlace | null,
+	parent: ActionPlace | null = null,
+	actions = [listNext, inbox, work, close, muteThread, muteChannel, startThread, approve],
+) => toCommandCentreGroups({ ...base, actions, place: { place, parent } });
+
+describe("toCommandCentreGroups: the place first", () => {
+	it("starts a thread with This thread, holding its actions whatever their where", () => {
+		const groups = withPlace("thread");
+		expect(groups[0]?.value).toBe("place:thread");
+		expect(groups[0]?.label).toBe(translate("actionPlace.thread"));
+		expect(groups[0]?.items.map((i) => i.id)).toEqual([
+			"action:thread.close",
+			"action:thread.mute",
+		]);
+	});
+
+	it("starts a channel with This channel, even when a list's actions are on screen", () => {
+		const groups = withPlace("channel");
+		expect(groups[0]?.label).toBe(translate("actionPlace.channel"));
+		expect(groups[0]?.items.map((i) => i.id)).toEqual([
+			"action:channel.mute",
+			"action:channel.start",
+		]);
+		// The list's `j`/`k` don't decide the first group: they stay in Navigation.
+		expect(groups.findIndex((g) => g.value === "navigation")).toBeGreaterThan(0);
+	});
+
+	it("puts the channel second in a thread inside a channel", () => {
+		const groups = withPlace("thread", "channel");
+		expect(groups.slice(0, 2).map((g) => g.label)).toEqual([
+			translate("actionPlace.thread"),
+			translate("actionPlace.channel"),
+		]);
+	});
+
+	it("starts the inbox with the selected item's actions", () => {
+		const groups = withPlace("inbox");
+		expect(groups[0]?.label).toBe(translate("actionPlace.inbox"));
+		expect(groups[0]?.items.map((i) => i.id)).toEqual(["action:ask.approve"]);
+	});
+
+	it("keeps recent items after the place and takes them out of its section once", () => {
+		const groups = toCommandCentreGroups({
+			...base,
+			actions: [close, muteThread, inbox],
+			recents: ["action:thread.mute", "action:nav.inbox"],
+			place: { place: "thread", parent: null },
+		});
+		expect(ids(groups).slice(0, 3)).toEqual(
+			[
+				["place:thread", ["action:thread.close", "action:thread.mute"]],
+				["recent", ["action:nav.inbox"]],
+			].concat([["places", ["place:/channels/dev", "place:/agents/agt_1"]]]),
+		);
+	});
+
+	it("starts with the usual groups when the place has no runnable action", () => {
+		expect(withPlace("thread", null, [inbox, work])[0]?.value).toBe("navigation");
+	});
+});
+
+describe("toCommandCentreGroups: typing with a place", () => {
+	const same = (id: string, group: ActionGroup) =>
+		defineAction({
+			id,
+			group,
+			label: "nav.work",
+			where: "global",
+			command: () => NavigateCommand({ path: "/" }),
+		});
+
+	it("lets the place's action win a tie", () => {
+		const other = same("app.other", "app");
+		const mine = same("thread.mine", "thread");
+		const rank = (place: ActionPlace | null) =>
+			toCommandCentreGroups({
+				...base,
+				actions: [other, mine],
+				places: [],
+				query: "work",
+				place: { place, parent: null },
+			})[0]?.items.map((i) => i.id);
+		expect(rank(null)).toEqual(["action:app.other", "action:thread.mine"]);
+		expect(rank("thread")).toEqual(["action:thread.mine", "action:app.other"]);
+	});
+
+	it("never lets the boost beat a better match", () => {
+		const better = defineAction({
+			id: "app.better",
+			group: "app",
+			label: "nav.work",
+			where: "global",
+			command: () => NavigateCommand({ path: "/" }),
+		});
+		const worse = defineAction({
+			id: "thread.worse",
+			group: "thread",
+			label: "nav.sessions",
+			where: "global",
+			command: () => NavigateCommand({ path: "/" }),
+		});
+		const found = toCommandCentreGroups({
+			...base,
+			actions: [worse, better],
+			places: [],
+			query: "work",
+			place: { place: "thread", parent: null },
+		});
+		expect(found[0]?.items[0]?.id).toBe("action:app.better");
 	});
 });
 

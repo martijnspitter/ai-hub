@@ -35,6 +35,7 @@ Reference event projection of spaces (channels and direct conversations), thread
 - The sidebar lists starred spaces first (`starredNavEntries`, #655: channels, then conversations; only there, not in their own sections),
   then direct conversations (10 most recent unstarred, plus unread, open: `directNavEntries`) and your other channels. `j`/`k` run Starred, Direct, Channels;
   `⌘K` offers `sidebar.toggleStar` ("Star or unstar this space") in a channel or conversation (the open space is published by `useSpaceStar`).
+  Stars are the hub's (see `stars`); folds stay in this browser (`UiPrefs`).
   "New" opens the command centre in `chat.direct` (`conversation.new`, `g d`), "+" in `chat.channels` (`channel.browse`, `g c`:
   All / Joined / Not joined, `↵` opens or joins, `⌘↵` joins and stays, no match offers "Create #name"). There are no "All" pages:
   `/direct` and `/channels` redirect home.
@@ -50,6 +51,21 @@ Reference event projection of spaces (channels and direct conversations), thread
   never brings back an older one. Reactions (`reaction.added|removed`, idempotent per actor and emoji; a snapshot never drops
   what events brought) are the actions `reaction.pick` (`r`, on the message under pointer or focus; `message-scope.mapper.ts`),
   `reaction.add|remove|close`, nothing predicted.
+
+## stars
+Which channels and direct conversations you starred, on the hub, so a star follows you to every browser (#654, #663; IA decision 2).
+- Operations: `set_channel_star`, `set_direct_conversation_star` (remote commands with one optimistic dispatch, `starSet`; a refused
+  call is taken back by its settler, an accepted one is settled by the event). The action `sidebar.toggleStar` picks the command from
+  its context (`spaceKind`: `channel` or `direct`, `starred`: now) and is run by the sidebar's star buttons, the header star
+  (`SpaceStarView`) and `⌘K`.
+- Event: `space.star_set` (your own unit only; only your own actor's are projected). The `stars` slice holds the starred space ids,
+  seeded by the bootstrap's channels, `list_channels` (`channelsLoaded`) and `list_direct_conversations` (a settler on that command),
+  and it reads as one list for channels and conversations: `useChatNav` and the header star read `useStarredRepository`.
+- **The move** (#663): once the conversations' stars are known, `useMoveLocalStars` (mounted by the sidebar) runs `StarsService.loadLocalStars`:
+  `take_local_stars` (local; reads the stars an older version kept in `localStorage` and drops `starred` from the preferences),
+  then one star command per entry the hub doesn't have starred yet (a channel by id or by name for the oldest entries, a conversation by
+  id; nothing is ever unstarred, so another browser's choices stand; entries that match nothing are dropped). `UiPrefs` has no `starred`.
+- Entry points: `SpaceStarView`, `useStarredRepository`, `useMoveLocalStars`, `starsFeature`.
 
 ## channel-threads
 A channel in the sidebar unfolds into its last threads (#553). Operation `list_threads` with `participant=me` and `limit=5` (your unit's
@@ -243,7 +259,7 @@ The command centre's root shows no hits (#648); its last row "Search threads for
 Your linked extensions' prompt commands (#668, ADR-0038 decisions 5 and 6, part of #430). Operations: `list_commands` (the catalog, read when the command centre or a composer is first shown, `defineReadCommand`), `run_command` (`RunCommandCommand`, remote, no optimistic dispatch: the invocation's life is the events). Events: `extension.registered` and `extension.unlinked` keep the catalog (a read that an event overtook never brings an unlinked extension back); `command.invoked`, `command.started` and `command.finished` are the invocation's state, shown as lines in the thread (`ThreadInvocationsView`, rendered by `ThreadActivityView`: queued, waiting for the agent's runner, running, done, failed with the daemon's reason). The commands are catalog data, not actions: the one action is `extensions.run` (context: `extensionId`, `commandId`, `threadId`, `arg.<id>`; without a thread it raises a notice that a command needs one). `⌘K` lists them in the **Extensions** group (items `extension:run:…` / `extension:form:…`, like places); one with arguments, or run outside a thread, opens the **argument form** (`extensions.arguments`, a form view: text, number, choice with its default, required marks, the hub's refusal on its field with its hint, read from the title since the hub names no field). `/id` in the composer is `useSlashCommands` (called by chat's composer, which only calls in through `index.ts`): `/` at the start suggests, `/gate 430` fills the first argument and `key=value` the others, `↵` runs instead of posting, an unknown `/xyz` posts as text. Entry points: `⌘K`, the composer, the thread.
 
 ## command-centre
-`⌘K`, the command views (drill-down; contract in `apps/web/AGENTS.md`) and the keyboard help `?`. The root also lists the commands of your extensions in an Extensions group (`extensions`), and a **form view** (`defineCommandForm`, the argument form) draws its own body. Both list actions by their `group` (`core/actions/action-groups.ts`): subheadings at the idle root (the groups of what is on screen first, `onScreenGroups`), one flat ranked list while typing, one section per group in `?`. Base UI `Dialog` and
+`⌘K`, the command views (drill-down; contract in `apps/web/AGENTS.md`) and the keyboard help `?`. The root also lists the commands of your extensions in an Extensions group (`extensions`), and a **form view** (`defineCommandForm`, the argument form) draws its own body. Both list actions by their `group` (`core/actions/action-groups.ts`): subheadings at the idle root (the place's section first: a page publishes one `place` with `usePlace` (`core/actions/use-place.ts`: `thread`, `channel`, `direct`, `inbox`, `agent`, `settings`, `swarms`, `work`, plus the place around it, a thread's channel), `placeGroups` in `action-groups.ts` says which groups belong to it, and the section lists those actions whatever their `where`, #666; contexts that are only on screen, like a list or the reply box, decide nothing), a tie boost for those actions while typing, one flat ranked list while typing, one section per group in `?`. Base UI `Dialog` and
 `Autocomplete`; the shell renders `KeyboardSystemView`.
 
 ## shell

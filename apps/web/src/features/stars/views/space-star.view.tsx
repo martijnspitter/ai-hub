@@ -2,8 +2,16 @@ import { Icon } from "@/shared/ui/icon";
 import { useSpaceStar } from "../use-cases/use-space-star.use-case";
 
 /** The star toggle of a space (channel or direct conversation), in its header. */
-export function SpaceStarView({ spaceId, label }: { spaceId: string; label: string }) {
-	const { viewModel, handlers } = useSpaceStar(spaceId, label);
+export function SpaceStarView({
+	spaceId,
+	label,
+	kind,
+}: {
+	spaceId: string;
+	label: string;
+	kind: "channel" | "direct";
+}) {
+	const { viewModel, handlers } = useSpaceStar(spaceId, label, kind);
 	return (
 		<button
 			type="button"

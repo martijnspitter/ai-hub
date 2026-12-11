@@ -25,7 +25,12 @@ export {
 	selectMessage,
 	selectThreadMessages,
 } from "./store/messages.slice";
-export { olderThreadsLoaded, sidebarThreadsLoaded, spaceThreadsLoaded } from "./store/snapshots";
+export {
+	channelsLoaded,
+	olderThreadsLoaded,
+	sidebarThreadsLoaded,
+	spaceThreadsLoaded,
+} from "./store/snapshots";
 export {
 	selectArchivedThreadsInChannel,
 	selectLiveThreadsInChannel,

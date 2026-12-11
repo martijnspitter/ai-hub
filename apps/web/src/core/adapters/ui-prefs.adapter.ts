@@ -1,14 +1,14 @@
-// What the UI remembers about this browser: the spaces you starred and the sections and thread panel groups you folded
-// (#232, docs/design/05).
-// Local to the browser for now (a decision of #231); it can move to the server later without a view noticing.
+// What the UI remembers about this browser: the sections and thread panel groups you folded and the channels whose threads
+// are unfolded (#232, docs/design/05). Stars used to be here: they live on the hub now (#654), and `takeStars` hands
+// what an older version of the app kept to the one-time move (#663).
 import { createToken } from "../di/container";
 import type { UiPrefs } from "../types/ui-prefs.types";
 import type { IStorageAdapter } from "./storage.adapter";
 
 export interface IUiPrefsAdapter {
 	read(): UiPrefs;
-	/** Stars the space, or takes the star off; returns what is stored now. */
-	toggleStar(spaceId: string): UiPrefs;
+	/** The stars an older version kept in this browser (space ids, or channel names), dropped from storage: once. */
+	takeStars(): readonly string[];
 	/** Folds the section, or opens it again; returns what is stored now. */
 	toggleSection(section: string): UiPrefs;
 	/** Folds all the sections, or opens them all when they are all folded already; returns what is stored now. */
@@ -29,18 +29,22 @@ function strings(value: unknown): string[] {
 		: [];
 }
 
-function parseUiPrefs(raw: string | null): UiPrefs {
+function parsed(raw: string | null): Record<string, unknown> {
 	try {
-		const parsed: unknown = raw === null ? null : JSON.parse(raw);
-		if (typeof parsed === "object" && parsed !== null) {
-			const { starred, folded, unfolded } = parsed as Record<string, unknown>;
-			return { starred: strings(starred), folded: strings(folded), unfolded: strings(unfolded) };
-		}
+		const value: unknown = raw === null ? null : JSON.parse(raw);
+		if (typeof value === "object" && value !== null) return value as Record<string, unknown>;
 	} catch {
 		// Anything unreadable is the same as nothing stored.
 	}
-	return { starred: [], folded: [], unfolded: [] };
+	return {};
 }
+
+function parseUiPrefs(raw: string | null): UiPrefs {
+	const { folded, unfolded } = parsed(raw);
+	return { folded: strings(folded), unfolded: strings(unfolded) };
+}
+
+const legacyStars = (raw: string | null) => strings(parsed(raw).starred);
 
 const toggled = (list: readonly string[], id: string): string[] =>
 	list.includes(id) ? list.filter((item) => item !== id) : [...list, id];
@@ -51,20 +55,23 @@ export function createUiPrefsAdapter(storage: IStorageAdapter): IUiPrefsAdapter 
 		if (raw !== null) return parseUiPrefs(raw);
 		const legacy = storage.get(legacyKey);
 		if (legacy === null) return parseUiPrefs(null);
-		const prefs = parseUiPrefs(legacy);
-		storage.set(key, JSON.stringify(prefs));
+		storage.set(key, legacy);
 		storage.remove(legacyKey);
-		return prefs;
+		return parseUiPrefs(legacy);
 	};
+	// Stars not taken yet stay in storage, so a fold before the move loses none.
 	const write = (prefs: UiPrefs) => {
-		storage.set(key, JSON.stringify(prefs));
+		const starred = legacyStars(storage.get(key));
+		storage.set(key, JSON.stringify(starred.length > 0 ? { ...prefs, starred } : prefs));
 		return prefs;
 	};
 	return {
 		read,
-		toggleStar: (spaceId) => {
-			const prefs = read();
-			return write({ ...prefs, starred: toggled(prefs.starred, spaceId) });
+		takeStars: () => {
+			read();
+			const starred = legacyStars(storage.get(key));
+			if (starred.length > 0) storage.set(key, JSON.stringify(read()));
+			return starred;
 		},
 		toggleSection: (section) => {
 			const prefs = read();

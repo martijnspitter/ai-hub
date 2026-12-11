@@ -172,8 +172,9 @@ export async function mockSession(page: Page, ...responses: BootstrapResponse[])
 				body: JSON.stringify(unauthenticated),
 			});
 		}
-		return route.fulfill({ json: next });
+		return route.fulfill({ json: { ...next, channels: withStars(page, next.channels) } });
 	});
+	await mockStars(page);
 	await mockServerInfo(page, serverInfoExample);
 	await mockChannels(page, []);
 	await mockLoginProviders(page, [devLoginProvider]);
@@ -393,7 +394,7 @@ export function channel(name: string, topic = ""): Channel {
 export async function mockChannels(page: Page, channels: readonly Channel[]) {
 	await page.route(
 		(url) => url.pathname === "/v1/channels",
-		(route) => route.fulfill({ json: { data: channels, next_cursor: null } }),
+		(route) => route.fulfill({ json: { data: withStars(page, channels), next_cursor: null } }),
 	);
 }
 
@@ -694,7 +695,7 @@ export async function mockConversations(page: Page, conversations: readonly Dire
 		(url) => url.pathname === "/v1/conversations",
 		(route) =>
 			route.request().method() === "GET"
-				? route.fulfill({ json: { data: conversations, next_cursor: null } })
+				? route.fulfill({ json: { data: withStars(page, conversations), next_cursor: null } })
 				: route.fallback(),
 	);
 }
@@ -1371,17 +1372,77 @@ export async function mockOnboarding(page: Page, onboarding: () => Onboarding) {
 	return calls;
 }
 
+// The stars the hub holds for Anna (#654), per page: the bootstrap, `list_channels` and `list_conversations` carry them
+// as `starred`, and the star calls change them, so a reload (or a second page) reads what the first one set.
+const hubStars = new WeakMap<Page, Set<string>>();
+const starCalls = new WeakMap<Page, string[]>();
+
+const starsOf = (page: Page): Set<string> => {
+	const stars = hubStars.get(page) ?? new Set<string>();
+	hubStars.set(page, stars);
+	return stars;
+};
+
+function withStars<T extends { id: string }>(
+	page: Page,
+	items: readonly T[],
+): (T & { starred?: boolean })[] {
+	const stars = starsOf(page);
+	return items.map((item) => (stars.has(item.id) ? { ...item, starred: true } : item));
+}
+
 /**
- * Stars spaces in this browser before the app starts (the sidebar lists only starred and unread spaces, and the
- * open one; stars live in localStorage, docs/design/05). Space ids are `spc_<name>` for the channels of `channel()`.
+ * Stars spaces on the hub before the app starts (the sidebar's Starred section holds the starred spaces, and the sidebar
+ * lists only starred and unread ones, docs/design/05). Space ids are `spc_<name>` for the channels of `channel()`.
  */
 export async function starSpaces(page: Page, ...spaceIds: string[]) {
+	for (const id of spaceIds) starsOf(page).add(id);
+}
+
+/** The star calls the page made, in order: `channel spc_dev true`, `direct spc_dm_1 false`. */
+export function starRequests(page: Page): readonly string[] {
+	return starCalls.get(page) ?? [];
+}
+
+/** Answers `POST /v1/channels/{channel}/star` and `/v1/conversations/{id}/star` (set_channel_star, set_direct_conversation_star). */
+async function mockStars(page: Page) {
+	const calls: string[] = [];
+	starCalls.set(page, calls);
+	await page.route(
+		(url) => /^\/v1\/(channels|conversations)\/[^/]+\/star$/.test(url.pathname),
+		(route) => {
+			const request = route.request();
+			const [, kind, id] =
+				/^\/v1\/(channels|conversations)\/([^/]+)\/star$/.exec(new URL(request.url()).pathname) ??
+				[];
+			const { starred } = request.postDataJSON() as { starred: boolean };
+			if (starred) starsOf(page).add(id ?? "");
+			else starsOf(page).delete(id ?? "");
+			calls.push(`${kind === "channels" ? "channel" : "direct"} ${id} ${starred}`);
+			return route.fulfill({ json: { id, starred } });
+		},
+	);
+}
+
+/** The `space.star_set` event of Anna starring (or unstarring) a space: what the hub sends to her own unit. */
+export function starSet(seq: number, spaceId: string, starred: boolean): HubEvent {
+	return hubEvent(seq, "space.star_set", `space:${spaceId}`, { space_id: spaceId, starred });
+}
+
+/**
+ * Stars spaces in this browser the way the app did before they lived on the hub (#663): `localStorage`, under the old
+ * keys. The first load moves them to the hub.
+ */
+export async function starLocally(page: Page, ...entries: string[]) {
 	await page.addInitScript((starred) => {
 		// Only the first load of the test: a reload must keep what the app stored since.
-		if (localStorage.getItem("ai-hub:sidebar") === null) {
+		if (
+			localStorage.getItem("ai-hub:sidebar") === null &&
+			localStorage.getItem("ai-hub:ui-prefs") === null
+		) {
 			localStorage.setItem("ai-hub:sidebar", JSON.stringify({ starred, folded: [] }));
 		}
-	}, spaceIds);
+	}, entries);
 }
 
 /** Answers `GET /v1/threads/{id}/activity` (get_thread_activity) with what `agents()` says now. */
