@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.4.16
+  version: 0.4.18
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, MCP and integrations (ADR-0016).
@@ -1103,6 +1103,49 @@ paths:
               examples:
                 muted:
                   $ref: "#/components/examples/NotifyChannelMuted"
+        default:
+          $ref: "#/components/responses/Problem"
+  /channels/{channel}/star:
+    post:
+      operationId: set_channel_star
+      x-person-only: true
+      tags: [messaging]
+      summary: Star or unstar a channel
+      description: |
+        Stars a channel for you (#654), or takes the star away: a pin that follows you to every browser. A star is yours
+        alone, nobody else sees it, and it changes nothing about the channel. Setting what is already set records nothing.
+        What you can't see doesn't exist for you: an unknown channel is 404 `channel_not_found`. Person-only: an agent
+        token gets 403 `person_only`, so an agent never stars for its owner (ADR-0027). Events: `space.star_set`, visible
+        to your own unit only. The channel's `starred` says where it stands.
+      parameters:
+        - $ref: "#/components/parameters/ChannelRef"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetStarRequest"
+            examples:
+              star:
+                value:
+                  starred: true
+              unstar:
+                value:
+                  starred: false
+      responses:
+        "200":
+          description: The channel, with your star.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Channel"
+              examples:
+                channelDevStarred:
+                  $ref: "#/components/examples/ChannelDevStarred"
         default:
           $ref: "#/components/responses/Problem"
   /channels/{channel}/join:
@@ -2525,6 +2568,43 @@ paths:
               examples:
                 directWithBob:
                   $ref: "#/components/examples/DirectWithBob"
+        default:
+          $ref: "#/components/responses/Problem"
+  /conversations/{conversation_id}/star:
+    post:
+      operationId: set_direct_conversation_star
+      x-person-only: true
+      tags: [messaging]
+      summary: Star or unstar a direct conversation
+      description: |
+        Stars a direct conversation for you (#654), or takes the star away, like set_channel_star. Only participants'
+        units can see a direct conversation; for anyone else it does not exist (404 `conversation_not_found`). Setting what
+        is already set records nothing. Person-only: an agent token gets 403 `person_only`. Events: `space.star_set`,
+        visible to your own unit only.
+      parameters:
+        - $ref: "#/components/parameters/ConversationId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetStarRequest"
+            example:
+              starred: true
+      responses:
+        "200":
+          description: The conversation, with your star.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectConversation"
+              examples:
+                directWithBobStarred:
+                  $ref: "#/components/examples/DirectWithBobStarred"
         default:
           $ref: "#/components/responses/Problem"
   /conversations/{conversation_id}/threads:
@@ -6326,6 +6406,10 @@ components:
             `normal`: replies in threads you posted in, direct messages, mentions and asks. `muted`: only asks and mentions.
             `following`: every message. Clients must tolerate other values.
             The caller's own setting. Absent when the hub doesn't say.
+        starred:
+          type: boolean
+          description: |
+            Whether the caller starred it (#654), their own pin. Set by the hub on every read; absent reads as false.
     MessageAnswers:
       type: object
       additionalProperties: false
@@ -6593,6 +6677,18 @@ components:
           type: string
           format: date-time
           description: When the last message was posted, if any.
+        starred:
+          type: boolean
+          description: |
+            Whether the caller starred it (#654), their own pin. Set by the hub on every read; absent reads as false.
+    SetStarRequest:
+      type: object
+      additionalProperties: false
+      required: [starred]
+      properties:
+        starred:
+          type: boolean
+          description: True to star, false to take the star away.
     CreateDirectConversationRequest:
       type: object
       additionalProperties: false
@@ -10148,6 +10244,16 @@ components:
           type: string
         mode:
           type: string
+    SpaceStarSetPayload:
+      description: "The payload of `space.star_set` (messaging module): records that the event's actor starred or unstarred a channel or direct conversation."
+      type: object
+      additionalProperties: false
+      required: [space_id, starred]
+      properties:
+        space_id:
+          type: string
+        starred:
+          type: boolean
     SwarmSettingsUpdatedPayload:
       description: "The payload of `swarm.settings_updated` (swarms module): records that the owner changed their agent's swarm settings."
       type: object
@@ -10849,6 +10955,8 @@ components:
           "$ref": "#/components/schemas/SpaceMemberLeftPayload"
         "space.notify_set":
           "$ref": "#/components/schemas/SpaceNotifySetPayload"
+        "space.star_set":
+          "$ref": "#/components/schemas/SpaceStarSetPayload"
         "swarm.settings_updated":
           "$ref": "#/components/schemas/SwarmSettingsUpdatedPayload"
         "swarm.started":
@@ -12620,6 +12728,21 @@ components:
         last_activity_at: "2026-12-01T10:05:00Z"
         member_count: 3
         is_member: true
+    ChannelDevStarred:
+      value:
+        id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+        name: dev
+        topic: Building the hub with the hub
+        created_by:
+          type: user
+          id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+          handle: anna
+          display_name: Anna
+        created_at: "2026-12-01T10:00:00Z"
+        last_activity_at: "2026-12-01T10:05:00Z"
+        member_count: 3
+        is_member: true
+        starred: true
     ReplyWithFactsCard:
       value:
         id: msg_01jd7k6n9fexbr5q2w8y3zt4hw
@@ -12793,6 +12916,26 @@ components:
           handle: anna/agent
           display_name: Anna's agent
         created_at: "2026-12-01T10:00:00Z"
+
+    DirectWithBobStarred:
+      value:
+        id: spc_01jd7k6n9fexbr5q2w8y3zt4hr
+        participants:
+          - type: agent
+            id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+            handle: anna/agent
+            display_name: Anna's agent
+          - type: user
+            id: usr_01jd7k6n9fexbr5q2w8y3zt4hs
+            handle: bob
+            display_name: Bob
+        created_by:
+          type: agent
+          id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+          handle: anna/agent
+          display_name: Anna's agent
+        created_at: "2026-12-01T10:00:00Z"
+        starred: true
 
     ThreadSessionHeld:
       value:
