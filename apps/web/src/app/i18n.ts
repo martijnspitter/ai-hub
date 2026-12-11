@@ -12,6 +12,7 @@ import { en as channelThreads } from "@/features/channel-threads/i18n/en";
 import { en as channels } from "@/features/channels/i18n/en";
 import { en as chat } from "@/features/chat/i18n/en";
 import { en as commandCentre } from "@/features/command-centre/i18n/en";
+import { en as connections } from "@/features/connections/i18n/en";
 import { en as handoffs } from "@/features/handoffs/i18n/en";
 import { en as inbox } from "@/features/inbox/i18n/en";
 import { en as notices } from "@/features/notices/i18n/en";
@@ -46,6 +47,7 @@ export const translations = mergeTranslations(
 	channelThreads,
 	chat,
 	commandCentre,
+	connections,
 	handoffs,
 	threadLifecycle,
 	inbox,

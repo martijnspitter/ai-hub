@@ -1,5 +1,6 @@
 import { translate } from "@/core/i18n/translate";
 import { AuditLogView } from "@/features/audit";
+import { ConnectionsView } from "@/features/connections";
 import { NotificationsToggleView, PushToggleView } from "@/features/notifications";
 import { PlacementsView } from "@/features/placements";
 import { AgentProfileEditorView } from "@/features/profiles";
@@ -39,6 +40,7 @@ export function SettingsSectionView({ tab }: { tab: string }) {
 				</>
 			)}
 			{viewModel.status === "ready" && viewModel.section === "repos" && <ReposSettingsView />}
+			{viewModel.status === "ready" && viewModel.section === "connections" && <ConnectionsView />}
 			{viewModel.status === "ready" && viewModel.section === "about" && (
 				<div className="max-w-md">
 					<ServerInfoView />

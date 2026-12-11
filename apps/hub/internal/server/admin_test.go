@@ -224,7 +224,7 @@ func TestRebuildReproducesIdenticalReadModels(t *testing.T) {
 	}
 
 	r := rebuild(t, anna, "all")
-	want := client.RebuiltProjections{Projections: []string{"identity", "messaging", "inbox", "asks", "sessions", "memory", "overview", "swarms", "onboarding", "activity", "push", "connections"}, Events: events, Seq: head}
+	want := client.RebuiltProjections{Projections: []string{"identity", "messaging", "inbox", "asks", "sessions", "memory", "overview", "swarms", "onboarding", "activity", "push", "connections", "extensions"}, Events: events, Seq: head}
 	if r.JSON200 == nil || !reflect.DeepEqual(*r.JSON200, want) {
 		t.Fatalf("rebuild all: %d %s, want %+v", r.StatusCode(), r.Body, want)
 	}

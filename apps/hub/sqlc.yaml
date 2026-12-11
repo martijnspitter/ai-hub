@@ -157,6 +157,27 @@ sql:
               pointer: true
   - engine: postgresql
     schema: migrations
+    queries: internal/server/modules/extensions/store/queries.sql
+    gen:
+      go:
+        package: store
+        out: internal/server/modules/extensions/store
+        output_db_file_name: db.gen.go
+        output_models_file_name: models.gen.go
+        output_files_suffix: .gen
+        sql_package: pgx/v5
+        emit_pointers_for_null_types: true
+        omit_unused_structs: true
+        overrides:
+          - db_type: timestamptz
+            go_type: time.Time
+          - db_type: timestamptz
+            nullable: true
+            go_type:
+              type: time.Time
+              pointer: true
+  - engine: postgresql
+    schema: migrations
     queries: internal/server/modules/connections/store/queries.sql
     gen:
       go:

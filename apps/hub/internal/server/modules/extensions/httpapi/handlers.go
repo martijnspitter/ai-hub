@@ -1,0 +1,178 @@
+// Package httpapi implements the extension and command operations of the generated API (ADR-0016, ADR-0038).
+package httpapi
+
+import (
+	"context"
+
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/api"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/extensions/app"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/extensions/domain"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/extmanifest"
+)
+
+// Extensions serves the extension and command operations.
+type Extensions struct {
+	svc *app.Service
+}
+
+// New creates the handlers.
+func New(svc *app.Service) *Extensions { return &Extensions{svc: svc} }
+
+// ListExtensions implements list_extensions.
+func (h *Extensions) ListExtensions(ctx context.Context, _ api.ListExtensionsRequestObject) (api.ListExtensionsResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	exts, err := h.svc.Extensions(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	out := api.ListExtensions200JSONResponse{Data: make([]api.Extension, len(exts))}
+	for i, e := range exts {
+		out.Data[i] = toExtension(e)
+	}
+	return out, nil
+}
+
+// RegisterExtension implements register_extension.
+func (h *Extensions) RegisterExtension(ctx context.Context, req api.RegisterExtensionRequestObject) (api.RegisterExtensionResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	e, err := h.svc.Register(ctx, a, req.Params.IdempotencyKey, toManifest(*req.Body))
+	if err != nil {
+		return nil, err
+	}
+	return api.RegisterExtension201JSONResponse(toExtension(e)), nil
+}
+
+// UnlinkExtension implements unlink_extension.
+func (h *Extensions) UnlinkExtension(ctx context.Context, req api.UnlinkExtensionRequestObject) (api.UnlinkExtensionResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := h.svc.Unlink(ctx, a, req.Params.IdempotencyKey, req.ExtensionId); err != nil {
+		return nil, err
+	}
+	return api.UnlinkExtension204Response{}, nil
+}
+
+// ListCommands implements list_commands.
+func (h *Extensions) ListCommands(ctx context.Context, _ api.ListCommandsRequestObject) (api.ListCommandsResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	cmds, err := h.svc.Commands(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	out := api.ListCommands200JSONResponse{Data: make([]api.Command, len(cmds))}
+	for i, c := range cmds {
+		out.Data[i] = api.Command{
+			ExtensionId: c.ExtensionID, ExtensionName: c.ExtensionName, Id: c.Command.ID, Kind: api.CommandKind(c.Command.Kind),
+			Title: c.Command.Title, Description: c.Command.Description, Effects: api.CommandEffects(c.Command.Effects), Args: toArgs(c.Command.Args),
+		}
+	}
+	return out, nil
+}
+
+// RunCommand implements run_command.
+func (h *Extensions) RunCommand(ctx context.Context, req api.RunCommandRequestObject) (api.RunCommandResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var thread string
+	var args map[string]string
+	if req.Body != nil {
+		if req.Body.Thread != nil {
+			thread = *req.Body.Thread
+		}
+		if req.Body.Args != nil {
+			args = *req.Body.Args
+		}
+	}
+	inv, err := h.svc.Run(ctx, a, req.Params.IdempotencyKey, req.ExtensionId, req.CommandId, thread, args)
+	if err != nil {
+		return nil, err
+	}
+	out := api.CommandInvocation{
+		Id: inv.Row.ID, ExtensionId: inv.Row.ExtensionID, CommandId: inv.Row.CommandID, Kind: inv.Row.Kind, Effects: inv.Row.Effects,
+		ThreadId: inv.Row.ThreadID, Agent: toActor(inv.Agent), Invoker: toActor(inv.Invoker), Args: inv.Args,
+		State: api.CommandInvocationState(inv.Row.State), CreatedAt: inv.Row.CreatedAt,
+	}
+	return api.RunCommand201JSONResponse(out), nil
+}
+
+func toManifest(r api.RegisterExtensionRequest) extmanifest.Manifest {
+	m := extmanifest.Manifest{ID: r.Id, Name: r.Name, Version: r.Version}
+	if r.MinHubVersion != nil {
+		m.MinHubVersion = *r.MinHubVersion
+	}
+	for _, c := range r.Commands {
+		cmd := extmanifest.Command{ID: c.Id, Kind: string(c.Kind), Title: c.Title, Description: c.Description, Effects: string(c.Effects)}
+		if c.Args != nil {
+			for _, a := range *c.Args {
+				arg := extmanifest.Arg{ID: a.Id, Title: a.Title, Type: string(a.Type), Required: a.Required}
+				if a.Description != nil {
+					arg.Description = *a.Description
+				}
+				if a.Default != nil {
+					arg.Default = *a.Default
+				}
+				if a.Options != nil {
+					arg.Options = *a.Options
+				}
+				cmd.Args = append(cmd.Args, arg)
+			}
+		}
+		m.Commands = append(m.Commands, cmd)
+	}
+	return m
+}
+
+func toExtension(e app.Extension) api.Extension {
+	out := api.Extension{Id: e.Row.ID, Name: e.Row.Name, Version: e.Row.Version, RegisteredAt: e.Row.RegisteredAt, Commands: make([]api.CommandDeclaration, len(e.Commands))}
+	if e.Row.MinHubVersion != "" {
+		out.MinHubVersion = &e.Row.MinHubVersion
+	}
+	for i, c := range e.Commands {
+		args := toArgs(c.Args)
+		out.Commands[i] = api.CommandDeclaration{
+			Id: c.ID, Kind: api.CommandDeclarationKind(c.Kind), Title: c.Title, Description: c.Description,
+			Effects: api.CommandDeclarationEffects(c.Effects), Args: &args,
+		}
+	}
+	return out
+}
+
+func toArgs(args []domain.Arg) []api.CommandArg {
+	out := make([]api.CommandArg, len(args))
+	for i, a := range args {
+		out[i] = api.CommandArg{Id: a.ID, Title: a.Title, Type: api.CommandArgType(a.Type), Required: a.Required}
+		if a.Description != "" {
+			out[i].Description = &a.Description
+		}
+		if a.Default != "" {
+			out[i].Default = &a.Default
+		}
+		if len(a.Options) > 0 {
+			out[i].Options = &a.Options
+		}
+	}
+	return out
+}
+
+func toActor(p auth.Profile) api.Actor {
+	a := api.Actor{Type: api.ActorType(p.Kind), Id: p.ID, Handle: p.Handle, DisplayName: p.DisplayName}
+	if p.OnBehalfOf != nil {
+		owner := toActor(*p.OnBehalfOf)
+		a.OnBehalfOf = &owner
+	}
+	return a
+}

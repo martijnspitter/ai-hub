@@ -22,8 +22,8 @@ func TestOperationRulesComeFromTheSpec(t *testing.T) {
 	rules := operationRulesOf(doc)
 	want := []string{
 		"AddPushSubscription", "AddRepo", "AnswerAsk", "AnswerScopeRequest", "CreateAgentToken", "CreateConnection", "DeactivateUser", "DismissOnboarding", "GetAgentPolicy", "GetConnection", "GetOnboarding", "GetOrgSettings", "GoAheadHandoff", "ListAuditLog", "ListConnections", "ListTokens", "ListUserTokens", "ListWakeGrants",
-		"ReactivateUser", "RebuildProjections", "RegisterRunner", "RemovePushSubscription", "RemoveRepo", "RevokeConnection", "RevokeRunner", "RevokeToken", "RevokeUserToken", "RevokeUserTokens",
-		"RevokeWakeGrant", "SetAgentPolicy", "SetAgentProfile", "SetChannelStar", "SetDirectConversationStar", "SetMe", "SetOrg", "SetRunnerRepoPlacement", "SetRunnerSettings", "SetSwarmSettings", "SetUserRole", "StopThreadSession",
+		"ReactivateUser", "RebuildProjections", "RegisterExtension", "RegisterRunner", "RemovePushSubscription", "RemoveRepo", "RevokeConnection", "RevokeRunner", "RevokeToken", "RevokeUserToken", "RevokeUserTokens",
+		"RevokeWakeGrant", "SetAgentPolicy", "SetAgentProfile", "SetChannelStar", "SetDirectConversationStar", "SetMe", "SetOrg", "SetRunnerRepoPlacement", "SetRunnerSettings", "SetSwarmSettings", "SetUserRole", "StopThreadSession", "UnlinkExtension",
 	}
 	if got := slices.Sorted(maps.Keys(rules.personOnly)); !slices.Equal(got, want) {
 		t.Fatalf("person-only operations: %v, want %v", got, want)
