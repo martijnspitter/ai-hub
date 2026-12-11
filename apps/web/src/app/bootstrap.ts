@@ -46,11 +46,9 @@ import {
 	createLoadUiPrefsHandler,
 	createShowChannelThreadsHandler,
 	createToggleSectionHandler,
-	createToggleStarHandler,
 	LoadUiPrefsCommand,
 	ShowChannelThreadsCommand,
 	ToggleSectionCommand,
-	ToggleStarCommand,
 } from "@/core/commands/ui-prefs.command";
 import { Container } from "@/core/di/container";
 import type { FeatureContext } from "@/core/di/feature";
@@ -135,7 +133,6 @@ export function bootstrapApp() {
 		.register(ChangeSelectionCommand, changeSelectionHandler)
 		.register(ChangeDrawerCommand, changeDrawerHandler)
 		.register(LoadUiPrefsCommand, createLoadUiPrefsHandler(container.resolve(UiPrefsAdapterToken)))
-		.register(ToggleStarCommand, createToggleStarHandler(container.resolve(UiPrefsAdapterToken)))
 		.register(
 			ToggleSectionCommand,
 			createToggleSectionHandler(container.resolve(UiPrefsAdapterToken)),

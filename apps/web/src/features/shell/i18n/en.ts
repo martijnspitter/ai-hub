@@ -36,7 +36,6 @@ export const en = {
 	"actions.nav.swarms": "Go to my agent's swarms",
 	"actions.nav.agents": "Go to the agents",
 	"actions.nav.getStarted": "Go to get started",
-	"actions.sidebar.toggleStar": "Star or unstar this space",
 	"actions.sidebar.toggleSection": "Fold or open a sidebar section",
 	"actions.drawer.open": "Open navigation",
 	"actions.drawer.close": "Close navigation",

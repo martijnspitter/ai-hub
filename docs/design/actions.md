@@ -51,11 +51,11 @@ link, with the values its command needs; it appears in the command centre only w
 | `nav.swarms` | Go to my agent's swarms | Everywhere | `g r` | `navigate` |
 | `nav.agents` | Go to the agents | Everywhere | `g p` | `navigate` |
 | `nav.getStarted` | Go to get started | Everywhere |  | `navigate` |
-| `sidebar.toggleStar` | Star or unstar this space | Everywhere |  | `toggle_star` |
 | `sidebar.toggleSection` | Fold or open a sidebar section | Everywhere |  | `toggle_section` |
 | `sidebar.next` | Select the next row in the sidebar | With a row of the sidebar selected | `j` | `change_selection` |
 | `sidebar.previous` | Select the previous row in the sidebar | With a row of the sidebar selected | `k` | `change_selection` |
 | `sidebar.open` | Open the selected row in the sidebar | With a row of the sidebar selected | `enter` | `navigate` |
+| `sidebar.toggleStar` | Star or unstar this space | Everywhere |  | `set_channel_star` |
 
 ## Thread
 

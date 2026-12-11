@@ -10,6 +10,7 @@ import { useSidebarRows } from "@/features/channel-threads";
 import type { NotifyMode } from "@/features/channels";
 import { useSpacesNeedingYouRepository, useUnreadRepository } from "@/features/inbox";
 import { type NotifyViewModel, toNotifyViewModel } from "@/features/notifications";
+import { useMoveLocalStars, useStarredRepository } from "@/features/stars";
 import { useChatChannelsRepository } from "../repositories/use-chat-channels.repository";
 import { useChatMeRepository } from "../repositories/use-chat-me.repository";
 import { useConversationsRepository } from "../repositories/use-conversations.repository";
@@ -48,7 +49,7 @@ export interface NavEntryViewModel {
 /**
  * The sidebar holds your conversations (docs/design/05 §6, #282): the starred ones in a section of their own (#655),
  * the 10 most recent other direct conversations (older unread ones too) and every other channel you are a member of. "New" and "+" open the
- * pickers. Stars and folds are kept per browser. Opening one only navigates: items clear when their thread is opened
+ * pickers. Stars are the hub's, folds are kept per browser. Opening one only navigates: items clear when their thread is opened
  * (#238) or by hand. A channel unfolds into its last threads (#553, `features/channel-threads`); `j`/`k` move through
  * the rows, those threads included, while one has focus.
  */
@@ -62,6 +63,7 @@ export function useChatNav() {
 	const unread = useUnreadRepository();
 	const needsYou = useSpacesNeedingYouRepository();
 	const prefs = useUiPrefsRepository();
+	const starredIds = useStarredRepository();
 	const { conversationId } = useParams({ strict: false });
 
 	useEffect(() => {
@@ -87,7 +89,7 @@ export function useChatNav() {
 		name = "",
 	): NavEntryViewModel => {
 		const unfolded = name !== "" && prefs.unfolded.includes(spaceId);
-		const starred = prefs.starred.includes(spaceId);
+		const starred = starredIds.includes(spaceId);
 		const marker = unreadMarker(count(spaceId), notify === "muted", needsYou[spaceId] === true);
 		return {
 			spaceId,
@@ -121,8 +123,7 @@ export function useChatNav() {
 				channel.name,
 			),
 		}));
-	// The one place "is this starred" is read: `prefs.starred` (this browser; the hub's stars replace it, #663).
-	const starredIds = prefs.starred;
+	useMoveLocalStars(conversations.map(({ id }) => id));
 	const starredEntries = starredNavEntries(channelEntries, direct, starredIds);
 	const directEntries = directNavEntries(direct, starredIds, conversationId ?? null);
 	const channelRows = channelNavEntries(channelEntries, starredIds);
@@ -149,7 +150,14 @@ export function useChatNav() {
 		},
 		handlers: {
 			onToggleStar: (spaceId: string) =>
-				void actions.runById("sidebar.toggleStar", contextOf({ spaceId })),
+				void actions.runById(
+					"sidebar.toggleStar",
+					contextOf({
+						spaceId,
+						spaceKind: channels.some((channel) => channel.id === spaceId) ? "channel" : "direct",
+						starred: String(starredIds.includes(spaceId)),
+					}),
+				),
 			onToggleMute: (spaceId: string, notify: string) =>
 				void actions.runById(
 					"channel.toggleMute",

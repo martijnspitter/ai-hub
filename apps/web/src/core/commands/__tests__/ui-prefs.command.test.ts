@@ -7,11 +7,9 @@ import {
 	createLoadUiPrefsHandler,
 	createShowChannelThreadsHandler,
 	createToggleSectionHandler,
-	createToggleStarHandler,
 	LoadUiPrefsCommand,
 	ShowChannelThreadsCommand,
 	ToggleSectionCommand,
-	ToggleStarCommand,
 } from "../ui-prefs.command";
 
 function memory(): IStorageAdapter {
@@ -24,33 +22,15 @@ function memory(): IStorageAdapter {
 }
 
 describe("the ui-prefs commands", () => {
-	it("ToggleStarCommand stars, then unstars, dispatching exactly once each", async () => {
-		const prefs = createUiPrefsAdapter(memory());
-		const dispatched: UnknownAction[] = [];
-		const run = createToggleStarHandler(prefs);
-		const context = { dispatch: (action: UnknownAction) => void dispatched.push(action) };
-
-		await run(ToggleStarCommand({ spaceId: "spc_1" }), context);
-		await run(ToggleStarCommand({ spaceId: "spc_1" }), context);
-
-		expect(dispatched).toEqual([
-			uiPrefsChanged({ starred: ["spc_1"], folded: [], unfolded: [] }),
-			uiPrefsChanged({ starred: [], folded: [], unfolded: [] }),
-		]);
-	});
-
 	it("ToggleSectionCommand folds a section and keeps the stars", async () => {
 		const prefs = createUiPrefsAdapter(memory());
-		prefs.toggleStar("spc_1");
 		const dispatched: UnknownAction[] = [];
 
 		await createToggleSectionHandler(prefs)(ToggleSectionCommand({ section: "channels" }), {
 			dispatch: (action) => void dispatched.push(action),
 		});
 
-		expect(dispatched).toEqual([
-			uiPrefsChanged({ starred: ["spc_1"], folded: ["channels"], unfolded: [] }),
-		]);
+		expect(dispatched).toEqual([uiPrefsChanged({ folded: ["channels"], unfolded: [] })]);
 	});
 
 	it("ShowChannelThreadsCommand shows a channel's threads, once, and hides them again (#553)", async () => {
@@ -65,10 +45,10 @@ describe("the ui-prefs commands", () => {
 		await run(ShowChannelThreadsCommand({ channelId: "spc_dev", unfolded: false }), context);
 
 		expect(dispatched).toEqual([
-			uiPrefsChanged({ starred: [], folded: [], unfolded: ["spc_dev"] }),
-			uiPrefsChanged({ starred: [], folded: [], unfolded: ["spc_dev"] }),
-			uiPrefsChanged({ starred: [], folded: [], unfolded: ["spc_dev", "spc_ops"] }),
-			uiPrefsChanged({ starred: [], folded: [], unfolded: ["spc_ops"] }),
+			uiPrefsChanged({ folded: [], unfolded: ["spc_dev"] }),
+			uiPrefsChanged({ folded: [], unfolded: ["spc_dev"] }),
+			uiPrefsChanged({ folded: [], unfolded: ["spc_dev", "spc_ops"] }),
+			uiPrefsChanged({ folded: [], unfolded: ["spc_ops"] }),
 		]);
 	});
 
@@ -81,22 +61,57 @@ describe("the ui-prefs commands", () => {
 			dispatch: (action) => void dispatched.push(action),
 		});
 
-		expect(dispatched).toEqual([uiPrefsChanged({ starred: [], folded: [], unfolded: [] })]);
+		expect(dispatched).toEqual([uiPrefsChanged({ folded: [], unfolded: [] })]);
 	});
 
 	it("moves what the sidebar stored under its old key, once", () => {
 		const storage = memory();
-		storage.set(
-			"sidebar",
-			JSON.stringify({ starred: ["spc_1"], folded: ["channels"], unfolded: [] }),
-		);
+		storage.set("sidebar", JSON.stringify({ folded: ["channels"], unfolded: [] }));
 		const prefs = createUiPrefsAdapter(storage);
 
-		expect(prefs.read()).toEqual({ starred: ["spc_1"], folded: ["channels"], unfolded: [] });
+		expect(prefs.read()).toEqual({ folded: ["channels"], unfolded: [] });
 		expect(storage.get("sidebar")).toBeNull();
-		expect(storage.get("ui-prefs")).toBe(
-			JSON.stringify({ starred: ["spc_1"], folded: ["channels"], unfolded: [] }),
-		);
-		expect(prefs.read()).toEqual({ starred: ["spc_1"], folded: ["channels"], unfolded: [] });
+		expect(storage.get("ui-prefs")).toBe(JSON.stringify({ folded: ["channels"], unfolded: [] }));
+		expect(prefs.read()).toEqual({ folded: ["channels"], unfolded: [] });
+	});
+
+	describe("the stars an older version kept (#663)", () => {
+		it("takeStars hands them over once and leaves none in storage", () => {
+			const storage = memory();
+			storage.set(
+				"sidebar",
+				JSON.stringify({ starred: ["spc_1", "dev"], folded: ["channels"], unfolded: [] }),
+			);
+			const prefs = createUiPrefsAdapter(storage);
+
+			expect(prefs.takeStars()).toEqual(["spc_1", "dev"]);
+			expect(prefs.takeStars()).toEqual([]);
+			expect(JSON.parse(storage.get("ui-prefs") ?? "null")).toEqual({
+				folded: ["channels"],
+				unfolded: [],
+			});
+			expect(storage.get("sidebar")).toBeNull();
+		});
+
+		it("a fold before the move loses none of them", () => {
+			const storage = memory();
+			storage.set("ui-prefs", JSON.stringify({ starred: ["spc_1"], folded: [], unfolded: [] }));
+			const prefs = createUiPrefsAdapter(storage);
+
+			prefs.toggleSection("direct");
+
+			expect(prefs.read()).toEqual({ folded: ["direct"], unfolded: [] });
+			expect(prefs.takeStars()).toEqual(["spc_1"]);
+			expect(prefs.read()).toEqual({ folded: ["direct"], unfolded: [] });
+		});
+
+		it("takes nothing from a browser that has none, and stores none", () => {
+			const storage = memory();
+			const prefs = createUiPrefsAdapter(storage);
+
+			expect(prefs.takeStars()).toEqual([]);
+			prefs.setUnfolded("spc_dev", true);
+			expect(storage.get("ui-prefs")).toBe(JSON.stringify({ folded: [], unfolded: ["spc_dev"] }));
+		});
 	});
 });

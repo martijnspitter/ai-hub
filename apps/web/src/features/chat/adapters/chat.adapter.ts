@@ -135,5 +135,6 @@ function toConversation(conversation: ApiDirectConversation): DirectConversation
 			lastActivityAt: conversation.last_activity_at ?? null,
 		},
 		participants: conversation.participants,
+		starred: conversation.starred === true,
 	};
 }

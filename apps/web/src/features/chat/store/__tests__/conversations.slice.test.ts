@@ -112,6 +112,7 @@ describe("conversations slice", () => {
 						lastActivityAt: "2026-12-01T10:30:00Z",
 					},
 					participants: [anna, bob],
+					starred: false,
 				},
 			]),
 		);
