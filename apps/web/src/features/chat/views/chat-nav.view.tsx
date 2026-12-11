@@ -170,7 +170,6 @@ function SpaceSection({
 /** The sidebar's conversations: the starred ones, the latest direct ones and every channel you are in; "New" and "+" open the pickers. */
 export function ChatNavView() {
 	const nav = useChatNav();
-	const { viewModel, handlers } = nav;
 	return (
 		<nav
 			aria-label={translate("chat.nav")}
@@ -178,11 +177,11 @@ export function ChatNavView() {
 			onBlur={(event) => {
 				// Focus left the sidebar's conversations: the keyboard selection ends with it.
 				if (!event.currentTarget.contains(event.relatedTarget)) {
-					handlers.onLeave();
+					nav.handlers.onLeave();
 				}
 			}}
 		>
-			{viewModel.starred.entries.length > 0 && (
+			{nav.viewModel.starred.entries.length > 0 && (
 				<SpaceSection section="starred" title={translate("nav.starred")} nav={nav} />
 			)}
 			<SpaceSection
@@ -192,7 +191,7 @@ export function ChatNavView() {
 				action={
 					<button
 						type="button"
-						onClick={handlers.onNewConversation}
+						onClick={nav.handlers.onNewConversation}
 						className={actionClass}
 						aria-label={translate("chat.new.label")}
 					>
@@ -207,7 +206,7 @@ export function ChatNavView() {
 				action={
 					<button
 						type="button"
-						onClick={handlers.onBrowseChannels}
+						onClick={nav.handlers.onBrowseChannels}
 						className={actionClass}
 						aria-label={translate("channels.browse")}
 					>
