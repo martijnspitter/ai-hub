@@ -316,7 +316,9 @@ from the `user.*` events, `g b`, admins only) are done, see M3):
   what is on screen first), a typed list is flat and ranked, `?` and `docs/design/actions.md` use the same groups; part 3: it resumes where you left off for 90 seconds; and the popup is wider than tall and the place you're in comes first ("This thread", "This channel", "Inbox"…, #666);
   and there is always a way back (**done** in #687: every view has the root under it, so `Esc` from `/`, `g d`, `g c` or a
   link reaches the root before it closes, also after a resume; `Backspace` in an empty box and a back button (a chevron
-  before the breadcrumb) go back one level; "Search threads and messages" (`/`) is the root's first row);
+  before the breadcrumb) go back one level; "Search threads and messages" (`/`) is the root's first row); "This thread"
+  no longer starts with "Close the reaction picker" when no picker is open (**done** in #681: `reaction.close` needs
+  the open picker's `reactingMessageId`, so `⌘K` lists it only then);
 - **accessibility checks** (#296, `priority/later`); changing keybindings (#215, failed the gate in round 8; the owner
   keeps it for now).
 
