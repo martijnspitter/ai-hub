@@ -105,3 +105,44 @@ describe("toThreadOverview topics", () => {
 		});
 	});
 });
+
+describe("toThreadOverview sub-agents (#612, #690)", () => {
+	const lead = {
+		type: "agent" as const,
+		id: "agt_anna",
+		handle: "anna/agent",
+		display_name: "Anna's agent",
+	};
+
+	it("maps each sub-agent with its lead, swarm, number, label and state", () => {
+		const out = toThreadOverview({
+			...base,
+			sub_agents: [
+				{
+					agent: lead,
+					swarm_id: "swm_1",
+					number: 2,
+					label: "Anna's agent › sub-agent 2",
+					state: "running",
+					since: "2026-12-01T10:31:05Z",
+				},
+			],
+		});
+
+		expect(out.subAgents).toEqual([
+			{
+				leadId: "agt_anna",
+				leadName: "Anna's agent",
+				swarmId: "swm_1",
+				number: 2,
+				label: "Anna's agent › sub-agent 2",
+				state: "running",
+				since: "2026-12-01T10:31:05Z",
+			},
+		]);
+	});
+
+	it("reads none when an older hub leaves them out", () => {
+		expect(toThreadOverview(base).subAgents).toEqual([]);
+	});
+});

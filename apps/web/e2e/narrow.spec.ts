@@ -612,6 +612,36 @@ for (const theme of themes) {
 	});
 }
 
+for (const theme of themes) {
+	test(`the sheet's agents popover of a lead with two sub-agents in ${theme} (#690)`, async ({
+		page,
+	}) => {
+		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
+		const sub = (number: number, state: "running" | "requested") => ({
+			agent: annasAgent,
+			swarm_id: "swm_1",
+			number,
+			label: `Anna's agent › sub-agent ${number}`,
+			state,
+			since: "2026-12-01T10:31:05Z",
+		});
+		// Routed after beforeEach's, so this one answers.
+		await mockThreadOverview(page, "msg_review", () => ({
+			...busyOverview,
+			sub_agents: [sub(1, "running"), sub(2, "requested")],
+		}));
+		await mockInbox(page, []);
+		await page.goto("/channels/dev/threads/msg_review");
+		await page.getByRole("button", { name: "Show the Overview" }).tap();
+		const sheet = page.getByRole("dialog", { name: "Overview" });
+		await settled(sheet);
+		await sheet.getByRole("button", { name: "Agents: 3 · 2 working" }).tap();
+		await expect(page.getByText("Anna's agent › sub-agent 2 · waiting for a runner")).toBeVisible();
+		await animationsDone(page);
+		await page.screenshot({ path: screenshotPath(`690-sheet-agents-${theme}.png`) });
+	});
+}
+
 test("the thread's details are a sheet: scrim, ✕ and a drag down close it", async ({ page }) => {
 	await mockInbox(page, []);
 	await page.goto("/channels/dev/threads/msg_review");

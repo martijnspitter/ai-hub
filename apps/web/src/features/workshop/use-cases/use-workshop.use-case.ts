@@ -167,6 +167,7 @@ export function useWorkshop() {
 				},
 			],
 			participants: [anna, agent, ...crowd],
+			subAgents: [],
 			overview: {
 				status: "running",
 				goal: "Show where the thread stands",

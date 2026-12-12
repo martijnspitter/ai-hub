@@ -23,7 +23,7 @@ import {
 	thread,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
-import { quietPeriod } from "./settle";
+import { animationsDone, quietPeriod } from "./settle";
 
 const dev = channel("dev", "Building the hub with the hub");
 const root = message(
@@ -584,3 +584,112 @@ test("the agents tag turns red when an agent failed, and its popover says so", a
 	await panel(page).getByRole("button", { name: "Agents: 1" }).click();
 	await expect(page.getByRole("dialog").getByText("Anna's agent couldn't finish.")).toBeVisible();
 });
+
+/** Two sub-agents of a swarm Anna's agent leads from the thread (#612): count and state only. */
+const subAgents = [
+	{
+		agent: annasAgent,
+		swarm_id: "swm_1",
+		number: 1,
+		label: "Anna's agent › sub-agent 1",
+		state: "running" as const,
+		since: "2026-12-01T10:31:05Z",
+	},
+	{
+		agent: annasAgent,
+		swarm_id: "swm_1",
+		number: 2,
+		label: "Anna's agent › sub-agent 2",
+		state: "requested" as const,
+		since: "2026-12-01T10:32:00Z",
+	},
+];
+
+test("the agents tag counts a lead between turns and its sub-agents, and lists them under it (#690)", async ({
+	page,
+}) => {
+	const overview = {
+		current: overviewOf("msg_root", { participants: [anna, annasAgent, bob] }),
+	};
+	const { stream } = await open(page, overview);
+	const tag = panel(page).locator('[data-tag="agents"]');
+	// The agent took part and is between turns: it counts, and nothing says it works.
+	await expect(tag).toHaveText("Agents: 1");
+
+	// It leads a swarm from the thread: its sub-agents at work count, the running one works.
+	overview.current = overviewOf("msg_root", {
+		participants: [anna, annasAgent, bob],
+		sub_agents: [
+			...subAgents,
+			{
+				agent: annasAgent,
+				swarm_id: "swm_1",
+				number: 3,
+				label: "Anna's agent › sub-agent 3",
+				state: "done",
+				since: "2026-12-01T10:32:30Z",
+			},
+		],
+	});
+	stream.publish(activityChanged(1, "msg_root", annasAgent, "idle", "2026-12-01T10:33:00Z"));
+	await expect(tag).toHaveText("Agents: 3 · 1 working");
+	await panel(page).getByRole("button", { name: "Agents: 3 · 1 working" }).click();
+	const popover = page.getByRole("dialog", { name: "Agents in this thread" });
+	const lead = popover.locator("li").filter({ hasText: "Anna's agent · idle" });
+	await expect(lead).toHaveAttribute("data-state", "idle");
+	await expect(lead.locator("[data-sub-agent]")).toHaveText([
+		"Anna's agent › sub-agent 1 · working",
+		"Anna's agent › sub-agent 2 · waiting for a runner",
+	]);
+	await page.keyboard.press("Escape");
+
+	// A turn starts: the lead is working, first, with its sub-agents still under it.
+	overview.current = overviewOf("msg_root", {
+		participants: [anna, annasAgent, bob],
+		agents: [
+			{ agent: annasAgent, state: "working", runner_offline: false, since: "2026-12-01T10:35:00Z" },
+		],
+		sub_agents: subAgents,
+	});
+	stream.publish(activityChanged(2, "msg_root", annasAgent, "working", "2026-12-01T10:35:00Z"));
+	await expect(tag).toHaveText("Agents: 3 · 2 working");
+	await panel(page).getByRole("button", { name: "Agents: 3 · 2 working" }).click();
+	await expect(popover.locator(":scope > ul > li")).toHaveCount(1);
+	await expect(popover.locator(":scope > ul > li").first()).toHaveAttribute(
+		"data-state",
+		"working",
+	);
+	await expect(popover.getByText("Anna's agent is working…")).toBeVisible();
+	await expect(popover.locator("[data-sub-agent]")).toHaveCount(2);
+});
+
+for (const theme of themes) {
+	test(`the agents popover of a lead with two sub-agents in ${theme} (#690)`, async ({ page }) => {
+		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
+		const carasAgent = {
+			type: "agent" as const,
+			id: "agt_cara",
+			handle: "cara/agent",
+			display_name: "Cara's agent",
+		};
+		await open(page, {
+			current: overviewOf("msg_root", {
+				participants: [anna, annasAgent, bob, carasAgent],
+				agents: [
+					{
+						agent: annasAgent,
+						state: "working",
+						runner_offline: false,
+						since: "2026-12-01T10:35:00Z",
+					},
+				],
+				sub_agents: subAgents,
+			}),
+		});
+		await panel(page).getByRole("button", { name: "Agents: 4 · 2 working" }).click();
+		const popover = page.getByRole("dialog", { name: "Agents in this thread" });
+		await expect(popover.getByText("Cara's agent · idle")).toBeVisible();
+		await animationsDone(page);
+		await page.screenshot({ path: screenshotPath(`690-agents-popover-${theme}.png`) });
+	});
+}

@@ -63,6 +63,15 @@ export function toThreadOverview(o: ApiOverview): ThreadOverview {
 		references: o.references.map(toOverviewReference),
 		liveEvents: o.live_events ?? null,
 		participants: o.participants.map(person),
+		subAgents: (o.sub_agents ?? []).map((s) => ({
+			leadId: s.agent.id,
+			leadName: s.agent.display_name,
+			swarmId: s.swarm_id,
+			number: s.number,
+			label: s.label,
+			state: s.state,
+			since: s.since,
+		})),
 		overview: toFields(o.overview),
 		topics: {
 			counts: {

@@ -13,6 +13,7 @@ import { Popover } from "@/shared/ui/popover";
 import { SegmentedBar } from "@/shared/ui/segmented-bar";
 import { Tabs } from "@/shared/ui/tabs";
 import type {
+	AgentRowViewModel,
 	AgentsTagViewModel,
 	OverviewSectionId,
 	SectionViewModel,
@@ -206,7 +207,10 @@ function SummaryHead({
 const tagButtonClass =
 	"inline-flex rounded-full focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2 max-md:min-h-11 max-md:items-center";
 
-/** `Agents: 3`: neutral, amber when one is stalled, red when one failed; a button with their lines when there are any. */
+/**
+ * `Agents: 3 · 1 working`: neutral, amber when one is stalled, red when one failed; a button with their lines when
+ * there are any, those in a turn first, a swarm's sub-agents under their lead.
+ */
 function AgentsTag({
 	tag,
 	onCopyTail,
@@ -234,34 +238,72 @@ function AgentsTag({
 		>
 			<ul aria-live="polite" className="flex flex-col gap-1.5">
 				{tag.rows.map((row) => (
-					<li
-						key={row.id}
-						data-state={row.kind}
-						className={`flex flex-wrap items-center gap-x-2 text-sm ${row.kind === "failed" ? "text-danger" : ""}`}
-					>
+					<li key={row.id} data-state={row.kind} className="flex flex-col gap-1.5 text-sm">
 						<span
-							aria-hidden="true"
-							className={`size-2 shrink-0 rounded-full ${row.kind === "failed" ? "bg-danger" : row.kind === "stalled" ? "bg-warning" : "bg-accent"}`}
-						/>
-						<span>{row.text}</span>
-						{row.queued && <span className="text-ink-muted">{row.queued}</span>}
-						{row.note && <span className="text-ink-muted text-xs">{row.note}</span>}
-						<ActedNoteView note={row.copyTail?.actedNote} />
-						{row.copyTail && (
-							<Button
-								variant="ghost"
-								className="px-2 py-0.5 text-xs"
-								onClick={() =>
-									row.copyTail && onCopyTail(row.copyTail.sessionId, row.copyTail.runnerName ?? "")
-								}
-							>
-								{translate("session.tail.copy")}
-							</Button>
+							className={cx(
+								"flex items-start gap-2",
+								row.kind === "failed" && "text-danger",
+								row.kind === "idle" && "text-ink-muted",
+							)}
+						>
+							<StateDot kind={row.kind} />
+							<span className="flex min-w-0 flex-wrap items-center gap-x-2">
+								<span>{row.text}</span>
+								{row.queued && <span className="text-ink-muted">{row.queued}</span>}
+								{row.note && <span className="text-ink-muted text-xs">{row.note}</span>}
+								<ActedNoteView note={row.copyTail?.actedNote} />
+								{row.copyTail && (
+									<Button
+										variant="ghost"
+										className="px-2 py-0.5 text-xs"
+										onClick={() =>
+											row.copyTail &&
+											onCopyTail(row.copyTail.sessionId, row.copyTail.runnerName ?? "")
+										}
+									>
+										{translate("session.tail.copy")}
+									</Button>
+								)}
+							</span>
+						</span>
+						{row.subAgents.length > 0 && (
+							<ul data-item="sub-agents" className="flex flex-col gap-1.5 pl-4">
+								{row.subAgents.map((sub) => (
+									<li
+										key={sub.id}
+										data-state={sub.kind}
+										data-sub-agent
+										className="flex items-start gap-2"
+									>
+										<StateDot kind={sub.kind} />
+										<span className="min-w-0">{sub.text}</span>
+									</li>
+								))}
+							</ul>
 						)}
 					</li>
 				))}
 			</ul>
 		</Popover>
+	);
+}
+
+/** An agent's state as a dot beside its line: red failed, amber stalled, muted when idle, else the accent. */
+function StateDot({ kind }: { kind: AgentRowViewModel["kind"] }) {
+	return (
+		<span
+			aria-hidden="true"
+			className={cx(
+				"mt-1.5 size-2 shrink-0 rounded-full",
+				kind === "failed"
+					? "bg-danger"
+					: kind === "stalled"
+						? "bg-warning"
+						: kind === "idle"
+							? "bg-ink-muted"
+							: "bg-accent",
+			)}
+		/>
 	);
 }
 

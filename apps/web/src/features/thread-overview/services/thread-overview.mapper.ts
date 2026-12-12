@@ -12,10 +12,12 @@ import type {
 	AgentsTagViewModel,
 	OverviewPerson,
 	OverviewSectionId,
+	OverviewSubAgent,
 	PeopleViewModel,
 	PersonRowViewModel,
 	ProgressViewModel,
 	SectionViewModel,
+	SubAgentRowViewModel,
 	SummaryViewModel,
 	TagTone,
 	ThreadOverview,
@@ -86,14 +88,92 @@ const toneIcons: Record<TagTone, IconName | null> = {
 	danger: "blocked",
 };
 
+/** The sub-agents' states said in words; a state a newer hub adds reads as its own word. */
+const subAgentStates: Record<string, Parameters<typeof translate>[0]> = {
+	requested: "overview.agents.subAgent.requested",
+	running: "overview.agents.subAgent.running",
+	stopping: "overview.agents.subAgent.stopping",
+};
+
+/** A sub-agent that ended leaves the count: the hub keeps it while its swarm is at work. */
+const endedSubAgent = new Set(["done", "failed", "stopped"]);
+
+function subAgentRow(sub: OverviewSubAgent): SubAgentRowViewModel {
+	const key = subAgentStates[sub.state];
+	return {
+		id: `${sub.swarmId}/${sub.number}`,
+		kind: sub.state === "running" ? "working" : "plain",
+		text: translate("overview.agents.subAgent", {
+			label: sub.label,
+			state: key ? translate(key) : sub.state,
+		}),
+	};
+}
+
+/** In a turn now: an agent in the activity, except one that failed or a wake nobody picked up. */
+const inTurn = (row: AgentRowViewModel) =>
+	row.kind !== "failed" && row.kind !== "stalled" && row.kind !== "idle";
+
 /**
- * The `Agents: n` tag and the lines of its popover. The one place that says which agents count: #612 decides whether
- * sub-agents do, and changes only this.
+ * The agents of the thread (#690), each once: those in a turn now (the activity, in its order), then the agents that
+ * took part and are between turns (the agents among the people, in order of appearance, and a swarm's lead the hub
+ * named nowhere else), each with the sub-agents at work of the swarms it leads from the thread under it.
+ */
+function agentRows(
+	overview: ThreadOverview | undefined,
+	ctx: OverviewContext,
+): AgentRowViewModel[] {
+	if (!overview) {
+		return [];
+	}
+	const copyTail = (agentId: string) =>
+		ctx.threadId ? (ctx.tails?.ofThread(ctx.threadId, agentId) ?? null) : null;
+	const active = toActivityLines(overview.agents, {
+		myMessageIds: ctx.myMessageIds,
+		now: ctx.now,
+	}).map((line) => ({
+		id: line.id,
+		kind: line.kind,
+		text: line.text,
+		note: line.note,
+		queued: line.queued,
+	}));
+	const idle = [
+		...overview.participants.filter((p) => p.type === "agent"),
+		...overview.subAgents.map((s) => ({ id: s.leadId, name: s.leadName })),
+	].map((p) => ({
+		id: p.id,
+		kind: "idle" as const,
+		text: translate("overview.agents.idle", { name: p.name }),
+		note: null,
+		queued: null,
+	}));
+	const seen = new Set<string>();
+	const subAgents = overview.subAgents.filter((s) => !endedSubAgent.has(s.state));
+	return [...active, ...idle]
+		.filter((row) => !seen.has(row.id) && seen.add(row.id))
+		.map((row) => ({
+			...row,
+			copyTail: copyTail(row.id),
+			subAgents: subAgents.filter((s) => s.leadId === row.id).map(subAgentRow),
+		}));
+}
+
+/**
+ * The `Agents: n` tag and the lines of its popover: the one place that says which agents count (#612, #690). The
+ * count is every agent row and every sub-agent under one; `· n working` those in a turn now.
  */
 function agentsTag(rows: readonly AgentRowViewModel[]): AgentsTagViewModel {
+	const subAgents = rows.flatMap((r) => r.subAgents);
+	const count = rows.length + subAgents.length;
+	const working = rows.filter(inTurn).length + subAgents.filter((s) => s.kind === "working").length;
 	return {
-		label: translate("overview.tag.agents", { count: rows.length }),
-		count: rows.length,
+		label:
+			working > 0
+				? translate("overview.tag.agents.working", { count, working })
+				: translate("overview.tag.agents", { count }),
+		count,
+		working,
 		tone: toneOf(rows),
 		icon: toneIcons[toneOf(rows)],
 		title: translate("overview.agents"),
@@ -303,18 +383,7 @@ export function toThreadOverviewViewModel(
 	overview: ThreadOverview | undefined,
 	ctx: OverviewContext,
 ): ThreadOverviewViewModel {
-	const agents: AgentRowViewModel[] = overview
-		? toActivityLines(overview.agents, { myMessageIds: ctx.myMessageIds, now: ctx.now }).map(
-				(line) => ({
-					id: line.id,
-					kind: line.kind,
-					text: line.text,
-					note: line.note,
-					queued: line.queued,
-					copyTail: ctx.threadId ? (ctx.tails?.ofThread(ctx.threadId, line.id) ?? null) : null,
-				}),
-			)
-		: [];
+	const agents = agentRows(overview, ctx);
 	const references = overview?.references.map(referenceRow) ?? [];
 	const progress = overview ? progressOf(overview) : null;
 	const sections: OverviewSectionId[] = [
