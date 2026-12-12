@@ -8,6 +8,7 @@ import {
 	placeGroups,
 } from "@/core/actions/action-groups";
 import { translate } from "@/core/i18n/translate";
+import type { CatalogCommand } from "@/features/extensions";
 import { fuzzyScore } from "@/shared/lib/fuzzy";
 import type {
 	CommandCentreGroupViewModel,
@@ -21,6 +22,10 @@ export interface CommandCentreInput {
 	readonly actions: readonly ActionDefinition[];
 	readonly sequenceOf: (id: string) => readonly string[] | null;
 	readonly places: readonly Place[];
+	/** The commands of the person's linked extensions (#668): the Extensions group. */
+	readonly commands?: readonly CatalogCommand[];
+	/** A thread is on screen: a command without arguments runs in it at once, otherwise its form opens. */
+	readonly inThread?: boolean;
 	/** Item ids the person ran lately, latest first. */
 	readonly recents: readonly string[];
 	readonly query: string;
@@ -60,7 +65,16 @@ function placeSections(input: CommandCentreInput["place"]): ActionPlace[] {
  * result: the root never lists search results).
  */
 export function toCommandCentreGroups(input: CommandCentreInput): CommandCentreGroupViewModel[] {
-	const { actions, sequenceOf, places, recents, query, mac } = input;
+	const {
+		actions,
+		sequenceOf,
+		places,
+		recents,
+		query,
+		mac,
+		commands = [],
+		inThread = false,
+	} = input;
 	const sections = placeSections(input.place);
 	const aboutPlace = (action: ActionDefinition) =>
 		sections.some((place) => placeGroups[place].includes(action.group));
@@ -90,6 +104,16 @@ export function toCommandCentreGroups(input: CommandCentreInput): CommandCentreG
 						kind: translate(`commandCentre.kind.${place.kind}`),
 						where: place.hint,
 					}),
+		keys: [],
+	});
+	// A command with arguments, or none and no thread to run in, opens its form; the form says what is missing.
+	const commandItem = (command: CatalogCommand): CommandCentreItemViewModel => ({
+		id: `extension:${command.args.length === 0 && inThread ? "run" : "form"}:${command.extensionId}/${command.id}`,
+		label: command.title,
+		hint: translate("commandCentre.commandHint", {
+			id: command.id,
+			extension: command.extensionName,
+		}),
 		keys: [],
 	});
 	const group = (
@@ -128,6 +152,12 @@ export function toCommandCentreGroups(input: CommandCentreInput): CommandCentreG
 				actions.length,
 				(action) => (aboutPlace(action) ? placeBoost : 0),
 			),
+			...found(
+				commands,
+				commandItem,
+				(command) => `/${command.id} ${command.extensionName} ${command.description}`,
+				commands.length,
+			),
 			...found(places, placeItem, (place) => place.hint, maxPlacesFound),
 		]
 			.sort((a, b) => b.score - a.score)
@@ -151,6 +181,7 @@ export function toCommandCentreGroups(input: CommandCentreInput): CommandCentreG
 
 	const items = new Map<string, CommandCentreItemViewModel>([
 		...actions.map((action) => [actionId(action), actionItem(action)] as const),
+		...commands.map((command) => [commandItem(command).id, commandItem(command)] as const),
 		...places.map((place) => [place.id, placeItem(place)] as const),
 	]);
 	const used = new Set<string>();
@@ -172,11 +203,10 @@ export function toCommandCentreGroups(input: CommandCentreInput): CommandCentreG
 	);
 	const recent = take(recents);
 	const byGroup = actionGroups.flatMap((name: ActionGroup) =>
-		group(
-			name,
-			translate(actionGroupLabel(name)),
-			take(actions.filter((action) => action.group === name).map(actionId)),
-		),
+		group(name, translate(actionGroupLabel(name)), [
+			...take(actions.filter((action) => action.group === name).map(actionId)),
+			...(name === "extensions" ? take(commands.map((command) => commandItem(command).id)) : []),
+		]),
 	);
 	const somePlaces = take(places.map((place) => place.id)).slice(0, maxPlacesIdle);
 	return [

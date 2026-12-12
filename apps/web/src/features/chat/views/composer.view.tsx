@@ -1,5 +1,5 @@
 import { translate } from "@/core/i18n/translate";
-import { ComposerRepoLineView, ComposerRepoMenuView } from "@/features/repos";
+import { ComposerRepoView } from "@/features/repos";
 import { Button } from "@/shared/ui/button";
 import { Textarea } from "@/shared/ui/textarea";
 import { type ComposerProps, useComposer } from "../use-cases/use-composer.use-case";
@@ -20,14 +20,7 @@ export function ComposerView(props: ComposerProps) {
 				onPick={handlers.onPick}
 			/>
 			{viewModel.repo && (
-				<ComposerRepoLineView
-					scope={viewModel.listboxId}
-					chosen={viewModel.repo.chosen}
-					current={viewModel.repo.current}
-				/>
-			)}
-			{viewModel.repo && (
-				<ComposerRepoMenuView
+				<ComposerRepoView
 					scope={viewModel.listboxId}
 					chosen={viewModel.repo.chosen}
 					current={viewModel.repo.current}

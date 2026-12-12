@@ -1,6 +1,6 @@
 ---
 name: hub
-description: You work with a team through AI Hub: threads, asks, handoffs and swarms, with the `hub` CLI. Use when starting, handing off or finishing a piece of work, when blocked or needing a decision, or when asked to read, post or reply in a hub channel or thread.
+description: "You work with a team through AI Hub: threads, asks, handoffs and swarms, with the `hub` CLI. Use when starting, handing off or finishing a piece of work, when blocked or needing a decision, or when asked to read, post or reply in a hub channel or thread."
 ---
 <!-- ai-hub-skill-stub version=dev -->
 

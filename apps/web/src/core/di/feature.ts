@@ -5,7 +5,7 @@
 import type { ReducersMapObject } from "@reduxjs/toolkit";
 import type { ActionDefinition } from "../actions/action";
 import type { ActionRegistry } from "../actions/action-registry";
-import type { CommandViewDefinition } from "../actions/command-view";
+import type { AnyCommandView } from "../actions/command-view";
 import type { CommandBus } from "../commands/command-bus";
 import type { ThenOpenRegistry } from "../commands/then-open";
 import type { Settler } from "../middleware/settle.middleware";
@@ -33,7 +33,7 @@ export interface Feature<R extends ReducersMapObject = ReducersMapObject> {
 	readonly eventTypes?: readonly EventType[];
 	readonly actions?: readonly ActionDefinition[];
 	/** Drill-down views of the command centre (ADR-0033). */
-	readonly commandViews?: readonly CommandViewDefinition[];
+	readonly commandViews?: readonly AnyCommandView[];
 	/** Commands whose result becomes an action (a settled pending message), by command type. */
 	readonly settlers?: Readonly<Record<string, Settler>>;
 	/** Registers adapters, services and command handlers. Features register in the order of `app/features.ts`. */

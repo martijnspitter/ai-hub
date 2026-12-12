@@ -1,11 +1,14 @@
+import { cx } from "@/shared/lib/cx";
+
 export interface SuggestionViewModel {
 	readonly id: string;
+	readonly trigger: string;
 	readonly handle: string;
 	readonly label: string;
 	readonly active: boolean;
 }
 
-/** The @ autocomplete list under an input: people and agents to pick. */
+/** The autocomplete list under an input: people and agents after an @, commands after a /. */
 export function SuggestionsView({
 	id,
 	label,
@@ -34,17 +37,16 @@ export function SuggestionsView({
 					role="option"
 					tabIndex={-1}
 					aria-selected={suggestion.active}
-					className={
-						suggestion.active
-							? "flex cursor-pointer items-baseline justify-between gap-2 rounded-control bg-selected px-2 py-1 text-sm"
-							: "flex cursor-pointer items-baseline justify-between gap-2 rounded-control px-2 py-1 text-sm hover:bg-hover"
-					}
+					className={cx(
+						"flex cursor-pointer items-baseline justify-between gap-2 rounded-control px-2 py-1 text-sm",
+						suggestion.active ? "bg-selected" : "hover:bg-hover",
+					)}
 					onMouseDown={(event) => {
 						event.preventDefault();
 						onPick(suggestion.handle);
 					}}
 				>
-					<span className="font-medium">{`@${suggestion.handle}`}</span>
+					<span className="font-medium">{`${suggestion.trigger}${suggestion.handle}`}</span>
 					<span className="truncate text-ink-muted text-xs">{suggestion.label}</span>
 				</div>
 			))}

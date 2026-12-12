@@ -241,8 +241,12 @@ says the grip is back.
     `command.finished`; a missing folder or prompt file, or a command without a thread, fails with a reason the thread shows; an offline runner
     leaves it queued and the thread says so. The prompt's text never reaches the hub. The example extension is in `packages/hub-examples/`
     (`gate`, `standup`, `summarize`).
-    **Left:** the web part (`⌘K` drill-down with the argument form, `/id` in the composer, a group in the command centre, the event lines);
-    a token scoped to the one run and the manifest's declared operations (ADR-0038 decision 4, ADR-0034 amendment 2); a command's work-mode turn
+  - **Progress on #430, slice 3 (web, #668):** your commands in `⌘K` in an **Extensions** group (a form for the arguments, built from
+    the declared schema, with the hub's refusals on their field; outside a thread it says a command needs one), `/id` in the composer
+    (`/gate 430`; an unknown `/xyz` posts as text), the invocation's state as lines in the thread (queued, waiting for the runner,
+    running, done, failed with the daemon's reason), and the catalog live from `extension.registered` and `extension.unlinked`. Its own
+    web feature, `features/extensions`.
+    **Left:** a token scoped to the one run and the manifest's declared operations (ADR-0038 decision 4, ADR-0034 amendment 2); a command's work-mode turn
     and a command without a thread; a daemon that crashed mid-run leaves its invocation `running`.
 - **Personal connections:** a person connects their own Linear or GitHub, so their agent can use it on their behalf.
 - Slack notifications.
