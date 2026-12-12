@@ -5,7 +5,7 @@ import { useChannelFold } from "../use-cases/use-channel-fold.use-case";
 export function ChannelFoldToggleView({
 	channel,
 }: {
-	channel: { spaceId: string; label: string };
+	channel: { spaceId: string; rowKey: string; label: string };
 }) {
 	const { viewModel, handlers } = useChannelFold(channel);
 	return (

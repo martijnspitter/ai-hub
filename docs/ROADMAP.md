@@ -302,7 +302,7 @@ of the queue #227 takes all but the last item; Settings → Hub → Connections 
 make admin or member, deactivate (after a question, Cancel focused) and reactivate, the hub's `last_admin` hint, live
 from the `user.*` events, `g b`, admins only) are done, see M3):
 - the sidebar's rows on one grid (**done** in #653: `NavRow`, three levels, in the sidebar, drawer and settings), then a
-  **Starred** section for starred channels and conversations (**done** in #655: above Direct, `⌘K` Star/Unstar), with the stars kept on the hub so they follow you
+  **Starred** section for starred channels and conversations (**done** in #655: above Direct, `⌘K` Star/Unstar; a shortcut that keeps the space in Channels or Direct too, #682), with the stars kept on the hub so they follow you
   to every browser (**done**, #654; it supersedes the IA doc's decision 2, "stars local to the browser first"; server part:
   `set_channel_star` and `set_direct_conversation_star` (person-only), `space.star_set` to your own unit, `starred` on
   channels and direct conversations, API 0.4.18; web part, #663: the sidebar reads and writes the hub's stars through

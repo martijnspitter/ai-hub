@@ -94,7 +94,7 @@ test("Direct holds the 10 most recent conversations; the oldest is reached throu
 	);
 });
 
-test("an old unread conversation stays visible, and a starred one is in Starred", async ({
+test("an old unread conversation stays visible, and a starred one is in Starred and in Direct", async ({
 	page,
 }) => {
 	await starSpaces(page, "spc_dm_4");
@@ -123,11 +123,11 @@ test("an old unread conversation stays visible, and a starred one is in Starred"
 
 	await page.goto("/");
 
-	// Person 4 is in Starred, not in Direct: Direct holds the ten most recent others (1–3, 5–11, 10 is cut off) and the unread one.
-	await expect(dmLinks(page)).toHaveCount(11);
+	// Person 4 is in Starred and in Direct (a shortcut, #682): Direct holds the ten most recent (1–10, so 10 is in) and the unread one.
+	await expect(dmLinks(page)).toHaveCount(12);
 	await expect(dmLinks(page).first()).toHaveText("Person 4");
 	await expect(starred(page).getByRole("link", { name: "Person 4" })).toBeVisible();
-	await expect(direct(page).getByRole("link", { name: "Person 4" })).toHaveCount(0);
+	await expect(direct(page).getByRole("link", { name: "Person 4" })).toBeVisible();
 	const oldest = nav(page).getByRole("link", { name: /Person 11/ });
 	await expect(oldest).toBeVisible();
 	await expect(oldest.getByLabel("1 unread")).toBeVisible();
@@ -225,7 +225,7 @@ test.describe("the Starred section (#655)", () => {
 		await expect(page.getByRole("heading", { level: 2, name: "Starred" })).toHaveCount(0);
 	});
 
-	test("holds starred channels (alphabetical) then conversations (latest first), above Direct, and only there", async ({
+	test("holds starred channels (alphabetical) then conversations (latest first), above Direct, and also in their own sections", async ({
 		page,
 	}) => {
 		await starSpaces(page, "spc_dm_5", "spc_ops", "spc_dm_2", "spc_dev");
@@ -240,18 +240,29 @@ test.describe("the Starred section (#655)", () => {
 			"Person 5",
 		]);
 		await expect(starred(page).getByRole("button", { name: /^Unstar / })).toHaveCount(4);
-		// Not also in their own sections; a starred conversation doesn't count towards Direct's 10.
-		await expect(direct(page).getByRole("link")).toHaveCount(9);
-		await expect(direct(page).getByRole("link", { name: "Person 2" })).toHaveCount(0);
-		await expect(section(page, "Channels").getByRole("link")).toHaveText(["#random"]);
+		// Also in their own sections, starred or not (#682): a starred conversation counts towards Direct's 10.
+		await expect(direct(page).getByRole("link")).toHaveCount(10);
+		await expect(direct(page).getByRole("link", { name: "Person 2" })).toBeVisible();
+		await expect(section(page, "Channels").getByRole("link")).toHaveText([
+			"#dev",
+			"#ops",
+			"#random",
+		]);
+		await expect(direct(page).getByRole("button", { name: "Unstar Person 2" })).toBeVisible();
+		await expect(
+			section(page, "Channels").getByRole("button", { name: "Unstar #dev" }),
+		).toBeVisible();
 	});
 
-	test("unstarring moves the row back at once, and starring moves it in", async ({ page }) => {
+	test("unstarring or starring changes both rows at once", async ({ page }) => {
 		await starSpaces(page, "spc_ops", "spc_dm_3");
 		await page.goto("/");
 		await starred(page).getByRole("button", { name: "Unstar #ops" }).click();
 		await expect(starred(page).getByRole("link", { name: "#ops" })).toHaveCount(0);
 		await expect(section(page, "Channels").getByRole("link", { name: "#ops" })).toBeVisible();
+		await expect(
+			section(page, "Channels").getByRole("button", { name: "Star #ops" }),
+		).toBeVisible();
 
 		await starred(page).getByRole("button", { name: "Unstar Person 3" }).click();
 		// The last one leaves: the section is gone.
@@ -274,9 +285,16 @@ test.describe("the Starred section (#655)", () => {
 
 		await starred(page).getByRole("button", { name: "Show threads in #ops" }).click();
 		await expect(starred(page).getByRole("link", { name: "Ops thread" })).toBeVisible();
+		// The fold is the row's own: the Channels copy stays folded.
 		await expect(section(page, "Channels").getByRole("link", { name: "Ops thread" })).toHaveCount(
 			0,
 		);
+		await section(page, "Channels").getByRole("button", { name: "Show threads in #ops" }).click();
+		await expect(section(page, "Channels").getByRole("link", { name: "Ops thread" })).toBeVisible();
+		await starred(page).getByRole("button", { name: "Hide threads in #ops" }).click();
+		await expect(starred(page).getByRole("link", { name: "Ops thread" })).toHaveCount(0);
+		await expect(section(page, "Channels").getByRole("link", { name: "Ops thread" })).toBeVisible();
+		await starred(page).getByRole("button", { name: "Show threads in #ops" }).click();
 
 		const fold = nav(page).getByRole("button", { name: "Fold or open Starred" });
 		await fold.click();
@@ -288,18 +306,28 @@ test.describe("the Starred section (#655)", () => {
 		);
 	});
 
-	test("j and k run through Starred, then Direct, then Channels", async ({ page }) => {
+	test("j and k run through Starred, then Direct, then Channels, each copy a row of its own", async ({
+		page,
+	}) => {
 		await starSpaces(page, "spc_ops", "spc_dm_4");
 		await page.goto("/");
 		await starred(page).getByRole("link", { name: "#ops" }).focus();
 		const selected = nav(page).locator('[aria-current="true"]');
+		await expect(selected).toHaveCount(1);
+		await expect(starred(page).locator('[aria-current="true"]')).toContainText("#ops");
 		await page.keyboard.press("j");
-		await expect(selected).toContainText("Person 4");
+		await expect(starred(page).locator('[aria-current="true"]')).toContainText("Person 4");
 		await page.keyboard.press("j");
-		await expect(selected).toContainText("Person 1");
+		await expect(direct(page).locator('[aria-current="true"]')).toContainText("Person 1");
 		await page.keyboard.press("k");
 		await page.keyboard.press("k");
-		await expect(selected).toContainText("#ops");
+		await expect(starred(page).locator('[aria-current="true"]')).toContainText("#ops");
+		// Down to the Channels copy: through the 10 direct rows, then #dev, #ops.
+		for (let step = 0; step < 13; step++) {
+			await page.keyboard.press("j");
+		}
+		await expect(section(page, "Channels").locator('[aria-current="true"]')).toContainText("#ops");
+		await expect(selected).toHaveCount(1);
 	});
 
 	test("⌘K offers Star and Unstar in a channel and in a conversation", async ({ page }) => {

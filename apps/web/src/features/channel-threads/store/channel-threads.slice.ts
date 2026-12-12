@@ -2,6 +2,7 @@ import { createSelector, createSlice } from "@reduxjs/toolkit";
 import { eventsReceived, isEventOfType } from "@/core/store/events";
 import { bootstrapReceived, signedOut } from "@/core/store/session";
 import type { UiPrefsRootState } from "@/core/store/ui-prefs.slice";
+import { unfoldedSpaceId } from "@/core/types/ui-prefs.types";
 import {
 	MESSAGE_POSTED,
 	sidebarThreadsLoaded,
@@ -79,7 +80,8 @@ export const selectShownThreads = createSelector(
 	],
 	(all, byId, byChannel, unfolded) => {
 		const out: Record<string, readonly ThreadSummary[]> = {};
-		for (const channelId of unfolded) {
+		for (const key of unfolded) {
+			const channelId = unfoldedSpaceId(key);
 			out[channelId] = shownThreads(channelId, byChannel[channelId], all, byId);
 		}
 		return out as Readonly<Record<string, readonly ThreadSummary[]>>;

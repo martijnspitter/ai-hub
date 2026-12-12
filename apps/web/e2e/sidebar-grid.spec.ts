@@ -160,7 +160,10 @@ test("a Starred row sits in the grid: heading at level 0, rows at 1, a starred c
 	page,
 }) => {
 	await page.addInitScript(() => {
-		localStorage.setItem("ai-hub:ui-prefs", JSON.stringify({ folded: [], unfolded: ["spc_dev"] }));
+		localStorage.setItem(
+			"ai-hub:ui-prefs",
+			JSON.stringify({ folded: [], unfolded: ["starred:spc_dev"] }),
+		);
 	});
 	await starSpaces(page, "spc_dev", "spc_dm_bob");
 	await page.setViewportSize({ width: 1440, height: 900 });
@@ -200,5 +203,8 @@ test("the drawer shows the Starred section too", async ({ page }) => {
 		.locator("section")
 		.filter({ has: page.getByRole("heading", { name: "Starred" }) });
 	await expect(starred.getByRole("link")).toHaveText(["#dev", "Bob"]);
+	// Starred is a shortcut: both are in Direct and Channels too (#682).
+	await expect(drawer.getByRole("link", { name: "Bob" })).toHaveCount(2);
+	await expect(drawer.getByRole("link", { name: "#dev" })).toHaveCount(2);
 	await page.screenshot({ path: screenshotPath("655-drawer-starred.png") });
 });

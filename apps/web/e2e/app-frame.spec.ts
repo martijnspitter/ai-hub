@@ -96,7 +96,7 @@ test.beforeEach(async ({ page }) => {
 	await mockSwarms(page, [1, 2, 3, 4, 5].map((n) => swarm(n)).concat(swarm(6, "stopped")));
 });
 
-test("the sidebar lists every channel you are in, alphabetical, with the starred ones first, in Starred", async ({
+test("the sidebar lists every channel you are in, alphabetical, and a starred one is also on top, in Starred", async ({
 	page,
 }) => {
 	await starSpaces(page, "spc_ops");
@@ -115,6 +115,7 @@ test("the sidebar lists every channel you are in, alphabetical, with the starred
 		"#ops",
 		"#design",
 		"#dev",
+		"#ops",
 		"#release",
 		"#web-app",
 	]);
@@ -123,7 +124,7 @@ test("the sidebar lists every channel you are in, alphabetical, with the starred
 	await expect(nav.getByRole("link", { name: /All (channels|direct)/ })).toHaveCount(0);
 });
 
-test("a star is the hub's: starring from the header moves the channel to Starred and survives a reload", async ({
+test("a star is the hub's: starring from the header adds the channel to Starred (it stays in Channels) and survives a reload", async ({
 	page,
 }) => {
 	await page.goto("/channels/web-app");
@@ -134,8 +135,15 @@ test("a star is the hub's: starring from the header moves the channel to Starred
 	await page.goto("/");
 	const links = conversations(page).getByRole("link", { name: /^#/ });
 	await expect(links.first()).toHaveText("#web-app");
+	await expect(links.last()).toHaveText("#web-app");
+	await expect(links).toHaveCount(6);
 
-	await conversations(page).getByRole("button", { name: "Unstar #web-app" }).click();
+	await conversations(page)
+		.locator("section")
+		.filter({ has: page.getByRole("heading", { level: 2, name: "Starred", exact: true }) })
+		.getByRole("button", { name: "Unstar #web-app" })
+		.click();
+	await expect(links).toHaveCount(5);
 	await expect(links.last()).toHaveText("#web-app");
 });
 

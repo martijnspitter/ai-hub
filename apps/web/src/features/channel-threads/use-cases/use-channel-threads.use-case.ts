@@ -16,6 +16,10 @@ import type { ChannelThreadsViewModel } from "../types/channel-threads.types";
 export interface ChannelThreadsTarget {
 	/** The channel's id (`spc_…`). */
 	readonly spaceId: string;
+	/** The row's own id and fold key (#682): `spaceId`, or `starred:<spaceId>` on the Starred copy. */
+	readonly rowKey: string;
+	/** What the ids of its thread rows start with: empty, or `starred:`. */
+	readonly rowPrefix: string;
 	/** Its name as routes carry it (`dev`). */
 	readonly name: string;
 	/** Its display name, `#dev`. */
@@ -42,7 +46,7 @@ export function useChannelThreads(channel: ChannelThreadsTarget): {
 	const unread = useUnreadThreadsRepository();
 	const { items } = useInboxRepository();
 	const working = useWorkingThreadsRepository();
-	const unfolded = prefs.unfolded.includes(channel.spaceId);
+	const unfolded = prefs.unfolded.includes(channel.rowKey);
 
 	useEffect(() => {
 		if (unfolded) {

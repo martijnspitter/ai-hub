@@ -41,8 +41,8 @@ function Row({
 }) {
 	return (
 		<Selectable
-			selected={selection.selectedId === entry.spaceId}
-			onSelect={() => selection.onSelect(entry.spaceId)}
+			selected={selection.selectedId === entry.rowKey}
+			onSelect={() => selection.onSelect(entry.rowKey)}
 			className="group"
 		>
 			<NavRow
@@ -160,7 +160,7 @@ function SpaceSection({
 		>
 			<ul className="flex flex-col gap-0.5">
 				{entries.map((space) => (
-					<SpaceRow key={space.spaceId} entry={space} nav={nav} />
+					<SpaceRow key={space.rowKey} entry={space} nav={nav} />
 				))}
 			</ul>
 		</NavSection>
