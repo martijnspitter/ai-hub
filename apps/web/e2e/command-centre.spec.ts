@@ -117,6 +117,18 @@ test("the idle root lists commands under subheadings, the place's section first,
 	await page.screenshot({ path: screenshotPath("648-command-centre-groups.png") });
 });
 
+test("in a thread without a reaction picker, This thread starts with muting it, not closing a picker (#681)", async ({
+	page,
+}) => {
+	await open(page, "/channels/dev/threads/msg_root");
+	await openPalette(page);
+	const own = palette(page).getByRole("group", { name: "This thread" }).getByRole("option");
+	await expect(own.first()).toContainText("Mute or unmute the thread");
+	await expect(
+		palette(page).getByRole("option", { name: /Close the reaction picker/ }),
+	).toHaveCount(0);
+});
+
 test("in a channel the first section is This channel, with its actions, not the list's Navigation (#666)", async ({
 	page,
 }) => {

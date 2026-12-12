@@ -15,7 +15,8 @@ import type { ThreadMoves } from "../types/thread.types";
  * An open thread tells the action system it is on screen (`Esc` leaves it, `[` hides the list, `]` shows (below `xl`) or hides and shows (from `xl`) the details panel,
  * `j`/`k`/`g g`/`G` move through it), with the thread and its state (so `x` closes it and `shift+R` reopens it, #287) and your mute and follow setting
  * (`m` and `f`, #295), the message the pointer or focus is on (`messageId`, so `r` reacts to it, #359) and where the
- * picker is kept (`reactScope`), where leaving it goes, the scope the list is hidden by and where the moves go. It ends with the
+ * picker is kept (`reactScope`) with the message whose picker is open (`reactingMessageId`, so closing it is offered only
+ * then, #681), where leaving it goes, the scope the list is hidden by and where the moves go. It ends with the
  * thread.
  *
  * An open thread also counts as read (#238) while you are looking at the app: your open mention, dm and reply items
@@ -43,6 +44,7 @@ export function useThreadActions(
 	const unread = useUnreadThreadsRepository()[threadId] ?? 0;
 	const reactScope = messageReactScope(threadId);
 	const messageId = useSelectionRepository(messageFocusScope(threadId)) ?? "";
+	const reactingMessageId = useSelectionRepository(reactScope) ?? "";
 	const { previousPath, nextPath, firstPath, lastPath } = moves;
 
 	useEffect(() => {
@@ -51,6 +53,7 @@ export function useThreadActions(
 			threadState: state,
 			messageId,
 			reactScope,
+			...(reactingMessageId ? { reactingMessageId } : {}),
 			threadNotify: notify,
 			// The org has connected Linear: only then the thread offers to link an issue (ADR-0037 decision 15).
 			...(linear ? { linearConnected: "true" } : {}),
@@ -72,6 +75,7 @@ export function useThreadActions(
 		state,
 		messageId,
 		reactScope,
+		reactingMessageId,
 		notify,
 		linear,
 		inChannel,

@@ -5,8 +5,9 @@ import { RemoveReactionCommand } from "../commands/remove-reaction.command";
 
 /**
  * Reactions (#300, #359). An open thread publishes the `thread` context with the `messageId` the pointer or focus is on
- * and the `reactScope` its reaction picker is kept by (`r` opens the picker on that message). A button runs `add` and
- * `remove` with the message and emoji; the hub decides, and the change arrives as `reaction.added`/`reaction.removed`.
+ * and the `reactScope` its reaction picker is kept by (`r` opens the picker on that message), and `reactingMessageId` while
+ * a picker is open: only then is there one to close (#681). A button runs `add` and `remove` with the message and emoji;
+ * the hub decides, and the change arrives as `reaction.added`/`reaction.removed`.
  */
 export const reactionActions = [
 	defineAction({
@@ -31,7 +32,7 @@ export const reactionActions = [
 		label: "actions.reaction.close",
 		where: "global",
 		command: ({ data }) =>
-			data.reactScope
+			data.reactScope && data.reactingMessageId
 				? ChangeSelectionCommand({ scope: data.reactScope, move: "clear", ids: [] })
 				: null,
 	}),
