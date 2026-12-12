@@ -25,6 +25,12 @@ export interface OrgConnection {
 	readonly createdAt: string;
 	readonly revokedBy: ConnectionActor | null;
 	readonly revokedAt: string | null;
+	/** When the hub last received a delivery from the service's webhook with a valid signature (#651); null when it never has. */
+	readonly lastDeliveryAt: string | null;
+	/** When the hub last refused a delivery from the service's webhook; null when it never has. */
+	readonly lastRejectedAt: string | null;
+	/** Why it refused the last one: `invalid_signature`, `stale_delivery`, …; null when none was refused. */
+	readonly lastRejectedReason: string | null;
 }
 
 /** A problem the hub answered a Connect with: the dialog shows it on its field, or on the form. */
@@ -109,6 +115,22 @@ export interface ConnectionHistoryViewModel {
 	readonly revokedAt: string;
 }
 
+/**
+ * Whether the service's webhook reaches the hub (#651): live (a verified delivery in the last 24 hours), none yet (never
+ * one), quiet (none since a date) or refused (the last delivery was refused, a wrong signature most often).
+ */
+type ConnectionHealthState = "live" | "noneYet" | "quiet" | "refused";
+
+/** The line of a connected card that says whether the hub hears from the service. */
+export interface ConnectionHealthViewModel {
+	readonly state: ConnectionHealthState;
+	readonly tone: "success" | "neutral" | "warning" | "danger";
+	/** "Live events", "No live events yet", "No live events since Dec 1, 2026", "Deliveries refused: wrong signature". */
+	readonly text: string;
+	/** What to check or fix; "" when all is well. */
+	readonly hint: string;
+}
+
 /** The card of one service on the Connections page. */
 export interface ConnectionCardViewModel {
 	readonly kind: ConnectionKind;
@@ -118,6 +140,8 @@ export interface ConnectionCardViewModel {
 	/** "Connected by Anna on Dec 10, 2026"; "" when not connected. */
 	readonly connectedBy: string;
 	readonly facts: readonly ConnectionFactViewModel[];
+	/** Whether the service's webhook reaches the hub; null when not connected. */
+	readonly health: ConnectionHealthViewModel | null;
 	/** The line under the Linear teams: "Only these teams' issues are linked."; "" otherwise. */
 	readonly note: string;
 	readonly connectLabel: string;

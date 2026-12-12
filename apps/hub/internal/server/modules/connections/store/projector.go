@@ -257,6 +257,7 @@ func indexReferences(ctx context.Context, q *Queries, threadID, messageID, body 
 }
 
 // Reset implements eventstore.Projector. connection_secrets stays: it isn't projected, and a replay of connection.revoked erases.
+// connection_health stays too: the webhook handlers write it, not the log (#651), so a rebuild can't reproduce it.
 func (Projector) Reset(ctx context.Context, tx pgx.Tx) error {
 	_, err := tx.Exec(ctx, `DELETE FROM connections`)
 	if err != nil {

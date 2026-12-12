@@ -64,6 +64,18 @@ export function ConnectionsView() {
 								) : (
 									<div className="flex flex-col gap-2 text-sm">
 										<p className="text-ink-muted">{card.connectedBy}</p>
+										{card.health && (
+											<div
+												data-testid="connection-health"
+												data-state={card.health.state}
+												className="flex flex-col items-start gap-1"
+											>
+												<Badge tone={card.health.tone}>{card.health.text}</Badge>
+												{card.health.hint && (
+													<p className="text-ink-muted text-xs">{card.health.hint}</p>
+												)}
+											</div>
+										)}
 										<dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1">
 											{card.facts.map((fact) => (
 												<div key={fact.label} className="contents">

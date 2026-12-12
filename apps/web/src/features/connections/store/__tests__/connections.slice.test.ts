@@ -29,6 +29,9 @@ const github: OrgConnection = {
 	createdAt: "2026-12-10T09:00:00Z",
 	revokedBy: null,
 	revokedAt: null,
+	lastDeliveryAt: null,
+	lastRejectedAt: null,
+	lastRejectedReason: null,
 };
 const linear: OrgConnection = {
 	...github,
@@ -92,6 +95,18 @@ describe("connections slice: the list", () => {
 			createdBy: { id: "usr_anna", name: "Anna" },
 			createdAt: "2026-12-12T09:00:00Z",
 		});
+	});
+
+	it("keeps what a read said of the webhook when connection.created arrives late (#651)", () => {
+		const heard = { ...github, lastDeliveryAt: "2026-12-12T08:00:00Z" };
+		const next = connectionsReducer(start(), connectionsLoaded([heard]));
+		const after = connectionsReducer(next, eventsReceived([created("con_gh", "github")]));
+		expect(selectConnections(root(after))?.[0]?.lastDeliveryAt).toBe("2026-12-12T08:00:00Z");
+		const reread = connectionsReducer(
+			after,
+			connectionsLoaded([{ ...heard, lastRejectedAt: "2026-12-12T09:30:00Z" }]),
+		);
+		expect(selectConnections(root(reread))?.[0]?.lastRejectedAt).toBe("2026-12-12T09:30:00Z");
 	});
 
 	it("merges by id: a repeated event changes nothing", () => {

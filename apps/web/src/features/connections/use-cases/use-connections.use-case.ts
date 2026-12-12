@@ -23,9 +23,16 @@ import { ConnectionsServiceToken } from "../services/connections.service";
 import type { ConnectionField } from "../types/connections.types";
 
 /**
+ * How often the page reads the connections again while it is open: whether the webhooks reach the hub (#651) comes from
+ * deliveries no client sees as events (`connection.event_received` is internal).
+ */
+const REREAD_MS = 2 * 60_000;
+
+/**
  * Settings → Hub → Connections (#650): a card per service (GitHub, Linear), Connect… and Revoke… for admins, and what
  * the hub answered. The page follows `connection.created` and `connection.revoked`, so a connection made with the CLI
- * shows up without a reload. The Connect dialog's draft (the only place a secret lives) belongs to this view's scope
+ * shows up without a reload, and reads the connections again every few minutes for whether the webhooks reach the hub
+ * (#651); each read draws the card again, so the line's "now" moves with it. The Connect dialog's draft (the only place a secret lives) belongs to this view's scope
  * and goes with it.
  */
 export function useConnections() {
@@ -41,8 +48,13 @@ export function useConnections() {
 	const connecting = useRequestStatusRepository(scope, "connect") === "pending";
 
 	useEffect(() => {
-		void scopes.track(scope, "connections", () => service.loadConnections());
-		return () => void scopes.end(scope);
+		const read = () => void scopes.track(scope, "connections", () => service.loadConnections());
+		read();
+		const again = setInterval(read, REREAD_MS);
+		return () => {
+			clearInterval(again);
+			void scopes.end(scope);
+		};
 	}, [scopes, scope, service]);
 
 	const revoke = toRevokeDialog(revocation);
@@ -84,7 +96,7 @@ export function useConnections() {
 	return {
 		viewModel: {
 			status: connections ? ("ready" as const) : load,
-			cards: toConnectionCards(connections ?? []),
+			cards: toConnectionCards(connections ?? [], Date.now()),
 			blocked: blocked ? toBlockedNotice(blocked) : null,
 			canConnect: blocked === null,
 			dialog: draft ? toConnectionDialog(draft, window.location.origin) : null,

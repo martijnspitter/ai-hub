@@ -56,8 +56,10 @@ func (s *Service) ReceiveGitHub(ctx context.Context, d GitHubDelivery) error {
 		return err
 	}
 	if !validSignature(secret, d.Body, d.Signature) {
+		s.noteRejection(ctx, conn.ID, ErrBadSignature)
 		return ErrBadSignature
 	}
+	s.noteDelivery(ctx, conn.ID)
 	if !domain.Recorded(d.Event) {
 		return nil
 	}

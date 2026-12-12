@@ -460,6 +460,46 @@ test.describe("an admin", () => {
 		await expect(cardOf(page, "Linear")).toContainText("Revoked connections (1)");
 	});
 
+	test("sees whether the webhooks reach the hub, and the page reads it again while open (#651)", async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.clock.install({ time: new Date("2026-12-11T12:00:00Z") });
+		const { hub } = await openTab(page, [
+			githubConnection(),
+			linearConnection({
+				last_delivery_at: "2026-12-11T09:00:00Z",
+				last_rejected_at: "2026-12-11T11:00:00Z",
+				last_rejected_reason: "invalid_signature",
+			}),
+		]);
+		await openConnections(page);
+
+		const github = cardOf(page, "GitHub").getByTestId("connection-health");
+		await expect(github).toHaveAttribute("data-state", "noneYet");
+		await expect(github).toContainText("No live events yet");
+		await expect(github).toContainText("GitHub sends one when something changes");
+		const linear = cardOf(page, "Linear").getByTestId("connection-health");
+		await expect(linear).toContainText("Deliveries refused: wrong signature");
+		await expect(linear).toContainText(
+			"The webhook secret in Linear must be the one the hub holds.",
+		);
+
+		// Deliveries are no events a client sees: the page reads the connections again every few minutes.
+		hub.connections = [
+			githubConnection({ last_delivery_at: "2026-12-11T12:01:00Z" }),
+			linearConnection({
+				last_delivery_at: "2026-12-01T09:00:00Z",
+				last_rejected_at: null,
+				last_rejected_reason: null,
+			}),
+		];
+		await page.clock.runFor(3 * 60_000);
+		await expect(github).toHaveAttribute("data-state", "live");
+		await expect(github).toHaveText("Live events");
+		await expect(linear).toContainText("No live events since Dec 1, 2026");
+	});
+
 	test("reads the connections again when the first read failed", async ({ page }) => {
 		await page.setViewportSize({ width: 1440, height: 900 });
 		await openTab(page);
@@ -519,6 +559,26 @@ test.describe("screenshots", () => {
 			await expect(dialogOf(page, "Connect Linear")).toBeVisible();
 			await animationsDone(page);
 			await page.screenshot({ path: screenshotPath(`650-connections-dialog-${theme}.png`) });
+		});
+	}
+
+	for (const theme of ["light", "dark", "high-contrast"] as const) {
+		test(`the webhook lines read in ${theme} (#651)`, async ({ page }) => {
+			await page.setViewportSize({ width: 1440, height: 900 });
+			await page.clock.setFixedTime(new Date("2026-12-11T12:00:00Z"));
+			await openTab(page, [
+				githubConnection({ last_delivery_at: "2026-12-11T11:58:00Z" }),
+				linearConnection({
+					last_rejected_at: "2026-12-11T11:00:00Z",
+					last_rejected_reason: "invalid_signature",
+				}),
+			]);
+			await openConnections(page);
+			await expect(cardOf(page, "Linear")).toContainText("Deliveries refused");
+			await page.evaluate((value) => {
+				document.documentElement.dataset.theme = value;
+			}, theme);
+			await page.screenshot({ path: screenshotPath(`651-connection-health-${theme}.png`) });
 		});
 	}
 

@@ -287,7 +287,12 @@ hub answers 403 `admin_required` to anyone else). One card per service, GitHub a
 teams it reads with "Only these teams' issues are linked.", **Revoke…**), and the revoked ones folded under it, newest first. The slice is
 seeded by `list_connections` (`ListConnectionsCommand`, a `defineReadCommand`, with the names from `list_users`) and projected from
 `connection.created` and `connection.revoked` (merged by id; a snapshot never undoes a revocation; reset on `signedOut`), so a connection
-made with the CLI shows up without a reload. Actions: `connections.compose` (opens the Connect dialog of a kind), `connections.cancelCompose`,
+made with the CLI shows up without a reload. **Whether the webhook reaches the hub** (#651): a connected card has a badge line from
+`last_delivery_at`, `last_rejected_at` and `last_rejected_reason` (the mapper, at the render's time): **Live events** (a verified delivery in
+the last 24 hours), **No live events yet** (with what to check), **No live events since <date>**, or **Deliveries refused: wrong signature**
+(or "the time is off" for `stale_delivery`) with the fix, whichever of delivery and refusal is newer deciding. Deliveries are no event a
+client sees, so the page reads `list_connections` again every two minutes while it is open (a `connection.created` keeps what a read said).
+Actions: `connections.compose` (opens the Connect dialog of a kind), `connections.cancelCompose`,
 `connections.generateSecret`, `connections.create` (`create_connection`, a quiet failure: the dialog shows the problem), `connections.askRevoke`
 → `connections.revoke` (`revoke_connection`, Cancel focused) and `connections.cancelRevoke`, plus `settings.connections`. Nothing is predicted:
 the card changes with the event, never with the response. **The Connect dialog** (a wide `Dialog`: steps, the webhook URL from the window's
