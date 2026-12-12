@@ -24,7 +24,8 @@ import (
 // would never show them to the daemon. So with every status report (every StatusEvery and whenever turns start or end)
 // the daemon reads its own placements (list_runner_repo_placements, with its runner token) and applies them before it
 // reports its inventory: a change takes effect within one status interval, and the first read comes before the
-// first turn.
+// first turn. A new session for a repo reads them again before it picks its folder (freshPlacements, #699), so a
+// message sees the folder the owner chose before it.
 //
 // **The environment wins:** a repo that a home from --home / HUB_DAEMON_HOMES / --repos-dir (Home.Explicit) is a
 // checkout of keeps that home for this run, whatever the hub prefers; the placement is reported `environment`.
@@ -98,15 +99,37 @@ func (d *Daemon) syncPlacements(ctx context.Context) []placementCheck {
 	if !d.placementsEnabled() {
 		return nil
 	}
+	org, checks, ok := d.applyPlacements(ctx)
+	if !ok {
+		return nil
+	}
+	d.syncManaged(ctx, org)
+	return checks
+}
+
+// freshPlacements re-reads the placements before a new session picks its folder for repo (#699): a folder the owner
+// chose just before the message must count, and the status poll applies it only within one interval. On a stale list
+// the daemon would clone a repo the owner had just given a folder, or refuse one they had. A folder named to this run
+// wins whatever the hub says, so it needs no read.
+func (d *Daemon) freshPlacements(ctx context.Context, repo string) {
+	if repo == "" || !d.placementsEnabled() || d.explicitHomeFor(repo) {
+		return
+	}
+	d.applyPlacements(ctx) // its checks go to the hub with the next status report
+}
+
+// applyPlacements reads the placements and applies them: the homes of the folders that are fine, the org's list and
+// the automatic repos. It returns the org's list and the checks the hub doesn't have yet; ok is false when the read
+// failed, which keeps what was applied before.
+func (d *Daemon) applyPlacements(ctx context.Context) (org []string, checks []placementCheck, ok bool) {
 	placements, err := d.listPlacements(ctx)
 	if err != nil {
 		if ctx.Err() == nil {
 			d.log.WarnContext(ctx, "couldn't read where the owner wants this runner to work", "error", err)
 		}
-		return nil
+		return nil, nil, false
 	}
 	var homes []Home
-	var checks []placementCheck
 	org, auto := []string{}, []string{}
 	for _, p := range placements {
 		org = append(org, p.Repo)
@@ -125,8 +148,7 @@ func (d *Daemon) syncPlacements(ctx context.Context) []placementCheck {
 		d.log.InfoContext(ctx, "the folders this runner works in changed", "from_the_hub", len(homes))
 	}
 	d.placed.set(homes, org, auto)
-	d.syncManaged(ctx, org)
-	return checks
+	return org, checks, true
 }
 
 // placementCheck is one result for the hub.

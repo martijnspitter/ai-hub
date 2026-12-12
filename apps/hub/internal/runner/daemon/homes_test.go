@@ -216,6 +216,8 @@ func TestAnUnknownRepoIsRefusedInTheThread(t *testing.T) {
 	h.knowsRepos(t, repoAPI)
 	h.chooseMissingFolder(t, repoWeb)
 
+	// Posted at once, before any status report applied the folder: the daemon reads the owner's folders again before
+	// it picks one, so it refuses instead of cloning on the stale automatic placement (#699).
 	msg := h.post(t, repoWeb, "Update the footer")
 	eventually(t, "the agent says it has no checkout", func() bool { return len(agentReplies(t, h.anna, msg.Id)) == 1 })
 	if reply := waitFirst(t, "agentReplies", func() []string { return agentReplies(t, h.anna, msg.Id) }); !strings.Contains(reply, "no checkout of `"+repoWeb+"`") || strings.Contains(reply, h.web) || strings.Contains(reply, h.api) {

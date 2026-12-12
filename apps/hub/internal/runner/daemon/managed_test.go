@@ -201,13 +201,13 @@ func TestCleanUpDeletesOnlyManagedClonesOfRemovedRepos(t *testing.T) {
 	}
 	// The worktree goes (as clean-up #258 does for a finished thread): the clone follows.
 	gitIn(t, m.cloneDir(), "worktree", "remove", "--force", turn.Dir)
-	eventually(t, "the clone of the removed repo is deleted", func() bool {
-		_, err := os.Stat(m.cloneDir())
-		return err != nil
+	// The clone goes first, then its empty owner folder (#699): wait for both, a deleted clone alone is a moment early.
+	owner := filepath.Join(m.reposRoot, "github.com", "acme")
+	eventually(t, "the clone of the removed repo and its empty owner folder are deleted", func() bool {
+		_, cloneErr := os.Stat(m.cloneDir())
+		_, ownerErr := os.Stat(owner)
+		return os.IsNotExist(cloneErr) && os.IsNotExist(ownerErr)
 	})
-	if _, err := os.Stat(filepath.Join(m.reposRoot, "github.com", "acme")); err == nil {
-		t.Fatal("an empty owner folder was left")
-	}
 	if _, err := os.Stat(m.web); err != nil {
 		t.Fatalf("the own home was touched: %v", err)
 	}
