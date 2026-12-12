@@ -238,8 +238,12 @@ test("a command without arguments runs at once in the thread; outside a thread i
 	await expect(form.getByRole("button", { name: "Run" })).toBeDisabled();
 	expect(asked).toHaveLength(0);
 
+	// The form's back button goes back to the root (#687), and Esc closes from there.
+	await form.getByRole("button", { name: "Back" }).click();
+	await expect(form).toHaveCount(0);
+	await expect(palette(page).getByRole("option", { name: /Write my standup/ })).toBeVisible();
 	await page.keyboard.press("Escape");
-	await page.keyboard.press("Escape");
+	await expect(palette(page)).toBeHidden();
 	await openThread(page);
 	await openPalette(page);
 	await page.keyboard.type("standup");

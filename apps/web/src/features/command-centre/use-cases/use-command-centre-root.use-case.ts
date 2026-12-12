@@ -14,7 +14,7 @@ import { toPlaces } from "../services/places.mapper";
 /**
  * The root of the command centre (`⌘K`): the actions that can run now and the places to go to, with recent and
  * suggested items when nothing is typed. It never lists search results: while text is typed the list ends with
- * "Search threads for …", a command that pushes the search view. Running an item creates its command and runs it on the bus.
+ * "Search threads and messages for …", a command that pushes the search view. Running an item creates its command and runs it on the bus.
  */
 export function useCommandCentreRoot() {
 	const service = useInjected(CommandCentreServiceToken);

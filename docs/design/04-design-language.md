@@ -198,7 +198,8 @@ Each pattern says what it is for, how it behaves, and what it is built from; the
   32px (44px on touch) icon button, top right, shown on hover and focus.
 - **Toast** (notices): top-right below the page headers (never over a composer), `shadow-overlay`, max 3, dismissable, auto-dismiss only for success; errors stay
   until dismissed. Each is a `notice` with `notice.dismiss`.
-- **Command centre** (`⌘K`): a dialog with a search field and results under subheadings: **the place you're in first**
+- **Command centre** (`⌘K`): a dialog with a search field and results under subheadings: **search first**, on its own row
+  without a subheading ("Search threads and messages", `/`, #687), then **the place you're in**
   (#666: the page publishes one place, and its section is titled after it: "This thread", "This channel", "This conversation", "Inbox",
   "This agent", "Settings", "Swarms", "Work"; it lists that place's actions that can run now, whatever their `where`; in a thread inside a
   channel, "This channel" comes second), recent (up to 5), the other groups in a fixed order (Navigation,
@@ -206,12 +207,12 @@ Each pattern says what it is for, how it behaves, and what it is built from; the
   one flat list ranked by match, with no subheadings: each row's hint says its group ("Channel" for a place). The keyboard
   help (`?`) has the same groups in the same order (the place's group first), and a row says where its keys work when that isn't everywhere; each row shows its keybinding as key caps; `↑↓` move, `enter` runs the action through the command bus,
   `Esc` closes. Actions that need values the view doesn't have are not listed. The root lists commands and places, never
-  search results (#648): while text is typed it ends with one row "Search threads for “…”", a command that pushes the search view
+  search results (#648): while text is typed it ends with one row "Search threads and messages for “…”", a command that pushes the search view
   with the text; with nothing else matching it is the only row. **Shape:** wider than tall on a wide screen (about 1.7 : 1):
   `max-w-3xl` by at most 28rem (never more than the viewport allows), `max-w-5xl` with a detail pane, still near the top;
   about 8 rows show before the list scrolls. A phone is unchanged (full screen). While typing, a tie between two matches goes
   to the action about the place. **It resumes where you left off** (#648): closing (click
-  outside, `⌘K`, `Esc` from the first view) keeps the views, the typed text (selected again on reopen), the accessory choice
+  outside, `⌘K`) keeps the views, the typed text (selected again on reopen), the accessory choice
   and the highlighted row for 90 seconds; running an item, sign-out, a reload or a longer wait starts at the root. A view that
   reads what is on screen (a thread to link, a handoff) never resumes.
 - **Drill-down** (a view of the command centre, #403): *a command that needs its own list pushes a view into the command
@@ -220,8 +221,19 @@ Each pattern says what it is for, how it behaves, and what it is built from; the
   **accessory dropdown** at the bar's right, inside its padding (one filter; on a phone it takes its own row under the box, so the box keeps the width), **chips** for the parts of the query that are filters, and a
   **detail pane** for the highlighted row (right of the list, `w-80`, only on screens wider than 768px: a phone has none, and
   the view still works). The footer shows the keys: `↵` runs the row's primary action, `⌘↵` its secondary one (the command
-  centre stays open), `⌘K` lists all its actions (a menu, `Esc` closes it first). `Esc` pops back one view (the text stays),
-  and closes at the root; a command centre opened straight into a view (`/`, a link) closes on `Esc`. *Use it* when a command
+  centre stays open), `⌘K` lists all its actions (a menu, `Esc` closes it first). **Every view has the root under it**
+  (#687): opened straight into a view (`/`, `g d`, `g c`, a link), the view sits on top of the root as if pushed from it.
+  **Going back, one level at a time:**
+
+  | Where | `Backspace` in an empty box | `Esc` | the back button |
+  |---|---|---|---|
+  | a view (any depth) | back to the view below, or the root | back to the view below, or the root | back to the view below, or the root |
+  | the root | nothing | closes the command centre | (none) |
+
+  `Esc` goes back whatever is typed: the text of the view you leave is dropped and the view below gets back the text it had.
+  `Backspace` goes back only in an empty box, so deleting text never jumps. The **back button** is a left chevron icon
+  button before the breadcrumb, label "Back", tooltip "Back · Esc", 32px (44px on touch); on a phone it sits left of the box
+  and "Cancel" on the right still closes. A form view (an extension command's arguments) has it before its title. *Use it* when a command
   needs the person to choose from a list or narrow one before it can run (search, starting a direct conversation with `g d`, browsing channels with `g c`, picking an agent to hand off to, choosing which session or sub-agent to stop or which grant to revoke, rebinding keys, picking a repo). A destructive choice (stopping a session or a sub-agent) asks in a small dialog after `↵`, with Cancel focused; a reversible one (revoking a grant) runs at once.
   *Don't* for a command that runs at once (that is an action in the root list), or for a form with several fields (that stays a
   dialog). A view is declared in `core/actions/command-view.ts` and registered by its feature; see `apps/web/AGENTS.md`.

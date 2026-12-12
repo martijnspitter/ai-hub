@@ -51,4 +51,10 @@ describe("command centre actions", () => {
 			ChangeCommandCentreCommand({ panel: null, reset: true }),
 		);
 	});
+
+	it("commandCentre.back goes back one view (#687): a form view's back button", () => {
+		expect(action("commandCentre.back").command(emptyActionContext)).toEqual(
+			ChangeCommandCentreCommand({ back: true }),
+		);
+	});
 });

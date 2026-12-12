@@ -134,12 +134,31 @@ test("↵ starts the conversation and opens it", async ({ page }) => {
 	await expect(palette(page)).toBeHidden();
 });
 
-test("Esc closes the view at once", async ({ page }) => {
+test("Esc goes back to the root under the view, then closes (#687)", async ({ page }) => {
 	await openByKey(page);
 	await page.keyboard.type("bob");
 	await expect(rows(page).first()).toContainText("Bob");
 	await page.keyboard.press("Escape");
+	await expect(breadcrumb(page)).toBeHidden();
+	await expect(box(page)).toHaveValue("");
+	await page.keyboard.press("Escape");
 	await expect(palette(page)).toBeHidden();
+});
+
+test("g d then Backspace deletes the text, and in an empty box goes back to the root (#687)", async ({
+	page,
+}) => {
+	await openByKey(page);
+	await page.keyboard.type("b");
+	await page.keyboard.press("Backspace");
+	await expect(box(page)).toHaveValue("");
+	await expect(breadcrumb(page)).toBeVisible();
+	await expect(palette(page).getByRole("button", { name: "Back" })).toBeVisible();
+
+	await page.keyboard.press("Backspace");
+	await expect(breadcrumb(page)).toBeHidden();
+	await expect(palette(page).getByRole("button", { name: "Back" })).toHaveCount(0);
+	await expect(box(page)).toBeFocused();
 });
 
 test("a phone has the list without the detail pane", async ({ page }) => {

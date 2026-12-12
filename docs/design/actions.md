@@ -19,7 +19,7 @@ link, with the values its command needs; it appears in the command centre only w
 | `conversation.start` | Start a direct conversation with these people | Everywhere |  | `create_direct_conversation` |
 | `conversation.new` | Start a direct conversation | Everywhere | `g d` | `open_command_view` |
 | `conversation.loadOlderThreads` | Load older threads of a direct conversation | Everywhere |  | `list_direct_conversation_threads` |
-| `search.open` | Search threads… | Everywhere | `/` | `open_command_view` |
+| `search.open` | Search threads and messages | Everywhere | `/` | `open_command_view` |
 | `search.openResult` | Open the thread at the message | Everywhere |  | `navigate` |
 | `search.openResultInPanel` | Open the thread with its Overview | Everywhere |  | `navigate` |
 | `search.copyLink` | Copy the link to the message | Everywhere |  | `copy_text` |
@@ -200,6 +200,7 @@ link, with the values its command needs; it appears in the command centre only w
 | `commandCentre.open` | Open the command centre | Everywhere | `mod+k` | `change_command_centre` |
 | `commandCentre.push` | Open a view in the command centre | Everywhere |  | `change_command_centre` |
 | `commandCentre.close` | Close the command centre | In a command's form |  | `change_command_centre` |
+| `commandCentre.back` | Go back one view in the command centre | In a command's form |  | `change_command_centre` |
 | `keyboardHelp.open` | Show the keyboard help | Everywhere | `?` | `change_command_centre` |
 | `notice.dismiss` | Dismiss a notice | Everywhere |  | `dismiss_notice` |
 | `onboarding.dismiss` | Hide the Get started checklist | Everywhere |  | `dismiss_onboarding` |

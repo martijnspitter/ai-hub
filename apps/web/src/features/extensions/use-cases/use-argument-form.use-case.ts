@@ -87,6 +87,7 @@ export function useArgumentForm(param: string) {
 				void run();
 			},
 			onCancel: () => void actions.runById("commandCentre.close", contextOf({})),
+			onBack: () => void actions.runById("commandCentre.back", contextOf({})),
 		},
 	};
 }

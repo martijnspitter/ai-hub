@@ -208,7 +208,7 @@ test.describe("the command centre drill-down demo", () => {
 		await expect(box(page)).toBeFocused();
 	}
 
-	test("local items: the command centre filters them as you type, with a detail pane and Esc closes", async ({
+	test("local items: the command centre filters them as you type, with a detail pane; Esc goes back to the root, then closes", async ({
 		page,
 	}) => {
 		await openDemo(page, /Open the view with local items/);
@@ -229,6 +229,10 @@ test.describe("the command centre drill-down demo", () => {
 		await page.keyboard.type("zzz");
 		await expect(palette(page).getByText("Nothing matches “lanzzz”.")).toBeVisible();
 
+		// The root is under the view (#687): Esc goes back to it, and closes from there.
+		await page.keyboard.press("Escape");
+		await expect(palette(page).getByText("Local", { exact: true })).toBeHidden();
+		await expect(box(page)).toHaveValue("");
 		await page.keyboard.press("Escape");
 		await expect(palette(page)).toBeHidden();
 	});

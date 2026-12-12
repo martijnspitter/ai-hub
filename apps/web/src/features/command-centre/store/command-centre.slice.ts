@@ -1,9 +1,9 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import {
+	back,
 	type CommandStack,
 	escapeStack,
 	openStack,
-	pop,
 	push,
 	type StackEntry,
 	setAccessory,
@@ -20,10 +20,8 @@ export const resumeWindowMs = 90_000;
 interface CommandCentreState {
 	readonly panel: CommandCentrePanel | null;
 	readonly query: string;
-	/** The views pushed on the command centre, oldest first; none at the root. Lives only while it is open. */
+	/** The views on top of the root, oldest first; none at the root. Kept on a close to resume (#648). */
 	readonly stack: readonly StackEntry[];
-	/** How many of them `Esc` leaves alone (1 when opened straight into a view). */
-	readonly floor: number;
 	/** When the command centre last closed (the change's `at`); null while open or never opened. */
 	readonly closedAt: number | null;
 	/** The item the list highlights in a view. */
@@ -38,7 +36,6 @@ const initialState: CommandCentreState = {
 	panel: null,
 	query: "",
 	stack: [],
-	floor: 0,
 	closedAt: null,
 	highlighted: null,
 	actionsOpen: false,
@@ -66,12 +63,10 @@ function openOrResume(
 	while (entries.length > 0 && !resumable.has(entries[entries.length - 1]?.view ?? "")) {
 		entries = entries.slice(0, -1);
 	}
-	const dropped = entries.length !== state.stack.length;
-	const remembered: CommandStack = {
-		entries,
-		query: state.query,
-		floor: Math.min(state.floor, entries.length),
-	};
+	// A view dropped from the top takes its text with it: the view under it gets back the text it had.
+	const firstDropped = state.stack[entries.length];
+	const dropped = firstDropped !== undefined;
+	const remembered: CommandStack = { entries, query: firstDropped?.below ?? state.query };
 	const wanted = change.view;
 	if (wanted !== undefined && entries.at(-1)?.view !== wanted) {
 		return { stack: openStack(wanted, change.query ?? ""), keepHighlight: false };
@@ -89,7 +84,7 @@ const commandCentreSlice = createSlice({
 	reducers: {
 		commandCentreChanged(state, action: PayloadAction<CommandCentreChange>) {
 			const change = action.payload;
-			let stack: CommandStack = { entries: state.stack, query: state.query, floor: state.floor };
+			let stack: CommandStack = { entries: state.stack, query: state.query };
 			let resumedHighlight = false;
 			if (change.panel !== undefined) {
 				const wasOpen = state.panel === "search";
@@ -99,7 +94,7 @@ const commandCentreSlice = createSlice({
 					resumedHighlight = opened.keepHighlight;
 					state.closedAt = null;
 				} else if (wasOpen) {
-					// Closing keeps the stack (views, accessory, query, highlight, floor); an item that ran resets it.
+					// Closing keeps the stack (views, accessory, query, highlight); an item that ran resets it.
 					state.closedAt = change.at ?? null;
 					if (change.reset) {
 						stack = openStack(null);
@@ -110,14 +105,14 @@ const commandCentreSlice = createSlice({
 			if (change.push) {
 				stack = push(stack, change.push.view, change.push.query, change.push.param);
 			}
-			if (change.pop) {
-				stack = pop(stack);
+			if (change.back) {
+				stack = back(stack);
 			}
 			if (change.escape) {
 				const next = escapeStack(stack);
 				if (next.close) {
-					// `Esc` from the floor view closes and remembers; at the root it is the root.
-					stack = next.stack.entries.length === 0 ? openStack(null) : next.stack;
+					// `Esc` closes only at the root (#687), which starts empty next time.
+					stack = openStack(null);
 					state.panel = null;
 					state.closedAt = change.at ?? null;
 				} else {
@@ -134,26 +129,23 @@ const commandCentreSlice = createSlice({
 			if (
 				change.panel !== undefined ||
 				change.push !== undefined ||
-				change.pop === true ||
+				change.back === true ||
 				change.escape === true ||
 				change.accessory !== undefined
 			) {
 				state.stack = [...stack.entries];
-				state.floor = stack.floor;
 			}
 			state.query = stack.query;
 			// What was highlighted or listed belongs to the list that was on screen.
 			const moved =
 				change.panel !== undefined ||
 				change.push !== undefined ||
-				change.pop === true ||
+				change.back === true ||
 				change.escape === true;
 			if (moved) {
 				state.actionsOpen = false;
-				// Closing keeps the highlight (unless an item ran or it was the root), and so does a resumed opening.
-				const closedKeeping =
-					(change.panel === null && change.reset !== true) ||
-					(change.escape === true && state.panel === null && stack.entries.length > 0);
+				// Closing keeps the highlight (unless an item ran), and so does a resumed opening.
+				const closedKeeping = change.panel === null && change.reset !== true;
 				if (!closedKeeping && !resumedHighlight) {
 					state.highlighted = null;
 				}
