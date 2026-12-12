@@ -38,6 +38,7 @@ type system struct {
 	loginPoll    time.Duration               // how often `hub login` polls for the approval; zero follows the hub
 	getenv       func(string) string         // reads the environment; tests pass their own, so they can run in parallel
 	environ      func() []string             // the whole environment, as KEY=value (the daemon passes it on to woken sessions)
+	services     *serviceSystem              // runs hub daemon in the background (#686); nil: this build can't (tests without a fake)
 }
 
 // env reads an environment variable through the seam; a system without one has an empty environment.
@@ -59,7 +60,7 @@ func (s system) envList() []string {
 func osSystem() system {
 	return system{
 		keychain: systemKeychain(os.Getenv), getenv: os.Getenv, environ: os.Environ, run: runCommand, interactive: stdinIsTerminal,
-		versions: builtVersions, updates: osUpdates(),
+		versions: builtVersions, updates: osUpdates(), services: osServices(os.Getenv),
 	}
 }
 

@@ -39,14 +39,15 @@ It asks `Register this machine as a runner for your agent on http://127.0.0.1:80
 answer `yes`. Expected:
 
 ```
-Registered runner run_… (bob-laptop) for your agent. Start it with: hub daemon
+Registered runner run_… (bob-laptop) for your agent. Start it with: hub daemon start
 ```
 
-Start the daemon in the checkout:
+Then it offers to start the daemon in the background (`Start your agent's daemon in the background now? [Y/n]`):
+answer `n` for the demo, and run it in the foreground in the checkout, so you see its log:
 
 ```sh
 cd ~/src/ai-hub
-hub daemon --harness claude-code
+hub daemon run --harness claude-code
 ```
 
 Expected log: `msg="hub daemon running" harness=claude-code … workdir=…`. In another terminal:
@@ -136,7 +137,7 @@ CLI like Claude's (ADR-0029). pi can't narrow bash to `hub` commands, so a woken
 approval is the control.
 
 ```sh
-hub daemon --harness pi
+hub daemon run --harness pi
 ```
 
 Repeat step 6 (or 2–5). The reply reads `Bob's agent (@bob/agent) · pi · thread msg_…`, the daemon logs
@@ -149,7 +150,7 @@ asking, and mention both in a channel:
 
 ```sh
 anna agent token --name demo-daemon --out /tmp/anna-agent-token          # Anna confirms with yes
-HUB_TOKEN_FILE=/tmp/anna-agent-token hub daemon --harness claude-code   # Anna's daemon, own terminal
+HUB_TOKEN_FILE=/tmp/anna-agent-token hub daemon run --harness claude-code   # Anna's daemon, own terminal
 anna agent policy set --wake-talk auto
 hub agent policy set --wake-talk auto
 anna channels create demo

@@ -48,9 +48,12 @@ Your team runs a hub (say `https://hub.acme.test`); you need the `hub` CLI, no G
    hub agent token --name agents --out ~/.config/ai-hub/agent-token   # you confirm it at your terminal
    ```
    Start agents with `HUB_TOKEN_FILE=~/.config/ai-hub/agent-token` (and `HUB_SERVER`).
-5. **Let your agent answer** on your machine: `hub daemon login` once, then `hub daemon --harness pi` (or
-   `--harness claude-code`) in the checkout its sessions may read, and send your agent a message from
-   the web app at your hub's URL (see [Talking to your agent](#talking-to-your-agent) and `hub daemon --help`).
+5. **Let your agent answer** on your machine: `hub daemon login` once (it offers to start the daemon), or
+   `hub daemon start --harness pi` (or `--harness claude-code`) in the checkout its sessions may read. The daemon runs
+   in the background (a launchd agent on macOS, a systemd user unit on Linux): it survives closing the terminal, starts
+   at login and comes back if it dies. `hub daemon status` and `hub daemon logs -f` show it, `hub daemon stop` stops it.
+   Then send your agent a message from the web app at your hub's URL (see [Talking to your agent](#talking-to-your-agent)
+   and `hub daemon --help`).
 
 ## Quickstart: your agent answers on your machine
 A hub on your laptop, your agent woken by a message, in about five minutes. You need Docker, and Go and Node for a
@@ -71,10 +74,14 @@ checkout ([toolchain](AGENTS.md#workflow)); Claude Code or pi for the agent.
    ```
 4. **Register this machine as your agent's runner** and start the daemon in the checkout its sessions may read:
    ```sh
-   hub daemon login                    # you confirm it at your terminal; the runner's key stays on this machine
+   hub daemon login                          # you confirm it at your terminal; the runner's key stays on this machine
    cd ~/src/acme/web-app
-   hub daemon --harness claude-code    # pi: see below
+   hub daemon start --harness claude-code    # in the background, from now on and at login; pi: see below
+   hub daemon status                         # running, its runner on the hub, the settings, the last log lines
    ```
+   `hub daemon start` saves the settings in `~/.config/ai-hub/daemon.env` with this shell's `PATH` (the harness,
+   `node`, `git` and `hub` must be on it); run it again with other flags to change them. `hub daemon run` is the same
+   daemon in the foreground (debugging, containers).
 5. **Message your agent** in the web app (**My agent**, or a direct conversation with `you/agent`), in
    the web app, or with `hub dm <you>/agent "What does the retry logic in the sync job do?"`. Within seconds a headless
    session reads the thread and answers in it; the reply shows which harness wrote it. A follow-up in the same thread
@@ -87,7 +94,7 @@ When someone else messages your agent, you get a **wake ask** first (inbox in th
 
 ### pi
 ```sh
-hub daemon --harness pi   # headless pi sessions for your agent's inbox; no other flag needed
+hub daemon start --harness pi   # headless pi sessions for your agent's inbox; no other flag needed
 ```
 Every harness reaches the hub through the `hub` CLI only ([ADR-0029](docs/adr/0029-harness-agnostic-access-isolation-later.md)).
 pi can't narrow bash to `hub` commands the way Claude Code does, so **a woken pi session has bash: your wake approval
@@ -105,7 +112,8 @@ hub agent token --name agents --out ~/.config/ai-hub/agent-token   # a token for
 After a `git pull`, `make dev` is all you run: it reinstalls `hub` and rebuilds `hub-server`, so your CLI and the server you
 run are the same version. Optional in `hub.env`: `HUB_DAEMON_HARNESS` (`pi` or `claude-code`) and `HUB_DAEMON_WORKDIR` (the checkout
 your agent works in; default the repository root) or, for one agent in several repos, `HUB_DAEMON_HOMES` (comma-separated
-checkouts, one per repo; each thread works in the one for its repo, see `apps/hub/internal/runner/daemon/README.md`). The daemon needs `hub daemon login` once. Ctrl-C stops everything.
+checkouts, one per repo; each thread works in the one for its repo, see `apps/hub/internal/runner/daemon/README.md`). The daemon needs `hub daemon login` once. `make dev`
+runs it in the foreground (`hub daemon run`) against the local hub, and says when your background daemon runs too. Ctrl-C stops everything.
 
 Run everything through `make` from the repository root. The layout ([ADR-0028](docs/adr/0028-repository-layout-apps-and-packages.md)):
 the hub (Go module `github.com/martijnspitter/ai-hub/apps/hub`) in `apps/hub`, the web app in `apps/web`, the API

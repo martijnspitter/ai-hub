@@ -16,6 +16,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/clients/selfupdate"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/runner/service"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/buildinfo"
 )
 
@@ -122,6 +123,8 @@ type updateResult struct {
 	Path    string `json:"path,omitempty"`
 	Asset   string `json:"asset,omitempty"`
 	SHA256  string `json:"sha256,omitempty"`
+	// DaemonRestarted: the background daemon ran, and was restarted on the new binary (#686).
+	DaemonRestarted bool `json:"daemon_restarted,omitempty"`
 }
 
 func newUpdateCmd(opts *options, stdout io.Writer) *cobra.Command {
@@ -192,7 +195,32 @@ func runUpdate(ctx context.Context, opts *options, stdout io.Writer, want string
 			text += "\n" + s
 		}
 	}
+	if restartDaemonAfterUpdate(ctx, opts) {
+		res.DaemonRestarted = true
+		text += "\nRestarted your agent's background daemon on " + tag
+	}
 	return printUpdate(opts, stdout, res, text)
+}
+
+// restartDaemonAfterUpdate restarts the background daemon when it runs, so it runs the binary just installed (#686).
+// Best effort: a failure is a warning, never a failed update. A daemon that isn't ours (hub daemon run, a hand-written
+// launchd job) is left alone.
+func restartDaemonAfterUpdate(ctx context.Context, opts *options) bool {
+	if opts.sys.services == nil {
+		return false
+	}
+	m, err := opts.sys.services.manager()
+	if err != nil {
+		return false
+	}
+	if st, err := m.Status(ctx); err != nil || st.State != service.Running {
+		return false
+	}
+	if err := m.Restart(ctx); err != nil {
+		_, _ = fmt.Fprintln(opts.stderr, "warning: couldn't restart your agent's background daemon: "+err.Error()+"; run: hub daemon restart")
+		return false
+	}
+	return true
 }
 
 func sameVersion(a, b string) bool {
