@@ -10,9 +10,10 @@ import { contextOf } from "@/core/actions/action";
 import { useInjected } from "@/core/di/use-injected";
 import { ActionServiceToken } from "@/core/services/action.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
+import { useSlashCommands } from "@/features/extensions";
 import { useThreadTextAsksRepository, useUnreadRepository } from "@/features/inbox";
 import { useMentionableAgents } from "@/features/profiles";
-import { completeMention, mentionQueryAt } from "@/shared/lib/mentions";
+import { completeMention, mentionQueryAt, slashQueryAt } from "@/shared/lib/mentions";
 import { useChatChannelsRepository } from "../repositories/use-chat-channels.repository";
 import { useChatMeRepository } from "../repositories/use-chat-me.repository";
 import { useDraftRepository } from "../repositories/use-draft.repository";
@@ -95,12 +96,15 @@ export function useComposer({ target, spaceId, threadId, label }: ComposerProps)
 		});
 	}, [actions, listboxId, openAsk, withoutAnswer, currentRepo]);
 
-	const query = mentionQueryAt(text, caret);
-	const suggestions =
-		query && query.start !== dismissedAt ? suggest(people, query.prefix, agents) : [];
-	const activeIndex = Math.min(active, Math.max(suggestions.length - 1, 0));
 	const change = (draft: Partial<Draft>) =>
 		void service.changeDraft(listboxId, draft, draftKey ?? undefined);
+	// `/` at the start offers your extensions' commands, and `/gate 430` runs one instead of posting (#668).
+	const slash = useSlashCommands(threadId, () => change({ text: "", caret: 0 })).handlers;
+	const query = mentionQueryAt(text, caret) ?? slashQueryAt(text, caret);
+	const options =
+		query?.trigger === "/" ? slash.suggest : (prefix: string) => suggest(people, prefix, agents);
+	const suggestions = query && query.start !== dismissedAt ? options(query.prefix) : [];
+	const activeIndex = Math.min(active, Math.max(suggestions.length - 1, 0));
 
 	const pick = (handle: string) => {
 		if (!query) {
@@ -112,7 +116,7 @@ export function useComposer({ target, spaceId, threadId, label }: ComposerProps)
 
 	const send = async () => {
 		const body = text;
-		if (!target || !me || body.trim() === "") {
+		if (!target || !me || body.trim() === "" || slash.run(body)) {
 			return;
 		}
 		const sendRepo = startsChannelThread ? repoToSend(repo, channelRepo) : undefined;
@@ -195,6 +199,7 @@ export function useComposer({ target, spaceId, threadId, label }: ComposerProps)
 			listboxId,
 			suggestions: suggestions.map((suggestion, index) => ({
 				id: `${listboxId}-${index}`,
+				trigger: query?.trigger ?? "@",
 				handle: suggestion.handle,
 				label: suggestion.label,
 				active: index === activeIndex,

@@ -11,6 +11,7 @@ hub command run summary --thread msg_01…           # a bare id works when only
 hub extension list                                 # what your owner linked (listing is open to you)
 ```
 
+- **People start them in the web too:** `⌘K` lists their commands in an Extensions group (a form for the arguments), and `/gate 430` in the composer runs one in the thread on screen. It is the same `run_command` and the same invocation: the thread shows it queued, running, done or failed.
 - **Linking is the person's** (`hub extension link <folder>`, `unlink`): a person token, never yours (exit code 5, `person_only`).
   An extension is words you will follow as your owner, so it is their call to link it, after reading the prompts.
 - **The catalog is personal**: you see and run your owner's commands, never anyone else's (`command_not_found`, exit code 3).

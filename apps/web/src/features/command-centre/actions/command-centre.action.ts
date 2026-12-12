@@ -20,7 +20,8 @@ export const commandCentreActions = [
 						...(data.query ? { query: data.query } : {}),
 					}),
 	}),
-	// Drills into the view in the context (`view`), carrying the typed text over, or replacing it with `query`.
+	// Drills into the view in the context (`view`), carrying the typed text over, or replacing it with `query`. A form view
+	// acts on `param` (an extension's command).
 	defineAction({
 		id: "commandCentre.push",
 		group: "app",
@@ -29,9 +30,21 @@ export const commandCentreActions = [
 		command: ({ data }) =>
 			data.view
 				? ChangeCommandCentreCommand({
-						push: { view: data.view, ...(data.query !== undefined ? { query: data.query } : {}) },
+						push: {
+							view: data.view,
+							...(data.query !== undefined ? { query: data.query } : {}),
+							...(data.param !== undefined ? { param: data.param } : {}),
+						},
 					})
 				: null,
+	}),
+	// Closes the command centre from a form view that ran its command (`reset`: the next opening starts at the root).
+	defineAction({
+		id: "commandCentre.close",
+		group: "app",
+		label: "actions.commandCentre.close",
+		where: "command-form",
+		command: () => ChangeCommandCentreCommand({ panel: null, reset: true }),
 	}),
 	defineAction({
 		id: "keyboardHelp.open",

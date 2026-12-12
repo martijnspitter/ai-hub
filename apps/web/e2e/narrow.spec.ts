@@ -14,11 +14,13 @@ import {
 	mockAnswerAsk,
 	mockChannels,
 	mockChannelThreads,
+	mockCommands,
 	mockCompleteInboxItem,
 	mockEventStream,
 	mockInbox,
 	mockMarkThreadRead,
 	mockPost,
+	mockRunCommand,
 	mockServerInfo,
 	mockSession,
 	mockSidebarThreads,
@@ -665,6 +667,60 @@ test("the command centre is the whole screen", async ({ page }) => {
 	await page.getByRole("button", { name: "Close the command centre" }).tap();
 	await expect(centre).toHaveCount(0);
 });
+
+for (const theme of themes) {
+	test(`a command's argument form fills the phone, and runs in the thread, in ${theme} (#668)`, async ({
+		page,
+	}) => {
+		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
+		await mockCommands(page, [
+			{
+				extension_id: "acme-flow",
+				extension_name: "Acme flow",
+				id: "gate",
+				kind: "prompt",
+				title: "Is this needed?",
+				description: "Asks whether a ticket still needs doing.",
+				effects: "read",
+				args: [
+					{ id: "ticket", title: "Ticket", type: "integer", required: true },
+					{
+						id: "depth",
+						title: "Depth",
+						type: "choice",
+						required: false,
+						default: "short",
+						options: ["short", "long"],
+					},
+				],
+			},
+		]);
+		const asked = await mockRunCommand(page);
+		await page.goto("/channels/dev/threads/msg_review");
+		await expect(page.getByRole("region", { name: "Thread" })).toBeVisible();
+
+		await page.getByRole("button", { name: "Search…", exact: true }).tap();
+		const centre = page.getByRole("dialog", { name: "Command centre" });
+		await page.keyboard.type("is this needed");
+		await centre.getByRole("option", { name: /Is this needed\?/ }).tap();
+		const form = centre.getByRole("form", { name: "Is this needed?" });
+		await expect(form).toBeVisible();
+		await expectTouchTargets(page, form);
+		expect(await noSidewaysScroll(page)).toBe(true);
+		await shoot(page, theme, "command-form");
+
+		await form.getByRole("textbox", { name: /Ticket/ }).fill("430");
+		await form.getByRole("button", { name: "Run" }).tap();
+		await expect(centre).toHaveCount(0);
+		expect(asked).toEqual([
+			{
+				extension: "acme-flow",
+				command: "gate",
+				body: { thread: "msg_review", args: { ticket: "430", depth: "short" } },
+			},
+		]);
+	});
+}
 
 const answeredToast = (page: Page) => page.getByRole("status").filter({ hasText: "Answered:" });
 

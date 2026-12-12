@@ -1,11 +1,13 @@
 // English copy of the command-centre feature. Merged into the app bundle in app/i18n.ts.
 export const en = {
 	"keyboard.where.visualization": "On a diagram or chart",
+	"keyboard.where.commandForm": "In a command's form",
 	"keyboard.where.settings": "In settings",
 	"keyboard.where.pendingAnswer": "While an answer can be undone",
 	"actions.commandCentre.open": "Open the command centre",
 	"actions.keyboardHelp.open": "Show the keyboard help",
 	"actions.commandCentre.push": "Open a view in the command centre",
+	"actions.commandCentre.close": "Close the command centre",
 
 	"commandCentre.label": "Command centre",
 	"commandCentre.search": "Search actions and places",
@@ -19,6 +21,7 @@ export const en = {
 	"commandCentre.kind.person": "Person",
 	"commandCentre.kind.agent": "Agent",
 	"commandCentre.actionHint": "{area} · {where}",
+	"commandCentre.commandHint": "/{id} · {extension}",
 	"commandCentre.placeHint": "{kind} · {where}",
 	"commandCentre.searchThreads": "Search threads for “{query}”",
 	"commandCentre.view.search": "Search",

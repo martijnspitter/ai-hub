@@ -3,6 +3,7 @@ import { defineAction } from "@/core/actions/action";
 import type { ActionGroup, ActionPlace } from "@/core/actions/action-groups";
 import { NavigateCommand } from "@/core/commands/navigate.command";
 import { translate } from "@/core/i18n/translate";
+import type { CatalogCommand } from "@/features/extensions";
 import type { Place } from "../../types/command-centre.types";
 import { toCommandCentreGroups } from "../command-centre.mapper";
 
@@ -315,5 +316,69 @@ describe("toCommandCentreGroups: search is a command, never results", () => {
 
 	it("lists no search row without a query", () => {
 		expect(ids(toCommandCentreGroups(base)).map(([kind]) => kind)).not.toContain("search");
+	});
+});
+
+describe("the Extensions group (#668)", () => {
+	const command = (id: string, title: string, args: CatalogCommand["args"]): CatalogCommand => ({
+		extensionId: "acme-flow",
+		extensionName: "Acme flow",
+		id,
+		title,
+		description: "",
+		effects: "read",
+		args,
+	});
+	const ticket = {
+		id: "ticket",
+		title: "Ticket",
+		description: "",
+		type: "integer",
+		required: true,
+		default: "",
+		options: [],
+	} as const;
+	const commands = [
+		command("gate", "Is this needed?", [{ ...ticket, options: [] }]),
+		command("standup", "Write my standup", []),
+	];
+	const run = { ...base, commands };
+
+	it("lists a command in its own group after the agent group, with its id and extension", () => {
+		const groups = toCommandCentreGroups(run);
+		const extensions = groups.find((g) => g.value === "extensions");
+		expect(extensions?.label).toBe("Extensions");
+		expect(extensions?.items.map((i) => [i.label, i.hint])).toEqual([
+			["Is this needed?", "/gate · Acme flow"],
+			["Write my standup", "/standup · Acme flow"],
+		]);
+	});
+
+	it("opens the form for a command with arguments, and runs one without at once only in a thread", () => {
+		const outside = toCommandCentreGroups(run).find((g) => g.value === "extensions");
+		expect(outside?.items.map((i) => i.id)).toEqual([
+			"extension:form:acme-flow/gate",
+			"extension:form:acme-flow/standup",
+		]);
+		const inThread = toCommandCentreGroups({ ...run, inThread: true }).find(
+			(g) => g.value === "extensions",
+		);
+		expect(inThread?.items.map((i) => i.id)).toEqual([
+			"extension:form:acme-flow/gate",
+			"extension:run:acme-flow/standup",
+		]);
+	});
+
+	it("finds a command by its title or id while typing, among the other matches", () => {
+		const byTitle = toCommandCentreGroups({ ...run, query: "is this needed" });
+		expect(byTitle[0]?.items[0]?.id).toBe("extension:form:acme-flow/gate");
+		const byId = toCommandCentreGroups({ ...run, query: "standup" });
+		expect(byId[0]?.items[0]?.id).toBe("extension:form:acme-flow/standup");
+	});
+
+	it("has no group while the catalog is empty", () => {
+		expect(toCommandCentreGroups({ ...base, commands: [] }).map((g) => g.value)).not.toContain(
+			"extensions",
+		);
 	});
 });
