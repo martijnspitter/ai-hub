@@ -7,6 +7,7 @@
 | `Dockerfile` | Minimal non-root image with the `hub-server` binary, web app embedded (distroless; ADR-0031). Build with `make docker`. |
 | `smoke.sh` | The smoke test of the image (`make smoke`, run by CI's `docker` job): see "Smoke test". |
 | `docker-compose.yml` | **Local evaluation/development in dev mode**: hub + Postgres, published on localhost only. |
+| `hosted/` | **A hosted hub on one machine with Docker** (a Hetzner VM, say): Caddy for HTTPS, the hub, Postgres and nightly backups. Steps in [`hosted/README.md`](hosted/README.md). |
 | `backup-cronjob.yaml` | A Kubernetes CronJob that backs up the hub's database nightly (`pg_dump`). See "Backups and restore". |
 | `install.sh` | Installs `hub` from a release, checksum-verified, into `~/.local/bin`. See the README, "Join your team's hub". |
 
@@ -16,7 +17,7 @@ make down    # stop (data volume is kept)
 make dev     # from source: Postgres in Docker, the web app, `hub` installed and `hub-server serve --dev` running (`make db` starts only Postgres)
 ```
 
-Hosting a shared, production instance is covered in #29.
+Hosting a shared instance on one machine: [`hosted/README.md`](hosted/README.md) (#29).
 
 ## Smoke test
 
