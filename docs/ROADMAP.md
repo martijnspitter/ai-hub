@@ -157,8 +157,8 @@ behind keeps working.
   `task.*` events stay in the log. What people see as "still open" is the Overview's open points (#302, #364, #548).
 
 **Left:**
-- **The shared instance** (#29), after observability (#294, web part #326). (Backups, restore and upgrades, #293: a documented `pg_dump` recipe and CronJob, a CI-proved restore, `serve` refuses a newer database.) Blocked on
-  cluster details from the owner.
+- **The shared instance** (#29), after observability (#294, web part #326). One machine with Docker (the owner's Hetzner VM, Dec 12): `deploy/hosted/` (Caddy for HTTPS, the hub, Postgres, nightly `pg_dump`) and its runbook. (Backups, restore and upgrades, #293: a documented `pg_dump` recipe and CronJob, a CI-proved restore, `serve` refuses a newer database.) Now waiting on the owner
+  setting it up on the VM.
 
 **Later (not in M2):** a Claude Code permission relay (#76, blocked on an experimental path).
 

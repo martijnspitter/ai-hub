@@ -1,0 +1,86 @@
+# A hosted hub on one machine (#29)
+
+> **Pre-release (0.x).** Once people use it, its data is no longer disposable (ADR-0025): back it up from day one.
+
+One Linux machine with Docker (a Hetzner Cloud VM, say) runs everything in [`compose.yml`](compose.yml):
+
+| Service | What it does | Reachable |
+|---|---|---|
+| `caddy` | HTTPS for your domain, the certificate from Let's Encrypt, renewed by itself | ports 80 and 443, from anywhere |
+| `hub` | `hub-server serve` (web app embedded), built from this checkout with [`deploy/Dockerfile`](../Dockerfile) | the compose network only |
+| `postgres` | the hub's only datastore | the compose network only |
+| `backup` | `pg_dump` at start and every night at 03:00 UTC into `./backups`, keeping 14 days | nothing |
+
+No work runs here (ADR-0006): agents run on each person's machine and connect out to the hub.
+
+## You need
+- The machine: 2 vCPU and 4 GB of memory build the image comfortably (the build runs Node and Go); 2 GB works with a
+  swap file. Docker with the compose plugin, and git.
+- A **domain** whose DNS `A` (and `AAAA`) record points at the machine, e.g. `hub.acme.test`.
+- **Firewall** (Hetzner Cloud firewall or `ufw`): inbound 22 (from where you administer it), 80 and 443. Nothing else:
+  Postgres and the hub are never published.
+- The two **Google OAuth clients** (Google Cloud console → APIs & Services → Credentials):
+  - a **Web application** client with the authorised redirect URI `https://<domain>/v1/auth/google/callback`;
+  - a **TVs and Limited Input devices** client, for `hub login` (the device flow).
+
+## Set it up
+1. **Get the code** onto the machine (a read-only deploy key or `gh auth login`):
+   ```sh
+   git clone git@github.com:martijnspitter/ai-hub.git && cd ai-hub/deploy/hosted
+   ```
+2. **The compose settings:**
+   ```sh
+   cp env.example .env && chmod 600 .env
+   # edit .env: HUB_DOMAIN, POSTGRES_PASSWORD (openssl rand -hex 24), HUB_VERSION=$(git rev-parse --short HEAD)
+   ```
+3. **Build the image, then the hub's configuration** (`hub-server init` asks at your terminal and never prints a secret):
+   ```sh
+   docker compose build hub
+   mkdir -p config && sudo chown 65532 config        # the image runs as the distroless nonroot user
+   docker run --rm -it -v "$PWD/config:/config" ai-hub:$(grep ^HUB_VERSION .env | cut -d= -f2) init --out /config/hub.env
+   sudo chown "$USER" config config/hub.env && chmod 600 config/hub.env
+   ```
+   Answers:
+   - public URL `https://<HUB_DOMAIN>`;
+   - listen address `0.0.0.0:8080`;
+   - the two Google clients;
+   - who may join: your email domain (`HUB_ALLOWED_DOMAINS`);
+   - database URL `postgres://hub:<POSTGRES_PASSWORD>@postgres:5432/hub?sslmode=disable`.
+
+   It also generates the Web Push keys and the **master key** (`HUB_MASTER_KEY`, it encrypts the connections' secrets).
+   **Copy `config/hub.env` somewhere safe off the machine** (a password manager): without the master key the stored
+   GitHub and Linear credentials can't be read again.
+4. **Start it:**
+   ```sh
+   docker compose up -d --build
+   docker compose ps                     # all healthy; caddy logs show the certificate it got
+   ```
+5. **Check it** from your laptop: `hub-server init --check --server https://<domain>` (ready, not in dev mode, Google
+   sign-in), or open `https://<domain>` and sign in. **The first person to sign in becomes the admin.**
+
+## Then
+- **Connections:** Settings → Hub → Connections for GitHub and Linear (`deploy/README.md` has what to create). The hub
+  now has a public address, so turn the webhooks on: `https://<domain>/v1/webhooks/github` and `…/v1/webhooks/linear`,
+  with the same webhook secrets. Changes and CI then arrive in seconds instead of every five minutes.
+- **People join** as the [README](../../README.md#join-your-teams-hub) says: `hub` installed, `HUB_SERVER=https://<domain>`,
+  `hub login`, `hub skill install`, `hub agent token`, `hub daemon login` and `hub daemon`. Anyone on the allowed domain
+  gets in with Google; admins manage people in Settings → Hub → Members.
+
+## Backups
+- `./backups` holds a dump from every start and every night; restoring one is in [`deploy/README.md`](../README.md#backups-and-restore).
+- **Copy them off the machine** (a Hetzner Storage Box with `rsync`, or Hetzner's own daily backups of the VM): a backup
+  on the same disk is lost with the disk. Keep `config/hub.env` (the master key) apart from the dumps.
+- Practise a restore once before you rely on it.
+
+## Upgrade
+```sh
+cd ai-hub && git pull && cd deploy/hosted
+sed -i "s/^HUB_VERSION=.*/HUB_VERSION=$(git rev-parse --short HEAD)/" .env
+docker compose exec backup sh -c 'pg_dump --format=custom --file=/backups/before-upgrade-$(date -u +%Y%m%dT%H%M%SZ).dump'
+docker compose up -d --build hub
+```
+The hub migrates its database on start; there is no downgrade (restore the dump instead). People update their `hub`
+afterwards (`hub update`, or the install script once releases exist).
+
+## Logs
+`docker compose logs -f hub` (one JSON line per request, never a body or a token), `docker compose logs caddy`.
