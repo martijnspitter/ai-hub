@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.4.19
+  version: 0.4.20
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, MCP and integrations (ADR-0016).
@@ -4964,6 +4964,9 @@ paths:
                     created_at: "2026-12-10T09:00:00Z"
                     revoked_by: null
                     revoked_at: null
+                    last_delivery_at: "2026-12-11T08:58:12Z"
+                    last_rejected_at: null
+                    last_rejected_reason: null
                 next_cursor: null
         default:
           $ref: "#/components/responses/Problem"
@@ -5041,7 +5044,8 @@ paths:
       x-person-only: true
       summary: Read a connection
       description: |
-        One connection: its service, status, the GitHub App's id and installation and who set it up (or revoked it). Never a
+        One connection: its service, status, the GitHub App's id and installation, who set it up (or revoked it) and when the
+        hub last heard from the service's webhook (`last_delivery_at`, `last_rejected_at`, `last_rejected_reason`). Never a
         secret. Admins only, with a person token (403 `person_only` for agents, 403 `admin_required` for members); 404
         `connection_not_found` for an unknown id.
       parameters:
@@ -5063,6 +5067,9 @@ paths:
                 created_at: "2026-12-10T09:00:00Z"
                 revoked_by: null
                 revoked_at: null
+                last_delivery_at: null
+                last_rejected_at: "2026-12-11T08:58:12Z"
+                last_rejected_reason: invalid_signature
         default:
           $ref: "#/components/responses/Problem"
   /admin/connections/{connection_id}/revoke:
@@ -9883,6 +9890,23 @@ components:
         revoked_at:
           type: [string, "null"]
           format: date-time
+        last_delivery_at:
+          type: [string, "null"]
+          format: date-time
+          description: |
+            When the hub last received a delivery from the service's webhook with a valid signature (#651); null when it never
+            has. Recorded at most once a minute per connection, so it can be up to a minute behind. Not an event: a rebuild of
+            the read models keeps it.
+        last_rejected_at:
+          type: [string, "null"]
+          format: date-time
+          description: When the hub last refused a delivery from the service's webhook; null when it never has. Throttled as `last_delivery_at`.
+        last_rejected_reason:
+          type: [string, "null"]
+          description: |
+            Why the last refused delivery was refused, the code the hub answered: `invalid_signature` (the webhook's secret in
+            GitHub or Linear isn't the one the hub holds) or `stale_delivery` (Linear: the delivery's time is more than a minute
+            from the hub's clock). Null when none was refused. Nothing of the refused request itself is kept.
     CreateConnectionRequest:
       type: object
       additionalProperties: false

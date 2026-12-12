@@ -220,8 +220,10 @@ says the grip is back.
     (#650, **done**, web only: a card per service with who connected it and when, the Connect dialog with the webhook URL to
     paste, the permissions and events, and the fields (the secrets only in the dialog's draft), the hub's errors on their
     fields, Revoke… after a question, and `connection.created` and `connection.revoked` moving the cards live; admins
-    only, `g k`), then when the hub last heard from each (#651; most useful with webhooks, so with the shared
-    instance #29).
+    only, `g k`), and when the hub last heard from each (#651, **done**; API 0.4.20, migration 00073: `last_delivery_at`,
+    `last_rejected_at` and `last_rejected_reason` on the connection, written by the webhook receivers at most once a minute and
+    kept by a rebuild; the card says "Live events", "No live events yet", "No live events since …" or "Deliveries refused: wrong
+    signature" with the fix, the page reads it again every two minutes, and `hub admin connections list|get` say the same).
 - **Extensions:** teams add commands as code, installed from git (ADR-0038, accepted; epic #429). First slice:
   prompt commands your own agent runs, from `⌘K`, the composer and `hub command run` (#430).
   - A command is offered to a team or the org and, for now, anyone may run it (ADR-0017: teams don't gate). Each

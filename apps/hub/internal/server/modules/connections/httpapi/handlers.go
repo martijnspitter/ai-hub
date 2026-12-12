@@ -75,7 +75,7 @@ func (h *Connections) CreateConnection(ctx context.Context, req api.CreateConnec
 	if err != nil {
 		return nil, err
 	}
-	return api.CreateConnection201JSONResponse(toConnection(c)), nil
+	return api.CreateConnection201JSONResponse(toConnection(app.Connection{Connection: c})), nil
 }
 
 // ReceiveLinearWebhook implements receive_linear_webhook: public, authenticated by the signature over the raw body.
@@ -152,10 +152,14 @@ func (h *Connections) ReceiveGithubWebhook(ctx context.Context, req api.ReceiveG
 	return api.ReceiveGithubWebhook202Response{}, err
 }
 
-func toConnection(c store.Connection) api.Connection {
+func toConnection(c app.Connection) api.Connection {
 	out := api.Connection{
 		Id: c.ID, Kind: c.Kind, Status: c.Status, AppId: c.AppID, InstallationId: c.InstallationID,
 		CreatedBy: c.CreatedBy, CreatedAt: c.CreatedAt, RevokedBy: c.RevokedBy, RevokedAt: c.RevokedAt,
+		LastDeliveryAt: c.Health.LastDeliveryAt, LastRejectedAt: c.Health.LastRejectedAt,
+	}
+	if c.Health.LastRejectedReason != "" {
+		out.LastRejectedReason = &c.Health.LastRejectedReason
 	}
 	if c.Workspace != "" {
 		out.Workspace = &c.Workspace

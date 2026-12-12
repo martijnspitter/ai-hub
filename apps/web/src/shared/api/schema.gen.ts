@@ -2408,7 +2408,8 @@ export interface paths {
         };
         /**
          * Read a connection
-         * @description One connection: its service, status, the GitHub App's id and installation and who set it up (or revoked it). Never a
+         * @description One connection: its service, status, the GitHub App's id and installation, who set it up (or revoked it) and when the
+         *     hub last heard from the service's webhook (`last_delivery_at`, `last_rejected_at`, `last_rejected_reason`). Never a
          *     secret. Admins only, with a person token (403 `person_only` for agents, 403 `admin_required` for members); 404
          *     `connection_not_found` for an unknown id.
          */
@@ -5310,6 +5311,24 @@ export interface components {
             revoked_by: string | null;
             /** Format: date-time */
             revoked_at: string | null;
+            /**
+             * Format: date-time
+             * @description When the hub last received a delivery from the service's webhook with a valid signature (#651); null when it never
+             *     has. Recorded at most once a minute per connection, so it can be up to a minute behind. Not an event: a rebuild of
+             *     the read models keeps it.
+             */
+            last_delivery_at?: string | null;
+            /**
+             * Format: date-time
+             * @description When the hub last refused a delivery from the service's webhook; null when it never has. Throttled as `last_delivery_at`.
+             */
+            last_rejected_at?: string | null;
+            /**
+             * @description Why the last refused delivery was refused, the code the hub answered: `invalid_signature` (the webhook's secret in
+             *     GitHub or Linear isn't the one the hub holds) or `stale_delivery` (Linear: the delivery's time is more than a minute
+             *     from the hub's clock). Null when none was refused. Nothing of the refused request itself is kept.
+             */
+            last_rejected_reason?: string | null;
         };
         CreateConnectionRequest: {
             /** @description The service, `github` or `linear`. */
@@ -12663,7 +12682,10 @@ export interface operations {
                      *           "created_by": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
                      *           "created_at": "2026-12-10T09:00:00Z",
                      *           "revoked_by": null,
-                     *           "revoked_at": null
+                     *           "revoked_at": null,
+                     *           "last_delivery_at": "2026-12-11T08:58:12Z",
+                     *           "last_rejected_at": null,
+                     *           "last_rejected_reason": null
                      *         }
                      *       ],
                      *       "next_cursor": null
@@ -12757,7 +12779,10 @@ export interface operations {
                      *       "created_by": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
                      *       "created_at": "2026-12-10T09:00:00Z",
                      *       "revoked_by": null,
-                     *       "revoked_at": null
+                     *       "revoked_at": null,
+                     *       "last_delivery_at": null,
+                     *       "last_rejected_at": "2026-12-11T08:58:12Z",
+                     *       "last_rejected_reason": "invalid_signature"
                      *     }
                      */
                     "application/json": components["schemas"]["Connection"];

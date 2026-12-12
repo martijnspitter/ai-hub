@@ -2721,8 +2721,21 @@ type Connection struct {
 	InstallationId int64 `json:"installation_id"`
 
 	// Kind The service, `github` or `linear`.
-	Kind      string     `json:"kind"`
-	RevokedAt *time.Time `json:"revoked_at"`
+	Kind string `json:"kind"`
+
+	// LastDeliveryAt When the hub last received a delivery from the service's webhook with a valid signature (#651); null when it never
+	// has. Recorded at most once a minute per connection, so it can be up to a minute behind. Not an event: a rebuild of
+	// the read models keeps it.
+	LastDeliveryAt *time.Time `json:"last_delivery_at"`
+
+	// LastRejectedAt When the hub last refused a delivery from the service's webhook; null when it never has. Throttled as `last_delivery_at`.
+	LastRejectedAt *time.Time `json:"last_rejected_at"`
+
+	// LastRejectedReason Why the last refused delivery was refused, the code the hub answered: `invalid_signature` (the webhook's secret in
+	// GitHub or Linear isn't the one the hub holds) or `stale_delivery` (Linear: the delivery's time is more than a minute
+	// from the hub's clock). Null when none was refused. Nothing of the refused request itself is kept.
+	LastRejectedReason *string    `json:"last_rejected_reason"`
+	RevokedAt          *time.Time `json:"revoked_at"`
 
 	// RevokedBy Id of the admin who revoked it.
 	RevokedBy *string `json:"revoked_by"`
@@ -9015,7 +9028,8 @@ type ClientInterface interface {
 
 	// GetConnection Read a connection
 	//
-	// One connection: its service, status, the GitHub App's id and installation and who set it up (or revoked it). Never a
+	// One connection: its service, status, the GitHub App's id and installation, who set it up (or revoked it) and when the
+	// hub last heard from the service's webhook (`last_delivery_at`, `last_rejected_at`, `last_rejected_reason`). Never a
 	// secret. Admins only, with a person token (403 `person_only` for agents, 403 `admin_required` for members); 404
 	// `connection_not_found` for an unknown id.
 	//
@@ -11890,7 +11904,8 @@ func (c *Client) CreateConnection(ctx context.Context, params *CreateConnectionP
 
 // GetConnection Read a connection
 //
-// One connection: its service, status, the GitHub App's id and installation and who set it up (or revoked it). Never a
+// One connection: its service, status, the GitHub App's id and installation, who set it up (or revoked it) and when the
+// hub last heard from the service's webhook (`last_delivery_at`, `last_rejected_at`, `last_rejected_reason`). Never a
 // secret. Admins only, with a person token (403 `person_only` for agents, 403 `admin_required` for members); 404
 // `connection_not_found` for an unknown id.
 //
@@ -27288,7 +27303,8 @@ type ClientWithResponsesInterface interface {
 
 	// GetConnectionWithResponse Read a connection
 	//
-	// One connection: its service, status, the GitHub App's id and installation and who set it up (or revoked it). Never a
+	// One connection: its service, status, the GitHub App's id and installation, who set it up (or revoked it) and when the
+	// hub last heard from the service's webhook (`last_delivery_at`, `last_rejected_at`, `last_rejected_reason`). Never a
 	// secret. Admins only, with a person token (403 `person_only` for agents, 403 `admin_required` for members); 404
 	// `connection_not_found` for an unknown id.
 	//
@@ -37578,7 +37594,8 @@ func (c *ClientWithResponses) CreateConnectionWithResponse(ctx context.Context, 
 
 // GetConnectionWithResponse Read a connection
 //
-// One connection: its service, status, the GitHub App's id and installation and who set it up (or revoked it). Never a
+// One connection: its service, status, the GitHub App's id and installation, who set it up (or revoked it) and when the
+// hub last heard from the service's webhook (`last_delivery_at`, `last_rejected_at`, `last_rejected_reason`). Never a
 // secret. Admins only, with a person token (403 `person_only` for agents, 403 `admin_required` for members); 404
 // `connection_not_found` for an unknown id.
 //

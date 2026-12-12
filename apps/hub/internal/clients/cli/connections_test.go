@@ -1,10 +1,16 @@
 package cli
 
 import (
+	"bytes"
+	"context"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/sha256"
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/pem"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -12,9 +18,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/config"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/secretbox"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
 // acceptingGitHub stands in for GitHub's API: it issues an installation token to anyone (the server tests check the real App
@@ -42,7 +50,8 @@ func TestAdminConnectionsSetUpAndRevokeWithSecretsFromFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	github := acceptingGitHub(t)
-	setenv(t, "HUB_SERVER", startHubOptions(t, func(c *config.Config) { c.Secrets.MasterKey, c.Secrets.GitHubAPIURL = secretbox.Format(key), github }))
+	server := startHubOptions(t, func(c *config.Config) { c.Secrets.MasterKey, c.Secrets.GitHubAPIURL = secretbox.Format(key), github })
+	setenv(t, "HUB_SERVER", server)
 	setenv(t, "HUB_TOKEN", "")
 	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
 		t.Fatalf("login: %s", errOut)
@@ -87,8 +96,20 @@ func TestAdminConnectionsSetUpAndRevokeWithSecretsFromFiles(t *testing.T) {
 	if code, out, _ := run(t, "admin", "connections", "list"); code != ExitOK || !strings.Contains(out, id) || !strings.Contains(out, "active") {
 		t.Fatalf("list: %d %q", code, out)
 	}
-	if code, out, _ := run(t, "admin", "connections", "get", id, "--json"); code != ExitOK || !strings.Contains(out, `"status":"active"`) {
+	if code, out, _ := run(t, "admin", "connections", "get", id, "--json"); code != ExitOK || !strings.Contains(out, `"status":"active"`) || !strings.Contains(out, `"last_delivery_at":null`) {
 		t.Fatalf("get: %d %q", code, out)
+	}
+	// Connection health (#651): nothing arrived yet; a delivery with another secret is refused and says so; a verified one is live.
+	if code, out, _ := run(t, "admin", "connections", "get", id); code != ExitOK || !strings.Contains(out, "webhook: no live events yet") {
+		t.Fatalf("get before any delivery: %d %q", code, out)
+	}
+	deliver(t, server, "another-webhook-secret-0123456789")
+	if code, out, _ := run(t, "admin", "connections", "get", id); code != ExitOK || !strings.Contains(out, "webhook: deliveries refused: wrong signature") || !strings.Contains(out, "must be the one the hub holds") {
+		t.Fatalf("get after a refused delivery: %d %q", code, out)
+	}
+	deliver(t, server, fakeSecret)
+	if code, out, _ := run(t, "admin", "connections", "list"); code != ExitOK || !strings.Contains(out, "WEBHOOK") || !strings.Contains(out, "live events") {
+		t.Fatalf("list after a verified delivery: %d %q", code, out)
 	}
 	// The webhook secret can come from stdin after the confirmation: revoke first, then set up again that way.
 	if code, out, errOut := runAtTerminal(t, "yes\n", "admin", "connections", "revoke", id); code != ExitOK || !strings.Contains(out, "revoked") {
@@ -97,6 +118,55 @@ func TestAdminConnectionsSetUpAndRevokeWithSecretsFromFiles(t *testing.T) {
 	again := []string{"admin", "connections", "create", "github", "--app-id", "123456", "--installation-id", "7890123", "--private-key-file", keyFile, "--webhook-secret-file", "-"}
 	if code, out, errOut := runAtTerminal(t, "yes\n"+fakeSecret+"\n", again...); code != ExitOK || !strings.Contains(out, "connected") {
 		t.Fatalf("create with the secret on stdin: %d %q %q", code, out, errOut)
+	}
+}
+
+// deliver posts GitHub's ping to the hub's webhook, signed with secret.
+func deliver(t *testing.T, server, secret string) {
+	t.Helper()
+	body := []byte(`{"zen":"Keep it logically awesome."}`)
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write(body)
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, server+"/v1/webhooks/github", bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-GitHub-Event", "ping")
+	req.Header.Set("X-GitHub-Delivery", fmt.Sprintf("ping-%d", time.Now().UnixNano()))
+	req.Header.Set("X-Hub-Signature-256", "sha256="+hex.EncodeToString(mac.Sum(nil)))
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+}
+
+func TestTheWebhookLineHasFourStates(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
+	at := func(d time.Duration) *time.Time { ts := now.Add(-d); return &ts }
+	reason := func(r string) *string { return &r }
+	cases := []struct {
+		name string
+		c    client.Connection
+		want string
+	}{
+		{"nothing yet", client.Connection{Status: "active", Kind: "github"}, "no live events yet. GitHub sends one"},
+		{"live", client.Connection{Status: "active", LastDeliveryAt: at(time.Hour)}, "live events (last "},
+		{"quiet", client.Connection{Status: "active", Kind: "linear", LastDeliveryAt: at(48 * time.Hour)}, "no live events since "},
+		{"refused", client.Connection{Status: "active", Kind: "linear", LastRejectedAt: at(time.Minute), LastRejectedReason: reason("invalid_signature")}, "deliveries refused: wrong signature"},
+		{"refused after a delivery", client.Connection{Status: "active", LastDeliveryAt: at(time.Hour), LastRejectedAt: at(time.Minute), LastRejectedReason: reason("invalid_signature")}, "deliveries refused: wrong signature"},
+		{"a delivery after a refusal", client.Connection{Status: "active", LastDeliveryAt: at(time.Minute), LastRejectedAt: at(time.Hour), LastRejectedReason: reason("invalid_signature")}, "live events"},
+		{"a clock that is off", client.Connection{Status: "active", Kind: "linear", LastRejectedAt: at(time.Minute), LastRejectedReason: reason("stale_delivery")}, "Check the hub's clock"},
+	}
+	for _, c := range cases {
+		if got := webhookLong(c.c, now); !strings.HasPrefix(got, c.want) && !strings.Contains(got, c.want) {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+	if got := webhookShort(client.Connection{Status: "revoked", LastDeliveryAt: at(time.Minute)}, now); got != "-" {
+		t.Errorf("a revoked connection has no webhook line: %q", got)
 	}
 }
 

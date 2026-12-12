@@ -29,6 +29,22 @@ export const en = {
 	"connections.linear.teams": "Teams",
 	"connections.linear.noTeams": "none",
 	"connections.linear.teamsNote": "Only these teams' issues are linked.",
+	"connections.health.live": "Live events",
+	"connections.health.noneYet": "No live events yet",
+	"connections.health.noneYet.hint":
+		"{service} sends one when something changes. If nothing comes, check the webhook URL and secret in {service}.",
+	"connections.health.quiet": "No live events since {when}",
+	"connections.health.quiet.hint":
+		"The hub fetches every few minutes instead. Check that the webhook in {service} is still active, with this hub's URL.",
+	"connections.health.refused": "Deliveries refused",
+	"connections.health.refused.hint":
+		"The hub refused the last delivery from {service}. Check the webhook URL and secret in {service}.",
+	"connections.health.refused.wrongSignature": "Deliveries refused: wrong signature",
+	"connections.health.refused.wrongSignature.hint":
+		"The webhook secret in {service} must be the one the hub holds. Set it again in {service}, or revoke this connection and connect again with the right one.",
+	"connections.health.refused.staleDelivery": "Deliveries refused: the time is off",
+	"connections.health.refused.staleDelivery.hint":
+		"{service} stamps every delivery with its time, and the hub refuses one more than a minute from its own clock. Check the hub's clock.",
 	"connections.dialog.githubTitle": "Connect GitHub",
 	"connections.dialog.githubDescription":
 		"The hub reads GitHub as a GitHub App your organisation owns. Create it, install it, then paste its ids, key and secret here.",

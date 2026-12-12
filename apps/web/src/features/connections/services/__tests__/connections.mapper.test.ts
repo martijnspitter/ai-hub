@@ -28,7 +28,11 @@ const github: OrgConnection = {
 	createdAt: "2026-12-10T09:00:00Z",
 	revokedBy: null,
 	revokedAt: null,
+	lastDeliveryAt: null,
+	lastRejectedAt: null,
+	lastRejectedReason: null,
 };
+const NOW = Date.parse("2026-12-11T12:00:00Z");
 const linear: OrgConnection = {
 	...github,
 	id: "con_lin",
@@ -46,9 +50,84 @@ const revoked = (id: string, revokedAt: string, by = "Bob"): OrgConnection => ({
 	revokedAt,
 });
 
+describe("the webhook line of a connected card (#651)", () => {
+	const ago = (ms: number) => new Date(NOW - ms).toISOString();
+	const HOUR = 3_600_000;
+
+	it("says nothing came yet right after connecting, with what to check", () => {
+		const [gh] = toConnectionCards([github], NOW);
+		expect(gh?.health).toMatchObject({
+			state: "noneYet",
+			tone: "neutral",
+			text: "No live events yet",
+		});
+		expect(gh?.health?.hint).toContain("GitHub sends one when something changes");
+		expect(gh?.health?.hint).toContain("webhook URL and secret");
+	});
+
+	it("says live events with a verified delivery in the last 24 hours", () => {
+		const [gh] = toConnectionCards([{ ...github, lastDeliveryAt: ago(HOUR) }], NOW);
+		expect(gh?.health).toMatchObject({
+			state: "live",
+			tone: "success",
+			text: "Live events",
+			hint: "",
+		});
+	});
+
+	it("says since when nothing came when the last delivery is older than a day", () => {
+		const [, lin] = toConnectionCards([{ ...linear, lastDeliveryAt: "2026-12-01T08:00:00Z" }], NOW);
+		expect(lin?.health).toMatchObject({
+			state: "quiet",
+			tone: "warning",
+			text: "No live events since Dec 1, 2026",
+		});
+		expect(lin?.health?.hint).toContain("Linear");
+	});
+
+	it("says deliveries are refused for a wrong signature, with the fix, when the refusal is the newer", () => {
+		const refused = {
+			...github,
+			lastDeliveryAt: ago(2 * HOUR),
+			lastRejectedAt: ago(HOUR),
+			lastRejectedReason: "invalid_signature",
+		};
+		const [gh] = toConnectionCards([refused], NOW);
+		expect(gh?.health).toMatchObject({
+			state: "refused",
+			tone: "danger",
+			text: "Deliveries refused: wrong signature",
+		});
+		expect(gh?.health?.hint).toContain("webhook secret in GitHub must be the one the hub holds");
+	});
+
+	it("is live again once a verified delivery came after the refusal", () => {
+		const fixed = {
+			...linear,
+			lastDeliveryAt: ago(HOUR),
+			lastRejectedAt: ago(2 * HOUR),
+			lastRejectedReason: "invalid_signature",
+		};
+		expect(toConnectionCards([fixed], NOW)[1]?.health?.state).toBe("live");
+	});
+
+	it("names a clock that is off, and any other refusal by the hub's code", () => {
+		const stale = { ...linear, lastRejectedAt: ago(HOUR), lastRejectedReason: "stale_delivery" };
+		expect(toConnectionCards([stale], NOW)[1]?.health?.text).toBe(
+			"Deliveries refused: the time is off",
+		);
+		const other = { ...linear, lastRejectedAt: ago(HOUR), lastRejectedReason: "something_new" };
+		expect(toConnectionCards([other], NOW)[1]?.health?.text).toBe("Deliveries refused");
+	});
+
+	it("has no line for a service that isn't connected", () => {
+		expect(toConnectionCards([], NOW)[0]?.health).toBeNull();
+	});
+});
+
 describe("toConnectionCards", () => {
 	it("always has a card for GitHub and one for Linear, not connected with what it would give", () => {
-		const [gh, lin] = toConnectionCards([]);
+		const [gh, lin] = toConnectionCards([], NOW);
 		expect(gh).toMatchObject({ kind: "github", title: "GitHub", state: "none", revokeData: null });
 		expect(lin).toMatchObject({ kind: "linear", title: "Linear", state: "none", revokeData: null });
 		expect(gh?.gives).toContain("live state");
@@ -58,7 +137,7 @@ describe("toConnectionCards", () => {
 	});
 
 	it("shows a connected GitHub with who connected it and when, the App id and the installation id", () => {
-		const [gh] = toConnectionCards([github]);
+		const [gh] = toConnectionCards([github], NOW);
 		expect(gh).toMatchObject({
 			state: "connected",
 			connectedBy: "Connected by Anna on Dec 10, 2026",
@@ -72,7 +151,7 @@ describe("toConnectionCards", () => {
 	});
 
 	it("shows a connected Linear with its workspace, the teams it reads and why only those", () => {
-		const [, lin] = toConnectionCards([linear]);
+		const [, lin] = toConnectionCards([linear], NOW);
 		expect(lin?.facts).toEqual([
 			{ label: "Address", value: "linear.app/acme" },
 			{ label: "Teams", value: "ENG, OPS" },
@@ -81,16 +160,19 @@ describe("toConnectionCards", () => {
 	});
 
 	it("leaves out who when the hub no longer knows them", () => {
-		const [gh] = toConnectionCards([{ ...github, createdBy: { id: "usr_gone", name: "" } }]);
+		const [gh] = toConnectionCards([{ ...github, createdBy: { id: "usr_gone", name: "" } }], NOW);
 		expect(gh?.connectedBy).toBe("Connected on Dec 10, 2026");
 	});
 
 	it("folds revoked connections under their own card, newest revocation first, and the card is not connected", () => {
-		const [gh, lin] = toConnectionCards([
-			revoked("con_old", "2026-12-05T09:00:00Z"),
-			revoked("con_new", "2026-12-11T09:00:00Z", "Anna"),
-			linear,
-		]);
+		const [gh, lin] = toConnectionCards(
+			[
+				revoked("con_old", "2026-12-05T09:00:00Z"),
+				revoked("con_new", "2026-12-11T09:00:00Z", "Anna"),
+				linear,
+			],
+			NOW,
+		);
 		expect(gh?.state).toBe("none");
 		expect(gh?.history.map((h) => h.text)).toEqual([
 			"Revoked by Anna on Dec 11, 2026",
@@ -102,7 +184,7 @@ describe("toConnectionCards", () => {
 	});
 
 	it("shows an active connection beside the history of an earlier, revoked one", () => {
-		const [gh] = toConnectionCards([github, revoked("con_old", "2026-12-05T09:00:00Z")]);
+		const [gh] = toConnectionCards([github, revoked("con_old", "2026-12-05T09:00:00Z")], NOW);
 		expect(gh?.state).toBe("connected");
 		expect(gh?.history).toHaveLength(1);
 	});

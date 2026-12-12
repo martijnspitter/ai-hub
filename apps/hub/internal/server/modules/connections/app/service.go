@@ -234,15 +234,18 @@ func (s *Service) eraseOrLog(ctx context.Context, connectionID string) {
 }
 
 // Get returns a connection: admin only. Secrets are never part of it.
-func (s *Service) Get(ctx context.Context, a auth.Actor, id string) (store.Connection, error) {
+func (s *Service) Get(ctx context.Context, a auth.Actor, id string) (Connection, error) {
 	if err := s.admins.RequireAdmin(ctx, a); err != nil {
-		return store.Connection{}, err
+		return Connection{}, err
 	}
 	c, err := s.q.ConnectionByID(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return store.Connection{}, domain.ErrConnectionNotFound
+		return Connection{}, domain.ErrConnectionNotFound
 	}
-	return c, err
+	if err != nil {
+		return Connection{}, err
+	}
+	return s.oneWithHealth(ctx, c)
 }
 
 // ConnectedServices is the kinds of the active connections, sorted: what any signed-in caller may know about what the
@@ -256,7 +259,7 @@ func (s *Service) ConnectedServices(ctx context.Context) ([]string, error) {
 }
 
 // List returns the connections, newest first, one page after the cursor: admin only.
-func (s *Service) List(ctx context.Context, a auth.Actor, after string, limit int) ([]store.Connection, string, error) {
+func (s *Service) List(ctx context.Context, a auth.Actor, after string, limit int) ([]Connection, string, error) {
 	if err := s.admins.RequireAdmin(ctx, a); err != nil {
 		return nil, "", err
 	}
@@ -272,14 +275,15 @@ func (s *Service) List(ctx context.Context, a auth.Actor, after string, limit in
 		rows = rows[:limit]
 		next = rows[len(rows)-1].ID
 	}
-	return rows, next, nil
+	out, err := s.withHealth(ctx, rows)
+	return out, next, err
 }
 
 // Revoke ends a connection and erases its secrets (the projector of connection.revoked): admin only. Revoking a revoked
 // connection changes nothing.
-func (s *Service) Revoke(ctx context.Context, a auth.Actor, idemKey, id string) (store.Connection, error) {
+func (s *Service) Revoke(ctx context.Context, a auth.Actor, idemKey, id string) (Connection, error) {
 	if err := s.admins.RequireAdmin(ctx, a); err != nil {
-		return store.Connection{}, err
+		return Connection{}, err
 	}
 	_, err := eventstore.Execute(ctx, s.events, a.Command("revoke_connection", idemKey, eventstore.HashRequest(id)),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
@@ -294,9 +298,13 @@ func (s *Service) Revoke(ctx context.Context, a auth.Actor, idemKey, id string) 
 			return eventstore.Decision[string]{Events: newEvents(id, events), Result: id}, nil
 		})
 	if err != nil {
-		return store.Connection{}, err
+		return Connection{}, err
 	}
-	return s.q.ConnectionByID(ctx, id)
+	c, err := s.q.ConnectionByID(ctx, id)
+	if err != nil {
+		return Connection{}, err
+	}
+	return s.oneWithHealth(ctx, c)
 }
 
 // ScopeInternal is the scope of connection.event_received: no visibility hook answers for it, so no person or agent

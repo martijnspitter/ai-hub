@@ -61,7 +61,9 @@ No work runs here (ADR-0006): agents run on each person's machine and connect ou
 ## Then
 - **Connections:** Settings → Hub → Connections for GitHub and Linear (`deploy/README.md` has what to create). The hub
   now has a public address, so turn the webhooks on: `https://<domain>/v1/webhooks/github` and `…/v1/webhooks/linear`,
-  with the same webhook secrets. Changes and CI then arrive in seconds instead of every five minutes.
+  with the same webhook secrets. Changes and CI then arrive in seconds instead of every five minutes. **Check the
+  Connections page** afterwards: each card says "Live events" once a delivery arrived, or "Deliveries refused: wrong
+  signature" when a secret doesn't match.
 - **People join** as the [README](../../README.md#join-your-teams-hub) says: `hub` installed, `HUB_SERVER=https://<domain>`,
   `hub login`, `hub skill install`, `hub agent token`, `hub daemon login` and `hub daemon`. Anyone on the allowed domain
   gets in with Google; admins manage people in Settings → Hub → Members.

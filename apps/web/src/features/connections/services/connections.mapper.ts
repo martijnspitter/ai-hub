@@ -7,6 +7,7 @@ import {
 	type ConnectionFailure,
 	type ConnectionField,
 	type ConnectionFieldViewModel,
+	type ConnectionHealthViewModel,
 	type ConnectionHistoryViewModel,
 	type ConnectionKind,
 	type ConnectionMessage,
@@ -98,9 +99,66 @@ function factsOf(connection: OrgConnection, kind: ConnectionKind) {
 			];
 }
 
+/** How recent the last verified delivery has to be for a connection to have live events (#651). */
+const LIVE_FOR_MS = 24 * 3_600_000;
+
+/** The refusals the card names; any other code says "Deliveries refused" with the generic hint. */
+const refusalKeys: Readonly<Record<string, "wrongSignature" | "staleDelivery">> = {
+	invalid_signature: "wrongSignature",
+	stale_delivery: "staleDelivery",
+};
+
+/**
+ * Whether the service's webhook reaches the hub (#651): refused when the newest word is a refused delivery, none yet when
+ * nothing ever came, live with a verified delivery in the last 24 hours, quiet otherwise. `now` is milliseconds.
+ */
+function healthOf(
+	connection: OrgConnection,
+	kind: ConnectionKind,
+	now: number,
+): ConnectionHealthViewModel {
+	const service = serviceName(kind);
+	const { lastDeliveryAt, lastRejectedAt, lastRejectedReason } = connection;
+	if (
+		lastRejectedAt &&
+		(!lastDeliveryAt || Date.parse(lastRejectedAt) > Date.parse(lastDeliveryAt))
+	) {
+		const refusal = refusalKeys[lastRejectedReason ?? ""];
+		return {
+			state: "refused",
+			tone: "danger",
+			text: translate(
+				refusal ? `connections.health.refused.${refusal}` : "connections.health.refused",
+			),
+			hint: translate(
+				refusal ? `connections.health.refused.${refusal}.hint` : "connections.health.refused.hint",
+				{ service },
+			),
+		};
+	}
+	if (!lastDeliveryAt) {
+		return {
+			state: "noneYet",
+			tone: "neutral",
+			text: translate("connections.health.noneYet"),
+			hint: translate("connections.health.noneYet.hint", { service }),
+		};
+	}
+	if (now - Date.parse(lastDeliveryAt) < LIVE_FOR_MS) {
+		return { state: "live", tone: "success", text: translate("connections.health.live"), hint: "" };
+	}
+	return {
+		state: "quiet",
+		tone: "warning",
+		text: translate("connections.health.quiet", { when: day(lastDeliveryAt) }),
+		hint: translate("connections.health.quiet.hint", { service }),
+	};
+}
+
 function cardOf(
 	kind: ConnectionKind,
 	connections: readonly OrgConnection[],
+	now: number,
 ): ConnectionCardViewModel {
 	const ofKind = connections.filter((connection) => connection.kind === kind);
 	const active = ofKind.find((connection) => connection.status === "active") ?? null;
@@ -112,6 +170,7 @@ function cardOf(
 		state: active ? "connected" : "none",
 		connectedBy: active ? connectedLine(active) : "",
 		facts: active ? factsOf(active, kind) : [],
+		health: active ? healthOf(active, kind, now) : null,
 		note: active && kind === "linear" ? translate("connections.linear.teamsNote") : "",
 		connectLabel: translate("connections.connectLabel", { service }),
 		revokeData: active ? { id: active.id, kind } : null,
@@ -127,11 +186,15 @@ function cardOf(
 	};
 }
 
-/** One card per service, GitHub then Linear: connected (who, when, what it reads), or not, with what it would give; revoked ones as history, newest first. */
+/**
+ * One card per service, GitHub then Linear: connected (who, when, what it reads, whether its webhook reaches the hub at
+ * `now`, in milliseconds), or not, with what it would give; revoked ones as history, newest first.
+ */
 export function toConnectionCards(
 	connections: readonly OrgConnection[],
+	now: number,
 ): ConnectionCardViewModel[] {
-	return connectionKinds.map((kind) => cardOf(kind, connections));
+	return connectionKinds.map((kind) => cardOf(kind, connections, now));
 }
 
 const githubPermissions = [

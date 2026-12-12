@@ -78,6 +78,11 @@ column on `messages` (`search`, config `hub_search`), so edits, deletes and rebu
   processed once by its id instead, `connection_deliveries`). The body is read raw (`application/octet-stream` in the spec, so
   the generated handler hands over the bytes) and verified with an HMAC in constant time *before* anything is parsed. A new
   provider (Linear does) adds its own receiver the same way and records the same `connection.event_received`, never a second path.
+- **Connection health** (#651, `app/health.go`): the receivers note a verified delivery and a refused one (only the error code,
+  never anything of the request) in `connection_health`, **not projected** like `connection_secrets` (`Reset` leaves it, so a
+  rebuild keeps it) and **not an event**: a refused delivery is none, and an event per delivery would only feed this. The
+  query writes at most once a minute per connection, except when the newer of delivery and refusal changes. A failure to note
+  is logged and never fails the delivery. A new receiver notes the same way, after its own checks.
 - **External text is data, and is guarded before it is stored** (`domain.ParseGitHub`: a text with a secret is left empty and
   its field named in `withheld`; lengths are bounded; control characters dropped). Add a field to the payload, and it goes through
   the same `withholder`.
