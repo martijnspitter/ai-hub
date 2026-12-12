@@ -24,7 +24,8 @@ func newSkillCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobr
 
 Agents load a small stub (a few dozen lines: the core rules and "run hub skill <topic>") from their harness's global
 skills folder, so they know the hub in every repo and the text never goes stale:
-  hub skill install    write the stub into the folders of the harnesses it finds (~/.pi/agent, ~/.claude, ~/.agents)
+  hub skill install    write the stub into the folders of the harnesses it finds: ~/.agents/skills/hub (pi and the shared agents folder),
+                       ~/.claude/skills/hub (Claude Code)
   hub skill status     where it is installed, and whether it is current
   hub skill uninstall  remove it`,
 		Args: cobra.MaximumNArgs(1),
@@ -81,12 +82,14 @@ type skillLocationJSON struct {
 	Path    string `json:"path"`
 	State   string `json:"state"`
 	Version string `json:"version,omitempty"`
+	// ServedBy is the folder that serves a harness that reads another one's (pi reads ~/.agents/skills too).
+	ServedBy string `json:"served_by,omitempty"`
 }
 
 func skillLocationsJSON(locs []skills.Location) []skillLocationJSON {
 	out := make([]skillLocationJSON, 0, len(locs))
 	for _, l := range locs {
-		out = append(out, skillLocationJSON{Harness: l.Harness.Name, Path: l.Dir, State: string(l.State), Version: l.Version})
+		out = append(out, skillLocationJSON{Harness: l.Harness.Name, Path: l.Dir, State: string(l.State), Version: l.Version, ServedBy: l.ServedBy})
 	}
 	return out
 }
@@ -126,6 +129,13 @@ func printSkillStatus(w io.Writer, locs []skills.Location) error {
 			line = "stale (written by " + l.Version + ", this hub is " + buildinfo.Get().Version + ")"
 		case skills.NotOurs:
 			line = "a hub skill that isn't ours: left alone"
+		case skills.Served:
+			line = "served by " + l.ServedBy
+		case skills.Legacy:
+			stale = true
+			line = "an old stub of ours (written by " + l.Version + "), served by " + l.ServedBy + " now: install removes it"
+		case skills.Collides:
+			line = "a hub skill that isn't ours: it collides with ours in " + l.ServedBy + ", left alone"
 		default:
 			line = string(l.State)
 		}
@@ -146,9 +156,11 @@ func newSkillInstallCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer
 		Use:   "install",
 		Short: "Write the hub skill stub into the skills folder of every harness found (asks first)",
 		Long: `Write the hub skill stub (SKILL.md: the core rules and "run hub skill <topic>") into the global skills folder of
-every harness that has a folder on this machine: ~/.pi/agent/skills/hub, ~/.claude/skills/hub and ~/.agents/skills/hub.
-It lists what it will write and asks first (--yes skips the question). A hub skill that isn't ours (no stub marker, or a
-link) is never touched. Running it again refreshes a stale stub; --refresh only refreshes stubs that are already there.`,
+the harnesses on this machine: ~/.agents/skills/hub when ~/.agents or ~/.pi/agent exists (pi reads ~/.agents/skills, so
+one stub serves it; a second one in ~/.pi/agent/skills would collide) and ~/.claude/skills/hub when ~/.claude exists.
+An old stub of ours in ~/.pi/agent/skills/hub is removed. It lists what it will write and asks first (--yes skips the
+question). A hub skill that isn't ours (no stub marker, or a link) is never touched. Running it again refreshes a stale
+stub; --refresh only refreshes stubs that are already there.`,
 		Args: cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			home, err := skillHome(opts)
@@ -157,21 +169,30 @@ link) is never touched. Running it again refreshes a stale stub; --refresh only 
 			}
 			version := buildinfo.Get().Version
 			locs := skills.Inspect(home, version)
-			todo, skipped := installPlan(locs, refresh)
+			todo, skipped, legacy := installPlan(locs, refresh)
 			if !opts.json {
 				for _, l := range skipped {
 					_, _ = fmt.Fprintf(stderr, "leaving %s alone: it isn't a hub skill stub of ours\n", l.Dir)
 				}
 			}
-			if len(todo) == 0 {
-				return installNothing(opts, stdout, locs, refresh)
-			}
-			if !yes && !refresh {
+			if len(todo) > 0 && !yes && !refresh {
 				if err := confirmInstall(opts, stdin, stderr, todo); err != nil {
 					return err
 				}
 			}
-			return runInstall(opts, stdout, todo, version)
+			written, err := installAll(todo, version)
+			if err != nil {
+				return err
+			}
+			// Only now the old stub goes: a harness is never left without one.
+			removed, err := removeLegacy(legacy)
+			if err != nil {
+				return err
+			}
+			if len(written) == 0 && len(removed) == 0 {
+				return installNothing(opts, stdout, locs, refresh)
+			}
+			return reportInstall(opts, stdout, written, removed, version)
 		},
 	}
 	cmd.Flags().BoolVar(&yes, "yes", false, "don't ask first")
@@ -179,21 +200,45 @@ link) is never touched. Running it again refreshes a stale stub; --refresh only 
 	return cmd
 }
 
-// installPlan splits the folders into those to write and those left alone because the hub skill there isn't ours.
-func installPlan(locs []skills.Location, refresh bool) (todo, skipped []skills.Location) {
+// installPlan splits the folders into those to write, those left alone because the hub skill there isn't ours (a served
+// harness's folder where it collides with ours included) and our legacy stubs to remove. A refresh writes only what is
+// there, except the stub that replaces a legacy one: removing the old one must not leave the harness without.
+func installPlan(locs []skills.Location, refresh bool) (todo, skipped, legacy []skills.Location) {
+	replaces := map[string]bool{}
+	for _, l := range locs {
+		if l.State == skills.Legacy {
+			legacy = append(legacy, l)
+			replaces[l.Harness.ServedBy] = true
+		}
+	}
 	for _, l := range locs {
 		switch l.State {
 		case skills.Missing:
-			if !refresh {
+			if !refresh || replaces[l.Harness.Name] {
 				todo = append(todo, l)
 			}
 		case skills.Stale:
 			todo = append(todo, l)
-		case skills.NotOurs:
+		case skills.NotOurs, skills.Collides:
 			skipped = append(skipped, l)
 		}
 	}
-	return todo, skipped
+	return todo, skipped, legacy
+}
+
+// removeLegacy removes our stubs from folders their harness is served from elsewhere (#669).
+func removeLegacy(legacy []skills.Location) ([]skills.Location, error) {
+	var removed []skills.Location
+	for _, l := range legacy {
+		done, err := skills.Uninstall(l)
+		if err != nil {
+			return removed, &exitError{code: ExitError, msg: "couldn't remove " + l.Dir + ": " + err.Error()}
+		}
+		if done {
+			removed = append(removed, l)
+		}
+	}
+	return removed, nil
 }
 
 func installNothing(opts *options, stdout io.Writer, locs []skills.Location, refresh bool) error {
@@ -209,7 +254,7 @@ func installNothing(opts *options, stdout io.Writer, locs []skills.Location, ref
 		}
 	}
 	return &exitError{
-		code: ExitNotFound, msg: "found no harness folder to install into (~/.pi/agent, ~/.claude, ~/.agents)",
+		code: ExitNotFound, msg: "found no harness folder to install into (~/.agents, ~/.pi/agent, ~/.claude)",
 		hint: "start your harness once so its folder exists, then run hub skill install again",
 	}
 }
@@ -238,20 +283,29 @@ func confirmInstall(opts *options, stdin io.Reader, stderr io.Writer, todo []ski
 	return nil
 }
 
-func runInstall(opts *options, stdout io.Writer, todo []skills.Location, version string) error {
+func installAll(todo []skills.Location, version string) ([]skills.Location, error) {
 	var written []skills.Location
 	for _, l := range todo {
 		if _, err := skills.Install(l, version); err != nil {
-			return &exitError{code: ExitError, msg: "couldn't write " + l.Dir + ": " + err.Error()}
+			return written, &exitError{code: ExitError, msg: "couldn't write " + l.Dir + ": " + err.Error()}
 		}
 		l.State, l.Version = skills.Current, version
 		written = append(written, l)
 	}
+	return written, nil
+}
+
+func reportInstall(opts *options, stdout io.Writer, written, removed []skills.Location, version string) error {
 	if opts.json {
 		return encode(stdout, skillLocationsJSON(written))
 	}
 	for _, l := range written {
 		if _, err := fmt.Fprintf(stdout, "Installed the hub skill stub (%s) in %s\n", version, l.Dir); err != nil {
+			return err
+		}
+	}
+	for _, l := range removed {
+		if _, err := fmt.Fprintf(stdout, "Removed the old hub skill stub from %s (%s serves it)\n", l.Dir, l.ServedBy); err != nil {
 			return err
 		}
 	}
@@ -307,8 +361,12 @@ func offerSkillStub(opts *options, stdin io.Reader, stderr io.Writer) {
 		return
 	}
 	version := buildinfo.Get().Version
-	todo, _ := installPlan(skills.Inspect(home, version), false)
+	todo, _, legacy := installPlan(skills.Inspect(home, version), false)
+	if len(todo) == 0 && len(legacy) == 0 {
+		return
+	}
 	if len(todo) == 0 {
+		offerRemoveLegacy(stderr, legacy)
 		return
 	}
 	_, _ = io.WriteString(stderr, "\nYour agents know the hub in every repo with the hub skill: a short stub that points at `hub skill <topic>`, always current.\n")
@@ -322,6 +380,15 @@ func offerSkillStub(opts *options, stdin io.Reader, stderr io.Writer) {
 			continue
 		}
 		_, _ = fmt.Fprintf(stderr, "Installed the hub skill stub in %s\n", l.Dir)
+	}
+	offerRemoveLegacy(stderr, legacy)
+}
+
+// offerRemoveLegacy removes our old stubs from folders served elsewhere, and says so.
+func offerRemoveLegacy(stderr io.Writer, legacy []skills.Location) {
+	removed, _ := removeLegacy(legacy)
+	for _, l := range removed {
+		_, _ = fmt.Fprintf(stderr, "Removed the old hub skill stub from %s (%s serves it)\n", l.Dir, l.ServedBy)
 	}
 }
 
@@ -338,7 +405,7 @@ func warnSkillStub(opts *options, stderr io.Writer) {
 		switch l.State {
 		case skills.Missing:
 			missing = true
-		case skills.Stale:
+		case skills.Stale, skills.Legacy:
 			stale = true
 		case skills.Current:
 			current = true

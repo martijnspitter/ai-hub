@@ -27,21 +27,26 @@ func StubVersion(text string) (string, bool) {
 	return v, ok
 }
 
-// Harness is a harness whose global skills folder the stub goes into.
+// Harness is a harness that reads a global skills folder.
 type Harness struct {
 	Name string
-	// Root is the harness's own folder, relative to the home folder: it exists when the harness was used.
-	Root string
-	// Skills is its skills folder, relative to Root.
+	// Roots are the harness's own folders, relative to the home folder: the harness is there when any exists.
+	Roots []string
+	// Skills is its skills folder, relative to a root.
 	Skills string
+	// ServedBy names the harness whose folder this one reads too. It gets no stub of its own there (a second copy would
+	// collide with the first, #669): a stub of ours found in its folder is legacy, and removed.
+	ServedBy string
 }
 
-// Harnesses are the global skill folders the stub is written to: pi, Claude Code and the shared agents folder.
+// Harnesses are the harnesses the stub is written for. pi reads ~/.pi/agent/skills and ~/.agents/skills, so the stub goes
+// into ~/.agents/skills only (pi is served by it); Claude Code reads ~/.claude/skills only. ~/.agents is written when
+// ~/.agents or ~/.pi/agent exists.
 func Harnesses() []Harness {
 	return []Harness{
-		{"pi", filepath.Join(".pi", "agent"), "skills"},
-		{"Claude Code", ".claude", "skills"},
-		{"agents", ".agents", "skills"},
+		{Name: "pi", Roots: []string{filepath.Join(".pi", "agent")}, Skills: "skills", ServedBy: "agents"},
+		{Name: "Claude Code", Roots: []string{".claude"}, Skills: "skills"},
+		{Name: "agents", Roots: []string{".agents", filepath.Join(".pi", "agent")}, Skills: "skills"},
 	}
 }
 
@@ -55,29 +60,61 @@ const (
 	Stale      State = "stale"      // our stub, from another version or text
 	NotOurs    State = "not ours"   // a hub skill we didn't write (no marker, or a link): never touched
 	Unreadable State = "unreadable" // the stub's file can't be read
+	Served     State = "served"     // the harness reads another harness's folder (Location.ServedBy), which holds its stub
+	Legacy     State = "legacy"     // a stub of ours in a folder the harness is served from elsewhere: Install removes it
+	Collides   State = "collides"   // a hub skill that isn't ours in a served harness's folder: it collides with ours, left alone
 )
 
 // Location is one harness's folder and what is in it.
 type Location struct {
-	Harness Harness
-	Dir     string // <home>/<root>/<skills>/hub
-	State   State
-	Version string // the version that wrote the stub, for Current and Stale
+	Harness  Harness
+	Dir      string // <home>/<root>/<skills>/hub
+	State    State
+	Version  string // the version that wrote the stub, for Current, Stale and Legacy
+	ServedBy string // the folder that serves a Served, Legacy or Collides harness
 }
 
 // Inspect looks at every harness folder under home.
 func Inspect(home, version string) []Location {
 	want := string(Stub(version))
-	out := make([]Location, 0, len(Harnesses()))
-	for _, h := range Harnesses() {
-		loc := Location{Harness: h, Dir: filepath.Join(home, h.Root, h.Skills, "hub")}
-		out = append(out, inspectOne(loc, filepath.Join(home, h.Root), want))
+	hs := Harnesses()
+	dirs := map[string]string{}
+	for _, h := range hs {
+		dirs[h.Name] = filepath.Join(home, h.Roots[0], h.Skills, "hub")
+	}
+	out := make([]Location, 0, len(hs))
+	for _, h := range hs {
+		loc := Location{Harness: h, Dir: dirs[h.Name], ServedBy: dirs[h.ServedBy]}
+		there := false
+		for _, r := range h.Roots {
+			if st, err := os.Stat(filepath.Join(home, r)); err == nil && st.IsDir() {
+				there = true
+			}
+		}
+		loc = inspectOne(loc, there, want)
+		if h.ServedBy != "" {
+			loc = served(loc)
+		}
+		out = append(out, loc)
 	}
 	return out
 }
 
-func inspectOne(loc Location, root, want string) Location {
-	if st, err := os.Stat(root); err != nil || !st.IsDir() {
+// served reads an inspected folder of a harness that is served by another one: nothing of ours is wanted there.
+func served(loc Location) Location {
+	switch loc.State {
+	case Missing:
+		loc.State = Served
+	case Current, Stale:
+		loc.State = Legacy
+	case NotOurs:
+		loc.State = Collides
+	}
+	return loc
+}
+
+func inspectOne(loc Location, there bool, want string) Location {
+	if !there {
 		loc.State = NotFound
 		return loc
 	}
@@ -90,10 +127,6 @@ func inspectOne(loc Location, root, want string) Location {
 	file := filepath.Join(loc.Dir, "SKILL.md")
 	fileInfo, ferr := os.Lstat(file)
 	if !dirInfo.IsDir() || ferr != nil || !fileInfo.Mode().IsRegular() {
-		if dirInfo.IsDir() && ferr != nil {
-			loc.State = NotOurs
-			return loc
-		}
 		loc.State = NotOurs
 		return loc
 	}
@@ -128,9 +161,10 @@ func Install(loc Location, version string) (bool, error) {
 	return true, os.WriteFile(filepath.Join(loc.Dir, "SKILL.md"), Stub(version), 0o644)
 }
 
-// Uninstall removes our stub (and its folder when nothing else is in it); false when there was nothing of ours.
+// Uninstall removes our stub (and its folder when nothing else is in it), a legacy one included; false when there was
+// nothing of ours.
 func Uninstall(loc Location) (bool, error) {
-	if loc.State != Current && loc.State != Stale {
+	if loc.State != Current && loc.State != Stale && loc.State != Legacy {
 		return false, nil
 	}
 	if err := os.Remove(filepath.Join(loc.Dir, "SKILL.md")); err != nil {

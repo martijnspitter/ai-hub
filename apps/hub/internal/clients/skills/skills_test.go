@@ -104,13 +104,14 @@ func TestInstallStatusUninstall(t *testing.T) {
 			t.Errorf("%s in an empty home: %s", loc.Harness.Name, loc.State)
 		}
 	}
-	// pi and Claude Code are there; the agents folder isn't. Claude Code already has a hub skill of someone else's.
+	// pi and Claude Code are there; ~/.agents isn't. Claude Code already has a hub skill of someone else's.
 	mustMkdir(t, filepath.Join(home, ".pi", "agent"))
 	mustMkdir(t, filepath.Join(home, ".claude", "skills", "hub"))
 	mustWrite(t, filepath.Join(home, ".claude", "skills", "hub", "SKILL.md"), "my own hub skill\n")
+	agentsDir := filepath.Join(home, ".agents", "skills", "hub")
 	locs := Inspect(home, "v1")
-	if locs[0].State != Missing || locs[1].State != NotOurs || locs[2].State != NotFound {
-		t.Fatalf("states: %v %v %v", locs[0].State, locs[1].State, locs[2].State)
+	if locs[0].State != Served || locs[0].ServedBy != agentsDir || locs[1].State != NotOurs || locs[2].State != Missing {
+		t.Fatalf("states: %+v", locs)
 	}
 	for _, loc := range locs {
 		if _, err := Install(loc, "v1"); err != nil {
@@ -120,27 +121,80 @@ func TestInstallStatusUninstall(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(home, ".claude", "skills", "hub", "SKILL.md")); string(b) != "my own hub skill\n" {
 		t.Errorf("someone else's skill was changed: %q", b)
 	}
-	if _, err := os.Stat(filepath.Join(home, ".agents")); err == nil {
-		t.Error("a harness folder that wasn't there was created")
+	if _, err := os.Stat(filepath.Join(home, ".pi", "agent", "skills")); err == nil {
+		t.Error("pi's own skills folder got a stub: it is served by ~/.agents")
 	}
 	locs = Inspect(home, "v1")
-	if locs[0].State != Current || locs[0].Version != "v1" {
-		t.Fatalf("after install: %+v", locs[0])
+	if locs[2].State != Current || locs[2].Version != "v1" || locs[0].State != Served {
+		t.Fatalf("after install: %+v", locs)
 	}
-	if locs = Inspect(home, "v2"); locs[0].State != Stale || locs[0].Version != "v1" {
-		t.Fatalf("a newer hub: %+v", locs[0])
+	if locs = Inspect(home, "v2"); locs[2].State != Stale || locs[2].Version != "v1" {
+		t.Fatalf("a newer hub: %+v", locs[2])
 	}
 	if done, err := Uninstall(locs[1]); done || err != nil {
 		t.Errorf("uninstall of what isn't ours: %v %v", done, err)
 	}
-	if done, err := Uninstall(locs[0]); !done || err != nil {
+	if done, err := Uninstall(locs[0]); done || err != nil {
+		t.Errorf("uninstall of a served harness: %v %v", done, err)
+	}
+	if done, err := Uninstall(locs[2]); !done || err != nil {
 		t.Fatalf("uninstall: %v %v", done, err)
 	}
-	if _, err := os.Stat(filepath.Join(home, ".pi", "agent", "skills", "hub")); err == nil {
+	if _, err := os.Stat(agentsDir); err == nil {
 		t.Error("the stub's folder is still there")
 	}
-	if got := Inspect(home, "v1")[0].State; got != Missing {
+	if got := Inspect(home, "v1")[2].State; got != Missing {
 		t.Errorf("after uninstall: %s", got)
+	}
+}
+
+func TestClaudeCodeOnlyGetsItsOwnFolder(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	mustMkdir(t, filepath.Join(home, ".claude"))
+	locs := Inspect(home, "v1")
+	if locs[0].State != NotFound || locs[1].State != Missing || locs[2].State != NotFound {
+		t.Fatalf("states: %+v", locs)
+	}
+}
+
+func TestAnAgentsFolderAloneServesPi(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	mustMkdir(t, filepath.Join(home, ".agents"))
+	locs := Inspect(home, "v1")
+	if locs[0].State != NotFound || locs[2].State != Missing {
+		t.Fatalf("states: %+v", locs)
+	}
+}
+
+func TestAStubOfOursInPisFolderIsLegacyAndAForeignOneCollides(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	mustMkdir(t, filepath.Join(home, ".pi", "agent", "skills", "hub"))
+	piStub := filepath.Join(home, ".pi", "agent", "skills", "hub", "SKILL.md")
+	mustWrite(t, piStub, string(Stub("v0")))
+	loc := Inspect(home, "v1")[0]
+	if loc.State != Legacy || loc.Version != "v0" {
+		t.Fatalf("our old stub: %+v", loc)
+	}
+	if done, err := Uninstall(loc); !done || err != nil {
+		t.Fatalf("remove: %v %v", done, err)
+	}
+	if _, err := os.Stat(filepath.Dir(piStub)); err == nil {
+		t.Error("the legacy folder is still there")
+	}
+	mustMkdir(t, filepath.Dir(piStub))
+	mustWrite(t, piStub, "my own hub skill\n")
+	loc = Inspect(home, "v1")[0]
+	if loc.State != Collides {
+		t.Fatalf("foreign: %+v", loc)
+	}
+	if done, _ := Uninstall(loc); done {
+		t.Error("removed a skill that isn't ours")
+	}
+	if b, _ := os.ReadFile(piStub); string(b) != "my own hub skill\n" {
+		t.Error("the foreign skill changed")
 	}
 }
 

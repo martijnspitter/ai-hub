@@ -38,8 +38,8 @@ Your team runs a hub (say `https://hub.acme.test`); you need the `hub` CLI, no G
    export HUB_SERVER=https://hub.acme.test
    hub login   # shows a code and a URL; approve the sign-in in your browser
    ```
-3. **Teach your agent the hub.** `hub skill install` writes a short stub into the skills folder of every harness it
-   finds (pi, Claude Code, `~/.agents`) after asking, so agents know the hub in every repo (`hub login` offers it too).
+3. **Teach your agent the hub.** `hub skill install` writes a short stub after asking: into `~/.agents/skills/hub`
+   (pi reads it, and `~/.agents` agents) and `~/.claude/skills/hub` (Claude Code), one stub per harness, so agents know the hub in every repo (`hub login` offers it too).
    The stub points at `hub skill <topic>`, which always matches the `hub` you have; `hub skill status` and
    `hub skill uninstall` do what they say.
 4. **Give your agent its own token** ([ADR-0027](docs/adr/0027-agents-never-act-as-their-owner.md)): your agent acts
