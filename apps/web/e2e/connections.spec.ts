@@ -500,6 +500,36 @@ test.describe("an admin", () => {
 		await expect(linear).toContainText("No live events since Dec 1, 2026");
 	});
 
+	test("sees a stray refused delivery as a note while verified ones arrive (#691)", async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.clock.install({ time: new Date("2026-12-11T12:00:00Z") });
+		await openTab(page, [
+			githubConnection({
+				last_delivery_at: "2026-12-11T11:58:00Z",
+				last_rejected_at: "2026-12-11T11:30:00Z",
+				last_rejected_reason: "invalid_signature",
+			}),
+			linearConnection({
+				last_delivery_at: "2026-12-11T09:00:00Z",
+				last_rejected_at: "2026-12-11T11:00:00Z",
+				last_rejected_reason: "invalid_signature",
+			}),
+		]);
+		await openConnections(page);
+
+		const github = cardOf(page, "GitHub").getByTestId("connection-health");
+		await expect(github).toHaveAttribute("data-state", "live");
+		await expect(github).toContainText("Live events");
+		await expect(github).toContainText(
+			"A delivery with a wrong signature was refused on Dec 11, 2026.",
+		);
+		// No verified delivery since the refusal, and the last one is hours old: that is the state.
+		const linear = cardOf(page, "Linear").getByTestId("connection-health");
+		await expect(linear).toHaveAttribute("data-state", "refused");
+	});
+
 	test("reads the connections again when the first read failed", async ({ page }) => {
 		await page.setViewportSize({ width: 1440, height: 900 });
 		await openTab(page);
@@ -567,7 +597,11 @@ test.describe("screenshots", () => {
 			await page.setViewportSize({ width: 1440, height: 900 });
 			await page.clock.setFixedTime(new Date("2026-12-11T12:00:00Z"));
 			await openTab(page, [
-				githubConnection({ last_delivery_at: "2026-12-11T11:58:00Z" }),
+				githubConnection({
+					last_delivery_at: "2026-12-11T11:58:00Z",
+					last_rejected_at: "2026-12-11T11:30:00Z",
+					last_rejected_reason: "invalid_signature",
+				}),
 				linearConnection({
 					last_rejected_at: "2026-12-11T11:00:00Z",
 					last_rejected_reason: "invalid_signature",
@@ -575,6 +609,7 @@ test.describe("screenshots", () => {
 			]);
 			await openConnections(page);
 			await expect(cardOf(page, "Linear")).toContainText("Deliveries refused");
+			await expect(cardOf(page, "GitHub")).toContainText("was refused on Dec 11, 2026");
 			await page.evaluate((value) => {
 				document.documentElement.dataset.theme = value;
 			}, theme);

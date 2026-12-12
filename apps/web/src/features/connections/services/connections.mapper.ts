@@ -102,15 +102,30 @@ function factsOf(connection: OrgConnection, kind: ConnectionKind) {
 /** How recent the last verified delivery has to be for a connection to have live events (#651). */
 const LIVE_FOR_MS = 24 * 3_600_000;
 
+/** A refusal after the last verified delivery is the state once that delivery is this old (#691; the CLI's `refusedAfter`). */
+const REFUSED_AFTER_MS = 3_600_000;
+
 /** The refusals the card names; any other code says "Deliveries refused" with the generic hint. */
 const refusalKeys: Readonly<Record<string, "wrongSignature" | "staleDelivery">> = {
 	invalid_signature: "wrongSignature",
 	stale_delivery: "staleDelivery",
 };
 
+/** The note on a live line of a refusal in the last 24 hours (#691: the URL is public, anyone can send to it). */
+function strayNote({ lastRejectedAt, lastRejectedReason }: OrgConnection, now: number): string {
+	if (!lastRejectedAt || now - Date.parse(lastRejectedAt) >= LIVE_FOR_MS) {
+		return "";
+	}
+	const refusal = refusalKeys[lastRejectedReason ?? ""];
+	return translate(refusal ? `connections.health.stray.${refusal}` : "connections.health.stray", {
+		when: day(lastRejectedAt),
+	});
+}
+
 /**
- * Whether the service's webhook reaches the hub (#651): refused when the newest word is a refused delivery, none yet when
- * nothing ever came, live with a verified delivery in the last 24 hours, quiet otherwise. `now` is milliseconds.
+ * Whether the service's webhook reaches the hub (#651): refused when a refusal came after the last verified delivery and
+ * that one is an hour old or more, or none ever came (#691); none yet when nothing ever came; live with a verified
+ * delivery in the last 24 hours (and a note of a refusal that wasn't the state); quiet otherwise. `now` is milliseconds.
  */
 function healthOf(
 	connection: OrgConnection,
@@ -119,9 +134,11 @@ function healthOf(
 ): ConnectionHealthViewModel {
 	const service = serviceName(kind);
 	const { lastDeliveryAt, lastRejectedAt, lastRejectedReason } = connection;
+	const delivered = lastDeliveryAt ? Date.parse(lastDeliveryAt) : null;
 	if (
 		lastRejectedAt &&
-		(!lastDeliveryAt || Date.parse(lastRejectedAt) > Date.parse(lastDeliveryAt))
+		(delivered === null ||
+			(Date.parse(lastRejectedAt) > delivered && now - delivered >= REFUSED_AFTER_MS))
 	) {
 		const refusal = refusalKeys[lastRejectedReason ?? ""];
 		return {
@@ -145,7 +162,8 @@ function healthOf(
 		};
 	}
 	if (now - Date.parse(lastDeliveryAt) < LIVE_FOR_MS) {
-		return { state: "live", tone: "success", text: translate("connections.health.live"), hint: "" };
+		const hint = strayNote(connection, now);
+		return { state: "live", tone: "success", text: translate("connections.health.live"), hint };
 	}
 	return {
 		state: "quiet",

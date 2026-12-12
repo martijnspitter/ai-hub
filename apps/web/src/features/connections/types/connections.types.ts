@@ -117,7 +117,8 @@ export interface ConnectionHistoryViewModel {
 
 /**
  * Whether the service's webhook reaches the hub (#651): live (a verified delivery in the last 24 hours), none yet (never
- * one), quiet (none since a date) or refused (the last delivery was refused, a wrong signature most often).
+ * one), quiet (none since a date) or refused (a delivery was refused, a wrong signature most often, and no verified one
+ * came after it while the last verified one is an hour old or more, #691).
  */
 type ConnectionHealthState = "live" | "noneYet" | "quiet" | "refused";
 
@@ -127,7 +128,7 @@ export interface ConnectionHealthViewModel {
 	readonly tone: "success" | "neutral" | "warning" | "danger";
 	/** "Live events", "No live events yet", "No live events since Dec 1, 2026", "Deliveries refused: wrong signature". */
 	readonly text: string;
-	/** What to check or fix; "" when all is well. */
+	/** What to check or fix; on a live line, a quiet note of a refusal of the last day (#691); "" when all is well. */
 	readonly hint: string;
 }
 

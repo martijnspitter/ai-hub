@@ -45,6 +45,12 @@ export const en = {
 	"connections.health.refused.staleDelivery": "Deliveries refused: the time is off",
 	"connections.health.refused.staleDelivery.hint":
 		"{service} stamps every delivery with its time, and the hub refuses one more than a minute from its own clock. Check the hub's clock.",
+	"connections.health.stray":
+		"A delivery was refused on {when}. Verified deliveries still arrive: the webhook URL is public, so anyone can send to it.",
+	"connections.health.stray.wrongSignature":
+		"A delivery with a wrong signature was refused on {when}. Verified deliveries still arrive: the webhook URL is public, so anyone can send to it.",
+	"connections.health.stray.staleDelivery":
+		"A delivery stamped with the wrong time was refused on {when}. Verified deliveries still arrive: the webhook URL is public, so anyone can send to it.",
 	"connections.dialog.githubTitle": "Connect GitHub",
 	"connections.dialog.githubDescription":
 		"The hub reads GitHub as a GitHub App your organisation owns. Create it, install it, then paste its ids, key and secret here.",
