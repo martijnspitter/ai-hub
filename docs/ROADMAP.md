@@ -156,6 +156,15 @@ behind keeps working.
   The queue stays the GitHub issue #227. The code went in #519 (web, CLI, skill) and #515 (server and API 0.4.0, no shim); the
   `task.*` events stay in the log. What people see as "still open" is the Overview's open points (#302, #364, #548).
 
+- **The daemon runs in the background by default** (#686; **Done**, CLI and runner): `hub daemon start` saves the settings in
+  `daemon.env` (config dir, `0600`, with the shell's `PATH`; no secrets) and installs and starts a user service (launchd agent
+  `ai-hub.daemon` on macOS, systemd user unit `ai-hub-daemon.service` on Linux; `internal/runner/service`): it starts at login
+  and again 30 seconds after a crash. `status`, `logs [-f]`, `stop`, `restart`, `uninstall`; `hub daemon run` is the foreground
+  daemon (what the service runs, `make dev`, containers). A bare `hub daemon` is `start` on a terminal and the foreground daemon
+  elsewhere (so a hand-written launchd job keeps working). One daemon per runner (a lock per hub in the config dir); `start`
+  refuses next to a hand-written launchd job or unit running `hub daemon` and prints how to remove it; `hub daemon login` offers
+  to start it; `hub update` restarts a running service. The by-hand check on macOS and Linux is the owner's.
+
 **Left:**
 - **The shared instance** (#29), after observability (#294, web part #326). One machine with Docker (the owner's Hetzner VM, Dec 12): `deploy/hosted/` (Caddy for HTTPS, the hub, Postgres, nightly `pg_dump`) and its runbook. (Backups, restore and upgrades, #293: a documented `pg_dump` recipe and CronJob, a CI-proved restore, `serve` refuses a newer database.) Now waiting on the owner
   setting it up on the VM.

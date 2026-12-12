@@ -160,12 +160,13 @@ again replaces this machine's runner (the old one is revoked). Revoke a runner w
 			if opts.json {
 				return encode(stdout, runner)
 			}
-			_, err = fmt.Fprintf(stdout, "Registered runner %s (%s) for your agent. Start it with: hub daemon\nRevoke it with: hub runners revoke %s\n",
+			_, err = fmt.Fprintf(stdout, "Registered runner %s (%s) for your agent. Start it with: hub daemon start\nRevoke it with: hub runners revoke %s\n",
 				runner.Id, runner.Name, runner.Id)
-			if err == nil {
-				offerSkillStub(opts, stdin, stderr)
+			if err != nil {
+				return err
 			}
-			return err
+			offerSkillStub(opts, stdin, stderr)
+			return offerDaemonStart(cmd.Context(), opts, stdin, stdout, stderr)
 		},
 	}
 	cmd.Flags().StringVar(&name, "name", "", "the runner's name (default: hub daemon on <hostname>)")

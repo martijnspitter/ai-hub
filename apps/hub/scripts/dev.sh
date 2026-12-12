@@ -42,13 +42,18 @@ case "${HUB_DAEMON_HARNESS:-}" in
 	echo "dev: no agent daemon. Set HUB_DAEMON_HARNESS=pi (or claude-code) in $env_file to run it with make dev."
 	;;
 pi | claude-code)
+	# The foreground daemon (hub daemon run) against this hub. A background one (hub daemon start) for the same hub would
+	# hold the runner, and run refuses then, naming it; one for another hub (your team's) runs on next to this one.
+	if "$bin" daemon status --json 2>/dev/null | grep -q '"state": *"running"'; then
+		echo "dev: your agent's daemon also runs in the background (hub daemon status); this one runs in the foreground against http://$addr"
+	fi
 	# One agent, several repos (#518): HUB_DAEMON_HOMES (comma-separated folders, one per repo) is read by the daemon itself.
 	if [ -n "${HUB_DAEMON_HOMES:-}" ]; then
-		echo "dev: starting hub daemon --harness $HUB_DAEMON_HARNESS (homes $HUB_DAEMON_HOMES)"
-		HUB_SERVER="http://$addr" "$bin" daemon --harness "$HUB_DAEMON_HARNESS" &
+		echo "dev: starting hub daemon run --harness $HUB_DAEMON_HARNESS (homes $HUB_DAEMON_HOMES)"
+		HUB_SERVER="http://$addr" "$bin" daemon run --harness "$HUB_DAEMON_HARNESS" &
 	else
-		echo "dev: starting hub daemon --harness $HUB_DAEMON_HARNESS (workdir ${HUB_DAEMON_WORKDIR:-$PWD})"
-		HUB_SERVER="http://$addr" "$bin" daemon --harness "$HUB_DAEMON_HARNESS" --workdir "${HUB_DAEMON_WORKDIR:-$PWD}" &
+		echo "dev: starting hub daemon run --harness $HUB_DAEMON_HARNESS (workdir ${HUB_DAEMON_WORKDIR:-$PWD})"
+		HUB_SERVER="http://$addr" "$bin" daemon run --harness "$HUB_DAEMON_HARNESS" --workdir "${HUB_DAEMON_WORKDIR:-$PWD}" &
 	fi
 	daemon=$!
 	;;
