@@ -65,3 +65,9 @@
   for them, and `TestLinkingAnExtensionTellsTheHubTheCatalogAndNeverThePrompt` records every request body. The folder is remembered in the
   config dir (`extensions.json`, per server). Linking and unlinking are person-only (the hub refuses agent tokens); `list` and `run` are open to
   agents, `run` only queues an invocation (the hub wakes nobody; the daemon on the agent's runner takes it, `runner/daemon/README.md`, and finds the folder through `linkedDirFor`, which reads `extensions.json` at each call). The manifest's TOML library is used in `extmanifest.Parse` alone.
+- **`hub daemon` in the background** (#686, `daemon_service.go`, `daemon_status.go`, `daemon_settings.go`, `daemon_flags.go`,
+  `internal/runner/service`): `start` saves `daemon.env` and drives launchd or systemd through `system.services`; **tests never
+  reach the real service manager**: `testSystem` has no `services` (so `start` fails there), tests that need one use
+  `fakeServices` (`daemon_service_test.go`), and the launchd/systemd managers' own tests record the argv. A bare `hub daemon` is
+  `start` only on a terminal (`sys.interactive`); elsewhere it stays the foreground daemon, because hand-written launchd jobs
+  run it that way. Every daemon flag has a `HUB_DAEMON_*` variable (`daemonSettings`): add a flag there, or `start` can't save it.

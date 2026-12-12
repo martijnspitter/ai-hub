@@ -40,6 +40,13 @@ func TestDaemonRunsOnlyWithAnAgentToken(t *testing.T) {
 	if code != ExitOK || !strings.Contains(errOut, "hub daemon running") || strings.Contains(errOut, agentToken) {
 		t.Fatalf("daemon with an agent token: %d %q", code, errOut)
 	}
+	// Not on a terminal (a launchd job, a script), a bare hub daemon still runs in the foreground, with a note (#686).
+	if !strings.Contains(errOut, "note: hub daemon runs in the foreground here") {
+		t.Fatalf("no note: %q", errOut)
+	}
+	if code, errOut := runDaemonUntilRunning(t, "run", "--harness-bin", harness); code != ExitOK || strings.Contains(errOut, "note:") {
+		t.Fatalf("hub daemon run: %d %q", code, errOut)
+	}
 }
 
 // hub sessions lists the agent's thread sessions; restart ends one, so the next wake-up starts a new session.

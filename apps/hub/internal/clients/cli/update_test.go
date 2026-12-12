@@ -7,11 +7,13 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/clients/selfupdate/selfupdatetest"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/runner/service"
 )
 
 type updateEnv struct {
@@ -191,5 +193,23 @@ func TestASlowGitHubNeverSlowsACommand(t *testing.T) {
 	env.run("version")
 	if n := env.f.Hits.Load(); n != 1 {
 		t.Fatalf("asked GitHub %d times, want 1", n)
+	}
+}
+
+// hub update restarts the background daemon when it runs, so it runs the new binary (#686); a stopped one stays stopped.
+func TestHubUpdateRestartsARunningBackgroundDaemon(t *testing.T) {
+	t.Parallel()
+	for _, state := range []service.State{service.Running, service.Stopped} {
+		env := newUpdateEnv(t, selfupdatetest.New(t, "v0.2.0", nil, nil), "v0.1.0")
+		fake := &fakeServices{dir: t.TempDir(), state: state, pid: 4242}
+		env.sys.services = &serviceSystem{manager: func() (service.Manager, error) { return fake, nil }}
+		code, out, errOut := env.run("update")
+		restarted := strings.Contains(out, "Restarted your agent's background daemon on v0.2.0")
+		if code != ExitOK || restarted != (state == service.Running) {
+			t.Fatalf("%s: %d %q %q", state, code, out, errOut)
+		}
+		if got := fake.took(); restarted != slices.Equal(got, []string{"restart"}) {
+			t.Fatalf("%s: calls %q", state, got)
+		}
 	}
 }

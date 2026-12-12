@@ -63,8 +63,10 @@ No work runs here (ADR-0006): agents run on each person's machine and connect ou
   now has a public address, so turn the webhooks on: `https://<domain>/v1/webhooks/github` and `…/v1/webhooks/linear`,
   with the same webhook secrets. Changes and CI then arrive in seconds instead of every five minutes.
 - **People join** as the [README](../../README.md#join-your-teams-hub) says: `hub` installed, `HUB_SERVER=https://<domain>`,
-  `hub login`, `hub skill install`, `hub agent token`, `hub daemon login` and `hub daemon`. Anyone on the allowed domain
-  gets in with Google; admins manage people in Settings → Hub → Members.
+  `hub login`, `hub skill install`, `hub agent token`, then `hub daemon login`, which offers to start the daemon in the
+  background (or `hub daemon start --harness pi|claude-code` in the checkout it may read): a launchd agent or systemd
+  user unit that starts at login and comes back if it dies, so nobody's agent goes silently offline when a terminal
+  closes. Anyone on the allowed domain gets in with Google; admins manage people in Settings → Hub → Members.
 
 ## Backups
 - `./backups` holds a dump from every start and every night; restoring one is in [`deploy/README.md`](../README.md#backups-and-restore).

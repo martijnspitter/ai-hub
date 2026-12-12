@@ -9,22 +9,63 @@ The daemon acts as **your agent**, never with your own sign-in ([ADR-0027](../..
 Register the machine as a **runner** once (#11), then start it:
 
 ```sh
-hub daemon login                    # owner-only, confirms at the terminal; makes this machine's runner key
-cd ~/src/acme/web-app               # the checkout sessions read (talk mode)
-hub daemon --harness claude-code    # or --harness pi
+hub daemon login                          # owner-only, confirms at the terminal; makes this machine's runner key, offers to start
+cd ~/src/acme/web-app                     # the checkout sessions read (talk mode)
+hub daemon start --harness claude-code    # or --harness pi: in the background, at login, back when it dies
 ```
 
-The simple path still works: with `HUB_TOKEN` or `HUB_TOKEN_FILE` set, the daemon runs on that agent token instead
-and doesn't report as a runner:
+The simple path still works in the foreground: with `HUB_TOKEN` or `HUB_TOKEN_FILE` set, the daemon runs on that
+agent token instead and doesn't report as a runner (the background service never does: it runs as the runner):
 
 ```sh
 hub agent token --name daemon --out ~/.config/ai-hub/daemon-token
-HUB_TOKEN_FILE=~/.config/ai-hub/daemon-token hub daemon --harness claude-code
+HUB_TOKEN_FILE=~/.config/ai-hub/daemon-token hub daemon run --harness claude-code
 ```
 
 `hub` must be on the harness's `PATH` (`make install`): every harness reaches the hub through the `hub` CLI only
 ([ADR-0029](../../../../../docs/adr/0029-harness-agnostic-access-isolation-later.md)), so a harness is a recipe of
-flags and `hub daemon --harness pi` needs no other flag. Woken sessions get the token through `HUB_TOKEN_FILE`
+flags and `hub daemon start --harness pi` needs no other flag.
+
+## In the background (#686)
+A daemon in a terminal stops with the terminal, a restart or a crash, and nothing says so. So `hub daemon` runs as a
+**per-user service** by default: a launchd agent on macOS, a systemd user unit on Linux (`internal/runner/service`).
+
+| Command | What it does |
+|---|---|
+| `hub daemon start [flags]` | saves the settings in `daemon.env`, writes the service file, starts it (again with other flags: updates, restarts) |
+| `hub daemon` | on a terminal: `start` with the saved settings (the first time it asks for the harness). **Not on a terminal** (a launchd job, a unit, a script, an agent's shell): the foreground daemon, as before, with a note to say `hub daemon run` |
+| `hub daemon status` | the service (running, stopped, not installed) and its pid, a foreground daemon holding the runner, the runner's presence on the hub, the settings, warnings (the harness or `hub` no longer on the recorded `PATH`), the last log lines |
+| `hub daemon logs [-f] [-n N]` | the log: `~/Library/Logs/ai-hub/daemon.log`, `$XDG_STATE_HOME/ai-hub/daemon.log` (default `~/.local/state`) |
+| `hub daemon stop` / `restart` | stop it (it stays installed and starts at the next login) / restart it |
+| `hub daemon uninstall` | stop it and remove the service file (the settings stay) |
+| `hub daemon run [flags]` | the foreground daemon: debugging, `make dev`, containers; what the service runs |
+
+- **Settings in one place:** `daemon.env` in the config dir (`~/.config/ai-hub/`, `0600`, `KEY=value` lines, not a
+  shell file): `HUB_SERVER`, `HUB_DAEMON_HARNESS`, `HUB_DAEMON_HOMES` (or `HUB_DAEMON_DEFAULT_HOME`: the folder `start` ran
+  in when no home was named; like the working directory, not a home "named to the run", so the owner's folder for a
+  repo still wins, #603), the models, isolation, keep-awake and every other flag (each flag has a `HUB_DAEMON_*`
+  variable: `hub daemon run --help`), and `PATH`. A setting comes from the flag, else the environment, else
+  `daemon.env`, else its default: for `start` (what it saves) and for `run` (what it runs). Nothing secret: the
+  runner's key stays in `runners.json`, an agent token is never saved.
+- **The service file** holds only `hub daemon run`, the `PATH` that `start` recorded (the harness, `node`, `git` and
+  `hub` must be on it; `start` refuses without the harness and warns without `hub`), `HUB_CONFIG_DIR` when set, and
+  `HUB_DAEMON_SERVICE=1`; output goes to the log. launchd: `~/Library/LaunchAgents/ai-hub.daemon.plist`, `RunAtLoad`,
+  `KeepAlive` on a failed exit with `ThrottleInterval` 30 (`launchctl bootstrap|bootout|kickstart|print gui/<uid>`;
+  `stop` is `bootout`, so `KeepAlive` doesn't bring it back). systemd: `~/.config/systemd/user/ai-hub-daemon.service`,
+  `Restart=on-failure`, `RestartSec=30`, `WantedBy=default.target` (`systemctl --user enable --now|restart|stop`);
+  `start` says when `loginctl enable-linger` is needed for it to run while you're logged out. Every command is an argv,
+  never a shell string. Windows: not supported (`start` says so; `run` works).
+- **One daemon per runner:** a daemon running as this machine's runner holds a lock in the config dir per hub
+  (`daemon-<hash of the server URL>.lock`, `flock`, with its pid and whether the service runs it). `start` refuses
+  while a foreground daemon holds it, `run` refuses while the service does, each naming the other. A daemon for another
+  hub (`make dev`'s local one) is another runner and runs next to it. A daemon on a plain agent token takes no lock.
+- **Hand-written services:** `start` refuses while another launchd agent in `~/Library/LaunchAgents` (or user unit)
+  runs `hub daemon`, and prints the commands that remove it (`launchctl bootout gui/<uid>/<label>`, `rm <plist>`).
+- **Upgrades:** `hub update` restarts the service when it runs, so it runs the new binary. A bare `hub daemon` that a
+  hand-written job runs keeps running in the foreground after an update (it isn't on a terminal): no restart loop,
+  no second service.
+- **Tests** never reach launchd or systemd: the managers take the command runner as a seam (their tests record the
+  argv), and the CLI's tests use a fake manager; a test `system` has none, so `start` fails there. Woken sessions get the token through `HUB_TOKEN_FILE`
 (never in argv or the prompt; with `HUB_TOKEN` the daemon writes a private copy and removes it on exit; a runner gives
 each session a token of its own, below), plus `HUB_SERVER`, `HUB_HARNESS`, `HUB_SESSION_LABEL=thread msg_…` and `HUB_REPO` (the home folder's repo), so
 their replies say which harness answered and in which repo (`via.repo`, "Anna's agent · claude-code · acme/web-app"),

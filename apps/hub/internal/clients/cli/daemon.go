@@ -5,15 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"os"
 	"os/exec"
-	"os/signal"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -23,19 +19,46 @@ import (
 )
 
 func newDaemonCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
-	var debug bool
-	var (
-		harness, workdir, bin, permissionMode, isolation, claudeTokenFile, reposDir string
-		homeArgs                                                                    []string
-		model, subAgentModel                                                        string
-		allowDomains                                                                []string
-		maxParallel, maxSubAgents                                                   int
-		limitWindow, freshFor                                                       time.Duration
-		keepAwake                                                                   bool
-	)
 	cmd := &cobra.Command{
-		Use:   "daemon [--harness pi|claude-code]",
-		Short: "Wake your agent: answer its inbox in headless pi or Claude Code sessions, one per thread",
+		Use:   "daemon [start|stop|restart|status|logs|uninstall|run|login]",
+		Short: "Wake your agent: answer its inbox in headless pi or Claude Code sessions, in the background",
+		Long: `Your agent's daemon (ADR-0006) answers its inbox in headless pi or Claude Code sessions on this machine, one per
+thread. It runs in the background by default (#686), as a user service: a launchd agent on macOS, a systemd user unit
+on Linux. It starts at login, and again a little after it stops unexpectedly.
+
+  hub daemon login              register this machine as your agent's runner (once; owner-only)
+  hub daemon start [flags]      save the settings, install the service and start it; again with other flags: update, restart
+  hub daemon                    on a terminal: the same as start (first time: asks for the harness)
+  hub daemon status             the service, its pid, the runner on the hub, the settings, the last lines of the log
+  hub daemon logs [-f]          its log (~/Library/Logs/ai-hub/daemon.log; Linux: $XDG_STATE_HOME/ai-hub/daemon.log)
+  hub daemon stop | restart     stop it (it starts again at login) | restart it
+  hub daemon uninstall          stop it and remove the service (the settings stay)
+  hub daemon run [flags]        the daemon in the foreground: debugging, make dev, containers; what the service runs
+
+The settings live in daemon.env in the config dir (~/.config/ai-hub, 0600): the hub (HUB_SERVER), the harness, the
+homes, the models, isolation, keep-awake, and the PATH of the shell that ran start (the harness, node, git and hub must
+be on it). hub daemon run reads it beneath its flags and the environment. No secrets: the runner's key stays in
+runners.json.
+
+Not on a terminal (a launchd job, a systemd unit, a script, an agent's shell), a bare hub daemon runs in the
+foreground as it always did, with a note: say hub daemon run there. One daemon per hub on a machine: start refuses
+while a foreground daemon runs, and run refuses while the background one does, naming the other.
+
+What the daemon does, and every flag: hub daemon run --help. Windows: only hub daemon run.`,
+		Args: daemonArgs,
+	}
+	f := bindDaemonFlags(cmd.Flags())
+	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
+		if opts.sys.interactive(stdin) {
+			return startDaemonService(cmd.Context(), opts, f, stdin, stdout, stderr)
+		}
+		_, _ = fmt.Fprintln(stderr, "note: hub daemon runs in the foreground here (stdin isn't a terminal). Say hub daemon run to keep doing that, "+
+			"or run hub daemon start once to run it in the background (it starts at login).")
+		return runDaemon(cmd.Context(), opts, f, stderr)
+	}
+	run := &cobra.Command{
+		Use:   "run [--harness pi|claude-code]",
+		Short: "Run your agent's daemon in the foreground (what the background service runs)",
 		Long: `Run your agent's runner (ADR-0006): take items from its inbox, ask its wake policy (and you, when the policy
 says so) whether it may wake up, and run one headless turn of the harness per thread: a new session for a new
 thread, the thread's session resumed for a follow-up. The session reads the thread with hub read and answers with
@@ -72,7 +95,7 @@ extensions and MCP tools like pi does when you use it directly.
 
 The daemon acts as your agent, never with your own sign-in (ADR-0027). Register this machine as a runner once:
   hub daemon login
-  hub daemon --harness claude-code
+  hub daemon start --harness claude-code    # in the background; hub daemon run: in the foreground
 It then gets short-lived agent tokens with the runner's key (renewed as it runs) and reports its presence
 (working, idle, offline) and inventory (harnesses, repos as normalised remotes) to the hub; see hub runners.
 The simple path still works: with HUB_TOKEN or HUB_TOKEN_FILE set, it runs on that agent token instead
@@ -87,7 +110,8 @@ commands only. pi can't narrow bash, so a woken pi session has bash: your wake a
 
 One turn per thread at a time (a message that arrives during a turn joins the thread's session in the next one),
 --max-parallel threads at once. A thread's session idle longer than --fresh-for is replaced by a new one that
-rereads the thread; hub sessions restart <thread> does the same on demand. Stop it with Ctrl-C.
+rereads the thread; hub sessions restart <thread> does the same on demand. Stop it with Ctrl-C
+(hub daemon stop in the background).
 A model's usage limit isn't a failure: the daemon pauses new turns on that harness and model until the reset (or a
 backoff, capped at --limit-window), lets one turn probe first, and resumes the cut-off sessions by itself; the session
 shows waiting and you get one ask per pause.
@@ -100,142 +124,33 @@ Keep this computer awake while turns run (#572): off by default, set per runner 
 Only while at least one turn runs does the daemon hold an idle-sleep assertion (macOS caffeinate, Linux
 systemd-inhibit; elsewhere it warns): idle, the computer sleeps as usual. Closing a laptop's lid can still sleep it.
 hub runners shows "keeping awake" while the assertion is held.`,
-		Args: func(cmd *cobra.Command, args []string) error {
-			// `--harness --workdir x` takes the next flag as the harness and x as an argument.
-			if strings.HasPrefix(harness, "-") {
-				return &exitError{code: ExitUsage, msg: "--harness needs " + strings.Join(daemon.HarnessNames(), " or ")}
-			}
-			return cobra.NoArgs(cmd, args)
-		},
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			recipe, ok := daemon.Recipes[harness]
-			if !ok {
-				return &exitError{code: ExitUsage, msg: "unknown harness " + harness, hint: "use one of: " + strings.Join(daemon.HarnessNames(), ", ")}
-			}
-			if bin != "" {
-				recipe.Bin = bin
-			}
-			if _, err := exec.LookPath(recipe.Bin); err != nil {
-				return &exitError{code: ExitConfig, msg: fmt.Sprintf("can't find %s: %v", recipe.Bin, err), hint: "install it, or pass its path with --harness-bin"}
-			}
-			if permissionMode != "" && permissionMode != daemon.PermissionAcceptEdits && permissionMode != daemon.PermissionBypassPermissions {
-				return &exitError{code: ExitUsage, msg: "unknown --claude-permission-mode " + permissionMode, hint: "use acceptEdits or bypassPermissions"}
-			}
-			if !cmd.Flags().Changed("limit-window") {
-				w, err := envDuration(opts.sys.env, "HUB_DAEMON_LIMIT_WINDOW", daemon.DefaultLimitWindow)
-				if err != nil {
-					return err
-				}
-				limitWindow = w
-			}
-			var keepAwakeOverride *bool
-			switch {
-			case cmd.Flags().Changed("keep-awake"):
-				keepAwakeOverride = &keepAwake
-			case opts.sys.env("HUB_DAEMON_KEEP_AWAKE") != "":
-				v, err := strconv.ParseBool(opts.sys.env("HUB_DAEMON_KEEP_AWAKE"))
-				if err != nil {
-					return &exitError{code: ExitConfig, msg: "HUB_DAEMON_KEEP_AWAKE=" + opts.sys.env("HUB_DAEMON_KEEP_AWAKE") + " isn't true or false", hint: "use true or false, or unset it to follow your runner's setting"}
-				}
-				keepAwakeOverride = &v
-			}
-			if workdir != "" {
-				homeArgs = []string{workdir}
-			}
-			sandbox, err := newSandboxConfig(cmd.Context(), opts.sys.env, isolation, recipe.Harness, claudeTokenFile, allowDomains)
-			if err != nil {
-				return err
-			}
-			dirs, err := daemonHomeDirs(opts.sys.env, homeArgs, cmd.Flags().Changed("home") || workdir != "", reposDir)
-			explicitHomes := len(homeArgs) > 0 || opts.sys.env("HUB_DAEMON_HOMES") != "" || opts.sys.env("HUB_DAEMON_HOME") != "" || reposDir != "" // named to this run, not the working directory fallback
-			if err != nil {
-				return err
-			}
-			creds, err := daemonCredentials(cmd.Context(), opts)
-			if err != nil {
-				return err
-			}
-			defer creds.cleanup()
-			s := creds.session
-			if err := refuseSrtWithLocalHub(cmd.Context(), sandbox.name, s.server); err != nil {
-				return err
-			}
-			if err := requireAgent(cmd.Context(), s); err != nil {
-				return err
-			}
-			homes := make([]daemon.Home, 0, len(dirs))
-			var repos []string
-			for _, dir := range dirs {
-				h := daemon.Home{Dir: dir, Repos: workdirRepos(cmd.Context(), dir), Explicit: explicitHomes}
-				homes = append(homes, h)
-				for _, r := range h.Repos {
-					if !slices.Contains(repos, r) {
-						repos = append(repos, r)
-					}
-				}
-			}
-			var inventory *daemon.RunnerInventory
-			if creds.runnerID != "" {
-				inventory = runnerInventory(recipe, repos)
-			}
-			var handler slog.Handler = slog.NewTextHandler(stderr, nil)
-			if opts.json {
-				handler = slog.NewJSONHandler(stderr, nil)
-			}
-			warnSkillStub(opts, stderr)
-			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
-			defer stop()
-			d := daemon.New(daemon.Config{
-				API: s.api, Server: s.server, TokenFile: creds.tokenFile, SessionTokenDir: creds.tokenDir, Recipe: recipe, Homes: homes, ClaudePermissionMode: permissionMode,
-				Isolation: sandbox.name, IsolationVersion: sandbox.version, ClaudeCredential: sandbox.claudeCredential, AllowDomains: allowDomains, Env: opts.sys.envList(),
-				MaxParallel: maxParallel, FreshFor: freshFor, LimitWindow: limitWindow, Logger: slog.New(handler), LogHarnessOutput: debug, Runner: inventory,
-				RunnerID: creds.runnerID, KeepAwake: keepAwakeOverride, Model: model, SubAgentModel: subAgentModel, MaxSubAgents: maxSubAgents, SwarmKeyFile: swarmKeyFile(),
-				ExtensionDir: linkedDirFor(opts.sys, s.server),
-			})
-			return d.Run(ctx)
-		},
+		Args: daemonArgs,
 	}
-	cmd.Flags().StringVar(&harness, "harness", daemon.Pi.Harness, "the harness to run: "+strings.Join(daemon.HarnessNames(), " or "))
-	cmd.Flags().StringVar(&bin, "harness-bin", "", "path to the harness's executable (default: pi or claude on PATH)")
-	cmd.Flags().StringArrayVar(&homeArgs, "home", nil, "your agent's home folder: where it works from; repeat it for one folder per repo, the first is the default "+
-		"(env HUB_DAEMON_HOME, or HUB_DAEMON_HOMES comma-separated; --workdir is the old name)")
-	cmd.Flags().StringVar(&reposDir, "repos-dir", envOr(opts.sys.env, "HUB_DAEMON_REPOS_DIR", ""),
-		"a folder whose direct children that are git repos are homes too, after the --home folders (env HUB_DAEMON_REPOS_DIR)")
-	cmd.Flags().StringVar(&permissionMode, "claude-permission-mode", envOr(opts.sys.env, "HUB_DAEMON_CLAUDE_PERMISSION_MODE", ""),
-		"Claude Code's permission mode in work mode: acceptEdits (default) or bypassPermissions (env HUB_DAEMON_CLAUDE_PERMISSION_MODE)")
-	cmd.Flags().StringVar(&workdir, "workdir", "", "the old name of --home")
-	_ = cmd.Flags().MarkHidden("workdir")
-	cmd.Flags().StringVar(&isolation, "isolation", envOr(opts.sys.env, "HUB_DAEMON_ISOLATION", daemon.IsolationNone),
-		"wrap sessions that aren't your own work mode in a sandbox: "+strings.Join(daemon.IsolationNames, ", ")+"; srt is refused when the hub is on this machine (env HUB_DAEMON_ISOLATION)")
-	cmd.Flags().StringVar(&claudeTokenFile, "claude-token-file", envOr(opts.sys.env, "HUB_DAEMON_CLAUDE_TOKEN_FILE", ""),
-		"with --isolation and claude-code: a file holding the token from `claude setup-token` (or an API key) (env HUB_DAEMON_CLAUDE_TOKEN_FILE)")
-	cmd.Flags().StringSliceVar(&allowDomains, "isolation-allow-domain", splitEnv(opts.sys.env, "HUB_DAEMON_ISOLATION_ALLOW_DOMAINS"),
-		"a host sandboxed sessions may reach besides their model provider and the hub (repeatable)")
-	cmd.Flags().StringVar(&model, "model", envOr(opts.sys.env, "HUB_DAEMON_MODEL", ""),
-		"the model your agent's own sessions run on, as the harness names it (env HUB_DAEMON_MODEL; default: the harness's own)")
-	cmd.Flags().StringVar(&subAgentModel, "sub-agent-model", envOr(opts.sys.env, "HUB_DAEMON_SUB_AGENT_MODEL", ""),
-		"the model its sub-agents run on, as the harness names it, e.g. a cheaper one (env HUB_DAEMON_SUB_AGENT_MODEL; default: the harness's own)")
-	cmd.Flags().IntVar(&maxSubAgents, "max-sub-agents", 4, "sub-agents that may run at once on this machine")
-	cmd.Flags().IntVar(&maxParallel, "max-parallel", 2, "threads that may run a turn at once")
-	cmd.Flags().DurationVar(&limitWindow, "limit-window", daemon.DefaultLimitWindow,
-		"how long the model's usage window lasts: a wait for a usage limit with no reset time is capped at its end, a reset further away asks you (env HUB_DAEMON_LIMIT_WINDOW)")
-	cmd.Flags().BoolVar(&keepAwake, "keep-awake", false,
-		"keep this computer awake while a turn runs, whatever your runner's setting says; --keep-awake=false never does (env HUB_DAEMON_KEEP_AWAKE; default: follow the setting, off until you turn it on)")
-	cmd.Flags().DurationVar(&freshFor, "fresh-for", 12*time.Hour, "resume a thread's session idle up to this long, else start a new one")
-	cmd.Flags().BoolVar(&debug, "debug", false, "also log the last 2 KiB of a failed turn's harness output (it can hold secrets: off by default)")
-	cmd.AddCommand(newDaemonLoginCmd(opts, stdin, stdout, stderr))
+	rf := bindDaemonFlags(run.Flags())
+	run.RunE = func(cmd *cobra.Command, _ []string) error { return runDaemon(cmd.Context(), opts, rf, stderr) }
+	cmd.AddCommand(run, newDaemonStartCmd(opts, stdin, stdout, stderr), newDaemonLoginCmd(opts, stdin, stdout, stderr))
+	cmd.AddCommand(newDaemonServiceCmds(opts, stdout)...)
 	return cmd
 }
 
+// daemonArgs takes no arguments. --harness --workdir x would take the next flag as the harness and x as an argument.
+func daemonArgs(cmd *cobra.Command, args []string) error {
+	if h, _ := cmd.Flags().GetString("harness"); strings.HasPrefix(h, "-") {
+		return &exitError{code: ExitUsage, msg: "--harness needs " + strings.Join(daemon.HarnessNames(), " or ")}
+	}
+	return cobra.NoArgs(cmd, args)
+}
+
 // daemonHomeDirs are the home folders of a daemon, absolute and without repeats, in order: the --home flags when any
-// were given, else HUB_DAEMON_HOMES (comma-separated) and HUB_DAEMON_HOME, else the working directory; then the git
+// were given, else HUB_DAEMON_HOMES (comma-separated) and HUB_DAEMON_HOME, else HUB_DAEMON_DEFAULT_HOME or the working
+// directory; then the git
 // repos among the direct children of reposDir (#518).
 func daemonHomeDirs(getenv func(string) string, flags []string, flagGiven bool, reposDir string) ([]string, error) {
 	paths := flags
 	if !flagGiven {
 		paths = append(splitEnv(getenv, "HUB_DAEMON_HOMES"), splitEnv(getenv, "HUB_DAEMON_HOME")...)
 		if len(paths) == 0 && reposDir == "" {
-			paths = []string{"."}
+			paths = []string{envOr(getenv, envDefaultHome, ".")} // where hub daemon start ran, for the background service
 		}
 	}
 	if reposDir != "" {
