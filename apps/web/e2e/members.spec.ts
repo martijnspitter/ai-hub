@@ -340,10 +340,60 @@ test.describe("on a phone", () => {
 		await expect(sheet).toBeHidden();
 		await expect.poll(() => hub.calls).toEqual(["role:usr_bob:admin"]);
 	});
+
+	test("the menu's sheet fits its two items, rests on the bottom and drags closed (#673)", async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await openTab(page);
+		await openMembers(page);
+
+		await menuOf(page, "Bob").click();
+		const sheet = page.getByRole("dialog", { name: "Actions for Bob" });
+		await expect(sheet).toBeVisible();
+		await animationsDone(page);
+		const box = await sheet.boundingBox();
+		if (!box) {
+			throw new Error("no sheet");
+		}
+		expect(box.width).toBe(390);
+		expect(box.height).toBeLessThan(844 * 0.4);
+		expect(Math.round(box.y + box.height)).toBe(844);
+		await expect(sheet.getByRole("button", { name: "Deactivate…" })).toBeInViewport();
+
+		// The grabber is drawn (#673 found it had no colour) and still closes a short sheet.
+		const grabber = sheet.locator("[data-grabber]");
+		const bar = await grabber
+			.locator("span")
+			.evaluate((element) => getComputedStyle(element).backgroundColor);
+		expect(bar).not.toBe("rgba(0, 0, 0, 0)");
+		const at = await grabber.boundingBox();
+		if (!at) {
+			throw new Error("no grabber");
+		}
+		await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+		await page.mouse.down();
+		await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2 + 120, { steps: 6 });
+		await page.mouse.up();
+		await expect(sheet).toHaveCount(0);
+	});
 });
 
 test.describe("screenshots", () => {
 	for (const theme of ["light", "dark", "high-contrast"] as const) {
+		test(`the row menu's sheet reads at 390 px in ${theme} (#673)`, async ({ page }) => {
+			await page.setViewportSize({ width: 390, height: 844 });
+			await openTab(page);
+			await openMembers(page);
+			await page.evaluate((value) => {
+				document.documentElement.dataset.theme = value;
+			}, theme);
+			await menuOf(page, "Bob").click();
+			await expect(page.getByRole("dialog", { name: "Actions for Bob" })).toBeVisible();
+			await animationsDone(page);
+			await page.screenshot({ path: screenshotPath(`673-members-sheet-390-${theme}.png`) });
+		});
+
 		test(`the page and the question read in ${theme}`, async ({ page }) => {
 			await page.setViewportSize({ width: 1440, height: 900 });
 			await openTab(page);

@@ -275,6 +275,9 @@ The owner answers asks and approvals from a phone, so below 768px the shell chan
 - **Sheet.** The thread side panel becomes a **bottom sheet**, 78% high, rounded top corners, grabber, `shadow-overlay`
   over the scrim. The head (the status, the tags, the people, the goal; no title, the sheet's own says "Overview") stays above the segments Progress and Links (#652); a segment with nothing is left out, and with only one there are no tabs. Closes
   with the scrim, `✕`, `Esc` or a downward drag. It never holds the only way to do something (the rule of the side panel).
+- **Menu sheet (#673).** A row's `⋯` menu on a phone is a bottom sheet too, but **fits its content**: as tall as its title and
+  44px items plus the safe area, at most 70% of the screen; beyond that the items scroll under the title. Two items make a
+  short sheet, never a panel-sized one (`Dialog placement="sheet" size="fit"`). Same grabber, scrim, `✕`, `Esc` and drag.
 - **Command centre.** Full screen, a search field with Cancel, 48px rows; key caps appear only when a keyboard is attached.
 - **Composer.** Docked above the on-screen keyboard (track `visualViewport`), 16px text so the browser does not zoom on
   focus, a round send button, safe-area padding. The newest message stays visible when the keyboard opens.
@@ -311,7 +314,7 @@ highlighted row is `selected`). Rules: no copy inside a component (the caller pa
 classes only, a visible focus ring everywhere, disabled is `opacity-50` and not clickable, an invalid field has a danger
 border (and `aria-invalid`), never colour alone. A `Menu` item and a `Dialog` button run an action: the caller passes the
 handler that runs it through `IActionService`. On a phone a `Menu` takes `sheet` (the caller passes `layout.narrow`) and becomes a bottom
-sheet of 44px items instead of a popup (#649).
+sheet of 44px items instead of a popup (#649), as tall as its items up to 70% of the screen (#673, §10a).
 
 **The workshop** (`/workshop`, dev server and the e2e build only) shows every component in every state. Playwright opens it in
 light, dark and high contrast, checks the states and the overlays (dialog, menu, select, popover, tooltip) and screenshots
