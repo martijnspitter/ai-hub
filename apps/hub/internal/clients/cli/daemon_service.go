@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"os/user"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -80,13 +81,16 @@ run it again with other flags to change them, and it restarts the daemon. With n
 works from the folder you run start in. It records the PATH of this shell: the harness, node, git and hub must be on
 it. The first time on a terminal it asks for the harness (or give --harness).
 
+Owner-only (ADR-0027): when it would install the service or change the settings, it shows them and asks you to type
+yes on a terminal; an agent's shell is refused. A start that changes nothing asks nothing.
+
 It refuses while a daemon for the same hub runs in the foreground (hub daemon run), and when another launchd job or
 systemd unit runs hub daemon (a hand-written one), saying how to remove it. Flags: hub daemon run --help.`,
 		Args: daemonArgs,
 	}
 	f := bindDaemonFlags(cmd.Flags())
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
-		return startDaemonService(cmd.Context(), opts, f, stdin, stdout, stderr)
+		return startDaemonService(cmd.Context(), opts, f, false, stdin, stdout, stderr)
 	}
 	return cmd
 }
@@ -103,7 +107,9 @@ type daemonStartResult struct {
 	Notes        []string          `json:"notes,omitempty"`
 }
 
-func startDaemonService(ctx context.Context, base *options, f *daemonFlags, stdin io.Reader, stdout, stderr io.Writer) error {
+// startDaemonService is hub daemon start. confirmed: the owner already said yes on this terminal (hub daemon login's
+// offer); otherwise a start that installs the service or changes its settings asks them (confirmDaemonStart).
+func startDaemonService(ctx context.Context, base *options, f *daemonFlags, confirmed bool, stdin io.Reader, stdout, stderr io.Writer) error {
 	m, err := daemonManager(base)
 	if err != nil {
 		return err
@@ -133,10 +139,6 @@ func startDaemonService(ctx context.Context, base *options, f *daemonFlags, stdi
 	for _, w := range pathWarnings(settings) {
 		_, _ = fmt.Fprintln(stderr, "warning: "+w)
 	}
-	settingsFile, err := saveDaemonEnv(base.sys.env, settings)
-	if err != nil {
-		return err
-	}
 	exe, err := opts.sys.services.executable()
 	if err != nil {
 		return &exitError{code: ExitError, msg: "can't tell which hub binary is running: " + err.Error()}
@@ -145,8 +147,18 @@ func startDaemonService(ctx context.Context, base *options, f *daemonFlags, stdi
 	if dir := base.sys.env("HUB_CONFIG_DIR"); dir != "" {
 		env["HUB_CONFIG_DIR"] = absPath(dir)
 	}
+	spec := service.Spec{Executable: exe, Args: []string{"daemon", "run"}, Env: env}
+	if !confirmed {
+		if err := confirmDaemonStart(base, m, spec, saved, settings, stdin, stderr); err != nil {
+			return err
+		}
+	}
+	settingsFile, err := saveDaemonEnv(base.sys.env, settings)
+	if err != nil {
+		return err
+	}
 	res := daemonStartResult{Manager: m.Kind(), ServiceFile: m.File(), LogFile: m.LogFile(), SettingsFile: settingsFile, Settings: settings}
-	res.Action, err = applyDaemonService(ctx, m, service.Spec{Executable: exe, Args: []string{"daemon", "run"}, Env: env}, !maps.Equal(saved, settings))
+	res.Action, err = applyDaemonService(ctx, m, spec, !maps.Equal(saved, settings))
 	if err != nil {
 		return &exitError{code: ExitError, msg: "couldn't start the background daemon: " + err.Error(), hint: "see hub daemon status and hub daemon logs; hub daemon run runs it in the foreground"}
 	}
@@ -158,6 +170,63 @@ func startDaemonService(ctx context.Context, base *options, f *daemonFlags, stdi
 		return encode(stdout, res)
 	}
 	return renderDaemonStart(stdout, res)
+}
+
+// confirmDaemonStart asks the owner on a terminal before start installs the service (or rewrites its file) or changes
+// the saved settings (#686, ADR-0027 §5): the harness, homes, isolation and permission mode decide what every later
+// wake may do, like the wake policy. An agent's tool shell is no terminal, so there it is refused: an agent doesn't
+// install or reconfigure its own background daemon. A start that changes neither asks nothing.
+func confirmDaemonStart(opts *options, m service.Manager, spec service.Spec, saved, settings map[string]string, stdin io.Reader, stderr io.Writer) error {
+	install, changed := !m.Current(spec), !maps.Equal(saved, settings)
+	if !install && !changed {
+		return nil
+	}
+	path, err := daemonEnvPath(opts.sys.env)
+	if err != nil {
+		return err
+	}
+	var b strings.Builder
+	if install {
+		fmt.Fprintf(&b, "Install your agent's daemon as a background %s service (%s) for %s?\n", m.Kind(), m.File(), settings["HUB_SERVER"])
+		b.WriteString("It starts at login and wakes your agent's sessions")
+	} else {
+		fmt.Fprintf(&b, "Change the settings of your agent's background daemon for %s?\n", settings["HUB_SERVER"])
+		b.WriteString("It restarts and wakes your agent's sessions")
+	}
+	fmt.Fprintf(&b, " with these settings (saved in %s):\n", path)
+	writeSettingsChange(&b, saved, settings)
+	return confirmOwnerAction(opts, stdin, stderr, "hub daemon start", strings.TrimRight(b.String(), "\n"))
+}
+
+// writeSettingsChange lists the settings start saves, each changed one with what it was, and the ones it drops.
+func writeSettingsChange(b *strings.Builder, saved, settings map[string]string) {
+	keys := slices.Collect(maps.Keys(settings))
+	for k := range saved {
+		if _, ok := settings[k]; !ok {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	for _, k := range keys {
+		v, now := settings[k]
+		old, was := saved[k]
+		sep, show := "=", func(v string) string { return v }
+		if k == "PATH" { // a long list: its size, and whether it changed
+			sep, show = ": ", func(v string) string { return "this shell's (" + folders(v) + ")" }
+		}
+		switch {
+		case !now:
+			fmt.Fprintf(b, "  %s: removed (was %s)\n", k, show(old))
+		case was && old != v && k == "PATH":
+			fmt.Fprintf(b, "  %s%s%s (changed)\n", k, sep, show(v))
+		case was && old != v:
+			fmt.Fprintf(b, "  %s%s%s (was %s)\n", k, sep, show(v), old)
+		case !was && len(saved) > 0:
+			fmt.Fprintf(b, "  %s%s%s (new)\n", k, sep, show(v))
+		default:
+			fmt.Fprintf(b, "  %s%s%s\n", k, sep, show(v))
+		}
+	}
 }
 
 // applyDaemonService installs the service and makes it run the current settings: starts it when it doesn't run,
@@ -310,5 +379,6 @@ func offerDaemonStart(ctx context.Context, opts *options, stdin io.Reader, stdou
 		_, _ = io.WriteString(stderr, "Not started. Start it any time with: hub daemon start\n")
 		return nil
 	}
-	return startDaemonService(ctx, opts, bindDaemonFlags(pflag.NewFlagSet("start", pflag.ContinueOnError)), stdin, stdout, stderr)
+	// Its [Y/n] on this terminal is the owner's confirmation: no second question.
+	return startDaemonService(ctx, opts, bindDaemonFlags(pflag.NewFlagSet("start", pflag.ContinueOnError)), true, stdin, stdout, stderr)
 }

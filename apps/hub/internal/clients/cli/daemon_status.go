@@ -17,17 +17,18 @@ import (
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
-func newDaemonServiceCmds(opts *options, stdout io.Writer) []*cobra.Command {
+func newDaemonServiceCmds(opts *options, stdin io.Reader, stdout, stderr io.Writer) []*cobra.Command {
 	return []*cobra.Command{
 		newDaemonStatusCmd(opts, stdout), newDaemonLogsCmd(opts, stdout),
-		daemonControlCmd(opts, stdout, "stop", "Stop the background daemon: it stays installed and starts again at login"),
-		daemonControlCmd(opts, stdout, "restart", "Restart the background daemon"),
-		daemonControlCmd(opts, stdout, "uninstall", "Stop the background daemon and remove its service (the settings stay in daemon.env)"),
+		daemonControlCmd(opts, stdin, stdout, stderr, "stop", "Stop the background daemon: it stays installed and starts again at login"),
+		daemonControlCmd(opts, stdin, stdout, stderr, "restart", "Restart the background daemon"),
+		daemonControlCmd(opts, stdin, stdout, stderr, "uninstall", "Stop the background daemon and remove its service (the settings stay in daemon.env). Owner-only: it asks on a terminal"),
 	}
 }
 
-// daemonControlCmd is stop, restart or uninstall of the background daemon.
-func daemonControlCmd(opts *options, stdout io.Writer, verb, short string) *cobra.Command {
+// daemonControlCmd is stop, restart or uninstall of the background daemon. Uninstall is the owner's, like start
+// (#686): it asks on a terminal and is refused elsewhere. Stop and restart change nothing the daemon may do.
+func daemonControlCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer, verb, short string) *cobra.Command {
 	return &cobra.Command{
 		Use: verb, Short: short, Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -39,6 +40,12 @@ func daemonControlCmd(opts *options, stdout io.Writer, verb, short string) *cobr
 			st, err := m.Status(ctx)
 			if err != nil {
 				return &exitError{code: ExitError, msg: err.Error()}
+			}
+			if verb == "uninstall" && st.State != service.NotInstalled {
+				if err := confirmOwnerAction(opts, stdin, stderr, "hub daemon uninstall",
+					"Stop your agent's background daemon and remove its service ("+m.File()+")? Its settings stay in daemon.env."); err != nil {
+					return err
+				}
 			}
 			text, err := controlDaemon(ctx, m, st, verb)
 			if err != nil {
@@ -246,11 +253,7 @@ func renderDaemonSettings(w io.Writer, file string, settings map[string]string) 
 	slices.Sort(keys)
 	for _, k := range keys {
 		if k == "PATH" {
-			n, unit := len(filepath.SplitList(settings[k])), "folders"
-			if n == 1 {
-				unit = "folder"
-			}
-			_, _ = fmt.Fprintf(w, "  PATH: as hub daemon start found it (%d %s)\n", n, unit)
+			_, _ = fmt.Fprintf(w, "  PATH: as hub daemon start found it (%s)\n", folders(settings[k]))
 			continue
 		}
 		_, _ = fmt.Fprintf(w, "  %s=%s\n", k, settings[k])
@@ -349,4 +352,12 @@ func followLog(ctx context.Context, path string, w io.Writer, every time.Duratio
 		_ = f.Close()
 		offset += n
 	}
+}
+
+// folders is how many folders a PATH has, in words: "1 folder", "3 folders".
+func folders(path string) string {
+	if n := len(filepath.SplitList(path)); n != 1 {
+		return fmt.Sprintf("%d folders", n)
+	}
+	return "1 folder"
 }

@@ -58,6 +58,11 @@ func (s *systemd) Install(ctx context.Context, spec Spec) (bool, error) {
 	return true, err
 }
 
+func (s *systemd) Current(spec Spec) bool {
+	unit, err := s.unitFile(spec)
+	return err == nil && holds(s.File(), unit)
+}
+
 func (s *systemd) Start(ctx context.Context) error {
 	_, err := s.systemctl(ctx, "enable", "--now", s.unit())
 	return err

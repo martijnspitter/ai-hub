@@ -68,6 +68,8 @@ type Manager interface {
 	// Install writes the service file. When it changed and the service manager has the old one loaded, it unloads it
 	// (launchd, which stops it) or reloads its definitions (systemd); the caller then starts or restarts it.
 	Install(ctx context.Context, s Spec) (changed bool, err error)
+	// Current reports whether the service file is the one Install would write for s: installing it changes nothing.
+	Current(s Spec) bool
 	Start(ctx context.Context) error     // start it, loading it first when needed
 	Restart(ctx context.Context) error   // restart it, or start a stopped one
 	Stop(ctx context.Context) error      // stop it; it stays installed and starts again at login
@@ -108,7 +110,7 @@ func New(e Env) (Manager, error) {
 
 // writeIfChanged writes content to path (its folder made), and says whether it changed.
 func writeIfChanged(path, content string) (bool, error) {
-	if old, err := os.ReadFile(path); err == nil && string(old) == content {
+	if holds(path, content) {
 		return false, nil
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
@@ -119,6 +121,12 @@ func writeIfChanged(path, content string) (bool, error) {
 		return false, err
 	}
 	return true, os.Rename(tmp, path)
+}
+
+// holds reports whether the file at path holds content.
+func holds(path, content string) bool {
+	old, err := os.ReadFile(path)
+	return err == nil && string(old) == content
 }
 
 func fileExists(path string) bool {

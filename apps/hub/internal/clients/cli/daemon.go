@@ -28,11 +28,12 @@ on Linux. It starts at login, and again a little after it stops unexpectedly.
 
   hub daemon login              register this machine as your agent's runner (once; owner-only)
   hub daemon start [flags]      save the settings, install the service and start it; again with other flags: update, restart
+                                (owner-only: asks you to confirm on a terminal when it installs or changes the settings)
   hub daemon                    on a terminal: the same as start (first time: asks for the harness)
   hub daemon status             the service, its pid, the runner on the hub, the settings, the last lines of the log
   hub daemon logs [-f]          its log (~/Library/Logs/ai-hub/daemon.log; Linux: $XDG_STATE_HOME/ai-hub/daemon.log)
   hub daemon stop | restart     stop it (it starts again at login) | restart it
-  hub daemon uninstall          stop it and remove the service (the settings stay)
+  hub daemon uninstall          stop it and remove the service (the settings stay; owner-only, asks on a terminal)
   hub daemon run [flags]        the daemon in the foreground: debugging, make dev, containers; what the service runs
 
 The settings live in daemon.env in the config dir (~/.config/ai-hub, 0600): the hub (HUB_SERVER), the harness, the
@@ -50,7 +51,7 @@ What the daemon does, and every flag: hub daemon run --help. Windows: only hub d
 	f := bindDaemonFlags(cmd.Flags())
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
 		if opts.sys.interactive(stdin) {
-			return startDaemonService(cmd.Context(), opts, f, stdin, stdout, stderr)
+			return startDaemonService(cmd.Context(), opts, f, false, stdin, stdout, stderr)
 		}
 		_, _ = fmt.Fprintln(stderr, "note: hub daemon runs in the foreground here (stdin isn't a terminal). Say hub daemon run to keep doing that, "+
 			"or run hub daemon start once to run it in the background (it starts at login).")
@@ -129,7 +130,7 @@ hub runners shows "keeping awake" while the assertion is held.`,
 	rf := bindDaemonFlags(run.Flags())
 	run.RunE = func(cmd *cobra.Command, _ []string) error { return runDaemon(cmd.Context(), opts, rf, stderr) }
 	cmd.AddCommand(run, newDaemonStartCmd(opts, stdin, stdout, stderr), newDaemonLoginCmd(opts, stdin, stdout, stderr))
-	cmd.AddCommand(newDaemonServiceCmds(opts, stdout)...)
+	cmd.AddCommand(newDaemonServiceCmds(opts, stdin, stdout, stderr)...)
 	return cmd
 }
 

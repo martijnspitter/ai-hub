@@ -78,8 +78,11 @@ func TestLaunchdInstallsStartsAndStops(t *testing.T) {
 		t.Fatalf("before: %+v", st)
 	}
 	r.answers["launchctl print"] = answer{err: errExit} // not loaded
+	if m.Current(spec) {
+		t.Fatal("not installed, yet current")
+	}
 	changed, err := m.Install(ctx, spec)
-	if err != nil || !changed {
+	if err != nil || !changed || !m.Current(spec) {
 		t.Fatalf("install: %v %v", changed, err)
 	}
 	plist, _ := os.ReadFile(m.File())
@@ -125,6 +128,9 @@ func TestLaunchdInstallsStartsAndStops(t *testing.T) {
 	// A new spec while loaded: launchd keeps what it loaded, so the old definition is unloaded first.
 	other := spec
 	other.Env = map[string]string{"PATH": "/usr/bin"}
+	if m.Current(other) {
+		t.Fatal("another spec is current")
+	}
 	if changed, err := m.Install(ctx, other); err != nil || !changed {
 		t.Fatalf("a new spec: %v %v", changed, err)
 	}
@@ -170,7 +176,10 @@ func TestSystemdInstallsStartsAndStops(t *testing.T) {
 	weird := spec
 	weird.Env = map[string]string{"PATH": `/opt/50%/bin:/usr/bin`, "HUB_CONFIG_DIR": `/tmp/"q"`}
 	weird.Executable = "/home/anna/$bin/hub"
-	if changed, err := m.Install(ctx, weird); err != nil || !changed {
+	if m.Current(weird) {
+		t.Fatal("not installed, yet current")
+	}
+	if changed, err := m.Install(ctx, weird); err != nil || !changed || !m.Current(weird) || m.Current(spec) {
 		t.Fatalf("install: %v %v", changed, err)
 	}
 	unit, _ := os.ReadFile(m.File())

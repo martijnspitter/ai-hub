@@ -100,6 +100,12 @@ func (f *fakeServices) Status(context.Context) (service.Status, error) {
 	return service.Status{State: f.state, PID: f.pid}, nil
 }
 
+func (f *fakeServices) Current(s service.Spec) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.spec != nil && reflect.DeepEqual(*f.spec, s)
+}
+
 func (f *fakeServices) Others() ([]service.Other, error) { return f.others, nil }
 func (f *fakeServices) Notes(context.Context) []string   { return f.notes }
 
@@ -112,11 +118,12 @@ type daemonEnv struct {
 	bin     string
 	server  string
 	homeDir string
+	exe     string // the hub binary the service runs
 }
 
 func newDaemonEnv(t *testing.T) *daemonEnv {
 	t.Helper()
-	e := &daemonEnv{t: t, fake: &fakeServices{dir: t.TempDir(), pid: 4241}, config: t.TempDir(), bin: t.TempDir(), server: "http://127.0.0.1:1", homeDir: realDir(t)}
+	e := &daemonEnv{t: t, fake: &fakeServices{dir: t.TempDir(), pid: 4241}, config: t.TempDir(), bin: t.TempDir(), server: "http://127.0.0.1:1", homeDir: realDir(t), exe: "/usr/local/bin/hub"}
 	for _, name := range []string{"pi", "claude", "hub"} {
 		if err := os.WriteFile(filepath.Join(e.bin, name), []byte("#!/bin/sh\n"), 0o755); err != nil { //nolint:gosec // a fake executable
 			t.Fatal(err)
@@ -144,7 +151,7 @@ func (e *daemonEnv) system(interactive bool) system {
 	sys := testSystem(e.t, interactive)
 	sys.services = &serviceSystem{
 		manager:    func() (service.Manager, error) { return e.fake, nil },
-		executable: func() (string, error) { return "/usr/local/bin/hub", nil },
+		executable: func() (string, error) { return e.exe, nil },
 	}
 	return sys
 }
@@ -169,7 +176,7 @@ func (e *daemonEnv) saved() map[string]string {
 func TestDaemonStartSavesTheSettingsAndStartsTheService(t *testing.T) {
 	t.Parallel()
 	e := newDaemonEnv(t)
-	code, out, errOut := e.run("", "daemon", "start", "--harness", "pi", "--home", e.homeDir, "--model", "model-a")
+	code, out, errOut := e.run("yes\n", "daemon", "start", "--harness", "pi", "--home", e.homeDir, "--model", "model-a")
 	if code != ExitOK || !strings.Contains(out, "Started your agent's daemon in the background (launchd: "+e.fake.File()+")") ||
 		!strings.Contains(out, "Log: "+e.fake.LogFile()) || !strings.Contains(out, "harness pi, home "+e.homeDir+", hub "+e.server) {
 		t.Fatalf("start: %d %q %q", code, out, errOut)
@@ -197,7 +204,7 @@ func TestDaemonStartSavesTheSettingsAndStartsTheService(t *testing.T) {
 	}
 
 	// Again with another flag: the settings change, the rest is kept, and the daemon restarts.
-	if code, out, errOut := e.run("", "daemon", "start", "--model", "model-b"); code != ExitOK || !strings.Contains(out, "Restarted your agent's daemon") {
+	if code, out, errOut := e.run("yes\n", "daemon", "start", "--model", "model-b"); code != ExitOK || !strings.Contains(out, "Restarted your agent's daemon") {
 		t.Fatalf("start with another model: %d %q %q", code, out, errOut)
 	}
 	if got := e.fake.took(); !slices.Equal(got, []string{"install", "restart"}) {
@@ -206,7 +213,7 @@ func TestDaemonStartSavesTheSettingsAndStartsTheService(t *testing.T) {
 	if got := e.saved(); got["HUB_DAEMON_MODEL"] != "model-b" || got["HUB_DAEMON_HOMES"] != e.homeDir || got["HUB_DAEMON_HARNESS"] != "pi" {
 		t.Fatalf("daemon.env after the change: %v", got)
 	}
-	// The same settings: nothing to do.
+	// The same settings: nothing to do, and nothing to confirm.
 	if code, out, _ := e.run("", "daemon", "start"); code != ExitOK || !strings.Contains(out, "already runs in the background with these settings") {
 		t.Fatalf("start unchanged: %d %q", code, out)
 	}
@@ -220,7 +227,7 @@ func TestDaemonStartSavesTheSettingsAndStartsTheService(t *testing.T) {
 	if code, out, _ := e.run("", "daemon", "restart", "--json"); code != ExitOK || !strings.Contains(out, `"state":"running"`) {
 		t.Fatalf("restart: %d %q", code, out)
 	}
-	if code, out, _ := e.run("", "daemon", "uninstall"); code != ExitOK || !strings.Contains(out, "removed its service") {
+	if code, out, _ := e.run("yes\n", "daemon", "uninstall"); code != ExitOK || !strings.Contains(out, "removed its service") {
 		t.Fatalf("uninstall: %d %q", code, out)
 	}
 	if got := e.fake.took(); !slices.Equal(got, []string{"stop", "restart", "uninstall"}) {
@@ -242,7 +249,7 @@ func TestDaemonStartSavesTheSettingsAndStartsTheService(t *testing.T) {
 func TestDaemonStartRecordsTheWorkingDirectoryAsTheDefaultHome(t *testing.T) {
 	t.Parallel()
 	e := newDaemonEnv(t)
-	if code, _, errOut := e.run("", "daemon", "start"); code != ExitOK {
+	if code, _, errOut := e.run("\nyes\n", "daemon", "start"); code != ExitOK {
 		t.Fatalf("start: %d %q", code, errOut)
 	}
 	cwd, _ := os.Getwd()
@@ -268,16 +275,16 @@ func TestBareDaemonIsStartOnATerminalAndTheForegroundDaemonElsewhere(t *testing.
 		t.Fatalf("a bare hub daemon off a terminal touched the service: %q", got)
 	}
 	// First time on a terminal: it asks for the harness.
-	code, out, errOut := e.run("claude-code\n", "daemon")
+	code, out, errOut := e.run("claude-code\nyes\n", "daemon")
 	if code != ExitOK || !strings.Contains(errOut, "Which harness wakes your agent: claude-code or pi? [pi]") || !strings.Contains(out, "Started your agent's daemon") {
 		t.Fatalf("bare, on a terminal: %d %q %q", code, out, errOut)
 	}
 	if got := e.saved()["HUB_DAEMON_HARNESS"]; got != "claude-code" {
 		t.Fatalf("harness: %q", got)
 	}
-	// Then it starts with the saved settings and doesn't ask again.
+	// Then it starts with the saved settings and doesn't ask again: nothing changes, nothing to confirm.
 	code, out, errOut = e.run("\n", "daemon")
-	if code != ExitOK || strings.Contains(errOut, "Which harness") || !strings.Contains(out, "already runs") {
+	if code != ExitOK || strings.Contains(errOut, "Which harness") || strings.Contains(errOut, "Type yes") || !strings.Contains(out, "already runs") {
 		t.Fatalf("bare again: %d %q %q", code, out, errOut)
 	}
 }
@@ -306,7 +313,7 @@ func TestOneDaemonPerRunner(t *testing.T) {
 
 	svc, _, _ := service.Acquire(lockPath, service.Holder{PID: 4242, Service: true})
 	defer svc.Release()
-	if code, _, errOut := e.run("", "daemon", "start"); code != ExitOK {
+	if code, _, errOut := e.run("\nyes\n", "daemon", "start"); code != ExitOK {
 		t.Fatalf("start while the service holds the lock (a restart): %d %q", code, errOut)
 	}
 	setenv(t, "HUB_TOKEN", "") // as the runner
@@ -394,7 +401,7 @@ func TestDaemonStatusAndLogs(t *testing.T) {
 	if code, out, _ := e.run("", "daemon", "status"); code != ExitOK || !strings.Contains(out, "Background daemon: not installed") || !strings.Contains(out, "No saved settings") {
 		t.Fatalf("status before: %d %q", code, out)
 	}
-	if code, _, errOut := e.run("", "daemon", "start"); code != ExitOK {
+	if code, _, errOut := e.run("\nyes\n", "daemon", "start"); code != ExitOK {
 		t.Fatalf("start: %q", errOut)
 	}
 	if err := os.WriteFile(e.fake.LogFile(), []byte("one\ntwo\nthree\n"), 0o600); err != nil {
@@ -459,12 +466,114 @@ func TestDaemonLoginOffersToStartIt(t *testing.T) {
 	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
 		t.Fatalf("login: %s", errOut)
 	}
-	// yes to registering, Enter to starting it, Enter to the harness (pi).
+	// yes to registering, Enter to starting it, Enter to the harness (pi). Its [Y/n] is the owner's confirmation of the
+	// start: no second "Type yes" (#686).
 	code, out, errOut := e.run("yes\n\n\n", "daemon", "login")
-	if code != ExitOK || !strings.Contains(errOut, "Start your agent's daemon in the background now?") || !strings.Contains(out, "Started your agent's daemon in the background") {
+	if code != ExitOK || !strings.Contains(errOut, "Start your agent's daemon in the background now?") || !strings.Contains(out, "Started your agent's daemon in the background") ||
+		strings.Count(errOut, "Type yes to confirm") != 1 {
 		t.Fatalf("daemon login: %d %q %q", code, out, errOut)
 	}
 	if got := e.fake.took(); !slices.Equal(got, []string{"install", "start"}) {
 		t.Fatalf("calls: %q", got)
 	}
+}
+
+// hub daemon start is the owner's (#686, ADR-0027 §5): its settings decide what every later wake may do, like the wake
+// policy. It asks on a terminal when it would install the service or change the saved settings, and an agent's shell
+// (not a terminal) is refused with nothing saved or installed. A start that changes nothing, stop, restart and status
+// stay free; uninstall confirms.
+func TestDaemonStartAndUninstallAreConfirmedByTheOwner(t *testing.T) {
+	t.Parallel()
+	e := newDaemonEnv(t)
+	nothingChanged := func(step string, want map[string]string) {
+		t.Helper()
+		if got := e.fake.took(); len(got) != 0 {
+			t.Fatalf("%s touched the service: %q", step, got)
+		}
+		if got := e.saved(); !reflect.DeepEqual(got, want) {
+			t.Fatalf("%s changed daemon.env: %v", step, got)
+		}
+	}
+	start := []string{"daemon", "start", "--harness", "pi", "--home", e.homeDir, "--model", "model-a"}
+
+	// Off a terminal (an agent's tool shell): refused, nothing saved, nothing installed.
+	code, _, errOut := e.run("", start...)
+	if code != ExitForbidden || !strings.Contains(errOut, "hub daemon start is owner-only: confirm it on a terminal") || !strings.Contains(errOut, "run it yourself in a terminal") {
+		t.Fatalf("start off a terminal: %d %q", code, errOut)
+	}
+	nothingChanged("a refused start", map[string]string{})
+	// On a terminal, anything but yes cancels.
+	if code, _, errOut := e.run("no\n", start...); code != ExitError || !strings.Contains(errOut, "cancelled: nothing changed") {
+		t.Fatalf("start, answered no: %d %q", code, errOut)
+	}
+	nothingChanged("a cancelled start", map[string]string{})
+	// yes: the question names the hub, the service and the settings it saves.
+	code, out, errOut := e.run("yes\n", start...)
+	for _, want := range []string{
+		"Install your agent's daemon as a background launchd service (" + e.fake.File() + ") for " + e.server + "?",
+		"daemon.env", "  HUB_DAEMON_HARNESS=pi\n", "  HUB_DAEMON_MODEL=model-a\n", "  HUB_SERVER=" + e.server + "\n", "  PATH: this shell's (1 folder)\n", "Type yes to confirm: ",
+	} {
+		if code != ExitOK || !strings.Contains(errOut, want) {
+			t.Fatalf("the question lacks %q: %d %q %q", want, code, out, errOut)
+		}
+	}
+	if got := e.fake.took(); !slices.Equal(got, []string{"install", "start"}) {
+		t.Fatalf("calls: %q", got)
+	}
+	saved := e.saved()
+
+	// Changing a setting: refused off a terminal, and on one the question shows what changes.
+	if code, _, errOut := e.run("", "daemon", "start", "--model", "model-b"); code != ExitForbidden || !strings.Contains(errOut, "owner-only") {
+		t.Fatalf("a change off a terminal: %d %q", code, errOut)
+	}
+	nothingChanged("a refused change", saved)
+	code, out, errOut = e.run("yes\n", "daemon", "start", "--model", "model-b")
+	if code != ExitOK || !strings.Contains(errOut, "Change the settings of your agent's background daemon for "+e.server+"?") ||
+		!strings.Contains(errOut, "  HUB_DAEMON_MODEL=model-b (was model-a)\n") || strings.Contains(errOut, "HUB_DAEMON_HARNESS=pi (was") || !strings.Contains(out, "Restarted") {
+		t.Fatalf("a change on a terminal: %d %q %q", code, out, errOut)
+	}
+	if got := e.fake.took(); !slices.Equal(got, []string{"install", "restart"}) {
+		t.Fatalf("calls: %q", got)
+	}
+	saved = e.saved()
+
+	// Unchanged: no question, off a terminal too. Stop, restart and a stopped service started again are free.
+	for _, args := range [][]string{{"daemon", "start"}, {"daemon", "stop"}, {"daemon", "start"}, {"daemon", "restart"}, {"daemon", "status"}} {
+		if code, _, errOut := e.run("", args...); code != ExitOK || strings.Contains(errOut, "Type yes") {
+			t.Fatalf("%v: %d %q", args, code, errOut)
+		}
+	}
+	if got := e.fake.took(); !slices.Equal(got, []string{"install", "stop", "install", "start", "restart"}) {
+		t.Fatalf("calls: %q", got)
+	}
+	// Another hub binary with the same settings rewrites the service file: that is an install, so it asks.
+	e.exe = "/opt/hub/bin/hub"
+	if code, _, errOut := e.run("", "daemon", "start"); code != ExitForbidden {
+		t.Fatalf("a new service file off a terminal: %d %q", code, errOut)
+	}
+	nothingChanged("a refused reinstall", saved)
+	e.exe = "/usr/local/bin/hub"
+
+	// Uninstall: refused off a terminal, cancelled by anything but yes, done on yes.
+	if code, _, errOut := e.run("", "daemon", "uninstall"); code != ExitForbidden || !strings.Contains(errOut, "hub daemon uninstall is owner-only") {
+		t.Fatalf("uninstall off a terminal: %d %q", code, errOut)
+	}
+	if code, _, errOut := e.run("n\n", "daemon", "uninstall"); code != ExitError || !strings.Contains(errOut, "Stop your agent's background daemon and remove its service ("+e.fake.File()+")?") {
+		t.Fatalf("uninstall, answered no: %d %q", code, errOut)
+	}
+	nothingChanged("a refused uninstall", saved)
+	if code, out, _ := e.run("yes\n", "daemon", "uninstall"); code != ExitOK || !strings.Contains(out, "removed its service") {
+		t.Fatalf("uninstall: %d %q", code, out)
+	}
+	if got := e.fake.took(); !slices.Equal(got, []string{"uninstall"}) {
+		t.Fatalf("calls: %q", got)
+	}
+	// Not installed: nothing to uninstall, nothing to confirm. Starting it again installs it: that asks.
+	if code, out, _ := e.run("", "daemon", "uninstall"); code != ExitOK || !strings.Contains(out, "nothing to uninstall") {
+		t.Fatalf("uninstall, not installed: %d %q", code, out)
+	}
+	if code, _, _ := e.run("", "daemon", "start"); code != ExitForbidden {
+		t.Fatalf("reinstall with saved settings off a terminal: %d", code)
+	}
+	nothingChanged("a refused reinstall", saved)
 }

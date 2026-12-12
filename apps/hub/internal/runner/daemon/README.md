@@ -32,14 +32,22 @@ A daemon in a terminal stops with the terminal, a restart or a crash, and nothin
 
 | Command | What it does |
 |---|---|
-| `hub daemon start [flags]` | saves the settings in `daemon.env`, writes the service file, starts it (again with other flags: updates, restarts) |
+| `hub daemon start [flags]` | saves the settings in `daemon.env`, writes the service file, starts it (again with other flags: updates, restarts). **Owner-only** when it installs the service or changes the settings: it asks on a terminal |
 | `hub daemon` | on a terminal: `start` with the saved settings (the first time it asks for the harness). **Not on a terminal** (a launchd job, a unit, a script, an agent's shell): the foreground daemon, as before, with a note to say `hub daemon run` |
 | `hub daemon status` | the service (running, stopped, not installed) and its pid, a foreground daemon holding the runner, the runner's presence on the hub, the settings, warnings (the harness or `hub` no longer on the recorded `PATH`), the last log lines |
 | `hub daemon logs [-f] [-n N]` | the log: `~/Library/Logs/ai-hub/daemon.log`, `$XDG_STATE_HOME/ai-hub/daemon.log` (default `~/.local/state`) |
 | `hub daemon stop` / `restart` | stop it (it stays installed and starts at the next login) / restart it |
-| `hub daemon uninstall` | stop it and remove the service file (the settings stay) |
+| `hub daemon uninstall` | stop it and remove the service file (the settings stay). **Owner-only**: it asks on a terminal |
 | `hub daemon run [flags]` | the foreground daemon: debugging, `make dev`, containers; what the service runs |
 
+- **The owner's yes** (ADR-0027 §5): the settings decide what every later wake may do (harness, homes, isolation,
+  Claude's permission mode, models), like the wake policy. So `hub daemon start` (and a bare `hub daemon` on a
+  terminal) shows the hub, the service file and the settings it will save, marking what changes, and goes on only on
+  `yes`; when it would neither install the service (or rewrite its file) nor change a setting, it asks nothing. Not on
+  a terminal (an agent's tool shell) it is refused (exit 5) with nothing saved or installed: an agent doesn't install
+  or reconfigure its own daemon. `hub daemon uninstall` asks too. `stop`, `restart`, `status`, `logs` and `hub update`
+  restarting the service stay free. The start offered at the end of `hub daemon login` asks once: its `[Y/n]` is the
+  confirmation. A bare `hub daemon` off a terminal is still the foreground daemon (the owner's launchd job): no question.
 - **Settings in one place:** `daemon.env` in the config dir (`~/.config/ai-hub/`, `0600`, `KEY=value` lines, not a
   shell file): `HUB_SERVER`, `HUB_DAEMON_HARNESS`, `HUB_DAEMON_HOMES` (or `HUB_DAEMON_DEFAULT_HOME`: the folder `start` ran
   in when no home was named; like the working directory, not a home "named to the run", so the owner's folder for a

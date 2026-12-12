@@ -57,6 +57,11 @@ func (l *launchd) Install(ctx context.Context, s Spec) (bool, error) {
 	return true, nil
 }
 
+func (l *launchd) Current(s Spec) bool {
+	plist, err := l.plist(s)
+	return err == nil && holds(l.File(), plist)
+}
+
 func (l *launchd) Start(ctx context.Context) error {
 	if _, loaded := l.print(ctx); loaded {
 		_, err := l.launchctl(ctx, "kickstart", l.target())
