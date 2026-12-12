@@ -104,13 +104,34 @@ export function defineCommandView(definition: CommandViewDefinition): CommandVie
 	return definition;
 }
 
+/**
+ * A view that is a form, not a list (the argument form of an extension's command): it replaces the search bar and the rows
+ * with its own body. `param` is what the push that opened it carried (`<extension>/<command>`). It acts on what is on
+ * screen behind the command centre, so it is never resumed.
+ */
+export interface CommandFormDefinition {
+	readonly id: string;
+	/** The breadcrumb, for the registry's sake; the form draws its own header. */
+	readonly title: TranslationKey;
+	readonly resumable?: false;
+	readonly Form: ComponentType<{ readonly param: string }>;
+}
+
+/** Declares a form view (identity, for the types). */
+export function defineCommandForm(definition: CommandFormDefinition): CommandFormDefinition {
+	return definition;
+}
+
+/** A view of the command centre: a list the person narrows, or a form. */
+export type AnyCommandView = CommandViewDefinition | CommandFormDefinition;
+
 export const CommandViewRegistryToken = createToken<CommandViewRegistry>("CommandViewRegistry");
 
 /** Every view, registered once; a duplicate id is a wiring bug. */
 export class CommandViewRegistry {
-	readonly #views = new Map<string, CommandViewDefinition>();
+	readonly #views = new Map<string, AnyCommandView>();
 
-	register(...views: readonly CommandViewDefinition[]): this {
+	register(...views: readonly AnyCommandView[]): this {
 		for (const view of views) {
 			if (this.#views.has(view.id)) {
 				throw new Error(`command views: ${view.id} is already registered`);
@@ -120,11 +141,11 @@ export class CommandViewRegistry {
 		return this;
 	}
 
-	get(id: string): CommandViewDefinition | undefined {
+	get(id: string): AnyCommandView | undefined {
 		return this.#views.get(id);
 	}
 
-	all(): readonly CommandViewDefinition[] {
+	all(): readonly AnyCommandView[] {
 		return [...this.#views.values()];
 	}
 }

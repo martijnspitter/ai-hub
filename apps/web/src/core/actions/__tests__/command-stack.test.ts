@@ -53,3 +53,15 @@ describe("the command centre's navigation stack", () => {
 		expect(escapeStack(push(direct, "more"))).toEqual({ stack: direct, close: false });
 	});
 });
+
+describe("a form view's param", () => {
+	it("is carried by the push that opened the view, and absent otherwise", () => {
+		const form = push(emptyStack, "extensions.arguments", "", "acme-flow/gate");
+		expect(top(form)).toEqual({
+			view: "extensions.arguments",
+			accessory: null,
+			param: "acme-flow/gate",
+		});
+		expect(top(push(emptyStack, "search"))).toEqual({ view: "search", accessory: null });
+	});
+});

@@ -7,6 +7,5 @@ export { useOrgReposRepository } from "./repositories/use-repos.repository";
 export { ReposServiceToken } from "./services/repos.service";
 export type { OrgRepo } from "./types/repos.types";
 export { ChannelRepoTagView } from "./views/channel-repo-tag.view";
-export { ComposerRepoLineView } from "./views/composer-repo-line.view";
-export { ComposerRepoMenuView } from "./views/composer-repo-menu.view";
+export { ComposerRepoView } from "./views/composer-repo.view";
 export { ReposSettingsView } from "./views/repos-settings.view";

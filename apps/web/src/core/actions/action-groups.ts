@@ -10,6 +10,7 @@ export type ActionGroup =
 	| "channel"
 	| "inbox"
 	| "agent"
+	| "extensions"
 	| "composer"
 	| "preferences"
 	| "app";
@@ -21,6 +22,7 @@ export const actionGroups: readonly ActionGroup[] = [
 	"channel",
 	"inbox",
 	"agent",
+	"extensions",
 	"composer",
 	"preferences",
 	"app",
@@ -32,6 +34,7 @@ const labels: Readonly<Record<ActionGroup, TranslationKey>> = {
 	channel: "actionGroup.channel",
 	inbox: "actionGroup.inbox",
 	agent: "actionGroup.agent",
+	extensions: "actionGroup.extensions",
 	composer: "actionGroup.composer",
 	preferences: "actionGroup.preferences",
 	app: "actionGroup.app",

@@ -3,6 +3,7 @@ import { ActionRegistryToken } from "@/core/actions/action-registry";
 import { useInjected } from "@/core/di/use-injected";
 import { translate } from "@/core/i18n/translate";
 import { useActionContextRepository } from "@/core/repositories/use-action-context.repository";
+import { useExtensionCommands } from "@/features/extensions";
 import { isMacPlatform } from "@/shared/lib/platform";
 import { useCommandCentreRepository } from "../repositories/use-command-centre.repository";
 import { usePlacesRepository } from "../repositories/use-places.repository";
@@ -22,6 +23,8 @@ export function useCommandCentreRoot() {
 	const { panel, query, recents } = useCommandCentreRepository();
 	const open = panel === "search";
 	const places = usePlacesRepository();
+	// The commands of the linked extensions, read when the command centre is first used and kept by the event stream.
+	const { commands } = useExtensionCommands().viewModel;
 
 	return {
 		viewModel: {
@@ -33,6 +36,8 @@ export function useCommandCentreRoot() {
 						actions: registry.available(context),
 						sequenceOf: (id) => registry.sequenceOf(id),
 						places: toPlaces(places),
+						commands,
+						inThread: context.data.threadId !== undefined,
 						recents,
 						query,
 						mac: isMacPlatform(),

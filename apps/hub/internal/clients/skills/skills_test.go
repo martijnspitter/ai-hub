@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"go.yaml.in/yaml/v3"
 )
 
 func TestEveryTopicHasAFileAndTheOtherWayRound(t *testing.T) {
@@ -67,6 +69,9 @@ func TestStubCarriesTheSameRules(t *testing.T) {
 	}
 	if !strings.HasPrefix(stub, "---\nname: hub\ndescription: ") {
 		t.Error("the stub needs frontmatter with a name and a description")
+	}
+	if fm := frontmatter(t, stub); fm.Name != "hub" || fm.Description == "" {
+		t.Errorf("the stub's frontmatter reads as name %q, description %q", fm.Name, fm.Description)
 	}
 	if n := strings.Count(stub, "\n"); n > 60 {
 		t.Errorf("the stub is %d lines: it should stay a few dozen", n)
@@ -186,5 +191,47 @@ func TestTheSayFirstRuleIsInTheRulesAndOnlyInThePersonRulesInline(t *testing.T) 
 	// Leaving it out takes only its own lines: the next rule stays whole.
 	if !strings.Contains(RulesInline(), "**Be short and concrete.** Others skim.") || strings.Contains(PersonRulesInline(), "\n") {
 		t.Fatalf("the inline rules are broken: %q", RulesInline())
+	}
+}
+
+type skillFrontmatter struct {
+	Name        string `yaml:"name"`
+	Description string `yaml:"description"`
+}
+
+// frontmatter parses a SKILL.md's frontmatter as YAML, as harnesses do: an unquoted description with ": " in it is a
+// nested mapping, which pi refuses ("Nested mappings are not allowed in compact mappings") and skips the skill.
+func frontmatter(t *testing.T, text string) skillFrontmatter {
+	t.Helper()
+	body, ok := strings.CutPrefix(text, "---\n")
+	head, _, closed := strings.Cut(body, "\n---\n")
+	if !ok || !closed {
+		t.Fatal("no frontmatter between --- lines")
+	}
+	var fm skillFrontmatter
+	if err := yaml.Unmarshal([]byte(head), &fm); err != nil {
+		t.Fatalf("frontmatter isn't valid YAML (quote the description): %v", err)
+	}
+	return fm
+}
+
+// TestTheRepoSkillsHaveValidFrontmatter: the repo's own skills (.agents/skills) load in pi and Claude Code only when
+// their frontmatter is valid YAML.
+func TestTheRepoSkillsHaveValidFrontmatter(t *testing.T) {
+	t.Parallel()
+	paths, err := filepath.Glob(filepath.Join("..", "..", "..", "..", "..", ".agents", "skills", "*", "SKILL.md"))
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("no skills found: %v", err)
+	}
+	for _, p := range paths {
+		text, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Run(filepath.Base(filepath.Dir(p)), func(t *testing.T) {
+			if fm := frontmatter(t, string(text)); fm.Name == "" || fm.Description == "" {
+				t.Errorf("%s: name %q, description %q", p, fm.Name, fm.Description)
+			}
+		})
 	}
 }

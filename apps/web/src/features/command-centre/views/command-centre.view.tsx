@@ -27,7 +27,9 @@ export function CommandCentreView() {
 							viewModel.wide ? "max-w-5xl" : "max-w-3xl",
 						)}
 					>
-						{viewModel.view ? (
+						{viewModel.form ? (
+							<viewModel.form.Form param={viewModel.form.param} />
+						) : viewModel.view ? (
 							<CommandViewBodyView key={viewModel.view.id} definition={viewModel.view} />
 						) : (
 							<CommandCentreRootView />

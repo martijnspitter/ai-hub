@@ -239,6 +239,7 @@ test("? shows the keyboard help with every action and its keys", async ({ page }
 		/^Channel/,
 		/^Inbox and asks/,
 		/^Agent/,
+		/^Extensions/,
 		/^Composer/,
 		/^Preferences/,
 		/^App/,

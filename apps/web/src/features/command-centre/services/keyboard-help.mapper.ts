@@ -35,6 +35,7 @@ const whereLabels: Readonly<Record<string, TranslationKey>> = {
 	settings: "keyboard.where.settings",
 	"pending-answer": "keyboard.where.pendingAnswer",
 	visualization: "keyboard.where.visualization",
+	"command-form": "keyboard.where.commandForm",
 };
 
 export function hasWhereLabel(where: string): boolean {

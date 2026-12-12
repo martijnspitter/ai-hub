@@ -1,0 +1,69 @@
+/** An argument of a command, as its manifest declares it (`list_commands`, ADR-0038). */
+export interface CatalogArg {
+	readonly id: string;
+	readonly title: string;
+	readonly description: string;
+	readonly type: "string" | "integer" | "boolean" | "choice";
+	readonly required: boolean;
+	/** "" when the argument has none. */
+	readonly default: string;
+	readonly options: string[];
+}
+
+/** A command in the person's catalog: what their linked extensions declare (glossary: Command). */
+export interface CatalogCommand {
+	readonly extensionId: string;
+	readonly extensionName: string;
+	readonly id: string;
+	readonly title: string;
+	readonly description: string;
+	readonly effects: "read" | "write";
+	readonly args: CatalogArg[];
+}
+
+type InvocationState = "queued" | "running" | "done" | "failed";
+
+/** A command run for an agent, as the `command.*` events tell it (glossary: Command invocation). */
+export interface Invocation {
+	readonly id: string;
+	readonly extensionId: string;
+	readonly commandId: string;
+	readonly threadId: string | null;
+	/** The installer's user id: whose agent runs it. */
+	readonly userId: string;
+	readonly state: InvocationState;
+	/** `queued`: none of the agent's runners was connected, so it waits for one. */
+	readonly runnerOffline: boolean;
+	/** The daemon's own sentence, with `failed`. */
+	readonly reason: string;
+}
+
+/** What is typed into an argument form, and what the hub refused. */
+export interface FormDraft {
+	/** Argument id → text; an argument that was not touched has no entry (its default shows). */
+	readonly values: Readonly<Record<string, string>>;
+	/** The hub's refusal of the last run, shown on the form; null before one. */
+	readonly refusal: FormRefusal | null;
+	/** Run was pressed: from then on what is wrong with a field shows. */
+	readonly tried: boolean;
+}
+
+export interface FormRefusal {
+	readonly code: string;
+	readonly title: string;
+	readonly hint: string;
+}
+
+export interface FormDraftChange {
+	readonly scope: string;
+	readonly change: Partial<FormDraft>;
+}
+
+/** What `run_command` is asked: a command of an extension, in a thread, with its arguments as text. */
+export interface RunCommandRequest {
+	readonly extensionId: string;
+	readonly commandId: string;
+	/** Any message id of the thread it runs in. */
+	readonly thread: string;
+	readonly args: Readonly<Record<string, string>>;
+}
