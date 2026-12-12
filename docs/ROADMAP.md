@@ -374,6 +374,9 @@ All three are parked by the owner (`priority/later`).
   `Agents: n` (amber or red when one stalled or failed; a popover with the agent lines) and `Waiting on you: n`,
   people as a row of avatars (`shared/ui/avatar-row.tsx`), and only Progress (with what waits on whom, without pull requests and issues; folded, its counts and bar sit under its title) and Links;
   Agents, Decisions, Waiting, People and Activity go (the web no longer reads the activity).
+- **Done:** Progress rows read top to bottom (#689, round 10): the tag on its own line above the title (never wrapping
+  beside a long one, beside the thread and in the phone's sheet), and no "Open point"/"Step"/"Ask"/"Handoff" kind line;
+  `Badge` never wraps or shrinks anywhere (the sidebar's header wraps instead).
 
 **Left:**
 - the Overview counts the sub-agents of swarms started from the thread (#612; the owner decides the visibility first);

@@ -177,7 +177,6 @@ interface ProgressSegmentViewModel {
 
 export interface TopicRowViewModel {
 	readonly key: string;
-	readonly kindLabel: string;
 	readonly title: string;
 	readonly bucket: { readonly label: string; readonly tone: BadgeTone };
 	/** "Anna, Bob"; null when nobody is known or the row says who it waits on (`waiting`). */

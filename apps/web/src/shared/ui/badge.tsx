@@ -15,11 +15,12 @@ export interface BadgeProps extends ComponentProps<"span"> {
 	tone?: BadgeTone;
 }
 
+/** A tag: one line that never wraps or shrinks beside other content (#689). */
 export function Badge({ tone = "neutral", className, ...props }: BadgeProps) {
 	return (
 		<span
 			className={cx(
-				"inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium text-xs",
+				"inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 font-medium text-xs",
 				tones[tone],
 				className,
 			)}
