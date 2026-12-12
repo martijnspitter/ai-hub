@@ -87,6 +87,7 @@ export function useCommandView(definition: CommandViewDefinition) {
 			onRunSecondary: () => void runAction(1),
 			onRunAction: (index: number) => void runAction(index),
 			onActionsOpenChange: (open: boolean) => void service.change({ actions: open }),
+			onBack: () => void service.change({ back: true }),
 		},
 	};
 }

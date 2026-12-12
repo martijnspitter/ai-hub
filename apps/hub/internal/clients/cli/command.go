@@ -166,8 +166,11 @@ the answer there (hub daemon). With no daemon running it waits; with no thread i
 				body.Thread = &thread
 			}
 			resp, err := s.api.RunCommandWithResponse(cmd.Context(), c.ExtensionId, c.Id, &client.RunCommandParams{IdempotencyKey: newKey(key)}, body)
-			if err = checkBody(s.server, resp, err); err != nil {
-				return err
+			if err != nil {
+				return unreachable(s.server, err)
+			}
+			if resp.JSON201 == nil {
+				return problemError(argFlags(resp.ApplicationproblemJSONDefault), resp.StatusCode())
 			}
 			if opts.json {
 				return encode(stdout, resp.JSON201)
@@ -185,4 +188,22 @@ the answer there (hub daemon). With no daemon running it waits; with no thread i
 	cmd.Flags().StringVar(&thread, "thread", "", "the thread to run in: any message id (msg_…) of it")
 	cmd.Flags().StringVar(&key, "idempotency-key", "", "reuse a key to retry a write safely")
 	return cmd
+}
+
+// argFlags names a refused argument as the flag that sets it (#680): the hub's field `/args/<id>` (a JSON pointer) prints as
+// `--arg <id>`. Other fields are left as they are.
+func argFlags(p *client.Problem) *client.Problem {
+	if p == nil || p.Errors == nil {
+		return p
+	}
+	out := *p
+	errs := make([]client.FieldError, len(*p.Errors))
+	for i, e := range *p.Errors {
+		if id, ok := strings.CutPrefix(e.Field, "/args/"); ok && id != "" {
+			e.Field = "--arg " + strings.NewReplacer("~1", "/", "~0", "~").Replace(id)
+		}
+		errs[i] = e
+	}
+	out.Errors = &errs
+	return &out
 }

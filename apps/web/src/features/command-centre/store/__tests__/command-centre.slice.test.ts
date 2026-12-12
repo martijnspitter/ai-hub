@@ -31,16 +31,31 @@ describe("command centre slice", () => {
 		});
 	});
 
-	it("Esc closes from a view the command centre opened straight into", () => {
+	it("a view opened straight into has the root under it: Esc goes back to the root, then closes (#687)", () => {
+		let state = commandCentreReducer(
+			initial,
+			commandCentreChanged({ panel: "search", view: "search", query: "mig" }),
+		);
+		state = commandCentreReducer(state, commandCentreChanged({ escape: true }));
+		expect(state).toMatchObject({ panel: "search", query: "", stack: [] });
+
+		state = commandCentreReducer(state, commandCentreChanged({ escape: true }));
+		expect(state).toMatchObject({ panel: null, query: "", stack: [] });
+	});
+
+	it("back goes one view down, to the root at most, and never closes (#687)", () => {
 		let state = commandCentreReducer(
 			initial,
 			commandCentreChanged({ panel: "search", view: "search" }),
 		);
-		state = commandCentreReducer(state, commandCentreChanged({ escape: true }));
-		expect(state).toMatchObject({ panel: null, stack: [{ view: "search" }] });
+		state = commandCentreReducer(state, commandCentreChanged({ back: true }));
+		expect(state).toMatchObject({ panel: "search", stack: [] });
+
+		state = commandCentreReducer(state, commandCentreChanged({ back: true }));
+		expect(state).toMatchObject({ panel: "search", stack: [] });
 	});
 
-	it("pushes a view carrying the text over, and Esc pops it before closing", () => {
+	it("pushes a view carrying the text over; Esc goes back to the text the root had, then closes", () => {
 		let state = commandCentreReducer(initial, commandCentreChanged({ panel: "search" }));
 		state = commandCentreReducer(state, commandCentreChanged({ query: "mig" }));
 		state = commandCentreReducer(state, commandCentreChanged({ push: { view: "search" } }));
@@ -48,7 +63,7 @@ describe("command centre slice", () => {
 
 		state = commandCentreReducer(state, commandCentreChanged({ query: "migration" }));
 		state = commandCentreReducer(state, commandCentreChanged({ escape: true }));
-		expect(state).toMatchObject({ panel: "search", query: "migration", stack: [] });
+		expect(state).toMatchObject({ panel: "search", query: "mig", stack: [] });
 
 		state = commandCentreReducer(state, commandCentreChanged({ escape: true }));
 		expect(state).toMatchObject({ panel: null, query: "", stack: [] });
@@ -90,23 +105,24 @@ describe("command centre slice", () => {
 				query: "migration in:#dev",
 				highlighted: "t2",
 				stack: [{ view: "search", accessory: "direct" }],
-				floor: 0,
 			});
 		});
 
-		it("Esc from the floor view closes and remembers it", () => {
+		it("search opened with / and closed by clicking outside resumes in search, and Esc reaches the root (#687)", () => {
 			let state = open(initial, 0, { view: "search" });
 			state = commandCentreReducer(
 				state,
 				commandCentreChanged({ query: "mig", highlighted: "t1" }),
 			);
-			state = commandCentreReducer(state, commandCentreChanged({ escape: true, at: 10 }));
-			expect(open(state, 20)).toMatchObject({
+			state = close(state, 10);
+			const resumed = open(state, 20);
+			expect(resumed).toMatchObject({
 				query: "mig",
 				highlighted: "t1",
-				floor: 1,
 				stack: [{ view: "search" }],
 			});
+			const atRoot = commandCentreReducer(resumed, commandCentreChanged({ escape: true }));
+			expect(atRoot).toMatchObject({ panel: "search", query: "", stack: [] });
 		});
 
 		it("starts at the root after more than 90 seconds closed", () => {
@@ -131,7 +147,6 @@ describe("command centre slice", () => {
 			expect(fresh).toMatchObject({
 				query: "",
 				highlighted: null,
-				floor: 1,
 				stack: [{ view: "chat.direct", accessory: null }],
 			});
 		});
@@ -152,8 +167,14 @@ describe("command centre slice", () => {
 				state,
 				commandCentreChanged({ push: { view: "references.linkIssue" }, highlighted: "x" }),
 			);
+			state = commandCentreReducer(state, commandCentreChanged({ query: "ENG" }));
 			const closed = close(state, 10);
-			expect(open(closed, 20)).toMatchObject({ stack: [{ view: "search" }], highlighted: null });
+			// The view left on top is dropped, and with it its text: search gets back the text it had.
+			expect(open(closed, 20)).toMatchObject({
+				stack: [{ view: "search" }],
+				query: "",
+				highlighted: null,
+			});
 
 			const onlyBound = close(
 				commandCentreReducer(
@@ -206,7 +227,7 @@ describe("command centre slice", () => {
 			highlighted: "t1",
 			actionsOpen: true,
 		});
-		state = commandCentreReducer(state, commandCentreChanged({ pop: true }));
+		state = commandCentreReducer(state, commandCentreChanged({ back: true }));
 		expect(state).toMatchObject({ stack: [], highlighted: null, actionsOpen: false });
 	});
 

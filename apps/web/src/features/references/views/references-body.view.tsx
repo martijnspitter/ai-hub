@@ -70,7 +70,7 @@ export function ReferencesBodyView({
 							<ReferenceItemLink url={row.url} text={row.label} />
 							<Badge tone={row.state.tone}>{row.state.label}</Badge>
 							{row.ci && (
-								<Badge tone={row.ci.tone} data-testid="reference-ci" className="whitespace-nowrap">
+								<Badge tone={row.ci.tone} data-testid="reference-ci">
 									{row.ci.label}
 								</Badge>
 							)}

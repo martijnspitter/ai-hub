@@ -194,10 +194,12 @@ test("a refusal of the hub lands on the field it is about, with its hint, and th
 	await mockRunCommand(page, () => ({
 		problem: {
 			type: "about:blank",
-			title: "the argument ticket is not valid: no such ticket",
+			title: "Unprocessable Entity",
 			status: 422,
 			code: "invalid_argument",
+			detail: "the value is not valid: no such ticket",
 			hint: "Fix the value and run the command again.",
+			errors: [{ field: "/args/ticket", code: "invalid_argument", detail: "no such ticket" }],
 		},
 	}));
 	await openThread(page);
@@ -210,7 +212,7 @@ test("a refusal of the hub lands on the field it is about, with its hint, and th
 	await form.getByRole("button", { name: "Run" }).click();
 
 	await expect(form.getByRole("alert")).toHaveText(
-		"the argument ticket is not valid: no such ticket Fix the value and run the command again.",
+		"the value is not valid: no such ticket Fix the value and run the command again.",
 	);
 	await expect(form.getByRole("textbox", { name: /Ticket/ })).toHaveAttribute(
 		"aria-invalid",
@@ -238,8 +240,12 @@ test("a command without arguments runs at once in the thread; outside a thread i
 	await expect(form.getByRole("button", { name: "Run" })).toBeDisabled();
 	expect(asked).toHaveLength(0);
 
+	// The form's back button goes back to the root (#687), and Esc closes from there.
+	await form.getByRole("button", { name: "Back" }).click();
+	await expect(form).toHaveCount(0);
+	await expect(palette(page).getByRole("option", { name: /Write my standup/ })).toBeVisible();
 	await page.keyboard.press("Escape");
-	await page.keyboard.press("Escape");
+	await expect(palette(page)).toBeHidden();
 	await openThread(page);
 	await openPalette(page);
 	await page.keyboard.type("standup");

@@ -1,4 +1,4 @@
-// Search as a command-centre view (#403, #314): ⌘K → "Search threads for …" pushes the search view with the text, results
+// Search as a command-centre view (#403, #314): ⌘K → "Search threads and messages for …" pushes the search view with the text, results
 // come from the hub's `search` (debounced), the query's operators are chips, one dropdown says where, a detail pane shows
 // the best matching message on a wide screen, `↵` opens the thread at it, `Esc` goes back and then closes, and
 // `/search?q=` is a deep link into the view.
@@ -100,17 +100,17 @@ async function openPalette(page: Page) {
 	await expect(box(page)).toBeFocused();
 }
 
-/** ⌘K, type, and drill into the search view with Search threads for …. */
+/** ⌘K, type, and drill into the search view with Search threads and messages for …. */
 async function pushSearch(page: Page, text: string) {
 	await openPalette(page);
 	await page.keyboard.type(text);
 	await palette(page)
-		.getByRole("option", { name: /Search threads for/ })
+		.getByRole("option", { name: /Search threads and messages for/ })
 		.click();
 	await expect(breadcrumb(page)).toBeVisible();
 }
 
-test("⌘K → type → Search threads for … pushes the search view with the text, and results come after a pause", async ({
+test("⌘K → type → Search threads and messages for … pushes the search view with the text, and results come after a pause", async ({
 	page,
 }) => {
 	const asked = await mockSearch(page, () => ({ data: [hit, directHit] }));
@@ -232,7 +232,9 @@ test("⌘↵ opens the thread in the side panel and stays in the search; ⌘K li
 	await expect(breadcrumb(page)).toBeVisible();
 });
 
-test("Esc pops back to the root with the text kept, and Esc again closes", async ({ page }) => {
+test("Esc goes back to the root, which gets back the text it had, and Esc again closes", async ({
+	page,
+}) => {
 	await mockSearch(page, () => ({ data: [hit] }));
 	await pushSearch(page, "migration");
 	await page.keyboard.type(" plan");
@@ -240,33 +242,168 @@ test("Esc pops back to the root with the text kept, and Esc again closes", async
 	await page.keyboard.press("Escape");
 	await expect(breadcrumb(page)).toBeHidden();
 	await expect(palette(page)).toBeVisible();
-	await expect(box(page)).toHaveValue("migration plan");
+	await expect(box(page)).toHaveValue("migration");
 	await expect(box(page)).toBeFocused();
-	await expect(palette(page).getByRole("option", { name: /Search threads for/ })).toBeVisible();
+	await expect(
+		palette(page).getByRole("option", { name: /Search threads and messages for/ }),
+	).toBeVisible();
 
 	await page.keyboard.press("Escape");
 	await expect(palette(page)).toBeHidden();
 });
 
-test("/ opens the command centre in the search view", async ({ page }) => {
-	await mockSearch(page, () => ({ data: [hit] }));
-	await page.goto("/channels/dev");
-	await expect(page.getByRole("link", { name: "#dev" }).first()).toBeVisible();
+// #687: every view has the root under it, and there is always a way back.
+const backButton = (page: Page) => palette(page).getByRole("button", { name: "Back" });
+/** The row `↵` runs: the list highlights its first row. */
+const highlighted = (page: Page) => palette(page).locator('[role="option"][data-highlighted]');
 
+/** The root, as `Esc`, `⌫` or the back button leave it: no breadcrumb or back button, search as the first row. */
+async function expectRoot(page: Page) {
+	await expect(palette(page)).toBeVisible();
+	await expect(breadcrumb(page)).toBeHidden();
+	await expect(backButton(page)).toHaveCount(0);
+	await expect(box(page)).toHaveValue("");
+	await expect(box(page)).toBeFocused();
+	await expect(highlighted(page)).toHaveText(/^Search threads and messages/);
+}
+
+async function slash(page: Page) {
+	await page.goto("/channels/dev");
+	await expect(
+		page.getByRole("navigation", { name: "Conversations" }).getByRole("link", { name: "#dev" }),
+	).toBeVisible();
 	await page.keyboard.press("/");
 	await expect(breadcrumb(page)).toBeVisible();
 	await expect(box(page)).toBeFocused();
+}
+
+test("/ opens search on top of the root: Esc goes back to the root, then closes (#687)", async ({
+	page,
+}) => {
+	await mockSearch(page, () => ({ data: [hit] }));
+	await slash(page);
+	await page.keyboard.press("Escape");
+	await expectRoot(page);
 	await page.keyboard.press("Escape");
 	await expect(palette(page)).toBeHidden();
 });
 
-test("Search threads… at the root pushes the search view with the root's text, and the root lists no hits", async ({
+test("/ then Backspace: text is deleted first, an empty box goes back to the root (#687)", async ({
+	page,
+}) => {
+	await mockSearch(page, () => ({ data: [hit] }));
+	await slash(page);
+	await page.keyboard.type("mi");
+	await page.keyboard.press("Backspace");
+	await expect(box(page)).toHaveValue("m");
+	await page.keyboard.press("Backspace");
+	await expect(box(page)).toHaveValue("");
+	await expect(breadcrumb(page)).toBeVisible();
+
+	await page.keyboard.press("Backspace");
+	await expectRoot(page);
+	// At the root Backspace in an empty box does nothing.
+	await page.keyboard.press("Backspace");
+	await expectRoot(page);
+});
+
+test("the root starts with Search threads and messages, and Enter on it opens search (#687)", async ({
+	page,
+}) => {
+	await mockSearch(page, () => ({ data: [hit] }));
+	await openPalette(page);
+	await expect(highlighted(page)).toHaveText(/^Search threads and messages/);
+	await expect(highlighted(page).locator("kbd")).toHaveText(["/"]);
+	await page.keyboard.press("Enter");
+	await expect(breadcrumb(page)).toBeVisible();
+	await expect(box(page)).toHaveValue("");
+	await expect(box(page)).toBeFocused();
+	await page.keyboard.press("Escape");
+	await expectRoot(page);
+});
+
+test("a deep link /search?q= has the root under it too (#687)", async ({ page }) => {
+	await mockSearch(page, () => ({ data: [hit] }));
+	await page.goto("/search?q=migration");
+	await expect(resultRow(page)).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expectRoot(page);
+});
+
+test("closed by clicking outside and reopened, search resumes and Esc still reaches the root (#687, #648)", async ({
+	page,
+}) => {
+	await mockSearch(page, () => ({ data: [hit] }));
+	await slash(page);
+	await page.keyboard.type("migration");
+	await expect(resultRow(page)).toBeVisible();
+
+	await page.mouse.click(5, 5);
+	await expect(palette(page)).toBeHidden();
+	await page.keyboard.press("Control+k");
+	await expect(breadcrumb(page)).toBeVisible();
+	await expect(box(page)).toHaveValue("migration");
+
+	await page.keyboard.press("Escape");
+	await expectRoot(page);
+});
+
+for (const theme of ["light", "dark", "high-contrast"] as const) {
+	test(`the back button sits before the breadcrumb and goes back one level, ${theme} (#687)`, async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await mockSearch(page, () => ({ data: [hit] }));
+		await page.goto("/search?q=migration");
+		await expect(resultRow(page)).toBeVisible();
+		await page.evaluate(
+			(value) => document.documentElement.setAttribute("data-theme", value),
+			theme,
+		);
+		const back = await backButton(page).boundingBox();
+		const crumb = await breadcrumb(page).boundingBox();
+		expect(back?.width).toBe(32);
+		expect((back?.x ?? 0) + (back?.width ?? 0)).toBeLessThanOrEqual(crumb?.x ?? 0);
+		await backButton(page).hover();
+		await expect(page.getByText("Back · Esc", { exact: true })).toBeVisible();
+		await page.screenshot({ path: screenshotPath(`687-back-button-${theme}.png`) });
+
+		await backButton(page).click();
+		await expectRoot(page);
+		await page.screenshot({ path: screenshotPath(`687-root-search-first-${theme}.png`) });
+	});
+}
+
+test("on a phone the back button sits left of the box, 44px, and Cancel still closes (#687)", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await mockSearch(page, () => ({ data: [hit] }));
+	await page.goto("/search?q=migration");
+	await expect(resultRow(page)).toBeVisible();
+	const back = await backButton(page).boundingBox();
+	const field = await box(page).boundingBox();
+	expect(back?.width).toBe(44);
+	expect((back?.x ?? 0) + (back?.width ?? 0)).toBeLessThanOrEqual(field?.x ?? 0);
+	await page.screenshot({ path: screenshotPath("687-back-button-phone.png") });
+
+	await backButton(page).click();
+	await expect(breadcrumb(page)).toBeHidden();
+	await expect(highlighted(page)).toHaveText(/^Search threads and messages/);
+	await page.screenshot({ path: screenshotPath("687-root-phone.png") });
+	await palette(page).getByRole("button", { name: "Close the command centre" }).click();
+	await expect(palette(page)).toBeHidden();
+});
+
+test("Search threads and messages for … at the root pushes the search view with the root's text, and the root lists no hits", async ({
 	page,
 }) => {
 	const asked = await mockSearch(page, () => ({ data: [hit] }));
 	await openPalette(page);
 	await page.keyboard.type("migration");
-	await expect(palette(page).getByRole("option")).toHaveText([/Search threads for “migration”/]);
+	await expect(palette(page).getByRole("option")).toHaveText([
+		/Search threads and messages for “migration”/,
+	]);
 	await page.keyboard.press("Enter");
 	await expect(breadcrumb(page)).toBeVisible();
 	await expect(box(page)).toHaveValue("migration");
@@ -345,7 +482,7 @@ test("on a phone the accessory has its own row and the query field keeps the wid
 		.boundingBox();
 	const popup = await palette(page).boundingBox();
 	const whereBox = await where.boundingBox();
-	expect(field && popup && field.width >= popup.width / 2).toBe(true);
+	expect(field?.width ?? 0).toBeGreaterThanOrEqual((popup?.width ?? 0) / 2);
 	// The dropdown sits under the field, inside the bar's padding.
 	expect(field && whereBox && whereBox.y >= field.y + field.height).toBe(true);
 	expect(popup && whereBox && whereBox.x >= popup.x + 16).toBe(true);

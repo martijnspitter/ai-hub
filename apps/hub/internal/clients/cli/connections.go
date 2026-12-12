@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -61,13 +62,13 @@ func newConnectionsListCmd(opts *options, stdout io.Writer) *cobra.Command {
 				return err
 			}
 			tw := tabwriter.NewWriter(stdout, 0, 2, 2, ' ', 0)
-			_, _ = fmt.Fprintln(tw, "ID\tKIND\tSTATUS\tAPP / WORKSPACE\tINSTALLATION / TEAMS\tSET UP")
+			_, _ = fmt.Fprintln(tw, "ID\tKIND\tSTATUS\tAPP / WORKSPACE\tINSTALLATION / TEAMS\tSET UP\tWEBHOOK")
 			for _, c := range rows {
 				what, detail := fmt.Sprint(c.AppId), fmt.Sprint(c.InstallationId)
 				if c.Workspace != nil {
 					what, detail = *c.Workspace, strings.Join(derefList(c.Teams), ",")
 				}
-				_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", c.Id, c.Kind, c.Status, what, detail, when(&c.CreatedAt))
+				_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", c.Id, c.Kind, c.Status, what, detail, when(&c.CreatedAt), webhookShort(c, time.Now()))
 			}
 			return tw.Flush()
 		},
@@ -232,12 +233,130 @@ func printConnection(w io.Writer, asJSON bool, c client.Connection, verb string)
 			return err
 		}
 	}
+	var err error
 	if c.Workspace != nil {
-		_, err := fmt.Fprintf(w, "%s  %s  %s  workspace %s  teams %s  set up %s\n", c.Id, c.Kind, c.Status, *c.Workspace, strings.Join(derefList(c.Teams), ","), when(&c.CreatedAt))
+		_, err = fmt.Fprintf(w, "%s  %s  %s  workspace %s  teams %s  set up %s\n", c.Id, c.Kind, c.Status, *c.Workspace, strings.Join(derefList(c.Teams), ","), when(&c.CreatedAt))
+	} else {
+		_, err = fmt.Fprintf(w, "%s  %s  %s  app %d  installation %d  set up %s\n", c.Id, c.Kind, c.Status, c.AppId, c.InstallationId, when(&c.CreatedAt))
+	}
+	if err != nil || c.Status != "active" {
 		return err
 	}
-	_, err := fmt.Fprintf(w, "%s  %s  %s  app %d  installation %d  set up %s\n", c.Id, c.Kind, c.Status, c.AppId, c.InstallationId, when(&c.CreatedAt))
+	_, err = fmt.Fprintf(w, "webhook: %s\n", webhookLong(c, time.Now()))
 	return err
+}
+
+// Connection health (#651): whether the service's webhook reaches the hub, in the four states the web's Connections card shows.
+const (
+	webhookLive    = "live"
+	webhookNoneYet = "none_yet"
+	webhookQuiet   = "quiet"
+	webhookRefused = "refused"
+)
+
+// liveFor is how recent the last verified delivery has to be for a connection to have live events.
+const liveFor = 24 * time.Hour
+
+// refusedAfter is how old the last verified delivery has to be before a refusal that came after it turns the line to
+// "refused" (#691). The webhook URL is public, so anyone can post a delivery with a wrong signature: while verified ones
+// keep arriving, a refusal is a note on "live events", not the state. The web's Connections card uses the same rule.
+const refusedAfter = time.Hour
+
+// webhookState is the state of a connection's webhook at now: refused when a refusal came after the last verified
+// delivery and that one is an hour old or more (or there never was one), none yet when nothing ever arrived, live with a
+// delivery in the last 24 hours, quiet (no live events since …) otherwise.
+func webhookState(c client.Connection, now time.Time) string {
+	switch {
+	case c.LastRejectedAt != nil && (c.LastDeliveryAt == nil ||
+		(c.LastRejectedAt.After(*c.LastDeliveryAt) && now.Sub(*c.LastDeliveryAt) >= refusedAfter)):
+		return webhookRefused
+	case c.LastDeliveryAt == nil:
+		return webhookNoneYet
+	case now.Sub(*c.LastDeliveryAt) < liveFor:
+		return webhookLive
+	default:
+		return webhookQuiet
+	}
+}
+
+// strayRefusal is whether a live line carries a note of a refusal: one in the last 24 hours that isn't the state.
+func strayRefusal(c client.Connection, now time.Time) bool {
+	return c.LastRejectedAt != nil && now.Sub(*c.LastRejectedAt) < liveFor && webhookState(c, now) == webhookLive
+}
+
+// webhookShort is the list's column: "-" for a revoked connection.
+func webhookShort(c client.Connection, now time.Time) string {
+	if c.Status != "active" {
+		return "-"
+	}
+	switch webhookState(c, now) {
+	case webhookRefused:
+		return "refused: " + refusedBecause(c)
+	case webhookNoneYet:
+		return "no live events yet"
+	case webhookLive:
+		if strayRefusal(c, now) {
+			return "live events (one refused " + c.LastRejectedAt.Local().Format("2006-01-02") + ")"
+		}
+		return "live events"
+	default:
+		return "no live events since " + c.LastDeliveryAt.Local().Format("2006-01-02")
+	}
+}
+
+// webhookLong is get's line: the state and what to do about it.
+func webhookLong(c client.Connection, now time.Time) string {
+	service, where := "GitHub", "the GitHub App's settings"
+	if c.Kind == "linear" {
+		service, where = "Linear", "the Linear webhook's settings"
+	}
+	switch webhookState(c, now) {
+	case webhookRefused:
+		line := fmt.Sprintf("deliveries refused: %s (last %s)", refusedBecause(c), when(c.LastRejectedAt))
+		switch deref(c.LastRejectedReason) {
+		case "invalid_signature":
+			return line + ". The webhook secret in " + where + " must be the one the hub holds: set it there again, or revoke and create the connection with the right one."
+		case "stale_delivery":
+			return line + ". Check the hub's clock (NTP): it must be within a minute of " + service + "'s."
+		}
+		return line + "."
+	case webhookNoneYet:
+		return "no live events yet. " + service + " sends one when something changes; check the webhook URL and secret in " + where + "."
+	case webhookLive:
+		line := "live events (last " + when(c.LastDeliveryAt) + ")."
+		if strayRefusal(c, now) {
+			line += " " + strayNote(c) + " Verified deliveries still arrive: the webhook URL is public, so anyone can send to it."
+		}
+		return line
+	default:
+		return "no live events since " + when(c.LastDeliveryAt) + ". The hub fetches every few minutes instead; check the webhook URL and secret in " + where + "."
+	}
+}
+
+// strayNote says which delivery was refused, and when.
+func strayNote(c client.Connection) string {
+	on := c.LastRejectedAt.Local().Format("2006-01-02")
+	switch deref(c.LastRejectedReason) {
+	case "invalid_signature":
+		return "A delivery with a wrong signature was refused on " + on + "."
+	case "stale_delivery":
+		return "A delivery stamped more than a minute off the hub's clock was refused on " + on + "."
+	default:
+		return "A delivery was refused on " + on + " (" + refusedBecause(c) + ")."
+	}
+}
+
+func refusedBecause(c client.Connection) string {
+	switch r := deref(c.LastRejectedReason); r {
+	case "invalid_signature":
+		return "wrong signature"
+	case "stale_delivery":
+		return "time off by more than a minute"
+	case "":
+		return "unknown reason"
+	default:
+		return r
+	}
 }
 
 // readSecret reads a secret from a file, or from stdin for "-". The content is never echoed or put in an error.

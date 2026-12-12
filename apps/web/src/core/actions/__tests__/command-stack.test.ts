@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+	back,
 	emptyStack,
 	escapeStack,
 	openStack,
-	pop,
 	push,
 	setAccessory,
 	setQuery,
@@ -11,12 +11,11 @@ import {
 } from "../command-stack";
 
 describe("the command centre's navigation stack", () => {
-	it("starts at the root, or in a view when opened with one", () => {
+	it("starts at the root, or in a view on top of the root when opened with one (no floor, #687)", () => {
 		expect(emptyStack.entries).toEqual([]);
 		expect(openStack("search", "migration")).toEqual({
-			entries: [{ view: "search", accessory: null }],
+			entries: [{ view: "search", accessory: null, below: "" }],
 			query: "migration",
-			floor: 1,
 		});
 		expect(openStack(null).entries).toEqual([]);
 	});
@@ -28,28 +27,30 @@ describe("the command centre's navigation stack", () => {
 		expect(push(typed, "search").entries.map((entry) => entry.view)).toEqual(["search"]);
 	});
 
-	it("pops one view and keeps the text, whatever it became meanwhile", () => {
+	it("goes back one view: the text of the view left is dropped, the view below gets back the text it had", () => {
 		const pushed = push(setQuery(emptyStack, "mig"), "search");
 		const refined = setQuery(pushed, "migration in:#dev");
-		expect(pop(refined)).toEqual({ entries: [], query: "migration in:#dev", floor: 0 });
-		expect(pop(emptyStack)).toEqual(emptyStack);
+		expect(back(refined)).toEqual({ entries: [], query: "mig" });
+		expect(back(emptyStack)).toEqual(emptyStack);
+		// Opened straight into a view, the root under it starts empty.
+		expect(back(openStack("search", "migration"))).toEqual({ entries: [], query: "" });
 	});
 
 	it("stacks views and keeps an accessory choice per view", () => {
 		const two = push(push(emptyStack, "a"), "b");
 		const chosen = setAccessory(two, "dev");
-		expect(top(chosen)).toEqual({ view: "b", accessory: "dev" });
-		expect(pop(chosen).entries).toEqual([{ view: "a", accessory: null }]);
+		expect(top(chosen)).toEqual({ view: "b", accessory: "dev", below: "" });
+		expect(back(chosen).entries).toEqual([{ view: "a", accessory: null, below: "" }]);
 		expect(setAccessory(emptyStack, "dev")).toEqual(emptyStack);
 	});
 
-	it("Esc pops while there is a view, and closes at the root", () => {
+	it("Esc goes back while there is a view, and closes at the root", () => {
 		const pushed = push(emptyStack, "search");
 		expect(escapeStack(pushed)).toEqual({ stack: emptyStack, close: false });
 		expect(escapeStack(emptyStack)).toEqual({ stack: emptyStack, close: true });
-		// Opened straight into a view there is no root to come back to: Esc closes from the view.
-		const direct = openStack("search");
-		expect(escapeStack(direct)).toEqual({ stack: direct, close: true });
+		// Opened straight into a view, the root is under it: Esc reaches the root, then closes.
+		const direct = openStack("search", "mig");
+		expect(escapeStack(direct)).toEqual({ stack: { entries: [], query: "" }, close: false });
 		expect(escapeStack(push(direct, "more"))).toEqual({ stack: direct, close: false });
 	});
 });
@@ -60,8 +61,9 @@ describe("a form view's param", () => {
 		expect(top(form)).toEqual({
 			view: "extensions.arguments",
 			accessory: null,
+			below: "",
 			param: "acme-flow/gate",
 		});
-		expect(top(push(emptyStack, "search"))).toEqual({ view: "search", accessory: null });
+		expect(top(push(emptyStack, "search"))).toEqual({ view: "search", accessory: null, below: "" });
 	});
 });

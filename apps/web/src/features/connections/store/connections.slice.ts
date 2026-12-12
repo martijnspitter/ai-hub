@@ -121,6 +121,8 @@ const connectionsSlice = createSlice({
 							event.payload;
 						state.masterKeyMissing = null;
 						if (state.items) {
+							// The event says nothing of the webhook: what a read already told stays (#651).
+							const known = state.items.find((item) => item.id === connection_id);
 							state.items = upsert(state.items, {
 								id: connection_id,
 								kind,
@@ -133,6 +135,9 @@ const connectionsSlice = createSlice({
 								createdAt: event.occurred_at,
 								revokedBy: null,
 								revokedAt: null,
+								lastDeliveryAt: known?.lastDeliveryAt ?? null,
+								lastRejectedAt: known?.lastRejectedAt ?? null,
+								lastRejectedReason: known?.lastRejectedReason ?? null,
 							});
 						}
 					} else if (isEventOfType(event, CONNECTION_REVOKED) && state.items) {

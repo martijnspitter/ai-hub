@@ -67,3 +67,11 @@ SELECT EXISTS (
       AND EXISTS (SELECT 1 FROM swarm_sub_agents s WHERE s.swarm_id = w.id AND s.state IN ('done', 'failed')
                   AND (sqlc.narg(since)::timestamptz IS NULL OR s.updated_at > sqlc.narg(since)::timestamptz))
 ) AS allowed;
+
+-- name: SubAgentsLedFrom :many
+-- The sub-agents of the swarms at work that were started from this thread (#612), oldest swarm first: what the thread's
+-- Overview shows to everyone who reads the thread. Never the brief or its thread.
+SELECT w.id AS swarm_id, w.agent_id, s.number, s.state, s.updated_at
+FROM swarms w JOIN swarm_sub_agents s ON s.swarm_id = w.id
+WHERE w.thread_id = sqlc.arg(thread_id)::text AND w.state = 'working'
+ORDER BY w.seq, s.number;

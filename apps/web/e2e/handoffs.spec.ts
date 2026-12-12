@@ -208,9 +208,14 @@ test.describe("on a wide screen", () => {
 		await expect(page).toHaveURL(/\/agents\/agt_bob$/);
 	});
 
-	test("Esc leaves the view and the command centre, back to the thread", async ({ page }) => {
+	test("Esc goes back to the root, and again leaves the command centre, back to the thread", async ({
+		page,
+	}) => {
 		await listAgents(page);
 		await openView(page);
+		await page.keyboard.press("Escape");
+		await expect(breadcrumb(page)).toBeHidden();
+		await expect(palette(page)).toBeVisible();
 		await page.keyboard.press("Escape");
 		await expect(palette(page)).toBeHidden();
 		await expect(page).toHaveURL(/\/channels\/dev\/threads\/msg_root$/);

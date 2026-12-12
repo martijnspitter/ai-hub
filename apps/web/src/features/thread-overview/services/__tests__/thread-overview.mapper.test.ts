@@ -366,7 +366,6 @@ describe("progress (#278, #652)", () => {
 		const rows = progressOf(withTopics({ ...empty, waitingOn }, items))?.rows ?? [];
 
 		expect(rows[0]).toMatchObject({
-			kindLabel: "Ask",
 			who: null,
 			waiting: expect.stringMatching(/^Waiting on Anna, Anna's agent \u00b7 since .+/),
 			messageId: "msg_a",
@@ -405,13 +404,19 @@ describe("progress (#278, #652)", () => {
 		expect(rows.map((r) => r.messageId)).toEqual(["msg_a", null, "msg_h", null]);
 	});
 
-	it("shows a kind or bucket it doesn't know as its own word", () => {
+	it("shows a bucket it doesn't know as its own word", () => {
 		const rows = progressOf(withTopics(empty, [items[5] as Topic]))?.rows ?? [];
 
-		expect(rows[0]).toMatchObject({
-			kindLabel: "mystery",
-			bucket: { label: "parked", tone: "neutral" },
-		});
+		expect(rows[0]).toMatchObject({ title: "Odd", bucket: { label: "parked", tone: "neutral" } });
+	});
+
+	it("doesn't name a row's kind: the tag and the waiting line say what matters (#689)", () => {
+		const rows = progressOf(withTopics({ ...empty, waitingOn }, items))?.rows ?? [];
+
+		expect(rows.length).toBeGreaterThan(0);
+		for (const row of rows) {
+			expect(row).not.toHaveProperty("kindLabel");
+		}
 	});
 
 	it("is hidden when only pull requests and issues are topics", () => {

@@ -163,6 +163,49 @@ func TestRunningACommandQueuesAnInvocationForTheInvokersAgent(t *testing.T) {
 	wantExtProblem(t, "an unknown command", http.StatusNotFound, "command_not_found", r.StatusCode(), r.ApplicationproblemJSONDefault)
 }
 
+// An argument refusal names the argument it is about (#680): one field error, a JSON pointer into the request (`/args/<id>`),
+// next to the code and the hint, so a form puts it on its field without reading the message.
+func TestEachArgumentRefusalNamesItsField(t *testing.T) {
+	t.Parallel()
+	w := newScopeWorld(t)
+	args := []client.CommandArg{
+		{Id: "ticket", Title: "Ticket", Type: client.CommandArgTypeInteger, Required: true},
+		{Id: "depth", Title: "Depth", Type: client.CommandArgTypeChoice, Options: &[]string{"short", "long"}, Default: ptr("short")},
+		{Id: "dry-run", Title: "Dry run", Type: client.CommandArgTypeBoolean},
+	}
+	r, err := w.anna.RegisterExtensionWithResponse(context.Background(), &client.RegisterExtensionParams{IdempotencyKey: key()}, client.RegisterExtensionRequest{
+		Id: "acme-flow", Name: "Flow", Version: "0.1.0", Commands: []client.CommandDeclaration{
+			{Id: "gate", Kind: client.CommandKindPrompt, Title: "Is this needed?", Effects: client.CommandEffectsRead, Args: &args},
+		},
+	})
+	if err != nil || r.JSON201 == nil {
+		t.Fatalf("register_extension: %v %d %s", err, r.StatusCode(), r.Body)
+	}
+
+	for name, c := range map[string]struct {
+		args        map[string]string
+		code, field string
+	}{
+		"a missing argument":                          {map[string]string{}, "missing_argument", "/args/ticket"},
+		"an empty argument":                           {map[string]string{"ticket": ""}, "missing_argument", "/args/ticket"},
+		"not an integer":                              {map[string]string{"ticket": "x1"}, "invalid_argument", "/args/ticket"},
+		"not a boolean":                               {map[string]string{"ticket": "4", "dry-run": "maybe"}, "invalid_argument", "/args/dry-run"},
+		"not one of the choices":                      {map[string]string{"ticket": "4", "depth": "deep"}, "invalid_argument", "/args/depth"},
+		"an unknown argument":                         {map[string]string{"ticket": "4", "colour": "red"}, "unknown_argument", "/args/colour"},
+		"an unknown argument with pointer characters": {map[string]string{"ticket": "4", "a/b~c": "red"}, "unknown_argument", "/args/a~1b~0c"},
+	} {
+		r := runCommand(t, w.anna, "acme-flow", "gate", "", c.args)
+		p := r.ApplicationproblemJSONDefault
+		wantExtProblem(t, name, http.StatusUnprocessableEntity, c.code, r.StatusCode(), p)
+		if p.Errors == nil || len(*p.Errors) != 1 {
+			t.Fatalf("%s: want one field error, got %s", name, r.Body)
+		}
+		if fe := (*p.Errors)[0]; fe.Field != c.field || fe.Code != c.code || fe.Detail == "" {
+			t.Fatalf("%s: want the field %s (%s) with a detail, got %+v", name, c.field, c.code, fe)
+		}
+	}
+}
+
 func TestSomeoneElsesPersonalCommandIsInvisible(t *testing.T) {
 	t.Parallel()
 	w := newScopeWorld(t)

@@ -277,3 +277,25 @@ SELECT DISTINCT thread_id, message_id FROM thread_references WHERE repo_key = $1
 -- name: BareMessagesReferencing :many
 -- The messages that mention #number without a repo: the caller keeps those whose thread's repo is the item's.
 SELECT DISTINCT thread_id, message_id FROM thread_references WHERE repo_key = '' AND number = $1;
+
+-- name: NoteDelivery :exec
+-- A verified delivery (#651), at most one write a minute per connection; at once when the last word was a refusal, so the
+-- newer of the two is always what happened last.
+INSERT INTO connection_health (connection_id, last_delivery_at) VALUES (sqlc.arg(connection_id), sqlc.arg(at))
+ON CONFLICT (connection_id) DO UPDATE SET last_delivery_at = EXCLUDED.last_delivery_at
+WHERE connection_health.last_delivery_at IS NULL
+   OR connection_health.last_delivery_at <= EXCLUDED.last_delivery_at - interval '1 minute'
+   OR connection_health.last_rejected_at >= connection_health.last_delivery_at;
+
+-- name: NoteRejection :exec
+-- A refused delivery (#651): only the reason code. Throttled as NoteDelivery; at once when the reason changes or the last word
+-- was a verified delivery.
+INSERT INTO connection_health (connection_id, last_rejected_at, last_rejected_reason) VALUES (sqlc.arg(connection_id), sqlc.arg(at), sqlc.arg(reason))
+ON CONFLICT (connection_id) DO UPDATE SET last_rejected_at = EXCLUDED.last_rejected_at, last_rejected_reason = EXCLUDED.last_rejected_reason
+WHERE connection_health.last_rejected_at IS NULL
+   OR connection_health.last_rejected_at <= EXCLUDED.last_rejected_at - interval '1 minute'
+   OR connection_health.last_delivery_at >= connection_health.last_rejected_at
+   OR connection_health.last_rejected_reason <> EXCLUDED.last_rejected_reason;
+
+-- name: HealthOfConnections :many
+SELECT * FROM connection_health WHERE connection_id = ANY(sqlc.arg(ids)::text[]);

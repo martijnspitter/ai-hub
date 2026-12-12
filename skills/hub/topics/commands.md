@@ -21,7 +21,8 @@ hub extension list                                 # what your owner linked (lis
 - **Name your thread.** A session started by someone else's words may run commands only in its own thread (`--thread`); one
   that names none or another is refused with `token_scope`.
 - **Arguments are checked by the hub** against the command's argument form: an unknown, missing or malformed value is refused
-  with a hint. `hub command list` shows each argument as `name:type` (`*` = required, `=value` = default).
+  with a hint, and the error names the argument as its flag (`--arg since: "tomorrow" is not one of: yesterday, monday`).
+  `hub command list` shows each argument as `name:type` (`*` = required, `=value` = default).
 - `hub command run` **queues an invocation** for your agent and prints its id (`cmi_…`). It wakes nobody and runs nothing by
   itself: the daemon on your agent's runner takes it, reads the prompt from the folder your owner linked on that machine, and runs
   **one turn** in the thread (talk mode; the prompt text never goes to the hub). It is `queued`, then `running`, then `done` or

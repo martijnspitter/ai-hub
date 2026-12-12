@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/extmanifest"
@@ -65,6 +66,26 @@ func TestInvokeFillsDefaultsAndChecksTheArguments(t *testing.T) {
 	kerneltest.Given(t, state{}, none).When(run(&standup, with(map[string]string{"channel": "eng", "since": "tomorrow"}))).ThenError("invalid_argument")
 	kerneltest.Given(t, state{}, none).When(run(&standup, with(map[string]string{"channel": "eng", "colour": "red"}))).ThenError("unknown_argument")
 	kerneltest.Given(t, state{}, none).When(run(nil, with(nil))).ThenError("command_not_found")
+}
+
+func TestAnArgumentRefusalNamesItsField(t *testing.T) {
+	for name, c := range map[string]struct {
+		args                map[string]string
+		field, code, detail string
+	}{
+		"missing":      {nil, "/args/channel", "missing_argument", "required"},
+		"not a choice": {map[string]string{"channel": "eng", "since": "tomorrow"}, "/args/since", "invalid_argument", `"tomorrow" is not one of: yesterday, monday`},
+		"unknown":      {map[string]string{"channel": "eng", "a/b~c": "red"}, "/args/a~1b~0c", "unknown_argument", "not an argument of standup"},
+	} {
+		_, err := CheckArgs(standup, c.args)
+		var ke *kernel.Error
+		if !errors.As(err, &ke) || len(ke.Fields) != 1 {
+			t.Fatalf("%s: want one field error, got %v", name, err)
+		}
+		if got, want := ke.Fields[0], (kernel.FieldError{Field: c.field, Code: c.code, Detail: c.detail}); got != want {
+			t.Fatalf("%s: got %+v, want %+v", name, got, want)
+		}
+	}
 }
 
 func TestAWriteCommandNeedsAnOwnerTurn(t *testing.T) {

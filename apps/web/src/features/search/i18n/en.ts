@@ -1,6 +1,6 @@
 // English copy of the search feature. Merged into the app bundle in app/i18n.ts.
 export const en = {
-	"actions.search.open": "Search threads…",
+	"actions.search.open": "Search threads and messages",
 
 	"search.placeholder": 'Words, "phrases", in:#dev, from:@anna…',
 	"search.idle": "Type what you remember. Add filters to narrow it down:",

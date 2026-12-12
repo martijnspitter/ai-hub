@@ -390,7 +390,9 @@ export function useChat(
 	const onFocusMessage = (id: string) =>
 		threadId && void selection.changeSelection(messageFocusScope(threadId), "set", [id], id);
 	const closePicker = () =>
-		reactScope && void actions.runById("reaction.close", contextOf({ reactScope }));
+		reactScope &&
+		reacting &&
+		void actions.runById("reaction.close", contextOf({ reactScope, reactingMessageId: reacting }));
 	const reactions = {
 		onFocusMessage,
 		onClosePicker: closePicker,

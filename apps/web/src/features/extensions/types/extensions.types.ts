@@ -51,7 +51,11 @@ export interface FormDraft {
 export interface FormRefusal {
 	readonly code: string;
 	readonly title: string;
+	/** What the hub said went wrong this time; "" when it said nothing more than the title. */
+	readonly detail: string;
 	readonly hint: string;
+	/** The argument the hub named in the problem's fields (`/args/<id>`, #680); "" when it named none. */
+	readonly field: string;
 }
 
 export interface FormDraftChange {

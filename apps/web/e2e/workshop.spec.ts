@@ -105,6 +105,17 @@ for (const theme of themes) {
 			// An agent is a hexagon and a person is round, in every theme.
 			await expect(workshop.locator('[data-avatar="hexagon"]').first()).toBeVisible();
 			await expect(workshop.locator('[data-avatar="round"]').first()).toBeVisible();
+			// A tag beside a long title in a narrow box keeps one line (#689).
+			const tag = workshop.locator('[data-sample="badge-narrow"]').getByText("In progress");
+			const height = await tag.evaluate((el) => {
+				const style = getComputedStyle(el);
+				const line =
+					Number.parseFloat(style.lineHeight) +
+					Number.parseFloat(style.paddingTop) +
+					Number.parseFloat(style.paddingBottom);
+				return { actual: el.getBoundingClientRect().height, line };
+			});
+			expect(height.actual).toBeLessThanOrEqual(height.line + 1);
 			// No raw colour: the page is drawn from the theme's tokens.
 			const colours = await page.evaluate(() => {
 				const style = getComputedStyle(document.body);
@@ -245,7 +256,7 @@ test.describe("the command centre drill-down demo", () => {
 		await expect(box(page)).toBeFocused();
 	}
 
-	test("local items: the command centre filters them as you type, with a detail pane and Esc closes", async ({
+	test("local items: the command centre filters them as you type, with a detail pane; Esc goes back to the root, then closes", async ({
 		page,
 	}) => {
 		await openDemo(page, /Open the view with local items/);
@@ -266,6 +277,10 @@ test.describe("the command centre drill-down demo", () => {
 		await page.keyboard.type("zzz");
 		await expect(palette(page).getByText("Nothing matches “lanzzz”.")).toBeVisible();
 
+		// The root is under the view (#687): Esc goes back to it, and closes from there.
+		await page.keyboard.press("Escape");
+		await expect(palette(page).getByText("Local", { exact: true })).toBeHidden();
+		await expect(box(page)).toHaveValue("");
 		await page.keyboard.press("Escape");
 		await expect(palette(page)).toBeHidden();
 	});

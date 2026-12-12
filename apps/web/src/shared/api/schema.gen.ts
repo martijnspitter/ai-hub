@@ -794,6 +794,9 @@ export interface paths {
          *     - `status` (deprecated): the Overview as a `status@1` card, for clients that haven't moved to `overview` yet.
          *     - `agents`: what every agent answering in the thread is doing, as `get_thread_activity` (idle ones left out).
          *       State only: never a transcript or a session's notes (ADR-0007).
+         *     - `sub_agents`: the sub-agents of the swarms led from this thread that are still at work (#612), each with its state.
+         *       Everyone who reads the thread sees how many there are and their state, never a brief, a brief thread or the swarm
+         *       channel (`01-domain-model.md`, Swarms).
          *     - `waiting_on`: the open asks (wake approvals are the agent's state above), the handoffs that are not finished, each with
          *       who it waits on.
          *     - `references`: the pull requests and issues the thread's messages mention (as #267 reads them: a GitHub URL,
@@ -1769,7 +1772,9 @@ export interface paths {
          * Run a command
          * @description Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
          *     the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
-         *     in). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
+         *     in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
+         *     pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
+         *     wrong with the value), so a client puts it on the argument's field without reading the message (#680). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
          *     must be in your catalog (or your owner's, for an agent): someone else's personal command is 404
          *     `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
          *     a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
@@ -2408,7 +2413,8 @@ export interface paths {
         };
         /**
          * Read a connection
-         * @description One connection: its service, status, the GitHub App's id and installation and who set it up (or revoked it). Never a
+         * @description One connection: its service, status, the GitHub App's id and installation, who set it up (or revoked it) and when the
+         *     hub last heard from the service's webhook (`last_delivery_at`, `last_rejected_at`, `last_rejected_reason`). Never a
          *     secret. Admins only, with a person token (403 `person_only` for agents, 403 `admin_required` for members); 404
          *     `connection_not_found` for an unknown id.
          */
@@ -4798,6 +4804,26 @@ export interface components {
              */
             queued_message_ids?: string[];
         };
+        /**
+         * @description A sub-agent of a swarm led from the thread (#612), as everyone who reads the thread sees it: whose it is and its state.
+         *     Never its brief, its brief thread or the swarm channel: those stay with the agent and its owner (`get_swarm`).
+         */
+        ThreadSubAgent: {
+            /** @description The agent that leads the swarm; the sub-agent acts as it. */
+            agent: components["schemas"]["Actor"];
+            /** @description `swm_…`, to tell two swarms of the thread apart. Only the agent and its owner can read the swarm. */
+            swarm_id: string;
+            /** @description Its number in the swarm, from 1. */
+            number: number;
+            /** @description How it is named, "Anna's agent › sub-agent 2". */
+            label: string;
+            state: components["schemas"]["SubAgentState"];
+            /**
+             * Format: date-time
+             * @description When the state began.
+             */
+            since: string;
+        };
         /** @description Where a thread stands now (#364), the sections of the thread's Overview. */
         ThreadOverview: {
             /** @description The thread's id (its root message). */
@@ -4812,6 +4838,11 @@ export interface components {
             state: "open" | "closed" | "archived";
             /** @description What the agents answering in the thread are doing now, as `get_thread_activity`; none when nobody is. */
             agents: components["schemas"]["AgentActivity"][];
+            /**
+             * @description The sub-agents of the swarms led from the thread that are still at work, oldest swarm first, then by number; empty when
+             *     there are none. Count and state only (#612). The hub always sends it (from API 0.4.22).
+             */
+            sub_agents?: components["schemas"]["ThreadSubAgent"][];
             /** @description Open asks and unfinished handoffs of the thread, oldest first. */
             waiting_on: components["schemas"]["ThreadWaitingOn"][];
             /** @description The pull requests and issues of the thread, once each, in order of appearance, then those linked by the thread's agent branch. With the org's GitHub connection their state is live (ADR-0037); everyone who reads the thread reads them. */
@@ -5310,6 +5341,24 @@ export interface components {
             revoked_by: string | null;
             /** Format: date-time */
             revoked_at: string | null;
+            /**
+             * Format: date-time
+             * @description When the hub last received a delivery from the service's webhook with a valid signature (#651); null when it never
+             *     has. Recorded at most once a minute per connection, so it can be up to a minute behind. Not an event: a rebuild of
+             *     the read models keeps it.
+             */
+            last_delivery_at?: string | null;
+            /**
+             * Format: date-time
+             * @description When the hub last refused a delivery from the service's webhook; null when it never has. Throttled as `last_delivery_at`.
+             */
+            last_rejected_at?: string | null;
+            /**
+             * @description Why the last refused delivery was refused, the code the hub answered: `invalid_signature` (the webhook's secret in
+             *     GitHub or Linear isn't the one the hub holds) or `stale_delivery` (Linear: the delivery's time is more than a minute
+             *     from the hub's clock). Null when none was refused. Nothing of the refused request itself is kept.
+             */
+            last_rejected_reason?: string | null;
         };
         CreateConnectionRequest: {
             /** @description The service, `github` or `linear`. */
@@ -7100,6 +7149,11 @@ export interface components {
             max_sub_agents: number;
             /** @description The SHA-256 (hex) of the swarm key it was started with. A runner runs sub-agents only for swarms whose hash matches a key it issued. */
             key_hash: string;
+            /**
+             * @description The thread the swarm is led from: the thread of the session that started it (its token's, never the request's).
+             *     Absent for a swarm started without a session. The Overview of that thread shows its sub-agents (#612).
+             */
+            lead_thread_id?: string;
             sub_agents: components["schemas"]["SubAgent"][];
             /** Format: date-time */
             created_at: string;
@@ -7150,6 +7204,18 @@ export interface components {
         };
     };
     responses: {
+        /**
+         * @description An error, as RFC 9457 problem details. A refused argument is named in `errors` (`field`: `/args/<id>`), next to
+         *     the problem's `code` and `hint` (#680).
+         */
+        ArgumentProblem: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
         /** @description An error, as RFC 9457 problem details. */
         Problem: {
             headers: {
@@ -8964,6 +9030,34 @@ export interface operations {
                      *           "state": "working",
                      *           "runner_offline": false,
                      *           "since": "2026-12-01T10:05:00Z"
+                     *         }
+                     *       ],
+                     *       "sub_agents": [
+                     *         {
+                     *           "agent": {
+                     *             "type": "agent",
+                     *             "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *             "handle": "anna/agent",
+                     *             "display_name": "Anna's agent"
+                     *           },
+                     *           "swarm_id": "swm_01jd7k6n9fexbr5q2w8y3zt4hs",
+                     *           "number": 1,
+                     *           "label": "Anna's agent › sub-agent 1",
+                     *           "state": "running",
+                     *           "since": "2026-12-01T10:31:05Z"
+                     *         },
+                     *         {
+                     *           "agent": {
+                     *             "type": "agent",
+                     *             "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *             "handle": "anna/agent",
+                     *             "display_name": "Anna's agent"
+                     *           },
+                     *           "swarm_id": "swm_01jd7k6n9fexbr5q2w8y3zt4hs",
+                     *           "number": 2,
+                     *           "label": "Anna's agent › sub-agent 2",
+                     *           "state": "done",
+                     *           "since": "2026-12-01T10:52:00Z"
                      *         }
                      *       ],
                      *       "waiting_on": [
@@ -11249,7 +11343,7 @@ export interface operations {
                     "application/json": components["schemas"]["CommandInvocation"];
                 };
             };
-            default: components["responses"]["Problem"];
+            default: components["responses"]["ArgumentProblem"];
         };
     };
     list_command_invocations: {
@@ -12663,7 +12757,10 @@ export interface operations {
                      *           "created_by": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
                      *           "created_at": "2026-12-10T09:00:00Z",
                      *           "revoked_by": null,
-                     *           "revoked_at": null
+                     *           "revoked_at": null,
+                     *           "last_delivery_at": "2026-12-11T08:58:12Z",
+                     *           "last_rejected_at": null,
+                     *           "last_rejected_reason": null
                      *         }
                      *       ],
                      *       "next_cursor": null
@@ -12757,7 +12854,10 @@ export interface operations {
                      *       "created_by": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
                      *       "created_at": "2026-12-10T09:00:00Z",
                      *       "revoked_by": null,
-                     *       "revoked_at": null
+                     *       "revoked_at": null,
+                     *       "last_delivery_at": null,
+                     *       "last_rejected_at": "2026-12-11T08:58:12Z",
+                     *       "last_rejected_reason": "invalid_signature"
                      *     }
                      */
                     "application/json": components["schemas"]["Connection"];
@@ -14441,6 +14541,7 @@ export interface operations {
                      *           "state": "working",
                      *           "max_sub_agents": 3,
                      *           "key_hash": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+                     *           "lead_thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
                      *           "sub_agents": [
                      *             {
                      *               "number": 1,

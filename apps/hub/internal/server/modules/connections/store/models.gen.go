@@ -22,6 +22,13 @@ type Connection struct {
 	Teams          []string
 }
 
+type ConnectionHealth struct {
+	ConnectionID       string
+	LastDeliveryAt     *time.Time
+	LastRejectedAt     *time.Time
+	LastRejectedReason string
+}
+
 type GithubCheck struct {
 	RepoKey    string
 	HeadSha    string

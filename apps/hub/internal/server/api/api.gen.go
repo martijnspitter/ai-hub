@@ -2723,8 +2723,21 @@ type Connection struct {
 	InstallationId int64 `json:"installation_id"`
 
 	// Kind The service, `github` or `linear`.
-	Kind      string     `json:"kind"`
-	RevokedAt *time.Time `json:"revoked_at"`
+	Kind string `json:"kind"`
+
+	// LastDeliveryAt When the hub last received a delivery from the service's webhook with a valid signature (#651); null when it never
+	// has. Recorded at most once a minute per connection, so it can be up to a minute behind. Not an event: a rebuild of
+	// the read models keeps it.
+	LastDeliveryAt *time.Time `json:"last_delivery_at"`
+
+	// LastRejectedAt When the hub last refused a delivery from the service's webhook; null when it never has. Throttled as `last_delivery_at`.
+	LastRejectedAt *time.Time `json:"last_rejected_at"`
+
+	// LastRejectedReason Why the last refused delivery was refused, the code the hub answered: `invalid_signature` (the webhook's secret in
+	// GitHub or Linear isn't the one the hub holds) or `stale_delivery` (Linear: the delivery's time is more than a minute
+	// from the hub's clock). Null when none was refused. Nothing of the refused request itself is kept.
+	LastRejectedReason *string    `json:"last_rejected_reason"`
+	RevokedAt          *time.Time `json:"revoked_at"`
 
 	// RevokedBy Id of the admin who revoked it.
 	RevokedBy *string `json:"revoked_by"`
@@ -5372,6 +5385,10 @@ type Swarm struct {
 	// KeyHash The SHA-256 (hex) of the swarm key it was started with. A runner runs sub-agents only for swarms whose hash matches a key it issued.
 	KeyHash string `json:"key_hash"`
 
+	// LeadThreadId The thread the swarm is led from: the thread of the session that started it (its token's, never the request's).
+	// Absent for a swarm started without a session. The Overview of that thread shows its sub-agents (#612).
+	LeadThreadId *string `json:"lead_thread_id,omitempty"`
+
 	// MaxSubAgents How many sub-agents may be at work at once.
 	MaxSubAgents int `json:"max_sub_agents"`
 
@@ -5716,6 +5733,10 @@ type ThreadOverview struct {
 	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Status *ThreadStatus `json:"status,omitempty"`
 
+	// SubAgents The sub-agents of the swarms led from the thread that are still at work, oldest swarm first, then by number; empty when
+	// there are none. Count and state only (#612). The hub always sends it (from API 0.4.22).
+	SubAgents *[]ThreadSubAgent `json:"sub_agents,omitempty"`
+
 	// ThreadId The thread's id (its root message).
 	ThreadId string `json:"thread_id"`
 
@@ -6019,6 +6040,29 @@ type ThreadStatus struct {
 
 	// UpdatedAt When the message was posted, or last edited.
 	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// ThreadSubAgent A sub-agent of a swarm led from the thread (#612), as everyone who reads the thread sees it: whose it is and its state.
+// Never its brief, its brief thread or the swarm channel: those stay with the agent and its owner (`get_swarm`).
+type ThreadSubAgent struct {
+	// Agent The agent that leads the swarm; the sub-agent acts as it.
+	Agent Actor `json:"agent"`
+
+	// Label How it is named, "Anna's agent › sub-agent 2".
+	Label string `json:"label"`
+
+	// Number Its number in the swarm, from 1.
+	Number int `json:"number"`
+
+	// Since When the state began.
+	Since time.Time `json:"since"`
+
+	// State `requested` (waiting for a runner) → `running` → `done` or `failed`; `stopping` once a stop was requested of a
+	// running one, then `stopped`.
+	State SubAgentState `json:"state"`
+
+	// SwarmId `swm_…`, to tell two swarms of the thread apart. Only the agent and its owner can read the swarm.
+	SwarmId string `json:"swarm_id"`
 }
 
 // ThreadTopic defines model for ThreadTopic.
@@ -6616,6 +6660,9 @@ type Trigger = string
 
 // UserRef defines model for UserRef.
 type UserRef = string
+
+// ArgumentProblem RFC 9457 problem details, extended with a stable `code` and an actionable `hint`.
+type ArgumentProblem = Problem
 
 // ListAuditLogParams defines parameters for ListAuditLog.
 type ListAuditLogParams struct {
@@ -20735,6 +20782,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 
 	return m
 }
+
+type ArgumentProblemApplicationProblemPlusJSONResponse Problem
 
 type ProblemApplicationProblemPlusJSONResponse Problem
 

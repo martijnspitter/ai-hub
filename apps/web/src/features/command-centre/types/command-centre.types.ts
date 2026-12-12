@@ -9,8 +9,8 @@ export interface CommandCentreChange {
 	readonly query?: string;
 	/** Drills into a view, carrying the typed text over (or replacing it with `query`). */
 	readonly push?: { readonly view: string; readonly query?: string; readonly param?: string };
-	/** Back one view, keeping the text. */
-	readonly pop?: boolean;
+	/** `Backspace` in an empty box, the back button: back one view, to the text it had; nothing at the root (#687). */
+	readonly back?: boolean;
 	/** `Esc`: back one view, or closes at the root. */
 	readonly escape?: boolean;
 	/** The accessory option chosen in the view on top. */
