@@ -1,3 +1,4 @@
+import type { CommandFailure } from "@/core/commands/command";
 import { translate } from "@/core/i18n/translate";
 import type { CatalogArg, CatalogCommand, FormDraft, FormRefusal } from "../types/extensions.types";
 
@@ -44,25 +45,41 @@ function problemWith(arg: CatalogArg, value: string): string {
 
 /** A refusal as one line: what the hub said, and what to do. */
 export function refusalText(refusal: FormRefusal): string {
-	return [refusal.title, refusal.hint].filter((part) => part !== "").join(" ");
+	return [refusal.detail || refusal.title, refusal.hint].filter((part) => part !== "").join(" ");
 }
 
-const argumentCodes = ["missing_argument", "invalid_argument", "unknown_argument"];
+const argumentPointer = "/args/";
 
-/**
- * The argument a refusal is about. The hub names it in the title (`the argument since is not valid: …`,
- * `the command standup needs the argument since`) and carries no field of its own, so it is read from there:
- * the first declared argument the title names. Null when it is about none (or isn't an argument error).
- */
+/** The argument id a field of a problem points at (`/args/<id>`, a JSON pointer), or "" for any other field. */
+function argumentOf(field: string): string {
+	if (!field.startsWith(argumentPointer)) {
+		return "";
+	}
+	const id = field.slice(argumentPointer.length);
+	return id.includes("/") ? "" : id.replaceAll("~1", "/").replaceAll("~0", "~");
+}
+
+/** The hub's refusal of a run, as the form keeps it: the argument it is about comes from the fields the problem names. */
+export function refusalOf(failure: CommandFailure): FormRefusal {
+	const field = (failure.fields ?? []).map((f) => argumentOf(f.field)).find((id) => id !== "");
+	return {
+		code: failure.code,
+		title: failure.title,
+		detail: failure.detail ?? "",
+		hint: failure.hint ?? "",
+		field: field ?? "",
+	};
+}
+
+/** The declared argument a refusal is about, or null when it names none (or one the form doesn't have). */
 export function refusedArgument(
 	command: CatalogCommand,
 	refusal: FormRefusal | null,
 ): string | null {
-	if (!refusal || !argumentCodes.includes(refusal.code)) {
+	if (!refusal || refusal.field === "") {
 		return null;
 	}
-	const named = /\bargument "?([a-z0-9-]+)"?/.exec(refusal.title)?.[1];
-	return command.args.find((arg) => arg.id === named)?.id ?? null;
+	return command.args.find((arg) => arg.id === refusal.field)?.id ?? null;
 }
 
 /** The form's fields, with each one's value and what is wrong with it (shown once the person tried to run). */

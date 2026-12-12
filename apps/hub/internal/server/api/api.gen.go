@@ -6630,6 +6630,9 @@ type Trigger = string
 // UserRef defines model for UserRef.
 type UserRef = string
 
+// ArgumentProblem RFC 9457 problem details, extended with a stable `code` and an actionable `hint`.
+type ArgumentProblem = Problem
+
 // ListAuditLogParams defines parameters for ListAuditLog.
 type ListAuditLogParams struct {
 	// Type Only entries of this event type, e.g. `user.role_changed`. An unaudited type is 422 `invalid_audit_type`.
@@ -20748,6 +20751,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 
 	return m
 }
+
+type ArgumentProblemApplicationProblemPlusJSONResponse Problem
 
 type ProblemApplicationProblemPlusJSONResponse Problem
 

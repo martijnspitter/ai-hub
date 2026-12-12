@@ -247,7 +247,8 @@ says the grip is back.
     the declared schema, with the hub's refusals on their field; outside a thread it says a command needs one), `/id` in the composer
     (`/gate 430`; an unknown `/xyz` posts as text), the invocation's state as lines in the thread (queued, waiting for the runner,
     running, done, failed with the daemon's reason), and the catalog live from `extension.registered` and `extension.unlinked`. Its own
-    web feature, `features/extensions`.
+    web feature, `features/extensions`. An argument refusal names its argument in the problem's `errors` (`/args/<id>`, #680, **done**;
+    API 0.4.21): the form puts it on that field without reading the message, and `hub command run` prints `--arg <id>: …`.
     **Left:** a token scoped to the one run and the manifest's declared operations (ADR-0038 decision 4, ADR-0034 amendment 2); a command's work-mode turn
     and a command without a thread; a daemon that crashed mid-run leaves its invocation `running`.
 - **Personal connections:** a person connects their own Linear or GitHub, so their agent can use it on their behalf.

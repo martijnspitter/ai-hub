@@ -11,6 +11,7 @@ import {
 	argsToSend,
 	generalRefusal,
 	isRunnable,
+	refusalOf,
 	refusalText,
 	toFormFields,
 } from "../services/form.mapper";
@@ -60,8 +61,7 @@ export function useArgumentForm(param: string) {
 		if (result.ok) {
 			void actions.runById("commandCentre.close", contextOf({}));
 		} else {
-			const { code, title, hint = "" } = result.failure;
-			void service.changeDraft(scope, { refusal: { code, title, hint } });
+			void service.changeDraft(scope, { refusal: refusalOf(result.failure) });
 		}
 	};
 

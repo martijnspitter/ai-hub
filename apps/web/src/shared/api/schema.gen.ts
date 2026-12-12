@@ -1769,7 +1769,9 @@ export interface paths {
          * Run a command
          * @description Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
          *     the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
-         *     in). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
+         *     in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
+         *     pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
+         *     wrong with the value), so a client puts it on the argument's field without reading the message (#680). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
          *     must be in your catalog (or your owner's, for an agent): someone else's personal command is 404
          *     `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
          *     a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
@@ -7169,6 +7171,18 @@ export interface components {
         };
     };
     responses: {
+        /**
+         * @description An error, as RFC 9457 problem details. A refused argument is named in `errors` (`field`: `/args/<id>`), next to
+         *     the problem's `code` and `hint` (#680).
+         */
+        ArgumentProblem: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
         /** @description An error, as RFC 9457 problem details. */
         Problem: {
             headers: {
@@ -11268,7 +11282,7 @@ export interface operations {
                     "application/json": components["schemas"]["CommandInvocation"];
                 };
             };
-            default: components["responses"]["Problem"];
+            default: components["responses"]["ArgumentProblem"];
         };
     };
     list_command_invocations: {
