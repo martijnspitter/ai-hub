@@ -301,6 +301,7 @@ the components, workshop and list selection (#224); polish (#228); the logo, "Se
 - **Done:** a new hub version is noticed automatically (#284); Settings as their own place (#283); opening a thread marks it read (#238, #244); Mermaid fixed (#266); the feature checklist (#234: in
   `apps/web/AGENTS.md`, the pull request template, and a test that every route is in the IA doc's list of places).
   Pages nobody reached are gone (#405: `/teams`, `/overview` and a channel's Tasks redirect, the web has no task list until tasks have a user), and the route test now asks how you get to every route: an entry point per place in the IA doc's list.
+- **Done:** a theme switch is instant (#692): links faded the colour they inherit, so right after a switch the active sidebar row (Settings and the app's) kept the old theme's ink for 160ms, grey on grey in dark screenshots; the theme feature's theme-switch adapter now holds every transition from the moment the theme changes (picker, OS or script) until it is painted.
 
 **Left** (the owner raised these on Dec 10: "very incoherent, with different UX patterns all over the place"; round 9
 of the queue #227 takes all but the last item; Settings → Hub → Connections (#650) and Settings → Hub → Members
