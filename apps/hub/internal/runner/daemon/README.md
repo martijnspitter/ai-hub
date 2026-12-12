@@ -79,7 +79,9 @@ and `HUB_TRIGGER` for the loop guard (below).
   - **Following, live:** the daemon reads its placements with its **status poll** (the first before the first turn, then with
     every status report: every 30 seconds and when turns start or end), not from the event stream: a placement's events are
     visible to the owner's person token only, which a runner token is not. A change applies within one interval, without a
-    restart, from the next wake on; a session already running keeps its folder.
+    restart, from the next wake on; a session already running keeps its folder. A new session for a repo reads them once
+    more before it picks its folder (#699), so a message sees the folder the owner chose before it: never a clone or a
+    refusal from the list as the last report had it.
   - **Validating:** the folder must exist, be a git repo (`~` and `~/…` expand to the daemon's home), and have a remote that is
     the org repo. The daemon reports `ok`, `not_found`, `not_a_repo` or `different_remote` (`report_runner_repo_placements`;
     never the path; only changes) and the owner sees it in `hub runner repos`. Only an `ok` folder becomes a home: its remotes

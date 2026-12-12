@@ -131,7 +131,7 @@ fmt: ## Format Go and web code
 test: test-go test-web test-release ## Unit and integration tests (Go integration tests need Docker)
 
 test-go: assets
-	$(GO) test -race $(if $(COUNT),-count=$(COUNT)) $(if $(TIMEOUT),-timeout=$(TIMEOUT)) $(or $(PKG),./...)
+	$(GO) test -race $(if $(RUN),-run='$(RUN)') $(if $(COUNT),-count=$(COUNT)) $(if $(TIMEOUT),-timeout=$(TIMEOUT)) $(or $(PKG),./...)
 
 golden-events: assets ## Write the missing golden payload schemas of new event types/versions (apps/hub/.../eventspec/testdata/events); never overwrites
 	$(GO) test ./internal/server/platform/eventspec -run TestEventPayloadsKeepTheirGoldenSchema -update

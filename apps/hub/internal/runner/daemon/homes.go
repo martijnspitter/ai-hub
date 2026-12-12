@@ -130,6 +130,7 @@ func (d *Daemon) pickHome(ctx context.Context, threadID, channelID string) (Home
 	if err != nil {
 		return Home{}, "", err
 	}
+	d.freshPlacements(ctx, want) // the owner's folders as they are now, not as the last status report read them
 	h, ok := d.homeFor(want)
 	if !ok && want != "" && d.isAutomatic(want) {
 		// Nothing of this runner is a checkout of the repo and its placement is automatic: clone it (managed.go).
