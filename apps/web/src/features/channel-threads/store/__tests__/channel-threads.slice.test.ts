@@ -201,6 +201,13 @@ describe("channel threads slice (#553)", () => {
 		expect(shown(store.get())).toEqual(["msg_2"]);
 	});
 
+	it("the Starred copy of a channel unfolds on its own key, and shows the channel's threads (#682)", () => {
+		const store = start(["starred:spc_dev"]);
+		store.dispatch(loadedMine(t1));
+
+		expect(shown(store.get())).toEqual(["msg_1"]);
+	});
+
 	it("ignores a channel the sidebar never loaded, and a folded one shows nothing", () => {
 		const store = start([]);
 		store.dispatch(loadedMine(t1));

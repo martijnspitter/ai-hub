@@ -40,8 +40,8 @@ export function ChannelThreadsView({
 					{viewModel.rows.map((row) => (
 						<Selectable
 							key={row.id}
-							selected={selectedId === row.id}
-							onSelect={() => onSelect(row.id)}
+							selected={selectedId === `${channel.rowPrefix}${row.id}`}
+							onSelect={() => onSelect(`${channel.rowPrefix}${row.id}`)}
 						>
 							<NavRow level={2}>
 								<CommandLink

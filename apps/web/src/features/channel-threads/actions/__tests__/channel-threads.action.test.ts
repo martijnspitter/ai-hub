@@ -13,6 +13,9 @@ describe("channel threads actions (#553)", () => {
 		expect(show?.command(contextOf({ channelId: "spc_dev" }))).toEqual(
 			ShowChannelThreadsCommand({ channelId: "spc_dev", unfolded: true }),
 		);
+		expect(show?.command(contextOf({ channelId: "spc_dev", foldKey: "starred:spc_dev" }))).toEqual(
+			ShowChannelThreadsCommand({ channelId: "starred:spc_dev", unfolded: true }),
+		);
 		expect(show?.command(emptyActionContext)).toBeNull();
 	});
 

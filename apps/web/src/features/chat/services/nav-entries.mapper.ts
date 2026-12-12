@@ -8,34 +8,24 @@ export interface NavCandidate {
 const recentDirectCount = 10;
 
 /**
- * The sidebar's direct conversations (docs/design/05, #282): the `recentDirectCount` most recent unstarred ones
+ * The sidebar's direct conversations (docs/design/05, #282): the `recentDirectCount` most recent ones
  * (`entries` is latest activity first), plus every older one that is unread or open (so it never vanishes under you).
- * Starred conversations are in Starred (#655) and don't count towards the ten. Anyone older is reached through "New" or `⌘K`.
+ * Starred is a shortcut, not a move (#682): a starred conversation is here too and counts towards the ten. Anyone older
+ * is reached through "New" or `⌘K`.
  */
 export function directNavEntries<T extends NavCandidate>(
 	entries: readonly T[],
-	starred: readonly string[],
 	currentSpaceId: string | null,
 ): T[] {
-	return entries
-		.filter((entry) => !starred.includes(entry.spaceId))
-		.filter(
-			(entry, index) =>
-				index < recentDirectCount || entry.unread > 0 || entry.spaceId === currentSpaceId,
-		);
-}
-
-/** The sidebar's channels: every one you are a member of, as given (alphabetical), without the starred ones (#655). */
-export function channelNavEntries<T extends NavCandidate>(
-	entries: readonly T[],
-	starred: readonly string[],
-): T[] {
-	return entries.filter((entry) => !starred.includes(entry.spaceId));
+	return entries.filter(
+		(entry, index) =>
+			index < recentDirectCount || entry.unread > 0 || entry.spaceId === currentSpaceId,
+	);
 }
 
 /**
  * The Starred section (#655): the starred channels as given (alphabetical), then the starred conversations, latest
- * activity first. Every starred space is here and only here, however old.
+ * activity first. Every starred space is here, however old, and also in its own section (#682).
  */
 export function starredNavEntries<C extends NavCandidate, D extends NavCandidate>(
 	channels: readonly C[],

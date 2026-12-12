@@ -5,9 +5,13 @@ import { useUiPrefsRepository } from "@/core/repositories/use-ui-prefs.repositor
 import { ActionServiceToken } from "@/core/services/action.service";
 
 /** The chevron on a channel row of the sidebar (#553): whether its threads show, what the chevron says, and the toggle. */
-export function useChannelFold(channel: { readonly spaceId: string; readonly label: string }) {
+export function useChannelFold(channel: {
+	readonly spaceId: string;
+	readonly rowKey: string;
+	readonly label: string;
+}) {
 	const actions = useInjected(ActionServiceToken);
-	const unfolded = useUiPrefsRepository().unfolded.includes(channel.spaceId);
+	const unfolded = useUiPrefsRepository().unfolded.includes(channel.rowKey);
 	return {
 		viewModel: {
 			unfolded,
@@ -20,7 +24,7 @@ export function useChannelFold(channel: { readonly spaceId: string; readonly lab
 			onToggle: () =>
 				void actions.runById(
 					unfolded ? "channel.hideThreads" : "channel.showThreads",
-					contextOf({ channelId: channel.spaceId }),
+					contextOf({ channelId: channel.spaceId, foldKey: channel.rowKey }),
 				),
 		},
 	};

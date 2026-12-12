@@ -32,8 +32,9 @@ Reference event projection of spaces (channels and direct conversations), thread
   nothing and take `open` ("run a command, then open the result").
 - `toThreadTitle` and `toStateLabel` (a thread's title and its "Closed"/"Archived" mark) live here; the sidebar's thread rows (`channel-threads`) and
   the lists share them.
-- The sidebar lists starred spaces first (`starredNavEntries`, #655: channels, then conversations; only there, not in their own sections),
-  then direct conversations (10 most recent unstarred, plus unread, open: `directNavEntries`) and your other channels. `j`/`k` run Starred, Direct, Channels;
+- The sidebar lists starred spaces first (`starredNavEntries`, #655: channels, then conversations; a shortcut, not a move: #682, the spaces stay in their own sections too),
+  then direct conversations (10 most recent, starred or not, plus unread, open: `directNavEntries`) and every channel you are in. A Starred copy has its own row key
+  (`NavEntryViewModel.rowKey`, `starred:<spaceId>`) for the `j`/`k` selection and for the fold of its threads (`UiPrefs.unfolded`, `starredRowPrefix`), so unfolding or selecting one never touches the other; star and active mark show on both. `j`/`k` run Starred, Direct, Channels;
   `⌘K` offers `sidebar.toggleStar` ("Star or unstar this space") in a channel or conversation (the open space is published by `useSpaceStar`).
   Stars are the hub's (see `stars`); folds stay in this browser (`UiPrefs`).
   "New" opens the command centre in `chat.direct` (`conversation.new`, `g d`), "+" in `chat.channels` (`channel.browse`, `g c`:
