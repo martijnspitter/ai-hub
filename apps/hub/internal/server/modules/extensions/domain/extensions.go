@@ -6,6 +6,8 @@
 package domain
 
 import (
+	"strings"
+
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/extmanifest"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
@@ -215,8 +217,8 @@ func CheckArgs(cmd Command, given map[string]string) (map[string]string, error) 
 	}
 	for name := range given {
 		if _, ok := declared[name]; !ok {
-			return nil, kernel.Invalid("unknown_argument", "the command "+cmd.ID+" has no argument "+quote(name),
-				"Its arguments: "+argNames(cmd)+". See hub command list.")
+			return nil, argError(kernel.Invalid("unknown_argument", "the command "+cmd.ID+" has no argument "+quote(name),
+				"Its arguments: "+argNames(cmd)+". See hub command list."), name, "not an argument of "+cmd.ID)
 		}
 	}
 	out := map[string]string{}
@@ -225,20 +227,32 @@ func CheckArgs(cmd Command, given map[string]string) (map[string]string, error) 
 		if !ok || v == "" {
 			switch {
 			case a.Required:
-				return nil, kernel.Invalid("missing_argument", "the command "+cmd.ID+" needs the argument "+a.ID,
-					"Pass it with --arg "+a.ID+"=<value>.")
+				return nil, argError(kernel.Invalid("missing_argument", "the command "+cmd.ID+" needs the argument "+a.ID,
+					"Pass it with --arg "+a.ID+"=<value>."), a.ID, "required")
 			case a.Default != "":
 				out[a.ID] = a.Default
 			}
 			continue
 		}
 		if err := extmanifest.CheckValue(extmanifest.Arg(a), v); err != nil {
-			return nil, kernel.Invalid("invalid_argument", "the argument "+a.ID+" is not valid: "+err.Error(),
-				"Fix the value and run the command again (hub command list shows each argument's type).")
+			return nil, argError(kernel.Invalid("invalid_argument", "the argument "+a.ID+" is not valid: "+err.Error(),
+				"Fix the value and run the command again (hub command list shows each argument's type)."), a.ID, err.Error())
 		}
 		out[a.ID] = v
 	}
 	return out, nil
+}
+
+// argError names the argument an error is about (#680): one field error with the error's code, the JSON pointer of the
+// argument in the request (`/args/<id>`) and a short detail, so a client puts it on its field without reading the message.
+func argError(e *kernel.Error, id, detail string) *kernel.Error {
+	e.Fields = []kernel.FieldError{{Field: argPointer(id), Code: e.Code, Detail: detail}}
+	return e
+}
+
+// argPointer is the JSON pointer (RFC 6901) of argument id in a run_command request: `/args/<id>`, `~` and `/` escaped.
+func argPointer(id string) string {
+	return "/args/" + strings.NewReplacer("~", "~0", "/", "~1").Replace(id)
 }
 
 func argNames(cmd Command) string {

@@ -6628,6 +6628,9 @@ type Trigger = string
 // UserRef defines model for UserRef.
 type UserRef = string
 
+// ArgumentProblem RFC 9457 problem details, extended with a stable `code` and an actionable `hint`.
+type ArgumentProblem = Problem
+
 // ListAuditLogParams defines parameters for ListAuditLog.
 type ListAuditLogParams struct {
 	// Type Only entries of this event type, e.g. `user.role_changed`. An unaudited type is 422 `invalid_audit_type`.
@@ -10304,7 +10307,9 @@ type ClientInterface interface {
 	//
 	// Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
 	// the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
-	// in). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
+	// in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
+	// pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
+	// wrong with the value), so a client puts it on the argument's field without reading the message (#680). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
 	// must be in your catalog (or your owner's, for an agent): someone else's personal command is 404
 	// `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 	// a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
@@ -10322,7 +10327,9 @@ type ClientInterface interface {
 	//
 	// Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
 	// the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
-	// in). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
+	// in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
+	// pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
+	// wrong with the value), so a client puts it on the argument's field without reading the message (#680). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
 	// must be in your catalog (or your owner's, for an agent): someone else's personal command is 404
 	// `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 	// a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
@@ -14260,7 +14267,9 @@ func (c *Client) UnlinkExtension(ctx context.Context, extensionId ExtensionId, p
 //
 // Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
 // the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
-// in). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
+// in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
+// pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
+// wrong with the value), so a client puts it on the argument's field without reading the message (#680). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
 // must be in your catalog (or your owner's, for an agent): someone else's personal command is 404
 // `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 // a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
@@ -14288,7 +14297,9 @@ func (c *Client) RunCommandWithBody(ctx context.Context, extensionId ExtensionId
 //
 // Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
 // the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
-// in). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
+// in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
+// pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
+// wrong with the value), so a client puts it on the argument's field without reading the message (#680). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
 // must be in your catalog (or your owner's, for an agent): someone else's personal command is 404
 // `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 // a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
@@ -28683,7 +28694,9 @@ type ClientWithResponsesInterface interface {
 	//
 	// Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
 	// the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
-	// in). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
+	// in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
+	// pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
+	// wrong with the value), so a client puts it on the argument's field without reading the message (#680). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
 	// must be in your catalog (or your owner's, for an agent): someone else's personal command is 404
 	// `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 	// a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
@@ -28701,7 +28714,9 @@ type ClientWithResponsesInterface interface {
 	//
 	// Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
 	// the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
-	// in). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
+	// in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
+	// pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
+	// wrong with the value), so a client puts it on the argument's field without reading the message (#680). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
 	// must be in your catalog (or your owner's, for an agent): someone else's personal command is 404
 	// `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 	// a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
@@ -34358,7 +34373,7 @@ type RunCommandResponse struct {
 	// JSON201 the response for an HTTP 201 `application/json` response
 	JSON201 *CommandInvocation
 	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
-	ApplicationproblemJSONDefault *Problem
+	ApplicationproblemJSONDefault *ArgumentProblem
 }
 
 // GetJSON201 returns the response for an HTTP 201 `application/json` response
@@ -34367,7 +34382,7 @@ func (r RunCommandResponse) GetJSON201() *CommandInvocation {
 }
 
 // GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
-func (r RunCommandResponse) GetApplicationproblemJSONDefault() *Problem {
+func (r RunCommandResponse) GetApplicationproblemJSONDefault() *ArgumentProblem {
 	return r.ApplicationproblemJSONDefault
 }
 
@@ -39622,7 +39637,9 @@ func (c *ClientWithResponses) UnlinkExtensionWithResponse(ctx context.Context, e
 //
 // Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
 // the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
-// in). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
+// in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
+// pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
+// wrong with the value), so a client puts it on the argument's field without reading the message (#680). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
 // must be in your catalog (or your owner's, for an agent): someone else's personal command is 404
 // `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 // a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
@@ -39646,7 +39663,9 @@ func (c *ClientWithResponses) RunCommandWithBodyWithResponse(ctx context.Context
 //
 // Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
 // the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
-// in). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
+// in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
+// pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
+// wrong with the value), so a client puts it on the argument's field without reading the message (#680). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
 // must be in your catalog (or your owner's, for an agent): someone else's personal command is 404
 // `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 // a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
@@ -44621,7 +44640,7 @@ func ParseRunCommandResponse(rsp *http.Response) (*RunCommandResponse, error) {
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
-		var dest Problem
+		var dest ArgumentProblem
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
