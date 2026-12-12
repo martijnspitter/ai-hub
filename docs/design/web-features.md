@@ -325,5 +325,5 @@ applies; plus `settings.members` (`g b`). If another admin changes **your** role
 Hub admin sections disappear live. States: loading, failed (Try again) and "Only you so far" with a link to Get started.
 
 ## theme, settings, notices, audit, workshop
-`theme`: `theme.set|cycle`, per browser, `data-theme` on `<html>`. `settings`: Settings pages (Profile, My agent,
+`theme`: `theme.set|cycle`, per browser, `data-theme` on `<html>`; a switch is instant (the theme-switch adapter holds transitions until it is painted, #692). `settings`: Settings pages (Profile, My agent,
 Notifications, Hub: Repos, Members, Connections, About, Audit log; see `repos` for Repos, `members` for Members and `connections` for Connections). `notices`: the toast stack. `audit`: the audit log view. `workshop`: dev-only component gallery (`/workshop`).

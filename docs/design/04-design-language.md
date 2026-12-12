@@ -109,7 +109,10 @@ black, so separation also comes from the surface ladder.
 
 Motion: `--duration-fast` 100ms (hover), `--duration-base` 160ms (default; colour, opacity, small moves), `--duration-slow`
 240ms (panels, dialogs); easing `--ease-standard` (0.2, 0, 0, 1). Nothing bounces, nothing loops except a spinner-like
-"working" mark. `prefers-reduced-motion` turns all of it off globally (`styles.css`).
+"working" mark. `prefers-reduced-motion` turns all of it off globally (`styles.css`). A **theme switch is instant**
+(#692): from the moment the theme changes (the picker, the OS for `system`, a script) until it is painted, every
+transition is held (`data-theme-switching` on `<html>`, set by the theme feature's theme-switch adapter), so nothing fades
+from the old theme's colours; a link would otherwise fade the colour it inherits.
 
 The **working indicator** (#279, `shared/ui/working-indicator.tsx`) is the one place text moves: "Anna's agent is *pondering*… · 24s", the verb fading (`--duration-base`) into the next every 3 s, from our own list (`indicator.verbs.*`, shuffled per turn). With reduced motion it reads "Anna's agent is working…" and nothing rotates.
 
