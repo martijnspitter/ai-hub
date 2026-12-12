@@ -159,8 +159,11 @@ whether the hub hears from GitHub (#651). **No live events yet** right after con
 the App's *Advanced* tab lists its recent deliveries and can redeliver one); **Live events** once a delivery with a valid signature
 arrived in the last 24 hours; **No live events since <date>** when they stopped (the hub fetches every few minutes instead: check the
 webhook is still active and points at this hub); **Deliveries refused: wrong signature** when the App's webhook secret isn't the one
-the hub holds (set the same secret in the App, or revoke and connect again with the right one). The hub keeps only when, and the
-reason code: nothing of a refused request. It writes this at most once a minute per connection, not as an event, so a rebuild of
+the hub holds (set the same secret in the App, or revoke and connect again with the right one). The webhook URL is public, so anyone
+can post a delivery with a wrong signature (#691): the card says **refused** only when no verified delivery came after the refusal
+**and** the last verified one is an hour old or more (or there never was one). While verified deliveries keep arriving it stays
+**Live events**, with a quiet note for a day: "A delivery with a wrong signature was refused on <date>". A secret that is really
+wrong turns the card to refused within the hour. The hub keeps only when, and the reason code: nothing of a refused request. It writes this at most once a minute per connection, not as an event, so a rebuild of
 the read models keeps it.
 
 **What the webhook does:** it checks `X-Hub-Signature-256` over the raw body in constant time (401 `invalid_signature`), refuses a
@@ -225,7 +228,8 @@ both secrets are sealed with the master key and kept out of every event, log and
 **4. Check that deliveries arrive.** As for GitHub: Settings → Hub → Connections (or `hub admin connections get <id>`) says **Live
 events**, **No live events yet**, **No live events since <date>** or **Deliveries refused** (#651): *wrong signature* when the
 webhook's signing secret in Linear isn't the one the hub holds, *the time is off* (`stale_delivery`) when the hub's clock is more
-than a minute from Linear's.
+than a minute from Linear's. The same rule as for GitHub (#691): a refusal while verified deliveries keep arriving is a note on
+**Live events**, and turns the card to refused only once no verified delivery came for an hour.
 
 **What the webhook does:** it checks `Linear-Signature` (the hex HMAC-SHA256 of the raw body) in constant time (401
 `invalid_signature`), refuses a delivery whose own timestamp is more than a minute from the hub's clock (401 `stale_delivery`: a

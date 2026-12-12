@@ -53,6 +53,7 @@ const revoked = (id: string, revokedAt: string, by = "Bob"): OrgConnection => ({
 describe("the webhook line of a connected card (#651)", () => {
 	const ago = (ms: number) => new Date(NOW - ms).toISOString();
 	const HOUR = 3_600_000;
+	const MINUTE = 60_000;
 
 	it("says nothing came yet right after connecting, with what to check", () => {
 		const [gh] = toConnectionCards([github], NOW);
@@ -109,6 +110,100 @@ describe("the webhook line of a connected card (#651)", () => {
 			lastRejectedReason: "invalid_signature",
 		};
 		expect(toConnectionCards([fixed], NOW)[1]?.health?.state).toBe("live");
+	});
+
+	// #691: the same cases as the CLI's TestTheWebhookLineHasFourStates (connections_test.go); keep the two in step.
+	describe("a refusal is the state only when no verified delivery answers it within an hour", () => {
+		const cases = [
+			{
+				name: "never verified, refused",
+				delivered: null,
+				rejected: ago(MINUTE),
+				state: "refused",
+				hint: "must be the one the hub holds",
+			},
+			{
+				name: "refused, none since, the last verified an hour old or more",
+				delivered: ago(2 * HOUR),
+				rejected: ago(MINUTE),
+				state: "refused",
+				hint: "must be the one the hub holds",
+			},
+			{
+				name: "refused, none since, the last verified recent",
+				delivered: ago(10 * MINUTE),
+				rejected: ago(MINUTE),
+				state: "live",
+				hint: "A delivery with a wrong signature was refused on Dec 11, 2026.",
+			},
+			{
+				name: "a stray refusal between verified deliveries",
+				delivered: ago(MINUTE),
+				rejected: ago(HOUR),
+				state: "live",
+				hint: "A delivery with a wrong signature was refused on Dec 11, 2026.",
+			},
+			{
+				name: "a refusal more than a day ago",
+				delivered: ago(MINUTE),
+				rejected: ago(48 * HOUR),
+				state: "live",
+				hint: "",
+			},
+		] as const;
+		for (const c of cases) {
+			it(c.name, () => {
+				const [gh] = toConnectionCards(
+					[
+						{
+							...github,
+							lastDeliveryAt: c.delivered,
+							lastRejectedAt: c.rejected,
+							lastRejectedReason: "invalid_signature",
+						},
+					],
+					NOW,
+				);
+				expect(gh?.health?.state).toBe(c.state);
+				if (c.hint) {
+					expect(gh?.health?.hint).toContain(c.hint);
+				} else {
+					expect(gh?.health?.hint).toBe("");
+				}
+			});
+		}
+
+		it("keeps the badge live and says the URL is public in the note", () => {
+			const stray = {
+				...github,
+				lastDeliveryAt: ago(MINUTE),
+				lastRejectedAt: ago(HOUR),
+				lastRejectedReason: "invalid_signature",
+			};
+			expect(toConnectionCards([stray], NOW)[0]?.health).toMatchObject({
+				tone: "success",
+				text: "Live events",
+			});
+			expect(toConnectionCards([stray], NOW)[0]?.health?.hint).toContain(
+				"the webhook URL is public",
+			);
+		});
+
+		it("names a stray refusal for the time, or by the hub's code", () => {
+			const stale = {
+				...linear,
+				lastDeliveryAt: ago(MINUTE),
+				lastRejectedAt: ago(HOUR),
+				lastRejectedReason: "stale_delivery",
+			};
+			expect(toConnectionCards([stale], NOW)[1]?.health?.hint).toContain(
+				"A delivery stamped with the wrong time was refused on Dec 11, 2026.",
+			);
+			const other = { ...stale, lastRejectedReason: "something_new" };
+			expect(toConnectionCards([other], NOW)[1]?.health?.hint).toContain(
+				"A delivery was refused on Dec 11, 2026.",
+			);
+		});
 	});
 
 	it("names a clock that is off, and any other refusal by the hub's code", () => {

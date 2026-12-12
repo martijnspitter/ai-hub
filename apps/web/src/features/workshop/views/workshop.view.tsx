@@ -541,6 +541,10 @@ export function WorkshopView() {
 								</Badge>
 							))}
 						</div>
+						<div data-sample="badge-narrow" className="flex w-48 items-start gap-2 text-sm">
+							<Badge tone="accent">{translate("workshop.sample.badgeLong")}</Badge>
+							<span className="min-w-0 break-words">{translate("workshop.sample.badgeTitle")}</span>
+						</div>
 					</Specimen>
 					<Specimen label={translate("workshop.keys")}>
 						<KeyCaps keys={["G", "I"]} />

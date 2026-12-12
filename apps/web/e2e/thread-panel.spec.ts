@@ -568,6 +568,86 @@ test("Progress counts its topics without the pull requests, puts what waits firs
 	await expect(page).toHaveURL(/message=msg_reply/);
 });
 
+const longTitle =
+	"Move the staging database to the new region, keep the old one read-only for a week and tell the on-call people";
+
+/** Each Progress row's tag and title: the tag is one line high and sits above the title, never beside it (#689). */
+async function expectTagsAboveTitles(rows: ReturnType<Page["locator"]>) {
+	const boxes = await rows.evaluateAll((items) =>
+		items.map((item) => {
+			const tag = item.querySelector<HTMLElement>('[data-item="tag"]');
+			const title = item.querySelector<HTMLElement>('[data-item="title"]');
+			if (!tag || !title) return null;
+			const style = getComputedStyle(tag);
+			const line =
+				Number.parseFloat(style.lineHeight) +
+				Number.parseFloat(style.paddingTop) +
+				Number.parseFloat(style.paddingBottom);
+			const t = tag.getBoundingClientRect();
+			return {
+				label: tag.textContent,
+				height: t.height,
+				line,
+				above: t.bottom <= title.getBoundingClientRect().top,
+			};
+		}),
+	);
+	expect(boxes.length).toBeGreaterThan(0);
+	for (const box of boxes) {
+		expect(box, "every row has a tag and a title").not.toBeNull();
+		if (!box) continue;
+		expect(box.height, `"${box.label}" is one line high`).toBeLessThanOrEqual(box.line + 1);
+		expect(box.above, `"${box.label}" sits above its title`).toBe(true);
+	}
+}
+
+const longRows = overviewOf("msg_root", {
+	topics: {
+		counts: { total: 3, done: 0, in_progress: 1, not_started: 1, stuck: 0, waiting: 1 },
+		items: [
+			{
+				kind: "open_point",
+				title: longTitle,
+				bucket: "in_progress",
+				state: "in_progress",
+				who: [anna],
+				id: "msg_root",
+			},
+			{
+				kind: "step",
+				title: `${longTitle}, then the next step`,
+				bucket: "not_started",
+				state: "not_started",
+				who: [],
+				id: "msg_root",
+			},
+			askTopic,
+		],
+	},
+	waiting_on: [asking],
+});
+
+test("a Progress row puts its tag on its own line above a long title, and doesn't name its kind (#689)", async ({
+	page,
+}) => {
+	await open(page, { current: longRows });
+	const progress = panel(page).locator('[data-section="progress"]');
+	await expect(progress.getByText(longTitle, { exact: true })).toBeVisible();
+	await expectTagsAboveTitles(progress.locator("li[data-bucket]"));
+	for (const kind of ["Open point", "Step", "Ask", "Handoff"]) {
+		await expect(progress.getByText(kind, { exact: true })).toHaveCount(0);
+	}
+	await page.screenshot({ path: screenshotPath("689-progress-rows.png") });
+
+	// The phone's sheet: the same rows, narrower.
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.getByRole("button", { name: "Show the Overview" }).click();
+	const sheet = page.getByRole("dialog", { name: "Overview" });
+	await expect(sheet.getByText(longTitle, { exact: true })).toBeVisible();
+	await expectTagsAboveTitles(sheet.locator("li[data-bucket]"));
+	await page.screenshot({ path: screenshotPath("689-progress-rows-sheet.png") });
+});
+
 test("the agents tag turns red when an agent failed, and its popover says so", async ({ page }) => {
 	const overview = { current: overviewOf("msg_root") };
 	const { stream } = await open(page, overview);

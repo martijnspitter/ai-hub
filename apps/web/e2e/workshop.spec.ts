@@ -104,6 +104,17 @@ for (const theme of themes) {
 			// An agent is a hexagon and a person is round, in every theme.
 			await expect(workshop.locator('[data-avatar="hexagon"]').first()).toBeVisible();
 			await expect(workshop.locator('[data-avatar="round"]').first()).toBeVisible();
+			// A tag beside a long title in a narrow box keeps one line (#689).
+			const tag = workshop.locator('[data-sample="badge-narrow"]').getByText("In progress");
+			const height = await tag.evaluate((el) => {
+				const style = getComputedStyle(el);
+				const line =
+					Number.parseFloat(style.lineHeight) +
+					Number.parseFloat(style.paddingTop) +
+					Number.parseFloat(style.paddingBottom);
+				return { actual: el.getBoundingClientRect().height, line };
+			});
+			expect(height.actual).toBeLessThanOrEqual(height.line + 1);
 			// No raw colour: the page is drawn from the theme's tokens.
 			const colours = await page.evaluate(() => {
 				const style = getComputedStyle(document.body);

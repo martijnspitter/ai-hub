@@ -257,11 +257,18 @@ const (
 // liveFor is how recent the last verified delivery has to be for a connection to have live events.
 const liveFor = 24 * time.Hour
 
-// webhookState is the state of a connection's webhook at now: refused when the last word was a refused delivery, none yet
-// when nothing ever arrived, live with a delivery in the last 24 hours, quiet (no live events since …) otherwise.
+// refusedAfter is how old the last verified delivery has to be before a refusal that came after it turns the line to
+// "refused" (#691). The webhook URL is public, so anyone can post a delivery with a wrong signature: while verified ones
+// keep arriving, a refusal is a note on "live events", not the state. The web's Connections card uses the same rule.
+const refusedAfter = time.Hour
+
+// webhookState is the state of a connection's webhook at now: refused when a refusal came after the last verified
+// delivery and that one is an hour old or more (or there never was one), none yet when nothing ever arrived, live with a
+// delivery in the last 24 hours, quiet (no live events since …) otherwise.
 func webhookState(c client.Connection, now time.Time) string {
 	switch {
-	case c.LastRejectedAt != nil && (c.LastDeliveryAt == nil || c.LastRejectedAt.After(*c.LastDeliveryAt)):
+	case c.LastRejectedAt != nil && (c.LastDeliveryAt == nil ||
+		(c.LastRejectedAt.After(*c.LastDeliveryAt) && now.Sub(*c.LastDeliveryAt) >= refusedAfter)):
 		return webhookRefused
 	case c.LastDeliveryAt == nil:
 		return webhookNoneYet
@@ -270,6 +277,11 @@ func webhookState(c client.Connection, now time.Time) string {
 	default:
 		return webhookQuiet
 	}
+}
+
+// strayRefusal is whether a live line carries a note of a refusal: one in the last 24 hours that isn't the state.
+func strayRefusal(c client.Connection, now time.Time) bool {
+	return c.LastRejectedAt != nil && now.Sub(*c.LastRejectedAt) < liveFor && webhookState(c, now) == webhookLive
 }
 
 // webhookShort is the list's column: "-" for a revoked connection.
@@ -283,6 +295,9 @@ func webhookShort(c client.Connection, now time.Time) string {
 	case webhookNoneYet:
 		return "no live events yet"
 	case webhookLive:
+		if strayRefusal(c, now) {
+			return "live events (one refused " + c.LastRejectedAt.Local().Format("2006-01-02") + ")"
+		}
 		return "live events"
 	default:
 		return "no live events since " + c.LastDeliveryAt.Local().Format("2006-01-02")
@@ -308,9 +323,26 @@ func webhookLong(c client.Connection, now time.Time) string {
 	case webhookNoneYet:
 		return "no live events yet. " + service + " sends one when something changes; check the webhook URL and secret in " + where + "."
 	case webhookLive:
-		return "live events (last " + when(c.LastDeliveryAt) + ")."
+		line := "live events (last " + when(c.LastDeliveryAt) + ")."
+		if strayRefusal(c, now) {
+			line += " " + strayNote(c) + " Verified deliveries still arrive: the webhook URL is public, so anyone can send to it."
+		}
+		return line
 	default:
 		return "no live events since " + when(c.LastDeliveryAt) + ". The hub fetches every few minutes instead; check the webhook URL and secret in " + where + "."
+	}
+}
+
+// strayNote says which delivery was refused, and when.
+func strayNote(c client.Connection) string {
+	on := c.LastRejectedAt.Local().Format("2006-01-02")
+	switch deref(c.LastRejectedReason) {
+	case "invalid_signature":
+		return "A delivery with a wrong signature was refused on " + on + "."
+	case "stale_delivery":
+		return "A delivery stamped more than a minute off the hub's clock was refused on " + on + "."
+	default:
+		return "A delivery was refused on " + on + " (" + refusedBecause(c) + ")."
 	}
 }
 

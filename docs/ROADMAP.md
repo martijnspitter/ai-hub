@@ -224,6 +224,9 @@ says the grip is back.
     `last_rejected_at` and `last_rejected_reason` on the connection, written by the webhook receivers at most once a minute and
     kept by a rebuild; the card says "Live events", "No live events yet", "No live events since …" or "Deliveries refused: wrong
     signature" with the fix, the page reads it again every two minutes, and `hub admin connections list|get` say the same).
+    A stray refused delivery doesn't turn the card to refused while verified ones keep arriving (#691, **done**: refused only
+    when no verified delivery came after the refusal and the last one is an hour old; otherwise "Live events" with a quiet note;
+    the web mapper and the CLI share the rule and the test cases).
 - **Extensions:** teams add commands as code, installed from git (ADR-0038, accepted; epic #429). First slice:
   prompt commands your own agent runs, from `⌘K`, the composer and `hub command run` (#430).
   - A command is offered to a team or the org and, for now, anyone may run it (ADR-0017: teams don't gate). Each
@@ -316,7 +319,9 @@ from the `user.*` events, `g b`, admins only) are done, see M3):
   what is on screen first), a typed list is flat and ranked, `?` and `docs/design/actions.md` use the same groups; part 3: it resumes where you left off for 90 seconds; and the popup is wider than tall and the place you're in comes first ("This thread", "This channel", "Inbox"…, #666);
   and there is always a way back (**done** in #687: every view has the root under it, so `Esc` from `/`, `g d`, `g c` or a
   link reaches the root before it closes, also after a resume; `Backspace` in an empty box and a back button (a chevron
-  before the breadcrumb) go back one level; "Search threads and messages" (`/`) is the root's first row);
+  before the breadcrumb) go back one level; "Search threads and messages" (`/`) is the root's first row); "This thread"
+  no longer starts with "Close the reaction picker" when no picker is open (**done** in #681: `reaction.close` needs
+  the open picker's `reactingMessageId`, so `⌘K` lists it only then);
 - **accessibility checks** (#296, `priority/later`); changing keybindings (#215, failed the gate in round 8; the owner
   keeps it for now).
 
@@ -374,6 +379,9 @@ All three are parked by the owner (`priority/later`).
   `Agents: n` (amber or red when one stalled or failed; a popover with the agent lines) and `Waiting on you: n`,
   people as a row of avatars (`shared/ui/avatar-row.tsx`), and only Progress (with what waits on whom, without pull requests and issues; folded, its counts and bar sit under its title) and Links;
   Agents, Decisions, Waiting, People and Activity go (the web no longer reads the activity).
+- **Done:** Progress rows read top to bottom (#689, round 10): the tag on its own line above the title (never wrapping
+  beside a long one, beside the thread and in the phone's sheet), and no "Open point"/"Step"/"Ask"/"Handoff" kind line;
+  `Badge` never wraps or shrinks anywhere (the sidebar's header wraps instead).
 
 - **Done:** the Overview counts the sub-agents of swarms led from the thread, server (#612; the web shows them in the `Agents: n`
   tag with #690): `Swarm.lead_thread_id` is the thread of the session token that started it (recorded in `swarm.started` since

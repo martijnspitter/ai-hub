@@ -142,28 +142,44 @@ func deliver(t *testing.T, server, secret string) {
 	_ = resp.Body.Close()
 }
 
+// The cases of the webhook line, the same as the web mapper's (connections.mapper.test.ts, "the webhook line"): keep the
+// two tables in step. A refusal says "refused" only when no verified delivery came after it and the last verified one is
+// an hour old or more (#691): a stray delivery with a wrong signature, while verified ones keep arriving, is a note.
 func TestTheWebhookLineHasFourStates(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
 	at := func(d time.Duration) *time.Time { ts := now.Add(-d); return &ts }
 	reason := func(r string) *string { return &r }
+	wrong := reason("invalid_signature")
 	cases := []struct {
-		name string
-		c    client.Connection
-		want string
+		name  string
+		c     client.Connection
+		long  string
+		short string
 	}{
-		{"nothing yet", client.Connection{Status: "active", Kind: "github"}, "no live events yet. GitHub sends one"},
-		{"live", client.Connection{Status: "active", LastDeliveryAt: at(time.Hour)}, "live events (last "},
-		{"quiet", client.Connection{Status: "active", Kind: "linear", LastDeliveryAt: at(48 * time.Hour)}, "no live events since "},
-		{"refused", client.Connection{Status: "active", Kind: "linear", LastRejectedAt: at(time.Minute), LastRejectedReason: reason("invalid_signature")}, "deliveries refused: wrong signature"},
-		{"refused after a delivery", client.Connection{Status: "active", LastDeliveryAt: at(time.Hour), LastRejectedAt: at(time.Minute), LastRejectedReason: reason("invalid_signature")}, "deliveries refused: wrong signature"},
-		{"a delivery after a refusal", client.Connection{Status: "active", LastDeliveryAt: at(time.Minute), LastRejectedAt: at(time.Hour), LastRejectedReason: reason("invalid_signature")}, "live events"},
-		{"a clock that is off", client.Connection{Status: "active", Kind: "linear", LastRejectedAt: at(time.Minute), LastRejectedReason: reason("stale_delivery")}, "Check the hub's clock"},
+		{"nothing yet", client.Connection{Status: "active", Kind: "github"}, "no live events yet. GitHub sends one", "no live events yet"},
+		{"live", client.Connection{Status: "active", LastDeliveryAt: at(time.Hour)}, "live events (last ", "live events"},
+		{"quiet", client.Connection{Status: "active", Kind: "linear", LastDeliveryAt: at(48 * time.Hour)}, "no live events since ", "no live events since "},
+		{"never verified, refused", client.Connection{Status: "active", Kind: "linear", LastRejectedAt: at(time.Minute), LastRejectedReason: wrong}, "deliveries refused: wrong signature", "refused: wrong signature"},
+		{"refused, none since, the last verified an hour old or more", client.Connection{Status: "active", LastDeliveryAt: at(2 * time.Hour), LastRejectedAt: at(time.Minute), LastRejectedReason: wrong}, "deliveries refused: wrong signature", "refused: wrong signature"},
+		{"refused, none since, the last verified recent", client.Connection{Status: "active", LastDeliveryAt: at(10 * time.Minute), LastRejectedAt: at(time.Minute), LastRejectedReason: wrong}, "live events (last ", "live events (one refused "},
+		{"a stray refusal between verified deliveries", client.Connection{Status: "active", LastDeliveryAt: at(time.Minute), LastRejectedAt: at(time.Hour), LastRejectedReason: wrong}, "A delivery with a wrong signature was refused on ", "live events (one refused "},
+		{"a refusal more than a day ago", client.Connection{Status: "active", LastDeliveryAt: at(time.Minute), LastRejectedAt: at(48 * time.Hour), LastRejectedReason: wrong}, "live events (last ", "live events"},
+		{"a clock that is off", client.Connection{Status: "active", Kind: "linear", LastRejectedAt: at(time.Minute), LastRejectedReason: reason("stale_delivery")}, "Check the hub's clock", "refused: time off by more than a minute"},
 	}
 	for _, c := range cases {
-		if got := webhookLong(c.c, now); !strings.HasPrefix(got, c.want) && !strings.Contains(got, c.want) {
-			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		if got := webhookLong(c.c, now); !strings.Contains(got, c.long) {
+			t.Errorf("%s: get says %q, want %q", c.name, got, c.long)
 		}
+		if got := webhookShort(c.c, now); !strings.HasPrefix(got, c.short) {
+			t.Errorf("%s: list says %q, want %q", c.name, got, c.short)
+		}
+	}
+	if got := webhookLong(cases[7].c, now); strings.Contains(got, "refused") {
+		t.Errorf("a refusal more than a day ago leaves no note: %q", got)
+	}
+	if got := webhookShort(cases[7].c, now); got != "live events" {
+		t.Errorf("a refusal more than a day ago leaves no note in the list: %q", got)
 	}
 	if got := webhookShort(client.Connection{Status: "revoked", LastDeliveryAt: at(time.Minute)}, now); got != "-" {
 		t.Errorf("a revoked connection has no webhook line: %q", got)
