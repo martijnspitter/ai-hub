@@ -9,6 +9,7 @@ import { dirname } from "node:path";
 import { expect, type Locator, type Page, type TestInfo, test } from "./fixtures";
 import { mockEventStream, mockServerInfo, mockSession } from "./hub-mocks";
 import { docScreenshotPath } from "./screenshots";
+import { animationsDone } from "./settle";
 
 const themes = ["light", "dark", "high-contrast"] as const;
 
@@ -112,6 +113,42 @@ for (const theme of themes) {
 			expect(colours.background).not.toBe(colours.text);
 
 			await shoot(workshop, `workshop-${theme}.png`, info, `214-workshop-${theme}.png`);
+		});
+
+		// On a phone (#673) the menu's sheet is as tall as its items, and a long one stops at 70% of the screen and scrolls.
+		test("a menu's sheet fits its items on a phone, and a long one scrolls", async ({
+			page,
+		}, info) => {
+			await open(page, theme);
+			const workshop = page.locator("#workshop");
+			await page.setViewportSize({ width: 390, height: 844 });
+			await workshop.getByRole("button", { name: "Actions for Bob" }).click();
+			const sheet = page.getByRole("dialog", { name: "Actions for Bob" });
+			await expect(sheet.getByRole("button", { name: "Stop session" })).toBeVisible();
+			await page.mouse.move(0, 0); // no item under the pointer in the screenshots
+			await animationsDone(page);
+			expect((await sheet.boundingBox())?.height).toBeLessThan(844 * 0.4);
+			await shoot(sheet, `workshop-menu-sheet-${theme}.png`, info);
+			await page.keyboard.press("Escape");
+			await expect(sheet).toBeHidden();
+
+			await workshop.getByRole("button", { name: "Actions for the release" }).click();
+			const long = page.getByRole("dialog", { name: "Actions for the release" });
+			await expect(long.getByRole("button", { name: "Action 1", exact: true })).toBeVisible();
+			await page.mouse.move(0, 0);
+			await animationsDone(page);
+			const longBox = await long.boundingBox();
+			expect(longBox?.height).toBeLessThanOrEqual(Math.ceil(844 * 0.7));
+			expect(Math.round((longBox?.y ?? 0) + (longBox?.height ?? 0))).toBe(844);
+			const last = long.getByRole("button", { name: "Action 16" });
+			await expect(last).not.toBeInViewport();
+			await shoot(long, `workshop-menu-sheet-long-${theme}.png`, info);
+			await last.scrollIntoViewIfNeeded();
+			await expect(last).toBeInViewport();
+			// The title stays: only the items scroll.
+			await expect(long.locator("p", { hasText: "Actions for the release" })).toBeInViewport();
+			await last.click();
+			await expect(long).toBeHidden();
 		});
 
 		test("overlays open, are reachable by keyboard and close again", async ({ page }, info) => {
