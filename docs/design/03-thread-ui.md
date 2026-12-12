@@ -29,7 +29,7 @@ fills the rest.
 - **The Overview beside the thread:** the thread pane is one flex column of its own (header, messages, composer). The
   **Overview** ([GLOSSARY](../../GLOSSARY.md): where the thread stands, kept current by its agents) is one more column beside
   it, which says less (#652): a head on one aligned row (**Overview**, the status badge, the hide button), tags under it
-  (`Agents: n`, amber or red when an agent stalled or failed, a button opening the agents' lines; `Waiting on you: n`, only
+  (`Agents: n · n working`: the agents that took part and the sub-agents at work of swarms led from the thread, how many are in a turn now; amber or red when an agent stalled or failed, a button opening their lines, the sub-agents under their lead; `Waiting on you: n`, only
   when something waits on you, jumping to it), the people as small avatars (`+n` past eight) and the goal, then only
   **Progress** (waiting asks and handoffs first, saying who and since when; pull requests and issues are not topics here) and **Links**; nothing in the thread assumes it is the last column. It never lives in a message: there is no status card in the flow (an old `status@1` card is one quiet line linking to it).
 

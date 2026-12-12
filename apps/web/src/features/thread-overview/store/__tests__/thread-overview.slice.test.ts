@@ -31,6 +31,7 @@ const overview: ThreadOverview = {
 	references: [],
 	liveEvents: null,
 	participants: [],
+	subAgents: [],
 	overview: {
 		status: "idle",
 		goal: "",

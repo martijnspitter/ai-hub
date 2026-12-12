@@ -388,6 +388,10 @@ All three are parked by the owner (`priority/later`).
   ADR-0034), and `get_thread_overview.sub_agents` lists the sub-agents of its swarms at work with their state (API 0.4.22);
   everyone who reads the thread sees the count and state, never a brief, a brief thread or the swarm channel (owner's decision,
   `01-domain-model.md` §4).
+- **Done:** `Agents: n` counts the agents in the thread (#690, round 10): every agent that took part (the agents among the
+  people and those in a turn, each once) and the sub-agents at work of swarms led from it, `· n working` after the count while
+  any is in a turn; the popover lists those in a turn first, then the idle ones, the sub-agents under their lead. A lead
+  between turns no longer reads `Agents: 0`.
 
 **Left:**
 - timed messages (#309; failed the gate in round 8: rewrite as "an agent schedules its own follow-up" or close; the
