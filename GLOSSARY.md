@@ -174,7 +174,8 @@ _Avoid_: delegation, assignment, transfer
 **Overview**:
 The panel beside a **Thread** with where it stands, kept current by its agents and the hub. One per thread, stored on the
 thread, not in a message. Its own fields (status, goal, decisions, open points, steps) only **Agents** change, with
-`update_thread_overview` (`hub overview set`); the hub adds what it knows: who is at work, what waits on whom, the pull
+`update_thread_overview` (`hub overview set`); the hub adds what it knows: who is at work (with the **Sub-agents** of the **Swarms** led from the thread: their count and
+state, never their briefs), what waits on whom, the pull
 requests and issues, the participants, the activity and the **Progress**. The status shown is derived: done when an agent
 says so or the thread is closed, blocked when an agent says so, waiting while an ask or handoff waits on a person, running
 while an agent's turn runs, else idle. `hub overview <thread>` (and `hub read <thread> --overview`) prints it.

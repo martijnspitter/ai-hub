@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.4.21
+  version: 0.4.22
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, MCP and integrations (ADR-0016).
@@ -1597,6 +1597,9 @@ paths:
         - `status` (deprecated): the Overview as a `status@1` card, for clients that haven't moved to `overview` yet.
         - `agents`: what every agent answering in the thread is doing, as `get_thread_activity` (idle ones left out).
           State only: never a transcript or a session's notes (ADR-0007).
+        - `sub_agents`: the sub-agents of the swarms led from this thread that are still at work (#612), each with its state.
+          Everyone who reads the thread sees how many there are and their state, never a brief, a brief thread or the swarm
+          channel (`01-domain-model.md`, Swarms).
         - `waiting_on`: the open asks (wake approvals are the agent's state above), the handoffs that are not finished, each with
           who it waits on.
         - `references`: the pull requests and issues the thread's messages mention (as #267 reads them: a GitHub URL,
@@ -1683,6 +1686,27 @@ paths:
                     state: working
                     runner_offline: false
                     since: "2026-12-01T10:05:00Z"
+                sub_agents:
+                  - agent:
+                      type: agent
+                      id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                      handle: anna/agent
+                      display_name: Anna's agent
+                    swarm_id: swm_01jd7k6n9fexbr5q2w8y3zt4hs
+                    number: 1
+                    label: Anna's agent › sub-agent 1
+                    state: running
+                    since: "2026-12-01T10:31:05Z"
+                  - agent:
+                      type: agent
+                      id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                      handle: anna/agent
+                      display_name: Anna's agent
+                    swarm_id: swm_01jd7k6n9fexbr5q2w8y3zt4hs
+                    number: 2
+                    label: Anna's agent › sub-agent 2
+                    state: done
+                    since: "2026-12-01T10:52:00Z"
                 waiting_on:
                   - kind: ask
                     id: ask_01jd7k6n9fexbr5q2w8y3zt4ha
@@ -6537,6 +6561,7 @@ paths:
                     state: working
                     max_sub_agents: 3
                     key_hash: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+                    lead_thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
                     sub_agents:
                       - number: 1
                         label: Anna's agent › sub-agent 1
@@ -8999,6 +9024,33 @@ components:
           description: |
             Those messages' ids, oldest first, so a client can tell "your message is next" from someone else's. Cleared when
             the agent replies in the thread, or its turn ends or a new one starts.
+    ThreadSubAgent:
+      type: object
+      description: |
+        A sub-agent of a swarm led from the thread (#612), as everyone who reads the thread sees it: whose it is and its state.
+        Never its brief, its brief thread or the swarm channel: those stay with the agent and its owner (`get_swarm`).
+      additionalProperties: false
+      required: [agent, swarm_id, number, label, state, since]
+      properties:
+        agent:
+          $ref: "#/components/schemas/Actor"
+          description: The agent that leads the swarm; the sub-agent acts as it.
+        swarm_id:
+          type: string
+          description: "`swm_…`, to tell two swarms of the thread apart. Only the agent and its owner can read the swarm."
+        number:
+          type: integer
+          minimum: 1
+          description: Its number in the swarm, from 1.
+        label:
+          type: string
+          description: How it is named, "Anna's agent › sub-agent 2".
+        state:
+          $ref: "#/components/schemas/SubAgentState"
+        since:
+          type: string
+          format: date-time
+          description: When the state began.
     ThreadOverview:
       type: object
       description: "Where a thread stands now (#364), the sections of the thread's Overview."
@@ -9023,6 +9075,13 @@ components:
           description: What the agents answering in the thread are doing now, as `get_thread_activity`; none when nobody is.
           items:
             $ref: "#/components/schemas/AgentActivity"
+        sub_agents:
+          type: array
+          description: |
+            The sub-agents of the swarms led from the thread that are still at work, oldest swarm first, then by number; empty when
+            there are none. Count and state only (#612). The hub always sends it (from API 0.4.22).
+          items:
+            $ref: "#/components/schemas/ThreadSubAgent"
         waiting_on:
           type: array
           description: Open asks and unfinished handoffs of the thread, oldest first.
@@ -13029,6 +13088,11 @@ components:
         key_hash:
           type: string
           description: The SHA-256 (hex) of the swarm key it was started with. A runner runs sub-agents only for swarms whose hash matches a key it issued.
+        lead_thread_id:
+          type: string
+          description: |
+            The thread the swarm is led from: the thread of the session that started it (its token's, never the request's).
+            Absent for a swarm started without a session. The Overview of that thread shows its sub-agents (#612).
         sub_agents:
           type: array
           items:
@@ -13763,6 +13827,7 @@ components:
         state: working
         max_sub_agents: 3
         key_hash: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+        lead_thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
         sub_agents:
           - number: 1
             label: Anna's agent › sub-agent 1

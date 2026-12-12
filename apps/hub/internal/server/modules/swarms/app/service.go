@@ -8,6 +8,7 @@ import (
 	"math"
 	"slices"
 	"strconv"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -392,4 +393,28 @@ func (s *Service) ChangeSettings(ctx context.Context, a auth.Actor, idemKey stri
 // a `thread` session reads and replies there (ADR-0034 decision 5). It reads the hub's own records.
 func (s *Service) BriefThreads(ctx context.Context, agentID, threadID string) ([]string, error) {
 	return s.q.BriefThreadsStartedFrom(ctx, store.BriefThreadsStartedFromParams{AgentID: agentID, ThreadID: &threadID})
+}
+
+// LedSubAgent is a sub-agent of a swarm led from a thread, as everyone who reads that thread sees it (#612): whose it is
+// and its state, never its brief or its brief thread.
+type LedSubAgent struct {
+	SwarmID string
+	AgentID string
+	Number  int
+	State   string
+	Since   time.Time
+}
+
+// SubAgentsLedFrom returns the sub-agents of the swarms at work that were started from threadID, oldest swarm first. It
+// doesn't check who reads: the caller asks only after the reader was allowed to read the thread (the Overview).
+func (s *Service) SubAgentsLedFrom(ctx context.Context, threadID string) ([]LedSubAgent, error) {
+	rows, err := s.q.SubAgentsLedFrom(ctx, threadID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]LedSubAgent, len(rows))
+	for i, r := range rows {
+		out[i] = LedSubAgent{SwarmID: r.SwarmID, AgentID: r.AgentID, Number: int(r.Number), State: r.State, Since: r.UpdatedAt}
+	}
+	return out, nil
 }
