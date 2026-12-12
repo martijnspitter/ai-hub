@@ -46,6 +46,14 @@ export const commandCentreActions = [
 		where: "command-form",
 		command: () => ChangeCommandCentreCommand({ panel: null, reset: true }),
 	}),
+	// Back one view (#687): the back button of a form view; a list view's button and `Backspace` change the command centre.
+	defineAction({
+		id: "commandCentre.back",
+		group: "app",
+		label: "actions.commandCentre.back",
+		where: "command-form",
+		command: () => ChangeCommandCentreCommand({ back: true }),
+	}),
 	defineAction({
 		id: "keyboardHelp.open",
 		group: "app",

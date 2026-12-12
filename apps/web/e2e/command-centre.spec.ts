@@ -76,10 +76,10 @@ test("Ctrl+K opens the command centre; an action is found, run with enter, and r
 	await page.screenshot({ path: screenshotPath("213-command-centre.png") });
 
 	await page.keyboard.type("inbox");
-	// The one action, then "Search threads for …" last: a command, never a hit from the hub.
+	// The one action, then "Search threads and messages for …" last: a command, never a hit from the hub.
 	await expect(palette(page).getByRole("option")).toHaveText([
 		/Go to the inbox/,
-		/Search threads for “inbox”/,
+		/Search threads and messages for “inbox”/,
 	]);
 	await page.keyboard.press("Enter");
 	await expect(page).toHaveURL(/\/inbox$/);
@@ -87,11 +87,21 @@ test("Ctrl+K opens the command centre; an action is found, run with enter, and r
 
 	await page.keyboard.press("Control+k");
 	await expect(palette(page).getByText("Recent")).toBeVisible();
-	await expect(palette(page).getByRole("option").first()).toContainText("Go to the inbox");
+	// Search stays first, on its own (#687); the recents come right after the place's section.
+	await expect(palette(page).getByRole("option").first()).toContainText(
+		"Search threads and messages",
+	);
+	await expect(palette(page).getByRole("group", { name: "Recent" }).getByRole("option")).toHaveText(
+		[/Go to the inbox/],
+	);
 });
 
+/** The subheadings, in order: search's own section (#687) has none, its first child is its row. */
 const headingsOf = (page: Page) =>
-	palette(page).locator('[role="group"]').locator(":scope > :first-child").allTextContents();
+	palette(page)
+		.locator('[role="group"]')
+		.locator(':scope > :first-child:not([role="option"])')
+		.allTextContents();
 
 test("the idle root lists commands under subheadings, the place's section first, then the rest", async ({
 	page,
@@ -179,7 +189,9 @@ test("the root never searches: no thread or message hits and no /v1/search reque
 	await open(page, "/channels/dev");
 	await openPalette(page);
 	await page.keyboard.type("migration");
-	await expect(palette(page).getByRole("option")).toHaveText([/Search threads for “migration”/]);
+	await expect(palette(page).getByRole("option")).toHaveText([
+		/Search threads and messages for “migration”/,
+	]);
 	// Past the pause the old background search waited for.
 	await quietPeriod(page, 60);
 	expect(asked).toEqual([]);
