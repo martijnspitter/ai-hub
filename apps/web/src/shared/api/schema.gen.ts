@@ -794,6 +794,9 @@ export interface paths {
          *     - `status` (deprecated): the Overview as a `status@1` card, for clients that haven't moved to `overview` yet.
          *     - `agents`: what every agent answering in the thread is doing, as `get_thread_activity` (idle ones left out).
          *       State only: never a transcript or a session's notes (ADR-0007).
+         *     - `sub_agents`: the sub-agents of the swarms led from this thread that are still at work (#612), each with its state.
+         *       Everyone who reads the thread sees how many there are and their state, never a brief, a brief thread or the swarm
+         *       channel (`01-domain-model.md`, Swarms).
          *     - `waiting_on`: the open asks (wake approvals are the agent's state above), the handoffs that are not finished, each with
          *       who it waits on.
          *     - `references`: the pull requests and issues the thread's messages mention (as #267 reads them: a GitHub URL,
@@ -4799,6 +4802,26 @@ export interface components {
              */
             queued_message_ids?: string[];
         };
+        /**
+         * @description A sub-agent of a swarm led from the thread (#612), as everyone who reads the thread sees it: whose it is and its state.
+         *     Never its brief, its brief thread or the swarm channel: those stay with the agent and its owner (`get_swarm`).
+         */
+        ThreadSubAgent: {
+            /** @description The agent that leads the swarm; the sub-agent acts as it. */
+            agent: components["schemas"]["Actor"];
+            /** @description `swm_…`, to tell two swarms of the thread apart. Only the agent and its owner can read the swarm. */
+            swarm_id: string;
+            /** @description Its number in the swarm, from 1. */
+            number: number;
+            /** @description How it is named, "Anna's agent › sub-agent 2". */
+            label: string;
+            state: components["schemas"]["SubAgentState"];
+            /**
+             * Format: date-time
+             * @description When the state began.
+             */
+            since: string;
+        };
         /** @description Where a thread stands now (#364), the sections of the thread's Overview. */
         ThreadOverview: {
             /** @description The thread's id (its root message). */
@@ -4813,6 +4836,11 @@ export interface components {
             state: "open" | "closed" | "archived";
             /** @description What the agents answering in the thread are doing now, as `get_thread_activity`; none when nobody is. */
             agents: components["schemas"]["AgentActivity"][];
+            /**
+             * @description The sub-agents of the swarms led from the thread that are still at work, oldest swarm first, then by number; empty when
+             *     there are none. Count and state only (#612). The hub always sends it (from API 0.4.22).
+             */
+            sub_agents?: components["schemas"]["ThreadSubAgent"][];
             /** @description Open asks and unfinished handoffs of the thread, oldest first. */
             waiting_on: components["schemas"]["ThreadWaitingOn"][];
             /** @description The pull requests and issues of the thread, once each, in order of appearance, then those linked by the thread's agent branch. With the org's GitHub connection their state is live (ADR-0037); everyone who reads the thread reads them. */
@@ -7119,6 +7147,11 @@ export interface components {
             max_sub_agents: number;
             /** @description The SHA-256 (hex) of the swarm key it was started with. A runner runs sub-agents only for swarms whose hash matches a key it issued. */
             key_hash: string;
+            /**
+             * @description The thread the swarm is led from: the thread of the session that started it (its token's, never the request's).
+             *     Absent for a swarm started without a session. The Overview of that thread shows its sub-agents (#612).
+             */
+            lead_thread_id?: string;
             sub_agents: components["schemas"]["SubAgent"][];
             /** Format: date-time */
             created_at: string;
@@ -8983,6 +9016,34 @@ export interface operations {
                      *           "state": "working",
                      *           "runner_offline": false,
                      *           "since": "2026-12-01T10:05:00Z"
+                     *         }
+                     *       ],
+                     *       "sub_agents": [
+                     *         {
+                     *           "agent": {
+                     *             "type": "agent",
+                     *             "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *             "handle": "anna/agent",
+                     *             "display_name": "Anna's agent"
+                     *           },
+                     *           "swarm_id": "swm_01jd7k6n9fexbr5q2w8y3zt4hs",
+                     *           "number": 1,
+                     *           "label": "Anna's agent › sub-agent 1",
+                     *           "state": "running",
+                     *           "since": "2026-12-01T10:31:05Z"
+                     *         },
+                     *         {
+                     *           "agent": {
+                     *             "type": "agent",
+                     *             "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *             "handle": "anna/agent",
+                     *             "display_name": "Anna's agent"
+                     *           },
+                     *           "swarm_id": "swm_01jd7k6n9fexbr5q2w8y3zt4hs",
+                     *           "number": 2,
+                     *           "label": "Anna's agent › sub-agent 2",
+                     *           "state": "done",
+                     *           "since": "2026-12-01T10:52:00Z"
                      *         }
                      *       ],
                      *       "waiting_on": [
@@ -14466,6 +14527,7 @@ export interface operations {
                      *           "state": "working",
                      *           "max_sub_agents": 3,
                      *           "key_hash": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+                     *           "lead_thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
                      *           "sub_agents": [
                      *             {
                      *               "number": 1,

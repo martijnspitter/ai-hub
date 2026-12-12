@@ -5383,6 +5383,10 @@ type Swarm struct {
 	// KeyHash The SHA-256 (hex) of the swarm key it was started with. A runner runs sub-agents only for swarms whose hash matches a key it issued.
 	KeyHash string `json:"key_hash"`
 
+	// LeadThreadId The thread the swarm is led from: the thread of the session that started it (its token's, never the request's).
+	// Absent for a swarm started without a session. The Overview of that thread shows its sub-agents (#612).
+	LeadThreadId *string `json:"lead_thread_id,omitempty"`
+
 	// MaxSubAgents How many sub-agents may be at work at once.
 	MaxSubAgents int `json:"max_sub_agents"`
 
@@ -5727,6 +5731,10 @@ type ThreadOverview struct {
 	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Status *ThreadStatus `json:"status,omitempty"`
 
+	// SubAgents The sub-agents of the swarms led from the thread that are still at work, oldest swarm first, then by number; empty when
+	// there are none. Count and state only (#612). The hub always sends it (from API 0.4.22).
+	SubAgents *[]ThreadSubAgent `json:"sub_agents,omitempty"`
+
 	// ThreadId The thread's id (its root message).
 	ThreadId string `json:"thread_id"`
 
@@ -6030,6 +6038,29 @@ type ThreadStatus struct {
 
 	// UpdatedAt When the message was posted, or last edited.
 	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// ThreadSubAgent A sub-agent of a swarm led from the thread (#612), as everyone who reads the thread sees it: whose it is and its state.
+// Never its brief, its brief thread or the swarm channel: those stay with the agent and its owner (`get_swarm`).
+type ThreadSubAgent struct {
+	// Agent The agent that leads the swarm; the sub-agent acts as it.
+	Agent Actor `json:"agent"`
+
+	// Label How it is named, "Anna's agent › sub-agent 2".
+	Label string `json:"label"`
+
+	// Number Its number in the swarm, from 1.
+	Number int `json:"number"`
+
+	// Since When the state began.
+	Since time.Time `json:"since"`
+
+	// State `requested` (waiting for a runner) → `running` → `done` or `failed`; `stopping` once a stop was requested of a
+	// running one, then `stopped`.
+	State SubAgentState `json:"state"`
+
+	// SwarmId `swm_…`, to tell two swarms of the thread apart. Only the agent and its owner can read the swarm.
+	SwarmId string `json:"swarm_id"`
 }
 
 // ThreadTopic defines model for ThreadTopic.
@@ -11522,6 +11553,9 @@ type ClientInterface interface {
 	// - `status` (deprecated): the Overview as a `status@1` card, for clients that haven't moved to `overview` yet.
 	// - `agents`: what every agent answering in the thread is doing, as `get_thread_activity` (idle ones left out).
 	//   State only: never a transcript or a session's notes (ADR-0007).
+	// - `sub_agents`: the sub-agents of the swarms led from this thread that are still at work (#612), each with its state.
+	//   Everyone who reads the thread sees how many there are and their state, never a brief, a brief thread or the swarm
+	//   channel (`01-domain-model.md`, Swarms).
 	// - `waiting_on`: the open asks (wake approvals are the agent's state above), the handoffs that are not finished, each with
 	//   who it waits on.
 	// - `references`: the pull requests and issues the thread's messages mention (as #267 reads them: a GitHub URL,
@@ -16278,6 +16312,9 @@ func (c *Client) SetThreadNotify(ctx context.Context, threadId ThreadId, params 
 //   - `status` (deprecated): the Overview as a `status@1` card, for clients that haven't moved to `overview` yet.
 //   - `agents`: what every agent answering in the thread is doing, as `get_thread_activity` (idle ones left out).
 //     State only: never a transcript or a session's notes (ADR-0007).
+//   - `sub_agents`: the sub-agents of the swarms led from this thread that are still at work (#612), each with its state.
+//     Everyone who reads the thread sees how many there are and their state, never a brief, a brief thread or the swarm
+//     channel (`01-domain-model.md`, Swarms).
 //   - `waiting_on`: the open asks (wake approvals are the agent's state above), the handoffs that are not finished, each with
 //     who it waits on.
 //   - `references`: the pull requests and issues the thread's messages mention (as #267 reads them: a GitHub URL,
@@ -29953,6 +29990,9 @@ type ClientWithResponsesInterface interface {
 	// - `status` (deprecated): the Overview as a `status@1` card, for clients that haven't moved to `overview` yet.
 	// - `agents`: what every agent answering in the thread is doing, as `get_thread_activity` (idle ones left out).
 	//   State only: never a transcript or a session's notes (ADR-0007).
+	// - `sub_agents`: the sub-agents of the swarms led from this thread that are still at work (#612), each with its state.
+	//   Everyone who reads the thread sees how many there are and their state, never a brief, a brief thread or the swarm
+	//   channel (`01-domain-model.md`, Swarms).
 	// - `waiting_on`: the open asks (wake approvals are the agent's state above), the handoffs that are not finished, each with
 	//   who it waits on.
 	// - `references`: the pull requests and issues the thread's messages mention (as #267 reads them: a GitHub URL,
@@ -41372,6 +41412,9 @@ func (c *ClientWithResponses) SetThreadNotifyWithResponse(ctx context.Context, t
 //   - `status` (deprecated): the Overview as a `status@1` card, for clients that haven't moved to `overview` yet.
 //   - `agents`: what every agent answering in the thread is doing, as `get_thread_activity` (idle ones left out).
 //     State only: never a transcript or a session's notes (ADR-0007).
+//   - `sub_agents`: the sub-agents of the swarms led from this thread that are still at work (#612), each with its state.
+//     Everyone who reads the thread sees how many there are and their state, never a brief, a brief thread or the swarm
+//     channel (`01-domain-model.md`, Swarms).
 //   - `waiting_on`: the open asks (wake approvals are the agent's state above), the handoffs that are not finished, each with
 //     who it waits on.
 //   - `references`: the pull requests and issues the thread's messages mention (as #267 reads them: a GitHub URL,

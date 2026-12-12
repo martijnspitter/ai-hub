@@ -65,6 +65,23 @@ type Agent struct {
 	QueuedIDs     []string // messages waiting for the agent's next turn (#367), oldest first
 }
 
+// SubAgent is a sub-agent of a swarm led from the thread (#612): whose it is and its state. Everyone who reads the
+// thread sees it, so it has no field for the brief, the brief thread or the swarm channel (the owner's decision, Dec 12).
+type SubAgent struct {
+	Agent   auth.Profile // the agent that leads the swarm
+	SwarmID string
+	Number  int
+	State   string
+	Since   time.Time
+}
+
+// LedSubAgent is what the swarms module says of a sub-agent of a swarm led from the thread; the agent is an id.
+type LedSubAgent struct {
+	AgentID, SwarmID, State string
+	Number                  int
+	Since                   time.Time
+}
+
 // Ask is an ask asked in the thread.
 type Ask struct {
 	ID, Question, State string
@@ -91,6 +108,8 @@ type Sources struct {
 	Agents   func(ctx context.Context, a auth.Actor, threadID string) ([]Agent, error)
 	Asks     func(ctx context.Context, threadID string) ([]Ask, error)
 	Handoffs func(ctx context.Context, threadID string) ([]Handoff, error)
+	// SubAgents are the sub-agents of the swarms at work led from the thread (#612). Nil: no swarms module.
+	SubAgents func(ctx context.Context, threadID string) ([]LedSubAgent, error)
 	// Place resolves ref (any message in the thread) to the thread's id and the scope of its events, for an actor who may
 	// post in the thread (a thread they can't read is not found).
 	Place func(ctx context.Context, a auth.Actor, ref string) (threadID, scope string, err error)
@@ -245,6 +264,7 @@ type Overview struct {
 	Topics     Topics
 	State      string
 	Agents     []Agent
+	SubAgents  []SubAgent // of the swarms at work led from the thread (#612)
 	WaitingOn  []Waiting
 	References []LinkedItem
 	// LiveEvents is nil without a GitHub connection; false when none of its webhooks has arrived in a day: the references' states
@@ -298,6 +318,11 @@ func (s *Service) Of(ctx context.Context, a auth.Actor, ref string, activity int
 	if in.Handoffs, err = s.src.Handoffs(ctx, t.ID); err != nil {
 		return Overview{}, err
 	}
+	if s.src.SubAgents != nil {
+		if in.SubAgents, err = s.src.SubAgents(ctx, t.ID); err != nil {
+			return Overview{}, err
+		}
+	}
 	q := store.New(s.pool)
 	row, err := q.GetOverview(ctx, t.ID)
 	switch {
@@ -319,6 +344,9 @@ func (s *Service) Of(ctx context.Context, a auth.Actor, ref string, activity int
 	}
 	for _, u := range updates {
 		ids = append(ids, u.ActorID)
+	}
+	for _, sub := range in.SubAgents {
+		ids = append(ids, sub.AgentID)
 	}
 	if in.Profiles, err = s.profiles(ctx, ids); err != nil {
 		return Overview{}, err
@@ -355,7 +383,9 @@ type Input struct {
 	Agents   []Agent
 	Asks     []Ask
 	Handoffs []Handoff
-	Live     []LiveItem // the connection's state of the thread's references
+	// SubAgents: of the swarms at work led from the thread; their agents are in Profiles.
+	SubAgents []LedSubAgent
+	Live      []LiveItem // the connection's state of the thread's references
 	// LiveEvents: see Overview.LiveEvents.
 	LiveEvents *bool
 
@@ -424,6 +454,10 @@ func Derive(in Input, activity int) Overview {
 	o := Overview{ThreadID: t.ID, State: t.State, Agents: in.Agents, WaitingOn: []Waiting{}}
 	if o.Agents == nil {
 		o.Agents = []Agent{}
+	}
+	o.SubAgents = make([]SubAgent, len(in.SubAgents))
+	for i, sub := range in.SubAgents {
+		o.SubAgents[i] = SubAgent{Agent: in.profile(sub.AgentID), SwarmID: sub.SwarmID, Number: sub.Number, State: sub.State, Since: sub.Since}
 	}
 	var entries []Entry
 

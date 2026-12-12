@@ -40,6 +40,21 @@ func TestBothAgentsStatesAreShownAndNothingElseOfTheirSessions(t *testing.T) {
 	// Agent has no field for a transcript, a note or a resume id: there is nothing to leak.
 }
 
+func TestTheSubAgentsOfSwarmsLedFromTheThreadAreShownWithTheirLeadAndState(t *testing.T) {
+	o := Derive(Input{
+		Thread:    Thread{ID: "msg_1", State: "open"},
+		SubAgents: []LedSubAgent{{AgentID: annas.ID, SwarmID: "swm_1", Number: 1, State: "running", Since: at(1)}, {AgentID: annas.ID, SwarmID: "swm_1", Number: 2, State: "done", Since: at(2)}},
+		Profiles:  map[string]auth.Profile{annas.ID: annas},
+	}, 20)
+	if len(o.SubAgents) != 2 || o.SubAgents[0].Agent.Handle != annas.Handle || o.SubAgents[0].State != "running" || o.SubAgents[1].Number != 2 || o.SubAgents[1].State != "done" {
+		t.Fatalf("sub-agents: %+v", o.SubAgents)
+	}
+	// SubAgent has no field for a brief, a brief thread or the swarm channel: there is nothing to leak.
+	if o = Derive(Input{Thread: Thread{ID: "msg_1", State: "open"}}, 20); o.SubAgents == nil || len(o.SubAgents) != 0 {
+		t.Fatalf("no swarm led from the thread: %+v", o.SubAgents)
+	}
+}
+
 func TestAnAnsweredAskLeavesWaitingOnAndShowsInTheActivity(t *testing.T) {
 	answered := at(5)
 	in := Input{Thread: Thread{ID: "msg_1", State: "open"}, Asks: []Ask{{ID: "ask_1", Question: "Merge?", State: "open", AskedBy: annas, AskedFor: []auth.Profile{anna}, CreatedAt: at(1)}}}

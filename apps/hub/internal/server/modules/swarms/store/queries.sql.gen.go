@@ -375,6 +375,49 @@ func (q *Queries) SubAgentOfThread(ctx context.Context, arg SubAgentOfThreadPara
 	return i, err
 }
 
+const subAgentsLedFrom = `-- name: SubAgentsLedFrom :many
+SELECT w.id AS swarm_id, w.agent_id, s.number, s.state, s.updated_at
+FROM swarms w JOIN swarm_sub_agents s ON s.swarm_id = w.id
+WHERE w.thread_id = $1::text AND w.state = 'working'
+ORDER BY w.seq, s.number
+`
+
+type SubAgentsLedFromRow struct {
+	SwarmID   string
+	AgentID   string
+	Number    int32
+	State     string
+	UpdatedAt time.Time
+}
+
+// The sub-agents of the swarms at work that were started from this thread (#612), oldest swarm first: what the thread's
+// Overview shows to everyone who reads the thread. Never the brief or its thread.
+func (q *Queries) SubAgentsLedFrom(ctx context.Context, threadID string) ([]SubAgentsLedFromRow, error) {
+	rows, err := q.db.Query(ctx, subAgentsLedFrom, threadID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SubAgentsLedFromRow
+	for rows.Next() {
+		var i SubAgentsLedFromRow
+		if err := rows.Scan(
+			&i.SwarmID,
+			&i.AgentID,
+			&i.Number,
+			&i.State,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const subAgentsOfSwarms = `-- name: SubAgentsOfSwarms :many
 SELECT swarm_id, number, thread_id, brief, reason, state, runner_id, cost_usd, input_tokens, output_tokens, created_at, updated_at FROM swarm_sub_agents WHERE swarm_id = ANY($1::text[]) ORDER BY swarm_id, number
 `

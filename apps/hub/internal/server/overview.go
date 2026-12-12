@@ -8,12 +8,13 @@ import (
 	connectionsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/connections/app"
 	messagingapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/app"
 	overviewapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/overview/app"
+	swarmsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/swarms/app"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
 )
 
 // overviewSources gives the thread overview (#364) what it reads of the other modules. Messaging's read says whether
 // the reader may read the thread (a thread they can't is not found); the rest is asked only after that.
-func overviewSources(messaging *messagingapp.Service, activity *activityapp.Service, asks *asksapp.Service, connections *connectionsapp.Service) overviewapp.Sources {
+func overviewSources(messaging *messagingapp.Service, activity *activityapp.Service, asks *asksapp.Service, connections *connectionsapp.Service, swarms *swarmsapp.Service) overviewapp.Sources {
 	return overviewapp.Sources{
 		// The live state of the pull requests and issues the thread references (ADR-0037): everyone who reads the thread reads them.
 		Linked: func(ctx context.Context, threadID string, keys []string) ([]overviewapp.LiveItem, error) {
@@ -86,6 +87,18 @@ func overviewSources(messaging *messagingapp.Service, activity *activityapp.Serv
 					ID: h.ID, MessageID: h.CardMessageID, What: h.What, State: v.State, Requester: v.Requester, Agent: v.Agent, Owner: v.Owner,
 					CreatedAt: h.CreatedAt, UpdatedAt: h.UpdatedAt,
 				}
+			}
+			return out, nil
+		},
+		// The sub-agents of the swarms led from the thread (#612): everyone who reads the thread sees their count and state.
+		SubAgents: func(ctx context.Context, threadID string) ([]overviewapp.LedSubAgent, error) {
+			led, err := swarms.SubAgentsLedFrom(ctx, threadID)
+			if err != nil {
+				return nil, err
+			}
+			out := make([]overviewapp.LedSubAgent, len(led))
+			for i, l := range led {
+				out[i] = overviewapp.LedSubAgent{AgentID: l.AgentID, SwarmID: l.SwarmID, Number: l.Number, State: l.State, Since: l.Since}
 			}
 			return out, nil
 		},

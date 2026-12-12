@@ -374,8 +374,13 @@ All three are parked by the owner (`priority/later`).
   people as a row of avatars (`shared/ui/avatar-row.tsx`), and only Progress (with what waits on whom, without pull requests and issues; folded, its counts and bar sit under its title) and Links;
   Agents, Decisions, Waiting, People and Activity go (the web no longer reads the activity).
 
+- **Done:** the Overview counts the sub-agents of swarms led from the thread, server (#612; the web shows them in the `Agents: n`
+  tag with #690): `Swarm.lead_thread_id` is the thread of the session token that started it (recorded in `swarm.started` since
+  ADR-0034), and `get_thread_overview.sub_agents` lists the sub-agents of its swarms at work with their state (API 0.4.22);
+  everyone who reads the thread sees the count and state, never a brief, a brief thread or the swarm channel (owner's decision,
+  `01-domain-model.md` §4).
+
 **Left:**
-- the Overview counts the sub-agents of swarms started from the thread (#612; the owner decides the visibility first);
 - timed messages (#309; failed the gate in round 8: rewrite as "an agent schedules its own follow-up" or close; the
   owner keeps it for now).
 
