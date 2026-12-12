@@ -126,7 +126,7 @@ test("r opens the picker on the message under the pointer, the row counts, click
 	await expect.poll(() => calls.at(-1)).toBe("POST ❓ keyed");
 });
 
-test("the React button opens the picker and Esc closes it without leaving the thread", async ({
+test("the React button opens the picker and Esc closes it without leaving the thread or a picker to close", async ({
 	page,
 }) => {
 	await mockLiveEventStream(page);
@@ -138,6 +138,11 @@ test("the React button opens the picker and Esc closes it without leaving the th
 	await page.keyboard.press("Escape");
 	await expect(first.getByRole("toolbar", { name: "Choose a reaction" })).toHaveCount(0);
 	await expect(page).toHaveURL(/\/channels\/dev\/threads\/msg_root$/);
+	// Closed, there is no picker to close: the command centre doesn't offer it (#681).
+	await page.keyboard.press("Control+k");
+	const centre = page.getByRole("dialog", { name: "Command centre" });
+	await expect(centre.getByRole("option", { name: /Mute or unmute the thread/ })).toBeVisible();
+	await expect(centre.getByRole("option", { name: /Close the reaction picker/ })).toHaveCount(0);
 });
 
 test("the add button sits at the end of the row below the message and shows on hover, focus and with reactions (#398)", async ({
