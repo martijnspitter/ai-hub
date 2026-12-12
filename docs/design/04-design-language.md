@@ -178,6 +178,12 @@ Each pattern says what it is for, how it behaves, and what it is built from; the
   leaves the screen. The caller remembers the fold state (per person, per browser); `shift+o` (`overview.toggleSections`) folds
   or opens every section. On a phone the head stays at the top of the sheet and the sections are segments whose body scrolls.
   States in the workshop: all folded, one open with long content, several open, empty.
+- **Progress rows** (#689): a column, the bucket's tag first on its own line (`self-start`), the title below it (wraps),
+  then one muted line with who has it or who it waits on and since when, and "Show the message"; the line is left out when
+  empty. A row never names the topic's kind ("Open point", "Step"): the tag and the waiting line say what matters.
+- **Tags never wrap:** a `Badge` is one line (`whitespace-nowrap shrink-0`) everywhere; a row that can't fit one beside its
+  text puts it on its own line (Progress rows) or wraps (the sidebar's header). The workshop shows one beside a long title in a
+  narrow box.
 - **Empty state**: one sentence that says what is empty and, when useful, what to do ("Inbox zero: nothing needs you.").
   Muted text in the page, no illustration, no button unless there is one obvious next step.
 - **Loading state**: keep the layout (no shift). Show the page frame at once; a muted "Loading…" in the place of the

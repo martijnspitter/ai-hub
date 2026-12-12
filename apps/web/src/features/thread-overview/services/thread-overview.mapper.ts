@@ -183,13 +183,6 @@ const buckets: ReadonlyArray<{
 	},
 ];
 
-const topicKinds: Record<string, Parameters<typeof translate>[0]> = {
-	open_point: "overview.progress.kind.open_point",
-	step: "overview.progress.kind.step",
-	ask: "overview.waiting.kind.ask",
-	handoff: "overview.waiting.kind.handoff",
-};
-
 /** "Waiting on Anna, Bob · since Dec 1, 10:30" / "Nobody has taken it yet · since …". */
 function waitingMeta(item: WaitingOn): string {
 	return translate("overview.waiting.meta", {
@@ -201,13 +194,14 @@ function waitingMeta(item: WaitingOn): string {
 	});
 }
 
-/** A topic's row; a kind or bucket we don't know reads as its own word. An open ask or handoff also says who it waits on. */
+/**
+ * A topic's row: its tag, title and who (#689: no kind, the tag and the waiting line say what matters); a bucket we
+ * don't know reads as its own word. An open ask or handoff also says who it waits on.
+ */
 function topicRow(topic: Topic, index: number, waiting: WaitingOn | undefined): TopicRowViewModel {
 	const bucket = buckets.find((b) => b.bucket === topic.bucket);
-	const kind = topicKinds[topic.kind];
 	return {
 		key: `${index}/${topic.kind}/${topic.id}`,
-		kindLabel: kind ? translate(kind) : topic.kind,
 		title: topic.title,
 		bucket: bucket
 			? { label: translate(bucket.key), tone: bucket.tone }

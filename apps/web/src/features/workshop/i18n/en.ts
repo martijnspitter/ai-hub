@@ -55,6 +55,8 @@ export const en = {
 	"workshop.logo": "Logo",
 	"workshop.units": "Unit colours",
 	"workshop.badge": "Badge",
+	"workshop.sample.badgeLong": "In progress",
+	"workshop.sample.badgeTitle": "A long title beside a tag in a narrow box: the tag keeps one line",
 	"workshop.keys": "Key caps",
 	"workshop.list": "List",
 	"workshop.navSection": "Navigation section",

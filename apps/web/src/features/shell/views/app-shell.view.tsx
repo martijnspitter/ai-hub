@@ -59,7 +59,7 @@ function SidebarContent({
 				<>
 					{/* The head (search, inbox, my agent) stays put; the conversations below scroll (#282). */}
 					<div className="flex shrink-0 flex-col gap-5">
-						<header className="flex items-center justify-between gap-2 px-2">
+						<header className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-2">
 							<span className="flex items-center gap-2">
 								<Logo name={translate("app.name")} />
 								<DevBadgeView />
