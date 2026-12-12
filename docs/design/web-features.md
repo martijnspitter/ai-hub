@@ -290,7 +290,9 @@ seeded by `list_connections` (`ListConnectionsCommand`, a `defineReadCommand`, w
 made with the CLI shows up without a reload. **Whether the webhook reaches the hub** (#651): a connected card has a badge line from
 `last_delivery_at`, `last_rejected_at` and `last_rejected_reason` (the mapper, at the render's time): **Live events** (a verified delivery in
 the last 24 hours), **No live events yet** (with what to check), **No live events since <date>**, or **Deliveries refused: wrong signature**
-(or "the time is off" for `stale_delivery`) with the fix, whichever of delivery and refusal is newer deciding. Deliveries are no event a
+(or "the time is off" for `stale_delivery`) with the fix. A refusal is the state only when no verified delivery came after it and the
+last verified one is an hour old or more, or none ever came (#691: the webhook URL is public, anyone can post a bad delivery); otherwise
+the line stays **Live events** with a quiet note of a refusal of the last day ("A delivery with a wrong signature was refused on <date>"). Deliveries are no event a
 client sees, so the page reads `list_connections` again every two minutes while it is open (a `connection.created` keeps what a read said).
 Actions: `connections.compose` (opens the Connect dialog of a kind), `connections.cancelCompose`,
 `connections.generateSecret`, `connections.create` (`create_connection`, a quiet failure: the dialog shows the problem), `connections.askRevoke`

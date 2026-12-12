@@ -224,6 +224,9 @@ says the grip is back.
     `last_rejected_at` and `last_rejected_reason` on the connection, written by the webhook receivers at most once a minute and
     kept by a rebuild; the card says "Live events", "No live events yet", "No live events since …" or "Deliveries refused: wrong
     signature" with the fix, the page reads it again every two minutes, and `hub admin connections list|get` say the same).
+    A stray refused delivery doesn't turn the card to refused while verified ones keep arriving (#691, **done**: refused only
+    when no verified delivery came after the refusal and the last one is an hour old; otherwise "Live events" with a quiet note;
+    the web mapper and the CLI share the rule and the test cases).
 - **Extensions:** teams add commands as code, installed from git (ADR-0038, accepted; epic #429). First slice:
   prompt commands your own agent runs, from `⌘K`, the composer and `hub command run` (#430).
   - A command is offered to a team or the org and, for now, anyone may run it (ADR-0017: teams don't gate). Each
