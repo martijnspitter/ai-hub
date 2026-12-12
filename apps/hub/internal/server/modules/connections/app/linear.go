@@ -140,12 +140,15 @@ func (s *Service) ReceiveLinear(ctx context.Context, d LinearDelivery) error {
 		return err
 	}
 	if !validLinearSignature(secret, d.Body, d.Signature) {
+		s.noteRejection(ctx, conn.ID, ErrBadLinearSig)
 		return ErrBadLinearSig
 	}
 	sent, ok := domain.LinearTimestamp(d.Body)
 	if !ok || !domain.LinearFresh(sent, s.clock()) {
+		s.noteRejection(ctx, conn.ID, ErrStaleDelivery)
 		return ErrStaleDelivery
 	}
+	s.noteDelivery(ctx, conn.ID)
 	if !domain.LinearRecorded(d.Event) {
 		return nil
 	}

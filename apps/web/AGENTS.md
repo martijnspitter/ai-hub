@@ -91,7 +91,11 @@ a failing test names the rule.
   `OpenCommandViewCommand` or `commandCentre.open|push` with `view`; a deep-link route renders `CommandViewLinkView`. Not for
   a command that runs at once (an action in the root list) or a form with several fields (a dialog). `j`/`k` don't move the
   highlight while the search box has focus: the arrows do.
-  **Resuming (#648):** closing the command centre keeps its stack (views, accessory, text, highlight, floor) and `⌘K` restores it
+  **Going back (#687):** every view has the root under it (`openStack(view)` is the view on top of an empty root; there is
+  no floor). `Esc` goes back one level and closes only at the root; `Backspace` in an empty box and the bar's back button
+  (`onBack` of `CommandCentreBarView`; a form view runs `commandCentre.back`) are the `back` change, which does nothing at
+  the root. Each entry keeps the text the level below had (`below`): going back gives it back.
+  **Resuming (#648):** closing the command centre keeps its stack (views, accessory, text, highlight) and `⌘K` restores it
   for 90 seconds; running an item, sign-out and a reload reset it. The handler stamps `at` and the `resumable` view ids into the
   change (`stampChange`), so the reducer stays pure and tests inject the clock. `resumable: true` on a view opts in; leave it off
   (the default) for a view that reads the action context of what is on screen (`references.linkIssue`, `handoff.agent`, the close

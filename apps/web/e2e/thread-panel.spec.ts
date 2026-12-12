@@ -23,7 +23,7 @@ import {
 	thread,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
-import { quietPeriod } from "./settle";
+import { animationsDone, quietPeriod } from "./settle";
 
 const dev = channel("dev", "Building the hub with the hub");
 const root = message(
@@ -568,6 +568,86 @@ test("Progress counts its topics without the pull requests, puts what waits firs
 	await expect(page).toHaveURL(/message=msg_reply/);
 });
 
+const longTitle =
+	"Move the staging database to the new region, keep the old one read-only for a week and tell the on-call people";
+
+/** Each Progress row's tag and title: the tag is one line high and sits above the title, never beside it (#689). */
+async function expectTagsAboveTitles(rows: ReturnType<Page["locator"]>) {
+	const boxes = await rows.evaluateAll((items) =>
+		items.map((item) => {
+			const tag = item.querySelector<HTMLElement>('[data-item="tag"]');
+			const title = item.querySelector<HTMLElement>('[data-item="title"]');
+			if (!tag || !title) return null;
+			const style = getComputedStyle(tag);
+			const line =
+				Number.parseFloat(style.lineHeight) +
+				Number.parseFloat(style.paddingTop) +
+				Number.parseFloat(style.paddingBottom);
+			const t = tag.getBoundingClientRect();
+			return {
+				label: tag.textContent,
+				height: t.height,
+				line,
+				above: t.bottom <= title.getBoundingClientRect().top,
+			};
+		}),
+	);
+	expect(boxes.length).toBeGreaterThan(0);
+	for (const box of boxes) {
+		expect(box, "every row has a tag and a title").not.toBeNull();
+		if (!box) continue;
+		expect(box.height, `"${box.label}" is one line high`).toBeLessThanOrEqual(box.line + 1);
+		expect(box.above, `"${box.label}" sits above its title`).toBe(true);
+	}
+}
+
+const longRows = overviewOf("msg_root", {
+	topics: {
+		counts: { total: 3, done: 0, in_progress: 1, not_started: 1, stuck: 0, waiting: 1 },
+		items: [
+			{
+				kind: "open_point",
+				title: longTitle,
+				bucket: "in_progress",
+				state: "in_progress",
+				who: [anna],
+				id: "msg_root",
+			},
+			{
+				kind: "step",
+				title: `${longTitle}, then the next step`,
+				bucket: "not_started",
+				state: "not_started",
+				who: [],
+				id: "msg_root",
+			},
+			askTopic,
+		],
+	},
+	waiting_on: [asking],
+});
+
+test("a Progress row puts its tag on its own line above a long title, and doesn't name its kind (#689)", async ({
+	page,
+}) => {
+	await open(page, { current: longRows });
+	const progress = panel(page).locator('[data-section="progress"]');
+	await expect(progress.getByText(longTitle, { exact: true })).toBeVisible();
+	await expectTagsAboveTitles(progress.locator("li[data-bucket]"));
+	for (const kind of ["Open point", "Step", "Ask", "Handoff"]) {
+		await expect(progress.getByText(kind, { exact: true })).toHaveCount(0);
+	}
+	await page.screenshot({ path: screenshotPath("689-progress-rows.png") });
+
+	// The phone's sheet: the same rows, narrower.
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.getByRole("button", { name: "Show the Overview" }).click();
+	const sheet = page.getByRole("dialog", { name: "Overview" });
+	await expect(sheet.getByText(longTitle, { exact: true })).toBeVisible();
+	await expectTagsAboveTitles(sheet.locator("li[data-bucket]"));
+	await page.screenshot({ path: screenshotPath("689-progress-rows-sheet.png") });
+});
+
 test("the agents tag turns red when an agent failed, and its popover says so", async ({ page }) => {
 	const overview = { current: overviewOf("msg_root") };
 	const { stream } = await open(page, overview);
@@ -584,3 +664,112 @@ test("the agents tag turns red when an agent failed, and its popover says so", a
 	await panel(page).getByRole("button", { name: "Agents: 1" }).click();
 	await expect(page.getByRole("dialog").getByText("Anna's agent couldn't finish.")).toBeVisible();
 });
+
+/** Two sub-agents of a swarm Anna's agent leads from the thread (#612): count and state only. */
+const subAgents = [
+	{
+		agent: annasAgent,
+		swarm_id: "swm_1",
+		number: 1,
+		label: "Anna's agent › sub-agent 1",
+		state: "running" as const,
+		since: "2026-12-01T10:31:05Z",
+	},
+	{
+		agent: annasAgent,
+		swarm_id: "swm_1",
+		number: 2,
+		label: "Anna's agent › sub-agent 2",
+		state: "requested" as const,
+		since: "2026-12-01T10:32:00Z",
+	},
+];
+
+test("the agents tag counts a lead between turns and its sub-agents, and lists them under it (#690)", async ({
+	page,
+}) => {
+	const overview = {
+		current: overviewOf("msg_root", { participants: [anna, annasAgent, bob] }),
+	};
+	const { stream } = await open(page, overview);
+	const tag = panel(page).locator('[data-tag="agents"]');
+	// The agent took part and is between turns: it counts, and nothing says it works.
+	await expect(tag).toHaveText("Agents: 1");
+
+	// It leads a swarm from the thread: its sub-agents at work count, the running one works.
+	overview.current = overviewOf("msg_root", {
+		participants: [anna, annasAgent, bob],
+		sub_agents: [
+			...subAgents,
+			{
+				agent: annasAgent,
+				swarm_id: "swm_1",
+				number: 3,
+				label: "Anna's agent › sub-agent 3",
+				state: "done",
+				since: "2026-12-01T10:32:30Z",
+			},
+		],
+	});
+	stream.publish(activityChanged(1, "msg_root", annasAgent, "idle", "2026-12-01T10:33:00Z"));
+	await expect(tag).toHaveText("Agents: 3 · 1 working");
+	await panel(page).getByRole("button", { name: "Agents: 3 · 1 working" }).click();
+	const popover = page.getByRole("dialog", { name: "Agents in this thread" });
+	const lead = popover.locator("li").filter({ hasText: "Anna's agent · idle" });
+	await expect(lead).toHaveAttribute("data-state", "idle");
+	await expect(lead.locator("[data-sub-agent]")).toHaveText([
+		"Anna's agent › sub-agent 1 · working",
+		"Anna's agent › sub-agent 2 · waiting for a runner",
+	]);
+	await page.keyboard.press("Escape");
+
+	// A turn starts: the lead is working, first, with its sub-agents still under it.
+	overview.current = overviewOf("msg_root", {
+		participants: [anna, annasAgent, bob],
+		agents: [
+			{ agent: annasAgent, state: "working", runner_offline: false, since: "2026-12-01T10:35:00Z" },
+		],
+		sub_agents: subAgents,
+	});
+	stream.publish(activityChanged(2, "msg_root", annasAgent, "working", "2026-12-01T10:35:00Z"));
+	await expect(tag).toHaveText("Agents: 3 · 2 working");
+	await panel(page).getByRole("button", { name: "Agents: 3 · 2 working" }).click();
+	await expect(popover.locator(":scope > ul > li")).toHaveCount(1);
+	await expect(popover.locator(":scope > ul > li").first()).toHaveAttribute(
+		"data-state",
+		"working",
+	);
+	await expect(popover.getByText("Anna's agent is working…")).toBeVisible();
+	await expect(popover.locator("[data-sub-agent]")).toHaveCount(2);
+});
+
+for (const theme of themes) {
+	test(`the agents popover of a lead with two sub-agents in ${theme} (#690)`, async ({ page }) => {
+		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
+		const carasAgent = {
+			type: "agent" as const,
+			id: "agt_cara",
+			handle: "cara/agent",
+			display_name: "Cara's agent",
+		};
+		await open(page, {
+			current: overviewOf("msg_root", {
+				participants: [anna, annasAgent, bob, carasAgent],
+				agents: [
+					{
+						agent: annasAgent,
+						state: "working",
+						runner_offline: false,
+						since: "2026-12-01T10:35:00Z",
+					},
+				],
+				sub_agents: subAgents,
+			}),
+		});
+		await panel(page).getByRole("button", { name: "Agents: 4 · 2 working" }).click();
+		const popover = page.getByRole("dialog", { name: "Agents in this thread" });
+		await expect(popover.getByText("Cara's agent · idle")).toBeVisible();
+		await animationsDone(page);
+		await page.screenshot({ path: screenshotPath(`690-agents-popover-${theme}.png`) });
+	});
+}

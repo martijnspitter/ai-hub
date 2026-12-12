@@ -46,7 +46,7 @@ func (d *deps) wireServices() {
 	d.wireInbox()
 	d.wireAsks()
 	d.activity = activityapp.New(d.pool, d.messaging, d.identity)
-	d.overview = overviewapp.New(d.events, d.pool, d.identity, overviewSources(d.messaging, d.activity, d.asks, d.connections))
+	d.overview = overviewapp.New(d.events, d.pool, d.identity, overviewSources(d.messaging, d.activity, d.asks, d.connections, d.swarms))
 	// Extensions (ADR-0038): a command runs in a thread its invoker may read, the same place an Overview update takes.
 	d.extensions = extensionsapp.New(d.events, d.pool, d.identity, threadPlace(d.messaging), identityapp.TxActors{})
 	d.extensionsRef.Bind(d.extensions)

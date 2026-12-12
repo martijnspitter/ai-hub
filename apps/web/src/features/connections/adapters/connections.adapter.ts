@@ -48,6 +48,9 @@ function toConnection(
 		createdAt: connection.created_at,
 		revokedBy: connection.revoked_by ? nameOf(connection.revoked_by) : null,
 		revokedAt: connection.revoked_at ?? null,
+		lastDeliveryAt: connection.last_delivery_at ?? null,
+		lastRejectedAt: connection.last_rejected_at ?? null,
+		lastRejectedReason: connection.last_rejected_reason ?? null,
 	};
 }
 

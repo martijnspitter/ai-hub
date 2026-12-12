@@ -75,6 +75,9 @@ test("the root row and the sidebar's + open the same view", async ({ page }) => 
 		.click();
 	await expect(breadcrumb(page)).toBeVisible();
 	await expect(rows(page)).toHaveCount(4);
+	// Opened from the root, the view has the root under it (#687): Esc goes back, then closes.
+	await page.keyboard.press("Escape");
+	await expect(breadcrumb(page)).toBeHidden();
 	await page.keyboard.press("Escape");
 	await expect(palette(page)).toBeHidden();
 

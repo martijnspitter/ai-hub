@@ -58,6 +58,24 @@ export interface ThreadTopics {
 	readonly items: readonly Topic[];
 }
 
+/**
+ * A sub-agent of a swarm led from the thread (`sub_agents`, #612): its lead, its swarm and number, and its state. Count and
+ * state only: never its brief or where it works.
+ */
+export interface OverviewSubAgent {
+	/** The agent that leads the swarm; the sub-agent acts as it. */
+	readonly leadId: string;
+	readonly leadName: string;
+	readonly swarmId: string;
+	readonly number: number;
+	/** "Anna's agent › sub-agent 2". */
+	readonly label: string;
+	/** `requested`, `running`, `stopping`, `done`, `failed`, `stopped`; a state a newer hub adds is kept. */
+	readonly state: string;
+	/** RFC 3339. */
+	readonly since: string;
+}
+
 /** Where a thread stands now, as `get_thread_overview` says (#364). */
 export interface ThreadOverview {
 	readonly threadId: string;
@@ -68,6 +86,8 @@ export interface ThreadOverview {
 	/** Only with an active GitHub connection: whether deliveries arrived lately; `false` shows "No live events" (#636). */
 	readonly liveEvents: boolean | null;
 	readonly participants: readonly OverviewPerson[];
+	/** The sub-agents of the swarms led from the thread (#612); none from a hub that doesn't send them. */
+	readonly subAgents: readonly OverviewSubAgent[];
 	/** The Overview's own fields and the status shown (the deprecated `status` card is no longer read). */
 	readonly overview: OverviewFields;
 	readonly topics: ThreadTopics;
@@ -91,21 +111,40 @@ export interface SectionViewModel {
 /** How the head's tags are toned: the worst agent state wins. */
 export type TagTone = "neutral" | "warning" | "danger";
 
-/** One agent's line in the `Agents` popover. */
+/** A sub-agent's line, under its lead's in the `Agents` popover: "Anna's agent › sub-agent 2 · working". */
+export interface SubAgentRowViewModel {
+	/** `swm_…/2`. */
+	readonly id: string;
+	/** `working` while it runs, `plain` while it waits for a runner or stops. */
+	readonly kind: "plain" | "working";
+	readonly text: string;
+}
+
+/**
+ * One agent's line in the `Agents` popover (#690): the line of an agent in a turn as the working line says it, else
+ * `idle`; the sub-agents of the swarms it leads from the thread under it.
+ */
 export interface AgentRowViewModel {
 	readonly id: string;
-	readonly kind: "plain" | "working" | "failed" | "stalled";
+	readonly kind: "plain" | "working" | "failed" | "stalled" | "idle";
 	readonly text: string;
 	readonly note: string | null;
 	readonly queued: string | null;
 	/** "Copy terminal command" (#413): only on your own agent's open session in this thread. */
 	readonly copyTail: SessionTail | null;
+	readonly subAgents: readonly SubAgentRowViewModel[];
 }
 
-/** `Agents: 3`: a button opening the agents' lines when there are any, a plain tag when there are none. */
+/**
+ * `Agents: 3 · 1 working` (#690): the agents that took part in the thread and the sub-agents at work of swarms led from
+ * it, and how many of them are in a turn now (nothing after the count when none is). A button opening their lines when
+ * there are any, a plain tag when there are none.
+ */
 export interface AgentsTagViewModel {
 	readonly label: string;
 	readonly count: number;
+	/** How many of them are in a turn now (failed and stalled ones are not). */
+	readonly working: number;
 	readonly tone: TagTone;
 	/** An icon beside a tone that is not neutral, so colour is never the only cue. */
 	readonly icon: IconName | null;
@@ -177,7 +216,6 @@ interface ProgressSegmentViewModel {
 
 export interface TopicRowViewModel {
 	readonly key: string;
-	readonly kindLabel: string;
 	readonly title: string;
 	readonly bucket: { readonly label: string; readonly tone: BadgeTone };
 	/** "Anna, Bob"; null when nobody is known or the row says who it waits on (`waiting`). */

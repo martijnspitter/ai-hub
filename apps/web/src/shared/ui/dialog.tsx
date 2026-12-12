@@ -20,8 +20,12 @@ export interface DialogProps {
 	 * (`closeLabel`) and a hidden title; the sheet also closes when its grabber is dragged down.
 	 */
 	readonly placement?: "center" | "drawer" | "sheet";
-	/** How wide a centred dialog is: `wide` for a form with several fields. */
-	readonly size?: "default" | "wide";
+	/**
+	 * How big it is. A centred dialog: `wide` for a form with several fields. A sheet: `default` is the thread panel's
+	 * (78% of the screen), `fit` is as tall as what it holds plus the safe area, up to 70% of the screen (a menu, #673);
+	 * its content scrolls beyond that (give the part that scrolls `min-h-0 overflow-y-auto`).
+	 */
+	readonly size?: "default" | "wide" | "fit";
 	/** The label of the drawer's and sheet's close button. */
 	readonly closeLabel?: string;
 }
@@ -50,6 +54,7 @@ export function Dialog({
 		return (
 			<Overlay
 				placement={placement}
+				fit={size === "fit"}
 				{...(open !== undefined ? { open } : {})}
 				{...(onOpenChange ? { onOpenChange } : {})}
 				title={title}
@@ -97,6 +102,7 @@ export const DialogClose = BaseDialog.Close;
 /** The drawer and the sheet: a modal (focus trapped, `Esc` and the scrim close it) that touches a screen edge. */
 function Overlay({
 	placement,
+	fit,
 	open,
 	onOpenChange,
 	title,
@@ -104,6 +110,7 @@ function Overlay({
 	children,
 }: {
 	readonly placement: "drawer" | "sheet";
+	readonly fit: boolean;
 	readonly open?: boolean;
 	readonly onOpenChange?: (open: boolean) => void;
 	readonly title: string;
@@ -151,7 +158,10 @@ function Overlay({
 						className={cx(
 							"relative flex flex-col text-ink shadow-overlay outline-none transition-transform duration-[var(--duration-slow)]",
 							sheet
-								? "h-[78dvh] w-full gap-3 rounded-t-overlay border-line border-t bg-panel data-[ending-style]:translate-y-full data-[starting-style]:translate-y-full"
+								? cx(
+										"w-full gap-3 rounded-t-overlay border-line border-t bg-panel data-[ending-style]:translate-y-full data-[starting-style]:translate-y-full",
+										fit ? "max-h-[70dvh] pb-[max(1rem,env(safe-area-inset-bottom))]" : "h-[78dvh]",
+									)
 								: "h-full w-[min(18.75rem,calc(100vw-3.5rem))] border-line border-r bg-sidebar data-[ending-style]:-translate-x-full data-[starting-style]:-translate-x-full",
 						)}
 					>
@@ -164,7 +174,7 @@ function Overlay({
 								onPointerCancel={onUp}
 								className="flex h-11 shrink-0 touch-none items-center justify-center"
 							>
-								<span aria-hidden="true" className="h-1 w-10 rounded-full bg-line-strong" />
+								<span aria-hidden="true" className="h-1 w-10 rounded-full bg-line" />
 							</div>
 						)}
 						<BaseDialog.Title className="sr-only">{title}</BaseDialog.Title>

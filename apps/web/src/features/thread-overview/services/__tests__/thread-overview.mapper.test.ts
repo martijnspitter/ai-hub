@@ -25,6 +25,7 @@ const empty: ThreadOverview = {
 	references: [],
 	liveEvents: null,
 	participants: [],
+	subAgents: [],
 	overview: { status: "idle", goal: "" },
 	topics: {
 		counts: { total: 0, done: 0, inProgress: 0, notStarted: 0, stuck: 0, waiting: 0 },
@@ -173,18 +174,41 @@ describe("toThreadOverviewViewModel", () => {
 	});
 });
 
-describe("the agents tag (#652)", () => {
+describe("the agents tag (#652, #690)", () => {
 	const tag = (agents: ThreadOverview["agents"], now = ctx.now) =>
 		toThreadOverviewViewModel({ ...empty, agents }, { ...ctx, now }).summary.agents;
+	const bob = {
+		id: "agt_bob",
+		type: "agent",
+		handle: "bob/agent",
+		name: "Bob's agent",
+		ownerId: "usr_bob",
+	};
+	const sub = (
+		number: number,
+		state: string,
+		over: Partial<ThreadOverview["subAgents"][number]> = {},
+	): ThreadOverview["subAgents"][number] => ({
+		leadId: agent.id,
+		leadName: agent.name,
+		swarmId: "swm_1",
+		number,
+		label: `Anna's agent › sub-agent ${number}`,
+		state,
+		since: "2026-12-01T10:31:05Z",
+		...over,
+	});
 
 	it("counts the agents the Overview returns, with their lines for the popover", () => {
 		const { summary } = toThreadOverviewViewModel(full, ctx);
 
 		expect(summary.agents).toMatchObject({
-			label: "Agents: 1",
+			label: "Agents: 1 · 1 working",
 			count: 1,
+			working: 1,
 			tone: "neutral",
 			icon: null,
+			title: "Agents in this thread",
 		});
 		expect(summary.agents.rows).toEqual([
 			{
@@ -194,8 +218,136 @@ describe("the agents tag (#652)", () => {
 				note: null,
 				queued: "· your message is next",
 				copyTail: null,
+				subAgents: [],
 			},
 		]);
+	});
+
+	it("counts an agent that took part and is between turns, as idle, and says nothing after the count", () => {
+		const vm = toThreadOverviewViewModel({ ...empty, participants: [anna, agent] }, ctx);
+
+		expect(vm.summary.agents).toMatchObject({ label: "Agents: 1", count: 1, working: 0 });
+		expect(vm.summary.agents.rows).toEqual([
+			{
+				id: "agt_anna",
+				kind: "idle",
+				text: "Anna's agent · idle",
+				note: null,
+				queued: null,
+				copyTail: null,
+				subAgents: [],
+			},
+		]);
+	});
+
+	it("says 0 only when no agent took part: people alone are not agents", () => {
+		const vm = toThreadOverviewViewModel({ ...empty, participants: [anna] }, ctx);
+		expect(vm.summary.agents).toMatchObject({ label: "Agents: 0", count: 0, rows: [] });
+	});
+
+	it("counts an agent in both the people and the activity once, and one only in the activity too", () => {
+		const vm = toThreadOverviewViewModel(
+			{
+				...full,
+				participants: [anna, agent, agent],
+				agents: [...full.agents, agentOf("working", { agentId: bob.id, name: bob.name })],
+			},
+			ctx,
+		);
+		expect(vm.summary.agents).toMatchObject({ label: "Agents: 2 · 2 working", count: 2 });
+		expect(vm.summary.agents.rows.map((r) => r.id)).toEqual(["agt_anna", "agt_bob"]);
+	});
+
+	it("lists the working agents first, then the idle ones in the order they took part", () => {
+		const vm = toThreadOverviewViewModel(
+			{
+				...empty,
+				participants: [agent, anna, bob],
+				agents: [agentOf("working", { agentId: bob.id, name: bob.name })],
+			},
+			ctx,
+		);
+		expect(vm.summary.agents.rows.map((r) => [r.id, r.kind])).toEqual([
+			["agt_bob", "working"],
+			["agt_anna", "idle"],
+		]);
+		expect(vm.summary.agents.label).toBe("Agents: 2 · 1 working");
+	});
+
+	it("does not call a failed or stalled agent working", () => {
+		const stalledAt = Date.parse("2026-12-01T10:10:00Z");
+		const stalled = agentOf("queued", { queuedCount: 0, queuedMessageIds: [] });
+		const failed = agentOf("failed", { agentId: "agt_bob" });
+		expect(tag([stalled, failed], stalledAt)).toMatchObject({
+			label: "Agents: 2",
+			count: 2,
+			working: 0,
+		});
+		expect(tag([agentOf("starting")])).toMatchObject({ label: "Agents: 1 · 1 working" });
+	});
+
+	it("counts the sub-agents at work of swarms led from the thread, listed under their lead", () => {
+		const vm = toThreadOverviewViewModel(
+			{
+				...empty,
+				participants: [anna, agent],
+				subAgents: [sub(1, "running"), sub(2, "requested"), sub(3, "stopping")],
+			},
+			ctx,
+		);
+
+		expect(vm.summary.agents).toMatchObject({
+			label: "Agents: 4 · 1 working",
+			count: 4,
+			working: 1,
+		});
+		expect(vm.summary.agents.rows).toHaveLength(1);
+		expect(vm.summary.agents.rows[0]).toMatchObject({ id: "agt_anna", kind: "idle" });
+		expect(vm.summary.agents.rows[0]?.subAgents).toEqual([
+			{ id: "swm_1/1", kind: "working", text: "Anna's agent › sub-agent 1 · working" },
+			{ id: "swm_1/2", kind: "plain", text: "Anna's agent › sub-agent 2 · waiting for a runner" },
+			{ id: "swm_1/3", kind: "plain", text: "Anna's agent › sub-agent 3 · stopping" },
+		]);
+	});
+
+	it("leaves out the sub-agents that ended, and a state it doesn't know reads as its own word", () => {
+		const vm = toThreadOverviewViewModel(
+			{
+				...empty,
+				participants: [agent],
+				subAgents: [sub(1, "done"), sub(2, "failed"), sub(3, "stopped"), sub(4, "paused")],
+			},
+			ctx,
+		);
+		expect(vm.summary.agents).toMatchObject({ label: "Agents: 2", count: 2, tone: "neutral" });
+		expect(vm.summary.agents.rows[0]?.subAgents).toEqual([
+			{ id: "swm_1/4", kind: "plain", text: "Anna's agent › sub-agent 4 · paused" },
+		]);
+	});
+
+	it("shows the lead of sub-agents once, even when the hub named it nowhere else", () => {
+		const vm = toThreadOverviewViewModel(
+			{ ...empty, subAgents: [sub(1, "running"), sub(1, "running", { swarmId: "swm_2" })] },
+			ctx,
+		);
+		expect(vm.summary.agents).toMatchObject({ label: "Agents: 3 · 2 working", count: 3 });
+		expect(vm.summary.agents.rows.map((r) => [r.text, r.subAgents.length])).toEqual([
+			["Anna's agent · idle", 2],
+		]);
+	});
+
+	it("puts a working lead's sub-agents under its working line", () => {
+		const vm = toThreadOverviewViewModel(
+			{ ...full, participants: [bob, agent], subAgents: [sub(2, "running")] },
+			ctx,
+		);
+		expect(vm.summary.agents.rows.map((r) => [r.id, r.kind, r.subAgents.map((s) => s.id)])).toEqual(
+			[
+				["agt_anna", "working", ["swm_1/2"]],
+				["agt_bob", "idle", []],
+			],
+		);
+		expect(vm.summary.agents.label).toBe("Agents: 3 · 2 working");
 	});
 
 	it("is amber when an agent is stalled, red when one failed, and the worst wins", () => {
@@ -228,7 +380,7 @@ describe("the agents tag (#652)", () => {
 		});
 	});
 
-	it("offers the terminal command only on my own agent's open session in the thread", () => {
+	it("offers the terminal command only on my own agent's open session in the thread, idle or not", () => {
 		const tails = {
 			ofSession: () => null,
 			ofThread: (threadId: string, agentId: string) =>
@@ -242,6 +394,14 @@ describe("the agents tag (#652)", () => {
 			runnerName: "anna-mbp",
 			actedNote: null,
 		});
+		const idle = toThreadOverviewViewModel(
+			{ ...empty, participants: [agent, bob] },
+			{ ...ctx, threadId: "msg_1", tails },
+		);
+		expect(idle.summary.agents.rows.map((r) => r.copyTail?.sessionId ?? null)).toEqual([
+			"ses_1",
+			null,
+		]);
 		const other = toThreadOverviewViewModel(full, { ...ctx, threadId: "msg_2", tails });
 		expect(other.summary.agents.rows[0]?.copyTail).toBeNull();
 	});
@@ -366,7 +526,6 @@ describe("progress (#278, #652)", () => {
 		const rows = progressOf(withTopics({ ...empty, waitingOn }, items))?.rows ?? [];
 
 		expect(rows[0]).toMatchObject({
-			kindLabel: "Ask",
 			who: null,
 			waiting: expect.stringMatching(/^Waiting on Anna, Anna's agent \u00b7 since .+/),
 			messageId: "msg_a",
@@ -405,13 +564,19 @@ describe("progress (#278, #652)", () => {
 		expect(rows.map((r) => r.messageId)).toEqual(["msg_a", null, "msg_h", null]);
 	});
 
-	it("shows a kind or bucket it doesn't know as its own word", () => {
+	it("shows a bucket it doesn't know as its own word", () => {
 		const rows = progressOf(withTopics(empty, [items[5] as Topic]))?.rows ?? [];
 
-		expect(rows[0]).toMatchObject({
-			kindLabel: "mystery",
-			bucket: { label: "parked", tone: "neutral" },
-		});
+		expect(rows[0]).toMatchObject({ title: "Odd", bucket: { label: "parked", tone: "neutral" } });
+	});
+
+	it("doesn't name a row's kind: the tag and the waiting line say what matters (#689)", () => {
+		const rows = progressOf(withTopics({ ...empty, waitingOn }, items))?.rows ?? [];
+
+		expect(rows.length).toBeGreaterThan(0);
+		for (const row of rows) {
+			expect(row).not.toHaveProperty("kindLabel");
+		}
 	});
 
 	it("is hidden when only pull requests and issues are topics", () => {

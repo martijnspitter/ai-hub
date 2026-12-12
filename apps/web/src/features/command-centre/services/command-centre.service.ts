@@ -15,7 +15,7 @@ export interface ICommandCentreService {
 	change(change: CommandCentreChange): Promise<CommandResult<void>>;
 	/**
 	 * Runs a listed item (`action:<id>`, `place:<path>`): closes the command centre, runs it,
-	 * remembers it. `search:<query>` (Search threads for …) drills into the search view with the text instead.
+	 * remembers it. `search:<query>` (Search threads and messages for …) drills into the search view with the text instead.
 	 */
 	run(itemId: string, context: ActionContext): Promise<void>;
 	/**

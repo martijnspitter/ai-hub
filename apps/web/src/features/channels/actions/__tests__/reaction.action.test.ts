@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contextOf, emptyActionContext } from "@/core/actions/action";
+import { contextOf, emptyActionContext, isAvailable } from "@/core/actions/action";
 import { ChangeSelectionCommand } from "@/core/commands/change-selection.command";
 import { AddReactionCommand } from "../../commands/add-reaction.command";
 import { RemoveReactionCommand } from "../../commands/remove-reaction.command";
@@ -30,11 +30,24 @@ describe("reaction actions (#359)", () => {
 		expect(pick.command(emptyActionContext)).toBeNull();
 	});
 
-	it("close clears the picker", () => {
-		expect(find("reaction.close").command(contextOf({ reactScope: "message-react:t" }))).toEqual(
-			ChangeSelectionCommand({ scope: "message-react:t", move: "clear", ids: [] }),
-		);
-		expect(find("reaction.close").command(emptyActionContext)).toBeNull();
+	it("close clears an open picker", () => {
+		const close = find("reaction.close");
+		expect(
+			close.command(contextOf({ reactScope: "message-react:t", reactingMessageId: "msg_1" })),
+		).toEqual(ChangeSelectionCommand({ scope: "message-react:t", move: "clear", ids: [] }));
+		expect(close.command(emptyActionContext)).toBeNull();
+	});
+
+	it("close is not available while no picker is open, so ⌘K doesn't list it (#681)", () => {
+		const close = find("reaction.close");
+		const thread = (data: Record<string, string>) => ({ contexts: ["thread"], data });
+		expect(isAvailable(close, thread({ reactScope: "message-react:t" }))).toBe(false);
+		expect(
+			isAvailable(close, thread({ reactScope: "message-react:t", reactingMessageId: "" })),
+		).toBe(false);
+		expect(
+			isAvailable(close, thread({ reactScope: "message-react:t", reactingMessageId: "msg_1" })),
+		).toBe(true);
 	});
 
 	it("add and remove carry the message and the emoji", () => {

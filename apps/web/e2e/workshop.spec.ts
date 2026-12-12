@@ -9,6 +9,7 @@ import { dirname } from "node:path";
 import { expect, type Locator, type Page, type TestInfo, test } from "./fixtures";
 import { mockEventStream, mockServerInfo, mockSession } from "./hub-mocks";
 import { docScreenshotPath } from "./screenshots";
+import { animationsDone } from "./settle";
 
 const themes = ["light", "dark", "high-contrast"] as const;
 
@@ -104,6 +105,17 @@ for (const theme of themes) {
 			// An agent is a hexagon and a person is round, in every theme.
 			await expect(workshop.locator('[data-avatar="hexagon"]').first()).toBeVisible();
 			await expect(workshop.locator('[data-avatar="round"]').first()).toBeVisible();
+			// A tag beside a long title in a narrow box keeps one line (#689).
+			const tag = workshop.locator('[data-sample="badge-narrow"]').getByText("In progress");
+			const height = await tag.evaluate((el) => {
+				const style = getComputedStyle(el);
+				const line =
+					Number.parseFloat(style.lineHeight) +
+					Number.parseFloat(style.paddingTop) +
+					Number.parseFloat(style.paddingBottom);
+				return { actual: el.getBoundingClientRect().height, line };
+			});
+			expect(height.actual).toBeLessThanOrEqual(height.line + 1);
 			// No raw colour: the page is drawn from the theme's tokens.
 			const colours = await page.evaluate(() => {
 				const style = getComputedStyle(document.body);
@@ -112,6 +124,42 @@ for (const theme of themes) {
 			expect(colours.background).not.toBe(colours.text);
 
 			await shoot(workshop, `workshop-${theme}.png`, info, `214-workshop-${theme}.png`);
+		});
+
+		// On a phone (#673) the menu's sheet is as tall as its items, and a long one stops at 70% of the screen and scrolls.
+		test("a menu's sheet fits its items on a phone, and a long one scrolls", async ({
+			page,
+		}, info) => {
+			await open(page, theme);
+			const workshop = page.locator("#workshop");
+			await page.setViewportSize({ width: 390, height: 844 });
+			await workshop.getByRole("button", { name: "Actions for Bob" }).click();
+			const sheet = page.getByRole("dialog", { name: "Actions for Bob" });
+			await expect(sheet.getByRole("button", { name: "Stop session" })).toBeVisible();
+			await page.mouse.move(0, 0); // no item under the pointer in the screenshots
+			await animationsDone(page);
+			expect((await sheet.boundingBox())?.height).toBeLessThan(844 * 0.4);
+			await shoot(sheet, `workshop-menu-sheet-${theme}.png`, info);
+			await page.keyboard.press("Escape");
+			await expect(sheet).toBeHidden();
+
+			await workshop.getByRole("button", { name: "Actions for the release" }).click();
+			const long = page.getByRole("dialog", { name: "Actions for the release" });
+			await expect(long.getByRole("button", { name: "Action 1", exact: true })).toBeVisible();
+			await page.mouse.move(0, 0);
+			await animationsDone(page);
+			const longBox = await long.boundingBox();
+			expect(longBox?.height).toBeLessThanOrEqual(Math.ceil(844 * 0.7));
+			expect(Math.round((longBox?.y ?? 0) + (longBox?.height ?? 0))).toBe(844);
+			const last = long.getByRole("button", { name: "Action 16" });
+			await expect(last).not.toBeInViewport();
+			await shoot(long, `workshop-menu-sheet-long-${theme}.png`, info);
+			await last.scrollIntoViewIfNeeded();
+			await expect(last).toBeInViewport();
+			// The title stays: only the items scroll.
+			await expect(long.locator("p", { hasText: "Actions for the release" })).toBeInViewport();
+			await last.click();
+			await expect(long).toBeHidden();
 		});
 
 		test("overlays open, are reachable by keyboard and close again", async ({ page }, info) => {
@@ -208,7 +256,7 @@ test.describe("the command centre drill-down demo", () => {
 		await expect(box(page)).toBeFocused();
 	}
 
-	test("local items: the command centre filters them as you type, with a detail pane and Esc closes", async ({
+	test("local items: the command centre filters them as you type, with a detail pane; Esc goes back to the root, then closes", async ({
 		page,
 	}) => {
 		await openDemo(page, /Open the view with local items/);
@@ -229,6 +277,10 @@ test.describe("the command centre drill-down demo", () => {
 		await page.keyboard.type("zzz");
 		await expect(palette(page).getByText("Nothing matches “lanzzz”.")).toBeVisible();
 
+		// The root is under the view (#687): Esc goes back to it, and closes from there.
+		await page.keyboard.press("Escape");
+		await expect(palette(page).getByText("Local", { exact: true })).toBeHidden();
+		await expect(box(page)).toHaveValue("");
 		await page.keyboard.press("Escape");
 		await expect(palette(page)).toBeHidden();
 	});

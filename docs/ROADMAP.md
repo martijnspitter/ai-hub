@@ -229,8 +229,13 @@ says the grip is back.
     (#650, **done**, web only: a card per service with who connected it and when, the Connect dialog with the webhook URL to
     paste, the permissions and events, and the fields (the secrets only in the dialog's draft), the hub's errors on their
     fields, Revoke… after a question, and `connection.created` and `connection.revoked` moving the cards live; admins
-    only, `g k`), then when the hub last heard from each (#651; most useful with webhooks, so with the shared
-    instance #29).
+    only, `g k`), and when the hub last heard from each (#651, **done**; API 0.4.20, migration 00073: `last_delivery_at`,
+    `last_rejected_at` and `last_rejected_reason` on the connection, written by the webhook receivers at most once a minute and
+    kept by a rebuild; the card says "Live events", "No live events yet", "No live events since …" or "Deliveries refused: wrong
+    signature" with the fix, the page reads it again every two minutes, and `hub admin connections list|get` say the same).
+    A stray refused delivery doesn't turn the card to refused while verified ones keep arriving (#691, **done**: refused only
+    when no verified delivery came after the refusal and the last one is an hour old; otherwise "Live events" with a quiet note;
+    the web mapper and the CLI share the rule and the test cases).
 - **Extensions:** teams add commands as code, installed from git (ADR-0038, accepted; epic #429). First slice:
   prompt commands your own agent runs, from `⌘K`, the composer and `hub command run` (#430).
   - A command is offered to a team or the org and, for now, anyone may run it (ADR-0017: teams don't gate). Each
@@ -254,7 +259,8 @@ says the grip is back.
     the declared schema, with the hub's refusals on their field; outside a thread it says a command needs one), `/id` in the composer
     (`/gate 430`; an unknown `/xyz` posts as text), the invocation's state as lines in the thread (queued, waiting for the runner,
     running, done, failed with the daemon's reason), and the catalog live from `extension.registered` and `extension.unlinked`. Its own
-    web feature, `features/extensions`.
+    web feature, `features/extensions`. An argument refusal names its argument in the problem's `errors` (`/args/<id>`, #680, **done**;
+    API 0.4.21): the form puts it on that field without reading the message, and `hub command run` prints `--arg <id>: …`.
     **Left:** a token scoped to the one run and the manifest's declared operations (ADR-0038 decision 4, ADR-0034 amendment 2); a command's work-mode turn
     and a command without a thread; a daemon that crashed mid-run leaves its invocation `running`.
 - **Personal connections:** a person connects their own Linear or GitHub, so their agent can use it on their behalf.
@@ -298,12 +304,14 @@ the components, workshop and list selection (#224); polish (#228); the logo, "Se
 - **Done:** the channel header (#604): title · repo tag · star … agents present · bell · menu (⋯, last); the repo tag opens the repo picker (`channel.chooseRepo`; "No repo · Set repo" for members), the composer lost its repo chip: "Start in another repo…" lives in its options menu and `⌘K`, the choice shows as a line above the editor and resets after sending; at 390 px the tag truncates and the agents are a count.
 - **Every screen** against the patterns catalog (#233, done Dec 6; the owner found the app incoherent again on Dec 10,
   see **Left** below). **Phones** (#292) with **Web Push** (#104, **done**: the server and API part (`get_push_config`, `add_push_subscription`, `remove_push_subscription`, a `push` module and reactor that sends a pointer, never content, for every inbox item that notifies a person, off without `HUB_VAPID_PUBLIC_KEY`/`HUB_VAPID_PRIVATE_KEY`, `hub-server init` generates them) and the web part (#427: `apps/web/public/push-sw.js` shows the notification from the kind, the opt-in "When AI Hub is closed" in Settings → Notifications per browser, sign-out removes the browser's subscription, a click opens `/threads/$threadId`)). Phones part 1 is done (#292: below 768px the sidebar is a drawer, the thread panel a bottom sheet, the command centre full screen, the composer above the keyboard, 44px targets, the phone opens on the inbox; `e2e/narrow.spec.ts` at 390×844); the sheet's sections are segments since #390 (Agents, Waiting, Links, People, Activity); #292 is closed: undo after an answer (#383) and the Summary (#396) are built.
+- **Done:** a menu's bottom sheet on a phone fits its items (#673, after #649): `Dialog`'s sheet takes `size="fit"`, as tall as the title and items plus the safe area and at most 70% of the screen, the items scrolling under the title; the thread panel's sheet stays 78%; the sheet's grabber is drawn again (its colour class did not exist).
 - **Mute and follow** channels and threads: done (#295: `set_channel_notify`, `set_thread_notify`, `hub mute|unmute|follow|unfollow`; muted keeps only asks and mentions, following adds `follow` items; web #355: a bell menu on the sidebar row, channel header and thread header, `m`/`f` in a thread, a muted channel shows a dot instead of a count).
 - **Names (#402, #410, done):** `set_me` / `hub me set --name` (your own display name; the handle never changes; sign-in doesn't overwrite it) and `name` on `set_agent_profile` / `hub agent profile set --name` (your agent's name, `name_taken` when it equals a person's or another agent's; `on_behalf_of` stays). In the web app, Settings → Profile changes your name (`If-Match` from `user.version`, a 412 reads you again and says so) and Settings → My agent holds the agent's name and profile, the one place to edit it (its public page says "Edit in Settings" to the owner). A named agent shows with the `Agent` badge and "on behalf of" its owner everywhere; names follow `user.profile_updated` and `agent.profile_updated` live.
 - **Mention names (#610, #626, done):** an agent its owner named is also mentioned by that name (`@alfred`: lowercase, accents removed, spaces as `-`; a handle always wins, a name two agents share resolves to neither). `Agent.mention_name`, and `agent.profile_updated` carries `mention_name` with a rename. In the web app the composer suggests the agent by its mention name and owner ("Alfred · Anna's agent") and inserts `@alfred`; a mention chip of an agent, written as the handle or the mention name, shows its hexagon and owner (and whose agent it is on hover); Settings → My agent says "Mention it as @alfred" and follows a rename.
 - **Done:** a new hub version is noticed automatically (#284); Settings as their own place (#283); opening a thread marks it read (#238, #244); Mermaid fixed (#266); the feature checklist (#234: in
   `apps/web/AGENTS.md`, the pull request template, and a test that every route is in the IA doc's list of places).
   Pages nobody reached are gone (#405: `/teams`, `/overview` and a channel's Tasks redirect, the web has no task list until tasks have a user), and the route test now asks how you get to every route: an entry point per place in the IA doc's list.
+- **Done:** a theme switch is instant (#692): links faded the colour they inherit, so right after a switch the active sidebar row (Settings and the app's) kept the old theme's ink for 160ms, grey on grey in dark screenshots; the theme feature's theme-switch adapter now holds every transition from the moment the theme changes (picker, OS or script) until it is painted.
 
 **Left** (the owner raised these on Dec 10: "very incoherent, with different UX patterns all over the place"; round 9
 of the queue #227 takes all but the last item; Settings → Hub → Connections (#650) and Settings → Hub → Members
@@ -320,6 +328,11 @@ from the `user.*` events, `g b`, admins only) are done, see M3):
   the root), and it resumes where you left off for 90 seconds (#648); progress: part 1 of 3, the root lists commands and places, never search results, and ends a typed list with
   "Search threads for …" (`g /` is gone); part 2 of 3: every action has a `group`, the idle root has subheadings (the groups of
   what is on screen first), a typed list is flat and ranked, `?` and `docs/design/actions.md` use the same groups; part 3: it resumes where you left off for 90 seconds; and the popup is wider than tall and the place you're in comes first ("This thread", "This channel", "Inbox"…, #666);
+  and there is always a way back (**done** in #687: every view has the root under it, so `Esc` from `/`, `g d`, `g c` or a
+  link reaches the root before it closes, also after a resume; `Backspace` in an empty box and a back button (a chevron
+  before the breadcrumb) go back one level; "Search threads and messages" (`/`) is the root's first row); "This thread"
+  no longer starts with "Close the reaction picker" when no picker is open (**done** in #681: `reaction.close` needs
+  the open picker's `reactingMessageId`, so `⌘K` lists it only then);
 - **accessibility checks** (#296, `priority/later`); changing keybindings (#215, failed the gate in round 8; the owner
   keeps it for now).
 
@@ -377,9 +390,21 @@ All three are parked by the owner (`priority/later`).
   `Agents: n` (amber or red when one stalled or failed; a popover with the agent lines) and `Waiting on you: n`,
   people as a row of avatars (`shared/ui/avatar-row.tsx`), and only Progress (with what waits on whom, without pull requests and issues; folded, its counts and bar sit under its title) and Links;
   Agents, Decisions, Waiting, People and Activity go (the web no longer reads the activity).
+- **Done:** Progress rows read top to bottom (#689, round 10): the tag on its own line above the title (never wrapping
+  beside a long one, beside the thread and in the phone's sheet), and no "Open point"/"Step"/"Ask"/"Handoff" kind line;
+  `Badge` never wraps or shrinks anywhere (the sidebar's header wraps instead).
+
+- **Done:** the Overview counts the sub-agents of swarms led from the thread, server (#612; the web shows them in the `Agents: n`
+  tag with #690): `Swarm.lead_thread_id` is the thread of the session token that started it (recorded in `swarm.started` since
+  ADR-0034), and `get_thread_overview.sub_agents` lists the sub-agents of its swarms at work with their state (API 0.4.22);
+  everyone who reads the thread sees the count and state, never a brief, a brief thread or the swarm channel (owner's decision,
+  `01-domain-model.md` §4).
+- **Done:** `Agents: n` counts the agents in the thread (#690, round 10): every agent that took part (the agents among the
+  people and those in a turn, each once) and the sub-agents at work of swarms led from it, `· n working` after the count while
+  any is in a turn; the popover lists those in a turn first, then the idle ones, the sub-agents under their lead. A lead
+  between turns no longer reads `Agents: 0`.
 
 **Left:**
-- the Overview counts the sub-agents of swarms started from the thread (#612; the owner decides the visibility first);
 - timed messages (#309; failed the gate in round 8: rewrite as "an agent schedules its own follow-up" or close; the
   owner keeps it for now).
 

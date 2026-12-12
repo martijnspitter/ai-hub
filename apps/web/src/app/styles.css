@@ -81,6 +81,18 @@
 		transition-timing-function: var(--ease-default);
 	}
 
+	/*
+	 * A theme switch is instant (#692): the theme feature's theme-switch adapter sets `data-theme-switching` on <html>
+	 * from the moment the theme changes until it is painted. Otherwise a link would fade the colour it inherits from the
+	 * old theme to the new one, and the active sidebar row would read grey on grey for a moment.
+	 */
+	:root[data-theme-switching] *,
+	:root[data-theme-switching] *::before,
+	:root[data-theme-switching] *::after {
+		/* biome-ignore lint/complexity/noImportantStyles: the hold has to beat every utility's transition */
+		transition: none !important;
+	}
+
 	/* Motion is a courtesy: turn it off for people who ask. */
 	@media (prefers-reduced-motion: reduce) {
 		*,

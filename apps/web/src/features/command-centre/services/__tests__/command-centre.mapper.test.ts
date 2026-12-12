@@ -304,7 +304,7 @@ describe("toCommandCentreGroups: search is a command, never results", () => {
 		expect(last?.label).toBe("");
 	});
 
-	it("leaves out Search threads… itself while typing: the row replaces it", () => {
+	it("leaves out Search threads and messages itself while typing: the row replaces it", () => {
 		const groups = toCommandCentreGroups({
 			...base,
 			actions: [go("search.open", "nav.work"), ...base.actions],
@@ -314,7 +314,29 @@ describe("toCommandCentreGroups: search is a command, never results", () => {
 		expect(groups.at(-1)?.items[0]?.id).toBe("search:search");
 	});
 
-	it("lists no search row without a query", () => {
+	it("starts the root with search on its own, above the place's section, and out of Navigation (#687)", () => {
+		const search = go("search.open", "nav.work");
+		const groups = toCommandCentreGroups({
+			...base,
+			actions: [search, close, ...base.actions],
+			sequenceOf: (id) => (id === "search.open" ? ["/"] : null),
+			recents: ["action:search.open"],
+			place: { place: "thread", parent: null },
+		});
+		expect(ids(groups)).toEqual([
+			["search", ["search:"]],
+			["place:thread", ["action:thread.close", "action:nav.sessions"]],
+			["navigation", ["action:nav.inbox"]],
+			["app", ["action:nav.work"]],
+			["places", ["place:/channels/dev", "place:/agents/agt_1"]],
+		]);
+		expect(groups[0]).toMatchObject({
+			label: "",
+			items: [{ label: translate("nav.work"), hint: "", keys: ["/"] }],
+		});
+	});
+
+	it("lists no search row at the root when search can't run", () => {
 		expect(ids(toCommandCentreGroups(base)).map(([kind]) => kind)).not.toContain("search");
 	});
 });

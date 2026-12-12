@@ -41,6 +41,7 @@ export function CommandViewBodyView({ definition }: { definition: CommandViewDef
 				breadcrumb={viewModel.breadcrumb}
 				placeholder={viewModel.placeholder}
 				onSecondary={handlers.onRunSecondary}
+				onBack={handlers.onBack}
 			>
 				{viewModel.accessory && (
 					<Select

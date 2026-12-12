@@ -68,6 +68,14 @@ func (h *Overview) GetThreadOverview(ctx context.Context, req api.GetThreadOverv
 			out.Agents[i].AskId = &id
 		}
 	}
+	subs := make([]api.ThreadSubAgent, len(o.SubAgents)) // always sent, empty when there are none
+	out.SubAgents = &subs
+	for i, sub := range o.SubAgents {
+		subs[i] = api.ThreadSubAgent{
+			Agent: toActor(sub.Agent), SwarmId: sub.SwarmID, Number: sub.Number, State: api.SubAgentState(sub.State), Since: sub.Since,
+			Label: sub.Agent.DisplayName + " › sub-agent " + strconv.Itoa(sub.Number),
+		}
+	}
 	for i, w := range o.WaitingOn {
 		out.WaitingOn[i] = api.ThreadWaitingOn{Kind: api.ThreadWaitingOnKind(w.Kind), Id: w.ID, Title: w.Title, State: w.State, Who: actors(w.Who), Since: w.Since}
 	}

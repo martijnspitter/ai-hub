@@ -105,6 +105,14 @@ function Specimen({
 
 const nothing = () => undefined;
 
+/** A long menu (#673): more items than the phone's sheet holds, so they scroll under its title. */
+const manyItems = () =>
+	Array.from({ length: 16 }, (_, index) => ({
+		id: `many-${index + 1}`,
+		label: translate("workshop.sample.menuNumbered", { n: index + 1 }),
+		onSelect: nothing,
+	}));
+
 /**
  * The component workshop (dev only, #214): every shared component in every state it has, on one page. The theme
  * picker in the sidebar switches it between light, dark and high contrast; the Playwright tests screenshot all three.
@@ -428,6 +436,19 @@ export function WorkshopView() {
 								},
 							]}
 						/>
+						<Menu
+							aria-label={translate("workshop.open.menuSheetLong")}
+							sheet={{
+								title: translate("workshop.open.menuSheetLong"),
+								closeLabel: translate("workshop.sample.sheetClose"),
+							}}
+							trigger={
+								<Button aria-label={translate("workshop.open.menuSheetLong")}>
+									<Icon name="more" />
+								</Button>
+							}
+							items={manyItems()}
+						/>
 					</Specimen>
 					<Specimen label={translate("workshop.tooltip")}>
 						<Tooltip label={translate("workshop.sample.tooltip")}>
@@ -540,6 +561,10 @@ export function WorkshopView() {
 									{translate(`workshop.tone.${tone}`)}
 								</Badge>
 							))}
+						</div>
+						<div data-sample="badge-narrow" className="flex w-48 items-start gap-2 text-sm">
+							<Badge tone="accent">{translate("workshop.sample.badgeLong")}</Badge>
+							<span className="min-w-0 break-words">{translate("workshop.sample.badgeTitle")}</span>
 						</div>
 					</Specimen>
 					<Specimen label={translate("workshop.keys")}>

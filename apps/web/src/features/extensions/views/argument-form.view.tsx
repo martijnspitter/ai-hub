@@ -1,5 +1,6 @@
 import { translate } from "@/core/i18n/translate";
 import { Button } from "@/shared/ui/button";
+import { IconButton } from "@/shared/ui/icon-button";
 import { Input } from "@/shared/ui/input";
 import { Select } from "@/shared/ui/select";
 import { useArgumentForm } from "../use-cases/use-argument-form.use-case";
@@ -16,12 +17,20 @@ export function ArgumentFormView({ param }: { param: string }) {
 			aria-label={viewModel.title}
 			className="flex min-h-0 flex-1 flex-col"
 		>
-			<header className="flex flex-col gap-0.5 border-line border-b px-4 py-3">
-				<p className="text-ink-muted text-xs">{viewModel.extension}</p>
-				<h2 className="font-semibold text-base">{viewModel.title}</h2>
-				{viewModel.description !== "" && (
-					<p className="text-ink-muted text-sm">{viewModel.description}</p>
-				)}
+			<header className="flex items-start gap-2 border-line border-b py-3 pr-4 pl-2">
+				<IconButton
+					icon="chevronLeft"
+					label={translate("commandCentre.back")}
+					hint={translate("commandCentre.backHint")}
+					onClick={handlers.onBack}
+				/>
+				<div className="flex min-w-0 flex-col gap-0.5">
+					<p className="text-ink-muted text-xs">{viewModel.extension}</p>
+					<h2 className="font-semibold text-base">{viewModel.title}</h2>
+					{viewModel.description !== "" && (
+						<p className="text-ink-muted text-sm">{viewModel.description}</p>
+					)}
+				</div>
 			</header>
 			<div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4">
 				{viewModel.needsThread && (

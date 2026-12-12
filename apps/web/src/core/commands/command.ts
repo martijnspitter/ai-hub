@@ -37,6 +37,17 @@ export interface CommandFailure {
 	readonly title: string;
 	readonly hint?: string;
 	readonly status?: number;
+	/** What went wrong this time, as the hub said it (the problem's `detail`). */
+	readonly detail?: string;
+	/** The parts of the input the problem names (its `errors`): a JSON pointer each, e.g. `/args/ticket`. */
+	readonly fields?: CommandFieldError[];
+}
+
+/** One part of the input a failure is about (a problem's `errors[]`). */
+interface CommandFieldError {
+	readonly field: string;
+	readonly code: string;
+	readonly detail: string;
 }
 
 export type CommandResult<T> =

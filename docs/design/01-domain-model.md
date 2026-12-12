@@ -202,6 +202,11 @@ can_read(actor, session): actor == owner(session.agent)   (D12)
 
 Feeds and the company overview show channel activity and presence. They never show direct-space content (it's noise, not a secret).
 
+A **Swarm** is its agent's and its owner's (`get_swarm`, the swarm channel). One exception, the owner's decision (#612, Dec 2026):
+a swarm records the thread it is led from (the thread of the session token that started it, never a field of the request), and
+everyone who may read that thread sees **how many sub-agents** its swarms at work have **and their state** (`ThreadOverview.sub_agents`:
+the lead agent, number, state, since). Never a brief, a brief thread or the swarm channel.
+
 ## 5. Agent behaviour policy
 
 Everything the agent does sits on two axes: **when it speaks** and **what a session may do**.

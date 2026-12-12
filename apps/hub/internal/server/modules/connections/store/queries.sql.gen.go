@@ -366,6 +366,35 @@ func (q *Queries) GetSecret(ctx context.Context, arg GetSecretParams) (GetSecret
 	return i, err
 }
 
+const healthOfConnections = `-- name: HealthOfConnections :many
+SELECT connection_id, last_delivery_at, last_rejected_at, last_rejected_reason FROM connection_health WHERE connection_id = ANY($1::text[])
+`
+
+func (q *Queries) HealthOfConnections(ctx context.Context, ids []string) ([]ConnectionHealth, error) {
+	rows, err := q.db.Query(ctx, healthOfConnections, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ConnectionHealth
+	for rows.Next() {
+		var i ConnectionHealth
+		if err := rows.Scan(
+			&i.ConnectionID,
+			&i.LastDeliveryAt,
+			&i.LastRejectedAt,
+			&i.LastRejectedReason,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertCIFinished = `-- name: InsertCIFinished :execrows
 INSERT INTO github_ci_finished (repo_key, head_sha, outcome, event_id, done, total, failed)
 VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING
@@ -943,6 +972,48 @@ func (q *Queries) MessagesReferencing(ctx context.Context, arg MessagesReferenci
 		return nil, err
 	}
 	return items, nil
+}
+
+const noteDelivery = `-- name: NoteDelivery :exec
+INSERT INTO connection_health (connection_id, last_delivery_at) VALUES ($1, $2)
+ON CONFLICT (connection_id) DO UPDATE SET last_delivery_at = EXCLUDED.last_delivery_at
+WHERE connection_health.last_delivery_at IS NULL
+   OR connection_health.last_delivery_at <= EXCLUDED.last_delivery_at - interval '1 minute'
+   OR connection_health.last_rejected_at >= connection_health.last_delivery_at
+`
+
+type NoteDeliveryParams struct {
+	ConnectionID string
+	At           *time.Time
+}
+
+// A verified delivery (#651), at most one write a minute per connection; at once when the last word was a refusal, so the
+// newer of the two is always what happened last.
+func (q *Queries) NoteDelivery(ctx context.Context, arg NoteDeliveryParams) error {
+	_, err := q.db.Exec(ctx, noteDelivery, arg.ConnectionID, arg.At)
+	return err
+}
+
+const noteRejection = `-- name: NoteRejection :exec
+INSERT INTO connection_health (connection_id, last_rejected_at, last_rejected_reason) VALUES ($1, $2, $3)
+ON CONFLICT (connection_id) DO UPDATE SET last_rejected_at = EXCLUDED.last_rejected_at, last_rejected_reason = EXCLUDED.last_rejected_reason
+WHERE connection_health.last_rejected_at IS NULL
+   OR connection_health.last_rejected_at <= EXCLUDED.last_rejected_at - interval '1 minute'
+   OR connection_health.last_delivery_at >= connection_health.last_rejected_at
+   OR connection_health.last_rejected_reason <> EXCLUDED.last_rejected_reason
+`
+
+type NoteRejectionParams struct {
+	ConnectionID string
+	At           *time.Time
+	Reason       string
+}
+
+// A refused delivery (#651): only the reason code. Throttled as NoteDelivery; at once when the reason changes or the last word
+// was a verified delivery.
+func (q *Queries) NoteRejection(ctx context.Context, arg NoteRejectionParams) error {
+	_, err := q.db.Exec(ctx, noteRejection, arg.ConnectionID, arg.At, arg.Reason)
+	return err
 }
 
 const openPullRequestsOfCommit = `-- name: OpenPullRequestsOfCommit :many

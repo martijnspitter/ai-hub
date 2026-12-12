@@ -122,8 +122,15 @@ func TestLinkingAnExtensionTellsTheHubTheCatalogAndNeverThePrompt(t *testing.T) 
 	if code != ExitOK || !strings.Contains(out, "Queued cmi_") || !strings.Contains(out, "acme-standup/standup") {
 		t.Fatalf("command run: %d %q %q", code, out, errOut)
 	}
-	if code, _, errOut := run(t, "command", "run", "acme-standup/standup", "--arg", "since=tomorrow"); code != ExitUsage && code != ExitError || !strings.Contains(errOut, "since") || !strings.Contains(errOut, "hint:") {
-		t.Fatalf("a bad argument: %d %q", code, errOut)
+	// A refused argument is named as the flag that sets it (#680), with the hub's hint; --json prints the same.
+	for _, extra := range [][]string{nil, {"--json"}} {
+		args := append([]string{"command", "run", "acme-standup/standup", "--arg", "since=tomorrow"}, extra...)
+		if code, _, errOut := run(t, args...); code != ExitError || !strings.Contains(errOut, `--arg since: "tomorrow" is not one of: yesterday, monday`) || !strings.Contains(errOut, "hint:") {
+			t.Fatalf("a bad argument %v: %d %q", extra, code, errOut)
+		}
+	}
+	if code, _, errOut := run(t, "command", "run", "standup", "--arg", "a/b~c=1"); code != ExitError || !strings.Contains(errOut, "--arg a/b~c: not an argument of standup") {
+		t.Fatalf("an unknown argument: %d %q", code, errOut)
 	}
 	if code, _, errOut := run(t, "command", "run", "nothing"); code != ExitNotFound || !strings.Contains(errOut, "hub command list") {
 		t.Fatalf("an unknown command: %d %q", code, errOut)

@@ -2721,8 +2721,21 @@ type Connection struct {
 	InstallationId int64 `json:"installation_id"`
 
 	// Kind The service, `github` or `linear`.
-	Kind      string     `json:"kind"`
-	RevokedAt *time.Time `json:"revoked_at"`
+	Kind string `json:"kind"`
+
+	// LastDeliveryAt When the hub last received a delivery from the service's webhook with a valid signature (#651); null when it never
+	// has. Recorded at most once a minute per connection, so it can be up to a minute behind. Not an event: a rebuild of
+	// the read models keeps it.
+	LastDeliveryAt *time.Time `json:"last_delivery_at"`
+
+	// LastRejectedAt When the hub last refused a delivery from the service's webhook; null when it never has. Throttled as `last_delivery_at`.
+	LastRejectedAt *time.Time `json:"last_rejected_at"`
+
+	// LastRejectedReason Why the last refused delivery was refused, the code the hub answered: `invalid_signature` (the webhook's secret in
+	// GitHub or Linear isn't the one the hub holds) or `stale_delivery` (Linear: the delivery's time is more than a minute
+	// from the hub's clock). Null when none was refused. Nothing of the refused request itself is kept.
+	LastRejectedReason *string    `json:"last_rejected_reason"`
+	RevokedAt          *time.Time `json:"revoked_at"`
 
 	// RevokedBy Id of the admin who revoked it.
 	RevokedBy *string `json:"revoked_by"`
@@ -5370,6 +5383,10 @@ type Swarm struct {
 	// KeyHash The SHA-256 (hex) of the swarm key it was started with. A runner runs sub-agents only for swarms whose hash matches a key it issued.
 	KeyHash string `json:"key_hash"`
 
+	// LeadThreadId The thread the swarm is led from: the thread of the session that started it (its token's, never the request's).
+	// Absent for a swarm started without a session. The Overview of that thread shows its sub-agents (#612).
+	LeadThreadId *string `json:"lead_thread_id,omitempty"`
+
 	// MaxSubAgents How many sub-agents may be at work at once.
 	MaxSubAgents int `json:"max_sub_agents"`
 
@@ -5714,6 +5731,10 @@ type ThreadOverview struct {
 	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Status *ThreadStatus `json:"status,omitempty"`
 
+	// SubAgents The sub-agents of the swarms led from the thread that are still at work, oldest swarm first, then by number; empty when
+	// there are none. Count and state only (#612). The hub always sends it (from API 0.4.22).
+	SubAgents *[]ThreadSubAgent `json:"sub_agents,omitempty"`
+
 	// ThreadId The thread's id (its root message).
 	ThreadId string `json:"thread_id"`
 
@@ -6017,6 +6038,29 @@ type ThreadStatus struct {
 
 	// UpdatedAt When the message was posted, or last edited.
 	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// ThreadSubAgent A sub-agent of a swarm led from the thread (#612), as everyone who reads the thread sees it: whose it is and its state.
+// Never its brief, its brief thread or the swarm channel: those stay with the agent and its owner (`get_swarm`).
+type ThreadSubAgent struct {
+	// Agent The agent that leads the swarm; the sub-agent acts as it.
+	Agent Actor `json:"agent"`
+
+	// Label How it is named, "Anna's agent › sub-agent 2".
+	Label string `json:"label"`
+
+	// Number Its number in the swarm, from 1.
+	Number int `json:"number"`
+
+	// Since When the state began.
+	Since time.Time `json:"since"`
+
+	// State `requested` (waiting for a runner) → `running` → `done` or `failed`; `stopping` once a stop was requested of a
+	// running one, then `stopped`.
+	State SubAgentState `json:"state"`
+
+	// SwarmId `swm_…`, to tell two swarms of the thread apart. Only the agent and its owner can read the swarm.
+	SwarmId string `json:"swarm_id"`
 }
 
 // ThreadTopic defines model for ThreadTopic.
@@ -6614,6 +6658,9 @@ type Trigger = string
 
 // UserRef defines model for UserRef.
 type UserRef = string
+
+// ArgumentProblem RFC 9457 problem details, extended with a stable `code` and an actionable `hint`.
+type ArgumentProblem = Problem
 
 // ListAuditLogParams defines parameters for ListAuditLog.
 type ListAuditLogParams struct {
@@ -9015,7 +9062,8 @@ type ClientInterface interface {
 
 	// GetConnection Read a connection
 	//
-	// One connection: its service, status, the GitHub App's id and installation and who set it up (or revoked it). Never a
+	// One connection: its service, status, the GitHub App's id and installation, who set it up (or revoked it) and when the
+	// hub last heard from the service's webhook (`last_delivery_at`, `last_rejected_at`, `last_rejected_reason`). Never a
 	// secret. Admins only, with a person token (403 `person_only` for agents, 403 `admin_required` for members); 404
 	// `connection_not_found` for an unknown id.
 	//
@@ -10290,7 +10338,9 @@ type ClientInterface interface {
 	//
 	// Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
 	// the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
-	// in). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
+	// in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
+	// pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
+	// wrong with the value), so a client puts it on the argument's field without reading the message (#680). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
 	// must be in your catalog (or your owner's, for an agent): someone else's personal command is 404
 	// `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 	// a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
@@ -10308,7 +10358,9 @@ type ClientInterface interface {
 	//
 	// Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
 	// the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
-	// in). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
+	// in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
+	// pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
+	// wrong with the value), so a client puts it on the argument's field without reading the message (#680). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
 	// must be in your catalog (or your owner's, for an agent): someone else's personal command is 404
 	// `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 	// a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
@@ -11508,6 +11560,9 @@ type ClientInterface interface {
 	// - `status` (deprecated): the Overview as a `status@1` card, for clients that haven't moved to `overview` yet.
 	// - `agents`: what every agent answering in the thread is doing, as `get_thread_activity` (idle ones left out).
 	//   State only: never a transcript or a session's notes (ADR-0007).
+	// - `sub_agents`: the sub-agents of the swarms led from this thread that are still at work (#612), each with its state.
+	//   Everyone who reads the thread sees how many there are and their state, never a brief, a brief thread or the swarm
+	//   channel (`01-domain-model.md`, Swarms).
 	// - `waiting_on`: the open asks (wake approvals are the agent's state above), the handoffs that are not finished, each with
 	//   who it waits on.
 	// - `references`: the pull requests and issues the thread's messages mention (as #267 reads them: a GitHub URL,
@@ -11890,7 +11945,8 @@ func (c *Client) CreateConnection(ctx context.Context, params *CreateConnectionP
 
 // GetConnection Read a connection
 //
-// One connection: its service, status, the GitHub App's id and installation and who set it up (or revoked it). Never a
+// One connection: its service, status, the GitHub App's id and installation, who set it up (or revoked it) and when the
+// hub last heard from the service's webhook (`last_delivery_at`, `last_rejected_at`, `last_rejected_reason`). Never a
 // secret. Admins only, with a person token (403 `person_only` for agents, 403 `admin_required` for members); 404
 // `connection_not_found` for an unknown id.
 //
@@ -14245,7 +14301,9 @@ func (c *Client) UnlinkExtension(ctx context.Context, extensionId ExtensionId, p
 //
 // Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
 // the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
-// in). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
+// in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
+// pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
+// wrong with the value), so a client puts it on the argument's field without reading the message (#680). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
 // must be in your catalog (or your owner's, for an agent): someone else's personal command is 404
 // `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 // a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
@@ -14273,7 +14331,9 @@ func (c *Client) RunCommandWithBody(ctx context.Context, extensionId ExtensionId
 //
 // Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
 // the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
-// in). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
+// in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
+// pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
+// wrong with the value), so a client puts it on the argument's field without reading the message (#680). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
 // must be in your catalog (or your owner's, for an agent): someone else's personal command is 404
 // `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 // a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
@@ -16263,6 +16323,9 @@ func (c *Client) SetThreadNotify(ctx context.Context, threadId ThreadId, params 
 //   - `status` (deprecated): the Overview as a `status@1` card, for clients that haven't moved to `overview` yet.
 //   - `agents`: what every agent answering in the thread is doing, as `get_thread_activity` (idle ones left out).
 //     State only: never a transcript or a session's notes (ADR-0007).
+//   - `sub_agents`: the sub-agents of the swarms led from this thread that are still at work (#612), each with its state.
+//     Everyone who reads the thread sees how many there are and their state, never a brief, a brief thread or the swarm
+//     channel (`01-domain-model.md`, Swarms).
 //   - `waiting_on`: the open asks (wake approvals are the agent's state above), the handoffs that are not finished, each with
 //     who it waits on.
 //   - `references`: the pull requests and issues the thread's messages mention (as #267 reads them: a GitHub URL,
@@ -27288,7 +27351,8 @@ type ClientWithResponsesInterface interface {
 
 	// GetConnectionWithResponse Read a connection
 	//
-	// One connection: its service, status, the GitHub App's id and installation and who set it up (or revoked it). Never a
+	// One connection: its service, status, the GitHub App's id and installation, who set it up (or revoked it) and when the
+	// hub last heard from the service's webhook (`last_delivery_at`, `last_rejected_at`, `last_rejected_reason`). Never a
 	// secret. Admins only, with a person token (403 `person_only` for agents, 403 `admin_required` for members); 404
 	// `connection_not_found` for an unknown id.
 	//
@@ -28667,7 +28731,9 @@ type ClientWithResponsesInterface interface {
 	//
 	// Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
 	// the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
-	// in). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
+	// in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
+	// pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
+	// wrong with the value), so a client puts it on the argument's field without reading the message (#680). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
 	// must be in your catalog (or your owner's, for an agent): someone else's personal command is 404
 	// `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 	// a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
@@ -28685,7 +28751,9 @@ type ClientWithResponsesInterface interface {
 	//
 	// Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
 	// the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
-	// in). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
+	// in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
+	// pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
+	// wrong with the value), so a client puts it on the argument's field without reading the message (#680). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
 	// must be in your catalog (or your owner's, for an agent): someone else's personal command is 404
 	// `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 	// a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
@@ -29937,6 +30005,9 @@ type ClientWithResponsesInterface interface {
 	// - `status` (deprecated): the Overview as a `status@1` card, for clients that haven't moved to `overview` yet.
 	// - `agents`: what every agent answering in the thread is doing, as `get_thread_activity` (idle ones left out).
 	//   State only: never a transcript or a session's notes (ADR-0007).
+	// - `sub_agents`: the sub-agents of the swarms led from this thread that are still at work (#612), each with its state.
+	//   Everyone who reads the thread sees how many there are and their state, never a brief, a brief thread or the swarm
+	//   channel (`01-domain-model.md`, Swarms).
 	// - `waiting_on`: the open asks (wake approvals are the agent's state above), the handoffs that are not finished, each with
 	//   who it waits on.
 	// - `references`: the pull requests and issues the thread's messages mention (as #267 reads them: a GitHub URL,
@@ -34342,7 +34413,7 @@ type RunCommandResponse struct {
 	// JSON201 the response for an HTTP 201 `application/json` response
 	JSON201 *CommandInvocation
 	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
-	ApplicationproblemJSONDefault *Problem
+	ApplicationproblemJSONDefault *ArgumentProblem
 }
 
 // GetJSON201 returns the response for an HTTP 201 `application/json` response
@@ -34351,7 +34422,7 @@ func (r RunCommandResponse) GetJSON201() *CommandInvocation {
 }
 
 // GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
-func (r RunCommandResponse) GetApplicationproblemJSONDefault() *Problem {
+func (r RunCommandResponse) GetApplicationproblemJSONDefault() *ArgumentProblem {
 	return r.ApplicationproblemJSONDefault
 }
 
@@ -37578,7 +37649,8 @@ func (c *ClientWithResponses) CreateConnectionWithResponse(ctx context.Context, 
 
 // GetConnectionWithResponse Read a connection
 //
-// One connection: its service, status, the GitHub App's id and installation and who set it up (or revoked it). Never a
+// One connection: its service, status, the GitHub App's id and installation, who set it up (or revoked it) and when the
+// hub last heard from the service's webhook (`last_delivery_at`, `last_rejected_at`, `last_rejected_reason`). Never a
 // secret. Admins only, with a person token (403 `person_only` for agents, 403 `admin_required` for members); 404
 // `connection_not_found` for an unknown id.
 //
@@ -39605,7 +39677,9 @@ func (c *ClientWithResponses) UnlinkExtensionWithResponse(ctx context.Context, e
 //
 // Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
 // the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
-// in). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
+// in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
+// pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
+// wrong with the value), so a client puts it on the argument's field without reading the message (#680). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
 // must be in your catalog (or your owner's, for an agent): someone else's personal command is 404
 // `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 // a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
@@ -39629,7 +39703,9 @@ func (c *ClientWithResponses) RunCommandWithBodyWithResponse(ctx context.Context
 //
 // Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
 // the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
-// in). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
+// in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
+// pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
+// wrong with the value), so a client puts it on the argument's field without reading the message (#680). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
 // must be in your catalog (or your owner's, for an agent): someone else's personal command is 404
 // `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 // a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
@@ -41355,6 +41431,9 @@ func (c *ClientWithResponses) SetThreadNotifyWithResponse(ctx context.Context, t
 //   - `status` (deprecated): the Overview as a `status@1` card, for clients that haven't moved to `overview` yet.
 //   - `agents`: what every agent answering in the thread is doing, as `get_thread_activity` (idle ones left out).
 //     State only: never a transcript or a session's notes (ADR-0007).
+//   - `sub_agents`: the sub-agents of the swarms led from this thread that are still at work (#612), each with its state.
+//     Everyone who reads the thread sees how many there are and their state, never a brief, a brief thread or the swarm
+//     channel (`01-domain-model.md`, Swarms).
 //   - `waiting_on`: the open asks (wake approvals are the agent's state above), the handoffs that are not finished, each with
 //     who it waits on.
 //   - `references`: the pull requests and issues the thread's messages mention (as #267 reads them: a GitHub URL,
@@ -44604,7 +44683,7 @@ func ParseRunCommandResponse(rsp *http.Response) (*RunCommandResponse, error) {
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
-		var dest Problem
+		var dest ArgumentProblem
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

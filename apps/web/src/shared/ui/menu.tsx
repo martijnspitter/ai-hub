@@ -30,7 +30,7 @@ export interface MenuProps {
 	readonly children?: ReactNode;
 	/**
 	 * On a phone (the caller knows: `layout.narrow`) the menu is a sheet that rises from the bottom, its items 44px
-	 * tall, instead of a popup next to the trigger; `title` heads the sheet and `closeLabel` names its close button.
+	 * tall, instead of a popup next to the trigger; the sheet is as tall as its items (up to 70% of the screen, #673); `title` heads the sheet and `closeLabel` names its close button.
 	 */
 	readonly sheet?: { readonly title: string; readonly closeLabel: string } | undefined;
 }
@@ -105,16 +105,18 @@ function MenuSheet({
 			})}
 			<Dialog
 				placement="sheet"
+				size="fit"
 				open={open}
 				onOpenChange={setOpen}
 				title={title}
 				closeLabel={closeLabel}
 			>
-				<div className="flex flex-col gap-2 px-4 pb-6">
-					<p aria-hidden="true" className="pr-12 font-semibold text-base">
+				{/* The sheet fits these (#673): the title stays and the items scroll when there are more than fit. */}
+				<div className="flex min-h-0 flex-col gap-2 px-4">
+					<p aria-hidden="true" className="shrink-0 pr-12 font-semibold text-base">
 						{title}
 					</p>
-					<ul className="flex flex-col">
+					<ul className="flex min-h-0 flex-col overflow-y-auto">
 						{items.map((item) => (
 							<li key={item.id}>
 								<button

@@ -43,7 +43,7 @@ interface Scored {
 	readonly score: number;
 }
 
-/** The action the typed text replaces with a row of its own at the end of the list. */
+/** Search: the root's first row on its own (#687); while typing, a row of its own at the end of the list. */
 const searchActionId = "search.open";
 
 const actionId = (action: ActionDefinition) => `action:${action.id}`;
@@ -59,14 +59,14 @@ function placeSections(input: CommandCentreInput["place"]): ActionPlace[] {
 }
 
 /**
- * What the command centre lists. Without a search: the section of the place you're in ("This thread"; then the one
- * around it), the recent items, the other groups in their fixed order, then a few places. With one: a single list of the actions and places that fuzzy-match,
+ * What the command centre lists. Without a search: search on its own (`search:` pushes the search view, #687), the
+ * section of the place you're in ("This thread"; then the one around it), the recent items, the other groups in their fixed order, then a few places. With one: a single list of the actions and places that fuzzy-match,
  * best first (each row's hint says its group), then one row that searches threads for the text (a command, not a
  * result: the root never lists search results).
  */
 export function toCommandCentreGroups(input: CommandCentreInput): CommandCentreGroupViewModel[] {
 	const {
-		actions,
+		actions: all,
 		sequenceOf,
 		places,
 		recents,
@@ -76,6 +76,9 @@ export function toCommandCentreGroups(input: CommandCentreInput): CommandCentreG
 		inThread = false,
 	} = input;
 	const sections = placeSections(input.place);
+	// Search is never one of the others: it has its row of its own, first at the root and last while typing.
+	const search = all.find((action) => action.id === searchActionId);
+	const actions = all.filter((action) => action !== search);
 	const aboutPlace = (action: ActionDefinition) =>
 		sections.some((place) => placeGroups[place].includes(action.group));
 	const actionItem = (action: ActionDefinition): CommandCentreItemViewModel => ({
@@ -144,9 +147,8 @@ export function toCommandCentreGroups(input: CommandCentreInput): CommandCentreG
 				.slice(0, limit);
 		// One list, best match first whatever it is, so enter runs the best match.
 		const ranked = [
-			// "Search threads…" would repeat the row that ends the list, and could not carry the text.
 			...found(
-				actions.filter((action) => action.id !== searchActionId),
+				actions,
 				actionItem,
 				() => "",
 				actions.length,
@@ -210,6 +212,7 @@ export function toCommandCentreGroups(input: CommandCentreInput): CommandCentreG
 	);
 	const somePlaces = take(places.map((place) => place.id)).slice(0, maxPlacesIdle);
 	return [
+		...group("search", "", search ? [{ ...actionItem(search), id: "search:" }] : []),
 		...inPlaces,
 		...group("recent", translate("commandCentre.group.recent"), recent),
 		...byGroup,

@@ -109,7 +109,10 @@ black, so separation also comes from the surface ladder.
 
 Motion: `--duration-fast` 100ms (hover), `--duration-base` 160ms (default; colour, opacity, small moves), `--duration-slow`
 240ms (panels, dialogs); easing `--ease-standard` (0.2, 0, 0, 1). Nothing bounces, nothing loops except a spinner-like
-"working" mark. `prefers-reduced-motion` turns all of it off globally (`styles.css`).
+"working" mark. `prefers-reduced-motion` turns all of it off globally (`styles.css`). A **theme switch is instant**
+(#692): from the moment the theme changes (the picker, the OS for `system`, a script) until it is painted, every
+transition is held (`data-theme-switching` on `<html>`, set by the theme feature's theme-switch adapter), so nothing fades
+from the old theme's colours; a link would otherwise fade the colour it inherits.
 
 The **working indicator** (#279, `shared/ui/working-indicator.tsx`) is the one place text moves: "Anna's agent is *pondering*… · 24s", the verb fading (`--duration-base`) into the next every 3 s, from our own list (`indicator.verbs.*`, shuffled per turn). With reduced motion it reads "Anna's agent is working…" and nothing rotates.
 
@@ -178,6 +181,12 @@ Each pattern says what it is for, how it behaves, and what it is built from; the
   leaves the screen. The caller remembers the fold state (per person, per browser); `shift+o` (`overview.toggleSections`) folds
   or opens every section. On a phone the head stays at the top of the sheet and the sections are segments whose body scrolls.
   States in the workshop: all folded, one open with long content, several open, empty.
+- **Progress rows** (#689): a column, the bucket's tag first on its own line (`self-start`), the title below it (wraps),
+  then one muted line with who has it or who it waits on and since when, and "Show the message"; the line is left out when
+  empty. A row never names the topic's kind ("Open point", "Step"): the tag and the waiting line say what matters.
+- **Tags never wrap:** a `Badge` is one line (`whitespace-nowrap shrink-0`) everywhere; a row that can't fit one beside its
+  text puts it on its own line (Progress rows) or wraps (the sidebar's header). The workshop shows one beside a long title in a
+  narrow box.
 - **Empty state**: one sentence that says what is empty and, when useful, what to do ("Inbox zero: nothing needs you.").
   Muted text in the page, no illustration, no button unless there is one obvious next step.
 - **Loading state**: keep the layout (no shift). Show the page frame at once; a muted "Loading…" in the place of the
@@ -198,7 +207,8 @@ Each pattern says what it is for, how it behaves, and what it is built from; the
   32px (44px on touch) icon button, top right, shown on hover and focus.
 - **Toast** (notices): top-right below the page headers (never over a composer), `shadow-overlay`, max 3, dismissable, auto-dismiss only for success; errors stay
   until dismissed. Each is a `notice` with `notice.dismiss`.
-- **Command centre** (`⌘K`): a dialog with a search field and results under subheadings: **the place you're in first**
+- **Command centre** (`⌘K`): a dialog with a search field and results under subheadings: **search first**, on its own row
+  without a subheading ("Search threads and messages", `/`, #687), then **the place you're in**
   (#666: the page publishes one place, and its section is titled after it: "This thread", "This channel", "This conversation", "Inbox",
   "This agent", "Settings", "Swarms", "Work"; it lists that place's actions that can run now, whatever their `where`; in a thread inside a
   channel, "This channel" comes second), recent (up to 5), the other groups in a fixed order (Navigation,
@@ -206,12 +216,12 @@ Each pattern says what it is for, how it behaves, and what it is built from; the
   one flat list ranked by match, with no subheadings: each row's hint says its group ("Channel" for a place). The keyboard
   help (`?`) has the same groups in the same order (the place's group first), and a row says where its keys work when that isn't everywhere; each row shows its keybinding as key caps; `↑↓` move, `enter` runs the action through the command bus,
   `Esc` closes. Actions that need values the view doesn't have are not listed. The root lists commands and places, never
-  search results (#648): while text is typed it ends with one row "Search threads for “…”", a command that pushes the search view
+  search results (#648): while text is typed it ends with one row "Search threads and messages for “…”", a command that pushes the search view
   with the text; with nothing else matching it is the only row. **Shape:** wider than tall on a wide screen (about 1.7 : 1):
   `max-w-3xl` by at most 28rem (never more than the viewport allows), `max-w-5xl` with a detail pane, still near the top;
   about 8 rows show before the list scrolls. A phone is unchanged (full screen). While typing, a tie between two matches goes
   to the action about the place. **It resumes where you left off** (#648): closing (click
-  outside, `⌘K`, `Esc` from the first view) keeps the views, the typed text (selected again on reopen), the accessory choice
+  outside, `⌘K`) keeps the views, the typed text (selected again on reopen), the accessory choice
   and the highlighted row for 90 seconds; running an item, sign-out, a reload or a longer wait starts at the root. A view that
   reads what is on screen (a thread to link, a handoff) never resumes.
 - **Drill-down** (a view of the command centre, #403): *a command that needs its own list pushes a view into the command
@@ -220,8 +230,19 @@ Each pattern says what it is for, how it behaves, and what it is built from; the
   **accessory dropdown** at the bar's right, inside its padding (one filter; on a phone it takes its own row under the box, so the box keeps the width), **chips** for the parts of the query that are filters, and a
   **detail pane** for the highlighted row (right of the list, `w-80`, only on screens wider than 768px: a phone has none, and
   the view still works). The footer shows the keys: `↵` runs the row's primary action, `⌘↵` its secondary one (the command
-  centre stays open), `⌘K` lists all its actions (a menu, `Esc` closes it first). `Esc` pops back one view (the text stays),
-  and closes at the root; a command centre opened straight into a view (`/`, a link) closes on `Esc`. *Use it* when a command
+  centre stays open), `⌘K` lists all its actions (a menu, `Esc` closes it first). **Every view has the root under it**
+  (#687): opened straight into a view (`/`, `g d`, `g c`, a link), the view sits on top of the root as if pushed from it.
+  **Going back, one level at a time:**
+
+  | Where | `Backspace` in an empty box | `Esc` | the back button |
+  |---|---|---|---|
+  | a view (any depth) | back to the view below, or the root | back to the view below, or the root | back to the view below, or the root |
+  | the root | nothing | closes the command centre | (none) |
+
+  `Esc` goes back whatever is typed: the text of the view you leave is dropped and the view below gets back the text it had.
+  `Backspace` goes back only in an empty box, so deleting text never jumps. The **back button** is a left chevron icon
+  button before the breadcrumb, label "Back", tooltip "Back · Esc", 32px (44px on touch); on a phone it sits left of the box
+  and "Cancel" on the right still closes. A form view (an extension command's arguments) has it before its title. *Use it* when a command
   needs the person to choose from a list or narrow one before it can run (search, starting a direct conversation with `g d`, browsing channels with `g c`, picking an agent to hand off to, choosing which session or sub-agent to stop or which grant to revoke, rebinding keys, picking a repo). A destructive choice (stopping a session or a sub-agent) asks in a small dialog after `↵`, with Cancel focused; a reversible one (revoking a grant) runs at once.
   *Don't* for a command that runs at once (that is an action in the root list), or for a form with several fields (that stays a
   dialog). A view is declared in `core/actions/command-view.ts` and registered by its feature; see `apps/web/AGENTS.md`.
@@ -254,6 +275,9 @@ The owner answers asks and approvals from a phone, so below 768px the shell chan
 - **Sheet.** The thread side panel becomes a **bottom sheet**, 78% high, rounded top corners, grabber, `shadow-overlay`
   over the scrim. The head (the status, the tags, the people, the goal; no title, the sheet's own says "Overview") stays above the segments Progress and Links (#652); a segment with nothing is left out, and with only one there are no tabs. Closes
   with the scrim, `✕`, `Esc` or a downward drag. It never holds the only way to do something (the rule of the side panel).
+- **Menu sheet (#673).** A row's `⋯` menu on a phone is a bottom sheet too, but **fits its content**: as tall as its title and
+  44px items plus the safe area, at most 70% of the screen; beyond that the items scroll under the title. Two items make a
+  short sheet, never a panel-sized one (`Dialog placement="sheet" size="fit"`). Same grabber, scrim, `✕`, `Esc` and drag.
 - **Command centre.** Full screen, a search field with Cancel, 48px rows; key caps appear only when a keyboard is attached.
 - **Composer.** Docked above the on-screen keyboard (track `visualViewport`), 16px text so the browser does not zoom on
   focus, a round send button, safe-area padding. The newest message stays visible when the keyboard opens.
@@ -290,7 +314,7 @@ highlighted row is `selected`). Rules: no copy inside a component (the caller pa
 classes only, a visible focus ring everywhere, disabled is `opacity-50` and not clickable, an invalid field has a danger
 border (and `aria-invalid`), never colour alone. A `Menu` item and a `Dialog` button run an action: the caller passes the
 handler that runs it through `IActionService`. On a phone a `Menu` takes `sheet` (the caller passes `layout.narrow`) and becomes a bottom
-sheet of 44px items instead of a popup (#649).
+sheet of 44px items instead of a popup (#649), as tall as its items up to 70% of the screen (#673, §10a).
 
 **The workshop** (`/workshop`, dev server and the e2e build only) shows every component in every state. Playwright opens it in
 light, dark and high contrast, checks the states and the overlays (dialog, menu, select, popover, tooltip) and screenshots

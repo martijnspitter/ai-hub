@@ -137,7 +137,8 @@ test("the side panel says where the thread stands, and what is missing (#214, #3
 	const people = panel.getByRole("list", { name: "People" });
 	await expect(people.getByRole("link", { name: /Anna's agent/ })).toHaveCount(1);
 	await expect(people.getByRole("button", { name: /^Bob/ })).toHaveCount(1);
-	await expect(panel.getByText("Agents: 0")).toBeVisible();
+	// Anna's agent took part and is between turns: it counts, with nothing after the count (#690).
+	await expect(panel.locator('[data-tag="agents"]')).toHaveText("Agents: 1");
 	await expect(panel.getByText(/Nothing to track yet/)).toBeVisible();
 
 	// Below xl the thread keeps the room.
