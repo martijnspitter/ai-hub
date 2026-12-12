@@ -307,7 +307,11 @@ function ProgressGlance({ viewModel }: { viewModel: ThreadOverviewViewModel }) {
 const jumpClass =
 	"rounded-control text-accent-strong hover:underline focus-visible:outline-2 focus-visible:outline-focus max-md:min-h-11";
 
-/** How far the thread's topics are: the counts line is the content, the bar below it is decoration. */
+/**
+ * How far the thread's topics are: the counts line is the content, the bar below it is decoration. Each row is a column
+ * (#689): the tag on its own line (so it never wraps beside a long title), the title, then who has it or who it waits
+ * on and the jump, a line left out when it has nothing.
+ */
 function ProgressBody({
 	viewModel,
 	onJump,
@@ -325,25 +329,28 @@ function ProgressBody({
 			<SegmentedBar segments={progress.segments} />
 			<ul className="mt-1 flex flex-col gap-2">
 				{progress.rows.map((row) => (
-					<li key={row.key} data-bucket={row.bucket.label} className="flex flex-col gap-0.5">
-						<span className="flex items-start gap-2">
-							<Badge tone={row.bucket.tone}>{row.bucket.label}</Badge>
-							<span className="min-w-0 break-words">{row.title}</span>
+					<li key={row.key} data-bucket={row.bucket.label} className="flex flex-col gap-1">
+						<Badge tone={row.bucket.tone} className="self-start" data-item="tag">
+							{row.bucket.label}
+						</Badge>
+						<span data-item="title" className="min-w-0 break-words">
+							{row.title}
 						</span>
-						<span className="flex flex-wrap items-center gap-x-2 text-ink-muted text-xs">
-							<span>{row.kindLabel}</span>
-							{row.who && <span>{row.who}</span>}
-							{row.waiting && <span data-item="waiting">{row.waiting}</span>}
-							{row.messageId !== null && (
-								<button
-									type="button"
-									className={jumpClass}
-									onClick={() => onJump(row.messageId ?? "")}
-								>
-									{translate("overview.progress.jump")}
-								</button>
-							)}
-						</span>
+						{(row.who || row.waiting || row.messageId !== null) && (
+							<span className="flex flex-wrap items-center gap-x-2 text-ink-muted text-xs">
+								{row.who && <span>{row.who}</span>}
+								{row.waiting && <span data-item="waiting">{row.waiting}</span>}
+								{row.messageId !== null && (
+									<button
+										type="button"
+										className={jumpClass}
+										onClick={() => onJump(row.messageId ?? "")}
+									>
+										{translate("overview.progress.jump")}
+									</button>
+								)}
+							</span>
+						)}
 					</li>
 				))}
 			</ul>
