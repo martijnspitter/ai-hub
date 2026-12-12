@@ -43,6 +43,32 @@ describe("problem middleware", () => {
 		expect(dispatched[0]).toMatchObject({ type: noticeRaised.type, payload: { failure } });
 	});
 
+	it("keeps the problem's detail and the fields it names", async () => {
+		const { bus } = busThrowing(
+			new HubApiProblem({
+				type: "about:blank",
+				title: "Unprocessable Entity",
+				status: 422,
+				code: "missing_argument",
+				detail: "the command gate needs the argument ticket",
+				errors: [{ field: "/args/ticket", code: "missing_argument", detail: "required" }],
+			}),
+		);
+
+		const result = await bus.execute(PostThing());
+
+		expect(result).toEqual({
+			ok: false,
+			failure: {
+				code: "missing_argument",
+				title: "Unprocessable Entity",
+				status: 422,
+				detail: "the command gate needs the argument ticket",
+				fields: [{ field: "/args/ticket", code: "missing_argument", detail: "required" }],
+			},
+		});
+	});
+
 	it("maps an unreachable hub to the hub_unreachable failure", async () => {
 		const { bus } = busThrowing(new HubUnreachable(new TypeError("Failed to fetch")));
 

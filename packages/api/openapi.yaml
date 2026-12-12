@@ -3761,7 +3761,9 @@ paths:
       description: |
         Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
         the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
-        in). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
+        in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
+        pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
+        wrong with the value), so a client puts it on the argument's field without reading the message (#680). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
         must be in your catalog (or your owner's, for an agent): someone else's personal command is 404
         `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
         a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
@@ -3815,7 +3817,7 @@ paths:
                 state: queued
                 created_at: "2026-12-10T09:05:00Z"
         default:
-          $ref: "#/components/responses/Problem"
+          $ref: "#/components/responses/ArgumentProblem"
   /command-invocations:
     get:
       operationId: list_command_invocations
@@ -13842,6 +13844,81 @@ components:
         created_at: "2026-12-01T10:30:00Z"
         updated_at: "2026-12-01T10:31:05Z"
   responses:
+    ArgumentProblem:
+      description: |
+        An error, as RFC 9457 problem details. A refused argument is named in `errors` (`field`: `/args/<id>`), next to
+        the problem's `code` and `hint` (#680).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          examples:
+            missing_argument:
+              summary: A required argument is missing
+              value:
+                type: about:blank
+                title: Unprocessable Entity
+                status: 422
+                code: missing_argument
+                detail: the command gate needs the argument ticket
+                hint: Pass it with --arg ticket=<value>.
+                request_id: ec29fb2fd701c745166719de
+                errors:
+                  - field: /args/ticket
+                    code: missing_argument
+                    detail: required
+            invalid_argument_type:
+              summary: A value of the wrong type
+              value:
+                type: about:blank
+                title: Unprocessable Entity
+                status: 422
+                code: invalid_argument
+                detail: 'the argument ticket is not valid: "x1" is not an integer'
+                hint: Fix the value and run the command again (hub command list shows each argument's type).
+                request_id: ec29fb2fd701c745166719de
+                errors:
+                  - field: /args/ticket
+                    code: invalid_argument
+                    detail: '"x1" is not an integer'
+            invalid_argument_choice:
+              summary: A value that is not one of the choices
+              value:
+                type: about:blank
+                title: Unprocessable Entity
+                status: 422
+                code: invalid_argument
+                detail: 'the argument depth is not valid: "deep" is not one of: short, long'
+                hint: Fix the value and run the command again (hub command list shows each argument's type).
+                request_id: ec29fb2fd701c745166719de
+                errors:
+                  - field: /args/depth
+                    code: invalid_argument
+                    detail: '"deep" is not one of: short, long'
+            unknown_argument:
+              summary: An argument the command doesn't declare
+              value:
+                type: about:blank
+                title: Unprocessable Entity
+                status: 422
+                code: unknown_argument
+                detail: the command gate has no argument "colour"
+                hint: "Its arguments: ticket, depth. See hub command list."
+                request_id: ec29fb2fd701c745166719de
+                errors:
+                  - field: /args/colour
+                    code: unknown_argument
+                    detail: not an argument of gate
+            command_not_found:
+              summary: Any other refusal names no field
+              value:
+                type: about:blank
+                title: Not Found
+                status: 404
+                code: command_not_found
+                detail: no such command
+                hint: List the commands you can run with hub command list.
+                request_id: ec29fb2fd701c745166719de
     Problem:
       description: An error, as RFC 9457 problem details.
       content:

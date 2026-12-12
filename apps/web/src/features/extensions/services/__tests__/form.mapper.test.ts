@@ -4,6 +4,8 @@ import {
 	argsToSend,
 	generalRefusal,
 	isRunnable,
+	refusalOf,
+	refusalText,
 	refusedArgument,
 	toFormFields,
 } from "../form.mapper";
@@ -126,37 +128,78 @@ describe("toFormFields", () => {
 		);
 	});
 
-	it("lands the hub's refusal on the argument its title names, with the hint", () => {
-		const refusal = {
+	it("lands the hub's refusal on the argument it names, with the hint", () => {
+		const refusal = refusalOf({
 			code: "invalid_argument",
-			title: "the argument ticket is not valid: must be a number",
+			title: "Unprocessable Entity",
+			detail: 'the argument ticket is not valid: "x1" is not an integer',
 			hint: "Fix the value and run the command again.",
-		};
+			fields: [
+				{ field: "/args/ticket", code: "invalid_argument", detail: '"x1" is not an integer' },
+			],
+		});
 		const fields = toFormFields(gate, draft({ ticket: "4" }, { refusal }), false);
-		expect(fields[0]?.error).toBe(`${refusal.title} ${refusal.hint}`);
+		expect(fields[0]?.error).toBe(
+			'the argument ticket is not valid: "x1" is not an integer Fix the value and run the command again.',
+		);
 		expect(fields[1]?.error).toBe("");
 		expect(generalRefusal(gate, draft({}, { refusal }))).toBeNull();
 	});
 });
 
-describe("refusedArgument and generalRefusal", () => {
-	it("reads the argument from the missing and invalid titles, and none from other refusals", () => {
-		const missing = {
+describe("refusalOf, refusedArgument and generalRefusal", () => {
+	const missing = {
+		code: "missing_argument",
+		title: "Unprocessable Entity",
+		fields: [{ field: "/args/ticket", code: "missing_argument", detail: "required" }],
+	};
+
+	it("reads the argument from the field the hub names, never from the message", () => {
+		expect(refusalOf(missing)).toEqual({
 			code: "missing_argument",
-			title: "the command gate needs the argument ticket",
+			title: "Unprocessable Entity",
+			detail: "",
 			hint: "",
-		};
-		expect(refusedArgument(gate, missing)).toBe("ticket");
-		expect(refusedArgument(gate, { ...missing, code: "command_not_found" })).toBeNull();
-		expect(
-			refusedArgument(gate, { ...missing, title: "the command gate needs the argument nope" }),
-		).toBeNull();
+			field: "ticket",
+		});
+		expect(refusedArgument(gate, refusalOf(missing))).toBe("ticket");
+		// A message that names an argument is not a field.
+		const worded = refusalOf({
+			code: "invalid_argument",
+			title: "the argument ticket is not valid",
+		});
+		expect(worded.field).toBe("");
+		expect(refusedArgument(gate, worded)).toBeNull();
 		expect(refusedArgument(gate, null)).toBeNull();
 	});
 
-	it("keeps a refusal that is about no field for the form's own line", () => {
-		const gone = { code: "command_not_found", title: "No such command", hint: "Link it again." };
+	it("unescapes the pointer, and names no argument for a field elsewhere or one the form lacks", () => {
+		const named = (field: string) =>
+			refusalOf({ ...missing, fields: [{ field, code: "unknown_argument", detail: "" }] }).field;
+		expect(named("/args/a~1b~0c")).toBe("a/b~c");
+		expect(named("/thread")).toBe("");
+		expect(named("/args/")).toBe("");
+		expect(
+			refusedArgument(
+				gate,
+				refusalOf({
+					...missing,
+					fields: [{ field: "/args/nope", code: "unknown_argument", detail: "" }],
+				}),
+			),
+		).toBeNull();
+	});
+
+	it("keeps a refusal that is about no field for the form's own line, with what the hub said", () => {
+		const gone = refusalOf({
+			code: "command_not_found",
+			title: "Not Found",
+			detail: "no such command",
+			hint: "Link it again.",
+		});
 		expect(generalRefusal(gate, draft({}, { refusal: gone }))).toEqual(gone);
+		expect(refusalText(gone)).toBe("no such command Link it again.");
+		expect(refusalText({ ...gone, detail: "" })).toBe("Not Found Link it again.");
 		expect(generalRefusal(gate, draft())).toBeNull();
 	});
 });

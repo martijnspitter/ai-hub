@@ -194,10 +194,12 @@ test("a refusal of the hub lands on the field it is about, with its hint, and th
 	await mockRunCommand(page, () => ({
 		problem: {
 			type: "about:blank",
-			title: "the argument ticket is not valid: no such ticket",
+			title: "Unprocessable Entity",
 			status: 422,
 			code: "invalid_argument",
+			detail: "the value is not valid: no such ticket",
 			hint: "Fix the value and run the command again.",
+			errors: [{ field: "/args/ticket", code: "invalid_argument", detail: "no such ticket" }],
 		},
 	}));
 	await openThread(page);
@@ -210,7 +212,7 @@ test("a refusal of the hub lands on the field it is about, with its hint, and th
 	await form.getByRole("button", { name: "Run" }).click();
 
 	await expect(form.getByRole("alert")).toHaveText(
-		"the argument ticket is not valid: no such ticket Fix the value and run the command again.",
+		"the value is not valid: no such ticket Fix the value and run the command again.",
 	);
 	await expect(form.getByRole("textbox", { name: /Ticket/ })).toHaveAttribute(
 		"aria-invalid",

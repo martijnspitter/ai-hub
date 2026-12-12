@@ -30,8 +30,17 @@ export function createProblemMiddleware(dispatch: (action: UnknownAction) => voi
 
 function toFailure(error: unknown): CommandFailure | null {
 	if (error instanceof HubApiProblem) {
-		const { code, title, hint, status } = error.problem;
-		return { code, title, status, ...(hint ? { hint } : {}) };
+		const { code, title, hint, status, detail, errors } = error.problem;
+		return {
+			code,
+			title,
+			status,
+			...(hint ? { hint } : {}),
+			...(detail ? { detail } : {}),
+			...(errors && errors.length > 0
+				? { fields: errors.map((e) => ({ field: e.field, code: e.code, detail: e.detail })) }
+				: {}),
+		};
 	}
 	if (error instanceof HubUnreachable) {
 		return { code: HUB_UNREACHABLE, title: error.message };
