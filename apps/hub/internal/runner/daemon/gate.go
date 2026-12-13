@@ -290,6 +290,9 @@ func (d *Daemon) execGated(ctx context.Context, sessionID, swarmID string, class
 		_, wasPaused := d.paused[sessionID]
 		delete(d.paused, sessionID)
 		d.mu.Unlock()
+		if wasPaused {
+			d.activityChanged()
+		}
 		if err != nil {
 			if wasPaused {
 				return nil, &pausedError{err}
@@ -518,6 +521,7 @@ func (d *Daemon) pauseForConnection(ctx context.Context, sessionID string, log *
 	d.mu.Lock()
 	d.paused[sessionID] = connNote
 	d.mu.Unlock()
+	d.activityChanged()
 	log.InfoContext(ctx, "waiting for the connection", "note", connNote)
 	if _, err := d.holdWithNote(ctx, sessionID, client.HoldThreadSessionStateWaiting, connNote); err != nil && ctx.Err() == nil {
 		log.InfoContext(ctx, "couldn't mark the session as waiting (the hub may be unreachable)", "error", err)
@@ -547,6 +551,7 @@ func (d *Daemon) pauseForLimit(ctx context.Context, sessionID, note string, log 
 	d.mu.Lock()
 	d.paused[sessionID] = note
 	d.mu.Unlock()
+	d.activityChanged()
 	log.InfoContext(ctx, "waiting for the usage limit", "note", note)
 	if _, err := d.holdWithNote(ctx, sessionID, client.HoldThreadSessionStateWaiting, note); err != nil && ctx.Err() == nil {
 		log.WarnContext(ctx, "couldn't mark the session as waiting", "error", err)

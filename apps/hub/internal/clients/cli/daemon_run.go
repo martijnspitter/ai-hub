@@ -103,13 +103,16 @@ func runDaemon(ctx context.Context, base *options, f *daemonFlags, stderr io.Wri
 	warnSkillStub(opts, stderr)
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	onActivity, attach, stopStatus := daemonTerminalStatus(opts.progress())
+	defer stopStatus()
 	d := daemon.New(daemon.Config{
 		API: s.api, Server: s.server, TokenFile: creds.tokenFile, SessionTokenDir: creds.tokenDir, Recipe: recipe, Homes: homes, ClaudePermissionMode: f.permissionMode,
 		Isolation: sandbox.name, IsolationVersion: sandbox.version, ClaudeCredential: sandbox.claudeCredential, AllowDomains: f.allowDomains, Env: opts.sys.envList(),
 		MaxParallel: f.maxParallel, FreshFor: f.freshFor, LimitWindow: limitWindow, Logger: slog.New(handler), LogHarnessOutput: f.debug, Runner: inventory,
 		RunnerID: creds.runnerID, KeepAwake: keepAwake, Model: f.model, SubAgentModel: f.subAgentModel, MaxSubAgents: f.maxSubAgents, SwarmKeyFile: swarmKeyFile(),
-		ExtensionDir: linkedDirFor(opts.sys, s.server),
+		ExtensionDir: linkedDirFor(opts.sys, s.server), OnActivity: onActivity,
 	})
+	attach(d)
 	return d.Run(ctx)
 }
 

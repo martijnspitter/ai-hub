@@ -50,6 +50,11 @@
 - **`hub session tail`** (`session_tail.go`, `internal/clients/transcript`, #400): reads the harness's own transcript files on
   the runner machine; the hub is asked only for the session, its harness, `resume_id` and runner. Never send transcript text
   to the hub. An id that isn't among the caller's agent's sessions is exit 5 whether or not it exists (no probing).
+- **Program status** (#707, `program_status.go`, `internal/clients/termstatus`): `hub session tail --follow` and `hub daemon run` report their
+  state to the terminal with OSC 7501 (the Program Status Protocol, revision 0.4; the package cites the definition). It writes to the **raw**
+  stdout (`options.status`, via `opts.progress()`; termsafe would show the ESC bytes), only when `system.isTerminal` says it is a terminal,
+  never with `--json` or `HUB_NO_PROGRAM_STATUS=1`. Only a state and a short reason the hub already shows (`daemon.PausedReason`: a session's
+  note can hold more, so only known reasons pass), never message text. Tests use `sys.isTerminal`.
 - **`hub skill`** (`skill.go`, `internal/clients/skills`, #607): the skill is `skills/hub/` (edit there, never the embedded copy; `make assets`):
   `core.md` (what `hub skill` prints: overview, the rules, the generated topic list), `rules.md` (the core rules: one source for the
   stub, `hub skill` and the daemon's prompts, `runner/daemon/core-rules.golden`), `topics/<name>.md` (one per entry of `skills.Topics()`;

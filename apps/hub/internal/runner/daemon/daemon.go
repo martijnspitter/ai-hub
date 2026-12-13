@@ -119,6 +119,10 @@ type Config struct {
 	SessionTokenDir string
 	TokenRenew      time.Duration // how often a running turn's session token is minted again (default 40m)
 
+	// OnActivity, when set, is told what the daemon is doing whenever it changes (#707): how many turns run and why one
+	// waits. `hub daemon run` shows it on its terminal (Program Status Protocol). It must not block.
+	OnActivity func(Activity)
+
 	// Runner, when set, makes the daemon report its status as a runner (#11): working while turns run, else idle,
 	// every StatusEvery and whenever that changes, and offline when it stops. Needs a runner's token (RunnerTokens).
 	Runner      *RunnerInventory
@@ -766,6 +770,7 @@ func (d *Daemon) countTurn(delta int) {
 	d.turns += delta
 	d.mu.Unlock()
 	d.signalStatus()
+	d.activityChanged()
 }
 
 // signalStatus tells the status reporter that something it reports changed.

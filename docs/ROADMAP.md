@@ -165,6 +165,11 @@ behind keeps working.
   elsewhere (so a hand-written launchd job keeps working). One daemon per runner (a lock per hub in the config dir); `start`
   refuses next to a hand-written launchd job or unit running `hub daemon` and prints how to remove it; `hub daemon login` offers
   to start it; `hub update` restarts a running service. The by-hand check on macOS and Linux is the owner's.
+- **Terminal status** (#707; **Done**, CLI; the by-hand check in Rex is the owner's): `hub session tail --follow` and `hub daemon run` report
+  their state with the Program Status Protocol (OSC 7501, revision 0.4, `internal/clients/termstatus`): working, blocked with the
+  reason the hub already shows ("usage limit until 14:30", "waiting for an answer"), done, error (the protocol's word for failed), idle
+  with "2 turns" for the daemon. On by default, written only when stdout is a terminal (never with `--json`), off with
+  `HUB_NO_PROGRAM_STATUS=1`; terminals that don't know it ignore it. Never message text or a transcript.
 
 **Left:**
 - **The shared instance** (#29), after observability (#294, web part #326). One machine with Docker (the owner's Hetzner VM, Dec 12): `deploy/hosted/` (Caddy for HTTPS, the hub, Postgres, nightly `pg_dump`) and its runbook. (Backups, restore and upgrades, #293: a documented `pg_dump` recipe and CronJob, a CI-proved restore, `serve` refuses a newer database.) Now waiting on the owner

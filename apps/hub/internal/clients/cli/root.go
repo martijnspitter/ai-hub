@@ -13,6 +13,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/clients/termstatus"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/apispec"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/buildinfo"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
@@ -23,7 +24,16 @@ type options struct {
 	json   bool
 	server string
 	sys    system
-	stderr io.Writer // warnings that don't fail the command, e.g. a CLI older than the hub
+	stderr io.Writer          // warnings that don't fail the command, e.g. a CLI older than the hub
+	status *termstatus.Writer // reports the command's state to the terminal (OSC 7501, #707); nil when stdout isn't one or it is off
+}
+
+// progress is where a long-running command reports its state: nil (which reports nothing) with --json, whose stdout is data.
+func (o *options) progress() *termstatus.Writer {
+	if o.json {
+		return nil
+	}
+	return o.status
 }
 
 // system is how the CLI reaches the OS beyond its streams: the keychain and the terminal. Tests replace it, so
@@ -39,6 +49,7 @@ type system struct {
 	getenv       func(string) string         // reads the environment; tests pass their own, so they can run in parallel
 	environ      func() []string             // the whole environment, as KEY=value (the daemon passes it on to woken sessions)
 	services     *serviceSystem              // runs hub daemon in the background (#686); nil: this build can't (tests without a fake)
+	isTerminal   func(io.Writer) bool        // whether stdout is a terminal, for the program status (#707); nil: never
 }
 
 // env reads an environment variable through the seam; a system without one has an empty environment.
@@ -61,6 +72,7 @@ func osSystem() system {
 	return system{
 		keychain: systemKeychain(os.Getenv), getenv: os.Getenv, environ: os.Environ, run: runCommand, interactive: stdinIsTerminal,
 		versions: builtVersions, updates: osUpdates(), services: osServices(os.Getenv),
+		isTerminal: writerIsTerminal,
 	}
 }
 
@@ -78,6 +90,7 @@ func runWith(ctx context.Context, sys system, args []string, stdin io.Reader, ra
 	opts := &options{sys: sys}
 	safeStdout, stderr := termsafe.NewWriter(rawStdout), termsafe.NewWriter(rawStderr)
 	opts.stderr = stderr
+	opts.status = termstatus.New(rawStdout, sys.isTerminal, sys.env) // the raw stdout: termsafe would show its ESC bytes
 	defer func() { _, _ = safeStdout.Flush(), stderr.Flush() }()
 	stdout := terminalOutput{opts: opts, raw: rawStdout, safe: safeStdout}
 	root := newRootCmd(opts, stdin, stdout, stderr)

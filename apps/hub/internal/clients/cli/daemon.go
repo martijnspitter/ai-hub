@@ -105,6 +105,11 @@ Woken sessions get the agent token through HUB_TOKEN_FILE, and HUB_HARNESS, HUB_
 workdir's origin remote, normalised) to say who answered and in which repo. With several runners, a thread stays
 with the runner that started its session while that runner is connected.
 
+In a terminal that supports the Program Status Protocol (OSC 7501), such as Rex, the tab shows the daemon's state: working
+with how many turns run ("2 turns"), blocked while one waits on a usage limit or the connection, idle otherwise. Other
+terminals ignore it. Only a state and a short reason are written, only when standard output is a terminal;
+HUB_NO_PROGRAM_STATUS=1 turns it off.
+
 Every harness reaches the hub through the hub CLI only (ADR-0029). In talk mode, Claude Code sessions may run bash for hub
 commands only. pi can't narrow bash, so a woken pi session has bash: your wake approval is the control
 (ADR-0029). Talk-mode pi sessions load none of your pi extensions or MCP tools.
