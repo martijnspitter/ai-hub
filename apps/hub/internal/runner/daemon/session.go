@@ -18,7 +18,6 @@ import (
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/termsafe"
 )
 
 // claimed is the thread's session this process holds for a turn.
@@ -363,6 +362,9 @@ func (d *Daemon) runTurnHeld(ctx context.Context, threadID string, items []clien
 		return turnDone, nil
 	default:
 		d.finishFailed(c, turnFailedReason())
+		if _, isLeadWake := leadWakeHash(latest.Id); !isLeadWake {
+			d.tellTurnFailed(ctx, threadID, latest.Id, err)
+		}
 	}
 	return turnFailed, err
 }
@@ -621,6 +623,14 @@ func (d *Daemon) exec(ctx context.Context, t execTurn) (denied []string, err err
 			return nil, &connLostError{err: err, nothing: size == 0}
 		}
 	}
+	if ctx.Err() == nil && r.Limit.ErrorText != nil {
+		// The harness ended the turn with an error of its own (pi's stopReason "error", Claude Code's is_error), and
+		// maybe exited 0 as pi's json mode does: a failed turn, with the harness's words (#710).
+		// Only its structured error event (failed=false): a failed turn's plain output may be anything a tool printed.
+		if text := r.Limit.ErrorText(recentOut.Bytes(), recentErr.Bytes(), false); text != "" {
+			return nil, &harnessError{bin: r.Bin, err: runErr, text: text, size: size, tail: out.String()}
+		}
+	}
 	if runErr != nil {
 		return nil, &harnessError{bin: r.Bin, err: runErr, size: size, tail: out.String()}
 	}
@@ -665,34 +675,6 @@ type tail struct {
 	mu    sync.Mutex
 	buf   bytes.Buffer
 	total int // every byte written, not only the kept tail
-}
-
-// harnessError is a failed turn: its status and how much the harness wrote. The output's tail is kept apart from
-// the message, because it can hold anything (secrets too) and must not reach a log unless the owner asks (#484).
-type harnessError struct {
-	bin  string
-	err  error
-	size int
-	tail string
-}
-
-func (e *harnessError) Error() string {
-	return fmt.Sprintf("%s: %v (%d bytes of output)", e.bin, e.err, e.size)
-}
-func (e *harnessError) Unwrap() error { return e.err }
-
-// turnFailureAttrs are the log attributes of a failed turn: its error and the output size, and the tail of the output
-// only with Config.LogHarnessOutput, cleaned of terminal control sequences.
-func (d *Daemon) turnFailureAttrs(err error) []any {
-	attrs := []any{"error", err}
-	var he *harnessError
-	if errors.As(err, &he) {
-		attrs = append(attrs, "output_bytes", he.size)
-		if d.cfg.LogHarnessOutput {
-			attrs = append(attrs, "output_tail", termsafe.Sanitize(he.tail))
-		}
-	}
-	return attrs
 }
 
 const tailSize = 2048
