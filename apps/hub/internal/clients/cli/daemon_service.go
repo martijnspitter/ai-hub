@@ -315,7 +315,7 @@ func checkDaemonStart(ctx context.Context, opts *options, m service.Manager, f *
 			hint: "register it once: hub daemon login (it offers to start the daemon)",
 		}
 	}
-	if err := refuseOtherServices(m); err != nil {
+	if err := refuseOtherServices(ctx, m); err != nil {
 		return err
 	}
 	dir, err := configDir(opts.sys.env)
@@ -328,23 +328,50 @@ func checkDaemonStart(ctx context.Context, opts *options, m service.Manager, f *
 	return nil
 }
 
+// otherState is whether a hand-written service's job runs or is only installed.
+type otherState string
+
+const (
+	otherRunning   otherState = "running"
+	otherInstalled otherState = "installed"
+)
+
+func stateOfOther(o service.Other) otherState {
+	if o.Running {
+		return otherRunning
+	}
+	return otherInstalled
+}
+
+// describeOther says what a hand-written service is: running now, or installed and starting at the next login.
+func describeOther(o service.Other) string {
+	if o.Running {
+		return fmt.Sprintf("%s (%s) runs hub daemon now", o.Name, o.File)
+	}
+	return fmt.Sprintf("%s (%s) is installed (not running): it would start a second daemon at your next login", o.Name, o.File)
+}
+
 // refuseOtherServices refuses to start next to a hand-written launchd job or systemd unit that runs hub daemon: two
-// daemons for one runner. It says how to remove it.
-func refuseOtherServices(m service.Manager) error {
-	others, _ := m.Others() // a folder it can't read: nothing found
+// daemons for one runner, now or at the next login. It says which of the two it is, and how to remove it.
+func refuseOtherServices(ctx context.Context, m service.Manager) error {
+	others, _ := m.Others(ctx) // a folder it can't read: nothing found
 	if len(others) == 0 {
 		return nil
 	}
 	var b strings.Builder
+	header := fmt.Sprintf("another %s service is installed that runs hub daemon:", m.Kind())
 	for _, o := range others {
-		fmt.Fprintf(&b, "  %s (%s):\n", o.Name, o.File)
+		if o.Running {
+			header = fmt.Sprintf("another %s service runs hub daemon:", m.Kind())
+		}
+		fmt.Fprintf(&b, "  %s:\n", describeOther(o))
 		for _, c := range o.Remove {
 			b.WriteString("    " + c + "\n")
 		}
 	}
 	return &exitError{
 		code: ExitConflict,
-		msg:  fmt.Sprintf("another %s service runs hub daemon:\n%s", m.Kind(), strings.TrimRight(b.String(), "\n")),
+		msg:  header + "\n" + strings.TrimRight(b.String(), "\n"),
 		hint: "remove it with the commands above (hub daemon start replaces it), then run hub daemon start again",
 	}
 }

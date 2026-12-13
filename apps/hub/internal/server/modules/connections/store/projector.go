@@ -106,7 +106,7 @@ func onChecksReceived(ctx context.Context, q *Queries, e eventstore.Recorded, ev
 		}
 	}
 	for _, c := range ev.Checks {
-		if err := q.UpsertCheck(ctx, UpsertCheckParams{RepoKey: key, HeadSha: ev.HeadSHA, CheckKey: c.Key, Kind: c.Kind, Name: c.Name, Status: c.Status, Conclusion: c.Conclusion, UpdatedAt: e.OccurredAt}); err != nil {
+		if err := q.UpsertCheck(ctx, UpsertCheckParams{RepoKey: key, HeadSha: ev.HeadSHA, CheckKey: c.Key, Kind: c.Kind, Name: c.Name, Status: c.Status, Conclusion: c.Conclusion, UpdatedAt: e.OccurredAt, Runs: c.Runs}); err != nil {
 			return err
 		}
 	}
@@ -116,7 +116,7 @@ func onChecksReceived(ctx context.Context, q *Queries, e eventstore.Recorded, ev
 	}
 	checks := make([]domain.Check, len(rows))
 	for i, r := range rows {
-		checks[i] = domain.Check{Key: r.CheckKey, Kind: r.Kind, Name: r.Name, Status: r.Status, Conclusion: r.Conclusion}
+		checks[i] = domain.Check{Key: r.CheckKey, Kind: r.Kind, Name: r.Name, Status: r.Status, Conclusion: r.Conclusion, Runs: r.Runs}
 	}
 	ci := domain.CIOf(checks)
 	if !ci.Finished() {

@@ -138,7 +138,7 @@ func (s *systemd) Notes(ctx context.Context) []string {
 }
 
 // Others are the user units other than ours whose ExecStart runs hub daemon.
-func (s *systemd) Others() ([]Other, error) {
+func (s *systemd) Others(ctx context.Context) ([]Other, error) {
 	dir := filepath.Dir(s.File())
 	entries, err := os.ReadDir(dir)
 	if os.IsNotExist(err) {
@@ -160,10 +160,13 @@ func (s *systemd) Others() ([]Other, error) {
 		for line := range strings.Lines(string(raw)) {
 			cmd, ok := strings.CutPrefix(strings.TrimSpace(line), "ExecStart=")
 			if ok && runsHubDaemon.MatchString(cmd) {
-				others = append(others, Other{
-					Name: e.Name(), File: path,
-					Remove: []string{"systemctl --user disable --now " + e.Name(), "rm " + shellQuote(path), "systemctl --user daemon-reload"},
-				})
+				o := Other{Name: e.Name(), File: path, Remove: []string{"rm " + shellQuote(path), "systemctl --user daemon-reload"}}
+				// is-active exits 0 only for an active unit.
+				if _, err := s.env.Exec(ctx, "systemctl", "--user", "is-active", "--quiet", e.Name()); err == nil {
+					o.Running = true
+					o.Remove = append([]string{"systemctl --user disable --now " + e.Name()}, o.Remove...)
+				}
+				others = append(others, o)
 				break
 			}
 		}

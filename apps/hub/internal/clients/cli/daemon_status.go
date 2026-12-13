@@ -86,18 +86,27 @@ func controlDaemon(ctx context.Context, m service.Manager, st service.Status, ve
 }
 
 type daemonStatusResult struct {
-	Manager       string              `json:"manager,omitempty"`
-	State         string              `json:"state"` // running, stopped, not installed, unavailable (no service manager here)
-	PID           int                 `json:"pid,omitempty"`
-	ServiceFile   string              `json:"service_file,omitempty"`
-	LogFile       string              `json:"log_file,omitempty"`
-	SettingsFile  string              `json:"settings_file"`
-	Settings      map[string]string   `json:"settings"`
-	ForegroundPID int                 `json:"foreground_pid,omitempty"` // a hub daemon run holding the runner
-	Runner        *daemonRunnerStatus `json:"runner,omitempty"`
-	Warnings      []string            `json:"warnings,omitempty"`
-	Log           []string            `json:"log,omitempty"`
-	LastFailed    string              `json:"last_failed_turn,omitempty"` // the log line of the last failed turn
+	Manager       string               `json:"manager,omitempty"`
+	State         string               `json:"state"` // running, stopped, not installed, unavailable (no service manager here)
+	PID           int                  `json:"pid,omitempty"`
+	ServiceFile   string               `json:"service_file,omitempty"`
+	LogFile       string               `json:"log_file,omitempty"`
+	SettingsFile  string               `json:"settings_file"`
+	Settings      map[string]string    `json:"settings"`
+	ForegroundPID int                  `json:"foreground_pid,omitempty"` // a hub daemon run holding the runner
+	Runner        *daemonRunnerStatus  `json:"runner,omitempty"`
+	OtherServices []daemonOtherService `json:"other_services,omitempty"` // hand-written services that run hub daemon too
+	Warnings      []string             `json:"warnings,omitempty"`
+	Log           []string             `json:"log,omitempty"`
+	LastFailed    string               `json:"last_failed_turn,omitempty"` // the log line of the last failed turn
+}
+
+// daemonOtherService is a hand-written launchd job or systemd unit that runs hub daemon: running, or only installed.
+type daemonOtherService struct {
+	Name   string     `json:"name"`
+	File   string     `json:"file"`
+	State  otherState `json:"state"` // running, installed
+	Remove []string   `json:"remove"`
 }
 
 type daemonRunnerStatus struct {
@@ -148,6 +157,11 @@ func daemonStatus(ctx context.Context, base *options) (daemonStatusResult, error
 		res.State, res.PID = string(st.State), st.PID
 		res.Log = lastLines(res.LogFile, 10)
 		res.LastFailed = lastFailedTurn(lastLines(res.LogFile, 2000))
+		others, _ := m.Others(ctx)
+		for _, o := range others {
+			res.OtherServices = append(res.OtherServices, daemonOtherService{Name: o.Name, File: o.File, State: stateOfOther(o), Remove: o.Remove})
+			res.Warnings = append(res.Warnings, describeOther(o)+". Remove it: "+strings.Join(o.Remove, "; "))
+		}
 	}
 	server := serverURL(opts.sys.env, opts.server)
 	if dir, err := configDir(opts.sys.env); err == nil {

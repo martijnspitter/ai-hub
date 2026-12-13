@@ -76,7 +76,16 @@ A daemon in a terminal stops with the terminal, a restart or a crash, and nothin
   while a foreground daemon holds it, `run` refuses while the service does, each naming the other. A daemon for another
   hub (`make dev`'s local one) is another runner and runs next to it. A daemon on a plain agent token takes no lock.
 - **Hand-written services:** `start` refuses while another launchd agent in `~/Library/LaunchAgents` (or user unit)
-  runs `hub daemon`, and prints the commands that remove it (`launchctl bootout gui/<uid>/<label>`, `rm <plist>`).
+  has a job that runs `hub daemon`, and prints the commands that remove it. It asks the service manager per file
+  (`launchctl print gui/<uid>/<label>`, `systemctl --user is-active <unit>`), and `hub daemon status` lists the same
+  files as warnings (`other_services` in `--json`, each with its `state`):
+
+  | The file's job | `start` says | The remove commands |
+  |---|---|---|
+  | **running** (loaded in launchd, active in systemd) | "runs hub daemon now" | launchd: `launchctl bootout gui/<uid>/<label>`, `rm <plist>`. systemd: `systemctl --user disable --now <unit>`, `rm <unit file>`, `systemctl --user daemon-reload` |
+  | **installed** only | "is installed (not running): it would start a second daemon at your next login" | launchd: `rm <plist>`. systemd: `rm <unit file>`, `systemctl --user daemon-reload` |
+
+  Both refuse: an installed file would start a second daemon at the next login.
 - **Upgrades:** `hub update` restarts the service when it runs, so it runs the new binary. A bare `hub daemon` that a
   hand-written job runs keeps running in the foreground after an update (it isn't on a terminal): no restart loop,
   no second service.

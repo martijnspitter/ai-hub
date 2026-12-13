@@ -46,7 +46,14 @@ type Check struct {
 	Conclusion string `json:"conclusion,omitempty"` // success, failure, …; empty until completed
 	// CompletedAt is when GitHub says it ended (RFC 3339), empty until then. It tells a fetch's old news from new, and is not kept.
 	CompletedAt string `json:"completed_at,omitempty"`
+	// Runs is how many check runs GitHub says a suite has (latest_check_runs_count); nil when unknown, and for runs. Optional so
+	// events recorded before it still read (ADR-0015).
+	Runs *int64 `json:"runs,omitempty"`
 }
+
+// Empty reports whether GitHub said the suite has no runs: an app with checks permission gets a suite on every commit, and one
+// that has nothing to run (a deploy app on a repo it ignores) leaves it queued forever.
+func (c Check) Empty() bool { return c.Kind == CheckSuite && c.Runs != nil && *c.Runs == 0 }
 
 // Done reports whether the check ended.
 func (c Check) Done() bool { return c.Status == "completed" }
@@ -67,9 +74,14 @@ type CI struct {
 // Finished reports whether the CI ended, with a verdict.
 func (c CI) Finished() bool { return c.State == CIPassed || c.State == CIFailed }
 
-// CIOf adds the checks of one commit up. CI is finished when every suite and every run ended (a suite that hasn't started
-// its runs yet keeps it running); the counts are of runs, or of suites when GitHub told of no run. No check: no state.
+// CIOf adds the checks of one commit up. CI is finished when every run and every suite that has runs ended (a suite GitHub
+// says has none is ignored: it never ends, #713; one whose runs aren't known yet still keeps CI running). The counts are of
+// runs, or of suites when GitHub told of no run. No check, or only empty suites: no state.
+//
+// Delivery order: a suite is delivered "requested" with no runs before its first run, so it is empty then and CI has no state
+// (nothing to announce); the run's delivery makes it running. A suite that is not yet counted empty (Runs unknown, or > 0) holds CI.
 func CIOf(checks []Check) CI {
+	checks = slices.DeleteFunc(slices.Clone(checks), Check.Empty)
 	var runs, suites []Check
 	for _, c := range checks {
 		if c.Kind == CheckRun {
@@ -138,6 +150,8 @@ type ghCheck struct {
 	App         ghApp  `json:"app"`
 	CompletedAt string `json:"completed_at"`
 	UpdatedAt   string `json:"updated_at"`
+	// RunsCount is a suite's latest_check_runs_count; nil when GitHub doesn't say.
+	RunsCount *int64 `json:"latest_check_runs_count"`
 }
 
 type ghCheckPayload struct {
@@ -170,7 +184,7 @@ func ParseGitHubCheck(event string, body []byte, containsSecret func(string) boo
 	}
 	check := Check{Kind: CheckRun, Name: w.text("name", c.Name, maxRefRunes), Status: w.text("status", c.Status, maxRefRunes), Conclusion: w.text("conclusion", c.Conclusion, maxRefRunes), CompletedAt: completedAt(*c)}
 	if event == GitHubCheckSuite {
-		check.Kind, check.Key = CheckSuite, fmt.Sprintf("suite:%d", c.ID)
+		check.Kind, check.Key, check.Runs = CheckSuite, fmt.Sprintf("suite:%d", c.ID), c.RunsCount
 	} else {
 		check.Key = fmt.Sprintf("run:%s:%s", w.text("app", c.App.Slug, maxRefRunes), check.Name)
 	}
@@ -203,7 +217,7 @@ func ParseGitHubChecks(repo string, number int64, sha string, suites, runs []byt
 		HeadSHA: strings.ToLower(sha), Labels: []string{},
 	}
 	for _, s := range ps.Suites {
-		e.Checks = append(e.Checks, Check{Key: fmt.Sprintf("suite:%d", s.ID), Kind: CheckSuite, Status: w.text("status", s.Status, maxRefRunes), Conclusion: w.text("conclusion", s.Conclusion, maxRefRunes), CompletedAt: completedAt(s)})
+		e.Checks = append(e.Checks, Check{Key: fmt.Sprintf("suite:%d", s.ID), Kind: CheckSuite, Status: w.text("status", s.Status, maxRefRunes), Conclusion: w.text("conclusion", s.Conclusion, maxRefRunes), CompletedAt: completedAt(s), Runs: s.RunsCount})
 	}
 	for _, r := range pr.Runs {
 		name := w.text("name", r.Name, maxRefRunes)
@@ -248,6 +262,6 @@ func SameChecks(a, b []Check) bool {
 	slices.SortFunc(sa, less)
 	slices.SortFunc(sb, less)
 	return slices.EqualFunc(sa, sb, func(x, y Check) bool {
-		return x.Key == y.Key && x.Status == y.Status && x.Conclusion == y.Conclusion
+		return x.Key == y.Key && x.Status == y.Status && x.Conclusion == y.Conclusion && x.Empty() == y.Empty()
 	})
 }
