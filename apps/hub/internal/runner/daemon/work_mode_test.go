@@ -43,6 +43,14 @@ func gitIn(t *testing.T, dir string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
+// tryGit is gitIn for polling: a git error is a result, not a failure. The daemon removes worktrees
+// while a test polls, and git can fail mid-removal ("Invalid path .git/worktrees/…"): that is "not yet".
+func tryGit(t *testing.T, dir string, args ...string) (string, bool) {
+	t.Helper()
+	out, err := exec.CommandContext(t.Context(), "git", append([]string{"-C", dir}, args...)...).CombinedOutput()
+	return strings.TrimSpace(string(out)), err == nil
+}
+
 func allowAnyoneToWake(t *testing.T, owner *client.ClientWithResponses) {
 	t.Helper()
 	auto := client.WakeRuleAuto
@@ -165,7 +173,8 @@ func TestWorktreesOfFinishedSessionsAreCleanedUp(t *testing.T) {
 		t.Fatalf("a worktree with changes was removed: %v", err)
 	}
 	eventually(t, "the merged branch is deleted", func() bool {
-		return !strings.Contains(gitIn(t, home, "branch", "--list", "agent/*"), clean.ThreadId[len(clean.ThreadId)-8:])
+		out, ok := tryGit(t, home, "branch", "--list", "agent/*")
+		return ok && !strings.Contains(out, clean.ThreadId[len(clean.ThreadId)-8:])
 	})
 }
 
