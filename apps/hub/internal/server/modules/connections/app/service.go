@@ -56,6 +56,7 @@ type Service struct {
 	threads       Threads
 	now           func() time.Time
 	webhookRecent time.Duration
+	maxReconciled int
 }
 
 // Options are what New takes besides the stores.
@@ -77,6 +78,8 @@ type Options struct {
 	Now func() time.Time
 	// WebhookRecent is how recent a delivery has to be for Reconcile to hold back; WebhookRecent (15 minutes) when 0, never when negative.
 	WebhookRecent time.Duration
+	// MaxReconciled is how many GitHub items one pass fetches at most; MaxReconciled (100) when 0.
+	MaxReconciled int
 }
 
 // New creates the service.
@@ -96,9 +99,12 @@ func New(events *eventstore.Store, pool *pgxpool.Pool, admins Admins, o Options)
 	if o.WebhookRecent == 0 {
 		o.WebhookRecent = WebhookRecent
 	}
+	if o.MaxReconciled <= 0 {
+		o.MaxReconciled = MaxReconciled
+	}
 	return &Service{
 		events: events, pool: pool, q: store.New(pool), admins: admins, keys: o.Keyring, github: o.GitHub, linear: o.Linear, logger: o.Logger, notices: o.Notices, place: o.Place,
-		threads: o.Threads, now: o.Now, webhookRecent: o.WebhookRecent,
+		threads: o.Threads, now: o.Now, webhookRecent: o.WebhookRecent, maxReconciled: o.MaxReconciled,
 	}
 }
 

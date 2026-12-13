@@ -373,18 +373,16 @@ func (s *Service) reconcileGitHub(ctx context.Context) (int, error) {
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return 0, err
 	}
-	rows, err := s.q.ReferencedItemsToFetch(ctx, MaxReconciled)
+	// Live webhooks keep known items right; an item the hub never fetched (named before the connection, or its fetch failed)
+	// gets no delivery until it changes, so it is fetched on every pass. The filter is in the query: after its limit, known
+	// items would push unknown ones out for good.
+	rows, err := s.q.ReferencedItemsToFetch(ctx, store.ReferencedItemsToFetchParams{OnlyUnknown: live, MaxRows: int32(s.maxReconciled)})
 	if err != nil {
 		return 0, err
 	}
-	var refs []itemRef
-	for _, r := range rows {
-		// Live webhooks keep known items right; an item the hub never fetched (named before the connection, or its fetch failed)
-		// gets no delivery until it changes, so it is fetched on every pass.
-		if live && r.State != "" {
-			continue
-		}
-		refs = append(refs, itemRef{repo: firstNonEmpty(r.Repo, r.RepoKey), number: r.Number, kind: firstNonEmpty(r.Kind, references.KindEither)})
+	refs := make([]itemRef, len(rows))
+	for i, r := range rows {
+		refs[i] = itemRef{repo: firstNonEmpty(r.Repo, r.RepoKey), number: r.Number, kind: firstNonEmpty(r.Kind, references.KindEither)}
 	}
 	return s.fetchItems(ctx, refs)
 }

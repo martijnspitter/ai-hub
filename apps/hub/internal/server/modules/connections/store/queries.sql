@@ -106,12 +106,13 @@ DELETE FROM thread_references WHERE message_id = $1;
 -- name: ReferencedItemsToFetch :many
 -- Every item some thread mentions by name, with the state the hub knows (empty when it doesn't know the item yet) and when it
 -- learned it, for reconciliation. Items that ended (merged or closed) are only checked when the hub knows nothing of them:
--- a webhook says when they change again, and a missed reopening is rare.
+-- a webhook says when they change again, and a missed reopening is rare. With only_unknown (webhooks arrive) the known ones are left
+-- out here, before the limit; otherwise the unknown ones sort first, so known open items never push them out of the limit.
 SELECT r.repo_key, r.number, COALESCE(i.state, '') AS state, COALESCE(i.kind, '') AS kind, COALESCE(i.repo, '') AS repo
 FROM (SELECT DISTINCT repo_key, number FROM thread_references WHERE repo_key <> '' AND repo_key NOT LIKE 'linear:%') r
 LEFT JOIN github_items i ON i.repo_key = r.repo_key AND i.number = r.number
-WHERE i.repo_key IS NULL OR i.state IN ('open', 'draft')
-ORDER BY r.repo_key, r.number
+WHERE i.repo_key IS NULL OR (NOT sqlc.arg(only_unknown)::boolean AND i.state IN ('open', 'draft'))
+ORDER BY (i.repo_key IS NULL) DESC, r.repo_key, r.number
 LIMIT sqlc.arg(max_rows);
 
 -- name: UnknownItemsOfMessage :many
