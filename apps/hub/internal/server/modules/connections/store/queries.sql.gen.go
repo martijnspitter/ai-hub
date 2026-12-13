@@ -174,7 +174,7 @@ func (q *Queries) CIFinishedBy(ctx context.Context, eventID string) (GithubCiFin
 }
 
 const checksOfCommit = `-- name: ChecksOfCommit :many
-SELECT repo_key, head_sha, check_key, kind, name, status, conclusion, updated_at FROM github_checks WHERE repo_key = $1 AND head_sha = $2 ORDER BY check_key
+SELECT repo_key, head_sha, check_key, kind, name, status, conclusion, updated_at, runs FROM github_checks WHERE repo_key = $1 AND head_sha = $2 ORDER BY check_key
 `
 
 type ChecksOfCommitParams struct {
@@ -200,6 +200,7 @@ func (q *Queries) ChecksOfCommit(ctx context.Context, arg ChecksOfCommitParams) 
 			&i.Status,
 			&i.Conclusion,
 			&i.UpdatedAt,
+			&i.Runs,
 		); err != nil {
 			return nil, err
 		}
@@ -212,7 +213,7 @@ func (q *Queries) ChecksOfCommit(ctx context.Context, arg ChecksOfCommitParams) 
 }
 
 const checksOfItems = `-- name: ChecksOfItems :many
-SELECT i.repo_key, i.number, c.kind, c.status, c.conclusion, c.check_key, c.name
+SELECT i.repo_key, i.number, c.kind, c.status, c.conclusion, c.check_key, c.name, c.runs
 FROM github_items i JOIN github_checks c ON c.repo_key = i.repo_key AND c.head_sha = i.head_sha
 WHERE i.head_sha <> '' AND i.repo_key || '#' || i.number::text = ANY($1::text[])
 ORDER BY i.repo_key, i.number, c.check_key
@@ -226,6 +227,7 @@ type ChecksOfItemsRow struct {
 	Conclusion string
 	CheckKey   string
 	Name       string
+	Runs       *int64
 }
 
 // The checks of the head commits of the items "repo_key#number" (#424).
@@ -246,6 +248,7 @@ func (q *Queries) ChecksOfItems(ctx context.Context, keys []string) ([]ChecksOfI
 			&i.Conclusion,
 			&i.CheckKey,
 			&i.Name,
+			&i.Runs,
 		); err != nil {
 			return nil, err
 		}
@@ -1111,10 +1114,15 @@ const referencedItemsToFetch = `-- name: ReferencedItemsToFetch :many
 SELECT r.repo_key, r.number, COALESCE(i.state, '') AS state, COALESCE(i.kind, '') AS kind, COALESCE(i.repo, '') AS repo
 FROM (SELECT DISTINCT repo_key, number FROM thread_references WHERE repo_key <> '' AND repo_key NOT LIKE 'linear:%') r
 LEFT JOIN github_items i ON i.repo_key = r.repo_key AND i.number = r.number
-WHERE i.repo_key IS NULL OR i.state IN ('open', 'draft')
-ORDER BY r.repo_key, r.number
-LIMIT $1
+WHERE i.repo_key IS NULL OR (NOT $1::boolean AND i.state IN ('open', 'draft'))
+ORDER BY (i.repo_key IS NULL) DESC, r.repo_key, r.number
+LIMIT $2
 `
+
+type ReferencedItemsToFetchParams struct {
+	OnlyUnknown bool
+	MaxRows     int32
+}
 
 type ReferencedItemsToFetchRow struct {
 	RepoKey string
@@ -1126,9 +1134,10 @@ type ReferencedItemsToFetchRow struct {
 
 // Every item some thread mentions by name, with the state the hub knows (empty when it doesn't know the item yet) and when it
 // learned it, for reconciliation. Items that ended (merged or closed) are only checked when the hub knows nothing of them:
-// a webhook says when they change again, and a missed reopening is rare.
-func (q *Queries) ReferencedItemsToFetch(ctx context.Context, maxRows int32) ([]ReferencedItemsToFetchRow, error) {
-	rows, err := q.db.Query(ctx, referencedItemsToFetch, maxRows)
+// a webhook says when they change again, and a missed reopening is rare. With only_unknown (webhooks arrive) the known ones are left
+// out here, before the limit; otherwise the unknown ones sort first, so known open items never push them out of the limit.
+func (q *Queries) ReferencedItemsToFetch(ctx context.Context, arg ReferencedItemsToFetchParams) ([]ReferencedItemsToFetchRow, error) {
+	rows, err := q.db.Query(ctx, referencedItemsToFetch, arg.OnlyUnknown, arg.MaxRows)
 	if err != nil {
 		return nil, err
 	}
@@ -1334,10 +1343,10 @@ func (q *Queries) UnknownLinearOfMessage(ctx context.Context, messageID string) 
 }
 
 const upsertCheck = `-- name: UpsertCheck :exec
-INSERT INTO github_checks (repo_key, head_sha, check_key, kind, name, status, conclusion, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO github_checks (repo_key, head_sha, check_key, kind, name, status, conclusion, updated_at, runs)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 ON CONFLICT (repo_key, head_sha, check_key) DO UPDATE SET
-    kind = EXCLUDED.kind, name = EXCLUDED.name, status = EXCLUDED.status, conclusion = EXCLUDED.conclusion, updated_at = EXCLUDED.updated_at
+    kind = EXCLUDED.kind, name = EXCLUDED.name, status = EXCLUDED.status, conclusion = EXCLUDED.conclusion, updated_at = EXCLUDED.updated_at, runs = EXCLUDED.runs
 `
 
 type UpsertCheckParams struct {
@@ -1349,6 +1358,7 @@ type UpsertCheckParams struct {
 	Status     string
 	Conclusion string
 	UpdatedAt  time.Time
+	Runs       *int64
 }
 
 // One check suite or run of a commit as a delivery or a fetch says it (#424).
@@ -1362,6 +1372,7 @@ func (q *Queries) UpsertCheck(ctx context.Context, arg UpsertCheckParams) error 
 		arg.Status,
 		arg.Conclusion,
 		arg.UpdatedAt,
+		arg.Runs,
 	)
 	return err
 }

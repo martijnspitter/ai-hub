@@ -335,6 +335,71 @@ func TestReconciliationFixesAMissedWebhook(t *testing.T) {
 	}
 }
 
+// #714: live webhooks skip only the re-fetch of known items; one the hub never fetched is fetched on every pass.
+func TestRecentDeliveriesSkipKnownItemsButNotUnknownOnes(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	w := newConnectionsWorld(t, true)
+	createChannel(t, w.anna, "dev")
+	// Named before the connection exists: nothing fetched them.
+	root := post(t, w.anna, "dev", "Reviewing acme/web-app#812 and acme/web-app#813")
+	w.connect(t)
+	if status, _ := w.deliver(t, "pull_request", "d-1", prDelivery("opened", 812, "Fix the login", "open", false, false, "feature", "2026-12-10T10:00:00Z"), testWebhookSecret, ""); status != http.StatusAccepted {
+		t.Fatal(status)
+	}
+	// GitHub says #812 merged (a re-fetch would show it) and knows #813.
+	w.github.setItem("/repos/acme/web-app/pulls/812", `{"number":812,"title":"Fix the login","state":"closed","merged":true,"draft":false,"updated_at":"2026-12-10T11:00:00Z",
+		"html_url":"https://github.com/acme/web-app/pull/812","user":{"login":"anna"},"requested_reviewers":[],"head":{"ref":"feature"},"base":{"ref":"main"}}`)
+	w.github.setItem("/repos/acme/web-app/pulls/813", `{"number":813,"title":"Fix the logout","state":"open","merged":false,"draft":false,"updated_at":"2026-12-10T10:30:00Z",
+		"html_url":"https://github.com/acme/web-app/pull/813","user":{"login":"anna"},"requested_reviewers":[],"head":{"ref":"other"},"base":{"ref":"main"}}`)
+
+	if n := reconcileNow(t, w.base); n != 1 {
+		t.Fatalf("reconciled %d with a recent delivery, want the unknown item only", n)
+	}
+	refs := overviewRefs(t, w.bob, root.Id)
+	if refs["acme/web-app#812"].State != "open" || refs["acme/web-app#813"].State != "open" {
+		t.Fatalf("after a pass with a recent delivery: %+v", refs)
+	}
+	// Without a recent delivery both are fetched, as before: the known one is found merged.
+	if _, err := w.pool.Exec(ctx, `UPDATE connection_deliveries SET received_at = now() - interval '2 hours'`); err != nil {
+		t.Fatal(err)
+	}
+	if n := reconcileNow(t, w.base); n != 1 || overviewRefs(t, w.bob, root.Id)["acme/web-app#812"].State != "merged" {
+		t.Fatalf("reconciled %d without a recent delivery", n)
+	}
+}
+
+// #714: the cap counts what is fetched, not what is listed: an unknown item sorting last is not pushed out by known ones.
+func TestAnUnknownItemPastTheCapIsStillFetched(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	w := newConnectionsWorld(t, true, server.WithMaxReconciled(2))
+	createChannel(t, w.anna, "dev")
+	root := post(t, w.anna, "dev", "Reviewing acme/web-app#812, acme/web-app#813 and acme/web-app#900")
+	w.connect(t)
+	for i, n := range []int{812, 813} {
+		if status, _ := w.deliver(t, "pull_request", fmt.Sprintf("d-%d", i), prDelivery("opened", n, "Fix", "open", false, false, "feature", "2026-12-10T10:00:00Z"), testWebhookSecret, ""); status != http.StatusAccepted {
+			t.Fatal(status)
+		}
+	}
+	w.github.setItem("/repos/acme/web-app/pulls/900", `{"number":900,"title":"Late","state":"open","merged":false,"draft":false,"updated_at":"2026-12-10T10:30:00Z",
+		"html_url":"https://github.com/acme/web-app/pull/900","user":{"login":"anna"},"requested_reviewers":[],"head":{"ref":"late"},"base":{"ref":"main"}}`)
+	for _, s := range []struct{ name, sql string }{{"with a recent delivery", ""}, {"without one", `UPDATE connection_deliveries SET received_at = now() - interval '2 hours'`}} {
+		if s.sql != "" {
+			if _, err := w.pool.Exec(ctx, s.sql); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := w.pool.Exec(ctx, `DELETE FROM github_items WHERE number = 900`); err != nil {
+			t.Fatal(err)
+		}
+		reconcileNow(t, w.base)
+		if got := overviewRefs(t, w.bob, root.Id)["acme/web-app#900"].State; got != "open" {
+			t.Fatalf("%s: #900 is %q, want fetched", s.name, got)
+		}
+	}
+}
+
 func TestWithoutDeliveriesTheOverviewSaysNoLiveEvents(t *testing.T) {
 	t.Parallel()
 	w := newConnectionsWorld(t, true)

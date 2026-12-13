@@ -161,6 +161,38 @@ func TestAFinishedCIOnTheAgentsOwnPullRequestWakesItOncePerCommitAndVerdict(t *t
 	}
 }
 
+// #713: a deploy app's check suite that stays queued with no runs (Vercel on #711) must not hold CI.
+func TestASuiteWithoutRunsDoesNotHoldCIAndTheAgentIsWokenOnce(t *testing.T) {
+	t.Parallel()
+	w := newCIWorld(t)
+	reply(t, w.annasAgent, w.thread, "Opened https://github.com/acme/web-app/pull/812")
+	w.deliverOK(t, "pull_request", prAt("opened", 812, "fix-login", sha1, "2026-12-10T10:00:00Z"))
+	const label = "acme/web-app#812"
+	vercel := []byte(fmt.Sprintf(`{"action":"requested","check_suite":{"id":77,"head_sha":%q,"status":"queued","latest_check_runs_count":0,"app":{"slug":"vercel"}},"repository":{"full_name":"acme/web-app"}}`, sha1))
+
+	// Only the empty suite: nothing runs, so no CI state and no wake.
+	w.deliverOK(t, "check_suite", vercel)
+	if ci := w.ci(t, label); ci != nil && ci.State != "" {
+		t.Fatalf("only an empty suite: %+v", ci)
+	}
+	w.deliverOK(t, "check_run", checkRunBody("build", sha1, "in_progress", ""))
+	if ci := w.ci(t, label); ci == nil || ci.State != "running" {
+		t.Fatalf("a run started: %+v", ci)
+	}
+	if len(w.ciItems(t)) != 0 {
+		t.Fatal("woken too early")
+	}
+	w.deliverOK(t, "check_run", checkRunBody("build", sha1, "completed", "success"))
+	if ci := w.ci(t, label); ci == nil || ci.State != "passed" || ci.Total != 1 {
+		t.Fatalf("the run ended, the empty suite still queued: %+v", ci)
+	}
+	// A repeat of the empty suite's delivery changes nothing: still one wake.
+	w.deliverOK(t, "check_suite", vercel)
+	if items := w.ciItems(t); len(items) != 1 || items[0].Message.Body != "CI passed on acme/web-app#812: 1 checks" {
+		t.Fatalf("items: %+v", summary(items))
+	}
+}
+
 func TestTheCIWakeFollowsTheThreadsOwnTrigger(t *testing.T) {
 	t.Parallel()
 	w := newCIWorld(t)

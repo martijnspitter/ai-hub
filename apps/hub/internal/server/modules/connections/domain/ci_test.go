@@ -25,11 +25,40 @@ func TestWhatTheChecksOfACommitAddUpTo(t *testing.T) {
 		{"a failure doesn't finish CI while another run goes", []Check{run("a", "completed", "failure"), run("b", "queued", "")}, CI{State: CIRunning, Done: 1, Total: 2, Failed: 1}},
 		{"a suite that hasn't started its runs keeps it running", []Check{run("a", "completed", "success"), suite("queued", "")}, CI{State: CIRunning, Done: 1, Total: 1}},
 		{"suites count when there are no runs", []Check{suite("completed", "failure")}, CI{State: CIFailed, Done: 1, Total: 1, Failed: 1}},
+		{"an empty queued suite doesn't hold finished runs", []Check{run("a", "completed", "success"), emptySuite("queued")}, CI{State: CIPassed, Done: 1, Total: 1}},
+		{"only empty suites: no state", []Check{emptySuite("queued"), emptySuite("completed")}, CI{}},
+		{"a suite with runs but none known yet holds CI", []Check{run("a", "completed", "success"), suiteOf(2, "queued")}, CI{State: CIRunning, Done: 1, Total: 1}},
+		{"a suite with a queued run is running", []Check{run("a", "queued", ""), emptySuite("queued")}, CI{State: CIRunning, Total: 1}},
 		{"cancelled and timed out fail", []Check{run("a", "completed", "cancelled")}, CI{State: CIFailed, Done: 1, Total: 1, Failed: 1}},
 	} {
 		if got := CIOf(tc.checks); got != tc.want {
 			t.Errorf("%s: %+v, want %+v", tc.name, got, tc.want)
 		}
+	}
+}
+
+func suiteOf(runs int64, status string) Check {
+	return Check{Key: "suite:2", Kind: CheckSuite, Status: status, Runs: &runs}
+}
+
+func emptySuite(status string) Check { return suiteOf(0, status) }
+
+func TestAFetchedSuiteWithoutRunsIsEmpty(t *testing.T) {
+	suites := `{"check_suites":[{"id":1,"status":"completed","conclusion":"success","latest_check_runs_count":3},{"id":2,"status":"queued","latest_check_runs_count":0},{"id":3,"status":"queued"}]}`
+	e, err := ParseGitHubChecks("acme/web-app", 812, sha, []byte(suites), []byte(`{"check_runs":[]}`), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.Checks[0].Empty() || !e.Checks[1].Empty() || e.Checks[2].Empty() || e.Checks[2].Runs != nil {
+		t.Fatalf("%+v", e.Checks)
+	}
+}
+
+func TestASuiteDeliveryKeepsItsRunCount(t *testing.T) {
+	body := `{"action":"requested","check_suite":{"id":7,"head_sha":"` + sha + `","status":"queued","latest_check_runs_count":0,"app":{"slug":"vercel"}},"repository":{"full_name":"acme/web-app"}}`
+	e, err := ParseGitHub(GitHubCheckSuite, []byte(body), nil)
+	if err != nil || !e.Checks[0].Empty() {
+		t.Fatalf("%+v %v", e, err)
 	}
 }
 

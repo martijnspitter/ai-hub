@@ -39,6 +39,7 @@ Event store, API conventions, CLI, chat basics, inbox, live stream, web foundati
 - the release process (#200), the compatibility window (#201), breaking-change detection (#202) and `hub update` (#203);
 - wake asks only for agents that can wake (#167), and CI (#147);
 - two daemon flakes fixed (#699): a new session re-reads the owner's folders before it picks one, so a message right after a folder change no longer clones or refuses on the stale list; the clean-up test waits for the clone's empty owner folder too.
+- **a managed clone is deleted atomically** (#705; **Done**): the daemon renames the clone into `<repos folder>/.trash/<name>-<id>` (atomic), then removes it; a scan skips the trash, and the next start finishes what a killed daemon left there, in the background. Creating a clone was already atomic (`.partial` + rename), and the start removes what a killed clone left in `.partial` too.
 
 **Left:** cutting the first release, `v0.1.0`. **That's the owner's call: not before the connections (M3: GitHub and
 Linear, set up in the web, #650, now built) and the commands (extensions, #430) work and are tested (owner, Dec 10, 2026).**
@@ -158,13 +159,21 @@ behind keeps working.
   `task.*` events stay in the log. What people see as "still open" is the Overview's open points (#302, #364, #548).
 
 - **The daemon runs in the background by default** (#686; **Done**, CLI and runner): `hub daemon start` saves the settings in
-  `daemon.env` (config dir, `0600`, with the shell's `PATH`; no secrets) and installs and starts a user service (launchd agent
+  `daemon.env` (config dir, `0600`; no secrets) and installs and starts a user service (launchd agent
   `ai-hub.daemon` on macOS, systemd user unit `ai-hub-daemon.service` on Linux; `internal/runner/service`): it starts at login
   and again 30 seconds after a crash. `status`, `logs [-f]`, `stop`, `restart`, `uninstall`; `hub daemon run` is the foreground
   daemon (what the service runs, `make dev`, containers). A bare `hub daemon` is `start` on a terminal and the foreground daemon
   elsewhere (so a hand-written launchd job keeps working). One daemon per runner (a lock per hub in the config dir); `start`
   refuses next to a hand-written launchd job or unit running `hub daemon` and prints how to remove it; `hub daemon login` offers
   to start it; `hub update` restarts a running service. The by-hand check on macOS and Linux is the owner's.
+  **Fixes after the first day on it** (#710; **Done**, CLI and runner; by hand: the owner's): the service runs in the login
+  shell (`$SHELL -l -i -c 'exec hub daemon run'`), so the harness sees the shell's environment, with nothing of it on disk and
+  no `PATH` recorded; the first `start` carries `HUB_DAEMON_HOMES`, the models and `HUB_MAX_SUB_AGENTS` from the environment
+  and `hub.env` and says what it saved; a harness error (pi `stopReason: error`, Claude Code `is_error`) is a failed turn: the
+  thread says why, the log says it at `WARN`, `hub daemon status` shows the last one.
+  **Installed or running** (#709; **Done**, CLI and runner): `start` and `status` tell a hand-written launchd job or systemd unit that
+  runs `hub daemon` and is loaded from one that is only installed (still refused: it would start a second daemon at the next login;
+  only the `rm` is offered); `status --json` carries the state per file.
 - **Terminal status** (#707; **Done**, CLI; the by-hand check in Rex is the owner's): `hub session tail --follow` and `hub daemon run` report
   their state with the Program Status Protocol (OSC 7501, revision 0.4, `internal/clients/termstatus`): working, blocked with the
   reason the hub already shows ("usage limit until 14:30", "waiting for an answer"), done, error (the protocol's word for failed), idle
@@ -212,8 +221,8 @@ says the grip is back.
   - **The target:** a thread linked to ENG-1234 shows its status and comments in full; the agent's PR #812 appears with CI;
     CI finishing wakes the agent; merged and Done show without anyone polling.
 - **GitHub** (epic #421):
-  - the connection and live PR and issue state (#423, done: the `connections` module, secrets encrypted at rest, the org's GitHub App connection and verified webhooks (1a); the read model of linked items, linking by URL, `owner/repo#12`, link card or `agent/<thread>` branch, live state in the Overview and `hub read --overview`, event lines in the thread, and the slow reconciliation fetch (1b); the web shows it too, #636: the Overview's state, title, author and reviewers, "withheld: secret detected" and "No live events", state pills beside links in messages, the hub's event lines folded when many, and `thread.linked_item_changed` moving them live);
-  - CI state and the CI wake (#424, done; the web shows it too, #646: a CI badge beside a pull request's state pill in the Overview and on its links ("CI failed · 2 of 5", "CI running · 3/5"), live through `thread.linked_item_changed`, and the CI event line with the agent it is for as a mention chip. The server: the checks of each referenced pull request's head commit from `check_suite` and `check_run` deliveries or, without webhooks, the 5-minute fetch (Checks: Read-only); CI per reference in the Overview (`ci`) and `hub read --overview`; an event line when it finishes; the agent whose pull request it is woken once per commit and verdict, with the thread's own trigger);
+  - the connection and live PR and issue state (#423, done: the `connections` module, secrets encrypted at rest, the org's GitHub App connection and verified webhooks (1a); the read model of linked items, linking by URL, `owner/repo#12`, link card or `agent/<thread>` branch, live state in the Overview and `hub read --overview`, event lines in the thread, and the slow reconciliation fetch (1b; live webhooks skip only the re-fetch of known items, an item the hub never fetched is fetched every pass, #714); the web shows it too, #636: the Overview's state, title, author and reviewers, "withheld: secret detected" and "No live events", state pills beside links in messages, the hub's event lines folded when many, and `thread.linked_item_changed` moving them live);
+  - CI state and the CI wake (#424, done; the web shows it too, #646: a CI badge beside a pull request's state pill in the Overview and on its links ("CI failed · 2 of 5", "CI running · 3/5"), live through `thread.linked_item_changed`, and the CI event line with the agent it is for as a mention chip. The server: the checks of each referenced pull request's head commit from `check_suite` and `check_run` deliveries or, without webhooks, the 5-minute fetch (Checks: Read-only); CI per reference in the Overview (`ci`) and `hub read --overview`; an event line when it finishes; the agent whose pull request it is woken once per commit and verdict, with the thread's own trigger; a check suite GitHub says has no runs (a deploy app that never runs on the repo) doesn't hold a CI, #713);
   - the diff view of a pull request or commit by link, a push being a new version (#445, backlog; the view itself is M4's #443);
   - then reviews and comments in the thread, issue-key coupling, the back-link, repo channels, and `@agent` from pull
     request comments (ADR-0013). No issues filed yet.

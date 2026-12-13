@@ -47,6 +47,7 @@ const (
 	fetchTimeout         = 2 * time.Minute
 	maxCloneReason       = 300
 	partialDir           = ".partial"
+	trashDir             = ".trash" // under the root: clones renamed here are being deleted (#705); a scan never takes it for a repo
 	managedHomeEnvPrefix = "HUB_"
 )
 
@@ -383,7 +384,14 @@ func (d *Daemon) deleteManaged(ctx context.Context, repo, dir string) {
 		d.log.InfoContext(ctx, "keeping the clone of a repo that left the org's list: a worktree of a thread still uses it", "repo", repo)
 		return
 	}
-	if err := os.RemoveAll(dir); err != nil {
+	// Two steps (#705): a rename is atomic, so a daemon killed mid-delete leaves a whole clone or a folder in the trash,
+	// never a half clone with a .git that a scan would take for the repo's clone.
+	trash := filepath.Join(d.managedRoot(), trashDir, filepath.Base(dir)+"-"+uuid.NewString())
+	err = os.MkdirAll(filepath.Dir(trash), 0o700)
+	if err == nil {
+		err = os.Rename(dir, trash)
+	}
+	if err != nil {
 		d.log.WarnContext(ctx, "couldn't delete the clone of a repo that left the org's list", "repo", repo, "error", err)
 		return
 	}
@@ -392,7 +400,49 @@ func (d *Daemon) deleteManaged(ctx context.Context, repo, dir string) {
 	delete(d.managed.clones, repo)
 	d.managed.stale = true
 	d.managed.mu.Unlock()
+	if err := d.removeAll(trash); err != nil {
+		d.log.WarnContext(ctx, "couldn't finish deleting the clone of a repo that left the org's list; the next start does", "repo", repo, "error", err)
+		return
+	}
 	d.log.InfoContext(ctx, "deleted the clone of a repo that left the org's list (the grace period passed and no worktree used it)", "repo", repo)
+}
+
+// cleanTrash finishes what a stopped daemon left: the deletes (the trash folder) and the clones killed partway (.partial).
+// At the start no clone runs yet, so everything in .partial is dead. It lists both folders at once, before any clone or
+// delete can start, and removes in the background (a big clone takes a while), so it never holds up the start.
+// It keeps the folders themselves: removing .trash could race with a deleteManaged that just made it and not yet renamed.
+func (d *Daemon) cleanTrash(ctx context.Context) {
+	var paths []string
+	for _, name := range []string{trashDir, partialDir} {
+		dir := filepath.Join(d.managedRoot(), name)
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			paths = append(paths, filepath.Join(dir, e.Name()))
+		}
+	}
+	if len(paths) == 0 {
+		return
+	}
+	d.wg.Add(1)
+	go func() {
+		defer d.wg.Done()
+		d.guard("finish deleting clones", func() {
+			for _, p := range paths {
+				if ctx.Err() != nil {
+					return
+				}
+				if err := d.removeAll(p); err != nil {
+					d.log.WarnContext(ctx, "couldn't remove what a stopped daemon left of a clone", "path", p, "error", err)
+				}
+			}
+		})
+		d.managed.mu.Lock()
+		d.managed.stale = true
+		d.managed.mu.Unlock()
+	}()
 }
 
 // pruneEmptyParents removes empty <owner> and <host> folders up to, not including, the root.

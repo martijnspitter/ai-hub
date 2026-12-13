@@ -10,3 +10,6 @@ func (s *Server) ExpireAsks(ctx context.Context) (int, error) { return s.asks.Ex
 func (s *Server) ReconcileLinkedItems(ctx context.Context) (int, error) {
 	return s.connections.Reconcile(ctx)
 }
+
+// WithMaxReconciled caps how many linked items one reconciliation pass fetches, so that a test needs no hundred references.
+func WithMaxReconciled(n int) Option { return func(o *options) { o.maxReconciled = n } }

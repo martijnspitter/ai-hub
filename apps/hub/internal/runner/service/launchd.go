@@ -141,7 +141,7 @@ func (l *launchd) print(ctx context.Context) ([]byte, bool) {
 func (l *launchd) Notes(context.Context) []string { return nil }
 
 // Others are the launchd agents in ~/Library/LaunchAgents other than ours whose program runs hub daemon.
-func (l *launchd) Others() ([]Other, error) {
+func (l *launchd) Others(ctx context.Context) ([]Other, error) {
 	dir := filepath.Dir(l.File())
 	entries, err := os.ReadDir(dir)
 	if os.IsNotExist(err) {
@@ -167,10 +167,13 @@ func (l *launchd) Others() ([]Other, error) {
 		if label == "" {
 			label = strings.TrimSuffix(e.Name(), ".plist")
 		}
-		others = append(others, Other{
-			Name: label, File: path,
-			Remove: []string{"launchctl bootout " + l.domain() + "/" + label, "rm " + shellQuote(path)},
-		})
+		o := Other{Name: label, File: path, Remove: []string{"rm " + shellQuote(path)}}
+		// launchd has its job loaded: ask it by label, as the job's file may be named anything.
+		if _, err := l.env.Exec(ctx, "launchctl", "print", l.domain()+"/"+label); err == nil {
+			o.Running = true
+			o.Remove = []string{"launchctl bootout " + l.domain() + "/" + label, o.Remove[0]}
+		}
+		others = append(others, o)
 	}
 	return others, nil
 }

@@ -25,6 +25,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server"
 	connectionsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/connections/app"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/config"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/secretbox"
@@ -133,7 +134,7 @@ type connectionsWorld struct {
 	annasAgent *client.ClientWithResponses
 }
 
-func newConnectionsWorld(t *testing.T, withMasterKey bool) *connectionsWorld {
+func newConnectionsWorld(t *testing.T, withMasterKey bool, opts ...server.Option) *connectionsWorld {
 	t.Helper()
 	w := &connectionsWorld{github: newFakeGitHub(t), linear: newFakeLinear(t)}
 	databaseURL := testpg.Database(t)
@@ -147,7 +148,7 @@ func newConnectionsWorld(t *testing.T, withMasterKey bool) *connectionsWorld {
 			}
 			c.Secrets.MasterKey = secretbox.Format(k)
 		}
-	})
+	}, opts...)
 	w.pool = openPool(t, databaseURL)
 	w.anna, _ = signIn(t, w.base, "anna@acme.test", "Anna", false)
 	w.annasAgent, _ = signIn(t, w.base, "anna@acme.test", "Anna", true)

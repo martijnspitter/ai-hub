@@ -106,12 +106,13 @@ DELETE FROM thread_references WHERE message_id = $1;
 -- name: ReferencedItemsToFetch :many
 -- Every item some thread mentions by name, with the state the hub knows (empty when it doesn't know the item yet) and when it
 -- learned it, for reconciliation. Items that ended (merged or closed) are only checked when the hub knows nothing of them:
--- a webhook says when they change again, and a missed reopening is rare.
+-- a webhook says when they change again, and a missed reopening is rare. With only_unknown (webhooks arrive) the known ones are left
+-- out here, before the limit; otherwise the unknown ones sort first, so known open items never push them out of the limit.
 SELECT r.repo_key, r.number, COALESCE(i.state, '') AS state, COALESCE(i.kind, '') AS kind, COALESCE(i.repo, '') AS repo
 FROM (SELECT DISTINCT repo_key, number FROM thread_references WHERE repo_key <> '' AND repo_key NOT LIKE 'linear:%') r
 LEFT JOIN github_items i ON i.repo_key = r.repo_key AND i.number = r.number
-WHERE i.repo_key IS NULL OR i.state IN ('open', 'draft')
-ORDER BY r.repo_key, r.number
+WHERE i.repo_key IS NULL OR (NOT sqlc.arg(only_unknown)::boolean AND i.state IN ('open', 'draft'))
+ORDER BY (i.repo_key IS NULL) DESC, r.repo_key, r.number
 LIMIT sqlc.arg(max_rows);
 
 -- name: UnknownItemsOfMessage :many
@@ -238,10 +239,10 @@ WHERE r.message_id = $1 AND r.repo_key LIKE 'linear:%' AND i.issue_key IS NULL;
 
 -- name: UpsertCheck :exec
 -- One check suite or run of a commit as a delivery or a fetch says it (#424).
-INSERT INTO github_checks (repo_key, head_sha, check_key, kind, name, status, conclusion, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO github_checks (repo_key, head_sha, check_key, kind, name, status, conclusion, updated_at, runs)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 ON CONFLICT (repo_key, head_sha, check_key) DO UPDATE SET
-    kind = EXCLUDED.kind, name = EXCLUDED.name, status = EXCLUDED.status, conclusion = EXCLUDED.conclusion, updated_at = EXCLUDED.updated_at;
+    kind = EXCLUDED.kind, name = EXCLUDED.name, status = EXCLUDED.status, conclusion = EXCLUDED.conclusion, updated_at = EXCLUDED.updated_at, runs = EXCLUDED.runs;
 
 -- name: DeleteChecksOfCommit :exec
 -- A fetch lists all the checks of a commit: what it doesn't list is gone.
@@ -252,7 +253,7 @@ SELECT * FROM github_checks WHERE repo_key = $1 AND head_sha = $2 ORDER BY check
 
 -- name: ChecksOfItems :many
 -- The checks of the head commits of the items "repo_key#number" (#424).
-SELECT i.repo_key, i.number, c.kind, c.status, c.conclusion, c.check_key, c.name
+SELECT i.repo_key, i.number, c.kind, c.status, c.conclusion, c.check_key, c.name, c.runs
 FROM github_items i JOIN github_checks c ON c.repo_key = i.repo_key AND c.head_sha = i.head_sha
 WHERE i.head_sha <> '' AND i.repo_key || '#' || i.number::text = ANY(sqlc.arg(keys)::text[])
 ORDER BY i.repo_key, i.number, c.check_key;

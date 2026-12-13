@@ -35,7 +35,7 @@ func (p Policy) ciOfCommit(ctx context.Context, q *store.Queries, pr store.Githu
 	}
 	checks := make([]domain.Check, len(rows))
 	for i, r := range rows {
-		checks[i] = domain.Check{Key: r.CheckKey, Kind: r.Kind, Name: r.Name, Status: r.Status, Conclusion: r.Conclusion}
+		checks[i] = domain.Check{Key: r.CheckKey, Kind: r.Kind, Name: r.Name, Status: r.Status, Conclusion: r.Conclusion, Runs: r.Runs}
 	}
 	return domain.CIOf(checks), nil
 }

@@ -132,6 +132,21 @@ func run() error {
 		}
 		os.Exit(1)
 	}
+	if style := os.Getenv("FAKE_HARNESS_ERROR_STYLE"); style != "" {
+		// A turn the harness itself ended with an error, and exited 0 as pi's json mode does ("pi") or Claude Code's
+		// json output does ("claude"): $FAKE_HARNESS_ERROR_TEXT is its message. Never a reply.
+		text, _ := json.Marshal(os.Getenv("FAKE_HARNESS_ERROR_TEXT"))
+		if style == "pi" {
+			fmt.Printf(`{"type":"message_end","message":{"role":"assistant","content":[],"stopReason":"error","errorMessage":%s}}`+"\n", text)
+		} else {
+			fmt.Printf(`{"type":"result","subtype":"success","is_error":true,"result":%s}`+"\n", text)
+		}
+		turn.End = time.Now()
+		if err := record(turn); err != nil {
+			return err
+		}
+		os.Exit(0)
+	}
 	if limited(&turn) {
 		// $FAKE_HARNESS_LIMITS runs hit the usage limit, as Claude Code words it: "limit reached|<epoch>" with the reset in
 		// $FAKE_HARNESS_LIMIT_RESET (epoch seconds), and fail. $FAKE_HARNESS_LIMIT_FOR limits only the runs whose

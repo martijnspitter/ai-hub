@@ -37,8 +37,9 @@ on Linux. It starts at login, and again a little after it stops unexpectedly.
   hub daemon run [flags]        the daemon in the foreground: debugging, make dev, containers; what the service runs
 
 The settings live in daemon.env in the config dir (~/.config/ai-hub, 0600): the hub (HUB_SERVER), the harness, the
-homes, the models, isolation, keep-awake, and the PATH of the shell that ran start (the harness, node, git and hub must
-be on it). hub daemon run reads it beneath its flags and the environment. No secrets: the runner's key stays in
+homes, the models, isolation and keep-awake. The service runs in your login shell ($SHELL -l -i -c 'exec hub daemon run'):
+the daemon sees your shell's environment as a new terminal does, with nothing of it saved; restart it after changing your
+shell setup (hub daemon restart). hub daemon run reads it beneath its flags and the environment. No secrets: the runner's key stays in
 runners.json.
 
 Not on a terminal (a launchd job, a systemd unit, a script, an agent's shell), a bare hub daemon runs in the

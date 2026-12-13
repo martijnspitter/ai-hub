@@ -157,18 +157,7 @@ func TestThreadReadersSeeWhatAnAgentIsDoing(t *testing.T) {
 	}
 
 	// Carol heard nothing of it, however much happened.
-	select {
-	case e := <-carolSees:
-		if e.Type == "thread.agent_activity_changed" {
-			t.Fatalf("a stranger heard of an agent's activity: %v", e.Payload)
-		}
-	default:
-	}
-	for len(carolSees) > 0 {
-		if e := <-carolSees; e.Type == "thread.agent_activity_changed" {
-			t.Fatalf("a stranger heard of an agent's activity: %v", e.Payload)
-		}
-	}
+	expectNoActivityEvent(t, carolSees)
 }
 
 // A message to an agent that has no runner waits for one, and the thread says its runner is offline.
