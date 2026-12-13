@@ -56,9 +56,12 @@ type Status struct {
 
 // Other is a service file that isn't ours but runs hub daemon too (a hand-written launchd agent, say).
 type Other struct {
-	Name   string   // its launchd label or systemd unit
-	File   string   // its service file
-	Remove []string // the commands that stop and remove it, to show
+	Name string // its launchd label or systemd unit
+	File string // its service file
+	// Running: the service manager has its job loaded (launchd) or active (systemd). False: the file is only
+	// installed, and would start a second daemon at the next login.
+	Running bool
+	Remove  []string // the commands that stop (when it runs) and remove it, to show
 }
 
 // Manager installs and drives the service.
@@ -76,8 +79,8 @@ type Manager interface {
 	Stop(ctx context.Context) error      // stop it; it stays installed and starts again at login
 	Uninstall(ctx context.Context) error // stop it and remove the service file
 	Status(ctx context.Context) (Status, error)
-	Others() ([]Other, error)           // other services that run hub daemon
-	Notes(ctx context.Context) []string // what the person should know after a start (e.g. systemd's lingering)
+	Others(ctx context.Context) ([]Other, error) // other services that run hub daemon
+	Notes(ctx context.Context) []string          // what the person should know after a start (e.g. systemd's lingering)
 }
 
 // Env is where a Manager works.

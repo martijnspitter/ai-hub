@@ -106,8 +106,8 @@ func (f *fakeServices) Current(s service.Spec) bool {
 	return f.spec != nil && reflect.DeepEqual(*f.spec, s)
 }
 
-func (f *fakeServices) Others() ([]service.Other, error) { return f.others, nil }
-func (f *fakeServices) Notes(context.Context) []string   { return f.notes }
+func (f *fakeServices) Others(context.Context) ([]service.Other, error) { return f.others, nil }
+func (f *fakeServices) Notes(context.Context) []string                  { return f.notes }
 
 // daemonEnv is a test's machine for hub daemon start: a config dir, a PATH with a fake pi, claude and hub, a runner
 // registered for the hub, and the fake service manager.
@@ -346,16 +346,59 @@ func TestDaemonStartRefusesNextToAHandWrittenService(t *testing.T) {
 	t.Parallel()
 	e := newDaemonEnv(t)
 	e.fake.others = []service.Other{{
-		Name: "nl.example.hub-daemon", File: "/Users/anna/Library/LaunchAgents/nl.example.hub-daemon.plist",
+		Name: "nl.example.hub-daemon", File: "/Users/anna/Library/LaunchAgents/nl.example.hub-daemon.plist", Running: true,
 		Remove: []string{"launchctl bootout gui/501/nl.example.hub-daemon", "rm /Users/anna/Library/LaunchAgents/nl.example.hub-daemon.plist"},
 	}}
 	code, _, errOut := e.run("", "daemon", "start")
-	if code != ExitConflict || !strings.Contains(errOut, "another launchd service runs hub daemon") ||
+	if code != ExitConflict || !strings.Contains(errOut, "another launchd service runs hub daemon") || !strings.Contains(errOut, "nl.example.hub-daemon (/Users/anna/Library/LaunchAgents/nl.example.hub-daemon.plist) runs hub daemon now") ||
 		!strings.Contains(errOut, "    launchctl bootout gui/501/nl.example.hub-daemon\n") || !strings.Contains(errOut, "rm /Users/anna/Library/LaunchAgents/nl.example.hub-daemon.plist") {
 		t.Fatalf("start next to a hand-written job: %d %q", code, errOut)
 	}
 	if got := e.fake.took(); len(got) != 0 {
 		t.Fatalf("calls: %q", got)
+	}
+}
+
+// A job that is only installed still refuses (it would start a second daemon at the next login), but says so and
+// offers only the rm.
+func TestDaemonStartRefusesAnInstalledButNotRunningService(t *testing.T) {
+	t.Parallel()
+	e := newDaemonEnv(t)
+	e.fake.others = []service.Other{{
+		Name: "nl.example.hub-daemon", File: "/Users/anna/Library/LaunchAgents/nl.example.hub-daemon.plist",
+		Remove: []string{"rm /Users/anna/Library/LaunchAgents/nl.example.hub-daemon.plist"},
+	}}
+	code, _, errOut := e.run("", "daemon", "start")
+	if code != ExitConflict || !strings.Contains(errOut, "is installed (not running): it would start a second daemon at your next login") ||
+		strings.Contains(errOut, "runs hub daemon now") || strings.Contains(errOut, "bootout") || !strings.Contains(errOut, "    rm /Users/anna/Library/LaunchAgents/nl.example.hub-daemon.plist") {
+		t.Fatalf("start next to an installed job: %d %q", code, errOut)
+	}
+	if got := e.fake.took(); len(got) != 0 {
+		t.Fatalf("calls: %q", got)
+	}
+}
+
+func TestDaemonStatusWarnsOfOtherServices(t *testing.T) {
+	t.Parallel()
+	e := newDaemonEnv(t)
+	e.fake.others = []service.Other{
+		{Name: "a.running", File: "/a.plist", Running: true, Remove: []string{"launchctl bootout gui/501/a.running", "rm /a.plist"}},
+		{Name: "b.installed", File: "/b.plist", Remove: []string{"rm /b.plist"}},
+	}
+	code, out, _ := e.run("", "daemon", "status")
+	for _, want := range []string{
+		"warning: a.running (/a.plist) runs hub daemon now. Remove it: launchctl bootout gui/501/a.running; rm /a.plist",
+		"warning: b.installed (/b.plist) is installed (not running): it would start a second daemon at your next login. Remove it: rm /b.plist",
+	} {
+		if code != ExitOK || !strings.Contains(out, want) {
+			t.Errorf("status lacks %q: %d %q", want, code, out)
+		}
+	}
+	code, out, _ = e.run("", "daemon", "status", "--json")
+	var got daemonStatusResult
+	if err := json.Unmarshal([]byte(out), &got); code != ExitOK || err != nil || len(got.OtherServices) != 2 ||
+		got.OtherServices[0].State != "running" || got.OtherServices[1].State != "installed" || got.OtherServices[1].File != "/b.plist" {
+		t.Fatalf("status --json: %d %q %v", code, out, err)
 	}
 }
 

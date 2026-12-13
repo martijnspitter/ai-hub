@@ -237,44 +237,95 @@ func TestSystemdSaysWhenItNeedsLingering(t *testing.T) {
 	}
 }
 
-// A hand-written launchd agent or user unit that runs hub daemon is found, with the commands that remove it.
-func TestOtherServicesRunningHubDaemonAreFound(t *testing.T) {
-	t.Parallel()
-	m, _, home := newManager(t, "darwin")
-	agents := filepath.Join(home, "Library/LaunchAgents")
-	write := func(dir, name, content string) {
-		if err := os.MkdirAll(dir, 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
-			t.Fatal(err)
-		}
+func writeFile(t *testing.T, dir, name, content string) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
 	}
-	write(agents, "nl.example.hub-daemon.plist", `<?xml version="1.0"?><plist version="1.0"><dict>
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A hand-written launchd agent that runs hub daemon is found, loaded or only installed, with the commands that remove it.
+func TestOtherLaunchdAgentsAreFoundRunningOrInstalled(t *testing.T) {
+	t.Parallel()
+	m, rec, home := newManager(t, "darwin")
+	agents := filepath.Join(home, "Library/LaunchAgents")
+	writeFile(t, agents, "nl.example.hub-daemon.plist", `<?xml version="1.0"?><plist version="1.0"><dict>
 <key>Label</key><string>nl.example.hub-daemon</string>
 <key>ProgramArguments</key><array><string>/Users/anna/go/bin/hub</string><string>daemon</string><string>--harness</string><string>pi</string></array>
 </dict></plist>`)
-	write(agents, "sh.plist", `<plist><dict><key>Label</key><string>sh-wrapper</string><key>ProgramArguments</key><array>
+	writeFile(t, agents, "sh.plist", `<plist><dict><key>Label</key><string>sh-wrapper</string><key>ProgramArguments</key><array>
 <string>/bin/sh</string><string>-c</string><string>cd ~/src &amp;&amp; exec hub daemon --harness pi</string></array></dict></plist>`)
-	write(agents, "com.example.other.plist", `<plist><dict><key>Label</key><string>com.example.other</string><key>Program</key><string>/usr/local/bin/hubris</string></dict></plist>`)
+	writeFile(t, agents, "com.example.other.plist", `<plist><dict><key>Label</key><string>com.example.other</string><key>Program</key><string>/usr/local/bin/hubris</string></dict></plist>`)
 	if _, err := m.Install(t.Context(), spec); err != nil {
 		t.Fatal(err)
 	}
-	others, err := m.Others()
+	rec.took()
+	// nl.example.hub-daemon is loaded; sh-wrapper is not (launchctl print fails).
+	rec.answers = map[string]answer{"launchctl print gui/501/sh-wrapper": {err: errExit}}
+	others, err := m.Others(t.Context())
 	if err != nil || len(others) != 2 || others[0].Name != "nl.example.hub-daemon" || others[1].Name != "sh-wrapper" {
 		t.Fatalf("others: %+v %v", others, err)
 	}
-	if !slices.Equal(others[0].Remove, []string{"launchctl bootout gui/501/nl.example.hub-daemon", "rm " + filepath.Join(agents, "nl.example.hub-daemon.plist")}) {
-		t.Fatalf("remove: %q", others[0].Remove)
+	if !others[0].Running || others[1].Running {
+		t.Fatalf("running: %+v", others)
 	}
+	if !slices.Equal(others[0].Remove, []string{"launchctl bootout gui/501/nl.example.hub-daemon", "rm " + filepath.Join(agents, "nl.example.hub-daemon.plist")}) {
+		t.Fatalf("remove running: %q", others[0].Remove)
+	}
+	if !slices.Equal(others[1].Remove, []string{"rm " + filepath.Join(agents, "sh.plist")}) {
+		t.Fatalf("remove installed: %q", others[1].Remove)
+	}
+	if got := rec.took(); !slices.Equal(got, []string{"launchctl print gui/501/nl.example.hub-daemon", "launchctl print gui/501/sh-wrapper"}) {
+		t.Fatalf("calls: %q", got)
+	}
+}
 
+func TestNoOtherServicesAreFoundWhenNoneRunsHubDaemon(t *testing.T) {
+	t.Parallel()
+	m, rec, home := newManager(t, "darwin")
+	if others, err := m.Others(t.Context()); err != nil || len(others) != 0 {
+		t.Fatalf("no folder: %+v %v", others, err)
+	}
+	writeFile(t, filepath.Join(home, "Library/LaunchAgents"), "x.plist", `<plist><dict><key>Label</key><string>x</string><key>Program</key><string>/usr/local/bin/hubris</string></dict></plist>`)
 	lm, _, lhome := newManager(t, "linux")
+	writeFile(t, filepath.Join(lhome, ".config/systemd/user"), "web.service", "[Service]\nExecStart=/usr/bin/hub-server serve\n")
+	if others, err := m.Others(t.Context()); err != nil || len(others) != 0 {
+		t.Fatalf("launchd: %+v %v", others, err)
+	}
+	if others, err := lm.Others(t.Context()); err != nil || len(others) != 0 {
+		t.Fatalf("systemd: %+v %v", others, err)
+	}
+	if got := rec.took(); len(got) != 0 {
+		t.Fatalf("calls: %q", got)
+	}
+}
+
+func TestOtherSystemdUnitsAreFoundActiveOrInstalled(t *testing.T) {
+	t.Parallel()
+	lm, rec, lhome := newManager(t, "linux")
 	units := filepath.Join(lhome, ".config/systemd/user")
-	write(units, "my-hub.service", "[Service]\nExecStart=/home/anna/bin/hub daemon --harness pi\n")
-	write(units, "web.service", "[Service]\nExecStart=/usr/bin/hub-server serve\n")
-	others, err = lm.Others()
-	if err != nil || len(others) != 1 || others[0].Name != "my-hub.service" || others[0].Remove[0] != "systemctl --user disable --now my-hub.service" {
+	writeFile(t, units, "my-hub.service", "[Service]\nExecStart=/home/anna/bin/hub daemon --harness pi\n")
+	writeFile(t, units, "old-hub.service", "[Service]\nExecStart=/home/anna/bin/hub daemon --harness pi\n")
+	writeFile(t, units, "web.service", "[Service]\nExecStart=/usr/bin/hub-server serve\n")
+	rec.answers = map[string]answer{"systemctl --user is-active --quiet old-hub.service": {err: errExit}}
+	others, err := lm.Others(t.Context())
+	if err != nil || len(others) != 2 || others[0].Name != "my-hub.service" || others[1].Name != "old-hub.service" {
 		t.Fatalf("units: %+v %v", others, err)
+	}
+	if !others[0].Running || others[1].Running {
+		t.Fatalf("running: %+v", others)
+	}
+	if !slices.Equal(others[0].Remove, []string{"systemctl --user disable --now my-hub.service", "rm " + filepath.Join(units, "my-hub.service"), "systemctl --user daemon-reload"}) {
+		t.Fatalf("remove active: %q", others[0].Remove)
+	}
+	if !slices.Equal(others[1].Remove, []string{"rm " + filepath.Join(units, "old-hub.service"), "systemctl --user daemon-reload"}) {
+		t.Fatalf("remove installed: %q", others[1].Remove)
+	}
+	if got := rec.took(); !slices.Equal(got, []string{"systemctl --user is-active --quiet my-hub.service", "systemctl --user is-active --quiet old-hub.service"}) {
+		t.Fatalf("calls: %q", got)
 	}
 }
 
