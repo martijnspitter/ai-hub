@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { AgentSession, Runner } from "../../types/agent.types";
-import { actedNoteOf, createSessionTailLookup, sessionTailCommand } from "../session-tail.mapper";
+import {
+	actedNoteOf,
+	createSessionTailLookup,
+	sessionTailCommand,
+	sessionTailRun,
+} from "../session-tail.mapper";
 
 const session = (over: Partial<AgentSession> = {}): AgentSession => ({
 	id: "ses_1",
@@ -31,6 +36,7 @@ const runner: Runner = {
 	isolation: { name: "none", version: "" },
 	keepAwake: false,
 	keepingAwake: false,
+	canOpenViews: [],
 };
 
 describe("actedNoteOf", () => {
@@ -56,6 +62,28 @@ describe("actedNoteOf", () => {
 	});
 });
 
+describe("Watch live", () => {
+	const withRex = { ...runner, canOpenViews: ["rex"] };
+
+	it("is what a session whose runner reports a viewer offers instead of copying the command", () => {
+		const tail = createSessionTailLookup(
+			"agt_me",
+			{ ses_1: session() },
+			{ run_1: withRex },
+		).ofSession("ses_1", "agt_me");
+		expect(tail?.viewers).toEqual(["rex"]);
+		expect(tail?.label).toBe("Watch live");
+		expect(sessionTailRun("ses_1", "anna-mbp", ["rex"])).toEqual({
+			actionId: "session.watch",
+			data: { sessionId: "ses_1", runnerName: "anna-mbp", viewers: "rex" },
+		});
+	});
+
+	it("keeps copying the command without a viewer", () => {
+		expect(sessionTailRun("ses_1", "anna-mbp", []).actionId).toBe("session.copyTailCommand");
+	});
+});
+
 describe("sessionTailCommand", () => {
 	it("is exactly the command that follows the session", () => {
 		expect(sessionTailCommand("ses_01abc")).toBe("hub session tail ses_01abc --follow");
@@ -69,6 +97,8 @@ describe("createSessionTailLookup", () => {
 		expect(lookup.ofSession("ses_1", "agt_me")).toEqual({
 			sessionId: "ses_1",
 			runnerName: "hub daemon on anna-mbp",
+			viewers: [],
+			label: "Copy terminal command",
 			actedNote: null,
 		});
 	});
@@ -79,11 +109,15 @@ describe("createSessionTailLookup", () => {
 		).toEqual({
 			sessionId: "ses_1",
 			runnerName: null,
+			viewers: [],
+			label: "Copy terminal command",
 			actedNote: null,
 		});
 		expect(createSessionTailLookup("agt_me", null, null).ofSession("ses_9", "agt_me")).toEqual({
 			sessionId: "ses_9",
 			runnerName: null,
+			viewers: [],
+			label: "Copy terminal command",
 			actedNote: null,
 		});
 	});

@@ -6,7 +6,11 @@ export {
 	useSessionTailRepository,
 } from "./repositories/use-cockpit.repository";
 export { AgentServiceToken } from "./services/agent.service";
-export type { SessionTail, SessionTailLookup } from "./services/session-tail.mapper";
+export {
+	type SessionTail,
+	type SessionTailLookup,
+	sessionTailRun,
+} from "./services/session-tail.mapper";
 export type { ActedNote, Runner } from "./types/agent.types";
 
 export { ActedNoteView } from "./views/acted-note.view";

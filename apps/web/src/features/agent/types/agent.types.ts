@@ -28,6 +28,8 @@ export interface Runner {
 	readonly keepAwake: boolean;
 	/** The daemon holds an idle-sleep assertion now; going offline releases it. */
 	readonly keepingAwake: boolean;
+	/** The viewers its daemon can open a session's live view in (#706): \`rex\`. Empty without one, or before #706. */
+	readonly canOpenViews: string[];
 }
 
 export type SessionState = components["schemas"]["ThreadSessionState"];

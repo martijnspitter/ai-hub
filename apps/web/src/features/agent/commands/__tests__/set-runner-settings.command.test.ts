@@ -22,6 +22,7 @@ describe("SetRunnerSettingsCommand handler", () => {
 			listThreadSessions: async () => [],
 			listWakeGrants: async () => [],
 			revokeWakeGrant: async () => {},
+			openSessionView: async () => {},
 			setRunnerKeepAwake: async (id, on, key) => {
 				calls.push([id, on, key]);
 			},

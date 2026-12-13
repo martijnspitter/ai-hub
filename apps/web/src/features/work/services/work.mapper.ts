@@ -1,6 +1,6 @@
 import type { CommandViewData, CommandViewItem } from "@/core/actions/command-view";
 import { translate } from "@/core/i18n/translate";
-import type { SessionTail, SessionTailLookup } from "@/features/agent";
+import { type SessionTail, type SessionTailLookup, sessionTailRun } from "@/features/agent";
 import { paths } from "@/shared/lib/paths";
 import type { BadgeTone } from "@/shared/ui/badge";
 import type {
@@ -115,7 +115,13 @@ export function workItemViewModel(
 		usageSessionId: item.kind === "session" ? item.sessionId : null,
 		stopSessionId: item.stoppable && !item.stopRequested ? item.sessionId : null,
 		copyTail: tail
-			? { sessionId: tail.sessionId, runnerName: tail.runnerName ?? "", actedNote: tail.actedNote }
+			? {
+					sessionId: tail.sessionId,
+					runnerName: tail.runnerName ?? "",
+					viewers: tail.viewers,
+					label: tail.label,
+					actedNote: tail.actedNote,
+				}
 			: null,
 	};
 }
@@ -241,7 +247,11 @@ export function toWorkSelectables(
 					itemData: {
 						...(item.stopSessionId ? { sessionId: item.stopSessionId } : {}),
 						...(item.copyTail
-							? { sessionId: item.copyTail.sessionId, runnerName: item.copyTail.runnerName }
+							? sessionTailRun(
+									item.copyTail.sessionId,
+									item.copyTail.runnerName,
+									item.copyTail.viewers,
+								).data
 							: {}),
 					},
 				}),

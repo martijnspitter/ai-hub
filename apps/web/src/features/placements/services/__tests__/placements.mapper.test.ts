@@ -16,6 +16,7 @@ const laptop: Runner = {
 	isolation: { name: "none", version: "" },
 	keepAwake: false,
 	keepingAwake: false,
+	canOpenViews: [],
 };
 const repo = (id: string, remote: string): OrgRepo => ({
 	id,

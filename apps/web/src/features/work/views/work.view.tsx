@@ -37,7 +37,7 @@ function ItemBody({
 }: {
 	item: WorkItemViewModel;
 	onStop: (sessionId: string) => void;
-	onCopyTail: (sessionId: string, runnerName: string) => void;
+	onCopyTail: (sessionId: string, runnerName: string, viewers: readonly string[]) => void;
 }) {
 	return (
 		<>
@@ -75,10 +75,11 @@ function ItemBody({
 				{item.copyTail && (
 					<Button
 						onClick={() =>
-							item.copyTail && onCopyTail(item.copyTail.sessionId, item.copyTail.runnerName)
+							item.copyTail &&
+							onCopyTail(item.copyTail.sessionId, item.copyTail.runnerName, item.copyTail.viewers)
 						}
 					>
-						{translate("session.tail.copy")}
+						{item.copyTail.label}
 					</Button>
 				)}
 			</div>

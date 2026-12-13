@@ -179,13 +179,16 @@ behind keeps working.
   reason the hub already shows ("usage limit until 14:30", "waiting for an answer"), done, error (the protocol's word for failed), idle
   with "2 turns" for the daemon. On by default, written only when stdout is a terminal (never with `--json`), off with
   `HUB_NO_PROGRAM_STATUS=1`; terminals that don't know it ignore it. Never message text or a transcript.
-- **Watch live** (#706; **spec, server and daemon built**, the web part is #724; the by-hand check on the owner's Mac is his): the owner asks the runner
+- **Watch live** (#706, built; the web part is #724; the by-hand check on the owner's Mac is his): the owner asks the runner
   that ran a session to open a terminal view of it (`open_session_view`, person-only, `POST /v1/thread-sessions/{id}/view`; events
   `runner.view_requested` and `runner.view_answered`, scope `owner:<id>`). The daemon finds Rex by itself at its start and with each
   inventory report (`rex` on the `PATH` or inside `Rex.app`, and `rex whoami` answers: `can_open_views: ["rex"]` in `report_runner_status`,
   empty without it, then 409 `runner_cannot_open_views` and "Copy terminal command" as before), polls its own requests
   (`list_runner_view_requests`, runner token) and opens a tab running `hub session tail --follow` in the Rex session "AI Hub" (created once),
-  labelled with the thread's title, bringing Rex to it when it allows. Nothing to configure or install; the transcript never leaves the machine.
+  labelled with the thread's title, bringing Rex to it when it allows. The web (#724): "Watch live" (`session.watch`, `w`, one command
+  `OpenSessionViewCommand`) replaces "Copy terminal command" on the session lines of your own agent only where the session's runner reports
+  `can_open_views`; the daemon's `runner.view_answered` shows its sentence as a toast (a `failed` one with "Copy terminal command"), and a 409
+  copies the command. Nothing to configure or install; the transcript never leaves the machine.
 
 **Left:**
 - **The shared instance** (#29), after observability (#294, web part #326). One machine with Docker (the owner's Hetzner VM, Dec 12): `deploy/hosted/` (Caddy for HTTPS, the hub, Postgres, nightly `pg_dump`) and its runbook. (Backups, restore and upgrades, #293: a documented `pg_dump` recipe and CronJob, a CI-proved restore, `serve` refuses a newer database.) Now waiting on the owner

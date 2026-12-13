@@ -138,6 +138,7 @@ const agentSlice = createSlice({
 								isolation: { name: "none", version: "" },
 								keepAwake: false,
 								keepingAwake: false,
+								canOpenViews: [],
 							};
 						}
 					} else if (isEventOfType(event, RUNNER_INVENTORY_REPORTED)) {
@@ -149,6 +150,7 @@ const agentSlice = createSlice({
 							isolation_version,
 							can_serve,
 							managed_clones_bytes,
+							can_open_views,
 						} = event.payload;
 						const runner = state.runners?.[runner_id];
 						if (state.runners && runner) {
@@ -158,6 +160,7 @@ const agentSlice = createSlice({
 								repos: [...(repos ?? [])],
 								canServe: [...(can_serve ?? [])],
 								managedClonesBytes: managed_clones_bytes ?? 0,
+								canOpenViews: [...(can_open_views ?? [])],
 								isolation: { name: isolationName(isolation), version: isolation_version ?? "" },
 							};
 						}

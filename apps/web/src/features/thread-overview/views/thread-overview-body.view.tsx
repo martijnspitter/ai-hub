@@ -23,7 +23,7 @@ import type {
 
 export interface OverviewHandlers {
 	readonly onToggleFold: (foldKey: string) => void;
-	readonly onCopyTail: (sessionId: string, runnerName: string) => void;
+	readonly onCopyTail: (sessionId: string, runnerName: string, viewers: readonly string[]) => void;
 	readonly onRetry: () => void;
 	readonly onJump: (messageId: string) => void;
 	readonly onAddSomeone: () => void;
@@ -216,7 +216,7 @@ function AgentsTag({
 	onCopyTail,
 }: {
 	tag: AgentsTagViewModel;
-	onCopyTail: (sessionId: string, runnerName: string) => void;
+	onCopyTail: (sessionId: string, runnerName: string, viewers: readonly string[]) => void;
 }) {
 	const badge = (
 		<Badge tone={tag.tone} data-tag="agents" data-tone={tag.tone}>
@@ -258,10 +258,14 @@ function AgentsTag({
 										className="px-2 py-0.5 text-xs"
 										onClick={() =>
 											row.copyTail &&
-											onCopyTail(row.copyTail.sessionId, row.copyTail.runnerName ?? "")
+											onCopyTail(
+												row.copyTail.sessionId,
+												row.copyTail.runnerName ?? "",
+												row.copyTail.viewers,
+											)
 										}
 									>
-										{translate("session.tail.copy")}
+										{row.copyTail.label}
 									</Button>
 								)}
 							</span>

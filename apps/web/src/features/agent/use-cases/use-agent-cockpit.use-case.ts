@@ -26,6 +26,7 @@ import {
 	wakeGrantsViewModel,
 } from "../services/agent.mapper";
 import { AgentServiceToken } from "../services/agent.service";
+import { sessionTailRun } from "../services/session-tail.mapper";
 
 /**
  * Your agent's cockpit (ADR-0006): where it runs (its runners, with presence, harnesses and repos) and what it runs
@@ -96,8 +97,10 @@ export function useAgentCockpit() {
 			onRetryRunners: loadRunners,
 			onRetrySessions: loadSessions,
 			onRetryGrants: loadGrants,
-			onCopyTail: (sessionId: string, runnerName: string) =>
-				void actions.runById("session.copyTailCommand", contextOf({ sessionId, runnerName })),
+			onCopyTail: (sessionId: string, runnerName: string, viewers: readonly string[]) => {
+				const run = sessionTailRun(sessionId, runnerName, viewers);
+				void actions.runById(run.actionId, contextOf(run.data));
+			},
 			// The setting shows when `runner.keep_awake_set` arrives; a failure raises the hub's hint as a notice.
 			onKeepAwake: (runnerId: string, keepAwake: boolean) =>
 				void scopes.track(scope, "keepAwake", () =>

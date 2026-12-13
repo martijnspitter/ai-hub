@@ -385,13 +385,21 @@ describe("the agents tag (#652, #690)", () => {
 			ofSession: () => null,
 			ofThread: (threadId: string, agentId: string) =>
 				threadId === "msg_1" && agentId === "agt_anna"
-					? { sessionId: "ses_1", runnerName: "anna-mbp", actedNote: null }
+					? {
+							sessionId: "ses_1",
+							runnerName: "anna-mbp",
+							viewers: [],
+							label: "Copy terminal command",
+							actedNote: null,
+						}
 					: null,
 		};
 		const mine = toThreadOverviewViewModel(full, { ...ctx, threadId: "msg_1", tails });
 		expect(mine.summary.agents.rows[0]?.copyTail).toEqual({
 			sessionId: "ses_1",
 			runnerName: "anna-mbp",
+			viewers: [],
+			label: "Copy terminal command",
 			actedNote: null,
 		});
 		const idle = toThreadOverviewViewModel(
