@@ -253,12 +253,13 @@ type Daemon struct {
 	paused map[string]string // session id → why it waits (guarded by mu): its hold is renewed as waiting with this note
 	root   context.Context   // Run's context, for what outlives a turn (guarded by mu)
 
-	conn    connState      // the connection every turn waits on while it is lost (#572)
-	awake   awakeState     // keeping the computer awake while a harness runs (#572)
-	placed  placementState // the folders the owner chose on the hub for this runner (#603), with their own lock
-	managed managedState   // the clones the daemon made itself for automatic placements (#603), with their own lock
-	clock   clockSample    // the last reading of the wall and monotonic clocks
-	sleeps  atomic.Int64   // times the machine slept since the daemon started
+	conn      connState          // the connection every turn waits on while it is lost (#572)
+	awake     awakeState         // keeping the computer awake while a harness runs (#572)
+	placed    placementState     // the folders the owner chose on the hub for this runner (#603), with their own lock
+	managed   managedState       // the clones the daemon made itself for automatic placements (#603), with their own lock
+	removeAll func(string) error // removes a folder tree: os.RemoveAll, a test stops it partway (#705)
+	clock     clockSample        // the last reading of the wall and monotonic clocks
+	sleeps    atomic.Int64       // times the machine slept since the daemon started
 
 	tokenDirOnce sync.Once // the directory of the sessions' token files, made at the first one
 	tokenDir     string
@@ -288,6 +289,7 @@ func New(cfg Config) *Daemon {
 	d.keys = newSwarmKeys(cfg.SwarmKeyFile, cfg.SwarmKeySkew, d.now, d.log)
 	d.wt = worktrees{root: cfg.WorktreeRoot, log: d.log}
 	d.keys.loadSwarmKeys()
+	d.removeAll = os.RemoveAll
 	return d
 }
 
@@ -339,6 +341,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 	d.restoreLimits(ctx)
 	d.endIdleSessions(ctx)
 	d.cleanWorktrees(ctx)
+	d.cleanTrash(ctx)
 	d.wg.Add(1)
 	go func() {
 		defer d.wg.Done()

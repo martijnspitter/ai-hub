@@ -178,7 +178,8 @@ and `HUB_TRIGGER` for the loop guard (below).
     (`Config.CloneGrace`; a note in the clone says since when, and adding the repo back clears it), and only when no worktree of it is
     left: worktree clean-up (#258) removes the finished, merged ones, and unmerged or unpushed work keeps the clone. It is logged which
     clone and why. Only folders under the clones' own root are ever deleted: a folder the owner chose, a `--home` folder or the working
-    directory never is.
+    directory never is. A delete is atomic (#705): the clone is renamed into `.trash/` under the clones' root (a scan never takes it for a repo), then
+    removed; a daemon killed partway leaves a folder in the trash, never a half clone, and the next start finishes removing it in the background. The same start removes what a clone killed partway left in `.partial/`.
 - **Repos (#139):** with one home, the daemon's sessions work in `--home`'s repo: its `origin` remote, normalised (else its first
   remote; none outside a git checkout). The daemon records it on the sessions it starts (`start_thread_session`
   `repo`, shown in `hub sessions` and the web cockpit) and gives it to woken sessions as `HUB_REPO`, which the hub CLI
