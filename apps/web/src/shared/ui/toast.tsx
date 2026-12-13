@@ -43,23 +43,27 @@ export function Toast({
 		<div
 			role={tone === "danger" ? "alert" : "status"}
 			className={cx(
-				"pointer-events-auto flex items-start gap-3 rounded-panel border p-3 text-sm shadow-overlay",
+				"pointer-events-auto flex flex-wrap items-start gap-x-3 gap-y-2 rounded-panel border p-3 text-sm shadow-overlay",
 				tones[tone],
 			)}
 		>
-			<div className="flex flex-1 flex-col gap-1">
+			<div className="flex min-w-40 flex-1 flex-col gap-1">
 				<span className={cx("font-medium", titleTones[tone])}>{title}</span>
 				{hint && <span className="text-ink-muted">{hint}</span>}
 			</div>
-			{action && (
-				<Button variant="secondary" className="px-2 py-0.5 text-xs" onClick={action.onAction}>
-					{action.label}
-				</Button>
-			)}
-			{onDismiss && dismissLabel && (
-				<Button variant="ghost" className="px-2 py-0.5 text-xs" onClick={onDismiss}>
-					{dismissLabel}
-				</Button>
+			{(action || (onDismiss && dismissLabel)) && (
+				<div className="ml-auto flex items-start gap-2">
+					{action && (
+						<Button variant="secondary" className="px-2 py-0.5 text-xs" onClick={action.onAction}>
+							{action.label}
+						</Button>
+					)}
+					{onDismiss && dismissLabel && (
+						<Button variant="ghost" className="px-2 py-0.5 text-xs" onClick={onDismiss}>
+							{dismissLabel}
+						</Button>
+					)}
+				</div>
 			)}
 		</div>
 	);

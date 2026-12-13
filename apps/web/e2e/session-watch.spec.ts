@@ -240,6 +240,11 @@ test("Watch live on Work in progress, and a failed answer's toast", async ({ pag
 	await watch(page).click();
 	stream.publish(answered("failed", "Rex isn't running"));
 	await expect(toast(page).getByText("Rex isn't running")).toBeVisible();
-
+	// The action does not squeeze the title into a narrow column.
+	const title = await toast(page).getByText("Rex isn't running").boundingBox();
+	const button = await toast(page)
+		.getByRole("button", { name: "Copy terminal command" })
+		.boundingBox();
+	expect(title?.width ?? 0).toBeGreaterThan(button?.width ?? Infinity);
 	await page.screenshot({ path: screenshotPath("724-watch-live.png"), fullPage: true });
 });
