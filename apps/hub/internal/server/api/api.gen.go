@@ -2788,6 +2788,9 @@ type ConnectionEventReceivedPayload struct {
 		Kind string  `json:"kind"`
 		Name *string `json:"name,omitempty"`
 
+		// Runs A suite's run count as GitHub says it (`latest_check_runs_count`); absent when unknown. A suite with `0` doesn't hold a CI.
+		Runs *int64 `json:"runs,omitempty"`
+
 		// Status `queued`, `in_progress`, `completed`, …
 		Status string `json:"status"`
 	} `json:"checks"`

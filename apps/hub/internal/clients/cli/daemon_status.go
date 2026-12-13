@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -98,6 +97,7 @@ type daemonStatusResult struct {
 	Runner        *daemonRunnerStatus `json:"runner,omitempty"`
 	Warnings      []string            `json:"warnings,omitempty"`
 	Log           []string            `json:"log,omitempty"`
+	LastFailed    string              `json:"last_failed_turn,omitempty"` // the log line of the last failed turn
 }
 
 type daemonRunnerStatus struct {
@@ -147,6 +147,7 @@ func daemonStatus(ctx context.Context, base *options) (daemonStatusResult, error
 		}
 		res.State, res.PID = string(st.State), st.PID
 		res.Log = lastLines(res.LogFile, 10)
+		res.LastFailed = lastFailedTurn(lastLines(res.LogFile, 2000))
 	}
 	server := serverURL(opts.sys.env, opts.server)
 	if dir, err := configDir(opts.sys.env); err == nil {
@@ -156,7 +157,7 @@ func daemonStatus(ctx context.Context, base *options) (daemonStatusResult, error
 	}
 	res.Runner = runnerStatus(ctx, opts, server)
 	if len(res.Settings) > 0 {
-		res.Warnings = append(res.Warnings, settingsWarnings(res.Settings)...)
+		res.Warnings = append(res.Warnings, settingsWarnings(res.Settings, base.sys.env("PATH"))...)
 	}
 	return res, nil
 }
@@ -190,8 +191,8 @@ func runnerStatus(ctx context.Context, opts *options, server string) *daemonRunn
 	return r
 }
 
-// settingsWarnings: the harness (and hub) must still be on the PATH start recorded.
-func settingsWarnings(settings map[string]string) []string {
+// settingsWarnings: the harness (and hub) must be on this shell's PATH, as a sign they are on the login shell's.
+func settingsWarnings(settings map[string]string, path string) []string {
 	bin := settings["HUB_DAEMON_HARNESS_BIN"]
 	if bin == "" {
 		if r, ok := daemon.Recipes[settings["HUB_DAEMON_HARNESS"]]; ok {
@@ -199,10 +200,10 @@ func settingsWarnings(settings map[string]string) []string {
 		}
 	}
 	var out []string
-	if _, err := lookPathIn(bin, settings["PATH"]); bin != "" && err != nil {
-		out = append(out, bin+" isn't on the PATH hub daemon start recorded any more: run hub daemon start again in a shell where it is")
+	if _, err := lookPathIn(bin, path); bin != "" && err != nil {
+		out = append(out, bin+" isn't on this shell's PATH: the daemon runs in your login shell, so check that your shell setup puts it on the PATH, then hub daemon restart")
 	}
-	return append(out, pathWarnings(settings)...)
+	return append(out, pathWarnings(path)...)
 }
 
 func renderDaemonStatus(w io.Writer, res daemonStatusResult) error {
@@ -231,6 +232,9 @@ func renderDaemonStatus(w io.Writer, res daemonStatusResult) error {
 	for _, warning := range res.Warnings {
 		_, _ = fmt.Fprintln(w, "warning: "+warning)
 	}
+	if res.LastFailed != "" {
+		_, _ = fmt.Fprintln(w, "Last failed turn: "+res.LastFailed)
+	}
 	if len(res.Log) > 0 {
 		_, _ = fmt.Fprintln(w, "Last lines of the log:")
 		for _, l := range res.Log {
@@ -253,8 +257,7 @@ func renderDaemonSettings(w io.Writer, file string, settings map[string]string) 
 	slices.Sort(keys)
 	for _, k := range keys {
 		if k == "PATH" {
-			_, _ = fmt.Fprintf(w, "  PATH: as hub daemon start found it (%s)\n", folders(settings[k]))
-			continue
+			continue // saved by an older start; the login shell gives the PATH now
 		}
 		_, _ = fmt.Fprintf(w, "  %s=%s\n", k, settings[k])
 	}
@@ -290,6 +293,17 @@ func newDaemonLogsCmd(opts *options, stdout io.Writer) *cobra.Command {
 	cmd.Flags().BoolVarP(&follow, "follow", "f", false, "keep printing what the daemon logs, until Ctrl-C")
 	cmd.Flags().IntVarP(&lines, "lines", "n", 50, "how many of the last lines to show first")
 	return cmd
+}
+
+// lastFailedTurn is the last log line (of lines, oldest first) that says a turn failed, or "": what the daemon logs at
+// WARN for a failed turn, with the harness's message when it gave one (#710).
+func lastFailedTurn(lines []string) string {
+	for i := len(lines) - 1; i >= 0; i-- {
+		if strings.Contains(lines[i], "msg=\"turn failed") || strings.Contains(lines[i], "msg=\"giving up on the item") {
+			return lines[i]
+		}
+	}
+	return ""
 }
 
 // lastLines are the last n lines of the file (from at most its last 256 KiB); none when it can't be read.
@@ -352,12 +366,4 @@ func followLog(ctx context.Context, path string, w io.Writer, every time.Duratio
 		_ = f.Close()
 		offset += n
 	}
-}
-
-// folders is how many folders a PATH has, in words: "1 folder", "3 folders".
-func folders(path string) string {
-	if n := len(filepath.SplitList(path)); n != 1 {
-		return fmt.Sprintf("%d folders", n)
-	}
-	return "1 folder"
 }

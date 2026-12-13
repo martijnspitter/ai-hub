@@ -104,9 +104,10 @@ func (f *daemonFlags) fromEnv(getenv func(string) string) error {
 }
 
 // settings are what daemon.env records for hub daemon start, after fromEnv: every setting given (flag, environment or
-// the saved file), the server, the homes (the working directory when none is named) and the PATH of this shell.
-func (f *daemonFlags) settings(getenv func(string) string, server, path, cwd string) (map[string]string, error) {
-	out := map[string]string{"HUB_SERVER": server, "PATH": path}
+// the saved file), the server and the homes (the working directory when none is named). Never the PATH or anything else
+// of the shell: the service runs in the login shell (#710).
+func (f *daemonFlags) settings(getenv func(string) string, server, cwd string) (map[string]string, error) {
+	out := map[string]string{"HUB_SERVER": server}
 	for _, s := range daemonSettings {
 		v := getenv(s.env)
 		if f.fs.Changed(s.flag) {

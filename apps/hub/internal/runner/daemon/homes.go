@@ -214,11 +214,16 @@ func (d *Daemon) refuseClone(ctx context.Context, threadID, key string, e *clone
 
 // sayInThread replies in the thread as the agent, idempotent by key.
 func (d *Daemon) sayInThread(ctx context.Context, threadID, idemKey, body string) {
+	if err := d.sayInThreadErr(ctx, threadID, idemKey, body); err != nil && ctx.Err() == nil {
+		d.log.WarnContext(ctx, "couldn't tell the thread why this runner can't work on its repo", "thread", threadID, "error", err)
+	}
+}
+
+// sayInThreadErr is sayInThread that returns what went wrong, and logs nothing.
+func (d *Daemon) sayInThreadErr(ctx context.Context, threadID, idemKey, body string) error {
 	resp, err := d.cfg.API.ReplyToThreadWithResponse(ctx, threadID, &client.ReplyToThreadParams{IdempotencyKey: idemKey}, client.ReplyToThreadRequest{Body: body})
 	if err == nil && resp.JSON201 == nil {
 		err = problemError("reply_to_thread", resp.StatusCode(), resp.ApplicationproblemJSONDefault)
 	}
-	if err != nil && ctx.Err() == nil {
-		d.log.WarnContext(ctx, "couldn't tell the thread why this runner can't work on its repo", "thread", threadID, "error", err)
-	}
+	return err
 }

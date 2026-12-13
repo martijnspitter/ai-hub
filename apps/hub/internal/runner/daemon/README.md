@@ -34,7 +34,7 @@ A daemon in a terminal stops with the terminal, a restart or a crash, and nothin
 |---|---|
 | `hub daemon start [flags]` | saves the settings in `daemon.env`, writes the service file, starts it (again with other flags: updates, restarts). **Owner-only** when it installs the service or changes the settings: it asks on a terminal |
 | `hub daemon` | on a terminal: `start` with the saved settings (the first time it asks for the harness). **Not on a terminal** (a launchd job, a unit, a script, an agent's shell): the foreground daemon, as before, with a note to say `hub daemon run` |
-| `hub daemon status` | the service (running, stopped, not installed) and its pid, a foreground daemon holding the runner, the runner's presence on the hub, the settings, warnings (the harness or `hub` no longer on the recorded `PATH`), the last log lines |
+| `hub daemon status` | the service (running, stopped, not installed) and its pid, a foreground daemon holding the runner, the runner's presence on the hub, the settings, warnings (the harness or `hub` not on this shell's `PATH`), the last failed turn (from the log), the last log lines |
 | `hub daemon logs [-f] [-n N]` | the log: `~/Library/Logs/ai-hub/daemon.log`, `$XDG_STATE_HOME/ai-hub/daemon.log` (default `~/.local/state`) |
 | `hub daemon stop` / `restart` | stop it (it stays installed and starts at the next login) / restart it |
 | `hub daemon uninstall` | stop it and remove the service file (the settings stay). **Owner-only**: it asks on a terminal |
@@ -52,12 +52,20 @@ A daemon in a terminal stops with the terminal, a restart or a crash, and nothin
   shell file): `HUB_SERVER`, `HUB_DAEMON_HARNESS`, `HUB_DAEMON_HOMES` (or `HUB_DAEMON_DEFAULT_HOME`: the folder `start` ran
   in when no home was named; like the working directory, not a home "named to the run", so the owner's folder for a
   repo still wins, #603), the models, isolation, keep-awake and every other flag (each flag has a `HUB_DAEMON_*`
-  variable: `hub daemon run --help`), and `PATH`. A setting comes from the flag, else the environment, else
-  `daemon.env`, else its default: for `start` (what it saves) and for `run` (what it runs). Nothing secret: the
-  runner's key stays in `runners.json`, an agent token is never saved.
-- **The service file** holds only `hub daemon run`, the `PATH` that `start` recorded (the harness, `node`, `git` and
-  `hub` must be on it; `start` refuses without the harness and warns without `hub`), `HUB_CONFIG_DIR` when set, and
-  `HUB_DAEMON_SERVICE=1`; output goes to the log. launchd: `~/Library/LaunchAgents/ai-hub.daemon.plist`, `RunAtLoad`,
+  variable: `hub daemon run --help`); never the `PATH` or anything else of the shell. A setting comes from the flag, else the
+  environment, else `daemon.env`, else its default: for `start` (what it saves) and for `run` (what it runs). The first
+  `start` (no `daemon.env` yet) also reads `hub.env` in the config dir (what `make dev` loads) for the daemon's own
+  variables and the hub's `HUB_MAX_SUB_AGENTS` (as `HUB_DAEMON_MAX_SUB_AGENTS`), nothing else, and says what it saved and
+  what came from `hub.env` (#710). Nothing secret: the runner's key stays in `runners.json`, an agent token is never saved.
+- **The service runs in your login shell** (#710): the service file starts `$SHELL -l -i -c 'exec <hub> daemon run'` (`/bin/sh`
+  when `$SHELL` is unset), so the daemon, and the harness it starts, see the environment a new terminal has: `PATH`,
+  `nvm`, provider settings such as `ANTHROPIC_CLI_VERSION`, API keys, proxies. None of it is written to the service file
+  or `daemon.env` (ADR-0012: no secrets on disk, and copying variables by name never ends). `exec` leaves one process, the
+  daemon, with no shell above it. The daemon sees your shell's environment as a new terminal does: **restart it after
+  changing your shell setup** (`hub daemon restart`). A shell setup that prompts or waits for a terminal would block it;
+  an interactive shell without a terminal may print a warning to the log. `start` checks the harness against the `PATH`
+  of the shell that runs it (the login shell's may differ a little): it refuses without the harness and warns without `hub`.
+- **The service file** holds the login shell command, `HUB_CONFIG_DIR` when set, and `HUB_DAEMON_SERVICE=1`; output goes to the log. launchd: `~/Library/LaunchAgents/ai-hub.daemon.plist`, `RunAtLoad`,
   `KeepAlive` on a failed exit with `ThrottleInterval` 30 (`launchctl bootstrap|bootout|kickstart|print gui/<uid>`;
   `stop` is `bootout`, so `KeepAlive` doesn't bring it back). systemd: `~/.config/systemd/user/ai-hub-daemon.service`,
   `Restart=on-failure`, `RestartSec=30`, `WantedBy=default.target` (`systemctl --user enable --now|restart|stop`);
@@ -465,6 +473,13 @@ applies live. `hub daemon --keep-awake[=false]` / `HUB_DAEMON_KEEP_AWAKE` overri
   nothing new: runs are keyed by item id. A turn that finished but whose item wasn't marked done (a crash in between)
   runs once more after a restart; the prompt says to act only on what's new since the agent last replied.
 - A turn that hit a usage limit isn't a failed turn: see Usage limits. Nor is one a lost connection cut off: see A lost connection.
+- **A harness error is a failed turn** (#710): the harness ended the turn with an error of its own (pi's final assistant message
+  with `stopReason: "error"`, Claude Code's `result` with `is_error: true`; read by the same `ErrorText` as the limits, only
+  that structured event, never plain output), whatever it exited with (pi's json mode exits 0). It fails like any turn: the session is
+  released as `turn_failed` (#279), the log says `turn failed` at `WARN` with the harness's message (so `hub daemon status`
+  shows the last failed turn), and the thread gets a reply from the agent, "My turn failed: <message>" (cut at 500
+  characters). The hub's secret guard reads it (ADR-0012); a message it refuses is replaced by a note pointing to the log.
+  Goldens: `testdata/error`.
 - A failed turn (exit code ≠ 0) leaves its items to come back after their lease; after 3 failed turns for an item the
   daemon gives up on it and acks it (it stays in the agent's open inbox). A new session whose first turn failed is
   ended, since the harness may never have created it.

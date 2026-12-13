@@ -5466,6 +5466,11 @@ export interface components {
                 conclusion?: string;
                 /** @description When it ended (RFC 3339); tells a fetch's old news from new. Not kept. */
                 completed_at?: string;
+                /**
+                 * Format: int64
+                 * @description A suite's run count as GitHub says it (`latest_check_runs_count`); absent when unknown. A suite with `0` doesn't hold a CI.
+                 */
+                runs?: number;
             }[] | null;
         };
         /** @description The payload of `thread.issue_linked` (connections module): a member linked a thread to a Linear issue by hand. The event's actor is who did. */
