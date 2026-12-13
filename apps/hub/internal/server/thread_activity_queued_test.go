@@ -3,10 +3,43 @@ package server_test
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/testpg"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
+
+// waitForActivityEvent reads the stream until a thread.agent_activity_changed event satisfies match, or fails after a deadline.
+func waitForActivityEvent(t *testing.T, ch <-chan client.Event, match func(map[string]any) bool) {
+	t.Helper()
+	deadline := time.After(10 * time.Second)
+	for {
+		select {
+		case e := <-ch:
+			if e.Type == "thread.agent_activity_changed" && match(e.Payload) {
+				return
+			}
+		case <-deadline:
+			t.Fatal("timed out waiting for the thread.agent_activity_changed event")
+		}
+	}
+}
+
+// expectNoActivityEvent fails if a thread.agent_activity_changed event arrives within a short bounded wait.
+func expectNoActivityEvent(t *testing.T, ch <-chan client.Event) {
+	t.Helper()
+	quiet := time.After(500 * time.Millisecond)
+	for {
+		select {
+		case e := <-ch:
+			if e.Type == "thread.agent_activity_changed" {
+				t.Fatalf("a stranger heard: %v", e.Payload)
+			}
+		case <-quiet:
+			return
+		}
+	}
+}
 
 func queuedIDs(t *testing.T, c *client.ClientWithResponses, thread string) []string {
 	t.Helper()
@@ -62,25 +95,15 @@ func TestAMessageDuringATurnIsQueuedInTheActivity(t *testing.T) {
 		t.Fatalf("after a renewal: %v", ids)
 	}
 	// The stream tells the thread's readers, with count and ids.
-	var last map[string]any
-	for len(annaSees) > 0 {
-		if e := <-annaSees; e.Type == "thread.agent_activity_changed" {
-			last = e.Payload
-		}
-	}
-	if last == nil || last["queued_count"] != float64(2) || last["state"] != "working" {
-		t.Fatalf("the event: %v", last)
-	}
+	waitForActivityEvent(t, annaSees, func(p map[string]any) bool {
+		return p["queued_count"] == float64(2) && p["state"] == "working"
+	})
 
 	// Someone who can't read the thread: 404, and no event.
 	if r := threadActivity(t, carol, thread); r.StatusCode() != 404 {
 		t.Fatalf("a stranger: %d %s", r.StatusCode(), r.Body)
 	}
-	for len(carolSees) > 0 {
-		if e := <-carolSees; e.Type == "thread.agent_activity_changed" {
-			t.Fatalf("a stranger heard: %v", e.Payload)
-		}
-	}
+	expectNoActivityEvent(t, carolSees)
 
 	// The agent's reply answers what waited; the turn goes on.
 	reply(t, annasAgent, thread, "Done with the first part.")
