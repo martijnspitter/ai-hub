@@ -349,9 +349,9 @@ type itemRef struct {
 	kind   string // pull_request, issue or either
 }
 
-// Reconcile fetches the state of the items threads reference when no delivery arrived recently (ADR-0037 decision 12): a
-// missed webhook is fixed within minutes, and a hub that no webhook reaches stays right to within them. It fetches items the
-// hub knows nothing of, and items that are open or draft (an ended one is told again by a delivery); a fetch that finds
+// Reconcile fetches the state of the items threads reference (ADR-0037 decision 12): a missed webhook is fixed within minutes,
+// and a hub that no webhook reaches stays right to within them. It fetches items the hub knows nothing of (every pass), and,
+// when no delivery arrived recently, items that are open or draft (an ended one is told again by a delivery); a fetch that finds
 // what the hub knows records nothing. It returns how many items it recorded. Without a connection it does nothing.
 func (s *Service) Reconcile(ctx context.Context) (int, error) {
 	n, err := s.reconcileGitHub(ctx)
@@ -369,13 +369,14 @@ func (s *Service) reconcileGitHub(ctx context.Context) (int, error) {
 		return 0, err
 	}
 	at, err := s.q.LastDelivery(ctx, domain.KindGitHub)
-	if err == nil && s.webhookRecent > 0 && s.clock().Sub(at) < s.webhookRecent {
-		return 0, nil
-	}
+	live := err == nil && s.webhookRecent > 0 && s.clock().Sub(at) < s.webhookRecent
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return 0, err
 	}
-	rows, err := s.q.ReferencedItemsToFetch(ctx, MaxReconciled)
+	// Live webhooks keep known items right; an item the hub never fetched (named before the connection, or its fetch failed)
+	// gets no delivery until it changes, so it is fetched on every pass. The filter is in the query: after its limit, known
+	// items would push unknown ones out for good.
+	rows, err := s.q.ReferencedItemsToFetch(ctx, store.ReferencedItemsToFetchParams{OnlyUnknown: live, MaxRows: int32(s.maxReconciled)})
 	if err != nil {
 		return 0, err
 	}

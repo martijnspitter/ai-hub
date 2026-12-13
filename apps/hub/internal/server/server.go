@@ -83,6 +83,8 @@ type Option func(*options)
 type options struct {
 	pushClient  *http.Client
 	pushRetries []time.Duration
+	// maxReconciled caps the items one reconciliation pass fetches (0: the default).
+	maxReconciled int
 	// skipBind names late dependencies that are left unbound (tests only: they prove that New refuses them).
 	skipBind []string
 }

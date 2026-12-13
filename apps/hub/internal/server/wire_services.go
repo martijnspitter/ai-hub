@@ -125,5 +125,6 @@ func (d *deps) wireConnections() {
 		Keyring: ring, GitHub: &connectionsapp.GitHubClient{BaseURL: d.cfg.Secrets.GitHubAPIURL}, Logger: d.logger,
 		Linear:  &connectionsapp.LinearClient{URL: d.cfg.Secrets.LinearAPIURL},
 		Threads: d.messaging, Notices: messagingapp.TxThreads{}, Place: threadPlace(d.messaging),
+		MaxReconciled: d.o.maxReconciled,
 	})
 }

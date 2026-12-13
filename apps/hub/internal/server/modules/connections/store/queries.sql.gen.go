@@ -1114,10 +1114,15 @@ const referencedItemsToFetch = `-- name: ReferencedItemsToFetch :many
 SELECT r.repo_key, r.number, COALESCE(i.state, '') AS state, COALESCE(i.kind, '') AS kind, COALESCE(i.repo, '') AS repo
 FROM (SELECT DISTINCT repo_key, number FROM thread_references WHERE repo_key <> '' AND repo_key NOT LIKE 'linear:%') r
 LEFT JOIN github_items i ON i.repo_key = r.repo_key AND i.number = r.number
-WHERE i.repo_key IS NULL OR i.state IN ('open', 'draft')
-ORDER BY r.repo_key, r.number
-LIMIT $1
+WHERE i.repo_key IS NULL OR (NOT $1::boolean AND i.state IN ('open', 'draft'))
+ORDER BY (i.repo_key IS NULL) DESC, r.repo_key, r.number
+LIMIT $2
 `
+
+type ReferencedItemsToFetchParams struct {
+	OnlyUnknown bool
+	MaxRows     int32
+}
 
 type ReferencedItemsToFetchRow struct {
 	RepoKey string
@@ -1129,9 +1134,10 @@ type ReferencedItemsToFetchRow struct {
 
 // Every item some thread mentions by name, with the state the hub knows (empty when it doesn't know the item yet) and when it
 // learned it, for reconciliation. Items that ended (merged or closed) are only checked when the hub knows nothing of them:
-// a webhook says when they change again, and a missed reopening is rare.
-func (q *Queries) ReferencedItemsToFetch(ctx context.Context, maxRows int32) ([]ReferencedItemsToFetchRow, error) {
-	rows, err := q.db.Query(ctx, referencedItemsToFetch, maxRows)
+// a webhook says when they change again, and a missed reopening is rare. With only_unknown (webhooks arrive) the known ones are left
+// out here, before the limit; otherwise the unknown ones sort first, so known open items never push them out of the limit.
+func (q *Queries) ReferencedItemsToFetch(ctx context.Context, arg ReferencedItemsToFetchParams) ([]ReferencedItemsToFetchRow, error) {
+	rows, err := q.db.Query(ctx, referencedItemsToFetch, arg.OnlyUnknown, arg.MaxRows)
 	if err != nil {
 		return nil, err
 	}
