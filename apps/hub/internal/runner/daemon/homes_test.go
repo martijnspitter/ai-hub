@@ -105,6 +105,20 @@ func worktreeOf(t *testing.T, home, dir string) bool {
 	return strings.Contains(gitIn(t, home, "worktree", "list", "--porcelain"), "worktree "+dir+"\n")
 }
 
+// worktreeGone is for polling: true only when git answered and dir is no longer one of home's worktrees.
+func worktreeGone(t *testing.T, home, dir string) bool {
+	t.Helper()
+	out, ok := tryGit(t, home, "worktree", "list", "--porcelain")
+	return ok && !strings.Contains(out, "worktree "+dir+"\n")
+}
+
+// branchesGone is for polling: true only when git answered and home has no agent branch.
+func branchesGone(t *testing.T, home string) bool {
+	t.Helper()
+	out, ok := tryGit(t, home, "branch", "--list", "agent/*")
+	return ok && out == ""
+}
+
 // Two homes: the runner reports both repos, as normalised remotes only, never local paths (ADR-0013).
 func TestTwoHomesPutBothReposInTheInventory(t *testing.T) {
 	h := newHomesRig(t)
@@ -279,7 +293,6 @@ func TestWorktreesAreCleanedUpPerHome(t *testing.T) {
 	run(t, h.cfg)
 	// The branch goes after its worktree: wait for both.
 	eventually(t, "the worktrees and branches of both homes are gone", func() bool {
-		return !worktreeOf(t, h.web, dirA) && !worktreeOf(t, h.api, dirB) &&
-			gitIn(t, h.web, "branch", "--list", "agent/*") == "" && gitIn(t, h.api, "branch", "--list", "agent/*") == ""
+		return worktreeGone(t, h.web, dirA) && worktreeGone(t, h.api, dirB) && branchesGone(t, h.web) && branchesGone(t, h.api)
 	})
 }
