@@ -175,7 +175,7 @@ func linearLines(t *testing.T, c *client.ClientWithResponses, thread string) []c
 	var out []client.Message
 	for _, m := range readThread(t, c, thread, client.GetThreadParams{}).Messages {
 		for _, card := range ptrSlice(m.Cards) {
-			if card.Type == "external_event" && strings.Contains(card.Text, "Linear ·") && m.DeletedAt == nil {
+			if card.Type == "external_event" && strings.Contains(m.Body, "Linear ·") && m.DeletedAt == nil {
 				out = append(out, m)
 			}
 		}
@@ -395,7 +395,7 @@ func TestACommentShowsInFullIsUpdatedWhenEditedAndRemovedWhenDeleted(t *testing.
 	w.comment(t, "c-1", "create", "cmt-1", "The redirect loops on Safari.\nSee the trace in the ticket.")
 	lines := linearLines(t, w.bob, root.Id)
 	if len(lines) != 1 || lines[0].Author.Type != "system" || !strings.Contains(lines[0].Body, "Bob commented on ENG-1234") ||
-		!strings.Contains(cardText(lines[0]), "The redirect loops on Safari.\n  See the trace in the ticket.") {
+		!strings.Contains(cardText(lines[0]), "The redirect loops on Safari.\nSee the trace in the ticket.") {
 		t.Fatalf("%+v", lines)
 	}
 	w.comment(t, "c-2", "update", "cmt-1", "The redirect loops on Safari 18 only.")

@@ -17,7 +17,7 @@ hub link msg_01… ENG-1234     # link a thread to a Linear issue (key or URL); 
 
 With the org's GitHub connection, the hub posts a compact **event line** in a thread when a pull request or issue it
 references changes state: `GitHub · pull request acme/web-app#812 merged: Fix the login` (the hub is the author, with an
-`external_event` card; `hub read` prints its text). A thread references an item when a message holds its URL,
+`external_event` card; the line is the body, so `hub read` prints it once, with the card's URL or a comment's text below). A thread references an item when a message holds its URL,
 `owner/repo#12` (or `#12` in a thread with a repo), a `link` card, or when the pull request's branch is `agent/<the last 8
 characters of the thread id>` (the daemon's worktree branch, so your own pull request links itself).
 
