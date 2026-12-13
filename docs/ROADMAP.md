@@ -170,6 +170,9 @@ behind keeps working.
   no `PATH` recorded; the first `start` carries `HUB_DAEMON_HOMES`, the models and `HUB_MAX_SUB_AGENTS` from the environment
   and `hub.env` and says what it saved; a harness error (pi `stopReason: error`, Claude Code `is_error`) is a failed turn: the
   thread says why, the log says it at `WARN`, `hub daemon status` shows the last one.
+  **Installed or running** (#709; **Done**, CLI and runner): `start` and `status` tell a hand-written launchd job or systemd unit that
+  runs `hub daemon` and is loaded from one that is only installed (still refused: it would start a second daemon at the next login;
+  only the `rm` is offered); `status --json` carries the state per file.
 
 **Left:**
 - **The shared instance** (#29), after observability (#294, web part #326). One machine with Docker (the owner's Hetzner VM, Dec 12): `deploy/hosted/` (Caddy for HTTPS, the hub, Postgres, nightly `pg_dump`) and its runbook. (Backups, restore and upgrades, #293: a documented `pg_dump` recipe and CronJob, a CI-proved restore, `serve` refuses a newer database.) Now waiting on the owner
