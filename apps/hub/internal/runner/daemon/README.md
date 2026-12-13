@@ -268,6 +268,17 @@ the raw events. It looks in Claude Code's `projects/*/<id>.jsonl` (`CLAUDE_CONFI
 name), as is a missing transcript (exit 3, the paths tried); only the session's agent or its owner may read it (exit 5
 otherwise). A daemon started with a custom sandbox root isn't searched.
 
+**The tab shows it (#707).** In a terminal that supports the Program Status Protocol (OSC 7501), such as Rex, the tab shows
+what the command is doing, and any other terminal ignores it. `hub session tail --follow` reports `working` while the
+session's turn runs (a new prompt in the transcript, and the session's state from the hub, polled every 3 s), `blocked`
+while it waits ("usage limit until 14:30", "waiting for an answer"), `done` when the turn ends and `error` when it
+failed. `hub daemon run` reports `working` with how many turns run ("2 turns"), `blocked` while one waits on a usage
+limit or the connection, and `idle` otherwise (`Config.OnActivity`, `Daemon.Activity`). The terminal gets a state and a short
+reason the hub already shows, never a message or a transcript. It is written only when stdout is a terminal (not with
+`--json`), and `HUB_NO_PROGRAM_STATUS=1` turns it off. Format: `ESC ] 7501 ; state=…:kind=…:app=hub:msg=<base64> ESC \`
+(<https://www.superlogical.com/rex/docs/build/program-status>); when the command ends, a running or waiting record is
+cleared and a done or error one stays for you to find.
+
 ## Usage reporting (#297)
 After every turn (a thread's, and a sub-agent's) the daemon reports what it used, while it still holds the session
 (`report_thread_session_usage`): the model the harness ran, input, output and cache tokens, and the cost when the harness
