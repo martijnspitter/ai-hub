@@ -31,13 +31,13 @@ No work runs here (ADR-0006): agents run on each person's machine and connect ou
 2. **The compose settings:**
    ```sh
    cp env.example .env && chmod 600 .env
-   # edit .env: HUB_DOMAIN, POSTGRES_PASSWORD (openssl rand -hex 24), HUB_VERSION=$(git rev-parse --short HEAD)
+   # edit .env: HUB_DOMAIN, POSTGRES_PASSWORD (openssl rand -hex 24)
    ```
 3. **Build the image, then the hub's configuration** (`hub-server init` asks at your terminal and never prints a secret):
    ```sh
    docker compose build hub
    mkdir -p config && sudo chown 65532 config        # the image runs as the distroless nonroot user
-   docker run --rm -it -v "$PWD/config:/config" ai-hub:$(grep ^HUB_VERSION .env | cut -d= -f2) init --out /config/hub.env
+   docker run --rm -it -v "$PWD/config:/config" ai-hub:dev init --out /config/hub.env
    sudo chown "$USER" config config/hub.env && chmod 600 config/hub.env
    ```
    Answers:
@@ -52,8 +52,8 @@ No work runs here (ADR-0006): agents run on each person's machine and connect ou
    GitHub and Linear credentials can't be read again.
 4. **Start it:**
    ```sh
-   docker compose up -d --build
-   docker compose ps                     # all healthy; caddy logs show the certificate it got
+   ./up.sh                               # builds the image as the checkout's commit, starts everything, waits until healthy
+   docker compose logs caddy             # the certificate it got
    ```
 5. **Check it** from your laptop: `hub-server init --check --server https://<domain>` (ready, not in dev mode, Google
    sign-in), or open `https://<domain>` and sign in. **The first person to sign in becomes the admin.**
@@ -78,13 +78,13 @@ No work runs here (ADR-0006): agents run on each person's machine and connect ou
 
 ## Upgrade
 ```sh
-cd ai-hub && git pull && cd deploy/hosted
-sed -i "s/^HUB_VERSION=.*/HUB_VERSION=$(git rev-parse --short HEAD)/" .env
-docker compose exec backup sh -c 'pg_dump --format=custom --file=/backups/before-upgrade-$(date -u +%Y%m%dT%H%M%SZ).dump'
-docker compose up -d --build hub
+cd ~/ai-hub && git pull && deploy/hosted/up.sh
 ```
-The hub migrates its database on start; there is no downgrade (restore the dump instead). People update their `hub`
-afterwards (`hub update`, or the install script once releases exist).
+`up.sh` names the image after the commit (what Settings → About and `/v1/info` report; `-modified` when the checkout has
+local changes), dumps the database into `./backups/before-upgrade-….dump`, builds, and replaces only the hub (a few
+seconds of downtime; Postgres, Caddy and their volumes stay). The hub migrates its database on start; there is no
+downgrade (restore that dump instead). **Then update the clients** (`make install`, `hub update` once releases exist):
+the hub accepts a `hub` one API version behind and refuses older ones. `docker image prune` removes old images.
 
 ## Logs
 `docker compose logs -f hub` (one JSON line per request, never a body or a token), `docker compose logs caddy`.
