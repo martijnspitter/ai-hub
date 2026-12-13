@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/cards"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
 
@@ -265,7 +266,7 @@ func LinearChange(previous, status string) string {
 
 // LinearLine is the text of an event line for a status change: "Linear · issue ENG-1234 → In progress: Fix the login".
 func LinearLine(i LinearItem, change string) string {
-	line := fmt.Sprintf("Linear · issue %s → %s", i.Identifier(), change)
+	line := fmt.Sprintf("%s · issue %s → %s", cards.SourceName(KindLinear), i.Identifier(), change)
 	title := oneLineRE.ReplaceAllString(strings.TrimSpace(i.Title), " ")
 	switch {
 	case title != "":
@@ -279,9 +280,9 @@ func LinearLine(i LinearItem, change string) string {
 // LinearCommentLine is the heading of a comment's event entry; the comment itself is in its card.
 func LinearCommentLine(identifier, author string) string {
 	if author == "" {
-		return fmt.Sprintf("Linear · comment on %s", identifier)
+		return fmt.Sprintf("%s · comment on %s", cards.SourceName(KindLinear), identifier)
 	}
-	return fmt.Sprintf("Linear · %s commented on %s", author, identifier)
+	return fmt.Sprintf("%s · %s commented on %s", cards.SourceName(KindLinear), author, identifier)
 }
 
 // AnnounceLinear is Announce for an issue: the LinkedItemChanged event, always, and the event line when the status changed.

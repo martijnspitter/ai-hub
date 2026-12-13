@@ -2,7 +2,6 @@ package cards
 
 import (
 	"encoding/json"
-	"fmt"
 	"strings"
 	"unicode"
 )
@@ -112,69 +111,42 @@ func checkExternalEventV1(c *checker, data any) {
 	}
 }
 
-// externalEventV1Text renders the event line, marked with its source:
+// SourceName is how a source is named to people: "GitHub", "Linear". A source it doesn't know is named as given.
+func SourceName(source string) string {
+	switch source {
+	case "github":
+		return "GitHub"
+	case "linear":
+		return "Linear"
+	}
+	return source
+}
+
+// externalEventV1Text renders what the card adds to its entry. The entry's body already is the event line ("GitHub ·
+// pull request acme/web-app#812 merged: Fix the login", or a comment's heading), and a client that doesn't know the card
+// shows only that body, so the text repeats none of it: the URL below a status change, a comment's text (and that it was
+// edited), which the body doesn't hold. It may be empty.
 //
-//	GitHub · pull request acme/web-app#812 merged: Fix the login
-//	  https://github.com/acme/web-app/pull/812
+//	https://github.com/acme/web-app/pull/812
 func externalEventV1Text(data []byte) (string, error) {
 	var e ExternalEventV1
 	if err := json.Unmarshal(data, &e); err != nil {
 		return "", err
 	}
-	what := "issue"
-	if e.Kind == "pull_request" {
-		what = "pull request"
-	}
-	if e.Source == "linear" {
-		return linearEventText(e), nil
-	}
-	line := fmt.Sprintf("%s · %s %s#%d %s", strings.ToUpper(e.Source[:1])+e.Source[1:], what, e.Repo, e.Number, e.Change)
-	switch {
-	case e.Title != "":
-		line += ": " + e.Title
-	case e.TitleWithheld:
-		line += ": withheld: secret detected"
-	}
-	if e.URL != "" {
-		line += "\n  " + e.URL
-	}
-	return line, nil
-}
-
-// linearEventText renders a Linear entry: a status change on one line, a comment with its text in full beneath its heading.
-//
-//	Linear · issue ENG-1234 → In progress: Fix the login
-//	Linear · Bob commented on ENG-1234 (edited):
-//	  the comment, as written
-func linearEventText(e ExternalEventV1) string {
-	id := fmt.Sprintf("%s-%d", e.Repo, e.Number)
 	if e.CommentID == "" {
-		line := fmt.Sprintf("Linear · issue %s → %s", id, e.Change)
-		switch {
-		case e.Title != "":
-			line += ": " + e.Title
-		case e.TitleWithheld:
-			line += ": withheld: secret detected"
-		}
-		if e.URL != "" {
-			line += "\n  " + e.URL
-		}
-		return line
+		return e.URL, nil
 	}
-	head := "Linear · comment on " + id
-	if e.Author != "" {
-		head = fmt.Sprintf("Linear · %s commented on %s", e.Author, id)
-	}
+	var lines []string
 	if e.Edited {
-		head += " (edited)"
+		lines = append(lines, "(edited)")
 	}
 	switch {
 	case e.BodyWithheld:
-		return head + ":\n  withheld: secret detected"
+		lines = append(lines, "withheld: secret detected")
 	case e.Body != "":
-		return head + ":\n  " + strings.ReplaceAll(e.Body, "\n", "\n  ")
+		lines = append(lines, e.Body)
 	}
-	return head
+	return strings.Join(lines, "\n"), nil
 }
 
 // multiLine is a comment's text as the card keeps it: line breaks and tabs stay, other control and bidi control characters go.

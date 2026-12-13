@@ -102,6 +102,9 @@ func writeCards(w io.Writer, cs *[]client.Card) {
 }
 
 func writeCardText(w io.Writer, text string) {
+	if text == "" {
+		return // a card with nothing to add to its body (an external event without a URL)
+	}
 	_, _ = fmt.Fprintln(w)
 	for _, line := range strings.Split(text, "\n") {
 		_, _ = fmt.Fprintln(w, "  "+line)

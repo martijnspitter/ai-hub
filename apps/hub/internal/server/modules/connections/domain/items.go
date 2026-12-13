@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/cards"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
 
@@ -152,7 +153,7 @@ func Line(i Item, change string) string {
 	if i.Kind == ItemPullRequest {
 		what = "pull request"
 	}
-	line := fmt.Sprintf("GitHub · %s %s#%d %s", what, i.Repository, i.Number, change)
+	line := fmt.Sprintf("%s · %s %s#%d %s", cards.SourceName(KindGitHub), what, i.Repository, i.Number, change)
 	title := oneLineRE.ReplaceAllString(strings.TrimSpace(i.Title), " ")
 	switch {
 	case title != "":
