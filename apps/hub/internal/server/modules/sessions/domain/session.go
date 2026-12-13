@@ -185,6 +185,7 @@ type Session struct {
 	Holder    string    // empty when nobody holds it
 	HeldUntil time.Time // when Holder's hold expires
 	UpdatedAt time.Time // when it was last held, released or reported on
+	RunnerID  string    // the runner that started it; empty when none did (#706)
 }
 
 // HeldBy reports who holds the session at now: Holder until its hold expires, then nobody.

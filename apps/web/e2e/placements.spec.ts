@@ -35,6 +35,7 @@ const laptop: Runner = {
 	keep_awake: false,
 	keeping_awake: false,
 	can_serve: [webApp, api],
+	can_open_views: [],
 	managed_clones_bytes: 482_344_960,
 	registered_at: "2026-12-01T10:00:00Z",
 	last_seen_at: "2026-12-09T10:00:00Z",

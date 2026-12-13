@@ -18,7 +18,7 @@ func applyRunner(r Runner, e kernel.Event) Runner {
 		r.Presence = ev.Presence
 	case RunnerInventoryReported:
 		r.Harnesses, r.Repos, r.Isolation, r.IsolationVersion = ev.Harnesses, ev.Repos, ev.Isolation, ev.IsolationVersion
-		r.CanServe, r.ManagedBytes = ev.CanServe, ev.ManagedClonesBytes
+		r.CanServe, r.ManagedBytes, r.CanOpenViews = ev.CanServe, ev.ManagedClonesBytes, ev.CanOpenViews
 	case RunnerRevoked:
 		r.Revoked, r.Presence, r.KeepingAwake = true, PresenceOffline, false
 	case RunnerKeepAwakeSet:
@@ -181,6 +181,21 @@ func TestReportStatusRecordsTheRunnersIsolation(t *testing.T) {
 	)
 	kerneltest.Given(t, Runner{}, applyRunner, registered, connected).When(report(PresenceIdle, Inventory{Isolation: "docker"})).ThenError("invalid_isolation")
 	kerneltest.Given(t, Runner{}, applyRunner, registered, connected).When(report(PresenceIdle, Inventory{Isolation: IsolationNono, IsolationVersion: "v 1 !"})).ThenError("invalid_isolation")
+}
+
+// A runner reports the viewers it can open a session's live view in (#706): recorded when it changes (Rex found or gone),
+// kept when omitted, checked.
+func TestReportStatusRecordsTheViewersARunnerCanOpen(t *testing.T) {
+	rex := RunnerInventoryReported{RunnerID: "run_1", AgentID: "agt_anna", Harnesses: []string{}, Repos: []string{}, CanOpenViews: []string{"rex"}}
+	kerneltest.Given(t, Runner{}, applyRunner, registered).When(report(PresenceIdle, Inventory{CanOpenViews: []string{"rex"}})).Then(rex, connected)
+	kerneltest.Given(t, Runner{}, applyRunner, registered, rex, connected).When(report(PresenceIdle, Inventory{CanOpenViews: []string{"rex"}})).ThenNothing()
+	kerneltest.Given(t, Runner{}, applyRunner, registered, rex, connected).When(report(PresenceIdle, Inventory{})).ThenNothing() // omitted: kept
+	// Rex removed: an empty list says none.
+	kerneltest.Given(t, Runner{}, applyRunner, registered, rex, connected).When(report(PresenceIdle, Inventory{CanOpenViews: []string{}})).Then(
+		RunnerInventoryReported{RunnerID: "run_1", AgentID: "agt_anna", Harnesses: []string{}, Repos: []string{}},
+	)
+	kerneltest.Given(t, Runner{}, applyRunner, registered, connected).When(report(PresenceIdle, Inventory{CanOpenViews: []string{"Rex; ls"}})).ThenError("invalid_viewer")
+	kerneltest.Given(t, Runner{}, applyRunner, registered, connected).When(report(PresenceIdle, Inventory{CanOpenViews: []string{"a", "b", "c", "d", "e", "f"}})).ThenError("invalid_viewer")
 }
 
 func TestKeepAwakeIsOffByDefaultAndRecordsOnlyChanges(t *testing.T) {

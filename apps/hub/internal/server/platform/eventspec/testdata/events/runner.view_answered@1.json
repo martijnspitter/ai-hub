@@ -1,0 +1,19 @@
+{
+  "type": "runner.view_answered",
+  "version": 1,
+  "required": [
+    "owner_id",
+    "request_id",
+    "result",
+    "runner_id",
+    "session_id"
+  ],
+  "example": {
+    "request_id": "x",
+    "session_id": "x",
+    "runner_id": "x",
+    "owner_id": "x",
+    "result": "x",
+    "notice": "x"
+  }
+}

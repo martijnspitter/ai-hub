@@ -19,10 +19,16 @@ const (
 	TypeSessionTokenIssued       = domain.TypeSessionTokenIssued       // session.token_issued
 	TypeSessionActedBeforeSaying = domain.TypeSessionActedBeforeSaying // thread_session.acted_before_saying
 	TypeSessionUsageReported     = domain.TypeSessionUsageReported     // thread_session.usage_reported
+	TypeRunnerViewRequested      = domain.TypeRunnerViewRequested      // runner.view_requested
+	TypeRunnerViewAnswered       = domain.TypeRunnerViewAnswered       // runner.view_answered
 )
 
 // Payloads.
 type (
+	// RunnerViewAnswered is runner.view_answered: records what the runner did with a request to open a live view of a session (#706).
+	RunnerViewAnswered = domain.RunnerViewAnswered
+	// RunnerViewRequested is runner.view_requested: records that the owner asked the runner that ran a session to open a live view of it (#706).
+	RunnerViewRequested = domain.RunnerViewRequested
 	// SessionActedBeforeSaying is thread_session.acted_before_saying: records that a person-triggered turn acted before saying what it would do (#608).
 	SessionActedBeforeSaying = domain.SessionActedBeforeSaying
 	// SessionHeld is thread_session.held: records that a holder took or renewed the hold on a session, and the state it reported.
@@ -41,6 +47,8 @@ type (
 
 // All has one zero value of every event this module emits, in a stable order.
 var All = []kernel.Event{
+	RunnerViewAnswered{},
+	RunnerViewRequested{},
 	SessionActedBeforeSaying{},
 	SessionHeld{},
 	SessionReleased{},

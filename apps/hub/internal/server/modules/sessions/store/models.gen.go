@@ -8,6 +8,21 @@ import (
 	"time"
 )
 
+type SessionViewRequest struct {
+	ID          string
+	SessionID   string
+	ThreadID    string
+	AgentID     string
+	RunnerID    string
+	OwnerID     string
+	Viewer      string
+	State       string
+	Notice      string
+	RequestedAt time.Time
+	AnsweredAt  *time.Time
+	Seq         int64
+}
+
 type ThreadSession struct {
 	ID                    string
 	AgentID               string

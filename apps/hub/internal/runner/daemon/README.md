@@ -279,6 +279,41 @@ reason the hub already shows, never a message or a transcript. It is written onl
 (<https://www.superlogical.com/rex/docs/build/program-status>); when the command ends, a running or waiting record is
 cleared and a done or error one stays for you to find.
 
+## Watching a session live (#706)
+The owner's "Watch live" asks the runner that ran a session to open a terminal view of it. **Rex is never required and
+nothing is configured**: the daemon looks for it at its start and with every inventory report (every `StatusEvery` and
+when turns start or end), so installing or removing Rex later is picked up without a restart. It finds `rex` on the `PATH`,
+or the one inside `Rex.app` (`/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex`, `~/Applications`, and
+Rex's own folder under `~/Library/Application Support/com.superlogical.rex`), and asks `rex --autostart=false whoami`: it
+answers when Rex's server runs. Nothing else is called while looking, and a Rex that isn't running is never started. What
+it found goes in the inventory as `can_open_views: ["rex"]` (empty when none). Without Rex the hub refuses the request
+(409 `runner_cannot_open_views`), the web doesn't offer the button, and "Copy terminal command" works as before.
+
+With a viewer the daemon polls its own requests (`list_runner_view_requests`, every `ViewPoll`, 3 s; not at all without a viewer) and
+opens each **once** (it remembers the ids it took), then answers (`answer_runner_view_request`: `opened`, `focused` or `failed`,
+with a short sentence of its own that the web shows). The hub lists a runner only requests for sessions that runner ran,
+made within two minutes, so a daemon that comes back later doesn't open tabs nobody waits for.
+
+**What it runs** (`viewer.go`, the `Viewer` interface, `RexViewer` is the one implementation): as programs with an argv, never a
+shell string, one at a time, each with a timeout and its output capped and never logged or sent on:
+1. `rex ls --json` for the Rex session "AI Hub"; `rex new 'AI Hub'` only when there is none (created once, reused);
+2. `rex run --session=<id> --label=<title> --shell=none -- <hub> session tail <ses_…> --follow`: a tab in that session, labelled
+   with the first line of the thread's root message (through `termsafe`, whitespace collapsed, 60 characters). `<hub>` is the
+   binary the daemon runs from, `<ses_…>` is checked against the id format first (`kernel.ParseID`: anything else is answered
+   `failed` and never reaches `rex`), and every value is one argument in `--option=value` form, so none reads as a flag;
+3. when a Rex app is connected (`rex client ls --json`, kind `app`) and allows remote control, `rex --client=<id> do
+   session.select session_id=<id>` brings it to the tab (answer `focused`); otherwise the answer says "Opened in Rex: AI Hub".
+
+The tab runs `hub session tail --follow`: it reads the transcript on this machine (it never reaches the hub, ADR-0006) and
+**never sends input to the harness**; the daemon never calls `rex send`, `send-key`, `kill` or `new`/`run` with another command. The
+tab uses *your* `hub login`, as any terminal of yours does, not the daemon's token. A failing `rex` is logged (the exit
+status, never its output) and answered `failed`; it never stops the daemon (`guard` around each request). By hand: Rex
+running and `hub daemon` on the same Mac, "Watch live" (or `POST /v1/thread-sessions/<ses>/view` with your login) → a tab in "AI Hub"
+within a few seconds; quit Rex → `hub runners --json` shows an empty `can_open_views` after the next report and the request is refused.
+Tests: `viewer_internal_test.go` (a fake `rex` script: detection found, not found, `whoami` failing, the argv),
+`views_internal_test.go` (a fake viewer and a fake hub: once per request, a failing or panicking viewer, a malformed id),
+`views_test.go` (the real hub).
+
 ## Usage reporting (#297)
 After every turn (a thread's, and a sub-agent's) the daemon reports what it used, while it still holds the session
 (`report_thread_session_usage`): the model the harness ran, input, output and cache tokens, and the cost when the harness

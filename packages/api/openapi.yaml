@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.4.22
+  version: 0.4.23
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, MCP and integrations (ADR-0016).
@@ -5830,6 +5830,44 @@ paths:
                   $ref: "#/components/examples/ThreadSessionStopRequested"
         default:
           $ref: "#/components/responses/Problem"
+  /thread-sessions/{session_id}/view:
+    post:
+      operationId: open_session_view
+      tags: [sessions]
+      x-person-only: true
+      summary: Watch a session live on the machine that ran it
+      description: |
+        The owner asks the runner that ran a session of their agent to open a terminal view of it (#706): its daemon opens
+        a tab running `hub session tail <session> --follow` in the viewer it found on that machine (today Rex: the session
+        "AI Hub", the tab labelled with the thread's title). It is recorded as `runner.view_requested`, scoped to the
+        owner, and only that session's runner reads it (list_runner_view_requests). The view is read-only: it never sends
+        input to the harness, and the transcript stays on the machine (ADR-0006, ADR-0013). The answer is 202: the daemon
+        opens the view within a few seconds and says so with `runner.view_answered` on the event stream.
+        409 `runner_cannot_open_views` when the session's runner reports no viewer (no Rex there, offline, or a daemon
+        that predates this): offer "Copy terminal command" instead. Asking again within half a minute returns the
+        request that is still waiting. Owner-only: an agent token gets 403 `person_only` (ADR-0027); a session that isn't
+        your agent's is 404 `thread_session_not_found`.
+      parameters:
+        - $ref: "#/components/parameters/ThreadSessionId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      responses:
+        "202":
+          description: The request, recorded. The runner's daemon opens the view within a few seconds.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionViewRequest"
+              example:
+                id: vwr_01jd7k6n9fexbr5q2w8y3zt4hv
+                session_id: ses_01jd7k6n9fexbr5q2w8y3zt4hd
+                viewer: rex
+                state: requested
+                requested_at: "2026-12-12T10:30:00Z"
+        default:
+          $ref: "#/components/responses/Problem"
   /thread-sessions/{session_id}/usage:
     post:
       operationId: report_thread_session_usage
@@ -6082,6 +6120,7 @@ paths:
                     harnesses: [claude-code, pi]
                     repos: [github.com/acme/web-app]
                     can_serve: [github.com/acme/web-app, github.com/acme/api]
+                    can_open_views: [rex]
                     managed_clones_bytes: 482344960
                     isolation: {name: nono, version: 0.83.0}
                     keep_awake: true
@@ -6127,6 +6166,7 @@ paths:
                 harnesses: []
                 repos: []
                 can_serve: []
+                can_open_views: [rex]
                 managed_clones_bytes: 0
                 isolation: {name: none, version: ""}
                 keep_awake: false
@@ -6204,6 +6244,7 @@ paths:
                 harnesses: [claude-code, pi]
                 repos: [github.com/acme/web-app]
                 can_serve: [github.com/acme/web-app, github.com/acme/api]
+                can_open_views: [rex]
                 managed_clones_bytes: 482344960
                 isolation: {name: nono, version: 0.83.0}
                 keep_awake: true
@@ -6399,6 +6440,84 @@ paths:
                   display_name: Anna's agent
         default:
           $ref: "#/components/responses/Problem"
+  /runners/me/view-requests:
+    get:
+      operationId: list_runner_view_requests
+      tags: [sessions]
+      x-runner-only: true
+      summary: The view requests waiting for this runner (daemon)
+      description: |
+        The requests (open_session_view) for sessions this runner ran that nobody has answered yet and that are at most
+        two minutes old, oldest first, so a daemon that comes back later doesn't open tabs nobody waits for. The daemon
+        polls this with its status report (#706). Only the runner's own token (403 `runner_only` otherwise): a request
+        for another runner's session is never in the list. `next_cursor` is always null.
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: The waiting requests, oldest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/SessionViewRequest"
+                  next_cursor:
+                    $ref: "#/components/schemas/NextCursor"
+              example:
+                data:
+                  - id: vwr_01jd7k6n9fexbr5q2w8y3zt4hv
+                    session_id: ses_01jd7k6n9fexbr5q2w8y3zt4hd
+                    thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+                    viewer: rex
+                    state: requested
+                    requested_at: "2026-12-12T10:30:00Z"
+                next_cursor: null
+        default:
+          $ref: "#/components/responses/Problem"
+  /runners/me/view-requests/{request_id}/answer:
+    post:
+      operationId: answer_runner_view_request
+      tags: [sessions]
+      x-runner-only: true
+      summary: Say what the daemon did with a view request (daemon)
+      description: |
+        The daemon answers a request of its own runner (#706): `opened` or `focused` (a tab is open), or `failed` with a
+        short sentence of its own. Recorded once as `runner.view_answered`; answering again changes nothing. 404
+        `view_request_not_found` for a request that isn't this runner's. Only the runner's own token (403 `runner_only`).
+      parameters:
+        - $ref: "#/components/parameters/ViewRequestId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnswerSessionViewRequest"
+            example:
+              result: opened
+              notice: "Opened in Rex: AI Hub"
+      responses:
+        "200":
+          description: The request, answered.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionViewRequest"
+              example:
+                id: vwr_01jd7k6n9fexbr5q2w8y3zt4hv
+                session_id: ses_01jd7k6n9fexbr5q2w8y3zt4hd
+                viewer: rex
+                state: opened
+                notice: "Opened in Rex: AI Hub"
+                requested_at: "2026-12-12T10:30:00Z"
+        default:
+          $ref: "#/components/responses/Problem"
   /runners/me/status:
     post:
       operationId: report_runner_status
@@ -6425,6 +6544,7 @@ paths:
               harnesses: [claude-code, pi]
               repos: [github.com/acme/web-app]
               can_serve: [github.com/acme/web-app, github.com/acme/api]
+              can_open_views: [rex]
               managed_clones_bytes: 482344960
               isolation: {name: nono, version: 0.83.0}
               keeping_awake: true
@@ -6444,6 +6564,7 @@ paths:
                 harnesses: [claude-code, pi]
                 repos: [github.com/acme/web-app]
                 can_serve: [github.com/acme/web-app, github.com/acme/api]
+                can_open_views: [rex]
                 managed_clones_bytes: 482344960
                 isolation: {name: nono, version: 0.83.0}
                 keep_awake: true
@@ -10725,6 +10846,11 @@ components:
           type: integer
           format: int64
           description: "The disk the runner's own clones use, in bytes (#603). Absent before #603."
+        can_open_views:
+          type: [array, "null"]
+          items:
+            type: string
+          description: "The viewers the runner's daemon can open a session's live view in (#706): `rex`. Absent when none and before #706."
     RepoPlacementMode:
       type: string
       enum: [automatic, folder]
@@ -11363,6 +11489,47 @@ components:
           type: string
         runner_id:
           type: string
+    RunnerViewRequestedPayload:
+      description: "The payload of `runner.view_requested` (sessions module): records that the owner asked the runner that ran a session to open a live view of it (#706). Ids and the viewer's name only; scope `owner:<id>`, so only the owner's person token sees it on the stream (the runner reads its requests with list_runner_view_requests)."
+      type: object
+      additionalProperties: false
+      required: [request_id, session_id, thread_id, agent_id, runner_id, owner_id, viewer]
+      properties:
+        request_id:
+          type: string
+        session_id:
+          type: string
+        thread_id:
+          type: string
+        agent_id:
+          type: string
+        runner_id:
+          type: string
+        owner_id:
+          type: string
+        viewer:
+          type: string
+          description: "`rex`."
+    RunnerViewAnsweredPayload:
+      description: "The payload of `runner.view_answered` (sessions module): records what the runner did with a view request (#706): `opened`, or `failed` with a short sentence of the daemon's own (never a path, a command line or any output of the viewer). Scope `owner:<id>`."
+      type: object
+      additionalProperties: false
+      required: [request_id, session_id, runner_id, owner_id, result]
+      properties:
+        request_id:
+          type: string
+        session_id:
+          type: string
+        runner_id:
+          type: string
+        owner_id:
+          type: string
+        result:
+          type: string
+          description: "`opened`, `focused` (opened and brought to the front) or `failed`."
+        notice:
+          type: string
+          description: "The toast text the daemon suggests (`Opened in Rex: AI Hub`), or why it failed."
     ThreadSessionStopRequestedPayload:
       description: "The payload of `thread_session.stop_requested` (sessions module): records that the owner asked the holder to stop the session's running turn."
       type: object
@@ -11736,6 +11903,10 @@ components:
           "$ref": "#/components/schemas/RunnerPresenceChangedPayload"
         "runner.registered":
           "$ref": "#/components/schemas/RunnerRegisteredPayload"
+        "runner.view_answered":
+          "$ref": "#/components/schemas/RunnerViewAnsweredPayload"
+        "runner.view_requested":
+          "$ref": "#/components/schemas/RunnerViewRequestedPayload"
         "runner.repo_placement_checked":
           "$ref": "#/components/schemas/RunnerRepoPlacementCheckedPayload"
         "runner.repo_placement_set":
@@ -12381,6 +12552,53 @@ components:
       description: |
         `starting` (just bound, its first turn is about to run) → `working` (a turn runs) / `waiting` (a turn waits,
         e.g. for an answer) → `idle` (between turns; resumable) → `ended` (replaced by a new session, or restarted).
+    SessionViewRequestState:
+      type: string
+      enum: [requested, opened, failed]
+      x-enum-varnames: [SessionViewRequested, SessionViewOpened, SessionViewFailed]
+      description: "`requested`: the runner hasn't answered yet. `opened`: its daemon opened the view. `failed`: it couldn't. Clients tolerate other values."
+    SessionViewRequest:
+      type: object
+      description: |
+        The owner's request that the runner which ran a session opens a live terminal view of it (#706). The view runs
+        `hub session tail <session> --follow` on that machine: read-only, and the transcript never reaches the hub.
+      additionalProperties: false
+      required: [id, session_id, viewer, state, requested_at]
+      properties:
+        id:
+          type: string
+          description: "`vwr_…`"
+        session_id:
+          type: string
+          description: "`ses_…`"
+        thread_id:
+          type: string
+          description: "The session's thread (a message id). Present for the runner (list_runner_view_requests), which asks for the thread's title."
+        viewer:
+          type: string
+          description: "The viewer asked to open it: `rex`."
+        state:
+          $ref: "#/components/schemas/SessionViewRequestState"
+        notice:
+          type: string
+          description: "Once answered, what to tell the owner (`Opened in Rex: AI Hub`), or why it failed."
+        requested_at:
+          type: string
+          format: date-time
+    AnswerSessionViewRequest:
+      type: object
+      additionalProperties: false
+      required: [result]
+      properties:
+        result:
+          type: string
+          enum: [opened, focused, failed]
+          x-enum-varnames: [ViewAnswerOpened, ViewAnswerFocused, ViewAnswerFailed]
+          description: "`opened`: a tab is open in the viewer. `focused`: and the viewer's app was brought to it. `failed`."
+        notice:
+          type: string
+          maxLength: 200
+          description: "A short sentence of the daemon's own: what to tell the owner, or why it failed. Never a path, a command line or the viewer's output."
     ThreadSession:
       type: object
       description: A harness session bound to a thread for an agent (ADR-0006). One per agent and thread at a time.
@@ -12757,7 +12975,7 @@ components:
       type: object
       description: A machine that runs an agent's sessions (ADR-0006), registered by its owner with a public key.
       additionalProperties: false
-      required: [id, agent_id, name, presence, presence_changed_at, harnesses, repos, can_serve, managed_clones_bytes, isolation, keep_awake, keeping_awake, registered_at, last_seen_at]
+      required: [id, agent_id, name, presence, presence_changed_at, harnesses, repos, can_serve, can_open_views, managed_clones_bytes, isolation, keep_awake, keeping_awake, registered_at, last_seen_at]
       properties:
         id:
           type: string
@@ -12794,6 +13012,16 @@ components:
             it clones at the first wake. A folder the owner chose that isn't fine doesn't count. Remotes only. Routing
             (#291) prefers a runner that has the thread's repo, then one that can serve it. Empty from a daemon that
             predates this field.
+        can_open_views:
+          type: array
+          items:
+            type: string
+          description: |
+            The viewers this runner's daemon can open a session's live view in (#706): `rex` when it found the Rex terminal
+            multiplexer (its `rex` program on the `PATH`, or the one inside `Rex.app`, and `rex whoami` answers). Empty
+            when none, or from a daemon that predates this field: then open_session_view is refused (409
+            `runner_cannot_open_views`) and the web offers "Copy terminal command" only. The daemon looks again with every
+            status report, so installing or removing Rex is picked up without a restart. Clients tolerate other values.
         managed_clones_bytes:
           type: integer
           format: int64
@@ -12874,6 +13102,15 @@ components:
           format: int64
           minimum: 0
           description: The disk its own clones use, in bytes (#603). Omit to keep what it reported before.
+        can_open_views:
+          type: array
+          maxItems: 5
+          items:
+            type: string
+            pattern: "^[a-z][a-z0-9_-]{0,19}$"
+          description: |
+            The viewers the daemon can open a session's live view in (#706): `rex` when it found Rex. Empty when it found
+            none. The daemon looks again with every report. Omit to keep what it reported before.
         isolation:
           $ref: "#/components/schemas/RunnerIsolation"
         keeping_awake:
@@ -13211,6 +13448,13 @@ components:
       schema:
         type: integer
         minimum: 1
+    ViewRequestId:
+      name: request_id
+      in: path
+      required: true
+      description: View request id (`vwr_…`).
+      schema:
+        type: string
     ThreadSessionId:
       name: session_id
       in: path

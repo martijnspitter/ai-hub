@@ -138,7 +138,7 @@ func onRunnerInventoryReported(ctx context.Context, q *Queries, e eventstore.Rec
 	return q.SetRunnerInventory(ctx, SetRunnerInventoryParams{
 		ID: ev.RunnerID, Harnesses: ev.Harnesses, Repos: ev.Repos,
 		Isolation: orNone(ev.Isolation), IsolationVersion: ev.IsolationVersion,
-		CanServe: nonNilStrings(ev.CanServe), ManagedClonesBytes: ev.ManagedClonesBytes,
+		CanServe: nonNilStrings(ev.CanServe), ManagedClonesBytes: ev.ManagedClonesBytes, CanOpenViews: nonNilStrings(ev.CanOpenViews),
 	})
 }
 

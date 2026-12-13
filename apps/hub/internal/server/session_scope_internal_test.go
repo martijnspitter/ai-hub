@@ -15,6 +15,7 @@ var deniedToSessions = []string{
 	"get_thread_activity", "list_runners", "report_runner_status", "create_session_token", "revoke_session_token",
 	"get_push_config", "list_runner_repo_placements", "report_runner_repo_placements",
 	"list_command_invocations", "start_command_invocation", "finish_command_invocation",
+	"list_runner_view_requests", "answer_runner_view_request",
 }
 
 // The classification is the spec's: an operation that is neither public, owner-only, classified nor on the denied list

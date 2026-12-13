@@ -36,7 +36,7 @@ func (q *Queries) ActiveOrgRepos(ctx context.Context, remotes []string) ([]strin
 }
 
 const activeRunnersOfAgent = `-- name: ActiveRunnersOfAgent :many
-SELECT id, agent_id, user_id, name, public_key, presence, presence_changed_at, harnesses, repos, registered_at, revoked_at, isolation, isolation_version, keep_awake, keeping_awake, can_serve, managed_clones_bytes FROM runners
+SELECT id, agent_id, user_id, name, public_key, presence, presence_changed_at, harnesses, repos, registered_at, revoked_at, isolation, isolation_version, keep_awake, keeping_awake, can_serve, managed_clones_bytes, can_open_views FROM runners
 WHERE agent_id = $1 AND revoked_at IS NULL AND id > $2::text
 ORDER BY id LIMIT $3
 `
@@ -75,6 +75,7 @@ func (q *Queries) ActiveRunnersOfAgent(ctx context.Context, arg ActiveRunnersOfA
 			&i.KeepingAwake,
 			&i.CanServe,
 			&i.ManagedClonesBytes,
+			&i.CanOpenViews,
 		); err != nil {
 			return nil, err
 		}
@@ -87,7 +88,7 @@ func (q *Queries) ActiveRunnersOfAgent(ctx context.Context, arg ActiveRunnersOfA
 }
 
 const activeRunnersOfUser = `-- name: ActiveRunnersOfUser :many
-SELECT id, agent_id, user_id, name, public_key, presence, presence_changed_at, harnesses, repos, registered_at, revoked_at, isolation, isolation_version, keep_awake, keeping_awake, can_serve, managed_clones_bytes FROM runners WHERE user_id = $1 AND revoked_at IS NULL ORDER BY id
+SELECT id, agent_id, user_id, name, public_key, presence, presence_changed_at, harnesses, repos, registered_at, revoked_at, isolation, isolation_version, keep_awake, keeping_awake, can_serve, managed_clones_bytes, can_open_views FROM runners WHERE user_id = $1 AND revoked_at IS NULL ORDER BY id
 `
 
 // A person's agent's runners that aren't revoked, to revoke them all.
@@ -118,6 +119,7 @@ func (q *Queries) ActiveRunnersOfUser(ctx context.Context, userID string) ([]Run
 			&i.KeepingAwake,
 			&i.CanServe,
 			&i.ManagedClonesBytes,
+			&i.CanOpenViews,
 		); err != nil {
 			return nil, err
 		}
@@ -649,7 +651,7 @@ func (q *Queries) RemovedOrgRepos(ctx context.Context, remotes []string) ([]stri
 }
 
 const runnerByID = `-- name: RunnerByID :one
-SELECT id, agent_id, user_id, name, public_key, presence, presence_changed_at, harnesses, repos, registered_at, revoked_at, isolation, isolation_version, keep_awake, keeping_awake, can_serve, managed_clones_bytes FROM runners WHERE id = $1
+SELECT id, agent_id, user_id, name, public_key, presence, presence_changed_at, harnesses, repos, registered_at, revoked_at, isolation, isolation_version, keep_awake, keeping_awake, can_serve, managed_clones_bytes, can_open_views FROM runners WHERE id = $1
 `
 
 func (q *Queries) RunnerByID(ctx context.Context, id string) (Runner, error) {
@@ -673,12 +675,13 @@ func (q *Queries) RunnerByID(ctx context.Context, id string) (Runner, error) {
 		&i.KeepingAwake,
 		&i.CanServe,
 		&i.ManagedClonesBytes,
+		&i.CanOpenViews,
 	)
 	return i, err
 }
 
 const runnerOfAgent = `-- name: RunnerOfAgent :one
-SELECT id, agent_id, user_id, name, public_key, presence, presence_changed_at, harnesses, repos, registered_at, revoked_at, isolation, isolation_version, keep_awake, keeping_awake, can_serve, managed_clones_bytes FROM runners WHERE id = $1 AND agent_id = $2
+SELECT id, agent_id, user_id, name, public_key, presence, presence_changed_at, harnesses, repos, registered_at, revoked_at, isolation, isolation_version, keep_awake, keeping_awake, can_serve, managed_clones_bytes, can_open_views FROM runners WHERE id = $1 AND agent_id = $2
 `
 
 type RunnerOfAgentParams struct {
@@ -707,6 +710,7 @@ func (q *Queries) RunnerOfAgent(ctx context.Context, arg RunnerOfAgentParams) (R
 		&i.KeepingAwake,
 		&i.CanServe,
 		&i.ManagedClonesBytes,
+		&i.CanOpenViews,
 	)
 	return i, err
 }
@@ -804,7 +808,7 @@ func (q *Queries) RunnersLastSeen(ctx context.Context, ids []string) ([]RunnersL
 }
 
 const setRunnerInventory = `-- name: SetRunnerInventory :exec
-UPDATE runners SET harnesses = $2, repos = $3, isolation = $4, isolation_version = $5, can_serve = $6, managed_clones_bytes = $7 WHERE id = $1
+UPDATE runners SET harnesses = $2, repos = $3, isolation = $4, isolation_version = $5, can_serve = $6, managed_clones_bytes = $7, can_open_views = $8 WHERE id = $1
 `
 
 type SetRunnerInventoryParams struct {
@@ -815,6 +819,7 @@ type SetRunnerInventoryParams struct {
 	IsolationVersion   string
 	CanServe           []string
 	ManagedClonesBytes int64
+	CanOpenViews       []string
 }
 
 func (q *Queries) SetRunnerInventory(ctx context.Context, arg SetRunnerInventoryParams) error {
@@ -826,6 +831,7 @@ func (q *Queries) SetRunnerInventory(ctx context.Context, arg SetRunnerInventory
 		arg.IsolationVersion,
 		arg.CanServe,
 		arg.ManagedClonesBytes,
+		arg.CanOpenViews,
 	)
 	return err
 }
@@ -936,7 +942,7 @@ func (q *Queries) SetRunnerRevoked(ctx context.Context, arg SetRunnerRevokedPara
 }
 
 const staleRunners = `-- name: StaleRunners :many
-SELECT id, agent_id, user_id, name, public_key, presence, presence_changed_at, harnesses, repos, registered_at, revoked_at, isolation, isolation_version, keep_awake, keeping_awake, can_serve, managed_clones_bytes FROM runners r
+SELECT id, agent_id, user_id, name, public_key, presence, presence_changed_at, harnesses, repos, registered_at, revoked_at, isolation, isolation_version, keep_awake, keeping_awake, can_serve, managed_clones_bytes, can_open_views FROM runners r
 WHERE r.revoked_at IS NULL AND r.presence <> 'offline' AND r.presence_changed_at < $1::timestamptz
   AND NOT EXISTS (SELECT 1 FROM api_tokens t WHERE t.runner_id = r.id AND t.last_used_at >= $1::timestamptz)
 ORDER BY r.id
@@ -970,6 +976,7 @@ func (q *Queries) StaleRunners(ctx context.Context, cutoff time.Time) ([]Runner,
 			&i.KeepingAwake,
 			&i.CanServe,
 			&i.ManagedClonesBytes,
+			&i.CanOpenViews,
 		); err != nil {
 			return nil, err
 		}

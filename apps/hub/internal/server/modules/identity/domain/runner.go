@@ -36,6 +36,7 @@ const (
 const (
 	MaxRunnerHarnesses = 20
 	MaxRunnerRepos     = 200
+	MaxRunnerViewers   = 5
 )
 
 // RunnerRegistered records that an owner registered a runner for their personal agent with its public key.
@@ -76,6 +77,8 @@ type RunnerInventoryReported struct {
 	CanServe []string `json:"can_serve,omitempty"`
 	// ManagedClonesBytes is the disk the clones the runner made itself use. Absent before #603.
 	ManagedClonesBytes int64 `json:"managed_clones_bytes,omitempty"`
+	// CanOpenViews are the viewers the runner's daemon can open a session's live view in (#706): "rex". Absent when none and before #706.
+	CanOpenViews []string `json:"can_open_views,omitempty"`
 }
 
 // EventType implements kernel.Event.
@@ -143,6 +146,7 @@ type Runner struct {
 	Repos            []string
 	CanServe         []string // the org repos it can work in (#603): the ones it has, and those it clones at the first wake
 	ManagedBytes     int64    // the disk its own clones use (#603)
+	CanOpenViews     []string // the viewers it can open a session's live view in (#706)
 	Isolation        string
 	IsolationVersion string
 	KeepAwake        bool // the owner's setting
@@ -166,6 +170,8 @@ var (
 		"Report working while a turn runs, idle otherwise, and offline when it stops.")
 	errInvalidRunnerHarness = kernel.Invalid("invalid_harness", "a harness must be a short lowercase name, at most 20 of them",
 		"Use e.g. pi or claude-code: lowercase letters, digits and dashes, up to 32 characters.")
+	errInvalidViewer = kernel.Invalid("invalid_viewer", "a runner's viewers are at most 5 names of lowercase letters, digits, - and _",
+		"Report the viewers the daemon found, e.g. rex; an empty list says there is none.")
 	errInvalidIsolation = kernel.Invalid("invalid_isolation", "a runner's isolation is none, nono or srt, with a version of at most 50 characters",
 		"Report the sandbox hub daemon --isolation wraps sessions in, and its version.")
 	errInvalidRepo = kernel.Invalid("invalid_repo", "a repo must be a normalised git remote (host/owner/name), at most 200 of them",
@@ -206,6 +212,8 @@ type Inventory struct {
 	Harnesses []string
 	Repos     []string
 	CanServe  []string // nil leaves what it reported before
+	// CanOpenViews are the viewers the daemon can open a live view in (#706); nil leaves what it reported before, empty is none.
+	CanOpenViews []string
 	// ManagedBytes is the disk the runner's own clones use; nil leaves what it reported before.
 	ManagedBytes *int64
 	// Isolation (none, nono or srt) and its version; "" leaves what it reported before.
@@ -269,6 +277,12 @@ func ReportStatus(r Runner, presence string, inv Inventory, d Discovery) ([]kern
 	if err != nil {
 		return nil, err
 	}
+	canOpenViews := r.CanOpenViews
+	if inv.CanOpenViews != nil {
+		if canOpenViews = normalizeList(inv.CanOpenViews); len(canOpenViews) > MaxRunnerViewers || !all(canOpenViews, viewerPattern.MatchString) {
+			return nil, errInvalidViewer
+		}
+	}
 	isolation, version := r.Isolation, r.IsolationVersion
 	if inv.Isolation != "" {
 		if !slices.Contains([]string{IsolationNone, IsolationNono, IsolationSrt}, inv.Isolation) || !isolationVersionPattern.MatchString(inv.IsolationVersion) {
@@ -278,10 +292,10 @@ func ReportStatus(r Runner, presence string, inv Inventory, d Discovery) ([]kern
 	}
 	var out []kernel.Event
 	if !slices.Equal(harnesses, r.Harnesses) || !slices.Equal(repos, r.Repos) || isolation != r.Isolation || version != r.IsolationVersion ||
-		!slices.Equal(canServe, r.CanServe) || managed != r.ManagedBytes {
+		!slices.Equal(canServe, r.CanServe) || managed != r.ManagedBytes || !slices.Equal(canOpenViews, r.CanOpenViews) {
 		out = append(out, RunnerInventoryReported{
 			RunnerID: r.ID, AgentID: r.AgentID, Harnesses: orEmpty(harnesses), Repos: orEmpty(repos),
-			Isolation: isolation, IsolationVersion: version, CanServe: canServe, ManagedClonesBytes: managed,
+			Isolation: isolation, IsolationVersion: version, CanServe: canServe, ManagedClonesBytes: managed, CanOpenViews: nilIfEmpty(canOpenViews),
 		})
 	}
 	for _, repo := range repos {
@@ -352,6 +366,9 @@ func AgentPresence(runners []string) string {
 	return PresenceOffline
 }
 
+// viewerPattern is the name of a viewer a daemon can open a live view in (#706): `rex`.
+var viewerPattern = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,19}$`)
+
 var harnessPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
 
 // normalizeList trims, sorts and deduplicates.
@@ -364,6 +381,14 @@ func normalizeList(in []string) []string {
 	}
 	slices.Sort(out)
 	return slices.Compact(out)
+}
+
+// nilIfEmpty is nil for an empty list: an optional field of an event that is absent when there is nothing to say.
+func nilIfEmpty(s []string) []string {
+	if len(s) == 0 {
+		return nil
+	}
+	return s
 }
 
 func orEmpty(s []string) []string {

@@ -1,0 +1,22 @@
+{
+  "type": "runner.view_requested",
+  "version": 1,
+  "required": [
+    "agent_id",
+    "owner_id",
+    "request_id",
+    "runner_id",
+    "session_id",
+    "thread_id",
+    "viewer"
+  ],
+  "example": {
+    "request_id": "x",
+    "session_id": "x",
+    "thread_id": "x",
+    "agent_id": "x",
+    "runner_id": "x",
+    "owner_id": "x",
+    "viewer": "x"
+  }
+}

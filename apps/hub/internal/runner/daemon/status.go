@@ -48,8 +48,12 @@ func (d *Daemon) report(ctx context.Context, presence client.RunnerPresence) {
 	}
 	harnesses, repos := append([]string{}, d.cfg.Runner.Harnesses...), d.inventoryRepos()
 	canServe, managed := d.canServe(), d.managedBytes()
+	var views *[]string
+	if presence != client.RunnerPresenceOffline {
+		views = d.detectViewers(ctx) // Rex installed or removed meanwhile is picked up here (#706)
+	}
 	resp, err := d.cfg.API.ReportRunnerStatusWithResponse(ctx, &client.ReportRunnerStatusParams{IdempotencyKey: "status-" + uuid.NewString()},
-		client.RunnerStatusRequest{Presence: presence, Harnesses: &harnesses, Repos: &repos, CanServe: &canServe, ManagedClonesBytes: &managed, Isolation: d.isolationReport(), KeepingAwake: ptr(d.keepingAwake())})
+		client.RunnerStatusRequest{Presence: presence, Harnesses: &harnesses, Repos: &repos, CanServe: &canServe, ManagedClonesBytes: &managed, Isolation: d.isolationReport(), KeepingAwake: ptr(d.keepingAwake()), CanOpenViews: views})
 	if err == nil && resp.JSON200 == nil {
 		err = problemError("report_runner_status", resp.StatusCode(), resp.ApplicationproblemJSONDefault)
 	}
