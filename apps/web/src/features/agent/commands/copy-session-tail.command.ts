@@ -1,3 +1,4 @@
+import type { UnknownAction } from "@reduxjs/toolkit";
 import type { IClipboardAdapter } from "@/core/adapters/clipboard.adapter";
 import { type CommandHandler, defineCommand } from "@/core/commands/command";
 import { translate } from "@/core/i18n/translate";
@@ -13,21 +14,30 @@ export const CopySessionTailCommand = defineCommand<
 	boolean
 >("copy_session_tail", "local");
 
+/** Puts the tail command on the clipboard and returns the toast saying so (or that the browser refused). */
+export async function copySessionTail(
+	clipboard: IClipboardAdapter,
+	sessionId: string,
+	runnerName: string,
+): Promise<{ readonly copied: boolean; readonly notice: UnknownAction }> {
+	const copied = await clipboard.writeText(sessionTailCommand(sessionId));
+	const notice = copied
+		? infoRaised(
+				runnerName
+					? translate("session.tail.copiedOn", { runner: runnerName })
+					: translate("session.tail.copied"),
+			)
+		: noticeRaised({ code: "clipboard_denied", title: translate("session.tail.denied") });
+	return { copied, notice };
+}
+
 export function createCopySessionTailHandler(
 	clipboard: IClipboardAdapter,
 ): CommandHandler<ReturnType<typeof CopySessionTailCommand>> {
 	return async (command, { dispatch }) => {
 		const { sessionId, runnerName } = command.payload;
-		const copied = await clipboard.writeText(sessionTailCommand(sessionId));
-		dispatch(
-			copied
-				? infoRaised(
-						runnerName
-							? translate("session.tail.copiedOn", { runner: runnerName })
-							: translate("session.tail.copied"),
-					)
-				: noticeRaised({ code: "clipboard_denied", title: translate("session.tail.denied") }),
-		);
+		const { copied, notice } = await copySessionTail(clipboard, sessionId, runnerName);
+		dispatch(notice);
 		return copied;
 	};
 }

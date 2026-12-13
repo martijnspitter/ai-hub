@@ -15,6 +15,14 @@ export function NoticesView({ leading }: { leading?: ReactNode }) {
 						tone={notice.tone}
 						title={notice.message}
 						hint={notice.hint}
+						{...(notice.action
+							? {
+									action: {
+										label: notice.action.label,
+										onAction: () => handlers.onAction(notice.id),
+									},
+								}
+							: {})}
 						dismissLabel={translate("notices.dismiss")}
 						onDismiss={() => handlers.onDismiss(notice.id)}
 					/>

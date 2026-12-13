@@ -130,6 +130,7 @@ link, with the values its command needs; it appears in the command centre only w
 | `grant.revoke` | Revoke this thread grant | On the selected grant | `shift+x` | `revoke_wake_grant` |
 | `settings.runner.keepAwake` | Keep a runner's computer awake | Everywhere |  | `set_runner_settings` |
 | `session.copyTailCommand` | Copy terminal command | On a session of your agent | `c` | `copy_session_tail` |
+| `session.watch` | Watch live | On a session of your agent | `w` | `open_session_view` |
 | `settings.runner.placement` | Choose where my agent works in a repo | Everywhere |  |  |
 | `agents.filter` | Narrow the agents | Everywhere |  | `navigate` |
 | `agents.panelClose` | Close the agent's summary | With an agent's summary open | `escape` | `navigate` |

@@ -6,7 +6,7 @@ import { useLoadStatusRepository } from "@/core/repositories/use-request-status.
 import { useUiPrefsRepository } from "@/core/repositories/use-ui-prefs.repository";
 import { ActionServiceToken } from "@/core/services/action.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
-import { AgentServiceToken, useSessionTailRepository } from "@/features/agent";
+import { AgentServiceToken, sessionTailRun, useSessionTailRepository } from "@/features/agent";
 import { useNow } from "@/shared/lib/use-now";
 import {
 	useOverviewRevisionRepository,
@@ -95,8 +95,10 @@ export function useThreadOverview({
 			onToggleFold: (section: string) =>
 				void actions.runById("sidebar.toggleSection", contextOf({ section })),
 			onRetry: () => void service.loadOverview(scope, threadId),
-			onCopyTail: (sessionId: string, runnerName: string) =>
-				void actions.runById("session.copyTailCommand", contextOf({ sessionId, runnerName })),
+			onCopyTail: (sessionId: string, runnerName: string, viewers: readonly string[]) => {
+				const run = sessionTailRun(sessionId, runnerName, viewers);
+				void actions.runById(run.actionId, contextOf(run.data));
+			},
 			onJump: (messageId: string) =>
 				void actions.runById(
 					"nav.open",

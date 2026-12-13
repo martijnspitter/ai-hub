@@ -5,6 +5,10 @@ import type { ActedNote, AgentSession, Runner } from "../types/agent.types";
 export interface SessionTail {
 	readonly sessionId: string;
 	readonly runnerName: string | null;
+	/** The viewers its runner can open a live view in (#706); empty when none: then only "Copy terminal command". */
+	readonly viewers: readonly string[];
+	/** The button's label: "Watch live" with a viewer, "Copy terminal command" without (it replaces the copy). */
+	readonly label: string;
 	/** The quiet note of #608, when the session acted before saying what it would do; null otherwise. */
 	readonly actedNote: ActedNote | null;
 }
@@ -33,6 +37,22 @@ export interface SessionTailLookup {
 	ofThread(threadId: string, agentId: string): SessionTail | null;
 }
 
+/** What the session-line button runs: "Watch live" when a viewer is there, else "Copy terminal command" (#706). */
+export function sessionTailRun(
+	sessionId: string,
+	runnerName: string,
+	viewers: readonly string[],
+): { readonly actionId: string; readonly data: Readonly<Record<string, string>> } {
+	return {
+		actionId: viewers.length > 0 ? "session.watch" : "session.copyTailCommand",
+		data: { sessionId, runnerName, viewers: viewers.join(",") },
+	};
+}
+
+function tailLabel(viewers: readonly string[]): string {
+	return translate(viewers.length > 0 ? "session.watch.label" : "session.tail.copy");
+}
+
 /** The command that follows a session's transcript on the machine that runs it (`hub session tail`, #400). */
 export function sessionTailCommand(sessionId: string): string {
 	return `hub session tail ${sessionId} --follow`;
@@ -43,9 +63,12 @@ function tailOf(
 	runners: Readonly<Record<string, Runner>> | null,
 ): SessionTail {
 	const runner = session.runnerId ? runners?.[session.runnerId] : undefined;
+	const viewers = runner?.canOpenViews ?? [];
 	return {
 		sessionId: session.id,
 		runnerName: runner?.name ?? null,
+		viewers,
+		label: tailLabel(viewers),
 		actedNote: actedNoteOf(session),
 	};
 }
@@ -66,7 +89,9 @@ export function createSessionTailLookup(
 			if (session && session.agentId !== agentId) {
 				return null;
 			}
-			return session ? tailOf(session, runners) : { sessionId, runnerName: null, actedNote: null };
+			return session
+				? tailOf(session, runners)
+				: { sessionId, runnerName: null, viewers: [], label: tailLabel([]), actedNote: null };
 		},
 		ofThread(threadId, agentId) {
 			if (!isMine(agentId)) {

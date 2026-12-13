@@ -9,24 +9,32 @@ interface NoticeViewModel {
 	readonly message: string;
 	readonly hint: string | null;
 	readonly tone: "danger" | "success";
+	readonly action: { readonly label: string; readonly noticeId: string } | null;
 }
 
 /** Failed commands, as raised by the problem middleware. Known problem codes get translated copy (ADR-0019). */
 export function useNotices() {
 	const actions = useInjected(ActionServiceToken);
 	const notices = useNoticesRepository();
-	const items: readonly NoticeViewModel[] = notices.map(({ id, failure, tone }) => {
+	const items: readonly NoticeViewModel[] = notices.map(({ id, failure, tone, action }) => {
 		const key = `problem.${failure.code}`;
 		return {
 			id,
 			message: isTranslationKey(key) ? translate(key) : failure.title,
 			hint: failure.hint ?? null,
 			tone,
+			action: action ? { label: action.label, noticeId: id } : null,
 		};
 	});
 	return {
 		viewModel: { items },
 		handlers: {
+			onAction: (noticeId: string) => {
+				const action = notices.find((n) => n.id === noticeId)?.action;
+				if (action) {
+					void actions.runById(action.actionId, contextOf(action.data));
+				}
+			},
 			onDismiss: (noticeId: string) =>
 				void actions.runById("notice.dismiss", contextOf({ noticeId })),
 		},

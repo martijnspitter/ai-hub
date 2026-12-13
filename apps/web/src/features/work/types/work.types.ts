@@ -103,6 +103,9 @@ export interface WorkItemViewModel {
 	readonly copyTail: {
 		readonly sessionId: string;
 		readonly runnerName: string;
+		/** The viewers its runner can open a live view in (#706), and the button's label for it. */
+		readonly viewers: readonly string[];
+		readonly label: string;
 		/** #608: the quiet "acted before saying what it would do" note. */
 		readonly actedNote: ActedNote | null;
 	} | null;

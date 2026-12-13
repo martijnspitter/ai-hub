@@ -19,6 +19,8 @@ export const agentEventTypes = [
 	RUNNER_REVOKED,
 	RUNNER_KEEP_AWAKE_SET,
 	RUNNER_KEEPING_AWAKE_CHANGED,
+	// Not projected by this feature: core/store/notices.slice.ts shows the daemon's answer as a notice (#706).
+	"runner.view_answered",
 	THREAD_SESSION_STARTED,
 	THREAD_SESSION_HELD,
 	THREAD_SESSION_RELEASED,

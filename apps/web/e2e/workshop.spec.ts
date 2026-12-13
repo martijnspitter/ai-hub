@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { expect, type Locator, type Page, type TestInfo, test } from "./fixtures";
 import { mockEventStream, mockServerInfo, mockSession } from "./hub-mocks";
-import { docScreenshotPath } from "./screenshots";
+import { docScreenshotPath, screenshotPath } from "./screenshots";
 import { animationsDone } from "./settle";
 
 const themes = ["light", "dark", "high-contrast"] as const;
@@ -49,10 +49,16 @@ async function shoot(target: Locator, name: string, info: TestInfo, docName?: st
 	if (process.env.DOC_SCREENSHOTS && docName) {
 		await target.screenshot({ path: docScreenshotPath(docName), animations: "disabled" });
 	}
+	if (process.env.CI) {
+		// CI's `screenshots` artifact carries every shot under workshop-baselines/, named as its snapshot.
+		const out = screenshotPath(`workshop-baselines/${name}`);
+		mkdirSync(dirname(out), { recursive: true });
+		writeFileSync(out, body);
+	}
 	if (process.env.UPDATE_WORKSHOP_BASELINES) {
-		// `UPDATE_WORKSHOP_BASELINES=1 make e2e` records this platform's baselines. Linux ones: run CI once with that env on
-		// the e2e step and an upload-artifact of e2e/workshop.spec.ts-snapshots (a temporary commit), then commit the
-		// `-linux` files from the artifact; the runner's fonts differ from any local Docker image.
+		// `UPDATE_WORKSHOP_BASELINES=1 make e2e` records this platform's baselines. Linux ones come from CI's `screenshots`
+		// artifact: download the run's artifact and copy workshop-baselines/*.png to e2e/workshop.spec.ts-snapshots/*-chromium-linux.png;
+		// the runner's fonts differ from any local Docker image.
 		mkdirSync(dirname(info.snapshotPath(name)), { recursive: true });
 		writeFileSync(info.snapshotPath(name), body);
 	}

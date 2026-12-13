@@ -7,7 +7,7 @@ import { shortRepo } from "@/shared/lib/repos";
 import { compareTimestamps } from "@/shared/lib/timestamps";
 import type { BadgeTone } from "@/shared/ui/badge";
 import type { AgentSession, Presence, Runner, SessionState, WakeGrant } from "../types/agent.types";
-import type { SessionTail, SessionTailLookup } from "./session-tail.mapper";
+import { type SessionTail, type SessionTailLookup, sessionTailRun } from "./session-tail.mapper";
 
 export interface PresenceViewModel {
 	readonly label: string;
@@ -215,7 +215,11 @@ export function toCockpitRows(
 			id: session.id,
 			itemContexts: session.copyTail ? ["own-session"] : [],
 			itemData: session.copyTail
-				? { sessionId: session.copyTail.sessionId, runnerName: session.copyTail.runnerName ?? "" }
+				? sessionTailRun(
+						session.copyTail.sessionId,
+						session.copyTail.runnerName ?? "",
+						session.copyTail.viewers,
+					).data
 				: {},
 		})),
 		...grants.map((grant) => ({

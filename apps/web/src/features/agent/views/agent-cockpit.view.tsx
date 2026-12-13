@@ -152,10 +152,11 @@ export function AgentCockpitView() {
 											handlers.onCopyTail(
 												session.copyTail.sessionId,
 												session.copyTail.runnerName ?? "",
+												session.copyTail.viewers,
 											)
 										}
 									>
-										{translate("session.tail.copy")}
+										{session.copyTail.label}
 									</Button>
 								</div>
 							)}

@@ -52,6 +52,7 @@ const laptop: Runner = {
 	isolation: { name: "none", version: "" },
 	keepAwake: false,
 	keepingAwake: false,
+	canOpenViews: [],
 };
 const session: AgentSession = {
 	id: "ses_1",
@@ -178,6 +179,7 @@ describe("agent slice", () => {
 		expect(selectRunners(offline)?.run_laptop).toMatchObject({
 			keepAwake: true,
 			keepingAwake: false,
+			canOpenViews: [],
 		});
 		const released = given(
 			...on,

@@ -191,6 +191,8 @@ describe("toWorkSelectables", () => {
 		const item = workItemViewModel(session, now, {
 			sessionId: "ses_1",
 			runnerName: "anna-mbp",
+			viewers: [],
+			label: "Copy terminal command",
 			actedNote: null,
 		});
 		const [selectable] = toWorkSelectables(
@@ -212,7 +214,15 @@ describe("copy terminal command on session lines", () => {
 	};
 	const tails = (mine: string) => ({
 		ofSession: (sessionId: string, agentId: string) =>
-			agentId === mine ? { sessionId, runnerName: null, actedNote: null } : null,
+			agentId === mine
+				? {
+						sessionId,
+						runnerName: null,
+						viewers: [],
+						label: "Copy terminal command",
+						actedNote: null,
+					}
+				: null,
 		ofThread: () => null,
 	});
 
@@ -221,6 +231,8 @@ describe("copy terminal command on session lines", () => {
 		expect(agent?.idleItems[0]?.copyTail).toEqual({
 			sessionId: "ses_1",
 			runnerName: "",
+			viewers: [],
+			label: "Copy terminal command",
 			actedNote: null,
 		});
 	});

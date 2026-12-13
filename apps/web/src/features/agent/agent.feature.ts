@@ -18,6 +18,10 @@ import { ListRunnersCommand } from "./commands/list-runners.command";
 import { ListThreadSessionsCommand } from "./commands/list-thread-sessions.command";
 import { ListWakeGrantsCommand } from "./commands/list-wake-grants.command";
 import {
+	createOpenSessionViewHandler,
+	OpenSessionViewCommand,
+} from "./commands/open-session-view.command";
+import {
 	createRevokeWakeGrantHandler,
 	RevokeWakeGrantCommand,
 } from "./commands/revoke-wake-grant.command";
@@ -61,6 +65,10 @@ function registerAgentFeature(container: Container, bus: CommandBus): void {
 	bus.register(ListThreadSessionsCommand, ListThreadSessionsCommand.handler(adapter));
 	bus.register(ListWakeGrantsCommand, ListWakeGrantsCommand.handler(adapter));
 	bus.register(CopySessionTailCommand, createCopySessionTailHandler(createClipboardAdapter()));
+	bus.register(
+		OpenSessionViewCommand,
+		createOpenSessionViewHandler(adapter, createClipboardAdapter()),
+	);
 	bus.register(RevokeWakeGrantCommand, createRevokeWakeGrantHandler(adapter));
 	bus.register(SetRunnerSettingsCommand, createSetRunnerSettingsHandler(adapter));
 }

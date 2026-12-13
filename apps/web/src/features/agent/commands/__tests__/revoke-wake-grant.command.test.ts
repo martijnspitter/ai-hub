@@ -16,6 +16,7 @@ describe("RevokeWakeGrantCommand handler", () => {
 		const handler = createRevokeWakeGrantHandler({
 			getAgentPresence: () => Promise.reject(new Error("unused")),
 			setRunnerKeepAwake: async () => {},
+			openSessionView: async () => {},
 			listRunners: async () => [],
 			listThreadSessions: async () => [],
 			listWakeGrants: async () => [],

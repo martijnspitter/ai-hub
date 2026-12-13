@@ -35,6 +35,7 @@ describe("agent view models", () => {
 			isolation: { name: "none" as const, version: "" },
 			keepAwake: false,
 			keepingAwake: false,
+			canOpenViews: [],
 		};
 		const list = runnersViewModel([
 			{ ...base, id: "a", name: "a", presence: "offline" },

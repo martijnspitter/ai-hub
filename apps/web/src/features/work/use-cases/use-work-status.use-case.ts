@@ -6,7 +6,7 @@ import { useInjected } from "@/core/di/use-injected";
 import { useLoadStatusRepository } from "@/core/repositories/use-request-status.repository";
 import { ActionServiceToken } from "@/core/services/action.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
-import { AgentServiceToken, useSessionTailRepository } from "@/features/agent";
+import { AgentServiceToken, sessionTailRun, useSessionTailRepository } from "@/features/agent";
 import {
 	useWorkChangesRepository,
 	useWorkStatusRepository,
@@ -63,8 +63,10 @@ export function useWorkStatus() {
 			...list.handlers,
 			onRetry: () => void scopes.track(scope, "work", () => service.loadStatus()),
 			onStop: (sessionId: string) => void actions.runById("session.stop", contextOf({ sessionId })),
-			onCopyTail: (sessionId: string, runnerName: string) =>
-				void actions.runById("session.copyTailCommand", contextOf({ sessionId, runnerName })),
+			onCopyTail: (sessionId: string, runnerName: string, viewers: readonly string[]) => {
+				const run = sessionTailRun(sessionId, runnerName, viewers);
+				void actions.runById(run.actionId, contextOf(run.data));
+			},
 			onStopSubAgent: (swarmId: string, number: number) =>
 				void actions.runById("subAgent.stop", contextOf({ swarmId, number: String(number) })),
 		},

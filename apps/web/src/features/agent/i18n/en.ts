@@ -70,4 +70,8 @@ export const en = {
 	"actions.grant.choose": "Revoke a grant…",
 	"actions.grant.revoke": "Revoke this thread grant",
 	"actions.session.copyTailCommand": "Copy terminal command",
+	"actions.session.watch": "Watch live",
+	"session.watch.label": "Watch live",
+	"session.watch.opened": "Opened the live view",
+	"session.watch.failed": "Couldn't open the live view",
 } as const;

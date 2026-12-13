@@ -10,8 +10,16 @@ import { whereLabel } from "@/features/command-centre/services/keyboard-help.map
 /** A context whose data has every key, so an action's command can be made and named. */
 const anyData = new Proxy({} as Record<string, string>, { get: () => "x", has: () => true });
 
+/** The same without `viewers` (#706): an action that is offered only where no viewer is reported (copying instead of watching). */
+const anyDataNoViewers = new Proxy({} as Record<string, string>, {
+	get: (_, key) => (key === "viewers" ? "" : "x"),
+	has: () => true,
+});
+
 function commandOf(action: ActionDefinition): string {
-	const command = action.command({ contexts: [], data: anyData });
+	const command =
+		action.command({ contexts: [], data: anyData }) ??
+		action.command({ contexts: [], data: anyDataNoViewers });
 	return command ? `\`${command.type}\`` : "";
 }
 

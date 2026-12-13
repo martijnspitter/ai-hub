@@ -1,5 +1,7 @@
 import { createSlice, nanoid, type PayloadAction } from "@reduxjs/toolkit";
 import type { CommandFailure } from "../commands/command";
+import { translate } from "../i18n/translate";
+import { eventsReceived, isEventOfType } from "./events";
 
 /** A user-visible notice about a failed command, raised by the problem middleware. */
 export interface Notice {
@@ -7,6 +9,12 @@ export interface Notice {
 	readonly failure: CommandFailure;
 	/** `danger` for a failed command; `success` for a short confirmation ("Copied"), raised by `infoRaised`. */
 	readonly tone: "danger" | "success";
+	/** The one thing to do about it: an action (`actionId`, run with `data`) under a translated label. */
+	readonly action?: {
+		readonly label: string;
+		readonly actionId: string;
+		readonly data: Readonly<Record<string, string>>;
+	};
 }
 
 interface NoticesState {
@@ -48,6 +56,35 @@ const noticesSlice = createSlice({
 		noticeDismissed(state, action: PayloadAction<string>) {
 			state.items = state.items.filter((notice) => notice.id !== action.payload);
 		},
+	},
+	extraReducers: (builder) => {
+		// The runner's daemon answers a "Watch live" request (#706) with the sentence to show: a confirmation, or why it
+		// failed, with "Copy terminal command" to fall back to.
+		builder.addCase(eventsReceived, (state, action) => {
+			for (const event of action.payload) {
+				if (!isEventOfType(event, "runner.view_answered")) {
+					continue;
+				}
+				const { result, notice: said, session_id } = event.payload;
+				const failed = result === "failed";
+				const title = said || translate(failed ? "session.watch.failed" : "session.watch.opened");
+				const notice: Notice = {
+					id: nanoid(),
+					failure: { code: failed ? "view_failed" : "info", title },
+					tone: failed ? "danger" : "success",
+					...(failed
+						? {
+								action: {
+									label: translate("session.tail.copy"),
+									actionId: "session.copyTailCommand",
+									data: { sessionId: session_id },
+								},
+							}
+						: {}),
+				};
+				state.items = [...state.items, notice].slice(-maxNotices);
+			}
+		});
 	},
 });
 
