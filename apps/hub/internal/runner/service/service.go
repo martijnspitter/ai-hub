@@ -2,8 +2,9 @@
 // user unit on Linux. It writes the service file and drives launchctl or systemctl through an injected Exec (an
 // argv, never a shell string), so tests record the commands and never touch the real service manager.
 //
-// The service file holds only what the service manager needs: the hub binary and `daemon run`, the PATH recorded by
-// `hub daemon start`, HUB_CONFIG_DIR when it is set, and the log file. The daemon's settings live in daemon.env in
+// The service file holds only what the service manager needs: the command (the person's login shell running
+// `exec hub daemon run`, #710: the daemon gets the shell's environment at run time, none of it written here),
+// HUB_CONFIG_DIR when it is set, and the log file. The daemon's settings live in daemon.env in
 // the config dir, which `hub daemon run` reads; nothing secret is in either.
 package service
 
@@ -35,7 +36,7 @@ type Exec func(ctx context.Context, name string, args ...string) ([]byte, error)
 type Spec struct {
 	Executable string            // the hub binary
 	Args       []string          // daemon run
-	Env        map[string]string // PATH, HUB_CONFIG_DIR, MarkerEnv: nothing secret
+	Env        map[string]string // HUB_CONFIG_DIR, MarkerEnv: nothing secret
 }
 
 // State is where the service is.

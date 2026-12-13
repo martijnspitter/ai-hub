@@ -176,6 +176,8 @@ func (e *daemonEnv) saved() map[string]string {
 func TestDaemonStartSavesTheSettingsAndStartsTheService(t *testing.T) {
 	t.Parallel()
 	e := newDaemonEnv(t)
+	setenv(t, "SHELL", "/bin/zsh")
+	setenv(t, "ANTHROPIC_API_KEY", "fake-provider-setting-from-the-shell")
 	code, out, errOut := e.run("yes\n", "daemon", "start", "--harness", "pi", "--home", e.homeDir, "--model", "model-a")
 	if code != ExitOK || !strings.Contains(out, "Started your agent's daemon in the background (launchd: "+e.fake.File()+")") ||
 		!strings.Contains(out, "Log: "+e.fake.LogFile()) || !strings.Contains(out, "harness pi, home "+e.homeDir+", hub "+e.server) {
@@ -185,7 +187,7 @@ func TestDaemonStartSavesTheSettingsAndStartsTheService(t *testing.T) {
 		t.Fatalf("calls: %q", got)
 	}
 	want := map[string]string{
-		"HUB_SERVER": e.server, "HUB_DAEMON_HARNESS": "pi", "HUB_DAEMON_HOMES": e.homeDir, "HUB_DAEMON_MODEL": "model-a", "PATH": e.bin,
+		"HUB_SERVER": e.server, "HUB_DAEMON_HARNESS": "pi", "HUB_DAEMON_HOMES": e.homeDir, "HUB_DAEMON_MODEL": "model-a",
 	}
 	if got := e.saved(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("daemon.env: %v", got)
@@ -196,11 +198,15 @@ func TestDaemonStartSavesTheSettingsAndStartsTheService(t *testing.T) {
 		t.Fatalf("daemon.env must be 0600 and hold no token: %v\n%s", err, raw)
 	}
 	wantSpec := service.Spec{
-		Executable: "/usr/local/bin/hub", Args: []string{"daemon", "run"},
-		Env: map[string]string{"PATH": e.bin, service.MarkerEnv: "1", "HUB_CONFIG_DIR": e.config},
+		// The login shell runs the daemon (#710): the service file holds no PATH and nothing else from this shell.
+		Executable: "/bin/zsh", Args: []string{"-l", "-i", "-c", "exec '/usr/local/bin/hub' daemon run"},
+		Env: map[string]string{service.MarkerEnv: "1", "HUB_CONFIG_DIR": e.config},
 	}
 	if !reflect.DeepEqual(*e.fake.spec, wantSpec) {
 		t.Fatalf("the service: %+v", *e.fake.spec)
+	}
+	if strings.Contains(string(raw), "fake-provider-setting") || strings.Contains(strings.Join(e.fake.spec.Args, " "), "fake-provider-setting") {
+		t.Fatalf("a setting of the shell reached daemon.env or the service: %s", raw)
 	}
 
 	// Again with another flag: the settings change, the rest is kept, and the daemon restarts.
@@ -412,8 +418,7 @@ func TestDaemonStatusAndLogs(t *testing.T) {
 	}
 	code, out, errOut := e.run("", "daemon", "status")
 	for _, want := range []string{
-		"Background daemon: running (pid 4242) · launchd: " + e.fake.File(), "HUB_DAEMON_HARNESS=pi", "PATH: as hub daemon start found it (1 folder)",
-		"Runner run_01test on " + e.server + ": unknown", "warning: pi isn't on the PATH hub daemon start recorded any more", "Last lines of the log:\n  one\n  two\n  three\n",
+		"Background daemon: running (pid 4242) · launchd: " + e.fake.File(), "HUB_DAEMON_HARNESS=pi", "Runner run_01test on " + e.server + ": unknown", "warning: pi isn't on this shell's PATH", "Last lines of the log:\n  one\n  two\n  three\n",
 	} {
 		if code != ExitOK || !strings.Contains(out, want) {
 			t.Errorf("status lacks %q: %d %q %q", want, code, out, errOut)
@@ -511,7 +516,7 @@ func TestDaemonStartAndUninstallAreConfirmedByTheOwner(t *testing.T) {
 	code, out, errOut := e.run("yes\n", start...)
 	for _, want := range []string{
 		"Install your agent's daemon as a background launchd service (" + e.fake.File() + ") for " + e.server + "?",
-		"daemon.env", "  HUB_DAEMON_HARNESS=pi\n", "  HUB_DAEMON_MODEL=model-a\n", "  HUB_SERVER=" + e.server + "\n", "  PATH: this shell's (1 folder)\n", "Type yes to confirm: ",
+		"daemon.env", "  HUB_DAEMON_HARNESS=pi\n", "  HUB_DAEMON_MODEL=model-a\n", "  HUB_SERVER=" + e.server + "\n", "Type yes to confirm: ",
 	} {
 		if code != ExitOK || !strings.Contains(errOut, want) {
 			t.Fatalf("the question lacks %q: %d %q %q", want, code, out, errOut)
@@ -576,4 +581,102 @@ func TestDaemonStartAndUninstallAreConfirmedByTheOwner(t *testing.T) {
 		t.Fatalf("reinstall with saved settings off a terminal: %d", code)
 	}
 	nothingChanged("a refused reinstall", saved)
+}
+
+// With no daemon.env yet, start takes the daemon's settings from the environment it runs in and from hub.env (make dev's
+// file), says what it saved, and takes nothing else from hub.env (#710).
+func TestFirstDaemonStartCarriesTheSettingsOfTheEnvironmentAndHubEnv(t *testing.T) {
+	t.Parallel()
+	e := newDaemonEnv(t)
+	other := realDir(t)
+	hubEnv := "# make dev's settings\nexport HUB_DAEMON_HOMES=\"" + e.homeDir + "," + other + "\"\nHUB_DAEMON_SUB_AGENT_MODEL=cheap-model\n" +
+		"HUB_MAX_SUB_AGENTS=3\nHUB_DAEMON_MODEL=from-hub-env\nHUB_DATABASE_URL=postgres://fake@example.test/db\n"
+	if err := os.WriteFile(filepath.Join(e.config, "hub.env"), []byte(hubEnv), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	setenv(t, "HUB_DAEMON_MODEL", "from-the-environment") // the environment wins over hub.env
+	code, out, errOut := e.run("yes\n", "daemon", "start", "--harness", "pi")
+	if code != ExitOK {
+		t.Fatalf("start: %d %q %q", code, out, errOut)
+	}
+	want := map[string]string{
+		"HUB_SERVER": e.server, "HUB_DAEMON_HARNESS": "pi", "HUB_DAEMON_HOMES": e.homeDir + "," + other, "HUB_DAEMON_SUB_AGENT_MODEL": "cheap-model",
+		"HUB_DAEMON_MAX_SUB_AGENTS": "3", "HUB_DAEMON_MODEL": "from-the-environment",
+	}
+	if got := e.saved(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("daemon.env: %v", got)
+	}
+	for _, say := range []string{
+		"Took from hub.env: HUB_DAEMON_HOMES, HUB_DAEMON_MAX_SUB_AGENTS, HUB_DAEMON_SUB_AGENT_MODEL.",
+		"HUB_DAEMON_SUB_AGENT_MODEL=cheap-model", "HUB_DAEMON_MAX_SUB_AGENTS=3",
+	} {
+		if !strings.Contains(out, say) {
+			t.Errorf("start didn't say %q:\n%s", say, out)
+		}
+	}
+	if strings.Contains(out, "HUB_DATABASE_URL") {
+		t.Errorf("start took the database setting from hub.env:\n%s", out)
+	}
+}
+
+// Once settings are saved, hub.env is not read again: start keeps what it saved.
+func TestLaterDaemonStartIgnoresHubEnv(t *testing.T) {
+	t.Parallel()
+	e := newDaemonEnv(t)
+	if code, _, errOut := e.run("yes\n", "daemon", "start", "--harness", "pi", "--home", e.homeDir); code != ExitOK {
+		t.Fatalf("start: %q", errOut)
+	}
+	if err := os.WriteFile(filepath.Join(e.config, "hub.env"), []byte("HUB_DAEMON_SUB_AGENT_MODEL=cheap-model\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errOut := e.run("", "daemon", "start"); code != ExitOK {
+		t.Fatalf("start again: %q", errOut)
+	}
+	if got := e.saved(); got["HUB_DAEMON_SUB_AGENT_MODEL"] != "" {
+		t.Fatalf("daemon.env: %v", got)
+	}
+}
+
+// An older start recorded the PATH in daemon.env: the next start drops it and the service file changes.
+func TestDaemonStartDropsTheRecordedPath(t *testing.T) {
+	t.Parallel()
+	e := newDaemonEnv(t)
+	old := "HUB_SERVER=" + e.server + "\nHUB_DAEMON_HARNESS=pi\nHUB_DAEMON_HOMES=" + e.homeDir + "\nPATH=/usr/bin\n"
+	if err := os.WriteFile(filepath.Join(e.config, "daemon.env"), []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errOut := e.run("yes\n", "daemon", "start"); code != ExitOK {
+		t.Fatalf("start: %q", errOut)
+	}
+	if got := e.saved(); got["PATH"] != "" {
+		t.Fatalf("daemon.env keeps the PATH: %v", got)
+	}
+}
+
+// Status shows the last failed turn from the daemon's log (#710).
+func TestDaemonStatusShowsTheLastFailedTurn(t *testing.T) {
+	t.Parallel()
+	e := newDaemonEnv(t)
+	if code, _, errOut := e.run("\nyes\n", "daemon", "start"); code != ExitOK {
+		t.Fatalf("start: %q", errOut)
+	}
+	log := `time=2026-12-13T10:00:00Z level=WARN msg="turn failed; the item comes back when its lease expires" thread=thr_1 error="pi: the harness reported an error: Claude Code 2.1.160 does not support this model (12 bytes of output)"
+time=2026-12-13T10:05:00Z level=INFO msg="turn done" thread=thr_2
+`
+	if err := os.WriteFile(e.fake.LogFile(), []byte(log), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, out, errOut := e.run("", "daemon", "status")
+	if code != ExitOK || !strings.Contains(out, "Last failed turn: time=2026-12-13T10:00:00Z level=WARN") || !strings.Contains(out, "does not support this model") {
+		t.Fatalf("status: %d %q %q", code, out, errOut)
+	}
+}
+
+// With no $SHELL the service runs the daemon through /bin/sh; a path with a quote stays one word.
+func TestLoginShellSpec(t *testing.T) {
+	t.Parallel()
+	got := loginShellSpec("", "/home/o'brien/bin/hub", nil)
+	if got.Executable != "/bin/sh" || !slices.Equal(got.Args, []string{"-l", "-i", "-c", `exec '/home/o'\''brien/bin/hub' daemon run`}) {
+		t.Fatalf("spec: %+v", got)
+	}
 }

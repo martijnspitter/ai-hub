@@ -77,9 +77,15 @@ func newDaemonStartCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer)
 a systemd user unit on Linux) and start it. It starts at login and again a little after it stops unexpectedly.
 
 The settings are the flags you give, else the environment (HUB_SERVER, HUB_DAEMON_*), else what start saved before:
-run it again with other flags to change them, and it restarts the daemon. With no home folder named, the daemon
-works from the folder you run start in. It records the PATH of this shell: the harness, node, git and hub must be on
-it. The first time on a terminal it asks for the harness (or give --harness).
+run it again with other flags to change them, and it restarts the daemon. The first time (no daemon.env yet) the
+environment includes ~/.config/ai-hub/hub.env when there is one (make dev loads it): HUB_DAEMON_HOMES, the models and
+HUB_MAX_SUB_AGENTS are saved from it, and start says what it saved. With no home folder named, the daemon works from
+the folder you run start in. The first time on a terminal it asks for the harness (or give --harness).
+
+The service starts hub daemon through your login shell ($SHELL -l -i -c 'exec hub daemon run'): the daemon sees your
+shell's environment as a new terminal does (PATH, nvm, provider settings, API keys), and none of it is written to the
+service file or to daemon.env. Restart it after changing your shell setup: hub daemon restart. A shell setup that
+asks questions or waits for a terminal blocks the daemon: keep it quiet when the shell isn't interactive.
 
 Owner-only (ADR-0027): when it would install the service or change the settings, it shows them and asks you to type
 yes on a terminal; an agent's shell is refused. A start that changes nothing asks nothing.
@@ -105,6 +111,7 @@ type daemonStartResult struct {
 	SettingsFile string            `json:"settings_file"`
 	Settings     map[string]string `json:"settings"`
 	Notes        []string          `json:"notes,omitempty"`
+	FromHubEnv   []string          `json:"from_hub_env,omitempty"` // settings taken from hub.env (the first start)
 }
 
 // startDaemonService is hub daemon start. confirmed: the owner already said yes on this terminal (hub daemon login's
@@ -118,8 +125,18 @@ func startDaemonService(ctx context.Context, base *options, f *daemonFlags, conf
 	if err != nil {
 		return err
 	}
+	delete(saved, "PATH") // an older start recorded it; the login shell gives the PATH now
+	first := len(saved) == 0
 	opts := *base
 	opts.sys.getenv = withDaemonEnv(base.sys.env, saved)
+	var fromHubEnv map[string]string
+	if first {
+		// No settings saved yet: what make dev's hub.env sets for the daemon is carried over, beneath the environment.
+		if fromHubEnv, err = hubEnvForDaemon(base.sys.env); err != nil {
+			return err
+		}
+		opts.sys.getenv = withFallbackEnv(opts.sys.getenv, fromHubEnv)
+	}
 	getenv := opts.sys.env
 	if err := askHarness(&opts, f, stdin, stderr); err != nil {
 		return err
@@ -129,25 +146,26 @@ func startDaemonService(ctx context.Context, base *options, f *daemonFlags, conf
 	}
 	cwd, _ := os.Getwd()
 	server := serverURL(getenv, opts.server)
-	settings, err := f.settings(getenv, server, base.sys.env("PATH"), cwd)
+	settings, err := f.settings(getenv, server, cwd)
 	if err != nil {
 		return err
 	}
-	if err := checkDaemonStart(ctx, &opts, m, f, settings); err != nil {
+	path := base.sys.env("PATH") // the login shell's differs a little; this is what start can check
+	if err := checkDaemonStart(ctx, &opts, m, f, settings, path); err != nil {
 		return err
 	}
-	for _, w := range pathWarnings(settings) {
+	for _, w := range pathWarnings(path) {
 		_, _ = fmt.Fprintln(stderr, "warning: "+w)
 	}
 	exe, err := opts.sys.services.executable()
 	if err != nil {
 		return &exitError{code: ExitError, msg: "can't tell which hub binary is running: " + err.Error()}
 	}
-	env := map[string]string{"PATH": settings["PATH"], service.MarkerEnv: "1"}
+	env := map[string]string{service.MarkerEnv: "1"} // nothing from the shell: the login shell supplies it at run time
 	if dir := base.sys.env("HUB_CONFIG_DIR"); dir != "" {
 		env["HUB_CONFIG_DIR"] = absPath(dir)
 	}
-	spec := service.Spec{Executable: exe, Args: []string{"daemon", "run"}, Env: env}
+	spec := loginShellSpec(base.sys.env("SHELL"), exe, env)
 	if !confirmed {
 		if err := confirmDaemonStart(base, m, spec, saved, settings, stdin, stderr); err != nil {
 			return err
@@ -158,6 +176,12 @@ func startDaemonService(ctx context.Context, base *options, f *daemonFlags, conf
 		return err
 	}
 	res := daemonStartResult{Manager: m.Kind(), ServiceFile: m.File(), LogFile: m.LogFile(), SettingsFile: settingsFile, Settings: settings}
+	for k, v := range fromHubEnv {
+		if settings[k] == v && base.sys.env(k) == "" {
+			res.FromHubEnv = append(res.FromHubEnv, k)
+		}
+	}
+	slices.Sort(res.FromHubEnv)
 	res.Action, err = applyDaemonService(ctx, m, spec, !maps.Equal(saved, settings))
 	if err != nil {
 		return &exitError{code: ExitError, msg: "couldn't start the background daemon: " + err.Error(), hint: "see hub daemon status and hub daemon logs; hub daemon run runs it in the foreground"}
@@ -210,21 +234,15 @@ func writeSettingsChange(b *strings.Builder, saved, settings map[string]string) 
 	for _, k := range keys {
 		v, now := settings[k]
 		old, was := saved[k]
-		sep, show := "=", func(v string) string { return v }
-		if k == "PATH" { // a long list: its size, and whether it changed
-			sep, show = ": ", func(v string) string { return "this shell's (" + folders(v) + ")" }
-		}
 		switch {
 		case !now:
-			fmt.Fprintf(b, "  %s: removed (was %s)\n", k, show(old))
-		case was && old != v && k == "PATH":
-			fmt.Fprintf(b, "  %s%s%s (changed)\n", k, sep, show(v))
+			fmt.Fprintf(b, "  %s: removed (was %s)\n", k, old)
 		case was && old != v:
-			fmt.Fprintf(b, "  %s%s%s (was %s)\n", k, sep, show(v), old)
+			fmt.Fprintf(b, "  %s=%s (was %s)\n", k, v, old)
 		case !was && len(saved) > 0:
-			fmt.Fprintf(b, "  %s%s%s (new)\n", k, sep, show(v))
+			fmt.Fprintf(b, "  %s=%s (new)\n", k, v)
 		default:
-			fmt.Fprintf(b, "  %s%s%s\n", k, sep, show(v))
+			fmt.Fprintf(b, "  %s=%s\n", k, v)
 		}
 	}
 }
@@ -271,7 +289,7 @@ func askHarness(opts *options, f *daemonFlags, stdin io.Reader, stderr io.Writer
 
 // checkDaemonStart refuses a start that couldn't run: an unknown or missing harness, a sandbox that isn't there, no
 // runner on this machine for the hub, a hand-written service that runs hub daemon too, or a daemon in the foreground.
-func checkDaemonStart(ctx context.Context, opts *options, m service.Manager, f *daemonFlags, settings map[string]string) error {
+func checkDaemonStart(ctx context.Context, opts *options, m service.Manager, f *daemonFlags, settings map[string]string, path string) error {
 	recipe, ok := daemon.Recipes[f.harness]
 	if !ok {
 		return &exitError{code: ExitUsage, msg: "unknown harness " + f.harness, hint: "use one of: " + strings.Join(daemon.HarnessNames(), ", ")}
@@ -279,8 +297,8 @@ func checkDaemonStart(ctx context.Context, opts *options, m service.Manager, f *
 	if f.bin != "" {
 		recipe.Bin = f.bin
 	}
-	if _, err := lookPathIn(recipe.Bin, settings["PATH"]); err != nil {
-		return &exitError{code: ExitConfig, msg: "can't find " + recipe.Bin + " on this shell's PATH", hint: "install it, or pass its path with --harness-bin: the background daemon uses the PATH of the shell that runs hub daemon start"}
+	if _, err := lookPathIn(recipe.Bin, path); err != nil {
+		return &exitError{code: ExitConfig, msg: "can't find " + recipe.Bin + " on this shell's PATH", hint: "install it, or pass its path with --harness-bin: the background daemon runs in your login shell, so put it on the PATH your shell setup (.zshrc, .profile) gives"}
 	}
 	if f.permissionMode != "" && f.permissionMode != daemon.PermissionAcceptEdits && f.permissionMode != daemon.PermissionBypassPermissions {
 		return &exitError{code: ExitUsage, msg: "unknown --claude-permission-mode " + f.permissionMode, hint: "use acceptEdits or bypassPermissions"}
@@ -331,10 +349,11 @@ func refuseOtherServices(m service.Manager) error {
 	}
 }
 
-// pathWarnings: hub must be on the recorded PATH, since woken sessions reach the hub through it.
-func pathWarnings(settings map[string]string) []string {
+// pathWarnings: hub must be on the PATH, since woken sessions reach the hub through it. The daemon's own PATH is
+// the login shell's; this checks the shell that runs the command, which is the best start and status can do.
+func pathWarnings(path string) []string {
 	var out []string
-	if _, err := lookPathIn("hub", settings["PATH"]); err != nil {
+	if _, err := lookPathIn("hub", path); err != nil {
 		out = append(out, "hub isn't on this shell's PATH: your agent's sessions reach the hub through it. Install it (make install, or deploy/install.sh) and run hub daemon start again")
 	}
 	return out
@@ -348,8 +367,23 @@ func renderDaemonStart(w io.Writer, res daemonStartResult) error {
 	if d := res.Settings["HUB_DAEMON_REPOS_DIR"]; d != "" {
 		homes = strings.TrimPrefix(homes+", the repos in "+d, ", ")
 	}
-	_, _ = fmt.Fprintf(w, "Saved the settings in %s: harness %s, home %s, hub %s, and this shell's PATH.\n",
+	_, _ = fmt.Fprintf(w, "Saved the settings in %s: harness %s, home %s, hub %s.\n",
 		res.SettingsFile, res.Settings["HUB_DAEMON_HARNESS"], homes, res.Settings["HUB_SERVER"])
+	if len(res.FromHubEnv) > 0 {
+		_, _ = fmt.Fprintf(w, "Took from hub.env: %s.\n", strings.Join(res.FromHubEnv, ", "))
+	}
+	var others []string
+	for _, k := range slices.Sorted(maps.Keys(res.Settings)) {
+		switch k {
+		case "HUB_SERVER", "HUB_DAEMON_HARNESS", envHomes, envDefaultHome:
+		default:
+			others = append(others, k+"="+res.Settings[k])
+		}
+	}
+	if len(others) > 0 {
+		_, _ = fmt.Fprintf(w, "Also saved: %s.\n", strings.Join(others, ", "))
+	}
+	_, _ = fmt.Fprintln(w, "The daemon runs in your login shell: it sees your shell's environment as a new terminal does. Restart it after changing your shell setup (hub daemon restart).")
 	switch res.Action {
 	case "started":
 		_, _ = fmt.Fprintf(w, "Started your agent's daemon in the background (%s: %s). It starts at login, and again if it stops.\n", res.Manager, res.ServiceFile)
