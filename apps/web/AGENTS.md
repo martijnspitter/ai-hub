@@ -118,7 +118,7 @@ a failing test names the rule.
 - **Components and the workshop:** shared components live in `shared/ui` on Base UI with tokens (`field-styles.ts`); none holds
   copy, the caller passes labels. A menu item's `onSelect` is an action. A new component and its states go into the dev-only
   `/workshop` (`e2e/workshop.spec.ts` screenshots it in light, dark and high contrast; baselines are per platform,
-  `UPDATE_WORKSHOP_BASELINES=1` records them, `DOC_SCREENSHOTS=1` writes the only images a doc references).
+  `UPDATE_WORKSHOP_BASELINES=1` records them; Linux ones come from CI's `screenshots` artifact: copy its `workshop-baselines/*.png` to `-chromium-linux.png`, `DOC_SCREENSHOTS=1` writes the only images a doc references).
 - **Design system:** tokens are DTCG in `src/shared/design/tokens.json`; the light, dark and high-contrast themes are generated
   (OKLCH, AA by construction) by `theme-generator.ts`; `make gen-tokens` writes `src/app/tokens.generated.css` (a test fails
   while stale). Use semantic classes (`bg-surface`, `text-ink`, `border-line`), never raw palette colours or `oklch()`. Icons
