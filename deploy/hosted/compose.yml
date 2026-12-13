@@ -1,6 +1,6 @@
 # A hosted hub on one machine with Docker (#29): Caddy (HTTPS from Let's Encrypt), hub-server, Postgres and a nightly
 # backup. Only Caddy is reachable from outside (80 and 443); the hub and Postgres are on the compose network only.
-# Steps: deploy/hosted/README.md. Run from this folder:  docker compose up -d --build
+# Steps: deploy/hosted/README.md. Start and upgrade with ./up.sh (it sets HUB_VERSION to the checkout's commit).
 name: ai-hub
 
 services:
@@ -24,6 +24,7 @@ services:
       context: ../..
       dockerfile: deploy/Dockerfile
       args:
+        # The checkout's commit, set by up.sh; a plain `docker compose up` builds "dev".
         VERSION: ${HUB_VERSION:-dev}
     image: ai-hub:${HUB_VERSION:-dev}
     restart: unless-stopped
