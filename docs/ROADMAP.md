@@ -39,7 +39,7 @@ Event store, API conventions, CLI, chat basics, inbox, live stream, web foundati
 - the release process (#200), the compatibility window (#201), breaking-change detection (#202) and `hub update` (#203);
 - wake asks only for agents that can wake (#167), and CI (#147);
 - two daemon flakes fixed (#699): a new session re-reads the owner's folders before it picks one, so a message right after a folder change no longer clones or refuses on the stale list; the clean-up test waits for the clone's empty owner folder too.
-- **a managed clone is deleted atomically** (#705; **Done**): the daemon renames the clone into `<repos folder>/.trash/<name>-<id>` (atomic), then removes it; a scan skips the trash, and the next start finishes what a killed daemon left there, in the background. Creating a clone was already atomic (`.partial` + rename).
+- **a managed clone is deleted atomically** (#705; **Done**): the daemon renames the clone into `<repos folder>/.trash/<name>-<id>` (atomic), then removes it; a scan skips the trash, and the next start finishes what a killed daemon left there, in the background. Creating a clone was already atomic (`.partial` + rename), and the start removes what a killed clone left in `.partial` too.
 
 **Left:** cutting the first release, `v0.1.0`. **That's the owner's call: not before the connections (M3: GitHub and
 Linear, set up in the web, #650, now built) and the commands (extensions, #430) work and are tested (owner, Dec 10, 2026).**

@@ -79,8 +79,26 @@ func TestAHalfDeletedCloneIsNeverUsedAndTheStartFinishesIt(t *testing.T) {
 	if left := trashEntries(t, root); len(left) != 0 {
 		t.Fatalf("the start left %v in the trash", left)
 	}
-	if _, err := os.Stat(filepath.Join(root, trashDir)); err == nil {
-		t.Fatal("the empty trash folder stays")
+}
+
+// A clone a daemon killed mid-clone left in .partial: a scan never reports it, and the next start removes it.
+func TestAKilledCloneInPartialIsRemovedAtStart(t *testing.T) {
+	d, root, _ := trashRig(t)
+	half := filepath.Join(root, partialDir, "0190-killed", ".git")
+	if err := os.MkdirAll(half, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if found := d.scanManaged(); len(found) != 1 {
+		t.Fatalf("a scan reports %v, want only the clone", found)
+	}
+	next := New(Config{ReposRoot: root})
+	next.cleanTrash(context.Background())
+	next.wg.Wait()
+	if entries, _ := os.ReadDir(filepath.Join(root, partialDir)); len(entries) != 0 {
+		t.Fatalf("the start left %v in .partial", entries)
+	}
+	if _, err := os.Stat(filepath.Join(root, "github.com", "acme", "api")); err != nil {
+		t.Fatal("the start removed a real clone")
 	}
 }
 

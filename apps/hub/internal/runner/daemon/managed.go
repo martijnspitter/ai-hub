@@ -392,7 +392,7 @@ func (d *Daemon) deleteManaged(ctx context.Context, repo, dir string) {
 		err = os.Rename(dir, trash)
 	}
 	if err != nil {
-		d.log.WarnContext(ctx, "couldn't delete the clone of a repo that left the org's list", "repo", repo)
+		d.log.WarnContext(ctx, "couldn't delete the clone of a repo that left the org's list", "repo", repo, "error", err)
 		return
 	}
 	d.pruneEmptyParents(filepath.Dir(dir))
@@ -407,28 +407,38 @@ func (d *Daemon) deleteManaged(ctx context.Context, repo, dir string) {
 	d.log.InfoContext(ctx, "deleted the clone of a repo that left the org's list (the grace period passed and no worktree used it)", "repo", repo)
 }
 
-// cleanTrash finishes the deletes a stopped daemon left: what is in the trash folder is removed, one folder at a time.
-// It lists the folder at once and removes in the background (a big clone takes a while), so it never holds up the start.
+// cleanTrash finishes what a stopped daemon left: the deletes (the trash folder) and the clones killed partway (.partial).
+// At the start no clone runs yet, so everything in .partial is dead. It lists both folders at once, before any clone or
+// delete can start, and removes in the background (a big clone takes a while), so it never holds up the start.
+// It keeps the folders themselves: removing .trash could race with a deleteManaged that just made it and not yet renamed.
 func (d *Daemon) cleanTrash(ctx context.Context) {
-	trash := filepath.Join(d.managedRoot(), trashDir)
-	entries, err := os.ReadDir(trash)
-	if err != nil || len(entries) == 0 {
+	var paths []string
+	for _, name := range []string{trashDir, partialDir} {
+		dir := filepath.Join(d.managedRoot(), name)
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			paths = append(paths, filepath.Join(dir, e.Name()))
+		}
+	}
+	if len(paths) == 0 {
 		return
 	}
 	d.wg.Add(1)
 	go func() {
 		defer d.wg.Done()
 		d.guard("finish deleting clones", func() {
-			for _, e := range entries {
+			for _, p := range paths {
 				if ctx.Err() != nil {
 					return
 				}
-				if err := d.removeAll(filepath.Join(trash, e.Name())); err != nil {
-					d.log.WarnContext(ctx, "couldn't finish deleting a clone in the trash folder", "error", err)
+				if err := d.removeAll(p); err != nil {
+					d.log.WarnContext(ctx, "couldn't remove what a stopped daemon left of a clone", "path", p, "error", err)
 				}
 			}
 		})
-		_ = os.Remove(trash)
 		d.managed.mu.Lock()
 		d.managed.stale = true
 		d.managed.mu.Unlock()
