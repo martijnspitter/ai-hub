@@ -281,7 +281,7 @@ func (s *Service) ciOfKeys(ctx context.Context, q *store.Queries, keys []string)
 	by := map[string][]domain.Check{}
 	for _, c := range checks {
 		key := domain.ItemKey(c.RepoKey, c.Number)
-		by[key] = append(by[key], domain.Check{Key: c.CheckKey, Kind: c.Kind, Name: c.Name, Status: c.Status, Conclusion: c.Conclusion})
+		by[key] = append(by[key], domain.Check{Key: c.CheckKey, Kind: c.Kind, Name: c.Name, Status: c.Status, Conclusion: c.Conclusion, Runs: c.Runs})
 	}
 	for key, list := range by {
 		out[key] = domain.CIOf(list)
@@ -496,7 +496,7 @@ func (s *Service) fetchChecks(ctx context.Context, connectionID string, token In
 	}
 	known := make([]domain.Check, len(have))
 	for i, c := range have {
-		known[i] = domain.Check{Key: c.CheckKey, Kind: c.Kind, Name: c.Name, Status: c.Status, Conclusion: c.Conclusion}
+		known[i] = domain.Check{Key: c.CheckKey, Kind: c.Kind, Name: c.Name, Status: c.Status, Conclusion: c.Conclusion, Runs: c.Runs}
 	}
 	if domain.SameChecks(known, received.Checks) {
 		return nil

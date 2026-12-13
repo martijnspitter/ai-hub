@@ -38,6 +38,7 @@ type GithubCheck struct {
 	Status     string
 	Conclusion string
 	UpdatedAt  time.Time
+	Runs       *int64
 }
 
 type GithubCiFinished struct {
