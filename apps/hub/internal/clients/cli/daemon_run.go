@@ -110,7 +110,7 @@ func runDaemon(ctx context.Context, base *options, f *daemonFlags, stderr io.Wri
 		Isolation: sandbox.name, IsolationVersion: sandbox.version, ClaudeCredential: sandbox.claudeCredential, AllowDomains: f.allowDomains, Env: opts.sys.envList(),
 		MaxParallel: f.maxParallel, FreshFor: f.freshFor, LimitWindow: limitWindow, Logger: slog.New(handler), LogHarnessOutput: f.debug, Runner: inventory,
 		RunnerID: creds.runnerID, KeepAwake: keepAwake, Model: f.model, SubAgentModel: f.subAgentModel, MaxSubAgents: f.maxSubAgents, SwarmKeyFile: swarmKeyFile(),
-		ExtensionDir: linkedDirFor(opts.sys, s.server), OnActivity: onActivity,
+		ExtensionDir: linkedDirFor(opts.sys, s.server), OnActivity: onActivity, Viewers: daemon.RexDetector{}.Detect,
 	})
 	attach(d)
 	return d.Run(ctx)

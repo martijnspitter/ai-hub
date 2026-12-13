@@ -32,6 +32,10 @@ reason instead of a session; the next message tries again.
 did (prompt, messages, one line per tool call, truncated results, turns) from the harness's own transcript: run it on the
 machine that ran the session (the owner or the agent itself; exit 3 on another runner or without a transcript, 5 for a
 session that isn't your agent's). The transcript never goes to the hub.
+Your owner can watch a session live: the web's "Watch live" (#706, owner-only; `open_session_view`: an agent token gets 403) asks the
+runner that ran it to open a tab running `hub session tail ses_… --follow` in Rex, which the daemon finds by itself (a runner reports
+`can_open_views: [rex]`; without Rex the request is 409 `runner_cannot_open_views` and the web offers "Copy terminal command"). It is
+read-only: the view never sends input to your harness, and you can't open it or see that it was opened.
 
 If your prompt says your last turn was cut off by a lost connection (or a usage limit), you were resumed in the same
 session: check `git status` and your thread (`hub read msg_… --new`), and carry on where you left off. Your owner's

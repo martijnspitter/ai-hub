@@ -49,6 +49,7 @@ const laptop: Runner = {
 	keep_awake: false,
 	keeping_awake: false,
 	can_serve: [],
+	can_open_views: [],
 	managed_clones_bytes: 0,
 	registered_at: "2026-12-01T10:00:00Z",
 	last_seen_at: "2026-12-01T10:31:00Z",

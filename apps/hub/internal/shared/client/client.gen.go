@@ -110,6 +110,27 @@ func (e AnswerScopeRequestAnswer) Valid() bool {
 	}
 }
 
+// Defines values for AnswerSessionViewRequestResult.
+const (
+	ViewAnswerFailed  AnswerSessionViewRequestResult = "failed"
+	ViewAnswerFocused AnswerSessionViewRequestResult = "focused"
+	ViewAnswerOpened  AnswerSessionViewRequestResult = "opened"
+)
+
+// Valid indicates whether the value is a known member of the AnswerSessionViewRequestResult enum.
+func (e AnswerSessionViewRequestResult) Valid() bool {
+	switch e {
+	case ViewAnswerFailed:
+		return true
+	case ViewAnswerFocused:
+		return true
+	case ViewAnswerOpened:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ApiTokenKind.
 const (
 	ApiTokenKindAgent  ApiTokenKind = "agent"
@@ -1160,6 +1181,27 @@ func (e SessionTokenResponseScope) Valid() bool {
 	}
 }
 
+// Defines values for SessionViewRequestState.
+const (
+	SessionViewFailed    SessionViewRequestState = "failed"
+	SessionViewOpened    SessionViewRequestState = "opened"
+	SessionViewRequested SessionViewRequestState = "requested"
+)
+
+// Valid indicates whether the value is a known member of the SessionViewRequestState enum.
+func (e SessionViewRequestState) Valid() bool {
+	switch e {
+	case SessionViewFailed:
+		return true
+	case SessionViewOpened:
+		return true
+	case SessionViewRequested:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SetNotifyRequestMode.
 const (
 	SetNotifyRequestModeFollowing SetNotifyRequestMode = "following"
@@ -2172,6 +2214,18 @@ type AnswerScopeRequest struct {
 
 // AnswerScopeRequestAnswer defines model for AnswerScopeRequest.Answer.
 type AnswerScopeRequestAnswer string
+
+// AnswerSessionViewRequest defines model for AnswerSessionViewRequest.
+type AnswerSessionViewRequest struct {
+	// Notice A short sentence of the daemon's own: what to tell the owner, or why it failed. Never a path, a command line or the viewer's output.
+	Notice *string `json:"notice,omitempty"`
+
+	// Result `opened`: a tab is open in the viewer. `focused`: and the viewer's app was brought to it. `failed`.
+	Result AnswerSessionViewRequestResult `json:"result"`
+}
+
+// AnswerSessionViewRequestResult `opened`: a tab is open in the viewer. `focused`: and the viewer's app was brought to it. `failed`.
+type AnswerSessionViewRequestResult string
 
 // ApiToken A token, without its secret value.
 type ApiToken struct {
@@ -3270,6 +3324,12 @@ type EventPayloads struct {
 
 	// RunnerRevoked The payload of `runner.revoked` (identity module): records that a runner was revoked.
 	RunnerRevoked *RunnerRevokedPayload `json:"runner.revoked,omitempty"`
+
+	// RunnerViewAnswered The payload of `runner.view_answered` (sessions module): records what the runner did with a view request (#706): `opened`, or `failed` with a short sentence of the daemon's own (never a path, a command line or any output of the viewer). Scope `owner:<id>`.
+	RunnerViewAnswered *RunnerViewAnsweredPayload `json:"runner.view_answered,omitempty"`
+
+	// RunnerViewRequested The payload of `runner.view_requested` (sessions module): records that the owner asked the runner that ran a session to open a live view of it (#706). Ids and the viewer's name only; scope `owner:<id>`, so only the owner's person token sees it on the stream (the runner reads its requests with list_runner_view_requests).
+	RunnerViewRequested *RunnerViewRequestedPayload `json:"runner.view_requested,omitempty"`
 
 	// ScopeDenied The payload of `scope.denied` (asks module): records that the owner denied the request.
 	ScopeDenied *ScopeDeniedPayload `json:"scope.denied,omitempty"`
@@ -4671,6 +4731,13 @@ type Runner struct {
 	// AgentId The agent it runs sessions for.
 	AgentId string `json:"agent_id"`
 
+	// CanOpenViews The viewers this runner's daemon can open a session's live view in (#706): `rex` when it found the Rex terminal
+	// multiplexer (its `rex` program on the `PATH`, or the one inside `Rex.app`, and `rex whoami` answers). Empty
+	// when none, or from a daemon that predates this field: then open_session_view is refused (409
+	// `runner_cannot_open_views`) and the web offers "Copy terminal command" only. The daemon looks again with every
+	// status report, so installing or removing Rex is picked up without a restart. Clients tolerate other values.
+	CanOpenViews []string `json:"can_open_views"`
+
 	// CanServe The org's repos it **can** work in (#603): the ones it has, and every one whose placement is `automatic`, which
 	// it clones at the first wake. A folder the owner chose that isn't fine doesn't count. Remotes only. Routing
 	// (#291) prefers a runner that has the thread's repo, then one that can serve it. Empty from a daemon that
@@ -4719,6 +4786,9 @@ type Runner struct {
 // RunnerInventoryReportedPayload The payload of `runner.inventory_reported` (identity module): records what a runner can run: its harnesses, repos and isolation.
 type RunnerInventoryReportedPayload struct {
 	AgentId string `json:"agent_id"`
+
+	// CanOpenViews The viewers the runner's daemon can open a session's live view in (#706): `rex`. Absent when none and before #706.
+	CanOpenViews *[]string `json:"can_open_views"`
 
 	// CanServe The org repos the runner can work in (#603): the ones it has and those it clones at the first wake. Absent before #603.
 	CanServe  *[]string `json:"can_serve"`
@@ -4834,6 +4904,10 @@ type RunnerRevokedPayload struct {
 
 // RunnerStatusRequest defines model for RunnerStatusRequest.
 type RunnerStatusRequest struct {
+	// CanOpenViews The viewers the daemon can open a session's live view in (#706): `rex` when it found Rex. Empty when it found
+	// none. The daemon looks again with every report. Omit to keep what it reported before.
+	CanOpenViews *[]string `json:"can_open_views,omitempty"`
+
 	// CanServe The repos it can work in (#603): the ones it has and every org repo whose placement is `automatic`, as
 	// normalised remotes. Omit to keep what it reported before. Unlike `repos`, these don't make the hub discover repos.
 	CanServe *[]string `json:"can_serve,omitempty"`
@@ -4862,6 +4936,32 @@ type RunnerStatusRequest struct {
 type RunnerTokenRequest struct {
 	// Assertion The signed assertion (a compact JWT, see create_runner_token).
 	Assertion string `json:"assertion"`
+}
+
+// RunnerViewAnsweredPayload The payload of `runner.view_answered` (sessions module): records what the runner did with a view request (#706): `opened`, or `failed` with a short sentence of the daemon's own (never a path, a command line or any output of the viewer). Scope `owner:<id>`.
+type RunnerViewAnsweredPayload struct {
+	// Notice The toast text the daemon suggests (`Opened in Rex: AI Hub`), or why it failed.
+	Notice    *string `json:"notice,omitempty"`
+	OwnerId   string  `json:"owner_id"`
+	RequestId string  `json:"request_id"`
+
+	// Result `opened`, `focused` (opened and brought to the front) or `failed`.
+	Result    string `json:"result"`
+	RunnerId  string `json:"runner_id"`
+	SessionId string `json:"session_id"`
+}
+
+// RunnerViewRequestedPayload The payload of `runner.view_requested` (sessions module): records that the owner asked the runner that ran a session to open a live view of it (#706). Ids and the viewer's name only; scope `owner:<id>`, so only the owner's person token sees it on the stream (the runner reads its requests with list_runner_view_requests).
+type RunnerViewRequestedPayload struct {
+	AgentId   string `json:"agent_id"`
+	OwnerId   string `json:"owner_id"`
+	RequestId string `json:"request_id"`
+	RunnerId  string `json:"runner_id"`
+	SessionId string `json:"session_id"`
+	ThreadId  string `json:"thread_id"`
+
+	// Viewer `rex`.
+	Viewer string `json:"viewer"`
 }
 
 // ScopeDeniedPayload The payload of `scope.denied` (asks module): records that the owner denied the request.
@@ -5080,6 +5180,32 @@ type SessionTokenResponse struct {
 
 // SessionTokenResponseScope How far the token reaches, derived by the hub from the session's trigger (ADR-0034 decision 1).
 type SessionTokenResponseScope string
+
+// SessionViewRequest The owner's request that the runner which ran a session opens a live terminal view of it (#706). The view runs
+// `hub session tail <session> --follow` on that machine: read-only, and the transcript never reaches the hub.
+type SessionViewRequest struct {
+	// Id `vwr_…`
+	Id string `json:"id"`
+
+	// Notice Once answered, what to tell the owner (`Opened in Rex: AI Hub`), or why it failed.
+	Notice      *string   `json:"notice,omitempty"`
+	RequestedAt time.Time `json:"requested_at"`
+
+	// SessionId `ses_…`
+	SessionId string `json:"session_id"`
+
+	// State `requested`: the runner hasn't answered yet. `opened`: its daemon opened the view. `failed`: it couldn't. Clients tolerate other values.
+	State SessionViewRequestState `json:"state"`
+
+	// ThreadId The session's thread (a message id). Present for the runner (list_runner_view_requests), which asks for the thread's title.
+	ThreadId *string `json:"thread_id,omitempty"`
+
+	// Viewer The viewer asked to open it: `rex`.
+	Viewer string `json:"viewer"`
+}
+
+// SessionViewRequestState `requested`: the runner hasn't answered yet. `opened`: its daemon opened the view. `failed`: it couldn't. Clients tolerate other values.
+type SessionViewRequestState string
 
 // SetAgentPolicyRequest defines model for SetAgentPolicyRequest.
 type SetAgentPolicyRequest struct {
@@ -6662,6 +6788,9 @@ type Trigger = string
 // UserRef defines model for UserRef.
 type UserRef = string
 
+// ViewRequestId defines model for ViewRequestId.
+type ViewRequestId = string
+
 // ArgumentProblem RFC 9457 problem details, extended with a stable `code` and an actionable `hint`.
 type ArgumentProblem = Problem
 
@@ -7781,6 +7910,18 @@ type ReportRunnerStatusParams struct {
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
+// ListRunnerViewRequestsParams defines parameters for ListRunnerViewRequests.
+type ListRunnerViewRequestsParams struct {
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// AnswerRunnerViewRequestParams defines parameters for AnswerRunnerViewRequest.
+type AnswerRunnerViewRequestParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
 // ListRunnerRepoPlacementsParams defines parameters for ListRunnerRepoPlacements.
 type ListRunnerRepoPlacementsParams struct {
 	// After Cursor from a previous page's `next_cursor`.
@@ -8089,6 +8230,23 @@ type StopThreadSessionParams struct {
 
 // ReportThreadSessionUsageParams defines parameters for ReportThreadSessionUsage.
 type ReportThreadSessionUsageParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// OpenSessionViewParams defines parameters for OpenSessionView.
+type OpenSessionViewParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
@@ -8488,6 +8646,9 @@ type ReportRunnerRepoPlacementsJSONRequestBody = ReportRunnerRepoPlacementsReque
 
 // ReportRunnerStatusJSONRequestBody defines body for ReportRunnerStatus for application/json ContentType.
 type ReportRunnerStatusJSONRequestBody = RunnerStatusRequest
+
+// AnswerRunnerViewRequestJSONRequestBody defines body for AnswerRunnerViewRequest for application/json ContentType.
+type AnswerRunnerViewRequestJSONRequestBody = AnswerSessionViewRequest
 
 // CreateRunnerTokenJSONRequestBody defines body for CreateRunnerToken for application/json ContentType.
 type CreateRunnerTokenJSONRequestBody = RunnerTokenRequest
@@ -10819,6 +10980,38 @@ type ClientInterface interface {
 	// Corresponds with POST /runners/me/status (the `ReportRunnerStatus` operationId).
 	ReportRunnerStatus(ctx context.Context, params *ReportRunnerStatusParams, body ReportRunnerStatusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListRunnerViewRequests The view requests waiting for this runner (daemon)
+	//
+	// The requests (open_session_view) for sessions this runner ran that nobody has answered yet and that are at most
+	// two minutes old, oldest first, so a daemon that comes back later doesn't open tabs nobody waits for. The daemon
+	// polls this with its status report (#706). Only the runner's own token (403 `runner_only` otherwise): a request
+	// for another runner's session is never in the list. `next_cursor` is always null.
+	//
+	// Corresponds with GET /runners/me/view-requests (the `ListRunnerViewRequests` operationId).
+	ListRunnerViewRequests(ctx context.Context, params *ListRunnerViewRequestsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AnswerRunnerViewRequestWithBody Say what the daemon did with a view request (daemon)
+	//
+	// The daemon answers a request of its own runner (#706): `opened` or `focused` (a tab is open), or `failed` with a
+	// short sentence of its own. Recorded once as `runner.view_answered`; answering again changes nothing. 404
+	// `view_request_not_found` for a request that isn't this runner's. Only the runner's own token (403 `runner_only`).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /runners/me/view-requests/{request_id}/answer (the `AnswerRunnerViewRequest` operationId).
+	AnswerRunnerViewRequestWithBody(ctx context.Context, requestId ViewRequestId, params *AnswerRunnerViewRequestParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AnswerRunnerViewRequest Say what the daemon did with a view request (daemon)
+	//
+	// The daemon answers a request of its own runner (#706): `opened` or `focused` (a tab is open), or `failed` with a
+	// short sentence of its own. Recorded once as `runner.view_answered`; answering again changes nothing. 404
+	// `view_request_not_found` for a request that isn't this runner's. Only the runner's own token (403 `runner_only`).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /runners/me/view-requests/{request_id}/answer (the `AnswerRunnerViewRequest` operationId).
+	AnswerRunnerViewRequest(ctx context.Context, requestId ViewRequestId, params *AnswerRunnerViewRequestParams, body AnswerRunnerViewRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// CreateRunnerTokenWithBody Trade a runner's signed assertion for an agent token
 	//
 	// Public: the assertion is the credential (private_key_jwt style, RFC 7523). It is a compact JWT signed with
@@ -11330,6 +11523,22 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /thread-sessions/{session_id}/usage (the `ReportThreadSessionUsage` operationId).
 	ReportThreadSessionUsage(ctx context.Context, sessionId ThreadSessionId, params *ReportThreadSessionUsageParams, body ReportThreadSessionUsageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OpenSessionView Watch a session live on the machine that ran it
+	//
+	// The owner asks the runner that ran a session of their agent to open a terminal view of it (#706): its daemon opens
+	// a tab running `hub session tail <session> --follow` in the viewer it found on that machine (today Rex: the session
+	// "AI Hub", the tab labelled with the thread's title). It is recorded as `runner.view_requested`, scoped to the
+	// owner, and only that session's runner reads it (list_runner_view_requests). The view is read-only: it never sends
+	// input to the harness, and the transcript stays on the machine (ADR-0006, ADR-0013). The answer is 202: the daemon
+	// opens the view within a few seconds and says so with `runner.view_answered` on the event stream.
+	// 409 `runner_cannot_open_views` when the session's runner reports no viewer (no Rex there, offline, or a daemon
+	// that predates this): offer "Copy terminal command" instead. Asking again within half a minute returns the
+	// request that is still waiting. Owner-only: an agent token gets 403 `person_only` (ADR-0027); a session that isn't
+	// your agent's is 404 `thread_session_not_found`.
+	//
+	// Corresponds with POST /thread-sessions/{session_id}/view (the `OpenSessionView` operationId).
+	OpenSessionView(ctx context.Context, sessionId ThreadSessionId, params *OpenSessionViewParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetThread Read a thread
 	//
@@ -15092,6 +15301,68 @@ func (c *Client) ReportRunnerStatus(ctx context.Context, params *ReportRunnerSta
 	return c.Client.Do(req)
 }
 
+// ListRunnerViewRequests The view requests waiting for this runner (daemon)
+//
+// The requests (open_session_view) for sessions this runner ran that nobody has answered yet and that are at most
+// two minutes old, oldest first, so a daemon that comes back later doesn't open tabs nobody waits for. The daemon
+// polls this with its status report (#706). Only the runner's own token (403 `runner_only` otherwise): a request
+// for another runner's session is never in the list. `next_cursor` is always null.
+//
+// Corresponds with GET /runners/me/view-requests (the `ListRunnerViewRequests` operationId).
+func (c *Client) ListRunnerViewRequests(ctx context.Context, params *ListRunnerViewRequestsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRunnerViewRequestsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AnswerRunnerViewRequestWithBody Say what the daemon did with a view request (daemon)
+//
+// The daemon answers a request of its own runner (#706): `opened` or `focused` (a tab is open), or `failed` with a
+// short sentence of its own. Recorded once as `runner.view_answered`; answering again changes nothing. 404
+// `view_request_not_found` for a request that isn't this runner's. Only the runner's own token (403 `runner_only`).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /runners/me/view-requests/{request_id}/answer (the `AnswerRunnerViewRequest` operationId).
+func (c *Client) AnswerRunnerViewRequestWithBody(ctx context.Context, requestId ViewRequestId, params *AnswerRunnerViewRequestParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAnswerRunnerViewRequestRequestWithBody(c.Server, requestId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AnswerRunnerViewRequest Say what the daemon did with a view request (daemon)
+//
+// The daemon answers a request of its own runner (#706): `opened` or `focused` (a tab is open), or `failed` with a
+// short sentence of its own. Recorded once as `runner.view_answered`; answering again changes nothing. 404
+// `view_request_not_found` for a request that isn't this runner's. Only the runner's own token (403 `runner_only`).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /runners/me/view-requests/{request_id}/answer (the `AnswerRunnerViewRequest` operationId).
+func (c *Client) AnswerRunnerViewRequest(ctx context.Context, requestId ViewRequestId, params *AnswerRunnerViewRequestParams, body AnswerRunnerViewRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAnswerRunnerViewRequestRequest(c.Server, requestId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // CreateRunnerTokenWithBody Trade a runner's signed assertion for an agent token
 //
 // Public: the assertion is the credential (private_key_jwt style, RFC 7523). It is a compact JWT signed with
@@ -15974,6 +16245,32 @@ func (c *Client) ReportThreadSessionUsageWithBody(ctx context.Context, sessionId
 // Corresponds with POST /thread-sessions/{session_id}/usage (the `ReportThreadSessionUsage` operationId).
 func (c *Client) ReportThreadSessionUsage(ctx context.Context, sessionId ThreadSessionId, params *ReportThreadSessionUsageParams, body ReportThreadSessionUsageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewReportThreadSessionUsageRequest(c.Server, sessionId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OpenSessionView Watch a session live on the machine that ran it
+//
+// The owner asks the runner that ran a session of their agent to open a terminal view of it (#706): its daemon opens
+// a tab running `hub session tail <session> --follow` in the viewer it found on that machine (today Rex: the session
+// "AI Hub", the tab labelled with the thread's title). It is recorded as `runner.view_requested`, scoped to the
+// owner, and only that session's runner reads it (list_runner_view_requests). The view is read-only: it never sends
+// input to the harness, and the transcript stays on the machine (ADR-0006, ADR-0013). The answer is 202: the daemon
+// opens the view within a few seconds and says so with `runner.view_answered` on the event stream.
+// 409 `runner_cannot_open_views` when the session's runner reports no viewer (no Rex there, offline, or a daemon
+// that predates this): offer "Copy terminal command" instead. Asking again within half a minute returns the
+// request that is still waiting. Owner-only: an agent token gets 403 `person_only` (ADR-0027); a session that isn't
+// your agent's is 404 `thread_session_not_found`.
+//
+// Corresponds with POST /thread-sessions/{session_id}/view (the `OpenSessionView` operationId).
+func (c *Client) OpenSessionView(ctx context.Context, sessionId ThreadSessionId, params *OpenSessionViewParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOpenSessionViewRequest(c.Server, sessionId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -23785,6 +24082,120 @@ func NewReportRunnerStatusRequestWithBody(server string, params *ReportRunnerSta
 	return req, nil
 }
 
+// NewListRunnerViewRequestsRequest constructs an http.Request for the ListRunnerViewRequests method
+func NewListRunnerViewRequestsRequest(server string, params *ListRunnerViewRequestsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/runners/me/view-requests"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAnswerRunnerViewRequestRequest calls the generic AnswerRunnerViewRequest builder with application/json body
+func NewAnswerRunnerViewRequestRequest(server string, requestId ViewRequestId, params *AnswerRunnerViewRequestParams, body AnswerRunnerViewRequestJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAnswerRunnerViewRequestRequestWithBody(server, requestId, params, "application/json", bodyReader)
+}
+
+// NewAnswerRunnerViewRequestRequestWithBody constructs an http.Request for the AnswerRunnerViewRequest method, with any body, and a specified content type
+func NewAnswerRunnerViewRequestRequestWithBody(server string, requestId ViewRequestId, params *AnswerRunnerViewRequestParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "request_id", requestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/runners/me/view-requests/" + pathParam0 + "/answer"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+	}
+
+	return req, nil
+}
+
 // NewCreateRunnerTokenRequest calls the generic CreateRunnerToken builder with application/json body
 func NewCreateRunnerTokenRequest(server string, body CreateRunnerTokenJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -25683,6 +26094,86 @@ func NewReportThreadSessionUsageRequestWithBody(server string, sessionId ThreadS
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewOpenSessionViewRequest constructs an http.Request for the OpenSessionView method
+func NewOpenSessionViewRequest(server string, sessionId ThreadSessionId, params *OpenSessionViewParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "session_id", sessionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/thread-sessions/" + pathParam0 + "/view"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	if params != nil {
 
@@ -29238,6 +29729,40 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /runners/me/status (the `ReportRunnerStatus` operationId).
 	ReportRunnerStatusWithResponse(ctx context.Context, params *ReportRunnerStatusParams, body ReportRunnerStatusJSONRequestBody, reqEditors ...RequestEditorFn) (*ReportRunnerStatusResponse, error)
 
+	// ListRunnerViewRequestsWithResponse The view requests waiting for this runner (daemon)
+	//
+	// The requests (open_session_view) for sessions this runner ran that nobody has answered yet and that are at most
+	// two minutes old, oldest first, so a daemon that comes back later doesn't open tabs nobody waits for. The daemon
+	// polls this with its status report (#706). Only the runner's own token (403 `runner_only` otherwise): a request
+	// for another runner's session is never in the list. `next_cursor` is always null.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /runners/me/view-requests (the `ListRunnerViewRequests` operationId).
+	ListRunnerViewRequestsWithResponse(ctx context.Context, params *ListRunnerViewRequestsParams, reqEditors ...RequestEditorFn) (*ListRunnerViewRequestsResponse, error)
+
+	// AnswerRunnerViewRequestWithBodyWithResponse Say what the daemon did with a view request (daemon)
+	//
+	// The daemon answers a request of its own runner (#706): `opened` or `focused` (a tab is open), or `failed` with a
+	// short sentence of its own. Recorded once as `runner.view_answered`; answering again changes nothing. 404
+	// `view_request_not_found` for a request that isn't this runner's. Only the runner's own token (403 `runner_only`).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /runners/me/view-requests/{request_id}/answer (the `AnswerRunnerViewRequest` operationId).
+	AnswerRunnerViewRequestWithBodyWithResponse(ctx context.Context, requestId ViewRequestId, params *AnswerRunnerViewRequestParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AnswerRunnerViewRequestResponse, error)
+
+	// AnswerRunnerViewRequestWithResponse Say what the daemon did with a view request (daemon)
+	//
+	// The daemon answers a request of its own runner (#706): `opened` or `focused` (a tab is open), or `failed` with a
+	// short sentence of its own. Recorded once as `runner.view_answered`; answering again changes nothing. 404
+	// `view_request_not_found` for a request that isn't this runner's. Only the runner's own token (403 `runner_only`).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /runners/me/view-requests/{request_id}/answer (the `AnswerRunnerViewRequest` operationId).
+	AnswerRunnerViewRequestWithResponse(ctx context.Context, requestId ViewRequestId, params *AnswerRunnerViewRequestParams, body AnswerRunnerViewRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*AnswerRunnerViewRequestResponse, error)
+
 	// CreateRunnerTokenWithBodyWithResponse Trade a runner's signed assertion for an agent token
 	//
 	// Public: the assertion is the credential (private_key_jwt style, RFC 7523). It is a compact JWT signed with
@@ -29769,6 +30294,24 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /thread-sessions/{session_id}/usage (the `ReportThreadSessionUsage` operationId).
 	ReportThreadSessionUsageWithResponse(ctx context.Context, sessionId ThreadSessionId, params *ReportThreadSessionUsageParams, body ReportThreadSessionUsageJSONRequestBody, reqEditors ...RequestEditorFn) (*ReportThreadSessionUsageResponse, error)
+
+	// OpenSessionViewWithResponse Watch a session live on the machine that ran it
+	//
+	// The owner asks the runner that ran a session of their agent to open a terminal view of it (#706): its daemon opens
+	// a tab running `hub session tail <session> --follow` in the viewer it found on that machine (today Rex: the session
+	// "AI Hub", the tab labelled with the thread's title). It is recorded as `runner.view_requested`, scoped to the
+	// owner, and only that session's runner reads it (list_runner_view_requests). The view is read-only: it never sends
+	// input to the harness, and the transcript stays on the machine (ADR-0006, ADR-0013). The answer is 202: the daemon
+	// opens the view within a few seconds and says so with `runner.view_answered` on the event stream.
+	// 409 `runner_cannot_open_views` when the session's runner reports no viewer (no Rex there, offline, or a daemon
+	// that predates this): offer "Copy terminal command" instead. Asking again within half a minute returns the
+	// request that is still waiting. Owner-only: an agent token gets 403 `person_only` (ADR-0027); a session that isn't
+	// your agent's is 404 `thread_session_not_found`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /thread-sessions/{session_id}/view (the `OpenSessionView` operationId).
+	OpenSessionViewWithResponse(ctx context.Context, sessionId ThreadSessionId, params *OpenSessionViewParams, reqEditors ...RequestEditorFn) (*OpenSessionViewResponse, error)
 
 	// GetThreadWithResponse Read a thread
 	//
@@ -35475,6 +36018,112 @@ func (r ReportRunnerStatusResponse) ContentType() string {
 	return ""
 }
 
+type ListRunnerViewRequestsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data []SessionViewRequest `json:"data"`
+
+		// NextCursor Opaque cursor for the next page, or null when there are no more items.
+		NextCursor *NextCursor `json:"next_cursor"`
+	}
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListRunnerViewRequestsResponse) GetJSON200() *struct {
+	Data []SessionViewRequest `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListRunnerViewRequestsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListRunnerViewRequestsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRunnerViewRequestsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRunnerViewRequestsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListRunnerViewRequestsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AnswerRunnerViewRequestResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SessionViewRequest
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AnswerRunnerViewRequestResponse) GetJSON200() *SessionViewRequest {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r AnswerRunnerViewRequestResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AnswerRunnerViewRequestResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AnswerRunnerViewRequestResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AnswerRunnerViewRequestResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AnswerRunnerViewRequestResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type CreateRunnerTokenResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -36646,6 +37295,54 @@ func (r ReportThreadSessionUsageResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ReportThreadSessionUsageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type OpenSessionViewResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *SessionViewRequest
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r OpenSessionViewResponse) GetJSON202() *SessionViewRequest {
+	return r.JSON202
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r OpenSessionViewResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r OpenSessionViewResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OpenSessionViewResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OpenSessionViewResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OpenSessionViewResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -40370,6 +41067,58 @@ func (c *ClientWithResponses) ReportRunnerStatusWithResponse(ctx context.Context
 	return ParseReportRunnerStatusResponse(rsp)
 }
 
+// ListRunnerViewRequestsWithResponse The view requests waiting for this runner (daemon)
+//
+// The requests (open_session_view) for sessions this runner ran that nobody has answered yet and that are at most
+// two minutes old, oldest first, so a daemon that comes back later doesn't open tabs nobody waits for. The daemon
+// polls this with its status report (#706). Only the runner's own token (403 `runner_only` otherwise): a request
+// for another runner's session is never in the list. `next_cursor` is always null.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /runners/me/view-requests (the `ListRunnerViewRequests` operationId).
+func (c *ClientWithResponses) ListRunnerViewRequestsWithResponse(ctx context.Context, params *ListRunnerViewRequestsParams, reqEditors ...RequestEditorFn) (*ListRunnerViewRequestsResponse, error) {
+	rsp, err := c.ListRunnerViewRequests(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRunnerViewRequestsResponse(rsp)
+}
+
+// AnswerRunnerViewRequestWithBodyWithResponse Say what the daemon did with a view request (daemon)
+//
+// The daemon answers a request of its own runner (#706): `opened` or `focused` (a tab is open), or `failed` with a
+// short sentence of its own. Recorded once as `runner.view_answered`; answering again changes nothing. 404
+// `view_request_not_found` for a request that isn't this runner's. Only the runner's own token (403 `runner_only`).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /runners/me/view-requests/{request_id}/answer (the `AnswerRunnerViewRequest` operationId).
+func (c *ClientWithResponses) AnswerRunnerViewRequestWithBodyWithResponse(ctx context.Context, requestId ViewRequestId, params *AnswerRunnerViewRequestParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AnswerRunnerViewRequestResponse, error) {
+	rsp, err := c.AnswerRunnerViewRequestWithBody(ctx, requestId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAnswerRunnerViewRequestResponse(rsp)
+}
+
+// AnswerRunnerViewRequestWithResponse Say what the daemon did with a view request (daemon)
+//
+// The daemon answers a request of its own runner (#706): `opened` or `focused` (a tab is open), or `failed` with a
+// short sentence of its own. Recorded once as `runner.view_answered`; answering again changes nothing. 404
+// `view_request_not_found` for a request that isn't this runner's. Only the runner's own token (403 `runner_only`).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /runners/me/view-requests/{request_id}/answer (the `AnswerRunnerViewRequest` operationId).
+func (c *ClientWithResponses) AnswerRunnerViewRequestWithResponse(ctx context.Context, requestId ViewRequestId, params *AnswerRunnerViewRequestParams, body AnswerRunnerViewRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*AnswerRunnerViewRequestResponse, error) {
+	rsp, err := c.AnswerRunnerViewRequest(ctx, requestId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAnswerRunnerViewRequestResponse(rsp)
+}
+
 // CreateRunnerTokenWithBodyWithResponse Trade a runner's signed assertion for an agent token
 //
 // Public: the assertion is the credential (private_key_jwt style, RFC 7523). It is a compact JWT signed with
@@ -41128,6 +41877,30 @@ func (c *ClientWithResponses) ReportThreadSessionUsageWithResponse(ctx context.C
 		return nil, err
 	}
 	return ParseReportThreadSessionUsageResponse(rsp)
+}
+
+// OpenSessionViewWithResponse Watch a session live on the machine that ran it
+//
+// The owner asks the runner that ran a session of their agent to open a terminal view of it (#706): its daemon opens
+// a tab running `hub session tail <session> --follow` in the viewer it found on that machine (today Rex: the session
+// "AI Hub", the tab labelled with the thread's title). It is recorded as `runner.view_requested`, scoped to the
+// owner, and only that session's runner reads it (list_runner_view_requests). The view is read-only: it never sends
+// input to the harness, and the transcript stays on the machine (ADR-0006, ADR-0013). The answer is 202: the daemon
+// opens the view within a few seconds and says so with `runner.view_answered` on the event stream.
+// 409 `runner_cannot_open_views` when the session's runner reports no viewer (no Rex there, offline, or a daemon
+// that predates this): offer "Copy terminal command" instead. Asking again within half a minute returns the
+// request that is still waiting. Owner-only: an agent token gets 403 `person_only` (ADR-0027); a session that isn't
+// your agent's is 404 `thread_session_not_found`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /thread-sessions/{session_id}/view (the `OpenSessionView` operationId).
+func (c *ClientWithResponses) OpenSessionViewWithResponse(ctx context.Context, sessionId ThreadSessionId, params *OpenSessionViewParams, reqEditors ...RequestEditorFn) (*OpenSessionViewResponse, error) {
+	rsp, err := c.OpenSessionView(ctx, sessionId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOpenSessionViewResponse(rsp)
 }
 
 // GetThreadWithResponse Read a thread
@@ -45393,6 +46166,77 @@ func ParseReportRunnerStatusResponse(rsp *http.Response) (*ReportRunnerStatusRes
 	return response, nil
 }
 
+// ParseListRunnerViewRequestsResponse parses an HTTP response from a ListRunnerViewRequestsWithResponse call
+func ParseListRunnerViewRequestsResponse(rsp *http.Response) (*ListRunnerViewRequestsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRunnerViewRequestsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data []SessionViewRequest `json:"data"`
+
+			// NextCursor Opaque cursor for the next page, or null when there are no more items.
+			NextCursor *NextCursor `json:"next_cursor"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAnswerRunnerViewRequestResponse parses an HTTP response from a AnswerRunnerViewRequestWithResponse call
+func ParseAnswerRunnerViewRequestResponse(rsp *http.Response) (*AnswerRunnerViewRequestResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AnswerRunnerViewRequestResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SessionViewRequest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseCreateRunnerTokenResponse parses an HTTP response from a CreateRunnerTokenWithResponse call
 func ParseCreateRunnerTokenResponse(rsp *http.Response) (*CreateRunnerTokenResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -46183,6 +47027,39 @@ func ParseReportThreadSessionUsageResponse(rsp *http.Response) (*ReportThreadSes
 	switch {
 	case rsp.StatusCode == 204:
 		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseOpenSessionViewResponse parses an HTTP response from a OpenSessionViewWithResponse call
+func ParseOpenSessionViewResponse(rsp *http.Response) (*OpenSessionViewResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OpenSessionViewResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest SessionViewRequest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem

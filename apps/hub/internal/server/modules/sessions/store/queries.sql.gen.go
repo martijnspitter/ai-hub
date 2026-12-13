@@ -159,6 +159,39 @@ func (q *Queries) InsertUsage(ctx context.Context, arg InsertUsageParams) error 
 	return err
 }
 
+const insertViewRequest = `-- name: InsertViewRequest :exec
+INSERT INTO session_view_requests (id, session_id, thread_id, agent_id, runner_id, owner_id, viewer, requested_at, seq)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+`
+
+type InsertViewRequestParams struct {
+	ID          string
+	SessionID   string
+	ThreadID    string
+	AgentID     string
+	RunnerID    string
+	OwnerID     string
+	Viewer      string
+	RequestedAt time.Time
+	Seq         int64
+}
+
+// A request to open a live view of a session on its runner (#706, runner.view_requested).
+func (q *Queries) InsertViewRequest(ctx context.Context, arg InsertViewRequestParams) error {
+	_, err := q.db.Exec(ctx, insertViewRequest,
+		arg.ID,
+		arg.SessionID,
+		arg.ThreadID,
+		arg.AgentID,
+		arg.RunnerID,
+		arg.OwnerID,
+		arg.Viewer,
+		arg.RequestedAt,
+		arg.Seq,
+	)
+	return err
+}
+
 const listSessions = `-- name: ListSessions :many
 SELECT id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq, repo, runner_id, stop_requested_at, note, end_reason, hold_seq, acted_before_saying, acted_before_saying_tool FROM thread_sessions
 WHERE agent_id = $1::text AND state = ANY($2::text[])
@@ -291,6 +324,30 @@ func (q *Queries) LockSession(ctx context.Context, id string) (ThreadSession, er
 		&i.HoldSeq,
 		&i.ActedBeforeSaying,
 		&i.ActedBeforeSayingTool,
+	)
+	return i, err
+}
+
+const lockViewRequest = `-- name: LockViewRequest :one
+SELECT id, session_id, thread_id, agent_id, runner_id, owner_id, viewer, state, notice, requested_at, answered_at, seq FROM session_view_requests WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockViewRequest(ctx context.Context, id string) (SessionViewRequest, error) {
+	row := q.db.QueryRow(ctx, lockViewRequest, id)
+	var i SessionViewRequest
+	err := row.Scan(
+		&i.ID,
+		&i.SessionID,
+		&i.ThreadID,
+		&i.AgentID,
+		&i.RunnerID,
+		&i.OwnerID,
+		&i.Viewer,
+		&i.State,
+		&i.Notice,
+		&i.RequestedAt,
+		&i.AnsweredAt,
+		&i.Seq,
 	)
 	return i, err
 }
@@ -445,6 +502,27 @@ type SetStopRequestedParams struct {
 
 func (q *Queries) SetStopRequested(ctx context.Context, arg SetStopRequestedParams) error {
 	_, err := q.db.Exec(ctx, setStopRequested, arg.ID, arg.StopRequestedAt)
+	return err
+}
+
+const setViewAnswered = `-- name: SetViewAnswered :exec
+UPDATE session_view_requests SET state = $2, notice = $3, answered_at = $4 WHERE id = $1
+`
+
+type SetViewAnsweredParams struct {
+	ID         string
+	State      string
+	Notice     string
+	AnsweredAt *time.Time
+}
+
+func (q *Queries) SetViewAnswered(ctx context.Context, arg SetViewAnsweredParams) error {
+	_, err := q.db.Exec(ctx, setViewAnswered,
+		arg.ID,
+		arg.State,
+		arg.Notice,
+		arg.AnsweredAt,
+	)
 	return err
 }
 
@@ -750,4 +828,107 @@ func (q *Queries) UsageTotal(ctx context.Context, arg UsageTotalParams) (UsageTo
 		&i.TurnsWithoutCost,
 	)
 	return i, err
+}
+
+const viewRequestByID = `-- name: ViewRequestByID :one
+SELECT id, session_id, thread_id, agent_id, runner_id, owner_id, viewer, state, notice, requested_at, answered_at, seq FROM session_view_requests WHERE id = $1
+`
+
+func (q *Queries) ViewRequestByID(ctx context.Context, id string) (SessionViewRequest, error) {
+	row := q.db.QueryRow(ctx, viewRequestByID, id)
+	var i SessionViewRequest
+	err := row.Scan(
+		&i.ID,
+		&i.SessionID,
+		&i.ThreadID,
+		&i.AgentID,
+		&i.RunnerID,
+		&i.OwnerID,
+		&i.Viewer,
+		&i.State,
+		&i.Notice,
+		&i.RequestedAt,
+		&i.AnsweredAt,
+		&i.Seq,
+	)
+	return i, err
+}
+
+const waitingViewOfSession = `-- name: WaitingViewOfSession :one
+SELECT id, session_id, thread_id, agent_id, runner_id, owner_id, viewer, state, notice, requested_at, answered_at, seq FROM session_view_requests
+WHERE session_id = $1 AND state = 'requested' AND requested_at > $2
+ORDER BY requested_at DESC LIMIT 1
+`
+
+type WaitingViewOfSessionParams struct {
+	SessionID   string
+	RequestedAt time.Time
+}
+
+// The request for this session that is still waiting and was made since the cutoff: asking again joins it.
+func (q *Queries) WaitingViewOfSession(ctx context.Context, arg WaitingViewOfSessionParams) (SessionViewRequest, error) {
+	row := q.db.QueryRow(ctx, waitingViewOfSession, arg.SessionID, arg.RequestedAt)
+	var i SessionViewRequest
+	err := row.Scan(
+		&i.ID,
+		&i.SessionID,
+		&i.ThreadID,
+		&i.AgentID,
+		&i.RunnerID,
+		&i.OwnerID,
+		&i.Viewer,
+		&i.State,
+		&i.Notice,
+		&i.RequestedAt,
+		&i.AnsweredAt,
+		&i.Seq,
+	)
+	return i, err
+}
+
+const waitingViewRequests = `-- name: WaitingViewRequests :many
+SELECT id, session_id, thread_id, agent_id, runner_id, owner_id, viewer, state, notice, requested_at, answered_at, seq FROM session_view_requests
+WHERE runner_id = $1::text AND state = 'requested' AND requested_at > $2::timestamptz
+ORDER BY requested_at, id
+LIMIT $3
+`
+
+type WaitingViewRequestsParams struct {
+	RunnerID string
+	Since    time.Time
+	MaxRows  int32
+}
+
+// The runner's requests nobody answered, made since the cutoff, oldest first.
+func (q *Queries) WaitingViewRequests(ctx context.Context, arg WaitingViewRequestsParams) ([]SessionViewRequest, error) {
+	rows, err := q.db.Query(ctx, waitingViewRequests, arg.RunnerID, arg.Since, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SessionViewRequest
+	for rows.Next() {
+		var i SessionViewRequest
+		if err := rows.Scan(
+			&i.ID,
+			&i.SessionID,
+			&i.ThreadID,
+			&i.AgentID,
+			&i.RunnerID,
+			&i.OwnerID,
+			&i.Viewer,
+			&i.State,
+			&i.Notice,
+			&i.RequestedAt,
+			&i.AnsweredAt,
+			&i.Seq,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

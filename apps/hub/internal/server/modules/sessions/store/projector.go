@@ -59,6 +59,25 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 			return err
 		}
 		return q.NoteActedBeforeSaying(ctx, NoteActedBeforeSayingParams{ID: ev.SessionID, ActedBeforeSayingTool: &ev.Tool})
+	case domain.TypeRunnerViewRequested:
+		var ev domain.RunnerViewRequested
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.InsertViewRequest(ctx, InsertViewRequestParams{
+			ID: ev.RequestID, SessionID: ev.SessionID, ThreadID: ev.ThreadID, AgentID: ev.AgentID, RunnerID: ev.RunnerID,
+			OwnerID: ev.OwnerID, Viewer: ev.Viewer, RequestedAt: e.OccurredAt, Seq: e.Seq,
+		})
+	case domain.TypeRunnerViewAnswered:
+		var ev domain.RunnerViewAnswered
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		state := domain.ViewOpened
+		if ev.Result == domain.AnswerFailed {
+			state = domain.ViewFailed
+		}
+		return q.SetViewAnswered(ctx, SetViewAnsweredParams{ID: ev.RequestID, State: state, Notice: ev.Notice, AnsweredAt: &e.OccurredAt})
 	case domain.TypeSessionStopRequested:
 		var ev domain.SessionStopRequested
 		if err := e.Decode(&ev); err != nil {
@@ -72,6 +91,9 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 // Reset implements eventstore.Projector.
 func (Projector) Reset(ctx context.Context, tx pgx.Tx) error {
 	if _, err := tx.Exec(ctx, `DELETE FROM session_usage`); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM session_view_requests`); err != nil {
 		return err
 	}
 	_, err := tx.Exec(ctx, `DELETE FROM thread_sessions`)

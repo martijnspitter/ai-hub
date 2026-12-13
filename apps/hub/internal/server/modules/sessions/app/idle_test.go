@@ -30,9 +30,10 @@ func (directory) Unit(_ context.Context, id string) ([]string, error) { return [
 
 type noRunners struct{}
 
-func (noRunners) RunnerRepos(context.Context, string) ([]string, error)      { return nil, nil }
-func (noRunners) RunnerServes(context.Context, string) ([]string, error)     { return nil, nil }
-func (noRunners) ConnectedRunners(context.Context, string) ([]string, error) { return nil, nil }
+func (noRunners) RunnerRepos(context.Context, string) ([]string, error)        { return nil, nil }
+func (noRunners) RunnerServes(context.Context, string) ([]string, error)       { return nil, nil }
+func (noRunners) ConnectedRunners(context.Context, string) ([]string, error)   { return nil, nil }
+func (noRunners) RunnerCanOpenViews(context.Context, string) ([]string, error) { return nil, nil }
 
 // clock is a clock the test moves. Event times come from the database; the sweep compares them with this clock.
 type clock struct {

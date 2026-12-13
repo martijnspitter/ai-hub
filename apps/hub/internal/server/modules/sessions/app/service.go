@@ -38,6 +38,9 @@ type Runners interface {
 	RunnerServes(ctx context.Context, runnerID string) ([]string, error)
 	// ConnectedRunners are the agent's runners that aren't revoked or offline.
 	ConnectedRunners(ctx context.Context, agentID string) ([]string, error)
+	// RunnerCanOpenViews are the viewers a connected runner's daemon can open a session's live view in (#706): none when it
+	// is revoked, offline or unknown.
+	RunnerCanOpenViews(ctx context.Context, runnerID string) ([]string, error)
 }
 
 // Service is the sessions module's application service.
@@ -519,6 +522,9 @@ func (s *Service) views(ctx context.Context, agentID string, rows []store.Thread
 
 func toSession(row store.ThreadSession) domain.Session {
 	sess := domain.Session{Exists: true, ID: row.ID, AgentID: row.AgentID, ThreadID: row.ThreadID, Harness: row.Harness, State: row.State, UpdatedAt: row.UpdatedAt}
+	if row.RunnerID != nil {
+		sess.RunnerID = *row.RunnerID
+	}
 	if row.Holder != nil && row.HeldUntil != nil {
 		sess.Holder, sess.HeldUntil = *row.Holder, *row.HeldUntil
 	}

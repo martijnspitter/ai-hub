@@ -112,6 +112,27 @@ func (e AnswerScopeRequestAnswer) Valid() bool {
 	}
 }
 
+// Defines values for AnswerSessionViewRequestResult.
+const (
+	ViewAnswerFailed  AnswerSessionViewRequestResult = "failed"
+	ViewAnswerFocused AnswerSessionViewRequestResult = "focused"
+	ViewAnswerOpened  AnswerSessionViewRequestResult = "opened"
+)
+
+// Valid indicates whether the value is a known member of the AnswerSessionViewRequestResult enum.
+func (e AnswerSessionViewRequestResult) Valid() bool {
+	switch e {
+	case ViewAnswerFailed:
+		return true
+	case ViewAnswerFocused:
+		return true
+	case ViewAnswerOpened:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ApiTokenKind.
 const (
 	ApiTokenKindAgent  ApiTokenKind = "agent"
@@ -1162,6 +1183,27 @@ func (e SessionTokenResponseScope) Valid() bool {
 	}
 }
 
+// Defines values for SessionViewRequestState.
+const (
+	SessionViewFailed    SessionViewRequestState = "failed"
+	SessionViewOpened    SessionViewRequestState = "opened"
+	SessionViewRequested SessionViewRequestState = "requested"
+)
+
+// Valid indicates whether the value is a known member of the SessionViewRequestState enum.
+func (e SessionViewRequestState) Valid() bool {
+	switch e {
+	case SessionViewFailed:
+		return true
+	case SessionViewOpened:
+		return true
+	case SessionViewRequested:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SetNotifyRequestMode.
 const (
 	SetNotifyRequestModeFollowing SetNotifyRequestMode = "following"
@@ -2174,6 +2216,18 @@ type AnswerScopeRequest struct {
 
 // AnswerScopeRequestAnswer defines model for AnswerScopeRequest.Answer.
 type AnswerScopeRequestAnswer string
+
+// AnswerSessionViewRequest defines model for AnswerSessionViewRequest.
+type AnswerSessionViewRequest struct {
+	// Notice A short sentence of the daemon's own: what to tell the owner, or why it failed. Never a path, a command line or the viewer's output.
+	Notice *string `json:"notice,omitempty"`
+
+	// Result `opened`: a tab is open in the viewer. `focused`: and the viewer's app was brought to it. `failed`.
+	Result AnswerSessionViewRequestResult `json:"result"`
+}
+
+// AnswerSessionViewRequestResult `opened`: a tab is open in the viewer. `focused`: and the viewer's app was brought to it. `failed`.
+type AnswerSessionViewRequestResult string
 
 // ApiToken A token, without its secret value.
 type ApiToken struct {
@@ -3272,6 +3326,12 @@ type EventPayloads struct {
 
 	// RunnerRevoked The payload of `runner.revoked` (identity module): records that a runner was revoked.
 	RunnerRevoked *RunnerRevokedPayload `json:"runner.revoked,omitempty"`
+
+	// RunnerViewAnswered The payload of `runner.view_answered` (sessions module): records what the runner did with a view request (#706): `opened`, or `failed` with a short sentence of the daemon's own (never a path, a command line or any output of the viewer). Scope `owner:<id>`.
+	RunnerViewAnswered *RunnerViewAnsweredPayload `json:"runner.view_answered,omitempty"`
+
+	// RunnerViewRequested The payload of `runner.view_requested` (sessions module): records that the owner asked the runner that ran a session to open a live view of it (#706). Ids and the viewer's name only; scope `owner:<id>`, so only the owner's person token sees it on the stream (the runner reads its requests with list_runner_view_requests).
+	RunnerViewRequested *RunnerViewRequestedPayload `json:"runner.view_requested,omitempty"`
 
 	// ScopeDenied The payload of `scope.denied` (asks module): records that the owner denied the request.
 	ScopeDenied *ScopeDeniedPayload `json:"scope.denied,omitempty"`
@@ -4673,6 +4733,13 @@ type Runner struct {
 	// AgentId The agent it runs sessions for.
 	AgentId string `json:"agent_id"`
 
+	// CanOpenViews The viewers this runner's daemon can open a session's live view in (#706): `rex` when it found the Rex terminal
+	// multiplexer (its `rex` program on the `PATH`, or the one inside `Rex.app`, and `rex whoami` answers). Empty
+	// when none, or from a daemon that predates this field: then open_session_view is refused (409
+	// `runner_cannot_open_views`) and the web offers "Copy terminal command" only. The daemon looks again with every
+	// status report, so installing or removing Rex is picked up without a restart. Clients tolerate other values.
+	CanOpenViews []string `json:"can_open_views"`
+
 	// CanServe The org's repos it **can** work in (#603): the ones it has, and every one whose placement is `automatic`, which
 	// it clones at the first wake. A folder the owner chose that isn't fine doesn't count. Remotes only. Routing
 	// (#291) prefers a runner that has the thread's repo, then one that can serve it. Empty from a daemon that
@@ -4721,6 +4788,9 @@ type Runner struct {
 // RunnerInventoryReportedPayload The payload of `runner.inventory_reported` (identity module): records what a runner can run: its harnesses, repos and isolation.
 type RunnerInventoryReportedPayload struct {
 	AgentId string `json:"agent_id"`
+
+	// CanOpenViews The viewers the runner's daemon can open a session's live view in (#706): `rex`. Absent when none and before #706.
+	CanOpenViews *[]string `json:"can_open_views"`
 
 	// CanServe The org repos the runner can work in (#603): the ones it has and those it clones at the first wake. Absent before #603.
 	CanServe  *[]string `json:"can_serve"`
@@ -4836,6 +4906,10 @@ type RunnerRevokedPayload struct {
 
 // RunnerStatusRequest defines model for RunnerStatusRequest.
 type RunnerStatusRequest struct {
+	// CanOpenViews The viewers the daemon can open a session's live view in (#706): `rex` when it found Rex. Empty when it found
+	// none. The daemon looks again with every report. Omit to keep what it reported before.
+	CanOpenViews *[]string `json:"can_open_views,omitempty"`
+
 	// CanServe The repos it can work in (#603): the ones it has and every org repo whose placement is `automatic`, as
 	// normalised remotes. Omit to keep what it reported before. Unlike `repos`, these don't make the hub discover repos.
 	CanServe *[]string `json:"can_serve,omitempty"`
@@ -4864,6 +4938,32 @@ type RunnerStatusRequest struct {
 type RunnerTokenRequest struct {
 	// Assertion The signed assertion (a compact JWT, see create_runner_token).
 	Assertion string `json:"assertion"`
+}
+
+// RunnerViewAnsweredPayload The payload of `runner.view_answered` (sessions module): records what the runner did with a view request (#706): `opened`, or `failed` with a short sentence of the daemon's own (never a path, a command line or any output of the viewer). Scope `owner:<id>`.
+type RunnerViewAnsweredPayload struct {
+	// Notice The toast text the daemon suggests (`Opened in Rex: AI Hub`), or why it failed.
+	Notice    *string `json:"notice,omitempty"`
+	OwnerId   string  `json:"owner_id"`
+	RequestId string  `json:"request_id"`
+
+	// Result `opened`, `focused` (opened and brought to the front) or `failed`.
+	Result    string `json:"result"`
+	RunnerId  string `json:"runner_id"`
+	SessionId string `json:"session_id"`
+}
+
+// RunnerViewRequestedPayload The payload of `runner.view_requested` (sessions module): records that the owner asked the runner that ran a session to open a live view of it (#706). Ids and the viewer's name only; scope `owner:<id>`, so only the owner's person token sees it on the stream (the runner reads its requests with list_runner_view_requests).
+type RunnerViewRequestedPayload struct {
+	AgentId   string `json:"agent_id"`
+	OwnerId   string `json:"owner_id"`
+	RequestId string `json:"request_id"`
+	RunnerId  string `json:"runner_id"`
+	SessionId string `json:"session_id"`
+	ThreadId  string `json:"thread_id"`
+
+	// Viewer `rex`.
+	Viewer string `json:"viewer"`
 }
 
 // ScopeDeniedPayload The payload of `scope.denied` (asks module): records that the owner denied the request.
@@ -5082,6 +5182,32 @@ type SessionTokenResponse struct {
 
 // SessionTokenResponseScope How far the token reaches, derived by the hub from the session's trigger (ADR-0034 decision 1).
 type SessionTokenResponseScope string
+
+// SessionViewRequest The owner's request that the runner which ran a session opens a live terminal view of it (#706). The view runs
+// `hub session tail <session> --follow` on that machine: read-only, and the transcript never reaches the hub.
+type SessionViewRequest struct {
+	// Id `vwr_…`
+	Id string `json:"id"`
+
+	// Notice Once answered, what to tell the owner (`Opened in Rex: AI Hub`), or why it failed.
+	Notice      *string   `json:"notice,omitempty"`
+	RequestedAt time.Time `json:"requested_at"`
+
+	// SessionId `ses_…`
+	SessionId string `json:"session_id"`
+
+	// State `requested`: the runner hasn't answered yet. `opened`: its daemon opened the view. `failed`: it couldn't. Clients tolerate other values.
+	State SessionViewRequestState `json:"state"`
+
+	// ThreadId The session's thread (a message id). Present for the runner (list_runner_view_requests), which asks for the thread's title.
+	ThreadId *string `json:"thread_id,omitempty"`
+
+	// Viewer The viewer asked to open it: `rex`.
+	Viewer string `json:"viewer"`
+}
+
+// SessionViewRequestState `requested`: the runner hasn't answered yet. `opened`: its daemon opened the view. `failed`: it couldn't. Clients tolerate other values.
+type SessionViewRequestState string
 
 // SetAgentPolicyRequest defines model for SetAgentPolicyRequest.
 type SetAgentPolicyRequest struct {
@@ -6664,6 +6790,9 @@ type Trigger = string
 // UserRef defines model for UserRef.
 type UserRef = string
 
+// ViewRequestId defines model for ViewRequestId.
+type ViewRequestId = string
+
 // ArgumentProblem RFC 9457 problem details, extended with a stable `code` and an actionable `hint`.
 type ArgumentProblem = Problem
 
@@ -7783,6 +7912,18 @@ type ReportRunnerStatusParams struct {
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
+// ListRunnerViewRequestsParams defines parameters for ListRunnerViewRequests.
+type ListRunnerViewRequestsParams struct {
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// AnswerRunnerViewRequestParams defines parameters for AnswerRunnerViewRequest.
+type AnswerRunnerViewRequestParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
 // ListRunnerRepoPlacementsParams defines parameters for ListRunnerRepoPlacements.
 type ListRunnerRepoPlacementsParams struct {
 	// After Cursor from a previous page's `next_cursor`.
@@ -8091,6 +8232,23 @@ type StopThreadSessionParams struct {
 
 // ReportThreadSessionUsageParams defines parameters for ReportThreadSessionUsage.
 type ReportThreadSessionUsageParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// OpenSessionViewParams defines parameters for OpenSessionView.
+type OpenSessionViewParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
@@ -8490,6 +8648,9 @@ type ReportRunnerRepoPlacementsJSONRequestBody = ReportRunnerRepoPlacementsReque
 
 // ReportRunnerStatusJSONRequestBody defines body for ReportRunnerStatus for application/json ContentType.
 type ReportRunnerStatusJSONRequestBody = RunnerStatusRequest
+
+// AnswerRunnerViewRequestJSONRequestBody defines body for AnswerRunnerViewRequest for application/json ContentType.
+type AnswerRunnerViewRequestJSONRequestBody = AnswerSessionViewRequest
 
 // CreateRunnerTokenJSONRequestBody defines body for CreateRunnerToken for application/json ContentType.
 type CreateRunnerTokenJSONRequestBody = RunnerTokenRequest
@@ -9232,6 +9393,12 @@ type ServerInterface interface {
 	// ReportRunnerStatus Report this runner's presence and inventory
 	// (POST /runners/me/status)
 	ReportRunnerStatus(w http.ResponseWriter, r *http.Request, params ReportRunnerStatusParams)
+	// ListRunnerViewRequests The view requests waiting for this runner (daemon)
+	// (GET /runners/me/view-requests)
+	ListRunnerViewRequests(w http.ResponseWriter, r *http.Request, params ListRunnerViewRequestsParams)
+	// AnswerRunnerViewRequest Say what the daemon did with a view request (daemon)
+	// (POST /runners/me/view-requests/{request_id}/answer)
+	AnswerRunnerViewRequest(w http.ResponseWriter, r *http.Request, requestId ViewRequestId, params AnswerRunnerViewRequestParams)
 	// CreateRunnerToken Trade a runner's signed assertion for an agent token
 	// (POST /runners/token)
 	CreateRunnerToken(w http.ResponseWriter, r *http.Request)
@@ -9304,6 +9471,9 @@ type ServerInterface interface {
 	// ReportThreadSessionUsage Report what one turn of a session used (numbers only)
 	// (POST /thread-sessions/{session_id}/usage)
 	ReportThreadSessionUsage(w http.ResponseWriter, r *http.Request, sessionId ThreadSessionId, params ReportThreadSessionUsageParams)
+	// OpenSessionView Watch a session live on the machine that ran it
+	// (POST /thread-sessions/{session_id}/view)
+	OpenSessionView(w http.ResponseWriter, r *http.Request, sessionId ThreadSessionId, params OpenSessionViewParams)
 	// GetThread Read a thread
 	// (GET /threads/{thread_id})
 	GetThread(w http.ResponseWriter, r *http.Request, threadId ThreadId, params GetThreadParams)
@@ -16692,6 +16862,93 @@ func (siw *ServerInterfaceWrapper) ReportRunnerStatus(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// ListRunnerViewRequests operation middleware
+func (siw *ServerInterfaceWrapper) ListRunnerViewRequests(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListRunnerViewRequestsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRunnerViewRequests(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AnswerRunnerViewRequest operation middleware
+func (siw *ServerInterfaceWrapper) AnswerRunnerViewRequest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "request_id" -------------
+	var requestId ViewRequestId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "request_id", r.PathValue("request_id"), &requestId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "request_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AnswerRunnerViewRequestParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AnswerRunnerViewRequest(w, r, requestId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // CreateRunnerToken operation middleware
 func (siw *ServerInterfaceWrapper) CreateRunnerToken(w http.ResponseWriter, r *http.Request) {
 
@@ -18825,6 +19082,117 @@ func (siw *ServerInterfaceWrapper) ReportThreadSessionUsage(w http.ResponseWrite
 	handler.ServeHTTP(w, r)
 }
 
+// OpenSessionView operation middleware
+func (siw *ServerInterfaceWrapper) OpenSessionView(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "session_id" -------------
+	var sessionId ThreadSessionId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "session_id", r.PathValue("session_id"), &sessionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "session_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params OpenSessionViewParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.OpenSessionView(w, r, sessionId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetThread operation middleware
 func (siw *ServerInterfaceWrapper) GetThread(w http.ResponseWriter, r *http.Request) {
 
@@ -20760,6 +21128,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/thread-sessions/{session_id}/hold", wrapper.HoldThreadSession)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/thread-sessions/{session_id}/release", wrapper.ReleaseThreadSession)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/thread-sessions/{session_id}/stop", wrapper.StopThreadSession)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/thread-sessions/{session_id}/view", wrapper.OpenSessionView)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/thread-sessions/{session_id}/usage", wrapper.ReportThreadSessionUsage)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/thread-sessions/{session_id}/acted-before-saying", wrapper.ReportThreadSessionActedBeforeSaying)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/usage", wrapper.GetUsage)
@@ -20773,6 +21142,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/runners/{runner_id}/repo-placements/{repo_id}", wrapper.SetRunnerRepoPlacement)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/runners/me/repo-placement-checks", wrapper.ReportRunnerRepoPlacements)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/runners/token", wrapper.CreateRunnerToken)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/runners/me/view-requests", wrapper.ListRunnerViewRequests)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/runners/me/view-requests/{request_id}/answer", wrapper.AnswerRunnerViewRequest)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/runners/me/status", wrapper.ReportRunnerStatus)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/work", wrapper.GetWorkStatus)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/swarms", wrapper.ListSwarms)
@@ -25108,6 +25479,91 @@ func (response ReportRunnerStatusdefaultApplicationProblemPlusJSONResponse) Visi
 	return err
 }
 
+type ListRunnerViewRequestsRequestObject struct {
+	Params ListRunnerViewRequestsParams
+}
+
+type ListRunnerViewRequestsResponseObject interface {
+	VisitListRunnerViewRequestsResponse(w http.ResponseWriter) error
+}
+
+type ListRunnerViewRequests200JSONResponse struct {
+	Data []SessionViewRequest `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
+func (response ListRunnerViewRequests200JSONResponse) VisitListRunnerViewRequestsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRunnerViewRequestsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListRunnerViewRequestsdefaultApplicationProblemPlusJSONResponse) VisitListRunnerViewRequestsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AnswerRunnerViewRequestRequestObject struct {
+	RequestId ViewRequestId `json:"request_id"`
+	Params    AnswerRunnerViewRequestParams
+	Body      *AnswerRunnerViewRequestJSONRequestBody
+}
+
+type AnswerRunnerViewRequestResponseObject interface {
+	VisitAnswerRunnerViewRequestResponse(w http.ResponseWriter) error
+}
+
+type AnswerRunnerViewRequest200JSONResponse SessionViewRequest
+
+func (response AnswerRunnerViewRequest200JSONResponse) VisitAnswerRunnerViewRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AnswerRunnerViewRequestdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AnswerRunnerViewRequestdefaultApplicationProblemPlusJSONResponse) VisitAnswerRunnerViewRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CreateRunnerTokenRequestObject struct {
 	Body *CreateRunnerTokenJSONRequestBody
 }
@@ -26068,6 +26524,46 @@ type ReportThreadSessionUsagedefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ReportThreadSessionUsagedefaultApplicationProblemPlusJSONResponse) VisitReportThreadSessionUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OpenSessionViewRequestObject struct {
+	SessionId ThreadSessionId `json:"session_id"`
+	Params    OpenSessionViewParams
+}
+
+type OpenSessionViewResponseObject interface {
+	VisitOpenSessionViewResponse(w http.ResponseWriter) error
+}
+
+type OpenSessionView202JSONResponse SessionViewRequest
+
+func (response OpenSessionView202JSONResponse) VisitOpenSessionViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OpenSessionViewdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response OpenSessionViewdefaultApplicationProblemPlusJSONResponse) VisitOpenSessionViewResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -27130,6 +27626,12 @@ type StrictServerInterface interface {
 	// ReportRunnerStatus Report this runner's presence and inventory
 	// (POST /runners/me/status)
 	ReportRunnerStatus(ctx context.Context, request ReportRunnerStatusRequestObject) (ReportRunnerStatusResponseObject, error)
+	// ListRunnerViewRequests The view requests waiting for this runner (daemon)
+	// (GET /runners/me/view-requests)
+	ListRunnerViewRequests(ctx context.Context, request ListRunnerViewRequestsRequestObject) (ListRunnerViewRequestsResponseObject, error)
+	// AnswerRunnerViewRequest Say what the daemon did with a view request (daemon)
+	// (POST /runners/me/view-requests/{request_id}/answer)
+	AnswerRunnerViewRequest(ctx context.Context, request AnswerRunnerViewRequestRequestObject) (AnswerRunnerViewRequestResponseObject, error)
 	// CreateRunnerToken Trade a runner's signed assertion for an agent token
 	// (POST /runners/token)
 	CreateRunnerToken(ctx context.Context, request CreateRunnerTokenRequestObject) (CreateRunnerTokenResponseObject, error)
@@ -27202,6 +27704,9 @@ type StrictServerInterface interface {
 	// ReportThreadSessionUsage Report what one turn of a session used (numbers only)
 	// (POST /thread-sessions/{session_id}/usage)
 	ReportThreadSessionUsage(ctx context.Context, request ReportThreadSessionUsageRequestObject) (ReportThreadSessionUsageResponseObject, error)
+	// OpenSessionView Watch a session live on the machine that ran it
+	// (POST /thread-sessions/{session_id}/view)
+	OpenSessionView(ctx context.Context, request OpenSessionViewRequestObject) (OpenSessionViewResponseObject, error)
 	// GetThread Read a thread
 	// (GET /threads/{thread_id})
 	GetThread(ctx context.Context, request GetThreadRequestObject) (GetThreadResponseObject, error)
@@ -30297,6 +30802,66 @@ func (sh *strictHandler) ReportRunnerStatus(w http.ResponseWriter, r *http.Reque
 	}
 }
 
+// ListRunnerViewRequests operation middleware
+func (sh *strictHandler) ListRunnerViewRequests(w http.ResponseWriter, r *http.Request, params ListRunnerViewRequestsParams) {
+	var request ListRunnerViewRequestsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListRunnerViewRequests(ctx, request.(ListRunnerViewRequestsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRunnerViewRequests")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRunnerViewRequestsResponseObject); ok {
+		if err := validResponse.VisitListRunnerViewRequestsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AnswerRunnerViewRequest operation middleware
+func (sh *strictHandler) AnswerRunnerViewRequest(w http.ResponseWriter, r *http.Request, requestId ViewRequestId, params AnswerRunnerViewRequestParams) {
+	var request AnswerRunnerViewRequestRequestObject
+
+	request.RequestId = requestId
+	request.Params = params
+
+	var body AnswerRunnerViewRequestJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AnswerRunnerViewRequest(ctx, request.(AnswerRunnerViewRequestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AnswerRunnerViewRequest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AnswerRunnerViewRequestResponseObject); ok {
+		if err := validResponse.VisitAnswerRunnerViewRequestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // CreateRunnerToken operation middleware
 func (sh *strictHandler) CreateRunnerToken(w http.ResponseWriter, r *http.Request) {
 	var request CreateRunnerTokenRequestObject
@@ -31027,6 +31592,33 @@ func (sh *strictHandler) ReportThreadSessionUsage(w http.ResponseWriter, r *http
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ReportThreadSessionUsageResponseObject); ok {
 		if err := validResponse.VisitReportThreadSessionUsageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// OpenSessionView operation middleware
+func (sh *strictHandler) OpenSessionView(w http.ResponseWriter, r *http.Request, sessionId ThreadSessionId, params OpenSessionViewParams) {
+	var request OpenSessionViewRequestObject
+
+	request.SessionId = sessionId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.OpenSessionView(ctx, request.(OpenSessionViewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "OpenSessionView")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(OpenSessionViewResponseObject); ok {
+		if err := validResponse.VisitOpenSessionViewResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

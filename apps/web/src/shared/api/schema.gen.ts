@@ -2840,6 +2840,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/thread-sessions/{session_id}/view": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Watch a session live on the machine that ran it
+         * @description The owner asks the runner that ran a session of their agent to open a terminal view of it (#706): its daemon opens
+         *     a tab running `hub session tail <session> --follow` in the viewer it found on that machine (today Rex: the session
+         *     "AI Hub", the tab labelled with the thread's title). It is recorded as `runner.view_requested`, scoped to the
+         *     owner, and only that session's runner reads it (list_runner_view_requests). The view is read-only: it never sends
+         *     input to the harness, and the transcript stays on the machine (ADR-0006, ADR-0013). The answer is 202: the daemon
+         *     opens the view within a few seconds and says so with `runner.view_answered` on the event stream.
+         *     409 `runner_cannot_open_views` when the session's runner reports no viewer (no Rex there, offline, or a daemon
+         *     that predates this): offer "Copy terminal command" instead. Asking again within half a minute returns the
+         *     request that is still waiting. Owner-only: an agent token gets 403 `person_only` (ADR-0027); a session that isn't
+         *     your agent's is 404 `thread_session_not_found`.
+         */
+        post: operations["open_session_view"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/thread-sessions/{session_id}/usage": {
         parameters: {
             query?: never;
@@ -3158,6 +3187,51 @@ export interface paths {
          *     Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
          */
         post: operations["create_runner_token"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runners/me/view-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The view requests waiting for this runner (daemon)
+         * @description The requests (open_session_view) for sessions this runner ran that nobody has answered yet and that are at most
+         *     two minutes old, oldest first, so a daemon that comes back later doesn't open tabs nobody waits for. The daemon
+         *     polls this with its status report (#706). Only the runner's own token (403 `runner_only` otherwise): a request
+         *     for another runner's session is never in the list. `next_cursor` is always null.
+         */
+        get: operations["list_runner_view_requests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runners/me/view-requests/{request_id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say what the daemon did with a view request (daemon)
+         * @description The daemon answers a request of its own runner (#706): `opened` or `focused` (a tab is open), or `failed` with a
+         *     short sentence of its own. Recorded once as `runner.view_answered`; answering again changes nothing. 404
+         *     `view_request_not_found` for a request that isn't this runner's. Only the runner's own token (403 `runner_only`).
+         */
+        post: operations["answer_runner_view_request"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5760,6 +5834,8 @@ export interface components {
              * @description The disk the runner's own clones use, in bytes (#603). Absent before #603.
              */
             managed_clones_bytes?: number;
+            /** @description The viewers the runner's daemon can open a session's live view in (#706): `rex`. Absent when none and before #706. */
+            can_open_views?: string[] | null;
         };
         /**
          * @description `automatic`: the runner's own folders (today's behaviour). `folder`: the folder the owner chose.
@@ -6087,6 +6163,28 @@ export interface components {
             repo?: string;
             runner_id?: string;
         };
+        /** @description The payload of `runner.view_requested` (sessions module): records that the owner asked the runner that ran a session to open a live view of it (#706). Ids and the viewer's name only; scope `owner:<id>`, so only the owner's person token sees it on the stream (the runner reads its requests with list_runner_view_requests). */
+        RunnerViewRequestedPayload: {
+            request_id: string;
+            session_id: string;
+            thread_id: string;
+            agent_id: string;
+            runner_id: string;
+            owner_id: string;
+            /** @description `rex`. */
+            viewer: string;
+        };
+        /** @description The payload of `runner.view_answered` (sessions module): records what the runner did with a view request (#706): `opened`, or `failed` with a short sentence of the daemon's own (never a path, a command line or any output of the viewer). Scope `owner:<id>`. */
+        RunnerViewAnsweredPayload: {
+            request_id: string;
+            session_id: string;
+            runner_id: string;
+            owner_id: string;
+            /** @description `opened`, `focused` (opened and brought to the front) or `failed`. */
+            result: string;
+            /** @description The toast text the daemon suggests (`Opened in Rex: AI Hub`), or why it failed. */
+            notice?: string;
+        };
         /** @description The payload of `thread_session.stop_requested` (sessions module): records that the owner asked the holder to stop the session's running turn. */
         ThreadSessionStopRequestedPayload: {
             session_id: string;
@@ -6275,6 +6373,8 @@ export interface components {
             "runner.keeping_awake_changed"?: components["schemas"]["RunnerKeepingAwakeChangedPayload"];
             "runner.presence_changed"?: components["schemas"]["RunnerPresenceChangedPayload"];
             "runner.registered"?: components["schemas"]["RunnerRegisteredPayload"];
+            "runner.view_answered"?: components["schemas"]["RunnerViewAnsweredPayload"];
+            "runner.view_requested"?: components["schemas"]["RunnerViewRequestedPayload"];
             "runner.repo_placement_checked"?: components["schemas"]["RunnerRepoPlacementCheckedPayload"];
             "runner.repo_placement_set"?: components["schemas"]["RunnerRepoPlacementSetPayload"];
             "runner.revoked"?: components["schemas"]["RunnerRevokedPayload"];
@@ -6686,6 +6786,39 @@ export interface components {
          * @enum {string}
          */
         ThreadSessionState: "starting" | "working" | "waiting" | "idle" | "ended";
+        /**
+         * @description `requested`: the runner hasn't answered yet. `opened`: its daemon opened the view. `failed`: it couldn't. Clients tolerate other values.
+         * @enum {string}
+         */
+        SessionViewRequestState: "requested" | "opened" | "failed";
+        /**
+         * @description The owner's request that the runner which ran a session opens a live terminal view of it (#706). The view runs
+         *     `hub session tail <session> --follow` on that machine: read-only, and the transcript never reaches the hub.
+         */
+        SessionViewRequest: {
+            /** @description `vwr_…` */
+            id: string;
+            /** @description `ses_…` */
+            session_id: string;
+            /** @description The session's thread (a message id). Present for the runner (list_runner_view_requests), which asks for the thread's title. */
+            thread_id?: string;
+            /** @description The viewer asked to open it: `rex`. */
+            viewer: string;
+            state: components["schemas"]["SessionViewRequestState"];
+            /** @description Once answered, what to tell the owner (`Opened in Rex: AI Hub`), or why it failed. */
+            notice?: string;
+            /** Format: date-time */
+            requested_at: string;
+        };
+        AnswerSessionViewRequest: {
+            /**
+             * @description `opened`: a tab is open in the viewer. `focused`: and the viewer's app was brought to it. `failed`.
+             * @enum {string}
+             */
+            result: "opened" | "focused" | "failed";
+            /** @description A short sentence of the daemon's own: what to tell the owner, or why it failed. Never a path, a command line or the viewer's output. */
+            notice?: string;
+        };
         /** @description A harness session bound to a thread for an agent (ADR-0006). One per agent and thread at a time. */
         ThreadSession: {
             /** @description `ses_…` */
@@ -6960,6 +7093,14 @@ export interface components {
              */
             can_serve: string[];
             /**
+             * @description The viewers this runner's daemon can open a session's live view in (#706): `rex` when it found the Rex terminal
+             *     multiplexer (its `rex` program on the `PATH`, or the one inside `Rex.app`, and `rex whoami` answers). Empty
+             *     when none, or from a daemon that predates this field: then open_session_view is refused (409
+             *     `runner_cannot_open_views`) and the web offers "Copy terminal command" only. The daemon looks again with every
+             *     status report, so installing or removing Rex is picked up without a restart. Clients tolerate other values.
+             */
+            can_open_views: string[];
+            /**
              * Format: int64
              * @description The disk the clones the runner made itself use, in bytes (#603). Measured by the daemon at most every ten
              *     minutes. 0 when it has none or predates this field.
@@ -7011,6 +7152,11 @@ export interface components {
              * @description The disk its own clones use, in bytes (#603). Omit to keep what it reported before.
              */
             managed_clones_bytes?: number;
+            /**
+             * @description The viewers the daemon can open a session's live view in (#706): `rex` when it found Rex. Empty when it found
+             *     none. The daemon looks again with every report. Omit to keep what it reported before.
+             */
+            can_open_views?: string[];
             isolation?: components["schemas"]["RunnerIsolation"];
             /** @description Whether the daemon holds an idle-sleep assertion now. Omit to keep what it reported before. */
             keeping_awake?: boolean;
@@ -7247,6 +7393,8 @@ export interface components {
         SwarmId: string;
         /** @description The sub-agent's number in its swarm. */
         SubAgentNumber: number;
+        /** @description View request id (`vwr_…`). */
+        ViewRequestId: string;
         /** @description Thread session id (`ses_…`). */
         ThreadSessionId: string;
         /** @description Ask id (`ask_…`). */
@@ -13690,6 +13838,52 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    open_session_view: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Thread session id (`ses_…`). */
+                session_id: components["parameters"]["ThreadSessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request, recorded. The runner's daemon opens the view within a few seconds. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "vwr_01jd7k6n9fexbr5q2w8y3zt4hv",
+                     *       "session_id": "ses_01jd7k6n9fexbr5q2w8y3zt4hd",
+                     *       "viewer": "rex",
+                     *       "state": "requested",
+                     *       "requested_at": "2026-12-12T10:30:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SessionViewRequest"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     report_thread_session_usage: {
         parameters: {
             query?: never;
@@ -13988,6 +14182,9 @@ export interface operations {
                      *             "github.com/acme/web-app",
                      *             "github.com/acme/api"
                      *           ],
+                     *           "can_open_views": [
+                     *             "rex"
+                     *           ],
                      *           "managed_clones_bytes": 482344960,
                      *           "isolation": {
                      *             "name": "nono",
@@ -14049,6 +14246,9 @@ export interface operations {
                      *       "harnesses": [],
                      *       "repos": [],
                      *       "can_serve": [],
+                     *       "can_open_views": [
+                     *         "rex"
+                     *       ],
                      *       "managed_clones_bytes": 0,
                      *       "isolation": {
                      *         "name": "none",
@@ -14145,6 +14345,9 @@ export interface operations {
                      *       "can_serve": [
                      *         "github.com/acme/web-app",
                      *         "github.com/acme/api"
+                     *       ],
+                     *       "can_open_views": [
+                     *         "rex"
                      *       ],
                      *       "managed_clones_bytes": 482344960,
                      *       "isolation": {
@@ -14358,6 +14561,95 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    list_runner_view_requests: {
+        parameters: {
+            query?: {
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The waiting requests, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "id": "vwr_01jd7k6n9fexbr5q2w8y3zt4hv",
+                     *           "session_id": "ses_01jd7k6n9fexbr5q2w8y3zt4hd",
+                     *           "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *           "viewer": "rex",
+                     *           "state": "requested",
+                     *           "requested_at": "2026-12-12T10:30:00Z"
+                     *         }
+                     *       ],
+                     *       "next_cursor": null
+                     *     }
+                     */
+                    "application/json": {
+                        data: components["schemas"]["SessionViewRequest"][];
+                        next_cursor: components["schemas"]["NextCursor"];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    answer_runner_view_request: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description View request id (`vwr_…`). */
+                request_id: components["parameters"]["ViewRequestId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "result": "opened",
+                 *       "notice": "Opened in Rex: AI Hub"
+                 *     }
+                 */
+                "application/json": components["schemas"]["AnswerSessionViewRequest"];
+            };
+        };
+        responses: {
+            /** @description The request, answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "vwr_01jd7k6n9fexbr5q2w8y3zt4hv",
+                     *       "session_id": "ses_01jd7k6n9fexbr5q2w8y3zt4hd",
+                     *       "viewer": "rex",
+                     *       "state": "opened",
+                     *       "notice": "Opened in Rex: AI Hub",
+                     *       "requested_at": "2026-12-12T10:30:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SessionViewRequest"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     report_runner_status: {
         parameters: {
             query?: never;
@@ -14383,6 +14675,9 @@ export interface operations {
                  *       "can_serve": [
                  *         "github.com/acme/web-app",
                  *         "github.com/acme/api"
+                 *       ],
+                 *       "can_open_views": [
+                 *         "rex"
                  *       ],
                  *       "managed_clones_bytes": 482344960,
                  *       "isolation": {
@@ -14419,6 +14714,9 @@ export interface operations {
                      *       "can_serve": [
                      *         "github.com/acme/web-app",
                      *         "github.com/acme/api"
+                     *       ],
+                     *       "can_open_views": [
+                     *         "rex"
                      *       ],
                      *       "managed_clones_bytes": 482344960,
                      *       "isolation": {

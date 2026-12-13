@@ -112,3 +112,30 @@ GROUP BY swarm_id ORDER BY last_seq DESC LIMIT 200;
 -- Which of these threads have a session that isn't ended, of any agent (#287): a live session keeps a thread from
 -- closing by itself.
 SELECT DISTINCT thread_id FROM thread_sessions WHERE state <> 'ended' AND thread_id = ANY(sqlc.arg(thread_ids)::text[]);
+
+-- name: InsertViewRequest :exec
+-- A request to open a live view of a session on its runner (#706, runner.view_requested).
+INSERT INTO session_view_requests (id, session_id, thread_id, agent_id, runner_id, owner_id, viewer, requested_at, seq)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
+
+-- name: SetViewAnswered :exec
+UPDATE session_view_requests SET state = $2, notice = $3, answered_at = $4 WHERE id = $1;
+
+-- name: ViewRequestByID :one
+SELECT * FROM session_view_requests WHERE id = $1;
+
+-- name: LockViewRequest :one
+SELECT * FROM session_view_requests WHERE id = $1 FOR UPDATE;
+
+-- name: WaitingViewOfSession :one
+-- The request for this session that is still waiting and was made since the cutoff: asking again joins it.
+SELECT * FROM session_view_requests
+WHERE session_id = $1 AND state = 'requested' AND requested_at > $2
+ORDER BY requested_at DESC LIMIT 1;
+
+-- name: WaitingViewRequests :many
+-- The runner's requests nobody answered, made since the cutoff, oldest first.
+SELECT * FROM session_view_requests
+WHERE runner_id = sqlc.arg(runner_id)::text AND state = 'requested' AND requested_at > sqlc.arg(since)::timestamptz
+ORDER BY requested_at, id
+LIMIT sqlc.arg(max_rows);

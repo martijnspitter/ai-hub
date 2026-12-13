@@ -67,7 +67,11 @@ type Config struct {
 	BeforeSubAgentSession func()
 	// CommandPoll is how often it looks for command invocations to take (default 5s). ExtensionDir says where on this machine an
 	// extension the owner linked lives (hub extension link remembers it); nil: none is linked. The prompt is read from there.
-	CommandPoll  time.Duration
+	CommandPoll time.Duration
+	// Viewers finds the programs that can show a session live (#706: `hub daemon` sets RexDetector{}.Detect; nil: none), at the
+	// start and with every report. ViewPoll is how often it looks for view requests with a viewer (default 3s).
+	Viewers      func(ctx context.Context) []Viewer
+	ViewPoll     time.Duration
 	ExtensionDir func(extensionID string) (dir string, ok bool)
 	// BeforeHarness, for tests only, runs in a turn's goroutine just before the harness starts.
 	BeforeHarness   func(threadID string)
@@ -154,6 +158,9 @@ func (c Config) withDefaults() Config {
 	}
 	if c.CommandPoll <= 0 {
 		c.CommandPoll = 5 * time.Second
+	}
+	if c.ViewPoll <= 0 {
+		c.ViewPoll = 3 * time.Second
 	}
 	if c.SwarmPoll <= 0 {
 		c.SwarmPoll = 5 * time.Second
@@ -259,6 +266,7 @@ type Daemon struct {
 
 	conn      connState          // the connection every turn waits on while it is lost (#572)
 	awake     awakeState         // keeping the computer awake while a harness runs (#572)
+	views     viewState          // the viewers found on this machine and the view requests taken (#706), with their own lock
 	placed    placementState     // the folders the owner chose on the hub for this runner (#603), with their own lock
 	managed   managedState       // the clones the daemon made itself for automatic placements (#603), with their own lock
 	removeAll func(string) error // removes a folder tree: os.RemoveAll, a test stops it partway (#705)
@@ -355,6 +363,11 @@ func (d *Daemon) Run(ctx context.Context) error {
 	go func() {
 		defer d.wg.Done()
 		d.guard("watch commands", func() { d.watchCommands(swarmCtx) })
+	}()
+	d.wg.Add(1)
+	go func() {
+		defer d.wg.Done()
+		d.guard("watch view requests", func() { d.watchViews(swarmCtx) })
 	}()
 	d.wg.Add(1)
 	go func() {

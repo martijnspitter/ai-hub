@@ -75,6 +75,7 @@ type Runner struct {
 	KeepingAwake       bool
 	CanServe           []string
 	ManagedClonesBytes int64
+	CanOpenViews       []string
 }
 
 type User struct {
