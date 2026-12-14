@@ -21,6 +21,17 @@ func (q *Queries) CountExtensions(ctx context.Context, userID string) (int64, er
 	return count, err
 }
 
+const countHubExtensions = `-- name: CountHubExtensions :one
+SELECT count(*) FROM hub_extensions
+`
+
+func (q *Queries) CountHubExtensions(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countHubExtensions)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteExtension = `-- name: DeleteExtension :exec
 DELETE FROM extensions WHERE user_id = $1 AND id = $2
 `
@@ -33,6 +44,34 @@ type DeleteExtensionParams struct {
 // Removes the extension and, by cascade, its commands. Past invocations stay: they are history.
 func (q *Queries) DeleteExtension(ctx context.Context, arg DeleteExtensionParams) error {
 	_, err := q.db.Exec(ctx, deleteExtension, arg.UserID, arg.ID)
+	return err
+}
+
+const deleteHubExtension = `-- name: DeleteHubExtension :exec
+DELETE FROM hub_extensions WHERE id = $1
+`
+
+// Removes the offered extension and, by cascade, its commands. Past invocations stay: they are history.
+func (q *Queries) DeleteHubExtension(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, deleteHubExtension, id)
+	return err
+}
+
+const deleteHubExtensionCommands = `-- name: DeleteHubExtensionCommands :exec
+DELETE FROM hub_extension_commands WHERE extension_id = $1
+`
+
+func (q *Queries) DeleteHubExtensionCommands(ctx context.Context, extensionID string) error {
+	_, err := q.db.Exec(ctx, deleteHubExtensionCommands, extensionID)
+	return err
+}
+
+const forgetCommandsOff = `-- name: ForgetCommandsOff :exec
+DELETE FROM hub_commands_off WHERE extension_id = $1
+`
+
+func (q *Queries) ForgetCommandsOff(ctx context.Context, extensionID string) error {
+	_, err := q.db.Exec(ctx, forgetCommandsOff, extensionID)
 	return err
 }
 
@@ -63,6 +102,47 @@ func (q *Queries) GetCommand(ctx context.Context, arg GetCommandParams) (Extensi
 	return i, err
 }
 
+const getHubExtensionCommand = `-- name: GetHubExtensionCommand :one
+SELECT c.extension_id, c.id, c.position, c.kind, c.title, c.description, c.effects, c.args, c.prompt, e.version FROM hub_extension_commands c JOIN hub_extensions e ON e.id = c.extension_id
+WHERE c.extension_id = $1 AND c.id = $2
+`
+
+type GetHubExtensionCommandParams struct {
+	ExtensionID string
+	ID          string
+}
+
+type GetHubExtensionCommandRow struct {
+	ExtensionID string
+	ID          string
+	Position    int32
+	Kind        string
+	Title       string
+	Description string
+	Effects     string
+	Args        []byte
+	Prompt      string
+	Version     string
+}
+
+func (q *Queries) GetHubExtensionCommand(ctx context.Context, arg GetHubExtensionCommandParams) (GetHubExtensionCommandRow, error) {
+	row := q.db.QueryRow(ctx, getHubExtensionCommand, arg.ExtensionID, arg.ID)
+	var i GetHubExtensionCommandRow
+	err := row.Scan(
+		&i.ExtensionID,
+		&i.ID,
+		&i.Position,
+		&i.Kind,
+		&i.Title,
+		&i.Description,
+		&i.Effects,
+		&i.Args,
+		&i.Prompt,
+		&i.Version,
+	)
+	return i, err
+}
+
 const hasExtension = `-- name: HasExtension :one
 SELECT EXISTS (SELECT 1 FROM extensions WHERE user_id = $1 AND id = $2)
 `
@@ -77,6 +157,35 @@ func (q *Queries) HasExtension(ctx context.Context, arg HasExtensionParams) (boo
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const hubExtensionByID = `-- name: HubExtensionByID :one
+SELECT id, name, version, min_hub_version, offered_by, offered_at FROM hub_extensions WHERE id = $1
+`
+
+func (q *Queries) HubExtensionByID(ctx context.Context, id string) (HubExtension, error) {
+	row := q.db.QueryRow(ctx, hubExtensionByID, id)
+	var i HubExtension
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Version,
+		&i.MinHubVersion,
+		&i.OfferedBy,
+		&i.OfferedAt,
+	)
+	return i, err
+}
+
+const hubExtensionVersion = `-- name: HubExtensionVersion :one
+SELECT version FROM hub_extension_versions WHERE id = $1
+`
+
+func (q *Queries) HubExtensionVersion(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRow(ctx, hubExtensionVersion, id)
+	var version string
+	err := row.Scan(&version)
+	return version, err
 }
 
 const insertCommand = `-- name: InsertCommand :exec
@@ -133,6 +242,38 @@ func (q *Queries) InsertExtension(ctx context.Context, arg InsertExtensionParams
 		arg.Version,
 		arg.MinHubVersion,
 		arg.RegisteredAt,
+	)
+	return err
+}
+
+const insertHubExtensionCommand = `-- name: InsertHubExtensionCommand :exec
+INSERT INTO hub_extension_commands (extension_id, id, position, kind, title, description, effects, args, prompt)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+`
+
+type InsertHubExtensionCommandParams struct {
+	ExtensionID string
+	ID          string
+	Position    int32
+	Kind        string
+	Title       string
+	Description string
+	Effects     string
+	Args        []byte
+	Prompt      string
+}
+
+func (q *Queries) InsertHubExtensionCommand(ctx context.Context, arg InsertHubExtensionCommandParams) error {
+	_, err := q.db.Exec(ctx, insertHubExtensionCommand,
+		arg.ExtensionID,
+		arg.ID,
+		arg.Position,
+		arg.Kind,
+		arg.Title,
+		arg.Description,
+		arg.Effects,
+		arg.Args,
+		arg.Prompt,
 	)
 	return err
 }
@@ -216,6 +357,22 @@ func (q *Queries) InvocationByID(ctx context.Context, id string) (CommandInvocat
 	return i, err
 }
 
+const isCommandOff = `-- name: IsCommandOff :one
+SELECT EXISTS (SELECT 1 FROM hub_commands_off WHERE extension_id = $1 AND command_id = $2)
+`
+
+type IsCommandOffParams struct {
+	ExtensionID string
+	CommandID   string
+}
+
+func (q *Queries) IsCommandOff(ctx context.Context, arg IsCommandOffParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isCommandOff, arg.ExtensionID, arg.CommandID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const listCommands = `-- name: ListCommands :many
 SELECT user_id, extension_id, id, position, kind, title, description, effects, args FROM extension_commands WHERE user_id = $1 ORDER BY extension_id, position
 `
@@ -251,6 +408,35 @@ func (q *Queries) ListCommands(ctx context.Context, userID string) ([]ExtensionC
 	return items, nil
 }
 
+const listCommandsOff = `-- name: ListCommandsOff :many
+SELECT extension_id, command_id FROM hub_commands_off ORDER BY extension_id, command_id
+`
+
+type ListCommandsOffRow struct {
+	ExtensionID string
+	CommandID   string
+}
+
+func (q *Queries) ListCommandsOff(ctx context.Context) ([]ListCommandsOffRow, error) {
+	rows, err := q.db.Query(ctx, listCommandsOff)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCommandsOffRow
+	for rows.Next() {
+		var i ListCommandsOffRow
+		if err := rows.Scan(&i.ExtensionID, &i.CommandID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listExtensions = `-- name: ListExtensions :many
 SELECT user_id, id, name, version, min_hub_version, registered_at FROM extensions WHERE user_id = $1 ORDER BY id
 `
@@ -271,6 +457,72 @@ func (q *Queries) ListExtensions(ctx context.Context, userID string) ([]Extensio
 			&i.Version,
 			&i.MinHubVersion,
 			&i.RegisteredAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listHubExtensionCommands = `-- name: ListHubExtensionCommands :many
+SELECT extension_id, id, position, kind, title, description, effects, args, prompt FROM hub_extension_commands ORDER BY extension_id, position
+`
+
+// Every offered command, by extension and the manifest's order.
+func (q *Queries) ListHubExtensionCommands(ctx context.Context) ([]HubExtensionCommand, error) {
+	rows, err := q.db.Query(ctx, listHubExtensionCommands)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []HubExtensionCommand
+	for rows.Next() {
+		var i HubExtensionCommand
+		if err := rows.Scan(
+			&i.ExtensionID,
+			&i.ID,
+			&i.Position,
+			&i.Kind,
+			&i.Title,
+			&i.Description,
+			&i.Effects,
+			&i.Args,
+			&i.Prompt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listHubExtensions = `-- name: ListHubExtensions :many
+SELECT id, name, version, min_hub_version, offered_by, offered_at FROM hub_extensions ORDER BY id
+`
+
+func (q *Queries) ListHubExtensions(ctx context.Context) ([]HubExtension, error) {
+	rows, err := q.db.Query(ctx, listHubExtensions)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []HubExtension
+	for rows.Next() {
+		var i HubExtension
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Version,
+			&i.MinHubVersion,
+			&i.OfferedBy,
+			&i.OfferedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -333,6 +585,16 @@ func (q *Queries) ListInvocations(ctx context.Context, arg ListInvocationsParams
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockHubExtensions = `-- name: LockHubExtensions :exec
+SELECT pg_advisory_xact_lock(hashtext('hub_extensions'))
+`
+
+// Serialises an admin's changes to the hub's extensions (offer, withdraw, a switch): each decides on what the one before wrote.
+func (q *Queries) LockHubExtensions(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockHubExtensions)
+	return err
 }
 
 const lockInvocation = `-- name: LockInvocation :one
@@ -407,5 +669,85 @@ type MarkInvocationStartedParams struct {
 
 func (q *Queries) MarkInvocationStarted(ctx context.Context, arg MarkInvocationStartedParams) error {
 	_, err := q.db.Exec(ctx, markInvocationStarted, arg.ID, arg.StartedAt, arg.RunnerID)
+	return err
+}
+
+const turnCommandOff = `-- name: TurnCommandOff :exec
+INSERT INTO hub_commands_off (extension_id, command_id, turned_off_by, turned_off_at) VALUES ($1, $2, $3, $4)
+ON CONFLICT (extension_id, command_id) DO NOTHING
+`
+
+type TurnCommandOffParams struct {
+	ExtensionID string
+	CommandID   string
+	TurnedOffBy string
+	TurnedOffAt time.Time
+}
+
+func (q *Queries) TurnCommandOff(ctx context.Context, arg TurnCommandOffParams) error {
+	_, err := q.db.Exec(ctx, turnCommandOff,
+		arg.ExtensionID,
+		arg.CommandID,
+		arg.TurnedOffBy,
+		arg.TurnedOffAt,
+	)
+	return err
+}
+
+const turnCommandOn = `-- name: TurnCommandOn :exec
+DELETE FROM hub_commands_off WHERE extension_id = $1 AND command_id = $2
+`
+
+type TurnCommandOnParams struct {
+	ExtensionID string
+	CommandID   string
+}
+
+func (q *Queries) TurnCommandOn(ctx context.Context, arg TurnCommandOnParams) error {
+	_, err := q.db.Exec(ctx, turnCommandOn, arg.ExtensionID, arg.CommandID)
+	return err
+}
+
+const upsertHubExtension = `-- name: UpsertHubExtension :exec
+INSERT INTO hub_extensions (id, name, version, min_hub_version, offered_by, offered_at)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, version = EXCLUDED.version, min_hub_version = EXCLUDED.min_hub_version,
+    offered_by = EXCLUDED.offered_by, offered_at = EXCLUDED.offered_at
+`
+
+type UpsertHubExtensionParams struct {
+	ID            string
+	Name          string
+	Version       string
+	MinHubVersion string
+	OfferedBy     string
+	OfferedAt     time.Time
+}
+
+func (q *Queries) UpsertHubExtension(ctx context.Context, arg UpsertHubExtensionParams) error {
+	_, err := q.db.Exec(ctx, upsertHubExtension,
+		arg.ID,
+		arg.Name,
+		arg.Version,
+		arg.MinHubVersion,
+		arg.OfferedBy,
+		arg.OfferedAt,
+	)
+	return err
+}
+
+const upsertHubExtensionVersion = `-- name: UpsertHubExtensionVersion :exec
+INSERT INTO hub_extension_versions (id, version) VALUES ($1, $2)
+ON CONFLICT (id) DO UPDATE SET version = EXCLUDED.version
+`
+
+type UpsertHubExtensionVersionParams struct {
+	ID      string
+	Version string
+}
+
+// Offers only go up, so the last offered version is the highest.
+func (q *Queries) UpsertHubExtensionVersion(ctx context.Context, arg UpsertHubExtensionVersionParams) error {
+	_, err := q.db.Exec(ctx, upsertHubExtensionVersion, arg.ID, arg.Version)
 	return err
 }

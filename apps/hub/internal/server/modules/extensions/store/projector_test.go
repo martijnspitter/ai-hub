@@ -10,7 +10,10 @@ import (
 // A type that drops out of the registration would silently stop feeding the read model (Rebuild would lose it too).
 func TestProjectorHandlesExactlyTheseEventTypes(t *testing.T) {
 	t.Parallel()
-	want := []string{domain.TypeCommandInvoked, domain.TypeCommandStarted, domain.TypeCommandFinished, domain.TypeExtensionRegistered, domain.TypeExtensionUnlinked}
+	want := []string{
+		domain.TypeCommandInvoked, domain.TypeCommandStarted, domain.TypeCommandFinished, domain.TypeExtensionRegistered, domain.TypeExtensionUnlinked,
+		domain.TypeExtensionOffered, domain.TypeExtensionWithdrawn, domain.TypeCommandTurnedOff, domain.TypeCommandTurnedOn,
+	}
 	got := NewProjector().Types()
 	slices.Sort(want)
 	if !slices.Equal(got, want) {

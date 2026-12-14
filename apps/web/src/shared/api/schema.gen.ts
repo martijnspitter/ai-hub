@@ -1709,7 +1709,8 @@ export interface paths {
          *     id, name, version and commands with their argument forms and effects. Linking an id again **replaces** its catalog.
          *     The catalog is personal (ADR-0038 decision 7): only you, and your agent, see and run it. The hub checks the same
          *     rules as the CLI (422 `invalid_manifest`) and never reads or runs code: the request has no prompt text. The id `hub`
-         *     is the hub's own extension (ADR-0038 amendment 1) and can't be linked (422 `invalid_manifest`). At most 20
+         *     is the hub's own extension (ADR-0038 amendment 1) and can't be linked (422 `invalid_manifest`), and neither can the id
+         *     of an extension the hub offers (#738). At most 20
          *     extensions (409 `too_many_extensions`). Owner-only (ADR-0027): agent tokens get 403 `person_only`.
          */
         post: operations["register_extension"];
@@ -1750,12 +1751,15 @@ export interface paths {
         /**
          * The commands I can run
          * @description Every command you can run, as one list for `hub command list`, `/` in the composer and the command centre: the hub's
-         *     own commands (`source: hub`, extension `hub`, the same for every member: ADR-0038 amendment 1), then those of the
+         *     own commands (`source: hub`, the same for every member: ADR-0038 amendment 1), first the default set (extension
+         *     `hub`), then the extensions admins offered (`offer_extension`), leaving out every command an admin turned off
+         *     (`set_command_enabled`); then those of the
          *     extensions you linked (a person token) or your agent's owner linked (an agent token; `source: linked`). Linked
          *     commands are personal: nobody else's appear. A hub command carries its `prompt`, so anyone can read what their
          *     agent will follow before running it (`hub command show`); a linked command never does (its text stays on the
          *     machine). When a linked command has the same id as a hub one, the linked one takes the bare name (`/gate`) and the
-         *     hub's stays `hub/gate`: clients resolve it, this list holds both.
+         *     hub's stays `hub/gate`: clients resolve it, this list holds both. An offered extension whose id you linked before it was
+         *     offered is left out for you: your own keeps its id.
          */
         get: operations["list_commands"];
         put?: never;
@@ -1782,8 +1786,9 @@ export interface paths {
          *     in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
          *     pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
          *     wrong with the value), so a client puts it on the argument's field without reading the message (#680). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
-         *     must be one of the hub's (extension `hub`, anyone may run it) or in your catalog (or your owner's, for an agent):
-         *     someone else's personal command is 404 `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
+         *     must be one of the hub's (the default set `hub` or an offered extension; anyone may run it) or in your catalog (or your owner's, for an agent):
+         *     someone else's personal command is 404 `command_not_found`, and so is a command of a withdrawn extension; one an admin
+         *     turned off is 409 `command_turned_off`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
          *     a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
          *     names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
          *     A `reference` argument (#732) is resolved here, server-side: the value (`owner/repo#12`, `#12`, `12`, a GitHub URL, or a
@@ -1840,9 +1845,10 @@ export interface paths {
          * @description The daemon takes a `queued` invocation of its agent: it becomes `running` (event `command.started`, in the
          *     invocation's thread). For a hub command (`source: hub`) the response carries the `prompt` the agent follows, in the
          *     version the invocation recorded, so the daemon reads no local file; a linked command's prompt stays on the runner.
-         *     When the hub was upgraded between the run and the start and holds another version of that command, the invocation
-         *     is taken and ends `failed` at once (event `command.finished`, a `reason`, no `prompt`): its agent would follow other
-         *     words than the invoker chose, so they run it again. 409 `invocation_taken` when another process took it first or it
+         *     When the hub holds another version of that command's extension since the run (an upgrade, or an admin offered a newer
+         *     one), the invocation is taken and ends `failed` at once (event `command.finished`, a `reason`, no `prompt`): its agent
+         *     would follow other words than the invoker chose, so they run it again. The same when an admin withdrew the extension
+         *     or turned the command off in between (#738). 409 `invocation_taken` when another process took it first or it
          *     isn't queued any more; 404 `invocation_not_found` for one that isn't the caller's agent's. Agent tokens only, never
          *     a session token.
          */
@@ -2549,7 +2555,9 @@ export interface paths {
          *     `token.issued` and `token.revoked` (every person, agent, runner and session token minted or ended: ids, kind,
          *     owner, agent, runner, session, scope and expiry, never the token; runner and session tokens are short-lived,
          *     so they are frequent), `session.token_issued` (the turn's details for a session token), `wake.grant_created`
-         *     and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`, and `connection.created` and `connection.revoked` (who set up or revoked a connection, never its secrets).
+         *     and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`, `connection.created` and `connection.revoked` (who set up or revoked a connection, never its secrets), and
+         *     `extension.offered`, `extension.withdrawn`, `command.turned_off` and `command.turned_on` (the hub's commands an admin offered,
+         *     withdrew or switched, #738; an offer holds its prompts).
          *
          *     Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403
          *     `admin_required`. Session tokens (ADR-0034) are refused: the operation declares no `x-session-scope`.
@@ -2752,6 +2760,94 @@ export interface paths {
          *     Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
          */
         delete: operations["remove_repo"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/extensions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The hub's extensions, with their switches (admin)
+         * @description The extensions the hub holds (ADR-0038 amendment 1, #738): first the default set that ships with hub-server (`hub`,
+         *     `default: true`), then the ones admins offered, by id. Each lists all its commands with their prompt and `enabled`, the
+         *     switch an admin flips with `set_command_enabled`: a command that is off is in no one's `list_commands` and can't be run.
+         *     Prompt commands only, `effects: read` for an offered one. Members see the commands that are on in `list_commands`.
+         *     Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+         *     `next_cursor` is always null: a hub holds at most 20 offered extensions.
+         */
+        get: operations["list_hub_extensions"];
+        put?: never;
+        /**
+         * Offer a prompt extension to the whole org (admin)
+         * @description Offers an extension to every member (ADR-0038 amendment 1, point 3; #738): what `hub extension offer <folder>` read
+         *     from its `hub-extension.toml` and prompt files. Its commands are then in everyone's `list_commands` (`source: hub`,
+         *     with their prompt) and run like the hub's own: the invoker's own agent follows the prompt, in the version the
+         *     invocation recorded. The hub stores the prompts (event `extension.offered`), so it never fetches or runs anything.
+         *     The hub checks the manifest with the rules of the CLI and of a hub extension (422 `invalid_manifest`): prompt
+         *     commands only (a script command is refused: code is installed by each person), `effects: read` only, a non-empty
+         *     UTF-8 prompt of at most 64 KiB per command, and not the id `hub` (the default set). Every prompt passes the secret
+         *     guard (422 `secret_detected`, ADR-0012). Offering an id again **replaces** it, with a version strictly newer than any
+         *     offered under that id before, also one since withdrawn (409 `extension_version_not_newer`); its switches stay. At
+         *     most 20 offered extensions (409 `too_many_hub_extensions`). A member who linked an extension with the same id
+         *     before keeps their own under it; nobody can link an offered id afterwards. Admins only, with a person token: an
+         *     agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+         */
+        post: operations["offer_extension"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/extensions/{extension_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Withdraw an offered extension (admin)
+         * @description Takes an offered extension off the hub (event `extension.withdrawn`): its commands leave everyone's `list_commands`,
+         *     `run_command` answers 404 `command_not_found`, and an invocation still queued fails when its daemon takes it, with a
+         *     reason. Past invocations stay as history, and so does the version: offering the id again needs a newer one. Its
+         *     switches are forgotten. The default set (`hub`) can't be withdrawn (409 `default_extension`): turn its commands off
+         *     instead. 404 `hub_extension_not_found` for an id the hub doesn't offer. Admins only, with a person token.
+         */
+        delete: operations["withdraw_extension"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/extensions/{extension_id}/commands/{command_id}/enabled": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn one of the hub's commands off or on (admin)
+         * @description Flips the switch of one of the hub's commands, the default set's included (events `command.turned_off`,
+         *     `command.turned_on`). A command that is off is in no one's `list_commands`, `run_command` refuses it (409
+         *     `command_turned_off`), and an invocation still queued fails when its daemon takes it, with a reason. Turning it on
+         *     again brings it back for everyone. Setting the state it has changes nothing. 404 `command_not_found` for a command the
+         *     hub's extensions don't have (a member's linked commands have no switch). Admins only, with a person token.
+         */
+        post: operations["set_command_enabled"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -4437,7 +4533,7 @@ export interface components {
         };
         /** @description A command the caller can run: one of the hub's, or one of their catalog's (glossary: Command). */
         Command: {
-            /** @description `hub` for the hub's own commands; a linked extension's id otherwise. */
+            /** @description `hub` for the default set, an offered extension's id for its commands (both `source: hub`); a linked extension's id otherwise. */
             extension_id: string;
             extension_name: string;
             id: string;
@@ -4457,11 +4553,79 @@ export interface components {
             prompt?: string;
         };
         /**
-         * @description Where a command comes from (ADR-0038 amendment 1): `hub`, the hub's own extension that every member has (its prompts
-         *     are on the hub); `linked`, an extension a person linked from their machine (its prompts stay there).
+         * @description Where a command comes from (ADR-0038 amendment 1): `hub`, one of the hub's extensions that every member has, the
+         *     default set or one an admin offered (its prompts are on the hub); `linked`, an extension a person linked from their
+         *     machine (its prompts stay there).
          * @enum {string}
          */
         CommandSource: "hub" | "linked";
+        /**
+         * @description An extension the hub holds (ADR-0038 amendment 1, glossary: Extension): the default set that ships with hub-server
+         *     (`hub`, `default: true`) or one an admin offered. Prompt commands only, each with its prompt and its switch.
+         */
+        HubExtension: {
+            id: string;
+            name: string;
+            version: string;
+            min_hub_version?: string;
+            /** @description The default set that ships with hub-server (`hub`); it can't be withdrawn, only its commands turned off. */
+            default: boolean;
+            /** @description The admin (`usr_…`) who offered this version. Absent for the default set. */
+            offered_by?: string;
+            /**
+             * Format: date-time
+             * @description When this version was offered. Absent for the default set.
+             */
+            offered_at?: string;
+            commands: components["schemas"]["HubCommand"][];
+        };
+        /** @description One command of a hub extension, with its prompt and its switch (glossary: Command). */
+        HubCommand: {
+            id: string;
+            /** @enum {string} */
+            kind: "prompt";
+            title: string;
+            description: string;
+            /** @enum {string} */
+            effects: "read" | "write";
+            args: components["schemas"]["CommandArg"][];
+            /** @description The Markdown the invoker's agent follows, placeholders (`{{thread}}`, `{{arg.<id>}}`) as written. */
+            prompt: string;
+            /** @description On (in everyone's `list_commands`, runnable) or turned off by an admin (`set_command_enabled`). */
+            enabled: boolean;
+        };
+        /** @description What `hub extension offer` read from a folder's `hub-extension.toml` and prompt files. */
+        OfferExtensionRequest: {
+            id: string;
+            name: string;
+            /** @description A semantic version, newer than any offered under this id before. */
+            version: string;
+            min_hub_version?: string;
+            commands: components["schemas"]["OfferedCommand"][];
+        };
+        /** @description A prompt command of an offered extension, with its prompt text (the hub holds it, ADR-0038 amendment 1). */
+        OfferedCommand: {
+            id: string;
+            /**
+             * @description `prompt` only: a hub extension holds no code.
+             * @enum {string}
+             */
+            kind: "prompt";
+            title: string;
+            description: string;
+            /**
+             * @description `read` only: an offered command reads and answers in the thread (`write` is refused).
+             * @enum {string}
+             */
+            effects: "read" | "write";
+            args?: components["schemas"]["CommandArg"][];
+            /** @description The prompt's Markdown, at most 64 KiB of UTF-8. It passes the secret guard. */
+            prompt: string;
+        };
+        SetCommandEnabledRequest: {
+            /** @description `false` turns the command off for everyone, `true` turns it on again. */
+            enabled: boolean;
+        };
         RunCommandRequest: {
             /** @description Any message id (`msg_…`) of the thread the command runs in. Absent: the invocation belongs to no thread. */
             thread?: string;
@@ -5681,7 +5845,7 @@ export interface components {
             command_id: string;
             /** @description `hub` for a hub command (ADR-0038 amendment 1); absent for a linked one. */
             source?: string;
-            /** @description The version of the hub extension the invocation was recorded against (hub commands only); its prompt runs in that version. */
+            /** @description The version of the hub extension (the default set or an offered one) the invocation was recorded against (hub commands only); its prompt runs in that version. */
             extension_version?: string;
             kind: string;
             effects: string;
@@ -5729,6 +5893,30 @@ export interface components {
         ExtensionUnlinkedPayload: {
             user_id: string;
             extension_id: string;
+        };
+        /** @description The payload of `extension.offered` (extensions module): an admin offered a prompt extension to the org, with its prompts; it replaces the earlier version of that id. The event's actor is who did. */
+        ExtensionOfferedPayload: {
+            extension_id: string;
+            name: string;
+            version: string;
+            min_hub_version?: string;
+            commands?: components["schemas"]["OfferedCommand"][];
+        };
+        /** @description The payload of `extension.withdrawn` (extensions module): an admin took an offered extension off the hub. The event's actor is who did. */
+        ExtensionWithdrawnPayload: {
+            extension_id: string;
+            /** @description The version it had. */
+            version: string;
+        };
+        /** @description The payload of `command.turned_off` (extensions module): an admin turned one of the hub's commands off for everyone. The event's actor is who did. */
+        CommandTurnedOffPayload: {
+            extension_id: string;
+            command_id: string;
+        };
+        /** @description The payload of `command.turned_on` (extensions module): an admin turned one of the hub's commands on again. The event's actor is who did. */
+        CommandTurnedOnPayload: {
+            extension_id: string;
+            command_id: string;
         };
         /** @description The payload of `memory.entry_added` (memory module): records a new memory entry of an agent. */
         MemoryEntryAddedPayload: {
@@ -6420,13 +6608,17 @@ export interface components {
             "command.finished"?: components["schemas"]["CommandFinishedPayload"];
             "command.invoked"?: components["schemas"]["CommandInvokedPayload"];
             "command.started"?: components["schemas"]["CommandStartedPayload"];
+            "command.turned_off"?: components["schemas"]["CommandTurnedOffPayload"];
+            "command.turned_on"?: components["schemas"]["CommandTurnedOnPayload"];
             "connection.created"?: components["schemas"]["ConnectionCreatedPayload"];
             "connection.event_received"?: components["schemas"]["ConnectionEventReceivedPayload"];
             "connection.revoked"?: components["schemas"]["ConnectionRevokedPayload"];
             "direct_conversation.created"?: components["schemas"]["DirectConversationCreatedPayload"];
             "direct_conversation.participant_added"?: components["schemas"]["DirectConversationParticipantAddedPayload"];
+            "extension.offered"?: components["schemas"]["ExtensionOfferedPayload"];
             "extension.registered"?: components["schemas"]["ExtensionRegisteredPayload"];
             "extension.unlinked"?: components["schemas"]["ExtensionUnlinkedPayload"];
+            "extension.withdrawn"?: components["schemas"]["ExtensionWithdrawnPayload"];
             "handoff.accepted"?: components["schemas"]["HandoffAcceptedPayload"];
             "handoff.declined"?: components["schemas"]["HandoffDeclinedPayload"];
             "handoff.finished"?: components["schemas"]["HandoffFinishedPayload"];
@@ -13709,6 +13901,280 @@ export interface operations {
                      *     }
                      */
                     "application/json": components["schemas"]["OrgRepoChanged"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    list_hub_extensions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The hub's extensions, the default set first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "id": "hub",
+                     *           "name": "Hub",
+                     *           "version": "1.1.0",
+                     *           "default": true,
+                     *           "commands": [
+                     *             {
+                     *               "id": "standup",
+                     *               "kind": "prompt",
+                     *               "title": "Write my standup",
+                     *               "description": "Three lines on what my agent's threads did.",
+                     *               "effects": "read",
+                     *               "args": [],
+                     *               "prompt": "Write three lines on what your threads did since {{arg.since}}.",
+                     *               "enabled": false
+                     *             }
+                     *           ]
+                     *         },
+                     *         {
+                     *           "id": "acme-oncall",
+                     *           "name": "On-call",
+                     *           "version": "1.2.0",
+                     *           "default": false,
+                     *           "offered_by": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *           "offered_at": "2026-12-15T09:00:00Z",
+                     *           "commands": [
+                     *             {
+                     *               "id": "handover",
+                     *               "kind": "prompt",
+                     *               "title": "Write the on-call handover",
+                     *               "description": "What happened this week, what is still open.",
+                     *               "effects": "read",
+                     *               "args": [],
+                     *               "prompt": "Read the incidents of this week in {{thread}} and write the handover.",
+                     *               "enabled": true
+                     *             }
+                     *           ]
+                     *         }
+                     *       ],
+                     *       "next_cursor": null
+                     *     }
+                     */
+                    "application/json": {
+                        data: components["schemas"]["HubExtension"][];
+                        next_cursor: components["schemas"]["NextCursor"];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    offer_extension: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "acme-oncall",
+                 *       "name": "On-call",
+                 *       "version": "1.2.0",
+                 *       "commands": [
+                 *         {
+                 *           "id": "handover",
+                 *           "kind": "prompt",
+                 *           "title": "Write the on-call handover",
+                 *           "description": "What happened this week, what is still open.",
+                 *           "effects": "read",
+                 *           "args": [
+                 *             {
+                 *               "id": "since",
+                 *               "title": "Since",
+                 *               "type": "choice",
+                 *               "required": false,
+                 *               "default": "monday",
+                 *               "options": [
+                 *                 "monday",
+                 *                 "yesterday"
+                 *               ]
+                 *             }
+                 *           ],
+                 *           "prompt": "Read the incidents since {{arg.since}} in {{thread}} and write the handover."
+                 *         }
+                 *       ]
+                 *     }
+                 */
+                "application/json": components["schemas"]["OfferExtensionRequest"];
+            };
+        };
+        responses: {
+            /** @description The extension, as the hub holds it now. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "acme-oncall",
+                     *       "name": "On-call",
+                     *       "version": "1.2.0",
+                     *       "default": false,
+                     *       "offered_by": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *       "offered_at": "2026-12-15T09:00:00Z",
+                     *       "commands": [
+                     *         {
+                     *           "id": "handover",
+                     *           "kind": "prompt",
+                     *           "title": "Write the on-call handover",
+                     *           "description": "What happened this week, what is still open.",
+                     *           "effects": "read",
+                     *           "args": [
+                     *             {
+                     *               "id": "since",
+                     *               "title": "Since",
+                     *               "type": "choice",
+                     *               "required": false,
+                     *               "default": "monday",
+                     *               "options": [
+                     *                 "monday",
+                     *                 "yesterday"
+                     *               ]
+                     *             }
+                     *           ],
+                     *           "prompt": "Read the incidents since {{arg.since}} in {{thread}} and write the handover.",
+                     *           "enabled": true
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["HubExtension"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    withdraw_extension: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Extension id from its manifest (`acme-standup`), as in list_extensions. */
+                extension_id: components["parameters"]["ExtensionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Withdrawn. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    set_command_enabled: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Extension id from its manifest (`acme-standup`), as in list_extensions. */
+                extension_id: components["parameters"]["ExtensionId"];
+                /** @description Command id from its manifest (`standup`), as in list_commands. */
+                command_id: components["parameters"]["CommandId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "enabled": false
+                 *     }
+                 */
+                "application/json": components["schemas"]["SetCommandEnabledRequest"];
+            };
+        };
+        responses: {
+            /** @description The command's extension, as the hub holds it now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "hub",
+                     *       "name": "Hub",
+                     *       "version": "1.1.0",
+                     *       "default": true,
+                     *       "commands": [
+                     *         {
+                     *           "id": "standup",
+                     *           "kind": "prompt",
+                     *           "title": "Write my standup",
+                     *           "description": "Three lines on what my agent's threads did.",
+                     *           "effects": "read",
+                     *           "args": [],
+                     *           "prompt": "Write three lines on what your threads did since {{arg.since}}.",
+                     *           "enabled": false
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["HubExtension"];
                 };
             };
             default: components["responses"]["Problem"];

@@ -21,9 +21,10 @@ func TestOperationRulesComeFromTheSpec(t *testing.T) {
 	}
 	rules := operationRulesOf(doc)
 	want := []string{
-		"AddPushSubscription", "AddRepo", "AnswerAsk", "AnswerScopeRequest", "CreateAgentToken", "CreateConnection", "DeactivateUser", "DismissOnboarding", "GetAgentPolicy", "GetConnection", "GetOnboarding", "GetOrgSettings", "GoAheadHandoff", "ListAuditLog", "ListConnections", "ListTokens", "ListUserTokens", "ListWakeGrants",
-		"OpenSessionView", "ReactivateUser", "RebuildProjections", "RegisterExtension", "RegisterRunner", "RemovePushSubscription", "RemoveRepo", "RevokeConnection", "RevokeRunner", "RevokeToken", "RevokeUserToken", "RevokeUserTokens",
-		"RevokeWakeGrant", "SetAgentPolicy", "SetAgentProfile", "SetChannelStar", "SetDirectConversationStar", "SetMe", "SetOrg", "SetRunnerRepoPlacement", "SetRunnerSettings", "SetSwarmSettings", "SetUserRole", "StopThreadSession", "UnlinkExtension",
+		"AddPushSubscription", "AddRepo", "AnswerAsk", "AnswerScopeRequest", "CreateAgentToken", "CreateConnection", "DeactivateUser", "DismissOnboarding", "GetAgentPolicy", "GetConnection", "GetOnboarding", "GetOrgSettings", "GoAheadHandoff", "ListAuditLog", "ListConnections", "ListHubExtensions", "ListTokens", "ListUserTokens", "ListWakeGrants",
+		"OfferExtension", "OpenSessionView", "ReactivateUser", "RebuildProjections", "RegisterExtension", "RegisterRunner", "RemovePushSubscription", "RemoveRepo", "RevokeConnection", "RevokeRunner", "RevokeToken", "RevokeUserToken", "RevokeUserTokens",
+		"RevokeWakeGrant", "SetAgentPolicy", "SetAgentProfile", "SetChannelStar", "SetCommandEnabled", "SetDirectConversationStar", "SetMe", "SetOrg", "SetRunnerRepoPlacement", "SetRunnerSettings", "SetSwarmSettings", "SetUserRole", "StopThreadSession", "UnlinkExtension",
+		"WithdrawExtension",
 	}
 	if got := slices.Sorted(maps.Keys(rules.personOnly)); !slices.Equal(got, want) {
 		t.Fatalf("person-only operations: %v, want %v", got, want)

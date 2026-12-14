@@ -157,14 +157,19 @@ var (
 )
 
 // Register decides the registration of a manifest by userID, who has count extensions linked; exists says that this id is one
-// of them (linking again replaces the catalog).
-func Register(userID string, m extmanifest.Manifest, count int, exists bool) ([]kernel.Event, error) {
+// of them (linking again replaces the catalog); offered says that the hub offers an extension under this id (#738), which nobody
+// links then.
+func Register(userID string, m extmanifest.Manifest, count int, exists, offered bool) ([]kernel.Event, error) {
 	if err := extmanifest.CheckCatalog(m); err != nil {
 		return nil, kernel.Invalid("invalid_manifest", err.Error(), "Fix hub-extension.toml and link the folder again.")
 	}
 	if m.ID == HubExtensionID {
 		return nil, kernel.Invalid("invalid_manifest", `the id "hub" is the hub's own extension`,
 			"Give your extension another id in hub-extension.toml and link the folder again.")
+	}
+	if offered {
+		return nil, kernel.Invalid("invalid_manifest", "the hub offers an extension with the id "+quote(m.ID)+" to everyone",
+			"Its commands are in hub command list already. To link your own, give it another id in hub-extension.toml.")
 	}
 	if !exists && count >= MaxExtensions {
 		return nil, ErrTooManyExtensions
@@ -201,16 +206,21 @@ type Run struct {
 	// Source and ExtensionVersion: set for a hub command (SourceHub and the hub extension's version), empty for a linked one.
 	Source           string
 	ExtensionVersion string
+	// TurnedOff: an admin turned this hub command off (#738).
+	TurnedOff bool
 	// Thread: the pull requests and issues of the thread, which a reference argument is resolved against (#732). Empty outside
 	// a thread, or when the command has no reference argument.
 	Thread ThreadReferences
 }
 
 // Invoke decides running a command (cmd is nil when the catalog has none by that id): the arguments are checked against its
-// schema, and a write command runs only in an owner-trigger turn.
+// schema, a write command runs only in an owner-trigger turn, and a hub command an admin turned off doesn't run.
 func Invoke(cmd *Command, r Run) ([]kernel.Event, error) {
 	if cmd == nil {
 		return nil, ErrCommandNotFound
+	}
+	if r.TurnedOff {
+		return nil, ErrCommandTurnedOff
 	}
 	if cmd.Effects == extmanifest.EffectsWrite && !r.OwnerTurn {
 		return nil, ErrWriteNeedsOwnerTurn
@@ -300,26 +310,31 @@ func quote(s string) string {
 
 // Invocation is what the decisions below need of a recorded invocation.
 type Invocation struct {
-	ID       string
-	AgentID  string
-	ThreadID string
-	State    string
+	ID          string
+	ExtensionID string
+	AgentID     string
+	ThreadID    string
+	State       string
 	// Source and ExtensionVersion as the invocation recorded them (SourceHub and a version for a hub command).
 	Source           string
 	ExtensionVersion string
 }
 
 // Start decides taking a queued invocation: only a queued one is taken, by one process. runnerID is the runner's, when it is one.
-// hubVersion is the version of the hub extension the hub holds now: a hub command recorded against another one (an upgrade came
-// between run and start) is taken and ends failed at once, since its agent would follow other words than the invoker chose.
-func Start(inv Invocation, runnerID, hubVersion string) ([]kernel.Event, error) {
+// hub is what the hub holds now of a hub command's extension: an invocation of one recorded against another version (an upgrade,
+// or an admin offered a newer one, between run and start), of a withdrawn extension or of a command an admin turned off since is
+// taken and ends failed at once, with the reason, since its agent would follow words the hub no longer offers.
+func Start(inv Invocation, runnerID string, hub HubNow) ([]kernel.Event, error) {
 	if inv.State != StateQueued {
 		return nil, ErrInvocationTaken
 	}
 	started := CommandStarted{InvocationID: inv.ID, AgentID: inv.AgentID, RunnerID: runnerID, ThreadID: inv.ThreadID}
-	if inv.Source == SourceHub && inv.ExtensionVersion != hubVersion {
+	if inv.Source != SourceHub {
+		return []kernel.Event{started}, nil
+	}
+	if reason := hubEnd(inv, hub); reason != "" {
 		return []kernel.Event{started, CommandFinished{
-			InvocationID: inv.ID, AgentID: inv.AgentID, State: StateFailed, Reason: ReasonHubVersionChanged, ThreadID: inv.ThreadID,
+			InvocationID: inv.ID, AgentID: inv.AgentID, State: StateFailed, Reason: reason, ThreadID: inv.ThreadID,
 		}}, nil
 	}
 	return []kernel.Event{started}, nil

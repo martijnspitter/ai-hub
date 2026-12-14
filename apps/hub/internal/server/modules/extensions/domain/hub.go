@@ -39,11 +39,17 @@ type HubExtension struct {
 // NewHubExtension checks a hub extension: the manifest rules of the CLI (extmanifest), the id `hub`, prompt commands only, and
 // one non-empty UTF-8 prompt per command within MaxHubPromptBytes. The secret guard is the caller's (the platform's scanner).
 func NewHubExtension(m extmanifest.Manifest, prompts map[string]string) (HubExtension, error) {
-	if err := extmanifest.CheckCatalog(m); err != nil {
-		return HubExtension{}, err
-	}
 	if m.ID != HubExtensionID {
 		return HubExtension{}, fmt.Errorf("the hub extension's id is %q, not %q", HubExtensionID, m.ID)
+	}
+	return checkHubExtension(m, prompts)
+}
+
+// checkHubExtension checks what every extension the hub holds must be (the default set and an offered one): the manifest rules
+// of the CLI, prompt commands only, and one non-empty UTF-8 prompt per command within MaxHubPromptBytes.
+func checkHubExtension(m extmanifest.Manifest, prompts map[string]string) (HubExtension, error) {
+	if err := extmanifest.CheckCatalog(m); err != nil {
+		return HubExtension{}, err
 	}
 	h := HubExtension{ID: m.ID, Name: m.Name, Version: m.Version, Prompts: map[string]string{}}
 	for _, c := range m.Commands {

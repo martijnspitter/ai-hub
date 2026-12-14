@@ -298,8 +298,17 @@ says the grip is back.
     `hub command list` with nothing linked. Checked and through the secret guard at start; `source: hub | linked` on a command and an
     invocation. Your own linked command wins the bare `/gate` (web and CLI resolve alike); the hub's stays `/hub/gate`. The daemon gets a
     hub command's prompt in `start_command_invocation`'s response, in the version the invocation recorded (an upgrade in between fails
-    it); `hub command show` prints any command's prompt. **Left:** the admin's offer, withdraw and turn off (#738), reading a hub
-    command's prompt in `⌘K`.
+    it); `hub command show` prints any command's prompt. **Left:** reading a hub command's prompt in `⌘K`.
+  - **Admins offer, withdraw and turn off the hub's commands (#738, ADR-0038 amendment 1 slice 2; server and CLI done, API 0.4.27,
+    migration 00079):** `offer_extension` (`hub extension offer <folder>`: the manifest and its prompts; prompt commands, `effects = read`
+    only, 64 KiB per prompt, the secret guard, a version newer than any offered under the id, at most 20), `withdraw_extension`
+    (`hub extension withdraw <id>`; not the default set), `set_command_enabled` (`hub command off|on <ext>/<id>`, the default set's
+    included) and `list_hub_extensions` (`hub extension list --hub`), admins only, each confirmed on a terminal. Offered commands that
+    are on are in everyone's `list_commands` as `source: hub` and run through the same start path, the prompt pinned to the version;
+    `run_command` refuses one turned off (409) or withdrawn (404), and a queued one fails at start with the reason. The events
+    (`extension.offered`, `extension.withdrawn`, `command.turned_off`, `command.turned_on`) are in the admin audit log. Nobody links an
+    offered id; a member who linked it before keeps their own. **Left:** Settings → Hub (the list with switches) and the prompt view in
+    `⌘K` (the web half of #738).
   - **The thread's pull request or issue as an argument (#732, **done**; API 0.4.26, migration 00078):** a manifest argument
     `type = "reference"` (optional `kinds = ["pull_request", "issue"]`). `⌘K`'s argument form offers the thread's pull requests and issues
     (the Overview's, with state and CI, filtered by `kinds`; one click runs a command with no other argument), a bare `/review` opens that

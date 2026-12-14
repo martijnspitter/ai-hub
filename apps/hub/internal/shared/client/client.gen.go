@@ -671,6 +671,39 @@ func (e HoldThreadSessionRequestState) Valid() bool {
 	}
 }
 
+// Defines values for HubCommandEffects.
+const (
+	HubCommandEffectsRead  HubCommandEffects = "read"
+	HubCommandEffectsWrite HubCommandEffects = "write"
+)
+
+// Valid indicates whether the value is a known member of the HubCommandEffects enum.
+func (e HubCommandEffects) Valid() bool {
+	switch e {
+	case HubCommandEffectsRead:
+		return true
+	case HubCommandEffectsWrite:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for HubCommandKind.
+const (
+	HubCommandKindPrompt HubCommandKind = "prompt"
+)
+
+// Valid indicates whether the value is a known member of the HubCommandKind enum.
+func (e HubCommandKind) Valid() bool {
+	switch e {
+	case HubCommandKindPrompt:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for InboxItemKind.
 const (
 	InboxItemKindAsk      InboxItemKind = "ask"
@@ -899,6 +932,39 @@ func (e NotifyMode) Valid() bool {
 	case NotifyModeMuted:
 		return true
 	case NotifyModeNormal:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OfferedCommandEffects.
+const (
+	OfferedCommandEffectsRead  OfferedCommandEffects = "read"
+	OfferedCommandEffectsWrite OfferedCommandEffects = "write"
+)
+
+// Valid indicates whether the value is a known member of the OfferedCommandEffects enum.
+func (e OfferedCommandEffects) Valid() bool {
+	switch e {
+	case OfferedCommandEffectsRead:
+		return true
+	case OfferedCommandEffectsWrite:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OfferedCommandKind.
+const (
+	OfferedCommandKindPrompt OfferedCommandKind = "prompt"
+)
+
+// Valid indicates whether the value is a known member of the OfferedCommandKind enum.
+func (e OfferedCommandKind) Valid() bool {
+	switch e {
+	case OfferedCommandKindPrompt:
 		return true
 	default:
 		return false
@@ -2675,7 +2741,7 @@ type Command struct {
 	Description string         `json:"description"`
 	Effects     CommandEffects `json:"effects"`
 
-	// ExtensionId `hub` for the hub's own commands; a linked extension's id otherwise.
+	// ExtensionId `hub` for the default set, an offered extension's id for its commands (both `source: hub`); a linked extension's id otherwise.
 	ExtensionId   string      `json:"extension_id"`
 	ExtensionName string      `json:"extension_name"`
 	Id            string      `json:"id"`
@@ -2686,8 +2752,9 @@ type Command struct {
 	// command: its text stays on the machine it was linked from.
 	Prompt *string `json:"prompt,omitempty"`
 
-	// Source Where a command comes from (ADR-0038 amendment 1): `hub`, the hub's own extension that every member has (its prompts
-	// are on the hub); `linked`, an extension a person linked from their machine (its prompts stay there).
+	// Source Where a command comes from (ADR-0038 amendment 1): `hub`, one of the hub's extensions that every member has, the
+	// default set or one an admin offered (its prompts are on the hub); `linked`, an extension a person linked from their
+	// machine (its prompts stay there).
 	Source CommandSource `json:"source"`
 	Title  string        `json:"title"`
 }
@@ -2788,8 +2855,9 @@ type CommandInvocation struct {
 	// References The pull request or issue each `reference` argument names, by argument id, as the hub resolved it when the invocation was recorded (#732). Absent when the command has none.
 	References *map[string]CommandReference `json:"references,omitempty"`
 
-	// Source Where a command comes from (ADR-0038 amendment 1): `hub`, the hub's own extension that every member has (its prompts
-	// are on the hub); `linked`, an extension a person linked from their machine (its prompts stay there).
+	// Source Where a command comes from (ADR-0038 amendment 1): `hub`, one of the hub's extensions that every member has, the
+	// default set or one an admin offered (its prompts are on the hub); `linked`, an extension a person linked from their
+	// machine (its prompts stay there).
 	Source CommandSource `json:"source"`
 
 	// State `queued` until the daemon on the agent's runner takes it, `running` while its turn runs, then `done` or `failed`.
@@ -2811,7 +2879,7 @@ type CommandInvokedPayload struct {
 	Effects     string             `json:"effects"`
 	ExtensionId string             `json:"extension_id"`
 
-	// ExtensionVersion The version of the hub extension the invocation was recorded against (hub commands only); its prompt runs in that version.
+	// ExtensionVersion The version of the hub extension (the default set or an offered one) the invocation was recorded against (hub commands only); its prompt runs in that version.
 	ExtensionVersion *string `json:"extension_version,omitempty"`
 	InvocationId     string  `json:"invocation_id"`
 	InvokerId        string  `json:"invoker_id"`
@@ -2866,8 +2934,9 @@ type CommandReference struct {
 // CommandReferenceKind A kind of item a `reference` argument takes.
 type CommandReferenceKind string
 
-// CommandSource Where a command comes from (ADR-0038 amendment 1): `hub`, the hub's own extension that every member has (its prompts
-// are on the hub); `linked`, an extension a person linked from their machine (its prompts stay there).
+// CommandSource Where a command comes from (ADR-0038 amendment 1): `hub`, one of the hub's extensions that every member has, the
+// default set or one an admin offered (its prompts are on the hub); `linked`, an extension a person linked from their
+// machine (its prompts stay there).
 type CommandSource string
 
 // CommandStartedPayload The payload of `command.started` (extensions module): the daemon on the agent's runner took a queued invocation.
@@ -2878,6 +2947,18 @@ type CommandStartedPayload struct {
 	// RunnerId The runner that took it, when it is a runner's.
 	RunnerId *string `json:"runner_id,omitempty"`
 	ThreadId *string `json:"thread_id,omitempty"`
+}
+
+// CommandTurnedOffPayload The payload of `command.turned_off` (extensions module): an admin turned one of the hub's commands off for everyone. The event's actor is who did.
+type CommandTurnedOffPayload struct {
+	CommandId   string `json:"command_id"`
+	ExtensionId string `json:"extension_id"`
+}
+
+// CommandTurnedOnPayload The payload of `command.turned_on` (extensions module): an admin turned one of the hub's commands on again. The event's actor is who did.
+type CommandTurnedOnPayload struct {
+	CommandId   string `json:"command_id"`
+	ExtensionId string `json:"extension_id"`
 }
 
 // Connection A connector set up with credentials (ADR-0037). The credentials are never part of it.
@@ -3323,6 +3404,12 @@ type EventPayloads struct {
 	// CommandStarted The payload of `command.started` (extensions module): the daemon on the agent's runner took a queued invocation.
 	CommandStarted *CommandStartedPayload `json:"command.started,omitempty"`
 
+	// CommandTurnedOff The payload of `command.turned_off` (extensions module): an admin turned one of the hub's commands off for everyone. The event's actor is who did.
+	CommandTurnedOff *CommandTurnedOffPayload `json:"command.turned_off,omitempty"`
+
+	// CommandTurnedOn The payload of `command.turned_on` (extensions module): an admin turned one of the hub's commands on again. The event's actor is who did.
+	CommandTurnedOn *CommandTurnedOnPayload `json:"command.turned_on,omitempty"`
+
 	// ConnectionCreated The payload of `connection.created` (connections module): records that an admin set up a connection. The event's actor is who did. It holds no secret: the App's id and the installation's id are identifiers, not credentials.
 	ConnectionCreated *ConnectionCreatedPayload `json:"connection.created,omitempty"`
 
@@ -3338,11 +3425,17 @@ type EventPayloads struct {
 	// DirectConversationParticipantAdded The payload of `direct_conversation.participant_added` (messaging module): records someone joining a direct conversation.
 	DirectConversationParticipantAdded *DirectConversationParticipantAddedPayload `json:"direct_conversation.participant_added,omitempty"`
 
+	// ExtensionOffered The payload of `extension.offered` (extensions module): an admin offered a prompt extension to the org, with its prompts; it replaces the earlier version of that id. The event's actor is who did.
+	ExtensionOffered *ExtensionOfferedPayload `json:"extension.offered,omitempty"`
+
 	// ExtensionRegistered The payload of `extension.registered` (extensions module): an extension's declared catalog; it replaces the installer's earlier one for that id.
 	ExtensionRegistered *ExtensionRegisteredPayload `json:"extension.registered,omitempty"`
 
 	// ExtensionUnlinked The payload of `extension.unlinked` (extensions module): an installer removed an extension and its catalog.
 	ExtensionUnlinked *ExtensionUnlinkedPayload `json:"extension.unlinked,omitempty"`
+
+	// ExtensionWithdrawn The payload of `extension.withdrawn` (extensions module): an admin took an offered extension off the hub. The event's actor is who did.
+	ExtensionWithdrawn *ExtensionWithdrawnPayload `json:"extension.withdrawn,omitempty"`
 
 	// HandoffAccepted The payload of `handoff.accepted` (asks module): records that the owner accepted a handoff, as work or for talk only.
 	HandoffAccepted *HandoffAcceptedPayload `json:"handoff.accepted,omitempty"`
@@ -3607,6 +3700,15 @@ type Extension struct {
 	Version       string               `json:"version"`
 }
 
+// ExtensionOfferedPayload The payload of `extension.offered` (extensions module): an admin offered a prompt extension to the org, with its prompts; it replaces the earlier version of that id. The event's actor is who did.
+type ExtensionOfferedPayload struct {
+	Commands      *[]OfferedCommand `json:"commands,omitempty"`
+	ExtensionId   string            `json:"extension_id"`
+	MinHubVersion *string           `json:"min_hub_version,omitempty"`
+	Name          string            `json:"name"`
+	Version       string            `json:"version"`
+}
+
 // ExtensionRegisteredPayload The payload of `extension.registered` (extensions module): an extension's declared catalog; it replaces the installer's earlier one for that id.
 type ExtensionRegisteredPayload struct {
 	Commands      *[]CommandDeclaration `json:"commands,omitempty"`
@@ -3621,6 +3723,14 @@ type ExtensionRegisteredPayload struct {
 type ExtensionUnlinkedPayload struct {
 	ExtensionId string `json:"extension_id"`
 	UserId      string `json:"user_id"`
+}
+
+// ExtensionWithdrawnPayload The payload of `extension.withdrawn` (extensions module): an admin took an offered extension off the hub. The event's actor is who did.
+type ExtensionWithdrawnPayload struct {
+	ExtensionId string `json:"extension_id"`
+
+	// Version The version it had.
+	Version string `json:"version"`
 }
 
 // ExternalEventCardV1 The `external_event@1` card (ADR-0037 decision 2, #423): an event line in a thread, a change of a pull request or an
@@ -3894,6 +4004,47 @@ type HoldThreadSessionRequest struct {
 
 // HoldThreadSessionRequestState The session's state while you hold it.
 type HoldThreadSessionRequestState string
+
+// HubCommand One command of a hub extension, with its prompt and its switch (glossary: Command).
+type HubCommand struct {
+	Args        []CommandArg      `json:"args"`
+	Description string            `json:"description"`
+	Effects     HubCommandEffects `json:"effects"`
+
+	// Enabled On (in everyone's `list_commands`, runnable) or turned off by an admin (`set_command_enabled`).
+	Enabled bool           `json:"enabled"`
+	Id      string         `json:"id"`
+	Kind    HubCommandKind `json:"kind"`
+
+	// Prompt The Markdown the invoker's agent follows, placeholders (`{{thread}}`, `{{arg.<id>}}`) as written.
+	Prompt string `json:"prompt"`
+	Title  string `json:"title"`
+}
+
+// HubCommandEffects defines model for HubCommand.Effects.
+type HubCommandEffects string
+
+// HubCommandKind defines model for HubCommand.Kind.
+type HubCommandKind string
+
+// HubExtension An extension the hub holds (ADR-0038 amendment 1, glossary: Extension): the default set that ships with hub-server
+// (`hub`, `default: true`) or one an admin offered. Prompt commands only, each with its prompt and its switch.
+type HubExtension struct {
+	Commands []HubCommand `json:"commands"`
+
+	// Default The default set that ships with hub-server (`hub`); it can't be withdrawn, only its commands turned off.
+	Default       bool    `json:"default"`
+	Id            string  `json:"id"`
+	MinHubVersion *string `json:"min_hub_version,omitempty"`
+	Name          string  `json:"name"`
+
+	// OfferedAt When this version was offered. Absent for the default set.
+	OfferedAt *time.Time `json:"offered_at,omitempty"`
+
+	// OfferedBy The admin (`usr_…`) who offered this version. Absent for the default set.
+	OfferedBy *string `json:"offered_by,omitempty"`
+	Version   string  `json:"version"`
+}
 
 // InboxItem defines model for InboxItem.
 type InboxItem struct {
@@ -4330,6 +4481,40 @@ type NotifyKind string
 // NotifyMode `normal`: replies in threads you posted in, direct messages, mentions and asks. `muted`: only asks and mentions.
 // `following`: every message. Clients must tolerate other values.
 type NotifyMode string
+
+// OfferExtensionRequest What `hub extension offer` read from a folder's `hub-extension.toml` and prompt files.
+type OfferExtensionRequest struct {
+	Commands      []OfferedCommand `json:"commands"`
+	Id            string           `json:"id"`
+	MinHubVersion *string          `json:"min_hub_version,omitempty"`
+	Name          string           `json:"name"`
+
+	// Version A semantic version, newer than any offered under this id before.
+	Version string `json:"version"`
+}
+
+// OfferedCommand A prompt command of an offered extension, with its prompt text (the hub holds it, ADR-0038 amendment 1).
+type OfferedCommand struct {
+	Args        *[]CommandArg `json:"args,omitempty"`
+	Description string        `json:"description"`
+
+	// Effects `read` only: an offered command reads and answers in the thread (`write` is refused).
+	Effects OfferedCommandEffects `json:"effects"`
+	Id      string                `json:"id"`
+
+	// Kind `prompt` only: a hub extension holds no code.
+	Kind OfferedCommandKind `json:"kind"`
+
+	// Prompt The prompt's Markdown, at most 64 KiB of UTF-8. It passes the secret guard.
+	Prompt string `json:"prompt"`
+	Title  string `json:"title"`
+}
+
+// OfferedCommandEffects `read` only: an offered command reads and answers in the thread (`write` is refused).
+type OfferedCommandEffects string
+
+// OfferedCommandKind `prompt` only: a hub extension holds no code.
+type OfferedCommandKind string
 
 // Onboarding A person's "Get started" checklist (glossary: Onboarding checklist).
 type Onboarding struct {
@@ -5370,6 +5555,12 @@ type SetAgentProfileRequest struct {
 type SetChannelRepoRequest struct {
 	// Repo A normalised remote on the org's list (`github.com/acme/web-app`); `""` clears the channel's repo.
 	Repo string `json:"repo"`
+}
+
+// SetCommandEnabledRequest defines model for SetCommandEnabledRequest.
+type SetCommandEnabledRequest struct {
+	// Enabled `false` turns the command off for everyone, `true` turns it on again.
+	Enabled bool `json:"enabled"`
 }
 
 // SetMeRequest defines model for SetMeRequest.
@@ -6963,6 +7154,57 @@ type CreateConnectionParams struct {
 
 // RevokeConnectionParams defines parameters for RevokeConnection.
 type RevokeConnectionParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// OfferExtensionParams defines parameters for OfferExtension.
+type OfferExtensionParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// WithdrawExtensionParams defines parameters for WithdrawExtension.
+type WithdrawExtensionParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// SetCommandEnabledParams defines parameters for SetCommandEnabled.
+type SetCommandEnabledParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
@@ -8665,6 +8907,12 @@ type GetWorkStatusParams struct {
 // CreateConnectionJSONRequestBody defines body for CreateConnection for application/json ContentType.
 type CreateConnectionJSONRequestBody = CreateConnectionRequest
 
+// OfferExtensionJSONRequestBody defines body for OfferExtension for application/json ContentType.
+type OfferExtensionJSONRequestBody = OfferExtensionRequest
+
+// SetCommandEnabledJSONRequestBody defines body for SetCommandEnabled for application/json ContentType.
+type SetCommandEnabledJSONRequestBody = SetCommandEnabledRequest
+
 // SetOrgJSONRequestBody defines body for SetOrg for application/json ContentType.
 type SetOrgJSONRequestBody = SetOrgRequest
 
@@ -9288,7 +9536,9 @@ type ClientInterface interface {
 	// `token.issued` and `token.revoked` (every person, agent, runner and session token minted or ended: ids, kind,
 	// owner, agent, runner, session, scope and expiry, never the token; runner and session tokens are short-lived,
 	// so they are frequent), `session.token_issued` (the turn's details for a session token), `wake.grant_created`
-	// and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`, and `connection.created` and `connection.revoked` (who set up or revoked a connection, never its secrets).
+	// and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`, `connection.created` and `connection.revoked` (who set up or revoked a connection, never its secrets), and
+	// `extension.offered`, `extension.withdrawn`, `command.turned_off` and `command.turned_on` (the hub's commands an admin offered,
+	// withdrew or switched, #738; an offer holds its prompts).
 	//
 	// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403
 	// `admin_required`. Session tokens (ADR-0034) are refused: the operation declares no `x-session-scope`.
@@ -9372,6 +9622,95 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /admin/connections/{connection_id}/revoke (the `RevokeConnection` operationId).
 	RevokeConnection(ctx context.Context, connectionId ConnectionId, params *RevokeConnectionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListHubExtensions The hub's extensions, with their switches (admin)
+	//
+	// The extensions the hub holds (ADR-0038 amendment 1, #738): first the default set that ships with hub-server (`hub`,
+	// `default: true`), then the ones admins offered, by id. Each lists all its commands with their prompt and `enabled`, the
+	// switch an admin flips with `set_command_enabled`: a command that is off is in no one's `list_commands` and can't be run.
+	// Prompt commands only, `effects: read` for an offered one. Members see the commands that are on in `list_commands`.
+	// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+	// `next_cursor` is always null: a hub holds at most 20 offered extensions.
+	//
+	// Corresponds with GET /admin/extensions (the `ListHubExtensions` operationId).
+	ListHubExtensions(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OfferExtensionWithBody Offer a prompt extension to the whole org (admin)
+	//
+	// Offers an extension to every member (ADR-0038 amendment 1, point 3; #738): what `hub extension offer <folder>` read
+	// from its `hub-extension.toml` and prompt files. Its commands are then in everyone's `list_commands` (`source: hub`,
+	// with their prompt) and run like the hub's own: the invoker's own agent follows the prompt, in the version the
+	// invocation recorded. The hub stores the prompts (event `extension.offered`), so it never fetches or runs anything.
+	// The hub checks the manifest with the rules of the CLI and of a hub extension (422 `invalid_manifest`): prompt
+	// commands only (a script command is refused: code is installed by each person), `effects: read` only, a non-empty
+	// UTF-8 prompt of at most 64 KiB per command, and not the id `hub` (the default set). Every prompt passes the secret
+	// guard (422 `secret_detected`, ADR-0012). Offering an id again **replaces** it, with a version strictly newer than any
+	// offered under that id before, also one since withdrawn (409 `extension_version_not_newer`); its switches stay. At
+	// most 20 offered extensions (409 `too_many_hub_extensions`). A member who linked an extension with the same id
+	// before keeps their own under it; nobody can link an offered id afterwards. Admins only, with a person token: an
+	// agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /admin/extensions (the `OfferExtension` operationId).
+	OfferExtensionWithBody(ctx context.Context, params *OfferExtensionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OfferExtension Offer a prompt extension to the whole org (admin)
+	//
+	// Offers an extension to every member (ADR-0038 amendment 1, point 3; #738): what `hub extension offer <folder>` read
+	// from its `hub-extension.toml` and prompt files. Its commands are then in everyone's `list_commands` (`source: hub`,
+	// with their prompt) and run like the hub's own: the invoker's own agent follows the prompt, in the version the
+	// invocation recorded. The hub stores the prompts (event `extension.offered`), so it never fetches or runs anything.
+	// The hub checks the manifest with the rules of the CLI and of a hub extension (422 `invalid_manifest`): prompt
+	// commands only (a script command is refused: code is installed by each person), `effects: read` only, a non-empty
+	// UTF-8 prompt of at most 64 KiB per command, and not the id `hub` (the default set). Every prompt passes the secret
+	// guard (422 `secret_detected`, ADR-0012). Offering an id again **replaces** it, with a version strictly newer than any
+	// offered under that id before, also one since withdrawn (409 `extension_version_not_newer`); its switches stay. At
+	// most 20 offered extensions (409 `too_many_hub_extensions`). A member who linked an extension with the same id
+	// before keeps their own under it; nobody can link an offered id afterwards. Admins only, with a person token: an
+	// agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /admin/extensions (the `OfferExtension` operationId).
+	OfferExtension(ctx context.Context, params *OfferExtensionParams, body OfferExtensionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// WithdrawExtension Withdraw an offered extension (admin)
+	//
+	// Takes an offered extension off the hub (event `extension.withdrawn`): its commands leave everyone's `list_commands`,
+	// `run_command` answers 404 `command_not_found`, and an invocation still queued fails when its daemon takes it, with a
+	// reason. Past invocations stay as history, and so does the version: offering the id again needs a newer one. Its
+	// switches are forgotten. The default set (`hub`) can't be withdrawn (409 `default_extension`): turn its commands off
+	// instead. 404 `hub_extension_not_found` for an id the hub doesn't offer. Admins only, with a person token.
+	//
+	// Corresponds with DELETE /admin/extensions/{extension_id} (the `WithdrawExtension` operationId).
+	WithdrawExtension(ctx context.Context, extensionId ExtensionId, params *WithdrawExtensionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetCommandEnabledWithBody Turn one of the hub's commands off or on (admin)
+	//
+	// Flips the switch of one of the hub's commands, the default set's included (events `command.turned_off`,
+	// `command.turned_on`). A command that is off is in no one's `list_commands`, `run_command` refuses it (409
+	// `command_turned_off`), and an invocation still queued fails when its daemon takes it, with a reason. Turning it on
+	// again brings it back for everyone. Setting the state it has changes nothing. 404 `command_not_found` for a command the
+	// hub's extensions don't have (a member's linked commands have no switch). Admins only, with a person token.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /admin/extensions/{extension_id}/commands/{command_id}/enabled (the `SetCommandEnabled` operationId).
+	SetCommandEnabledWithBody(ctx context.Context, extensionId ExtensionId, commandId CommandId, params *SetCommandEnabledParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetCommandEnabled Turn one of the hub's commands off or on (admin)
+	//
+	// Flips the switch of one of the hub's commands, the default set's included (events `command.turned_off`,
+	// `command.turned_on`). A command that is off is in no one's `list_commands`, `run_command` refuses it (409
+	// `command_turned_off`), and an invocation still queued fails when its daemon takes it, with a reason. Turning it on
+	// again brings it back for everyone. Setting the state it has changes nothing. 404 `command_not_found` for a command the
+	// hub's extensions don't have (a member's linked commands have no switch). Admins only, with a person token.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /admin/extensions/{extension_id}/commands/{command_id}/enabled (the `SetCommandEnabled` operationId).
+	SetCommandEnabled(ctx context.Context, extensionId ExtensionId, commandId CommandId, params *SetCommandEnabledParams, body SetCommandEnabledJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetOrgSettings Read the Org's settings
 	//
@@ -10119,9 +10458,10 @@ type ClientInterface interface {
 	// The daemon takes a `queued` invocation of its agent: it becomes `running` (event `command.started`, in the
 	// invocation's thread). For a hub command (`source: hub`) the response carries the `prompt` the agent follows, in the
 	// version the invocation recorded, so the daemon reads no local file; a linked command's prompt stays on the runner.
-	// When the hub was upgraded between the run and the start and holds another version of that command, the invocation
-	// is taken and ends `failed` at once (event `command.finished`, a `reason`, no `prompt`): its agent would follow other
-	// words than the invoker chose, so they run it again. 409 `invocation_taken` when another process took it first or it
+	// When the hub holds another version of that command's extension since the run (an upgrade, or an admin offered a newer
+	// one), the invocation is taken and ends `failed` at once (event `command.finished`, a `reason`, no `prompt`): its agent
+	// would follow other words than the invoker chose, so they run it again. The same when an admin withdrew the extension
+	// or turned the command off in between (#738). 409 `invocation_taken` when another process took it first or it
 	// isn't queued any more; 404 `invocation_not_found` for one that isn't the caller's agent's. Agent tokens only, never
 	// a session token.
 	//
@@ -10584,12 +10924,15 @@ type ClientInterface interface {
 	// ListCommands The commands I can run
 	//
 	// Every command you can run, as one list for `hub command list`, `/` in the composer and the command centre: the hub's
-	// own commands (`source: hub`, extension `hub`, the same for every member: ADR-0038 amendment 1), then those of the
+	// own commands (`source: hub`, the same for every member: ADR-0038 amendment 1), first the default set (extension
+	// `hub`), then the extensions admins offered (`offer_extension`), leaving out every command an admin turned off
+	// (`set_command_enabled`); then those of the
 	// extensions you linked (a person token) or your agent's owner linked (an agent token; `source: linked`). Linked
 	// commands are personal: nobody else's appear. A hub command carries its `prompt`, so anyone can read what their
 	// agent will follow before running it (`hub command show`); a linked command never does (its text stays on the
 	// machine). When a linked command has the same id as a hub one, the linked one takes the bare name (`/gate`) and the
-	// hub's stays `hub/gate`: clients resolve it, this list holds both.
+	// hub's stays `hub/gate`: clients resolve it, this list holds both. An offered extension whose id you linked before it was
+	// offered is left out for you: your own keeps its id.
 	//
 	// Corresponds with GET /me/commands (the `ListCommands` operationId).
 	ListCommands(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -10610,7 +10953,8 @@ type ClientInterface interface {
 	// id, name, version and commands with their argument forms and effects. Linking an id again **replaces** its catalog.
 	// The catalog is personal (ADR-0038 decision 7): only you, and your agent, see and run it. The hub checks the same
 	// rules as the CLI (422 `invalid_manifest`) and never reads or runs code: the request has no prompt text. The id `hub`
-	// is the hub's own extension (ADR-0038 amendment 1) and can't be linked (422 `invalid_manifest`). At most 20
+	// is the hub's own extension (ADR-0038 amendment 1) and can't be linked (422 `invalid_manifest`), and neither can the id
+	// of an extension the hub offers (#738). At most 20
 	// extensions (409 `too_many_extensions`). Owner-only (ADR-0027): agent tokens get 403 `person_only`.
 	//
 	// Takes any type of body and a specified content type.
@@ -10624,7 +10968,8 @@ type ClientInterface interface {
 	// id, name, version and commands with their argument forms and effects. Linking an id again **replaces** its catalog.
 	// The catalog is personal (ADR-0038 decision 7): only you, and your agent, see and run it. The hub checks the same
 	// rules as the CLI (422 `invalid_manifest`) and never reads or runs code: the request has no prompt text. The id `hub`
-	// is the hub's own extension (ADR-0038 amendment 1) and can't be linked (422 `invalid_manifest`). At most 20
+	// is the hub's own extension (ADR-0038 amendment 1) and can't be linked (422 `invalid_manifest`), and neither can the id
+	// of an extension the hub offers (#738). At most 20
 	// extensions (409 `too_many_extensions`). Owner-only (ADR-0027): agent tokens get 403 `person_only`.
 	//
 	// Takes a body of the `application/json` content type.
@@ -10647,8 +10992,9 @@ type ClientInterface interface {
 	// in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
 	// pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
 	// wrong with the value), so a client puts it on the argument's field without reading the message (#680). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
-	// must be one of the hub's (extension `hub`, anyone may run it) or in your catalog (or your owner's, for an agent):
-	// someone else's personal command is 404 `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
+	// must be one of the hub's (the default set `hub` or an offered extension; anyone may run it) or in your catalog (or your owner's, for an agent):
+	// someone else's personal command is 404 `command_not_found`, and so is a command of a withdrawn extension; one an admin
+	// turned off is 409 `command_turned_off`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 	// a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 	// names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
 	// A `reference` argument (#732) is resolved here, server-side: the value (`owner/repo#12`, `#12`, `12`, a GitHub URL, or a
@@ -10673,8 +11019,9 @@ type ClientInterface interface {
 	// in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
 	// pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
 	// wrong with the value), so a client puts it on the argument's field without reading the message (#680). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
-	// must be one of the hub's (extension `hub`, anyone may run it) or in your catalog (or your owner's, for an agent):
-	// someone else's personal command is 404 `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
+	// must be one of the hub's (the default set `hub` or an offered extension; anyone may run it) or in your catalog (or your owner's, for an agent):
+	// someone else's personal command is 404 `command_not_found`, and so is a command of a withdrawn extension; one an admin
+	// turned off is 409 `command_turned_off`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 	// a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 	// names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
 	// A `reference` argument (#732) is resolved here, server-side: the value (`owner/repo#12`, `#12`, `12`, a GitHub URL, or a
@@ -12204,7 +12551,9 @@ type ClientInterface interface {
 // `token.issued` and `token.revoked` (every person, agent, runner and session token minted or ended: ids, kind,
 // owner, agent, runner, session, scope and expiry, never the token; runner and session tokens are short-lived,
 // so they are frequent), `session.token_issued` (the turn's details for a session token), `wake.grant_created`
-// and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`, and `connection.created` and `connection.revoked` (who set up or revoked a connection, never its secrets).
+// and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`, `connection.created` and `connection.revoked` (who set up or revoked a connection, never its secrets), and
+// `extension.offered`, `extension.withdrawn`, `command.turned_off` and `command.turned_on` (the hub's commands an admin offered,
+// withdrew or switched, #738; an offer holds its prompts).
 //
 // Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403
 // `admin_required`. Session tokens (ADR-0034) are refused: the operation declares no `x-session-scope`.
@@ -12339,6 +12688,155 @@ func (c *Client) GetConnection(ctx context.Context, connectionId ConnectionId, r
 // Corresponds with POST /admin/connections/{connection_id}/revoke (the `RevokeConnection` operationId).
 func (c *Client) RevokeConnection(ctx context.Context, connectionId ConnectionId, params *RevokeConnectionParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRevokeConnectionRequest(c.Server, connectionId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListHubExtensions The hub's extensions, with their switches (admin)
+//
+// The extensions the hub holds (ADR-0038 amendment 1, #738): first the default set that ships with hub-server (`hub`,
+// `default: true`), then the ones admins offered, by id. Each lists all its commands with their prompt and `enabled`, the
+// switch an admin flips with `set_command_enabled`: a command that is off is in no one's `list_commands` and can't be run.
+// Prompt commands only, `effects: read` for an offered one. Members see the commands that are on in `list_commands`.
+// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+// `next_cursor` is always null: a hub holds at most 20 offered extensions.
+//
+// Corresponds with GET /admin/extensions (the `ListHubExtensions` operationId).
+func (c *Client) ListHubExtensions(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListHubExtensionsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OfferExtensionWithBody Offer a prompt extension to the whole org (admin)
+//
+// Offers an extension to every member (ADR-0038 amendment 1, point 3; #738): what `hub extension offer <folder>` read
+// from its `hub-extension.toml` and prompt files. Its commands are then in everyone's `list_commands` (`source: hub`,
+// with their prompt) and run like the hub's own: the invoker's own agent follows the prompt, in the version the
+// invocation recorded. The hub stores the prompts (event `extension.offered`), so it never fetches or runs anything.
+// The hub checks the manifest with the rules of the CLI and of a hub extension (422 `invalid_manifest`): prompt
+// commands only (a script command is refused: code is installed by each person), `effects: read` only, a non-empty
+// UTF-8 prompt of at most 64 KiB per command, and not the id `hub` (the default set). Every prompt passes the secret
+// guard (422 `secret_detected`, ADR-0012). Offering an id again **replaces** it, with a version strictly newer than any
+// offered under that id before, also one since withdrawn (409 `extension_version_not_newer`); its switches stay. At
+// most 20 offered extensions (409 `too_many_hub_extensions`). A member who linked an extension with the same id
+// before keeps their own under it; nobody can link an offered id afterwards. Admins only, with a person token: an
+// agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /admin/extensions (the `OfferExtension` operationId).
+func (c *Client) OfferExtensionWithBody(ctx context.Context, params *OfferExtensionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOfferExtensionRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OfferExtension Offer a prompt extension to the whole org (admin)
+//
+// Offers an extension to every member (ADR-0038 amendment 1, point 3; #738): what `hub extension offer <folder>` read
+// from its `hub-extension.toml` and prompt files. Its commands are then in everyone's `list_commands` (`source: hub`,
+// with their prompt) and run like the hub's own: the invoker's own agent follows the prompt, in the version the
+// invocation recorded. The hub stores the prompts (event `extension.offered`), so it never fetches or runs anything.
+// The hub checks the manifest with the rules of the CLI and of a hub extension (422 `invalid_manifest`): prompt
+// commands only (a script command is refused: code is installed by each person), `effects: read` only, a non-empty
+// UTF-8 prompt of at most 64 KiB per command, and not the id `hub` (the default set). Every prompt passes the secret
+// guard (422 `secret_detected`, ADR-0012). Offering an id again **replaces** it, with a version strictly newer than any
+// offered under that id before, also one since withdrawn (409 `extension_version_not_newer`); its switches stay. At
+// most 20 offered extensions (409 `too_many_hub_extensions`). A member who linked an extension with the same id
+// before keeps their own under it; nobody can link an offered id afterwards. Admins only, with a person token: an
+// agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /admin/extensions (the `OfferExtension` operationId).
+func (c *Client) OfferExtension(ctx context.Context, params *OfferExtensionParams, body OfferExtensionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOfferExtensionRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// WithdrawExtension Withdraw an offered extension (admin)
+//
+// Takes an offered extension off the hub (event `extension.withdrawn`): its commands leave everyone's `list_commands`,
+// `run_command` answers 404 `command_not_found`, and an invocation still queued fails when its daemon takes it, with a
+// reason. Past invocations stay as history, and so does the version: offering the id again needs a newer one. Its
+// switches are forgotten. The default set (`hub`) can't be withdrawn (409 `default_extension`): turn its commands off
+// instead. 404 `hub_extension_not_found` for an id the hub doesn't offer. Admins only, with a person token.
+//
+// Corresponds with DELETE /admin/extensions/{extension_id} (the `WithdrawExtension` operationId).
+func (c *Client) WithdrawExtension(ctx context.Context, extensionId ExtensionId, params *WithdrawExtensionParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewWithdrawExtensionRequest(c.Server, extensionId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetCommandEnabledWithBody Turn one of the hub's commands off or on (admin)
+//
+// Flips the switch of one of the hub's commands, the default set's included (events `command.turned_off`,
+// `command.turned_on`). A command that is off is in no one's `list_commands`, `run_command` refuses it (409
+// `command_turned_off`), and an invocation still queued fails when its daemon takes it, with a reason. Turning it on
+// again brings it back for everyone. Setting the state it has changes nothing. 404 `command_not_found` for a command the
+// hub's extensions don't have (a member's linked commands have no switch). Admins only, with a person token.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /admin/extensions/{extension_id}/commands/{command_id}/enabled (the `SetCommandEnabled` operationId).
+func (c *Client) SetCommandEnabledWithBody(ctx context.Context, extensionId ExtensionId, commandId CommandId, params *SetCommandEnabledParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetCommandEnabledRequestWithBody(c.Server, extensionId, commandId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetCommandEnabled Turn one of the hub's commands off or on (admin)
+//
+// Flips the switch of one of the hub's commands, the default set's included (events `command.turned_off`,
+// `command.turned_on`). A command that is off is in no one's `list_commands`, `run_command` refuses it (409
+// `command_turned_off`), and an invocation still queued fails when its daemon takes it, with a reason. Turning it on
+// again brings it back for everyone. Setting the state it has changes nothing. 404 `command_not_found` for a command the
+// hub's extensions don't have (a member's linked commands have no switch). Admins only, with a person token.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /admin/extensions/{extension_id}/commands/{command_id}/enabled (the `SetCommandEnabled` operationId).
+func (c *Client) SetCommandEnabled(ctx context.Context, extensionId ExtensionId, commandId CommandId, params *SetCommandEnabledParams, body SetCommandEnabledJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetCommandEnabledRequest(c.Server, extensionId, commandId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -13695,9 +14193,10 @@ func (c *Client) FinishCommandInvocation(ctx context.Context, invocationId Invoc
 // The daemon takes a `queued` invocation of its agent: it becomes `running` (event `command.started`, in the
 // invocation's thread). For a hub command (`source: hub`) the response carries the `prompt` the agent follows, in the
 // version the invocation recorded, so the daemon reads no local file; a linked command's prompt stays on the runner.
-// When the hub was upgraded between the run and the start and holds another version of that command, the invocation
-// is taken and ends `failed` at once (event `command.finished`, a `reason`, no `prompt`): its agent would follow other
-// words than the invoker chose, so they run it again. 409 `invocation_taken` when another process took it first or it
+// When the hub holds another version of that command's extension since the run (an upgrade, or an admin offered a newer
+// one), the invocation is taken and ends `failed` at once (event `command.finished`, a `reason`, no `prompt`): its agent
+// would follow other words than the invoker chose, so they run it again. The same when an admin withdrew the extension
+// or turned the command off in between (#738). 409 `invocation_taken` when another process took it first or it
 // isn't queued any more; 404 `invocation_not_found` for one that isn't the caller's agent's. Agent tokens only, never
 // a session token.
 //
@@ -14570,12 +15069,15 @@ func (c *Client) RevokeWakeGrant(ctx context.Context, grantId string, reqEditors
 // ListCommands The commands I can run
 //
 // Every command you can run, as one list for `hub command list`, `/` in the composer and the command centre: the hub's
-// own commands (`source: hub`, extension `hub`, the same for every member: ADR-0038 amendment 1), then those of the
+// own commands (`source: hub`, the same for every member: ADR-0038 amendment 1), first the default set (extension
+// `hub`), then the extensions admins offered (`offer_extension`), leaving out every command an admin turned off
+// (`set_command_enabled`); then those of the
 // extensions you linked (a person token) or your agent's owner linked (an agent token; `source: linked`). Linked
 // commands are personal: nobody else's appear. A hub command carries its `prompt`, so anyone can read what their
 // agent will follow before running it (`hub command show`); a linked command never does (its text stays on the
 // machine). When a linked command has the same id as a hub one, the linked one takes the bare name (`/gate`) and the
-// hub's stays `hub/gate`: clients resolve it, this list holds both.
+// hub's stays `hub/gate`: clients resolve it, this list holds both. An offered extension whose id you linked before it was
+// offered is left out for you: your own keeps its id.
 //
 // Corresponds with GET /me/commands (the `ListCommands` operationId).
 func (c *Client) ListCommands(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -14616,7 +15118,8 @@ func (c *Client) ListExtensions(ctx context.Context, reqEditors ...RequestEditor
 // id, name, version and commands with their argument forms and effects. Linking an id again **replaces** its catalog.
 // The catalog is personal (ADR-0038 decision 7): only you, and your agent, see and run it. The hub checks the same
 // rules as the CLI (422 `invalid_manifest`) and never reads or runs code: the request has no prompt text. The id `hub`
-// is the hub's own extension (ADR-0038 amendment 1) and can't be linked (422 `invalid_manifest`). At most 20
+// is the hub's own extension (ADR-0038 amendment 1) and can't be linked (422 `invalid_manifest`), and neither can the id
+// of an extension the hub offers (#738). At most 20
 // extensions (409 `too_many_extensions`). Owner-only (ADR-0027): agent tokens get 403 `person_only`.
 //
 // Takes any type of body and a specified content type.
@@ -14640,7 +15143,8 @@ func (c *Client) RegisterExtensionWithBody(ctx context.Context, params *Register
 // id, name, version and commands with their argument forms and effects. Linking an id again **replaces** its catalog.
 // The catalog is personal (ADR-0038 decision 7): only you, and your agent, see and run it. The hub checks the same
 // rules as the CLI (422 `invalid_manifest`) and never reads or runs code: the request has no prompt text. The id `hub`
-// is the hub's own extension (ADR-0038 amendment 1) and can't be linked (422 `invalid_manifest`). At most 20
+// is the hub's own extension (ADR-0038 amendment 1) and can't be linked (422 `invalid_manifest`), and neither can the id
+// of an extension the hub offers (#738). At most 20
 // extensions (409 `too_many_extensions`). Owner-only (ADR-0027): agent tokens get 403 `person_only`.
 //
 // Takes a body of the `application/json` content type.
@@ -14683,8 +15187,9 @@ func (c *Client) UnlinkExtension(ctx context.Context, extensionId ExtensionId, p
 // in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
 // pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
 // wrong with the value), so a client puts it on the argument's field without reading the message (#680). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
-// must be one of the hub's (extension `hub`, anyone may run it) or in your catalog (or your owner's, for an agent):
-// someone else's personal command is 404 `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
+// must be one of the hub's (the default set `hub` or an offered extension; anyone may run it) or in your catalog (or your owner's, for an agent):
+// someone else's personal command is 404 `command_not_found`, and so is a command of a withdrawn extension; one an admin
+// turned off is 409 `command_turned_off`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 // a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 // names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
 // A `reference` argument (#732) is resolved here, server-side: the value (`owner/repo#12`, `#12`, `12`, a GitHub URL, or a
@@ -14719,8 +15224,9 @@ func (c *Client) RunCommandWithBody(ctx context.Context, extensionId ExtensionId
 // in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
 // pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
 // wrong with the value), so a client puts it on the argument's field without reading the message (#680). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
-// must be one of the hub's (extension `hub`, anyone may run it) or in your catalog (or your owner's, for an agent):
-// someone else's personal command is 404 `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
+// must be one of the hub's (the default set `hub` or an offered extension; anyone may run it) or in your catalog (or your owner's, for an agent):
+// someone else's personal command is 404 `command_not_found`, and so is a command of a withdrawn extension; one an admin
+// turned off is 409 `command_turned_off`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 // a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 // names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
 // A `reference` argument (#732) is resolved here, server-side: the value (`owner/repo#12`, `#12`, `12`, a GitHub URL, or a
@@ -17514,6 +18020,299 @@ func NewRevokeConnectionRequest(server string, connectionId ConnectionId, params
 	if err != nil {
 		return nil, err
 	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewListHubExtensionsRequest constructs an http.Request for the ListHubExtensions method
+func NewListHubExtensionsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/admin/extensions"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewOfferExtensionRequest calls the generic OfferExtension builder with application/json body
+func NewOfferExtensionRequest(server string, params *OfferExtensionParams, body OfferExtensionJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewOfferExtensionRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewOfferExtensionRequestWithBody constructs an http.Request for the OfferExtension method, with any body, and a specified content type
+func NewOfferExtensionRequestWithBody(server string, params *OfferExtensionParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/admin/extensions"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewWithdrawExtensionRequest constructs an http.Request for the WithdrawExtension method
+func NewWithdrawExtensionRequest(server string, extensionId ExtensionId, params *WithdrawExtensionParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "extension_id", extensionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/admin/extensions/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewSetCommandEnabledRequest calls the generic SetCommandEnabled builder with application/json body
+func NewSetCommandEnabledRequest(server string, extensionId ExtensionId, commandId CommandId, params *SetCommandEnabledParams, body SetCommandEnabledJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetCommandEnabledRequestWithBody(server, extensionId, commandId, params, "application/json", bodyReader)
+}
+
+// NewSetCommandEnabledRequestWithBody constructs an http.Request for the SetCommandEnabled method, with any body, and a specified content type
+func NewSetCommandEnabledRequestWithBody(server string, extensionId ExtensionId, commandId CommandId, params *SetCommandEnabledParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "extension_id", extensionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "command_id", commandId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/admin/extensions/" + pathParam0 + "/commands/" + pathParam1 + "/enabled"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	if params != nil {
 
@@ -27953,7 +28752,9 @@ type ClientWithResponsesInterface interface {
 	// `token.issued` and `token.revoked` (every person, agent, runner and session token minted or ended: ids, kind,
 	// owner, agent, runner, session, scope and expiry, never the token; runner and session tokens are short-lived,
 	// so they are frequent), `session.token_issued` (the turn's details for a session token), `wake.grant_created`
-	// and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`, and `connection.created` and `connection.revoked` (who set up or revoked a connection, never its secrets).
+	// and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`, `connection.created` and `connection.revoked` (who set up or revoked a connection, never its secrets), and
+	// `extension.offered`, `extension.withdrawn`, `command.turned_off` and `command.turned_on` (the hub's commands an admin offered,
+	// withdrew or switched, #738; an offer holds its prompts).
 	//
 	// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403
 	// `admin_required`. Session tokens (ADR-0034) are refused: the operation declares no `x-session-scope`.
@@ -28045,6 +28846,99 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /admin/connections/{connection_id}/revoke (the `RevokeConnection` operationId).
 	RevokeConnectionWithResponse(ctx context.Context, connectionId ConnectionId, params *RevokeConnectionParams, reqEditors ...RequestEditorFn) (*RevokeConnectionResponse, error)
+
+	// ListHubExtensionsWithResponse The hub's extensions, with their switches (admin)
+	//
+	// The extensions the hub holds (ADR-0038 amendment 1, #738): first the default set that ships with hub-server (`hub`,
+	// `default: true`), then the ones admins offered, by id. Each lists all its commands with their prompt and `enabled`, the
+	// switch an admin flips with `set_command_enabled`: a command that is off is in no one's `list_commands` and can't be run.
+	// Prompt commands only, `effects: read` for an offered one. Members see the commands that are on in `list_commands`.
+	// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+	// `next_cursor` is always null: a hub holds at most 20 offered extensions.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /admin/extensions (the `ListHubExtensions` operationId).
+	ListHubExtensionsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListHubExtensionsResponse, error)
+
+	// OfferExtensionWithBodyWithResponse Offer a prompt extension to the whole org (admin)
+	//
+	// Offers an extension to every member (ADR-0038 amendment 1, point 3; #738): what `hub extension offer <folder>` read
+	// from its `hub-extension.toml` and prompt files. Its commands are then in everyone's `list_commands` (`source: hub`,
+	// with their prompt) and run like the hub's own: the invoker's own agent follows the prompt, in the version the
+	// invocation recorded. The hub stores the prompts (event `extension.offered`), so it never fetches or runs anything.
+	// The hub checks the manifest with the rules of the CLI and of a hub extension (422 `invalid_manifest`): prompt
+	// commands only (a script command is refused: code is installed by each person), `effects: read` only, a non-empty
+	// UTF-8 prompt of at most 64 KiB per command, and not the id `hub` (the default set). Every prompt passes the secret
+	// guard (422 `secret_detected`, ADR-0012). Offering an id again **replaces** it, with a version strictly newer than any
+	// offered under that id before, also one since withdrawn (409 `extension_version_not_newer`); its switches stay. At
+	// most 20 offered extensions (409 `too_many_hub_extensions`). A member who linked an extension with the same id
+	// before keeps their own under it; nobody can link an offered id afterwards. Admins only, with a person token: an
+	// agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /admin/extensions (the `OfferExtension` operationId).
+	OfferExtensionWithBodyWithResponse(ctx context.Context, params *OfferExtensionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OfferExtensionResponse, error)
+
+	// OfferExtensionWithResponse Offer a prompt extension to the whole org (admin)
+	//
+	// Offers an extension to every member (ADR-0038 amendment 1, point 3; #738): what `hub extension offer <folder>` read
+	// from its `hub-extension.toml` and prompt files. Its commands are then in everyone's `list_commands` (`source: hub`,
+	// with their prompt) and run like the hub's own: the invoker's own agent follows the prompt, in the version the
+	// invocation recorded. The hub stores the prompts (event `extension.offered`), so it never fetches or runs anything.
+	// The hub checks the manifest with the rules of the CLI and of a hub extension (422 `invalid_manifest`): prompt
+	// commands only (a script command is refused: code is installed by each person), `effects: read` only, a non-empty
+	// UTF-8 prompt of at most 64 KiB per command, and not the id `hub` (the default set). Every prompt passes the secret
+	// guard (422 `secret_detected`, ADR-0012). Offering an id again **replaces** it, with a version strictly newer than any
+	// offered under that id before, also one since withdrawn (409 `extension_version_not_newer`); its switches stay. At
+	// most 20 offered extensions (409 `too_many_hub_extensions`). A member who linked an extension with the same id
+	// before keeps their own under it; nobody can link an offered id afterwards. Admins only, with a person token: an
+	// agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /admin/extensions (the `OfferExtension` operationId).
+	OfferExtensionWithResponse(ctx context.Context, params *OfferExtensionParams, body OfferExtensionJSONRequestBody, reqEditors ...RequestEditorFn) (*OfferExtensionResponse, error)
+
+	// WithdrawExtensionWithResponse Withdraw an offered extension (admin)
+	//
+	// Takes an offered extension off the hub (event `extension.withdrawn`): its commands leave everyone's `list_commands`,
+	// `run_command` answers 404 `command_not_found`, and an invocation still queued fails when its daemon takes it, with a
+	// reason. Past invocations stay as history, and so does the version: offering the id again needs a newer one. Its
+	// switches are forgotten. The default set (`hub`) can't be withdrawn (409 `default_extension`): turn its commands off
+	// instead. 404 `hub_extension_not_found` for an id the hub doesn't offer. Admins only, with a person token.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /admin/extensions/{extension_id} (the `WithdrawExtension` operationId).
+	WithdrawExtensionWithResponse(ctx context.Context, extensionId ExtensionId, params *WithdrawExtensionParams, reqEditors ...RequestEditorFn) (*WithdrawExtensionResponse, error)
+
+	// SetCommandEnabledWithBodyWithResponse Turn one of the hub's commands off or on (admin)
+	//
+	// Flips the switch of one of the hub's commands, the default set's included (events `command.turned_off`,
+	// `command.turned_on`). A command that is off is in no one's `list_commands`, `run_command` refuses it (409
+	// `command_turned_off`), and an invocation still queued fails when its daemon takes it, with a reason. Turning it on
+	// again brings it back for everyone. Setting the state it has changes nothing. 404 `command_not_found` for a command the
+	// hub's extensions don't have (a member's linked commands have no switch). Admins only, with a person token.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /admin/extensions/{extension_id}/commands/{command_id}/enabled (the `SetCommandEnabled` operationId).
+	SetCommandEnabledWithBodyWithResponse(ctx context.Context, extensionId ExtensionId, commandId CommandId, params *SetCommandEnabledParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetCommandEnabledResponse, error)
+
+	// SetCommandEnabledWithResponse Turn one of the hub's commands off or on (admin)
+	//
+	// Flips the switch of one of the hub's commands, the default set's included (events `command.turned_off`,
+	// `command.turned_on`). A command that is off is in no one's `list_commands`, `run_command` refuses it (409
+	// `command_turned_off`), and an invocation still queued fails when its daemon takes it, with a reason. Turning it on
+	// again brings it back for everyone. Setting the state it has changes nothing. 404 `command_not_found` for a command the
+	// hub's extensions don't have (a member's linked commands have no switch). Admins only, with a person token.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /admin/extensions/{extension_id}/commands/{command_id}/enabled (the `SetCommandEnabled` operationId).
+	SetCommandEnabledWithResponse(ctx context.Context, extensionId ExtensionId, commandId CommandId, params *SetCommandEnabledParams, body SetCommandEnabledJSONRequestBody, reqEditors ...RequestEditorFn) (*SetCommandEnabledResponse, error)
 
 	// GetOrgSettingsWithResponse Read the Org's settings
 	//
@@ -28844,9 +29738,10 @@ type ClientWithResponsesInterface interface {
 	// The daemon takes a `queued` invocation of its agent: it becomes `running` (event `command.started`, in the
 	// invocation's thread). For a hub command (`source: hub`) the response carries the `prompt` the agent follows, in the
 	// version the invocation recorded, so the daemon reads no local file; a linked command's prompt stays on the runner.
-	// When the hub was upgraded between the run and the start and holds another version of that command, the invocation
-	// is taken and ends `failed` at once (event `command.finished`, a `reason`, no `prompt`): its agent would follow other
-	// words than the invoker chose, so they run it again. 409 `invocation_taken` when another process took it first or it
+	// When the hub holds another version of that command's extension since the run (an upgrade, or an admin offered a newer
+	// one), the invocation is taken and ends `failed` at once (event `command.finished`, a `reason`, no `prompt`): its agent
+	// would follow other words than the invoker chose, so they run it again. The same when an admin withdrew the extension
+	// or turned the command off in between (#738). 409 `invocation_taken` when another process took it first or it
 	// isn't queued any more; 404 `invocation_not_found` for one that isn't the caller's agent's. Agent tokens only, never
 	// a session token.
 	//
@@ -29351,12 +30246,15 @@ type ClientWithResponsesInterface interface {
 	// ListCommandsWithResponse The commands I can run
 	//
 	// Every command you can run, as one list for `hub command list`, `/` in the composer and the command centre: the hub's
-	// own commands (`source: hub`, extension `hub`, the same for every member: ADR-0038 amendment 1), then those of the
+	// own commands (`source: hub`, the same for every member: ADR-0038 amendment 1), first the default set (extension
+	// `hub`), then the extensions admins offered (`offer_extension`), leaving out every command an admin turned off
+	// (`set_command_enabled`); then those of the
 	// extensions you linked (a person token) or your agent's owner linked (an agent token; `source: linked`). Linked
 	// commands are personal: nobody else's appear. A hub command carries its `prompt`, so anyone can read what their
 	// agent will follow before running it (`hub command show`); a linked command never does (its text stays on the
 	// machine). When a linked command has the same id as a hub one, the linked one takes the bare name (`/gate`) and the
-	// hub's stays `hub/gate`: clients resolve it, this list holds both.
+	// hub's stays `hub/gate`: clients resolve it, this list holds both. An offered extension whose id you linked before it was
+	// offered is left out for you: your own keeps its id.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -29381,7 +30279,8 @@ type ClientWithResponsesInterface interface {
 	// id, name, version and commands with their argument forms and effects. Linking an id again **replaces** its catalog.
 	// The catalog is personal (ADR-0038 decision 7): only you, and your agent, see and run it. The hub checks the same
 	// rules as the CLI (422 `invalid_manifest`) and never reads or runs code: the request has no prompt text. The id `hub`
-	// is the hub's own extension (ADR-0038 amendment 1) and can't be linked (422 `invalid_manifest`). At most 20
+	// is the hub's own extension (ADR-0038 amendment 1) and can't be linked (422 `invalid_manifest`), and neither can the id
+	// of an extension the hub offers (#738). At most 20
 	// extensions (409 `too_many_extensions`). Owner-only (ADR-0027): agent tokens get 403 `person_only`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -29395,7 +30294,8 @@ type ClientWithResponsesInterface interface {
 	// id, name, version and commands with their argument forms and effects. Linking an id again **replaces** its catalog.
 	// The catalog is personal (ADR-0038 decision 7): only you, and your agent, see and run it. The hub checks the same
 	// rules as the CLI (422 `invalid_manifest`) and never reads or runs code: the request has no prompt text. The id `hub`
-	// is the hub's own extension (ADR-0038 amendment 1) and can't be linked (422 `invalid_manifest`). At most 20
+	// is the hub's own extension (ADR-0038 amendment 1) and can't be linked (422 `invalid_manifest`), and neither can the id
+	// of an extension the hub offers (#738). At most 20
 	// extensions (409 `too_many_extensions`). Owner-only (ADR-0027): agent tokens get 403 `person_only`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
@@ -29420,8 +30320,9 @@ type ClientWithResponsesInterface interface {
 	// in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
 	// pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
 	// wrong with the value), so a client puts it on the argument's field without reading the message (#680). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
-	// must be one of the hub's (extension `hub`, anyone may run it) or in your catalog (or your owner's, for an agent):
-	// someone else's personal command is 404 `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
+	// must be one of the hub's (the default set `hub` or an offered extension; anyone may run it) or in your catalog (or your owner's, for an agent):
+	// someone else's personal command is 404 `command_not_found`, and so is a command of a withdrawn extension; one an admin
+	// turned off is 409 `command_turned_off`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 	// a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 	// names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
 	// A `reference` argument (#732) is resolved here, server-side: the value (`owner/repo#12`, `#12`, `12`, a GitHub URL, or a
@@ -29446,8 +30347,9 @@ type ClientWithResponsesInterface interface {
 	// in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
 	// pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
 	// wrong with the value), so a client puts it on the argument's field without reading the message (#680). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
-	// must be one of the hub's (extension `hub`, anyone may run it) or in your catalog (or your owner's, for an agent):
-	// someone else's personal command is 404 `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
+	// must be one of the hub's (the default set `hub` or an offered extension; anyone may run it) or in your catalog (or your owner's, for an agent):
+	// someone else's personal command is 404 `command_not_found`, and so is a command of a withdrawn extension; one an admin
+	// turned off is 409 `command_turned_off`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 	// a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 	// names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
 	// A `reference` argument (#732) is resolved here, server-side: the value (`owner/repo#12`, `#12`, `12`, a GitHub URL, or a
@@ -31286,6 +32188,201 @@ func (r RevokeConnectionResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r RevokeConnectionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListHubExtensionsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data []HubExtension `json:"data"`
+
+		// NextCursor Opaque cursor for the next page, or null when there are no more items.
+		NextCursor *NextCursor `json:"next_cursor"`
+	}
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListHubExtensionsResponse) GetJSON200() *struct {
+	Data []HubExtension `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListHubExtensionsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListHubExtensionsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListHubExtensionsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListHubExtensionsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListHubExtensionsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type OfferExtensionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *HubExtension
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r OfferExtensionResponse) GetJSON201() *HubExtension {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r OfferExtensionResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r OfferExtensionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OfferExtensionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OfferExtensionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OfferExtensionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type WithdrawExtensionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r WithdrawExtensionResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r WithdrawExtensionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r WithdrawExtensionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r WithdrawExtensionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r WithdrawExtensionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetCommandEnabledResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *HubExtension
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetCommandEnabledResponse) GetJSON200() *HubExtension {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetCommandEnabledResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetCommandEnabledResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetCommandEnabledResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetCommandEnabledResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetCommandEnabledResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -38458,7 +39555,9 @@ func (r GetWorkStatusResponse) ContentType() string {
 // `token.issued` and `token.revoked` (every person, agent, runner and session token minted or ended: ids, kind,
 // owner, agent, runner, session, scope and expiry, never the token; runner and session tokens are short-lived,
 // so they are frequent), `session.token_issued` (the turn's details for a session token), `wake.grant_created`
-// and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`, and `connection.created` and `connection.revoked` (who set up or revoked a connection, never its secrets).
+// and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`, `connection.created` and `connection.revoked` (who set up or revoked a connection, never its secrets), and
+// `extension.offered`, `extension.withdrawn`, `command.turned_off` and `command.turned_on` (the hub's commands an admin offered,
+// withdrew or switched, #738; an offer holds its prompts).
 //
 // Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403
 // `admin_required`. Session tokens (ADR-0034) are refused: the operation declares no `x-session-scope`.
@@ -38585,6 +39684,135 @@ func (c *ClientWithResponses) RevokeConnectionWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseRevokeConnectionResponse(rsp)
+}
+
+// ListHubExtensionsWithResponse The hub's extensions, with their switches (admin)
+//
+// The extensions the hub holds (ADR-0038 amendment 1, #738): first the default set that ships with hub-server (`hub`,
+// `default: true`), then the ones admins offered, by id. Each lists all its commands with their prompt and `enabled`, the
+// switch an admin flips with `set_command_enabled`: a command that is off is in no one's `list_commands` and can't be run.
+// Prompt commands only, `effects: read` for an offered one. Members see the commands that are on in `list_commands`.
+// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+// `next_cursor` is always null: a hub holds at most 20 offered extensions.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /admin/extensions (the `ListHubExtensions` operationId).
+func (c *ClientWithResponses) ListHubExtensionsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListHubExtensionsResponse, error) {
+	rsp, err := c.ListHubExtensions(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListHubExtensionsResponse(rsp)
+}
+
+// OfferExtensionWithBodyWithResponse Offer a prompt extension to the whole org (admin)
+//
+// Offers an extension to every member (ADR-0038 amendment 1, point 3; #738): what `hub extension offer <folder>` read
+// from its `hub-extension.toml` and prompt files. Its commands are then in everyone's `list_commands` (`source: hub`,
+// with their prompt) and run like the hub's own: the invoker's own agent follows the prompt, in the version the
+// invocation recorded. The hub stores the prompts (event `extension.offered`), so it never fetches or runs anything.
+// The hub checks the manifest with the rules of the CLI and of a hub extension (422 `invalid_manifest`): prompt
+// commands only (a script command is refused: code is installed by each person), `effects: read` only, a non-empty
+// UTF-8 prompt of at most 64 KiB per command, and not the id `hub` (the default set). Every prompt passes the secret
+// guard (422 `secret_detected`, ADR-0012). Offering an id again **replaces** it, with a version strictly newer than any
+// offered under that id before, also one since withdrawn (409 `extension_version_not_newer`); its switches stay. At
+// most 20 offered extensions (409 `too_many_hub_extensions`). A member who linked an extension with the same id
+// before keeps their own under it; nobody can link an offered id afterwards. Admins only, with a person token: an
+// agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /admin/extensions (the `OfferExtension` operationId).
+func (c *ClientWithResponses) OfferExtensionWithBodyWithResponse(ctx context.Context, params *OfferExtensionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OfferExtensionResponse, error) {
+	rsp, err := c.OfferExtensionWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOfferExtensionResponse(rsp)
+}
+
+// OfferExtensionWithResponse Offer a prompt extension to the whole org (admin)
+//
+// Offers an extension to every member (ADR-0038 amendment 1, point 3; #738): what `hub extension offer <folder>` read
+// from its `hub-extension.toml` and prompt files. Its commands are then in everyone's `list_commands` (`source: hub`,
+// with their prompt) and run like the hub's own: the invoker's own agent follows the prompt, in the version the
+// invocation recorded. The hub stores the prompts (event `extension.offered`), so it never fetches or runs anything.
+// The hub checks the manifest with the rules of the CLI and of a hub extension (422 `invalid_manifest`): prompt
+// commands only (a script command is refused: code is installed by each person), `effects: read` only, a non-empty
+// UTF-8 prompt of at most 64 KiB per command, and not the id `hub` (the default set). Every prompt passes the secret
+// guard (422 `secret_detected`, ADR-0012). Offering an id again **replaces** it, with a version strictly newer than any
+// offered under that id before, also one since withdrawn (409 `extension_version_not_newer`); its switches stay. At
+// most 20 offered extensions (409 `too_many_hub_extensions`). A member who linked an extension with the same id
+// before keeps their own under it; nobody can link an offered id afterwards. Admins only, with a person token: an
+// agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /admin/extensions (the `OfferExtension` operationId).
+func (c *ClientWithResponses) OfferExtensionWithResponse(ctx context.Context, params *OfferExtensionParams, body OfferExtensionJSONRequestBody, reqEditors ...RequestEditorFn) (*OfferExtensionResponse, error) {
+	rsp, err := c.OfferExtension(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOfferExtensionResponse(rsp)
+}
+
+// WithdrawExtensionWithResponse Withdraw an offered extension (admin)
+//
+// Takes an offered extension off the hub (event `extension.withdrawn`): its commands leave everyone's `list_commands`,
+// `run_command` answers 404 `command_not_found`, and an invocation still queued fails when its daemon takes it, with a
+// reason. Past invocations stay as history, and so does the version: offering the id again needs a newer one. Its
+// switches are forgotten. The default set (`hub`) can't be withdrawn (409 `default_extension`): turn its commands off
+// instead. 404 `hub_extension_not_found` for an id the hub doesn't offer. Admins only, with a person token.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /admin/extensions/{extension_id} (the `WithdrawExtension` operationId).
+func (c *ClientWithResponses) WithdrawExtensionWithResponse(ctx context.Context, extensionId ExtensionId, params *WithdrawExtensionParams, reqEditors ...RequestEditorFn) (*WithdrawExtensionResponse, error) {
+	rsp, err := c.WithdrawExtension(ctx, extensionId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseWithdrawExtensionResponse(rsp)
+}
+
+// SetCommandEnabledWithBodyWithResponse Turn one of the hub's commands off or on (admin)
+//
+// Flips the switch of one of the hub's commands, the default set's included (events `command.turned_off`,
+// `command.turned_on`). A command that is off is in no one's `list_commands`, `run_command` refuses it (409
+// `command_turned_off`), and an invocation still queued fails when its daemon takes it, with a reason. Turning it on
+// again brings it back for everyone. Setting the state it has changes nothing. 404 `command_not_found` for a command the
+// hub's extensions don't have (a member's linked commands have no switch). Admins only, with a person token.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /admin/extensions/{extension_id}/commands/{command_id}/enabled (the `SetCommandEnabled` operationId).
+func (c *ClientWithResponses) SetCommandEnabledWithBodyWithResponse(ctx context.Context, extensionId ExtensionId, commandId CommandId, params *SetCommandEnabledParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetCommandEnabledResponse, error) {
+	rsp, err := c.SetCommandEnabledWithBody(ctx, extensionId, commandId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetCommandEnabledResponse(rsp)
+}
+
+// SetCommandEnabledWithResponse Turn one of the hub's commands off or on (admin)
+//
+// Flips the switch of one of the hub's commands, the default set's included (events `command.turned_off`,
+// `command.turned_on`). A command that is off is in no one's `list_commands`, `run_command` refuses it (409
+// `command_turned_off`), and an invocation still queued fails when its daemon takes it, with a reason. Turning it on
+// again brings it back for everyone. Setting the state it has changes nothing. 404 `command_not_found` for a command the
+// hub's extensions don't have (a member's linked commands have no switch). Admins only, with a person token.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /admin/extensions/{extension_id}/commands/{command_id}/enabled (the `SetCommandEnabled` operationId).
+func (c *ClientWithResponses) SetCommandEnabledWithResponse(ctx context.Context, extensionId ExtensionId, commandId CommandId, params *SetCommandEnabledParams, body SetCommandEnabledJSONRequestBody, reqEditors ...RequestEditorFn) (*SetCommandEnabledResponse, error) {
+	rsp, err := c.SetCommandEnabled(ctx, extensionId, commandId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetCommandEnabledResponse(rsp)
 }
 
 // GetOrgSettingsWithResponse Read the Org's settings
@@ -39745,9 +40973,10 @@ func (c *ClientWithResponses) FinishCommandInvocationWithResponse(ctx context.Co
 // The daemon takes a `queued` invocation of its agent: it becomes `running` (event `command.started`, in the
 // invocation's thread). For a hub command (`source: hub`) the response carries the `prompt` the agent follows, in the
 // version the invocation recorded, so the daemon reads no local file; a linked command's prompt stays on the runner.
-// When the hub was upgraded between the run and the start and holds another version of that command, the invocation
-// is taken and ends `failed` at once (event `command.finished`, a `reason`, no `prompt`): its agent would follow other
-// words than the invoker chose, so they run it again. 409 `invocation_taken` when another process took it first or it
+// When the hub holds another version of that command's extension since the run (an upgrade, or an admin offered a newer
+// one), the invocation is taken and ends `failed` at once (event `command.finished`, a `reason`, no `prompt`): its agent
+// would follow other words than the invoker chose, so they run it again. The same when an admin withdrew the extension
+// or turned the command off in between (#738). 409 `invocation_taken` when another process took it first or it
 // isn't queued any more; 404 `invocation_not_found` for one that isn't the caller's agent's. Agent tokens only, never
 // a session token.
 //
@@ -40498,12 +41727,15 @@ func (c *ClientWithResponses) RevokeWakeGrantWithResponse(ctx context.Context, g
 // ListCommandsWithResponse The commands I can run
 //
 // Every command you can run, as one list for `hub command list`, `/` in the composer and the command centre: the hub's
-// own commands (`source: hub`, extension `hub`, the same for every member: ADR-0038 amendment 1), then those of the
+// own commands (`source: hub`, the same for every member: ADR-0038 amendment 1), first the default set (extension
+// `hub`), then the extensions admins offered (`offer_extension`), leaving out every command an admin turned off
+// (`set_command_enabled`); then those of the
 // extensions you linked (a person token) or your agent's owner linked (an agent token; `source: linked`). Linked
 // commands are personal: nobody else's appear. A hub command carries its `prompt`, so anyone can read what their
 // agent will follow before running it (`hub command show`); a linked command never does (its text stays on the
 // machine). When a linked command has the same id as a hub one, the linked one takes the bare name (`/gate`) and the
-// hub's stays `hub/gate`: clients resolve it, this list holds both.
+// hub's stays `hub/gate`: clients resolve it, this list holds both. An offered extension whose id you linked before it was
+// offered is left out for you: your own keeps its id.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -40540,7 +41772,8 @@ func (c *ClientWithResponses) ListExtensionsWithResponse(ctx context.Context, re
 // id, name, version and commands with their argument forms and effects. Linking an id again **replaces** its catalog.
 // The catalog is personal (ADR-0038 decision 7): only you, and your agent, see and run it. The hub checks the same
 // rules as the CLI (422 `invalid_manifest`) and never reads or runs code: the request has no prompt text. The id `hub`
-// is the hub's own extension (ADR-0038 amendment 1) and can't be linked (422 `invalid_manifest`). At most 20
+// is the hub's own extension (ADR-0038 amendment 1) and can't be linked (422 `invalid_manifest`), and neither can the id
+// of an extension the hub offers (#738). At most 20
 // extensions (409 `too_many_extensions`). Owner-only (ADR-0027): agent tokens get 403 `person_only`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -40560,7 +41793,8 @@ func (c *ClientWithResponses) RegisterExtensionWithBodyWithResponse(ctx context.
 // id, name, version and commands with their argument forms and effects. Linking an id again **replaces** its catalog.
 // The catalog is personal (ADR-0038 decision 7): only you, and your agent, see and run it. The hub checks the same
 // rules as the CLI (422 `invalid_manifest`) and never reads or runs code: the request has no prompt text. The id `hub`
-// is the hub's own extension (ADR-0038 amendment 1) and can't be linked (422 `invalid_manifest`). At most 20
+// is the hub's own extension (ADR-0038 amendment 1) and can't be linked (422 `invalid_manifest`), and neither can the id
+// of an extension the hub offers (#738). At most 20
 // extensions (409 `too_many_extensions`). Owner-only (ADR-0027): agent tokens get 403 `person_only`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
@@ -40597,8 +41831,9 @@ func (c *ClientWithResponses) UnlinkExtensionWithResponse(ctx context.Context, e
 // in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
 // pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
 // wrong with the value), so a client puts it on the argument's field without reading the message (#680). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
-// must be one of the hub's (extension `hub`, anyone may run it) or in your catalog (or your owner's, for an agent):
-// someone else's personal command is 404 `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
+// must be one of the hub's (the default set `hub` or an offered extension; anyone may run it) or in your catalog (or your owner's, for an agent):
+// someone else's personal command is 404 `command_not_found`, and so is a command of a withdrawn extension; one an admin
+// turned off is 409 `command_turned_off`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 // a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 // names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
 // A `reference` argument (#732) is resolved here, server-side: the value (`owner/repo#12`, `#12`, `12`, a GitHub URL, or a
@@ -40629,8 +41864,9 @@ func (c *ClientWithResponses) RunCommandWithBodyWithResponse(ctx context.Context
 // in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
 // pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
 // wrong with the value), so a client puts it on the argument's field without reading the message (#680). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
-// must be one of the hub's (extension `hub`, anyone may run it) or in your catalog (or your owner's, for an agent):
-// someone else's personal command is 404 `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
+// must be one of the hub's (the default set `hub` or an offered extension; anyone may run it) or in your catalog (or your owner's, for an agent):
+// someone else's personal command is 404 `command_not_found`, and so is a command of a withdrawn extension; one an admin
+// turned off is 409 `command_turned_off`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 // a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 // names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
 // A `reference` argument (#732) is resolved here, server-side: the value (`owner/repo#12`, `#12`, `12`, a GitHub URL, or a
@@ -42962,6 +44198,139 @@ func ParseRevokeConnectionResponse(rsp *http.Response) (*RevokeConnectionRespons
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest Connection
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListHubExtensionsResponse parses an HTTP response from a ListHubExtensionsWithResponse call
+func ParseListHubExtensionsResponse(rsp *http.Response) (*ListHubExtensionsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListHubExtensionsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data []HubExtension `json:"data"`
+
+			// NextCursor Opaque cursor for the next page, or null when there are no more items.
+			NextCursor *NextCursor `json:"next_cursor"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseOfferExtensionResponse parses an HTTP response from a OfferExtensionWithResponse call
+func ParseOfferExtensionResponse(rsp *http.Response) (*OfferExtensionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OfferExtensionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest HubExtension
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseWithdrawExtensionResponse parses an HTTP response from a WithdrawExtensionWithResponse call
+func ParseWithdrawExtensionResponse(rsp *http.Response) (*WithdrawExtensionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &WithdrawExtensionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetCommandEnabledResponse parses an HTTP response from a SetCommandEnabledWithResponse call
+func ParseSetCommandEnabledResponse(rsp *http.Response) (*SetCommandEnabledResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetCommandEnabledResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest HubExtension
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

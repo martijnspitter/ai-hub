@@ -52,3 +52,24 @@ type ExtensionCommand struct {
 	Effects     string
 	Args        []byte
 }
+
+type HubExtension struct {
+	ID            string
+	Name          string
+	Version       string
+	MinHubVersion string
+	OfferedBy     string
+	OfferedAt     time.Time
+}
+
+type HubExtensionCommand struct {
+	ExtensionID string
+	ID          string
+	Position    int32
+	Kind        string
+	Title       string
+	Description string
+	Effects     string
+	Args        []byte
+	Prompt      string
+}

@@ -14,8 +14,12 @@ const (
 	TypeCommandFinished     = domain.TypeCommandFinished     // command.finished
 	TypeCommandInvoked      = domain.TypeCommandInvoked      // command.invoked
 	TypeCommandStarted      = domain.TypeCommandStarted      // command.started
+	TypeCommandTurnedOff    = domain.TypeCommandTurnedOff    // command.turned_off
+	TypeCommandTurnedOn     = domain.TypeCommandTurnedOn     // command.turned_on
+	TypeExtensionOffered    = domain.TypeExtensionOffered    // extension.offered
 	TypeExtensionRegistered = domain.TypeExtensionRegistered // extension.registered
 	TypeExtensionUnlinked   = domain.TypeExtensionUnlinked   // extension.unlinked
+	TypeExtensionWithdrawn  = domain.TypeExtensionWithdrawn  // extension.withdrawn
 )
 
 // Payloads.
@@ -30,6 +34,14 @@ type (
 	ExtensionRegistered = domain.ExtensionRegistered
 	// ExtensionUnlinked is extension.unlinked: an installer removed an extension.
 	ExtensionUnlinked = domain.ExtensionUnlinked
+	// ExtensionOffered is extension.offered: an admin offered a prompt extension to the org, with its prompts.
+	ExtensionOffered = domain.ExtensionOffered
+	// ExtensionWithdrawn is extension.withdrawn: an admin took an offered extension off the hub.
+	ExtensionWithdrawn = domain.ExtensionWithdrawn
+	// CommandTurnedOff is command.turned_off: an admin turned one of the hub's commands off.
+	CommandTurnedOff = domain.CommandTurnedOff
+	// CommandTurnedOn is command.turned_on: an admin turned one of the hub's commands on again.
+	CommandTurnedOn = domain.CommandTurnedOn
 )
 
 // All has one zero value of every event this module emits, in a stable order.
@@ -39,4 +51,8 @@ var All = []kernel.Event{
 	CommandFinished{},
 	ExtensionRegistered{},
 	ExtensionUnlinked{},
+	ExtensionOffered{},
+	ExtensionWithdrawn{},
+	CommandTurnedOff{},
+	CommandTurnedOn{},
 }
