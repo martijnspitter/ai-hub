@@ -1805,6 +1805,7 @@ const (
 	WakeRequestReasonHandoff             WakeRequestReason = "handoff"
 	WakeRequestReasonNoOwner             WakeRequestReason = "no_owner"
 	WakeRequestReasonNoRunner            WakeRequestReason = "no_runner"
+	WakeRequestReasonNoThreadTurn        WakeRequestReason = "no_thread_turn"
 	WakeRequestReasonOwnTrigger          WakeRequestReason = "own_trigger"
 	WakeRequestReasonPolicy              WakeRequestReason = "policy"
 	WakeRequestReasonSenderNotAllowed    WakeRequestReason = "sender_not_allowed"
@@ -1823,6 +1824,8 @@ func (e WakeRequestReason) Valid() bool {
 	case WakeRequestReasonNoOwner:
 		return true
 	case WakeRequestReasonNoRunner:
+		return true
+	case WakeRequestReasonNoThreadTurn:
 		return true
 	case WakeRequestReasonOwnTrigger:
 		return true
@@ -6577,7 +6580,8 @@ type WakeRequest struct {
 	// Agent Embedded in responses wherever someone or something acted, so clients never need a second lookup.
 	Agent Actor `json:"agent"`
 
-	// Ask With `ask_owner`, the wake ask as it is now.
+	// Ask With `ask_owner`, the wake ask as it is now. One open wake ask covers every message from the same sender
+	// in the same thread and mode (#730): a later one joins it, and its answer decides them all.
 	Ask       *Ask      `json:"ask,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
 
@@ -6599,7 +6603,9 @@ type WakeRequest struct {
 	// handoff its owner accepted, so it wakes the agent without a policy ask: in work mode only when it was
 	// accepted as work, and that session runs isolated (`deny` otherwise). `no_runner` (#167): `ask_owner`, but
 	// the agent had no runner when the message arrived, so there was no ask; there is none (`ask` is absent)
-	// unless the decision is at most 24 hours old, in which case this call has just made it.
+	// unless the decision is at most 24 hours old, in which case this call has just made it. `no_thread_turn`
+	// (#730): `deny` for the hub's CI line in a thread where the agent never had an approved turn (a
+	// sub-agent's brief thread, say): there is no trigger to follow, so nobody is asked and nobody is told.
 	Reason   WakeRequestReason `json:"reason"`
 	ThreadId string            `json:"thread_id"`
 }
@@ -6612,7 +6618,9 @@ type WakeRequest struct {
 // handoff its owner accepted, so it wakes the agent without a policy ask: in work mode only when it was
 // accepted as work, and that session runs isolated (`deny` otherwise). `no_runner` (#167): `ask_owner`, but
 // the agent had no runner when the message arrived, so there was no ask; there is none (`ask` is absent)
-// unless the decision is at most 24 hours old, in which case this call has just made it.
+// unless the decision is at most 24 hours old, in which case this call has just made it. `no_thread_turn`
+// (#730): `deny` for the hub's CI line in a thread where the agent never had an approved turn (a
+// sub-agent's brief thread, say): there is no trigger to follow, so nobody is asked and nobody is told.
 type WakeRequestReason string
 
 // WakeRequestedPayload The payload of `wake.requested` (asks module): records a wake request and the policy's decision about it.

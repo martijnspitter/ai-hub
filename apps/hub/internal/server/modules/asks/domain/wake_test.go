@@ -191,6 +191,26 @@ func TestRequestWake(t *testing.T) {
 		r.Trigger, r.LoopGuard = trigger(anna), ReasonAgentLoopLimit
 		kerneltest.Given(t, DefaultPolicy(), nil).When(request(DefaultPolicy(), r)).Then(requested(anna, WakeDeny, ReasonAgentLoopLimit, ""))
 	})
+	t.Run("#730: the hub's CI line in a thread with no approved turn wakes nobody and asks nobody", func(t *testing.T) {
+		r := base
+		r.Mode, r.Trigger = ModeTalk, trigger("system")
+		r.Trigger.ByHub, r.Trigger.NoTurn = true, true
+		kerneltest.Given(t, DefaultPolicy(), nil).When(request(DefaultPolicy(), r)).Then(talk("system", WakeDeny, ReasonNoThreadTurn, ""))
+		// Not even an auto policy or a thread grant wakes it: there is no trigger to follow.
+		auto := Policy{AnyoneMayWake: true, WakeTalk: WakeAuto, WakeWork: WakeAuto}
+		r.GrantID = "wgr_1"
+		kerneltest.Given(t, auto, nil).When(request(auto, r)).Then(talk("system", WakeDeny, ReasonNoThreadTurn, ""))
+	})
+	t.Run("#730: an open wake ask for the thread and sender: the decision joins it, no second ask", func(t *testing.T) {
+		r := base
+		r.Trigger, r.OpenAskID = trigger(bob), "ask_open"
+		kerneltest.Given(t, DefaultPolicy(), nil).When(request(DefaultPolicy(), r)).Then(requested(bob, WakeAskOwner, ReasonPolicy, "ask_open"))
+	})
+	t.Run("#730: … only when the policy would ask: the owner's own message still wakes", func(t *testing.T) {
+		r := base
+		r.Trigger, r.OpenAskID = trigger(anna), "ask_open"
+		kerneltest.Given(t, DefaultPolicy(), nil).When(request(DefaultPolicy(), r)).Then(requested(anna, WakeAuto, ReasonOwnTrigger, ""))
+	})
 	t.Run("only items in the agent's own inbox", func(t *testing.T) {
 		r := base
 		r.Trigger = trigger(bob)
@@ -279,6 +299,14 @@ func TestWakeNeedsARunner(t *testing.T) {
 		other.Reason = ReasonPolicy
 		if a, _, err := resume(DefaultPolicy(), other, at, at); err != nil || a != nil {
 			t.Fatalf("another reason: %+v %v", a, err)
+		}
+	})
+	t.Run("#730: a runner now, and an open wake ask for the thread and sender: the decision joins it", func(t *testing.T) {
+		r := base
+		r.OpenAskID = "ask_open"
+		asked, ask, err := ResumeWake(DefaultPolicy(), r, pending, at, at.Add(time.Hour))
+		if err != nil || ask != nil || asked == nil || *asked != (WakeAsked{RequestID: "wak_1", AgentID: annaAgent, AskID: "ask_open"}) {
+			t.Fatalf("resume with an open ask: %+v %+v %v", asked, ask, err)
 		}
 	})
 	t.Run("#167: … and the owner's rules still decide: a deny rule asks nobody", func(t *testing.T) {

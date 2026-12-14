@@ -91,6 +91,16 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12);
 -- name: WakeRequestFor :one
 SELECT * FROM wake_requests WHERE agent_id = $1 AND item_id = $2 AND mode = $3;
 
+-- name: OpenWakeAsk :one
+-- The open wake ask of an agent for a mode about a thread and its trigger's author (#730), newest first: a decision that
+-- would ask the owner again joins it.
+SELECT id FROM asks
+WHERE kind = 'wake' AND state = 'open' AND wake_agent_id = sqlc.arg(agent_id) AND wake_thread_id = sqlc.arg(thread_id)
+  AND wake_mode = sqlc.arg(mode) AND wake_trigger_author_id = sqlc.arg(trigger_author_id)
+  AND (expires_at IS NULL OR expires_at > sqlc.arg(now))
+ORDER BY seq DESC
+LIMIT 1;
+
 -- name: WakeRequestByID :one
 SELECT * FROM wake_requests WHERE id = $1;
 

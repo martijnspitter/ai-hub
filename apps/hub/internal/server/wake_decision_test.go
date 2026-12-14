@@ -112,3 +112,78 @@ func TestTheHubDecidesWakeUpsAsItemsArrive(t *testing.T) {
 		t.Fatalf("the item after request_wake: %+v", got)
 	}
 }
+
+// TestOneOpenWakeAskPerThreadAndSender covers #730: while the owner's wake ask for a sender's message in a thread is
+// open, that sender's next message there joins it instead of asking again, and the one answer decides both.
+func TestOneOpenWakeAskPerThreadAndSender(t *testing.T) {
+	t.Parallel()
+	databaseURL := testpg.Database(t)
+	base, _ := startServerOn(t, true, databaseURL)
+	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
+	annasAgent, _ := signIn(t, base, "anna@acme.test", "Anna", true)
+	bob, _ := signIn(t, base, "bob@acme.test", "Bob", false)
+	carol, _ := signIn(t, base, "carol@acme.test", "Carol", false)
+	registerRunner(t, anna, "anna's laptop")
+	openWakeAsks := func() int {
+		n := 0
+		for _, it := range inbox(t, anna) {
+			if it.Ask != nil && it.Ask.Kind == client.AskKindWake && it.Ask.State == client.AskStateOpen {
+				n++
+			}
+		}
+		return n
+	}
+	itemFor := func(messageID string) client.InboxItem {
+		for _, it := range inbox(t, annasAgent) {
+			if it.MessageId == messageID {
+				return it
+			}
+		}
+		t.Fatalf("no item for %s in Anna's agent's inbox", messageID)
+		return client.InboxItem{}
+	}
+
+	first := dmItem(t, bob, "anna/agent", annasAgent, "Can you look at the flaky test?")
+	if first.Wake == nil || first.Wake.AskId == nil {
+		t.Fatalf("the first message's wake: %+v", first.Wake)
+	}
+	ask := *first.Wake.AskId
+
+	// Bob's follow-up in the same thread joins the open ask.
+	second := itemFor(reply(t, bob, first.ThreadId, "It fails about once in ten runs.").Id)
+	if second.Wake == nil || second.Wake.State != client.InboxItemWakePending || second.Wake.AskId == nil || *second.Wake.AskId != ask {
+		t.Fatalf("the follow-up's wake: %+v (want ask %s)", second.Wake, ask)
+	}
+	if r := requestWake(t, annasAgent, second.Id, client.WakeModeTalk); r.Ask == nil || r.Ask.Id != ask {
+		t.Fatalf("request_wake for the follow-up: %+v", r)
+	}
+	if n := openWakeAsks(); n != 1 {
+		t.Fatalf("%d open wake asks after Bob's follow-up, want 1", n)
+	}
+
+	// Someone else in the same thread is asked about on their own: approving Bob says nothing about Carol.
+	createChannel(t, anna, "dev")
+	root := post(t, bob, "dev", "@anna/agent the deploy is red")
+	bobs := itemFor(root.Id)
+	carols := itemFor(reply(t, carol, root.Id, "@anna/agent and the staging one too").Id)
+	if bobs.Wake == nil || carols.Wake == nil || bobs.Wake.AskId == nil || carols.Wake.AskId == nil ||
+		*bobs.Wake.AskId == *carols.Wake.AskId || *bobs.Wake.AskId == ask {
+		t.Fatalf("two senders in a thread: %+v, %+v", bobs.Wake, carols.Wake)
+	}
+
+	// One answer decides both of Bob's messages in the first thread.
+	if r := answerAsk(anna, ask, "approve"); r.JSON200 == nil {
+		t.Fatalf("answer_ask: %d %s", r.StatusCode(), r.Body)
+	}
+	for _, id := range []string{first.MessageId, second.MessageId} {
+		if got := itemFor(id).Wake; got == nil || got.State != client.InboxItemWakeApproved {
+			t.Fatalf("after the approval, %s: %+v", id, got)
+		}
+	}
+
+	// Once it is answered, Bob's next message is a new question.
+	third := itemFor(reply(t, bob, first.ThreadId, "Still failing.").Id)
+	if third.Wake == nil || third.Wake.AskId == nil || *third.Wake.AskId == ask {
+		t.Fatalf("a message after the answer: %+v", third.Wake)
+	}
+}

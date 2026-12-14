@@ -6716,11 +6716,16 @@ export interface components {
              *     handoff its owner accepted, so it wakes the agent without a policy ask: in work mode only when it was
              *     accepted as work, and that session runs isolated (`deny` otherwise). `no_runner` (#167): `ask_owner`, but
              *     the agent had no runner when the message arrived, so there was no ask; there is none (`ask` is absent)
-             *     unless the decision is at most 24 hours old, in which case this call has just made it.
+             *     unless the decision is at most 24 hours old, in which case this call has just made it. `no_thread_turn`
+             *     (#730): `deny` for the hub's CI line in a thread where the agent never had an approved turn (a
+             *     sub-agent's brief thread, say): there is no trigger to follow, so nobody is asked and nobody is told.
              * @enum {string}
              */
-            reason: "own_trigger" | "policy" | "sender_not_allowed" | "no_owner" | "agent_loop_limit" | "agent_budget_exceeded" | "thread_grant" | "handoff" | "no_runner";
-            /** @description With `ask_owner`, the wake ask as it is now. */
+            reason: "own_trigger" | "policy" | "sender_not_allowed" | "no_owner" | "agent_loop_limit" | "agent_budget_exceeded" | "thread_grant" | "handoff" | "no_runner" | "no_thread_turn";
+            /**
+             * @description With `ask_owner`, the wake ask as it is now. One open wake ask covers every message from the same sender
+             *     in the same thread and mode (#730): a later one joins it, and its answer decides them all.
+             */
             ask?: components["schemas"]["Ask"];
             /** Format: date-time */
             created_at: string;

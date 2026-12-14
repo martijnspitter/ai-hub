@@ -112,7 +112,7 @@ describe("idle and ended sessions (#286)", () => {
 			items: [session, { ...session, id: "ses_2", state: "working" }],
 			swarms: [],
 		};
-		const [agent] = workSectionsViewModel(status, now);
+		const [, agent] = workSectionsViewModel(status, now);
 		expect(agent?.items.map((i) => i.id)).toEqual(["ses_2"]);
 		expect(agent?.idleItems.map((i) => i.id)).toEqual(["ses_1"]);
 	});
@@ -126,18 +126,19 @@ describe("workSectionsViewModel", () => {
 			swarms: [],
 		};
 		const sections = workSectionsViewModel(status, now);
+		// "Waiting on you" first (#730): what you answer stays put while sessions come and go.
 		expect(sections.map((s) => s.section)).toEqual([
+			"waiting_for_me",
 			"agent",
 			"waiting_on",
-			"waiting_for_me",
 			"done",
 		]);
-		expect(sections[0]?.title).toBe("Anna's agent's sessions");
+		expect(sections[1]?.title).toBe("Anna's agent's sessions");
 		// An idle session is folded away, not listed with the sessions at work (#286).
-		expect(sections[0]?.items).toHaveLength(0);
-		expect(sections[0]?.idleItems.map((i) => i.id)).toEqual(["ses_1"]);
-		expect(sections[0]?.idleTitle).toBe("Idle (1)");
-		expect(sections[2]).toMatchObject({ items: [], empty: "Nobody waits on you." });
+		expect(sections[1]?.items).toHaveLength(0);
+		expect(sections[1]?.idleItems.map((i) => i.id)).toEqual(["ses_1"]);
+		expect(sections[1]?.idleTitle).toBe("Idle (1)");
+		expect(sections[0]).toMatchObject({ items: [], empty: "Nobody waits on you." });
 	});
 });
 
@@ -187,6 +188,45 @@ describe("toWorkSelectables", () => {
 		});
 	});
 
+	it("puts what waits on you before the swarms, as the page shows it (#730)", () => {
+		const forMe = workItemViewModel(
+			{ ...session, id: "ask_1", kind: "ask", section: "waiting_for_me", sessionId: null },
+			now,
+		);
+		const agent = workItemViewModel(session, now);
+		const swarm = {
+			id: "swm_1",
+			title: "Swarm",
+			elapsed: "",
+			summary: "",
+			subAgents: [
+				{
+					key: "swm_1/1",
+					label: "",
+					brief: "",
+					stateLabel: "",
+					tone: "accent" as const,
+					stop: null,
+				},
+			],
+		};
+		const selectables = toWorkSelectables(
+			[swarm],
+			[
+				{
+					section: "waiting_for_me",
+					title: "",
+					empty: "",
+					items: [forMe],
+					idleItems: [],
+					idleTitle: "",
+				},
+				{ section: "agent", title: "", empty: "", items: [agent], idleItems: [], idleTitle: "" },
+			],
+		);
+		expect(selectables.map((s) => s.id)).toEqual(["ask_1", "swm_1/1", "ses_1"]);
+	});
+
 	it("adds the own-session context, with the runner's name, to a session of my own agent", () => {
 		const item = workItemViewModel(session, now, {
 			sessionId: "ses_1",
@@ -227,7 +267,7 @@ describe("copy terminal command on session lines", () => {
 	});
 
 	it("is on a session of my own agent", () => {
-		const [agent] = workSectionsViewModel(status, now, tails("agt_anna"));
+		const [, agent] = workSectionsViewModel(status, now, tails("agt_anna"));
 		expect(agent?.idleItems[0]?.copyTail).toEqual({
 			sessionId: "ses_1",
 			runnerName: "",
@@ -238,7 +278,7 @@ describe("copy terminal command on session lines", () => {
 	});
 
 	it("is not on another agent's session", () => {
-		const [agent] = workSectionsViewModel(status, now, tails("agt_bob"));
+		const [, agent] = workSectionsViewModel(status, now, tails("agt_bob"));
 		expect(agent?.idleItems[0]?.copyTail).toBeNull();
 	});
 });

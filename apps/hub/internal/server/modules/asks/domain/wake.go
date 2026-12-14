@@ -34,6 +34,9 @@ const (
 	ReasonSenderNotAllowed = "sender_not_allowed" // the policy doesn't take wake-ups from this sender
 	ReasonNoOwner          = "no_owner"           // ask_owner, but the agent has no owner to ask
 	ReasonNoRunner         = "no_runner"          // ask_owner, but the agent has no runner to wake it (#167): no ask yet
+	// The hub's CI entry in a thread where the agent never had an approved turn (#730): there is no trigger to follow
+	// (ADR-0034), so it wakes nobody and nobody is asked; the item stays in the agent's inbox.
+	ReasonNoThreadTurn = "no_thread_turn"
 	// The loop guard (#95): the agent's answer would be past its hop limit or its thread budget.
 	ReasonAgentLoopLimit      = "agent_loop_limit"
 	ReasonAgentBudgetExceeded = "agent_budget_exceeded"
@@ -237,6 +240,9 @@ type Trigger struct {
 	// ByHub says the hub wrote the message (a CI entry, #424) and AuthorID is who triggered the agent's turn in the thread
 	// before: the owner's own turn stays the owner's, someone else's follows the policy. Nobody is told when it is declined.
 	ByHub bool
+	// NoTurn says the message is the hub's CI entry in a thread where the agent never had an approved turn (#730): a
+	// sub-agent's brief thread, say, whose session a swarm started. It is declined (ReasonNoThreadTurn) without an ask.
+	NoTurn bool
 }
 
 // ErrWakeItemNotFound is returned for items that aren't in the requesting agent's inbox.
@@ -274,6 +280,9 @@ type WakeRequest struct {
 	// RunnerOffline says none of the agent's runners was connected as the hub decided (#279): the readers of the
 	// thread are told the message waits for a runner.
 	RunnerOffline bool
+	// OpenAskID is the open wake ask of the same agent, thread, mode and trigger author (#730), "" for none: an
+	// ask_owner decision joins it instead of asking the owner again, and its one answer decides them all.
+	OpenAskID string
 }
 
 // RequestWake decides a wake request with the agent's policy: it records the request, and with ask_owner a wake ask
@@ -287,12 +296,16 @@ func RequestWake(p Policy, r WakeRequest) (WakeRequested, *NewAsk, Outcome, erro
 			"Use talk (read-only) or work (may change code).")
 	}
 	out := Evaluate(p, r.Agent, r.Trigger.AuthorID, r.Mode)
+	if r.Trigger.NoTurn {
+		out = Outcome{Decision: WakeDeny, Reason: ReasonNoThreadTurn}
+	}
 	granted := out.Decision == WakeAskOwner && r.Mode == ModeTalk && r.GrantID != ""
 	if granted {
 		out = Outcome{Decision: WakeAuto, Reason: ReasonThreadGrant}
 	}
 	handoff := false
-	if r.Handoff != nil && (out.Decision != WakeDeny || out.Reason != ReasonPolicy) { // the owner's deny rule wins
+	// The owner's deny rule wins, and so does a CI entry with no turn (never a brief anyway).
+	if r.Handoff != nil && (out.Decision != WakeDeny || out.Reason != ReasonPolicy) && !r.Trigger.NoTurn {
 		if o, ok := briefOutcome(*r.Handoff, r.Mode); ok {
 			out, handoff = o, true
 		}
@@ -317,6 +330,10 @@ func RequestWake(p Policy, r WakeRequest) (WakeRequested, *NewAsk, Outcome, erro
 	if r.NoRunner {
 		out.Reason = ReasonNoRunner
 		requested.Reason = ReasonNoRunner
+		return requested, nil, out, nil
+	}
+	if r.OpenAskID != "" {
+		requested.AskID = r.OpenAskID // the owner is already asked about this thread and sender (#730)
 		return requested, nil, out, nil
 	}
 	requested.AskID = r.AskID
@@ -355,9 +372,10 @@ func ResumeWake(p Policy, r WakeRequest, prev WakeRequested, created, now time.T
 	}
 	r.RequestID, r.NoRunner = prev.RequestID, false
 	again, ask, _, err := RequestWake(p, r)
-	if err != nil || ask == nil {
+	if err != nil || again.AskID == "" {
 		return nil, nil, err
 	}
+	// ask is nil when the decision joins an open wake ask (#730): nothing new to post.
 	return &WakeAsked{RequestID: prev.RequestID, AgentID: prev.AgentID, AskID: again.AskID}, ask, nil
 }
 

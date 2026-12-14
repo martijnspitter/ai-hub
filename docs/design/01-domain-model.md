@@ -256,7 +256,10 @@ As built (#155), the hub decides in talk mode when the item lands in the agent's
 the ask is in the owner's inbox while the runner is offline; the item shows the decision (`wake`: approved, pending or
 declined) and the runner reads it with `request_wake`. A talk wake ask can also be approved **for this thread**
 (#156): a thread grant lets the same sender's follow-ups there wake the agent without a new ask for 24 hours, unless
-the owner revokes it (ADR-0008, amended).
+the owner revokes it (ADR-0008, amended). One open wake ask covers a sender's messages in a thread (#730): a
+follow-up while it is open joins it, and its one answer decides them all. The hub's "CI finished" line follows the
+thread's own trigger (ADR-0034); in a thread where the agent never had an approved turn (a sub-agent's brief thread)
+it wakes nobody and asks nobody (reason `no_thread_turn`).
 
 ## 6. The runner loop (hubd)
 
