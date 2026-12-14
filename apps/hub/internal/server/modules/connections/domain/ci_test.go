@@ -30,6 +30,10 @@ func TestWhatTheChecksOfACommitAddUpTo(t *testing.T) {
 		{"a suite with runs but none known yet holds CI", []Check{run("a", "completed", "success"), suiteOf(2, "queued")}, CI{State: CIRunning, Done: 1, Total: 1}},
 		{"a suite with a queued run is running", []Check{run("a", "queued", ""), emptySuite("queued")}, CI{State: CIRunning, Total: 1}},
 		{"cancelled and timed out fail", []Check{run("a", "completed", "cancelled")}, CI{State: CIFailed, Done: 1, Total: 1, Failed: 1}},
+		// #735: a newer workflow run cancelled the older one (concurrency); its suite stays cancelled, its runs were replaced.
+		{"a suite a newer run cancelled doesn't fail passing runs", []Check{run("a", "completed", "success"), suiteOf(1, "completed", "cancelled"), suiteOf(1, "completed", "success")}, CI{State: CIPassed, Done: 1, Total: 1}},
+		{"a cancelled run nothing replaced still fails", []Check{run("a", "completed", "cancelled"), suiteOf(1, "completed", "cancelled")}, CI{State: CIFailed, Done: 1, Total: 1, Failed: 1}},
+		{"a failed suite still fails next to passing runs", []Check{run("a", "completed", "success"), suiteOf(1, "completed", "failure")}, CI{State: CIFailed, Done: 1, Total: 1, Failed: 1}},
 	} {
 		if got := CIOf(tc.checks); got != tc.want {
 			t.Errorf("%s: %+v, want %+v", tc.name, got, tc.want)
@@ -37,8 +41,12 @@ func TestWhatTheChecksOfACommitAddUpTo(t *testing.T) {
 	}
 }
 
-func suiteOf(runs int64, status string) Check {
-	return Check{Key: "suite:2", Kind: CheckSuite, Status: status, Runs: &runs}
+func suiteOf(runs int64, status string, conclusion ...string) Check {
+	c := Check{Key: "suite:2", Kind: CheckSuite, Status: status, Runs: &runs}
+	if len(conclusion) > 0 {
+		c.Conclusion = conclusion[0]
+	}
+	return c
 }
 
 func emptySuite(status string) Check { return suiteOf(0, status) }
