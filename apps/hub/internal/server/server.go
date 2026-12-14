@@ -72,6 +72,8 @@ type Server struct {
 	identity *identityapp.Service
 	// connections reconciles the state of linked pull requests and issues in the background (#423).
 	connections *connectionsapp.Service
+	// reconcileInBackground starts that loop in Serve; only tests turn it off (#745).
+	reconcileInBackground bool
 
 	// InstanceID identifies this hub installation.
 	InstanceID string
@@ -87,6 +89,9 @@ type options struct {
 	pushRetries []time.Duration
 	// maxReconciled caps the items one reconciliation pass fetches (0: the default).
 	maxReconciled int
+	// noReconcileLoop leaves the background reconciliation loop off, so that a test that reconciles by hand is the only
+	// reconciler (#745).
+	noReconcileLoop bool
 	// skipBind names late dependencies that are left unbound (tests only: they prove that New refuses them).
 	skipBind []string
 }
@@ -338,7 +343,9 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	}()
 	go s.asks.RunExpiry(bg, askExpiryInterval, s.logger)
 	go s.identity.RunRunnerSweep(bg, runnerSweepInterval, s.logger)
-	go s.connections.RunReconcile(bg, connectionsapp.ReconcileInterval, s.logger)
+	if s.reconcileInBackground {
+		go s.connections.RunReconcile(bg, connectionsapp.ReconcileInterval, s.logger)
+	}
 	if s.cfg.Limits.SessionIdleEnd > 0 {
 		go s.sessions.RunIdleSweep(bg, s.cfg.Limits.SessionIdleEnd, sessionIdleSweepInterval, s.logger)
 	}
