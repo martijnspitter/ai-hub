@@ -3,7 +3,7 @@ import { useThreadInvocations } from "../use-cases/use-thread-invocations.use-ca
 
 /**
  * Under a thread's messages, next to the activity line: the commands run in it and where each is (#668): queued, waiting
- * for the agent's runner, running, done (the answer is the agent's reply) or failed with the daemon's reason.
+ * for the agent's runner, running, or failed with the daemon's reason. A done one leaves: its answer is the agent's reply.
  */
 export function ThreadInvocationsView({ threadId }: { threadId: string }) {
 	const { viewModel } = useThreadInvocations(threadId);
@@ -24,7 +24,7 @@ export function ThreadInvocationsView({ threadId }: { threadId: string }) {
 				>
 					<span
 						aria-hidden="true"
-						className={`size-2 shrink-0 rounded-full ${line.state === "failed" ? "bg-danger" : line.state === "done" ? "bg-ink-muted" : line.state === "waiting" ? "bg-warning" : "animate-pulse bg-accent"}`}
+						className={`size-2 shrink-0 rounded-full ${line.state === "failed" ? "bg-danger" : line.state === "waiting" ? "bg-warning" : "animate-pulse bg-accent"}`}
 					/>
 					<span>{line.text}</span>
 					{line.note !== "" && <span>{line.note}</span>}

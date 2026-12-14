@@ -38,7 +38,5 @@ export const en = {
 	"extensions.invocation.queued": "{command} is queued for {agent}.",
 	"extensions.invocation.waiting": "{command} is waiting for {agent}'s runner.",
 	"extensions.invocation.running": "{command} is running with {agent}.",
-	"extensions.invocation.done": "{command} is done.",
-	"extensions.invocation.doneNote": "The answer is the reply in this thread.",
 	"extensions.invocation.failed": "{command} failed.",
 } as const;

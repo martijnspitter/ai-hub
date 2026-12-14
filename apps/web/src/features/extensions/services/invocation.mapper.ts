@@ -7,20 +7,27 @@ const MAX_LINES = 3;
 /** One invocation as a line under the thread's messages, like the activity line. */
 export interface InvocationLineViewModel {
 	readonly id: string;
-	readonly state: Invocation["state"] | "waiting";
+	readonly state: Exclude<Invocation["state"], "done"> | "waiting";
 	readonly text: string;
-	/** After the sentence: the daemon's reason for a failure, or where the answer is. */
+	/** After the sentence: the daemon's reason for a failure. */
 	readonly note: string;
 }
 
-/** The newest invocations in a thread, oldest first, in the words of the person looking: their agent, or just an agent. */
+/**
+ * The thread's invocations still worth a line (the newest, oldest first), in the words of the person looking: their agent, or
+ * just an agent. A done one has no line: its answer is the agent's reply in the thread, so the line would only linger.
+ * Queued, waiting, running and failed ones stay (a failure keeps its reason).
+ */
 export function toInvocationLines(
 	invocations: readonly Invocation[],
 	threadId: string,
 	myUserId: string | null,
 ): InvocationLineViewModel[] {
 	return invocations
-		.filter((invocation) => invocation.threadId === threadId)
+		.filter(
+			(invocation): invocation is Invocation & { state: Exclude<Invocation["state"], "done"> } =>
+				invocation.threadId === threadId && invocation.state !== "done",
+		)
 		.slice(-MAX_LINES)
 		.map((invocation) => {
 			const command = `/${invocation.commandId}`;
@@ -33,12 +40,7 @@ export function toInvocationLines(
 				id: invocation.id,
 				state: waiting ? "waiting" : invocation.state,
 				text: translate(`extensions.invocation.${key}`, { command, agent }),
-				note:
-					invocation.state === "failed"
-						? invocation.reason
-						: invocation.state === "done"
-							? translate("extensions.invocation.doneNote")
-							: "",
+				note: invocation.state === "failed" ? invocation.reason : "",
 			};
 		});
 }
