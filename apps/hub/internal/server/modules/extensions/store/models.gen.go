@@ -9,24 +9,26 @@ import (
 )
 
 type CommandInvocation struct {
-	ID          string
-	UserID      string
-	ExtensionID string
-	CommandID   string
-	Kind        string
-	Effects     string
-	AgentID     string
-	InvokerID   string
-	ThreadID    *string
-	Args        []byte
-	State       string
-	EventID     string
-	CreatedAt   time.Time
-	Scope       string
-	Reason      string
-	RunnerID    *string
-	StartedAt   *time.Time
-	FinishedAt  *time.Time
+	ID               string
+	UserID           string
+	ExtensionID      string
+	CommandID        string
+	Kind             string
+	Effects          string
+	AgentID          string
+	InvokerID        string
+	ThreadID         *string
+	Args             []byte
+	State            string
+	EventID          string
+	CreatedAt        time.Time
+	Scope            string
+	Reason           string
+	RunnerID         *string
+	StartedAt        *time.Time
+	FinishedAt       *time.Time
+	Source           string
+	ExtensionVersion string
 }
 
 type Extension struct {

@@ -16,6 +16,7 @@ import {
 const gate: CatalogCommand = {
 	extensionId: "acme-flow",
 	extensionName: "Acme flow",
+	source: "linked",
 	id: "gate",
 	title: "Is this needed?",
 	description: "Asks whether a ticket still needs doing.",
@@ -46,6 +47,7 @@ const gate: CatalogCommand = {
 const standup: CatalogCommand = {
 	extensionId: "acme-flow",
 	extensionName: "Acme flow",
+	source: "linked",
 	id: "standup",
 	title: "Write my standup",
 	description: "Three lines for the team channel.",
@@ -105,6 +107,7 @@ describe("the catalog", () => {
 			{
 				extensionId: "acme-flow",
 				extensionName: "Acme flow",
+				source: "linked",
 				id: "standup",
 				title: "Standup",
 				description: "",

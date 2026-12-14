@@ -1,8 +1,10 @@
 // Package domain holds the extension catalog rules (ADR-0038, #430, glossary: Extension, Command, Command invocation): what a
-// person declared by linking an extension from their machine, and the invocation of one of its commands. Pure: no IO.
+// person declared by linking an extension from their machine, the hub's own extension every member has (hub.go, amendment 1),
+// and the invocation of one of their commands. Pure: no IO.
 //
-// The hub sees only the declared catalog (ids, titles, argument forms, effects). It never reads a prompt's text and never runs
-// code (ADR-0006): a prompt command's text stays on the runner, the invocation carries the command's id and its arguments.
+// For a linked extension the hub sees only the declared catalog (ids, titles, argument forms, effects): it never reads its
+// prompts, which stay on the runner. The hub extension's prompts are the hub's own. It never runs code (ADR-0006): an
+// invocation carries the command's id and its arguments, and the invoker's agent runs it on its runner.
 package domain
 
 import (
@@ -95,6 +97,10 @@ type CommandInvoked struct {
 	RunnerOffline bool `json:"runner_offline,omitempty"`
 	// Args are the checked argument values, defaults filled in.
 	Args map[string]string `json:"args,omitempty"`
+	// Source is SourceHub for a hub command, empty for a linked one (version 1 stays). ExtensionVersion is the version of the hub
+	// extension it was recorded against: its prompt runs in that version or not at all.
+	Source           string `json:"source,omitempty"`
+	ExtensionVersion string `json:"extension_version,omitempty"`
 }
 
 // EventType implements kernel.Event.
@@ -151,16 +157,16 @@ func Register(userID string, m extmanifest.Manifest, count int, exists bool) ([]
 	if err := extmanifest.CheckCatalog(m); err != nil {
 		return nil, kernel.Invalid("invalid_manifest", err.Error(), "Fix hub-extension.toml and link the folder again.")
 	}
+	if m.ID == HubExtensionID {
+		return nil, kernel.Invalid("invalid_manifest", `the id "hub" is the hub's own extension`,
+			"Give your extension another id in hub-extension.toml and link the folder again.")
+	}
 	if !exists && count >= MaxExtensions {
 		return nil, ErrTooManyExtensions
 	}
 	ev := ExtensionRegistered{UserID: userID, ExtensionID: m.ID, Name: m.Name, Version: m.Version, MinHubVersion: m.MinHubVersion}
 	for _, c := range m.Commands {
-		cmd := Command{ID: c.ID, Kind: c.Kind, Title: c.Title, Description: c.Description, Effects: c.Effects}
-		for _, a := range c.Args {
-			cmd.Args = append(cmd.Args, Arg(a))
-		}
-		ev.Commands = append(ev.Commands, cmd)
+		ev.Commands = append(ev.Commands, toDomainCommand(c))
 	}
 	return []kernel.Event{ev}, nil
 }
@@ -173,7 +179,7 @@ func Unlink(userID, extensionID string, exists bool) ([]kernel.Event, error) {
 	return []kernel.Event{ExtensionUnlinked{UserID: userID, ExtensionID: extensionID}}, nil
 }
 
-// Run is a request to run a command from userID's catalog.
+// Run is a request to run a command from userID's catalog, or the hub's (Source SourceHub, at ExtensionVersion).
 type Run struct {
 	InvocationID string
 	UserID       string
@@ -187,6 +193,9 @@ type Run struct {
 	// OwnerTurn says the invoker may run commands that write: a person, or an agent in its owner's own turn. False for an agent
 	// in a session someone else's words started (ADR-0038 decision 5).
 	OwnerTurn bool
+	// Source and ExtensionVersion: set for a hub command (SourceHub and the hub extension's version), empty for a linked one.
+	Source           string
+	ExtensionVersion string
 }
 
 // Invoke decides running a command (cmd is nil when the catalog has none by that id): the arguments are checked against its
@@ -205,6 +214,7 @@ func Invoke(cmd *Command, r Run) ([]kernel.Event, error) {
 	return []kernel.Event{CommandInvoked{
 		InvocationID: r.InvocationID, UserID: r.UserID, ExtensionID: r.ExtensionID, CommandID: cmd.ID, Kind: cmd.Kind,
 		Effects: cmd.Effects, AgentID: r.AgentID, InvokerID: r.InvokerID, ThreadID: r.ThreadID, RunnerOffline: r.RunnerOffline, Args: args,
+		Source: r.Source, ExtensionVersion: r.ExtensionVersion,
 	}}, nil
 }
 
@@ -282,14 +292,25 @@ type Invocation struct {
 	AgentID  string
 	ThreadID string
 	State    string
+	// Source and ExtensionVersion as the invocation recorded them (SourceHub and a version for a hub command).
+	Source           string
+	ExtensionVersion string
 }
 
 // Start decides taking a queued invocation: only a queued one is taken, by one process. runnerID is the runner's, when it is one.
-func Start(inv Invocation, runnerID string) ([]kernel.Event, error) {
+// hubVersion is the version of the hub extension the hub holds now: a hub command recorded against another one (an upgrade came
+// between run and start) is taken and ends failed at once, since its agent would follow other words than the invoker chose.
+func Start(inv Invocation, runnerID, hubVersion string) ([]kernel.Event, error) {
 	if inv.State != StateQueued {
 		return nil, ErrInvocationTaken
 	}
-	return []kernel.Event{CommandStarted{InvocationID: inv.ID, AgentID: inv.AgentID, RunnerID: runnerID, ThreadID: inv.ThreadID}}, nil
+	started := CommandStarted{InvocationID: inv.ID, AgentID: inv.AgentID, RunnerID: runnerID, ThreadID: inv.ThreadID}
+	if inv.Source == SourceHub && inv.ExtensionVersion != hubVersion {
+		return []kernel.Event{started, CommandFinished{
+			InvocationID: inv.ID, AgentID: inv.AgentID, State: StateFailed, Reason: ReasonHubVersionChanged, ThreadID: inv.ThreadID,
+		}}, nil
+	}
+	return []kernel.Event{started}, nil
 }
 
 // Finish decides ending a running invocation as done, or failed with a reason. Reporting the state it already has changes nothing

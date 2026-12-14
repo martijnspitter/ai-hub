@@ -395,6 +395,24 @@ func (e CommandInvocationState) Valid() bool {
 	}
 }
 
+// Defines values for CommandSource.
+const (
+	CommandSourceHub    CommandSource = "hub"
+	CommandSourceLinked CommandSource = "linked"
+)
+
+// Valid indicates whether the value is a known member of the CommandSource enum.
+func (e CommandSource) Valid() bool {
+	switch e {
+	case CommandSourceHub:
+		return true
+	case CommandSourceLinked:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreateAskRequestKind.
 const (
 	CreateAskKindApprove CreateAskRequestKind = "approve"
@@ -2630,16 +2648,27 @@ type CloseThreadRequest struct {
 // is also for someone else stays open (only the caller's item for it is dismissed).
 type CloseThreadRequestOpenAsks string
 
-// Command A command in the caller's catalog (glossary: Command).
+// Command A command the caller can run: one of the hub's, or one of their catalog's (glossary: Command).
 type Command struct {
-	Args          []CommandArg   `json:"args"`
-	Description   string         `json:"description"`
-	Effects       CommandEffects `json:"effects"`
-	ExtensionId   string         `json:"extension_id"`
-	ExtensionName string         `json:"extension_name"`
-	Id            string         `json:"id"`
-	Kind          CommandKind    `json:"kind"`
-	Title         string         `json:"title"`
+	Args        []CommandArg   `json:"args"`
+	Description string         `json:"description"`
+	Effects     CommandEffects `json:"effects"`
+
+	// ExtensionId `hub` for the hub's own commands; a linked extension's id otherwise.
+	ExtensionId   string      `json:"extension_id"`
+	ExtensionName string      `json:"extension_name"`
+	Id            string      `json:"id"`
+	Kind          CommandKind `json:"kind"`
+
+	// Prompt A hub command's prompt (`source: hub` only): the Markdown its invoker's agent follows, with its placeholders
+	// (`{{thread}}`, `{{arg.<id>}}`) as written, so anyone can read it before running it. Never present for a linked
+	// command: its text stays on the machine it was linked from.
+	Prompt *string `json:"prompt,omitempty"`
+
+	// Source Where a command comes from (ADR-0038 amendment 1): `hub`, the hub's own extension that every member has (its prompts
+	// are on the hub); `linked`, an extension a person linked from their machine (its prompts stay there).
+	Source CommandSource `json:"source"`
+	Title  string        `json:"title"`
 }
 
 // CommandEffects defines model for Command.Effects.
@@ -2719,8 +2748,16 @@ type CommandInvocation struct {
 	Invoker Actor  `json:"invoker"`
 	Kind    string `json:"kind"`
 
-	// Reason Why it failed (`failed` only), the daemon's own short sentence.
+	// Prompt The prompt the agent follows, placeholders as written: only in `start_command_invocation`'s response, only for a
+	// hub command (`source: hub`), and only to the daemon of the invocation's own agent. Absent everywhere else.
+	Prompt *string `json:"prompt,omitempty"`
+
+	// Reason Why it failed (`failed` only): the daemon's own short sentence, or the hub's when it ended one at start.
 	Reason *string `json:"reason,omitempty"`
+
+	// Source Where a command comes from (ADR-0038 amendment 1): `hub`, the hub's own extension that every member has (its prompts
+	// are on the hub); `linked`, an extension a person linked from their machine (its prompts stay there).
+	Source CommandSource `json:"source"`
 
 	// State `queued` until the daemon on the agent's runner takes it, `running` while its turn runs, then `done` or `failed`.
 	State CommandInvocationState `json:"state"`
@@ -2735,22 +2772,32 @@ type CommandInvocationState string
 // CommandInvokedPayload The payload of `command.invoked` (extensions module): a command run for an agent, queued. Never holds a prompt's text.
 type CommandInvokedPayload struct {
 	// AgentId The agent that runs it, the invoker's own.
-	AgentId      string             `json:"agent_id"`
-	Args         *map[string]string `json:"args,omitempty"`
-	CommandId    string             `json:"command_id"`
-	Effects      string             `json:"effects"`
-	ExtensionId  string             `json:"extension_id"`
-	InvocationId string             `json:"invocation_id"`
-	InvokerId    string             `json:"invoker_id"`
-	Kind         string             `json:"kind"`
+	AgentId     string             `json:"agent_id"`
+	Args        *map[string]string `json:"args,omitempty"`
+	CommandId   string             `json:"command_id"`
+	Effects     string             `json:"effects"`
+	ExtensionId string             `json:"extension_id"`
+
+	// ExtensionVersion The version of the hub extension the invocation was recorded against (hub commands only); its prompt runs in that version.
+	ExtensionVersion *string `json:"extension_version,omitempty"`
+	InvocationId     string  `json:"invocation_id"`
+	InvokerId        string  `json:"invoker_id"`
+	Kind             string  `json:"kind"`
 
 	// RunnerOffline None of the agent's runners was connected as the invocation was recorded; it waits for one.
-	RunnerOffline *bool   `json:"runner_offline,omitempty"`
-	ThreadId      *string `json:"thread_id,omitempty"`
+	RunnerOffline *bool `json:"runner_offline,omitempty"`
 
-	// UserId The installer, whose catalog holds the command.
+	// Source `hub` for a hub command (ADR-0038 amendment 1); absent for a linked one.
+	Source   *string `json:"source,omitempty"`
+	ThreadId *string `json:"thread_id,omitempty"`
+
+	// UserId The installer, whose catalog holds the command; for a hub command, the person whose agent runs it.
 	UserId string `json:"user_id"`
 }
+
+// CommandSource Where a command comes from (ADR-0038 amendment 1): `hub`, the hub's own extension that every member has (its prompts
+// are on the hub); `linked`, an extension a person linked from their machine (its prompts stay there).
+type CommandSource string
 
 // CommandStartedPayload The payload of `command.started` (extensions module): the daemon on the agent's runner took a queued invocation.
 type CommandStartedPayload struct {
@@ -9996,8 +10043,13 @@ type ClientInterface interface {
 	// StartCommandInvocation Take a queued invocation to run it (daemon)
 	//
 	// The daemon takes a `queued` invocation of its agent: it becomes `running` (event `command.started`, in the
-	// invocation's thread). 409 `invocation_taken` when another process took it first or it isn't queued any more; 404
-	// `invocation_not_found` for one that isn't the caller's agent's. Agent tokens only, never a session token.
+	// invocation's thread). For a hub command (`source: hub`) the response carries the `prompt` the agent follows, in the
+	// version the invocation recorded, so the daemon reads no local file; a linked command's prompt stays on the runner.
+	// When the hub was upgraded between the run and the start and holds another version of that command, the invocation
+	// is taken and ends `failed` at once (event `command.finished`, a `reason`, no `prompt`): its agent would follow other
+	// words than the invoker chose, so they run it again. 409 `invocation_taken` when another process took it first or it
+	// isn't queued any more; 404 `invocation_not_found` for one that isn't the caller's agent's. Agent tokens only, never
+	// a session token.
 	//
 	// Corresponds with POST /command-invocations/{invocation_id}/start (the `StartCommandInvocation` operationId).
 	StartCommandInvocation(ctx context.Context, invocationId InvocationId, params *StartCommandInvocationParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -10457,8 +10509,13 @@ type ClientInterface interface {
 
 	// ListCommands The commands I can run
 	//
-	// Every command of the extensions you linked (a person token), or that your agent's owner linked (an agent token), as
-	// one list for `hub command list` and the command centre. Personal: nobody else's commands appear.
+	// Every command you can run, as one list for `hub command list`, `/` in the composer and the command centre: the hub's
+	// own commands (`source: hub`, extension `hub`, the same for every member: ADR-0038 amendment 1), then those of the
+	// extensions you linked (a person token) or your agent's owner linked (an agent token; `source: linked`). Linked
+	// commands are personal: nobody else's appear. A hub command carries its `prompt`, so anyone can read what their
+	// agent will follow before running it (`hub command show`); a linked command never does (its text stays on the
+	// machine). When a linked command has the same id as a hub one, the linked one takes the bare name (`/gate`) and the
+	// hub's stays `hub/gate`: clients resolve it, this list holds both.
 	//
 	// Corresponds with GET /me/commands (the `ListCommands` operationId).
 	ListCommands(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -10467,7 +10524,8 @@ type ClientInterface interface {
 	//
 	// The extensions linked by you (with a person token) or by your agent's owner (with an agent token), each with the
 	// commands it declared (ADR-0038). The catalog is personal: nobody else's extension is ever listed. The hub holds
-	// only what the manifest declares; a prompt's text never reaches it.
+	// only what a linked manifest declares; a linked extension's prompt text never reaches it. The hub's own extension
+	// (`hub`, ADR-0038 amendment 1) isn't listed here: its commands are in `list_commands`.
 	//
 	// Corresponds with GET /me/extensions (the `ListExtensions` operationId).
 	ListExtensions(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -10477,7 +10535,8 @@ type ClientInterface interface {
 	// Registers what the `hub` CLI read from an extension's `hub-extension.toml` on your machine (`hub extension link`): its
 	// id, name, version and commands with their argument forms and effects. Linking an id again **replaces** its catalog.
 	// The catalog is personal (ADR-0038 decision 7): only you, and your agent, see and run it. The hub checks the same
-	// rules as the CLI (422 `invalid_manifest`) and never reads or runs code: the request has no prompt text. At most 20
+	// rules as the CLI (422 `invalid_manifest`) and never reads or runs code: the request has no prompt text. The id `hub`
+	// is the hub's own extension (ADR-0038 amendment 1) and can't be linked (422 `invalid_manifest`). At most 20
 	// extensions (409 `too_many_extensions`). Owner-only (ADR-0027): agent tokens get 403 `person_only`.
 	//
 	// Takes any type of body and a specified content type.
@@ -10490,7 +10549,8 @@ type ClientInterface interface {
 	// Registers what the `hub` CLI read from an extension's `hub-extension.toml` on your machine (`hub extension link`): its
 	// id, name, version and commands with their argument forms and effects. Linking an id again **replaces** its catalog.
 	// The catalog is personal (ADR-0038 decision 7): only you, and your agent, see and run it. The hub checks the same
-	// rules as the CLI (422 `invalid_manifest`) and never reads or runs code: the request has no prompt text. At most 20
+	// rules as the CLI (422 `invalid_manifest`) and never reads or runs code: the request has no prompt text. The id `hub`
+	// is the hub's own extension (ADR-0038 amendment 1) and can't be linked (422 `invalid_manifest`). At most 20
 	// extensions (409 `too_many_extensions`). Owner-only (ADR-0027): agent tokens get 403 `person_only`.
 	//
 	// Takes a body of the `application/json` content type.
@@ -10513,8 +10573,8 @@ type ClientInterface interface {
 	// in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
 	// pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
 	// wrong with the value), so a client puts it on the argument's field without reading the message (#680). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
-	// must be in your catalog (or your owner's, for an agent): someone else's personal command is 404
-	// `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
+	// must be one of the hub's (extension `hub`, anyone may run it) or in your catalog (or your owner's, for an agent):
+	// someone else's personal command is 404 `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 	// a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 	// names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
 	// The invocation is **queued**: this operation wakes nobody and runs nothing. The daemon on the agent's runner takes it
@@ -10533,8 +10593,8 @@ type ClientInterface interface {
 	// in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
 	// pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
 	// wrong with the value), so a client puts it on the argument's field without reading the message (#680). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
-	// must be in your catalog (or your owner's, for an agent): someone else's personal command is 404
-	// `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
+	// must be one of the hub's (extension `hub`, anyone may run it) or in your catalog (or your owner's, for an agent):
+	// someone else's personal command is 404 `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 	// a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 	// names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
 	// The invocation is **queued**: this operation wakes nobody and runs nothing. The daemon on the agent's runner takes it
@@ -13547,8 +13607,13 @@ func (c *Client) FinishCommandInvocation(ctx context.Context, invocationId Invoc
 // StartCommandInvocation Take a queued invocation to run it (daemon)
 //
 // The daemon takes a `queued` invocation of its agent: it becomes `running` (event `command.started`, in the
-// invocation's thread). 409 `invocation_taken` when another process took it first or it isn't queued any more; 404
-// `invocation_not_found` for one that isn't the caller's agent's. Agent tokens only, never a session token.
+// invocation's thread). For a hub command (`source: hub`) the response carries the `prompt` the agent follows, in the
+// version the invocation recorded, so the daemon reads no local file; a linked command's prompt stays on the runner.
+// When the hub was upgraded between the run and the start and holds another version of that command, the invocation
+// is taken and ends `failed` at once (event `command.finished`, a `reason`, no `prompt`): its agent would follow other
+// words than the invoker chose, so they run it again. 409 `invocation_taken` when another process took it first or it
+// isn't queued any more; 404 `invocation_not_found` for one that isn't the caller's agent's. Agent tokens only, never
+// a session token.
 //
 // Corresponds with POST /command-invocations/{invocation_id}/start (the `StartCommandInvocation` operationId).
 func (c *Client) StartCommandInvocation(ctx context.Context, invocationId InvocationId, params *StartCommandInvocationParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -14418,8 +14483,13 @@ func (c *Client) RevokeWakeGrant(ctx context.Context, grantId string, reqEditors
 
 // ListCommands The commands I can run
 //
-// Every command of the extensions you linked (a person token), or that your agent's owner linked (an agent token), as
-// one list for `hub command list` and the command centre. Personal: nobody else's commands appear.
+// Every command you can run, as one list for `hub command list`, `/` in the composer and the command centre: the hub's
+// own commands (`source: hub`, extension `hub`, the same for every member: ADR-0038 amendment 1), then those of the
+// extensions you linked (a person token) or your agent's owner linked (an agent token; `source: linked`). Linked
+// commands are personal: nobody else's appear. A hub command carries its `prompt`, so anyone can read what their
+// agent will follow before running it (`hub command show`); a linked command never does (its text stays on the
+// machine). When a linked command has the same id as a hub one, the linked one takes the bare name (`/gate`) and the
+// hub's stays `hub/gate`: clients resolve it, this list holds both.
 //
 // Corresponds with GET /me/commands (the `ListCommands` operationId).
 func (c *Client) ListCommands(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -14438,7 +14508,8 @@ func (c *Client) ListCommands(ctx context.Context, reqEditors ...RequestEditorFn
 //
 // The extensions linked by you (with a person token) or by your agent's owner (with an agent token), each with the
 // commands it declared (ADR-0038). The catalog is personal: nobody else's extension is ever listed. The hub holds
-// only what the manifest declares; a prompt's text never reaches it.
+// only what a linked manifest declares; a linked extension's prompt text never reaches it. The hub's own extension
+// (`hub`, ADR-0038 amendment 1) isn't listed here: its commands are in `list_commands`.
 //
 // Corresponds with GET /me/extensions (the `ListExtensions` operationId).
 func (c *Client) ListExtensions(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -14458,7 +14529,8 @@ func (c *Client) ListExtensions(ctx context.Context, reqEditors ...RequestEditor
 // Registers what the `hub` CLI read from an extension's `hub-extension.toml` on your machine (`hub extension link`): its
 // id, name, version and commands with their argument forms and effects. Linking an id again **replaces** its catalog.
 // The catalog is personal (ADR-0038 decision 7): only you, and your agent, see and run it. The hub checks the same
-// rules as the CLI (422 `invalid_manifest`) and never reads or runs code: the request has no prompt text. At most 20
+// rules as the CLI (422 `invalid_manifest`) and never reads or runs code: the request has no prompt text. The id `hub`
+// is the hub's own extension (ADR-0038 amendment 1) and can't be linked (422 `invalid_manifest`). At most 20
 // extensions (409 `too_many_extensions`). Owner-only (ADR-0027): agent tokens get 403 `person_only`.
 //
 // Takes any type of body and a specified content type.
@@ -14481,7 +14553,8 @@ func (c *Client) RegisterExtensionWithBody(ctx context.Context, params *Register
 // Registers what the `hub` CLI read from an extension's `hub-extension.toml` on your machine (`hub extension link`): its
 // id, name, version and commands with their argument forms and effects. Linking an id again **replaces** its catalog.
 // The catalog is personal (ADR-0038 decision 7): only you, and your agent, see and run it. The hub checks the same
-// rules as the CLI (422 `invalid_manifest`) and never reads or runs code: the request has no prompt text. At most 20
+// rules as the CLI (422 `invalid_manifest`) and never reads or runs code: the request has no prompt text. The id `hub`
+// is the hub's own extension (ADR-0038 amendment 1) and can't be linked (422 `invalid_manifest`). At most 20
 // extensions (409 `too_many_extensions`). Owner-only (ADR-0027): agent tokens get 403 `person_only`.
 //
 // Takes a body of the `application/json` content type.
@@ -14524,8 +14597,8 @@ func (c *Client) UnlinkExtension(ctx context.Context, extensionId ExtensionId, p
 // in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
 // pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
 // wrong with the value), so a client puts it on the argument's field without reading the message (#680). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
-// must be in your catalog (or your owner's, for an agent): someone else's personal command is 404
-// `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
+// must be one of the hub's (extension `hub`, anyone may run it) or in your catalog (or your owner's, for an agent):
+// someone else's personal command is 404 `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 // a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 // names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
 // The invocation is **queued**: this operation wakes nobody and runs nothing. The daemon on the agent's runner takes it
@@ -14554,8 +14627,8 @@ func (c *Client) RunCommandWithBody(ctx context.Context, extensionId ExtensionId
 // in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
 // pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
 // wrong with the value), so a client puts it on the argument's field without reading the message (#680). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
-// must be in your catalog (or your owner's, for an agent): someone else's personal command is 404
-// `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
+// must be one of the hub's (extension `hub`, anyone may run it) or in your catalog (or your owner's, for an agent):
+// someone else's personal command is 404 `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 // a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 // names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
 // The invocation is **queued**: this operation wakes nobody and runs nothing. The daemon on the agent's runner takes it
@@ -28671,8 +28744,13 @@ type ClientWithResponsesInterface interface {
 	// StartCommandInvocationWithResponse Take a queued invocation to run it (daemon)
 	//
 	// The daemon takes a `queued` invocation of its agent: it becomes `running` (event `command.started`, in the
-	// invocation's thread). 409 `invocation_taken` when another process took it first or it isn't queued any more; 404
-	// `invocation_not_found` for one that isn't the caller's agent's. Agent tokens only, never a session token.
+	// invocation's thread). For a hub command (`source: hub`) the response carries the `prompt` the agent follows, in the
+	// version the invocation recorded, so the daemon reads no local file; a linked command's prompt stays on the runner.
+	// When the hub was upgraded between the run and the start and holds another version of that command, the invocation
+	// is taken and ends `failed` at once (event `command.finished`, a `reason`, no `prompt`): its agent would follow other
+	// words than the invoker chose, so they run it again. 409 `invocation_taken` when another process took it first or it
+	// isn't queued any more; 404 `invocation_not_found` for one that isn't the caller's agent's. Agent tokens only, never
+	// a session token.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -29174,8 +29252,13 @@ type ClientWithResponsesInterface interface {
 
 	// ListCommandsWithResponse The commands I can run
 	//
-	// Every command of the extensions you linked (a person token), or that your agent's owner linked (an agent token), as
-	// one list for `hub command list` and the command centre. Personal: nobody else's commands appear.
+	// Every command you can run, as one list for `hub command list`, `/` in the composer and the command centre: the hub's
+	// own commands (`source: hub`, extension `hub`, the same for every member: ADR-0038 amendment 1), then those of the
+	// extensions you linked (a person token) or your agent's owner linked (an agent token; `source: linked`). Linked
+	// commands are personal: nobody else's appear. A hub command carries its `prompt`, so anyone can read what their
+	// agent will follow before running it (`hub command show`); a linked command never does (its text stays on the
+	// machine). When a linked command has the same id as a hub one, the linked one takes the bare name (`/gate`) and the
+	// hub's stays `hub/gate`: clients resolve it, this list holds both.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -29186,7 +29269,8 @@ type ClientWithResponsesInterface interface {
 	//
 	// The extensions linked by you (with a person token) or by your agent's owner (with an agent token), each with the
 	// commands it declared (ADR-0038). The catalog is personal: nobody else's extension is ever listed. The hub holds
-	// only what the manifest declares; a prompt's text never reaches it.
+	// only what a linked manifest declares; a linked extension's prompt text never reaches it. The hub's own extension
+	// (`hub`, ADR-0038 amendment 1) isn't listed here: its commands are in `list_commands`.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -29198,7 +29282,8 @@ type ClientWithResponsesInterface interface {
 	// Registers what the `hub` CLI read from an extension's `hub-extension.toml` on your machine (`hub extension link`): its
 	// id, name, version and commands with their argument forms and effects. Linking an id again **replaces** its catalog.
 	// The catalog is personal (ADR-0038 decision 7): only you, and your agent, see and run it. The hub checks the same
-	// rules as the CLI (422 `invalid_manifest`) and never reads or runs code: the request has no prompt text. At most 20
+	// rules as the CLI (422 `invalid_manifest`) and never reads or runs code: the request has no prompt text. The id `hub`
+	// is the hub's own extension (ADR-0038 amendment 1) and can't be linked (422 `invalid_manifest`). At most 20
 	// extensions (409 `too_many_extensions`). Owner-only (ADR-0027): agent tokens get 403 `person_only`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -29211,7 +29296,8 @@ type ClientWithResponsesInterface interface {
 	// Registers what the `hub` CLI read from an extension's `hub-extension.toml` on your machine (`hub extension link`): its
 	// id, name, version and commands with their argument forms and effects. Linking an id again **replaces** its catalog.
 	// The catalog is personal (ADR-0038 decision 7): only you, and your agent, see and run it. The hub checks the same
-	// rules as the CLI (422 `invalid_manifest`) and never reads or runs code: the request has no prompt text. At most 20
+	// rules as the CLI (422 `invalid_manifest`) and never reads or runs code: the request has no prompt text. The id `hub`
+	// is the hub's own extension (ADR-0038 amendment 1) and can't be linked (422 `invalid_manifest`). At most 20
 	// extensions (409 `too_many_extensions`). Owner-only (ADR-0027): agent tokens get 403 `person_only`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
@@ -29236,8 +29322,8 @@ type ClientWithResponsesInterface interface {
 	// in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
 	// pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
 	// wrong with the value), so a client puts it on the argument's field without reading the message (#680). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
-	// must be in your catalog (or your owner's, for an agent): someone else's personal command is 404
-	// `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
+	// must be one of the hub's (extension `hub`, anyone may run it) or in your catalog (or your owner's, for an agent):
+	// someone else's personal command is 404 `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 	// a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 	// names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
 	// The invocation is **queued**: this operation wakes nobody and runs nothing. The daemon on the agent's runner takes it
@@ -29256,8 +29342,8 @@ type ClientWithResponsesInterface interface {
 	// in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
 	// pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
 	// wrong with the value), so a client puts it on the argument's field without reading the message (#680). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
-	// must be in your catalog (or your owner's, for an agent): someone else's personal command is 404
-	// `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
+	// must be one of the hub's (extension `hub`, anyone may run it) or in your catalog (or your owner's, for an agent):
+	// someone else's personal command is 404 `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 	// a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 	// names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
 	// The invocation is **queued**: this operation wakes nobody and runs nothing. The daemon on the agent's runner takes it
@@ -39547,8 +39633,13 @@ func (c *ClientWithResponses) FinishCommandInvocationWithResponse(ctx context.Co
 // StartCommandInvocationWithResponse Take a queued invocation to run it (daemon)
 //
 // The daemon takes a `queued` invocation of its agent: it becomes `running` (event `command.started`, in the
-// invocation's thread). 409 `invocation_taken` when another process took it first or it isn't queued any more; 404
-// `invocation_not_found` for one that isn't the caller's agent's. Agent tokens only, never a session token.
+// invocation's thread). For a hub command (`source: hub`) the response carries the `prompt` the agent follows, in the
+// version the invocation recorded, so the daemon reads no local file; a linked command's prompt stays on the runner.
+// When the hub was upgraded between the run and the start and holds another version of that command, the invocation
+// is taken and ends `failed` at once (event `command.finished`, a `reason`, no `prompt`): its agent would follow other
+// words than the invoker chose, so they run it again. 409 `invocation_taken` when another process took it first or it
+// isn't queued any more; 404 `invocation_not_found` for one that isn't the caller's agent's. Agent tokens only, never
+// a session token.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -40296,8 +40387,13 @@ func (c *ClientWithResponses) RevokeWakeGrantWithResponse(ctx context.Context, g
 
 // ListCommandsWithResponse The commands I can run
 //
-// Every command of the extensions you linked (a person token), or that your agent's owner linked (an agent token), as
-// one list for `hub command list` and the command centre. Personal: nobody else's commands appear.
+// Every command you can run, as one list for `hub command list`, `/` in the composer and the command centre: the hub's
+// own commands (`source: hub`, extension `hub`, the same for every member: ADR-0038 amendment 1), then those of the
+// extensions you linked (a person token) or your agent's owner linked (an agent token; `source: linked`). Linked
+// commands are personal: nobody else's appear. A hub command carries its `prompt`, so anyone can read what their
+// agent will follow before running it (`hub command show`); a linked command never does (its text stays on the
+// machine). When a linked command has the same id as a hub one, the linked one takes the bare name (`/gate`) and the
+// hub's stays `hub/gate`: clients resolve it, this list holds both.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -40314,7 +40410,8 @@ func (c *ClientWithResponses) ListCommandsWithResponse(ctx context.Context, reqE
 //
 // The extensions linked by you (with a person token) or by your agent's owner (with an agent token), each with the
 // commands it declared (ADR-0038). The catalog is personal: nobody else's extension is ever listed. The hub holds
-// only what the manifest declares; a prompt's text never reaches it.
+// only what a linked manifest declares; a linked extension's prompt text never reaches it. The hub's own extension
+// (`hub`, ADR-0038 amendment 1) isn't listed here: its commands are in `list_commands`.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -40332,7 +40429,8 @@ func (c *ClientWithResponses) ListExtensionsWithResponse(ctx context.Context, re
 // Registers what the `hub` CLI read from an extension's `hub-extension.toml` on your machine (`hub extension link`): its
 // id, name, version and commands with their argument forms and effects. Linking an id again **replaces** its catalog.
 // The catalog is personal (ADR-0038 decision 7): only you, and your agent, see and run it. The hub checks the same
-// rules as the CLI (422 `invalid_manifest`) and never reads or runs code: the request has no prompt text. At most 20
+// rules as the CLI (422 `invalid_manifest`) and never reads or runs code: the request has no prompt text. The id `hub`
+// is the hub's own extension (ADR-0038 amendment 1) and can't be linked (422 `invalid_manifest`). At most 20
 // extensions (409 `too_many_extensions`). Owner-only (ADR-0027): agent tokens get 403 `person_only`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -40351,7 +40449,8 @@ func (c *ClientWithResponses) RegisterExtensionWithBodyWithResponse(ctx context.
 // Registers what the `hub` CLI read from an extension's `hub-extension.toml` on your machine (`hub extension link`): its
 // id, name, version and commands with their argument forms and effects. Linking an id again **replaces** its catalog.
 // The catalog is personal (ADR-0038 decision 7): only you, and your agent, see and run it. The hub checks the same
-// rules as the CLI (422 `invalid_manifest`) and never reads or runs code: the request has no prompt text. At most 20
+// rules as the CLI (422 `invalid_manifest`) and never reads or runs code: the request has no prompt text. The id `hub`
+// is the hub's own extension (ADR-0038 amendment 1) and can't be linked (422 `invalid_manifest`). At most 20
 // extensions (409 `too_many_extensions`). Owner-only (ADR-0027): agent tokens get 403 `person_only`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
@@ -40388,8 +40487,8 @@ func (c *ClientWithResponses) UnlinkExtensionWithResponse(ctx context.Context, e
 // in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
 // pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
 // wrong with the value), so a client puts it on the argument's field without reading the message (#680). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
-// must be in your catalog (or your owner's, for an agent): someone else's personal command is 404
-// `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
+// must be one of the hub's (extension `hub`, anyone may run it) or in your catalog (or your owner's, for an agent):
+// someone else's personal command is 404 `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 // a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 // names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
 // The invocation is **queued**: this operation wakes nobody and runs nothing. The daemon on the agent's runner takes it
@@ -40414,8 +40513,8 @@ func (c *ClientWithResponses) RunCommandWithBodyWithResponse(ctx context.Context
 // in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
 // pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
 // wrong with the value), so a client puts it on the argument's field without reading the message (#680). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
-// must be in your catalog (or your owner's, for an agent): someone else's personal command is 404
-// `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
+// must be one of the hub's (extension `hub`, anyone may run it) or in your catalog (or your owner's, for an agent):
+// someone else's personal command is 404 `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 // a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 // names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
 // The invocation is **queued**: this operation wakes nobody and runs nothing. The daemon on the agent's runner takes it

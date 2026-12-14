@@ -25,6 +25,7 @@ apps/hub/internal/server/webembed/dist/
 # Copies the hub embeds, written by `make assets` (#142)
 apps/hub/internal/shared/apispec/openapi.yaml
 apps/hub/internal/clients/skills/hub/
+apps/hub/internal/server/hubcommands/hub/
 .vite/
 playwright-report/
 test-results/

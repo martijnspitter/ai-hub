@@ -42,4 +42,4 @@ Canonical decisions for AI Hub. Process: [ADR-0001](0001-record-architecture-dec
 | [0035](0035-org-name-and-web-editable-allow-list.md) | Org name and a web-editable allow-list, env wins when set (amends 0011; accepted, #261) | — |
 | [0036](0036-diff-as-an-artifact.md) | A diff is an immutable artifact that something outside the hub computes (Proposed, #401) | — |
 | [0037](0037-connectors-and-connections.md) | Connectors and connections: the hub knows, agents act (read-only plus webhooks) (Accepted, #420; amended: Linear by read-only API key, #425) | — |
-| [0038](0038-extensions-and-commands.md) | Extensions and commands: a manifest in a git repo, code on runners, the `hub` CLI as the API (Accepted, #428); amendment 1 (proposed): default commands for everyone, prompt extensions the hub holds | — |
+| [0038](0038-extensions-and-commands.md) | Extensions and commands: a manifest in a git repo, code on runners, the `hub` CLI as the API (Accepted, #428); amendment 1 (Accepted, #733): default commands for everyone, prompt extensions the hub holds | — |

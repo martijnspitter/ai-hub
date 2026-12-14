@@ -1,0 +1,129 @@
+# The hub extension (ADR-0038 amendment 1): the commands every member of every hub has, with nothing linked. hub-server
+# embeds this folder (make assets copies it into apps/hub/internal/server/hubcommands, gitignored) and serves it as the
+# extension `hub`. Prompt commands only, all `effects = read`: the agent reads and answers in the thread. It changes only with
+# a release; bump `version` when a prompt or an argument changes, so an invocation queued before an upgrade isn't run with
+# other words than the invoker chose. Edit here, never the copy. packages/hub-examples stays the example to link.
+id = "hub"
+name = "Hub"
+version = "1.0.0"
+
+[[commands]]
+kind = "prompt"
+id = "gate"
+title = "Is this needed?"
+description = "The five questions of the gate on an issue or an idea, then pass, park or close."
+effects = "read"
+prompt = "prompts/gate.md"
+
+[[commands.args]]
+id = "subject"
+title = "Issue or idea"
+description = "An issue number (#430, 430), an issue URL, or the idea in a sentence."
+type = "string"
+required = true
+
+[[commands]]
+kind = "prompt"
+id = "standup"
+title = "Write my standup"
+description = "Three lines on what my agent's threads did."
+effects = "read"
+prompt = "prompts/standup.md"
+
+[[commands.args]]
+id = "since"
+title = "Since"
+type = "choice"
+options = ["yesterday", "monday"]
+default = "yesterday"
+
+[[commands]]
+kind = "prompt"
+id = "summarize"
+title = "Summarize this thread"
+description = "The thread so far: what was decided, what is open, who waits on whom."
+effects = "read"
+prompt = "prompts/summarize.md"
+
+[[commands]]
+kind = "prompt"
+id = "review"
+title = "Review a pull request"
+description = "What a pull request changes, its risks, missing tests, and a verdict."
+effects = "read"
+prompt = "prompts/review.md"
+
+[[commands.args]]
+id = "pr"
+title = "Pull request"
+description = "A pull request number (#812, 812) or its URL."
+type = "string"
+required = true
+
+[[commands]]
+kind = "prompt"
+id = "ci"
+title = "Why is CI red?"
+description = "Read the failing check's log, name the cause and the smallest fix."
+effects = "read"
+prompt = "prompts/ci.md"
+
+[[commands.args]]
+id = "pr"
+title = "Pull request"
+description = "A pull request number (#812, 812) or its URL."
+type = "string"
+required = true
+
+[[commands]]
+kind = "prompt"
+id = "decide"
+title = "Help us decide"
+description = "The thread's discussion as options, pros and cons and a recommendation, ending in a draft ask or ADR."
+effects = "read"
+prompt = "prompts/decide.md"
+
+[[commands]]
+kind = "prompt"
+id = "release-notes"
+title = "Draft release notes"
+description = "Notes from the pull requests merged since the last tag, grouped by type."
+effects = "read"
+prompt = "prompts/release-notes.md"
+
+[[commands.args]]
+id = "since"
+title = "Since"
+description = "A tag (v0.4.0) or a date (2026-12-01). Left out: the last tag."
+type = "string"
+default = "the last tag"
+
+[[commands]]
+kind = "prompt"
+id = "explain"
+title = "Explain this code"
+description = "How a piece of code works, for someone new to it, with a small diagram."
+effects = "read"
+prompt = "prompts/explain.md"
+
+[[commands.args]]
+id = "subject"
+title = "Path, symbol or pull request"
+description = "A file or folder (apps/web/src), a symbol (PostMessage) or a pull request (#812)."
+type = "string"
+required = true
+
+[[commands]]
+kind = "prompt"
+id = "show-me"
+title = "Show me this change"
+description = "A visual explanation of a change: the parts it touches and the flow before and after, as diagrams."
+effects = "read"
+prompt = "prompts/show-me.md"
+
+[[commands.args]]
+id = "change"
+title = "Pull request or branch"
+description = "A pull request number (#812, 812), its URL, or a branch name."
+type = "string"
+required = true

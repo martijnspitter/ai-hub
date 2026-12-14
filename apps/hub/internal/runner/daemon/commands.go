@@ -18,11 +18,12 @@ import (
 )
 
 // Command invocations (ADR-0038, #430 slice 2). `hub command run` records an invocation for the invoker's own agent; the
-// daemon on that agent's runner takes it (`start_command_invocation`: one process wins), reads the prompt from the extension's
-// folder on this machine, fills in the arguments, and runs one turn in the invocation's thread, in talk mode, with the token the
-// hub binds to that invocation (an owner-trigger token when the owner asked for it). The prompt's text never goes to the hub
-// (ADR-0012): the hub holds the catalog, the arguments and how the run ended, nothing else. A command run isn't an inbox item,
-// so it goes through the thread's queue like a lead wake does: never next to another turn of that thread.
+// daemon on that agent's runner takes it (`start_command_invocation`: one process wins), gets the prompt, fills in the arguments,
+// and runs one turn in the invocation's thread, in talk mode, with the token the hub binds to that invocation (an owner-trigger
+// token when the owner asked for it). A linked command's prompt is read from the extension's folder on this machine and never
+// goes to the hub (ADR-0012): the hub holds its catalog, the arguments and how the run ended, nothing else. A hub command's prompt
+// (amendment 1, #737) comes from the hub, in the start response, in the version the invocation recorded. A command run isn't an
+// inbox item, so it goes through the thread's queue like a lead wake does: never next to another turn of that thread.
 
 const commandPrefix = "command:"
 
@@ -31,10 +32,10 @@ func commandInvocationID(itemID string) (string, bool) {
 	return strings.CutPrefix(itemID, commandPrefix)
 }
 
-// commandRun is a taken invocation, ready to run: the prompt is rendered here, from this machine's own file.
+// commandRun is a taken invocation, ready to run: the prompt is rendered here, from this machine's own file or the hub's text.
 type commandRun struct {
 	inv       client.CommandInvocation
-	prompt    string // the rendered instructions; never leaves this machine
+	prompt    string // the rendered instructions; never sent anywhere
 	context   string // HUB_COMMAND_CONTEXT_JSON
 	channelID string
 }
@@ -82,6 +83,16 @@ func (d *Daemon) takeCommand(ctx context.Context, inv client.CommandInvocation) 
 		}
 		return // another process took it, or it is gone
 	}
+	if ended := taken.JSON200; ended.State == client.CommandInvocationStateFailed {
+		// The hub ended it as it was taken (a hub command whose version it no longer holds): the thread hears why.
+		reason := "the hub ended it"
+		if ended.Reason != nil {
+			reason = *ended.Reason
+		}
+		log.InfoContext(ctx, "the hub ended the command as it was taken", "reason", reason)
+		d.tellCommandFailed(ctx, inv, reason)
+		return
+	}
 	run, err := d.prepareCommand(ctx, *taken.JSON200)
 	if err != nil {
 		var no *refusal
@@ -103,7 +114,8 @@ func (d *Daemon) takeCommand(ctx context.Context, inv client.CommandInvocation) 
 	d.enqueue(ctx, client.InboxItem{Id: commandPrefix + inv.Id, ThreadId: *inv.ThreadId, ChannelId: run.channelID})
 }
 
-// prepareCommand renders the prompt from the extension's folder on this machine. Every refusal says why in one sentence.
+// prepareCommand renders the prompt: a hub command's from the hub's start response, a linked one's from the extension's folder on
+// this machine. Every refusal says why in one sentence.
 func (d *Daemon) prepareCommand(ctx context.Context, inv client.CommandInvocation) (*commandRun, error) {
 	switch {
 	case inv.ThreadId == nil || *inv.ThreadId == "":
@@ -114,16 +126,9 @@ func (d *Daemon) prepareCommand(ctx context.Context, inv client.CommandInvocatio
 		// The hub refuses a write command in a turn someone else started; here it also stays the owner's own ask.
 		return nil, &refusal{"a command that writes runs only when its owner asked for it, not when an agent did"}
 	}
-	dir, ok := "", false
-	if d.cfg.ExtensionDir != nil {
-		dir, ok = d.cfg.ExtensionDir(inv.ExtensionId)
-	}
-	if !ok {
-		return nil, &refusal{fmt.Sprintf("the extension %s isn't linked on this machine (hub extension link <folder>)", inv.ExtensionId)}
-	}
-	text, err := extmanifest.ReadPrompt(os.DirFS(dir), inv.CommandId)
+	text, err := d.commandPrompt(inv)
 	if err != nil {
-		return nil, &refusal{err.Error()}
+		return nil, err
 	}
 	thread := *inv.ThreadId
 	channel := ""
@@ -145,6 +150,29 @@ func (d *Daemon) prepareCommand(ctx context.Context, inv client.CommandInvocatio
 	}
 	run.context = string(raw)
 	return run, nil
+}
+
+// commandPrompt is the text of the invocation's prompt: the hub's for a hub command (the start response carries it), else the
+// linked extension's file on this machine.
+func (d *Daemon) commandPrompt(inv client.CommandInvocation) (string, error) {
+	if inv.Source == client.CommandSourceHub {
+		if inv.Prompt == nil || *inv.Prompt == "" {
+			return "", &refusal{"the hub sent no prompt for this command"}
+		}
+		return *inv.Prompt, nil
+	}
+	dir, ok := "", false
+	if d.cfg.ExtensionDir != nil {
+		dir, ok = d.cfg.ExtensionDir(inv.ExtensionId)
+	}
+	if !ok {
+		return "", &refusal{fmt.Sprintf("the extension %s isn't linked on this machine (hub extension link <folder>)", inv.ExtensionId)}
+	}
+	text, err := extmanifest.ReadPrompt(os.DirFS(dir), inv.CommandId)
+	if err != nil {
+		return "", &refusal{err.Error()}
+	}
+	return text, nil
 }
 
 // commandContext is HUB_COMMAND_CONTEXT_JSON (ADR-0038 decision 4): what the run is about. There is no selection yet, and the only
@@ -308,7 +336,8 @@ func (d *Daemon) runCommandTurn(ctx context.Context, threadID string, run *comma
 	_, err = d.execGated(turnCtx, s.Id, "", d.turnClass(threadID, false), execTurn{
 		resume: c.resume, sessionID: s.ResumeId, threadID: threadID, spaceID: run.channelID, trigger: threadID,
 		mode: client.WakeModeTalk, dir: c.home.Dir, repo: c.repo, model: d.model(ctx, false), tokenFile: tokenFile, usage: &usage,
-		prompt: d.cfg.Recipe.CommandPrompt(threadID, run.ref(), run.inv.Invoker.DisplayName, run.prompt), commandContext: run.context,
+		prompt:         d.cfg.Recipe.CommandPrompt(threadID, run.ref(), run.inv.Invoker.DisplayName, run.inv.Source == client.CommandSourceHub, run.prompt),
+		commandContext: run.context,
 	}, log)
 	d.reportUsage(s.Id, "", usage, log)
 	stopRenewing()

@@ -288,6 +288,14 @@ says the grip is back.
     API 0.4.21): the form puts it on that field without reading the message, and `hub command run` prints `--arg <id>: …`.
     **Left:** a token scoped to the one run and the manifest's declared operations (ADR-0038 decision 4, ADR-0034 amendment 2); a command's work-mode turn
     and a command without a thread; a daemon that crashed mid-run leaves its invocation `running`.
+  - **Default commands for everyone (#737, ADR-0038 amendment 1 slice 1, **done**; API 0.4.25, migration 00076):** `hub-server`
+    embeds the hub extension `hub` (`packages/hub-commands`, copied by `make assets`): nine read-only prompt commands (`gate`, `standup`,
+    `summarize`, `review`, `ci`, `decide`, `release-notes`, `explain`, `show-me`) in every member's `list_commands`, `⌘K`, `/` and
+    `hub command list` with nothing linked. Checked and through the secret guard at start; `source: hub | linked` on a command and an
+    invocation. Your own linked command wins the bare `/gate` (web and CLI resolve alike); the hub's stays `/hub/gate`. The daemon gets a
+    hub command's prompt in `start_command_invocation`'s response, in the version the invocation recorded (an upgrade in between fails
+    it); `hub command show` prints any command's prompt. **Left:** the admin's offer, withdraw and turn off (#738), the thread's pull
+    request as an argument (#732), reading a hub command's prompt in `⌘K`.
 - **Personal connections:** a person connects their own Linear or GitHub, so their agent can use it on their behalf.
 - Slack notifications.
 

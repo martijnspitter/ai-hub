@@ -4,7 +4,7 @@ import { toCatalogCommand } from "../services/catalog.mapper";
 import type { CatalogCommand, RunCommandRequest } from "../types/extensions.types";
 
 export interface IExtensionsAdapter {
-	/** The commands of the extensions you linked (`list_commands`). */
+	/** The hub's own commands and those of the extensions you linked (`list_commands`). */
 	listCommands(): Promise<CatalogCommand[]>;
 	/** Queues a command invocation for your agent (`run_command`); what happens next arrives as `command.*` events. */
 	runCommand(request: RunCommandRequest, key: string): Promise<void>;
@@ -17,7 +17,7 @@ export function createExtensionsAdapter(client: HubApiClient): IExtensionsAdapte
 		async listCommands() {
 			const page = await unwrap(client.GET("/me/commands"));
 			return page.data.map((c) =>
-				toCatalogCommand({ id: c.extension_id, name: c.extension_name }, c),
+				toCatalogCommand({ id: c.extension_id, name: c.extension_name }, c, c.source),
 			);
 		},
 		async runCommand({ extensionId, commandId, thread, args }, key) {

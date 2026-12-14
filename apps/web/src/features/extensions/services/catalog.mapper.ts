@@ -1,4 +1,4 @@
-import type { CatalogArg, CatalogCommand } from "../types/extensions.types";
+import type { CatalogArg, CatalogCommand, CommandSource } from "../types/extensions.types";
 
 /** The parts of an argument, as `list_commands` and the `extension.registered` event both declare it. */
 interface ArgDeclaration {
@@ -19,14 +19,19 @@ interface CommandDeclaration {
 	readonly args?: readonly ArgDeclaration[];
 }
 
-/** A command of an extension, as the catalog keeps it; the same from the read and from the event. */
+/**
+ * A command of an extension, as the catalog keeps it; the same from the read and from the event. An event only ever tells
+ * of a linked extension; the read says where each command comes from.
+ */
 export function toCatalogCommand(
 	extension: { readonly id: string; readonly name: string },
 	declaration: CommandDeclaration,
+	source: CommandSource = "linked",
 ): CatalogCommand {
 	return {
 		extensionId: extension.id,
 		extensionName: extension.name,
+		source,
 		id: declaration.id,
 		title: declaration.title,
 		description: declaration.description,

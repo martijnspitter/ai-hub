@@ -241,6 +241,34 @@ func TestAQueuedCommandRunsAsAnOwnerTriggerTurnFromTheLocalPromptAndNeverSendsTh
 	}
 }
 
+// One of the hub's own commands (ADR-0038 amendment 1, #737) runs with nothing linked on this machine: the daemon gets the
+// prompt from the hub as it takes the invocation, fills it in, and the turn is told the instructions are the hub's.
+func TestAHubCommandRunsWithThePromptFromTheHubAndNothingLinked(t *testing.T) {
+	r := newRig(t)
+	createDev(t, r.anna)
+	thread := channelThread(t, r.anna, "dev", "Where are we on the importer?")
+	resp, err := r.anna.RunCommandWithResponse(context.Background(), "hub", "summarize", &client.RunCommandParams{IdempotencyKey: uuid.NewString()},
+		client.RunCommandRequest{Thread: &thread.ThreadId})
+	if err != nil || resp.JSON201 == nil {
+		t.Fatalf("run_command: %v %s", err, resp.Body)
+	}
+	cfg := r.config(daemon.ClaudeCode)
+	cfg.CommandPoll = 50 * time.Millisecond // and no ExtensionDir: nothing is linked here
+	run(t, cfg)
+
+	waitInvocation(t, r.agent, resp.JSON201.Id, client.CommandInvocationStateDone)
+	turns := r.turns(t)
+	if len(turns) != 1 {
+		t.Fatalf("turns: %+v", turns)
+	}
+	want := "Summarize the thread this command was run in (" + thread.ThreadId + "), as it stands now."
+	if !strings.Contains(turns[0].Prompt, want) || !strings.Contains(turns[0].Prompt, "one of the hub's own commands") ||
+		strings.Contains(turns[0].Prompt, "linked on this machine") || turns[0].Thread != thread.ThreadId {
+		t.Fatalf("the turn's prompt: %s", turns[0].Prompt)
+	}
+	eventually(t, "the agent answered", func() bool { return len(agentReplies(t, r.anna, thread.ThreadId)) == 1 })
+}
+
 // A runner's daemon gives the turn a token the hub bound to the invocation: owner-trigger scope for what the owner asked, a write
 // command included; and an agent that asks for a write command itself is refused by the daemon, with the reason in the thread.
 func TestARunnersCommandTurnGetsTheInvocationsTokenAndAWriteCommandNeedsTheOwnersAsk(t *testing.T) {

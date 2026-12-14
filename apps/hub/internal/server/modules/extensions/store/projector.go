@@ -97,9 +97,14 @@ func onInvoked(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain
 	if ev.ThreadID != "" {
 		thread = &ev.ThreadID
 	}
+	source := domain.SourceLinked
+	if ev.Source == domain.SourceHub {
+		source = domain.SourceHub
+	}
 	return q.InsertInvocation(ctx, InsertInvocationParams{
 		ID: ev.InvocationID, UserID: ev.UserID, ExtensionID: ev.ExtensionID, CommandID: ev.CommandID, Kind: ev.Kind, Effects: ev.Effects,
 		AgentID: ev.AgentID, InvokerID: ev.InvokerID, ThreadID: thread, Args: args, EventID: e.ID, CreatedAt: e.OccurredAt, Scope: e.Scope,
+		Source: source, ExtensionVersion: ev.ExtensionVersion,
 	})
 }
 
