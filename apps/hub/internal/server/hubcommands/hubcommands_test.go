@@ -12,8 +12,8 @@ import (
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/extmanifest"
 )
 
-// The nine commands of ADR-0038 amendment 1, in the manifest's order.
-var want = []string{"gate", "standup", "summarize", "review", "ci", "decide", "release-notes", "explain", "show-me"}
+// The commands of ADR-0038 amendment 1 (nine), plus `show-me-branch` (round 12), in the manifest's order.
+var want = []string{"gate", "standup", "summarize", "review", "ci", "decide", "release-notes", "explain", "show-me", "show-me-branch"}
 
 // The source (packages/hub-commands) and the embedded copy pass everything a hub extension must: extmanifest, the rules of a
 // hub extension and the secret guard. Every command only reads, says so, and asks only for placeholders a run fills.
@@ -57,8 +57,10 @@ func TestTheHubExtensionIsValid(t *testing.T) {
 			t.Errorf("%s: a read command's prompt says what the agent may not do (\"You only advise …\")", c.ID)
 		}
 	}
-	if !strings.Contains(h.Prompts["show-me"], "```mermaid") {
-		t.Error("show-me answers with Mermaid diagrams")
+	for _, id := range []string{"show-me", "show-me-branch"} {
+		if !strings.Contains(h.Prompts[id], "```mermaid") {
+			t.Errorf("%s answers with Mermaid diagrams", id)
+		}
 	}
 }
 

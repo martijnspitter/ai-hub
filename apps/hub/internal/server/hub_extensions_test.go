@@ -77,7 +77,7 @@ func TestAnAdminOffersAPromptExtensionAndATeammateRunsIt(t *testing.T) {
 	// Bob, who linked nothing, has it next to the default set, with its prompt, as one of the hub's.
 	bobs, _ := w.bob.ListCommandsWithResponse(ctx)
 	i := slices.IndexFunc(bobs.JSON200.Data, func(c client.Command) bool { return c.ExtensionId == "acme-oncall" })
-	if i != 9 || bobs.JSON200.Data[i].Source != client.CommandSourceHub || bobs.JSON200.Data[i].Prompt == nil ||
+	if i != 10 || bobs.JSON200.Data[i].Source != client.CommandSourceHub || bobs.JSON200.Data[i].Prompt == nil ||
 		!strings.Contains(*bobs.JSON200.Data[i].Prompt, "handover of 1.2.0") || bobs.JSON200.Data[i].ExtensionName != "On-call" {
 		t.Fatalf("Bob's commands: %s", bobs.Body)
 	}
@@ -96,7 +96,7 @@ func TestAnAdminOffersAPromptExtensionAndATeammateRunsIt(t *testing.T) {
 	// The admin's list holds the default set first, then the offer.
 	hub, _ := w.anna.ListHubExtensionsWithResponse(ctx)
 	if hub.JSON200 == nil || len(hub.JSON200.Data) != 2 || hub.JSON200.Data[0].Id != "hub" || !hub.JSON200.Data[0].Default ||
-		len(hub.JSON200.Data[0].Commands) != 9 || hub.JSON200.Data[1].Id != "acme-oncall" {
+		len(hub.JSON200.Data[0].Commands) != 10 || hub.JSON200.Data[1].Id != "acme-oncall" {
 		t.Fatalf("list_hub_extensions: %d %s", hub.StatusCode(), hub.Body)
 	}
 
@@ -155,7 +155,7 @@ func TestAnOfferIsCheckedLikeAHubExtension(t *testing.T) {
 		r := offerExt(t, w.anna, c.req)
 		wantExtProblem(t, name, http.StatusUnprocessableEntity, c.code, r.StatusCode(), r.ApplicationproblemJSONDefault)
 	}
-	if got := listed(t, w.bob); len(got) != 9 {
+	if got := listed(t, w.bob); len(got) != 10 {
 		t.Fatalf("a refused offer reached the list: %v", got)
 	}
 }
@@ -245,7 +245,7 @@ func TestAnAdminWithdrawsAnOffer(t *testing.T) {
 	if r := withdrawExt(t, w.anna, "acme-oncall"); r.StatusCode() != http.StatusNoContent {
 		t.Fatalf("withdraw: %d %s", r.StatusCode(), r.Body)
 	}
-	if got := listed(t, w.bob); len(got) != 9 || slices.Contains(got, "acme-oncall/handover") {
+	if got := listed(t, w.bob); len(got) != 10 || slices.Contains(got, "acme-oncall/handover") {
 		t.Fatalf("Bob's commands after the withdrawal: %v", got)
 	}
 	run := runCommand(t, w.bob, "acme-oncall", "handover", w.woke.Id, nil)
