@@ -5,7 +5,7 @@
 # other words than the invoker chose. Edit here, never the copy. packages/hub-examples stays the example to link.
 id = "hub"
 name = "Hub"
-version = "1.1.0"
+version = "1.2.0"
 
 [[commands]]
 kind = "prompt"
@@ -129,4 +129,19 @@ title = "Pull request"
 description = "One of the thread's pull requests, or owner/repo#812, #812 or its URL."
 type = "reference"
 kinds = ["pull_request"]
+required = true
+
+[[commands]]
+kind = "prompt"
+id = "show-me-branch"
+title = "Show me a branch"
+description = "As show-me, for a branch with no pull request yet: the parts its diff touches and the flow before and after, as diagrams."
+effects = "read"
+prompt = "prompts/show-me-branch.md"
+
+[[commands.args]]
+id = "branch"
+title = "Branch"
+description = "The branch (feature-login), in the thread's repository; its diff against the default branch."
+type = "string"
 required = true

@@ -154,7 +154,7 @@ func TestLinkingAnExtensionTellsTheHubTheCatalogAndNeverThePrompt(t *testing.T) 
 	}
 	// What stays are the hub's own commands, which every member has (ADR-0038 amendment 1).
 	var left []client.Command
-	if code, out, _ := run(t, "command", "list", "--json"); code != ExitOK || json.Unmarshal([]byte(out), &left) != nil || len(left) != 9 || left[0].Source != client.CommandSourceHub {
+	if code, out, _ := run(t, "command", "list", "--json"); code != ExitOK || json.Unmarshal([]byte(out), &left) != nil || len(left) != 10 || left[0].Source != client.CommandSourceHub {
 		t.Fatalf("commands after unlinking: %d %q", code, out)
 	}
 }

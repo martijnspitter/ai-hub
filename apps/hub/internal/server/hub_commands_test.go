@@ -30,7 +30,7 @@ func TestEveryMemberHasTheHubsCommandsWithNothingLinked(t *testing.T) {
 
 	for name, c := range map[string]*client.ClientWithResponses{"Bob": w.bob, "Anna's agent": w.annasAgent} {
 		r, _ := c.ListCommandsWithResponse(ctx)
-		if r.JSON200 == nil || len(r.JSON200.Data) != 9 {
+		if r.JSON200 == nil || len(r.JSON200.Data) != 10 {
 			t.Fatalf("%s: list_commands: %d %s", name, r.StatusCode(), r.Body)
 		}
 		for _, cmd := range r.JSON200.Data {

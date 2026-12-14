@@ -294,7 +294,8 @@ says the grip is back.
     and a command without a thread; a daemon that crashed mid-run leaves its invocation `running`.
   - **Default commands for everyone (#737, ADR-0038 amendment 1 slice 1, **done**; API 0.4.25, migration 00076):** `hub-server`
     embeds the hub extension `hub` (`packages/hub-commands`, copied by `make assets`): nine read-only prompt commands (`gate`, `standup`,
-    `summarize`, `review`, `ci`, `decide`, `release-notes`, `explain`, `show-me`) in every member's `list_commands`, `⌘K`, `/` and
+    `summarize`, `review`, `ci`, `decide`, `release-notes`, `explain`, `show-me`; since, a tenth, `show-me-branch`, for a branch with
+    no pull request yet, hub extension 1.2.0) in every member's `list_commands`, `⌘K`, `/` and
     `hub command list` with nothing linked. Checked and through the secret guard at start; `source: hub | linked` on a command and an
     invocation. Your own linked command wins the bare `/gate` (web and CLI resolve alike); the hub's stays `/hub/gate`. The daemon gets a
     hub command's prompt in `start_command_invocation`'s response, in the version the invocation recorded (an upgrade in between fails
