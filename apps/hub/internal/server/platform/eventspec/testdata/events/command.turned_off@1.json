@@ -1,0 +1,12 @@
+{
+  "type": "command.turned_off",
+  "version": 1,
+  "required": [
+    "command_id",
+    "extension_id"
+  ],
+  "example": {
+    "extension_id": "x",
+    "command_id": "x"
+  }
+}

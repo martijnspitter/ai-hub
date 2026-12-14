@@ -20,12 +20,12 @@ import (
 // invocation for your own agent (with a person token) or for yourself (with an agent token). The hub checks the arguments and
 // queues the invocation; it wakes nobody and runs nothing.
 
-func newCommandCmd(opts *options, stdout io.Writer) *cobra.Command {
+func newCommandCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "command",
-		Short: "List the commands you can run, read one's prompt, run one",
-		Long: `Every hub has its own commands (extension hub: gate, standup, summarize, review, ci, decide, release-notes, explain,
-show-me), and you add your own by linking an extension (hub extension link). Today they are prompt commands: Markdown your
+		Short: "List the commands you can run, read one's prompt, run one; admins turn the hub's off and on",
+		Long: `Every hub has its own commands (the default set, extension hub: gate, standup, summarize, review, ci, decide,
+release-notes, explain, show-me; and what an admin offered), and you add your own by linking an extension (hub extension link). Today they are prompt commands: Markdown your
 agent follows. A read command may be run by an agent any time; a write command only in a turn its owner started. Somebody
 else's linked command is never listed or run for you. When one of yours has the same id as one of the hub's, yours takes the
 bare name and the hub's stays hub/<id>.
@@ -33,9 +33,15 @@ bare name and the hub's stays hub/<id>.
   hub command list
   hub command show hub/gate                 # the prompt your agent will follow
   hub command run summarize --thread msg_…
-  hub command run acme-standup/standup --arg since=monday --thread msg_…`,
+  hub command run acme-standup/standup --arg since=monday --thread msg_…
+
+An admin offers more of the hub's commands (hub extension offer) and turns any of them off for everyone, and on again:
+
+  hub command off hub/standup
+  hub command on hub/standup`,
 	}
-	cmd.AddCommand(newCommandListCmd(opts, stdout), newCommandShowCmd(opts, stdout), newCommandRunCmd(opts, stdout))
+	cmd.AddCommand(newCommandListCmd(opts, stdout), newCommandShowCmd(opts, stdout), newCommandRunCmd(opts, stdout),
+		newCommandSwitchCmd(opts, stdin, stdout, stderr, false), newCommandSwitchCmd(opts, stdin, stdout, stderr, true))
 	return cmd
 }
 

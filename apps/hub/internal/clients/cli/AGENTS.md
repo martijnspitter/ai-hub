@@ -35,7 +35,7 @@
   on stdin, never in argv), else in `credentials.json` (0600) with a warning. With `HUB_CONFIG_DIR` set it always uses
   the file, and `TestMain` sets it for the whole package: **tests never touch the real keychain**.
 - **Owner-only commands** (`hub agent token`, `hub tokens revoke`, the people and repo changes under `hub admin` (`hub admin repos add|remove`; reading is `hub repos`, open to agents), `hub ask answer`,
-  `hub agent policy set`, `hub runners keep-awake`, `hub runner repos set`, `hub daemon start` when it installs the service or
+  `hub agent policy set`, `hub runners keep-awake`, `hub runner repos set`, `hub extension offer|withdraw`, `hub command off|on`, `hub daemon start` when it installs the service or
   changes its settings, `hub daemon uninstall`) confirm on a terminal (`confirmOwnerAction`):
   prompt on stderr, answer from stdin, refused when stdin isn't a TTY (agents' tool shells aren't). Never add a
   `--yes` flag: agents would pass it. Tests use `runAtTerminal`.
@@ -70,7 +70,8 @@
   refused) and sends the hub the declared catalog only. **A prompt's text and its path never leave the machine**: the request type has no field
   for them, and `TestLinkingAnExtensionTellsTheHubTheCatalogAndNeverThePrompt` records every request body. The folder is remembered in the
   config dir (`extensions.json`, per server). Linking and unlinking are person-only (the hub refuses agent tokens); `list` and `run` are open to
-  agents, `run` only queues an invocation (the hub wakes nobody; the daemon on the agent's runner takes it, `runner/daemon/README.md`, and finds the folder through `linkedDirFor`, which reads `extensions.json` at each call). The manifest's TOML library is used in `extmanifest.Parse` alone.
+  agents, `run` only queues an invocation (the hub wakes nobody; the daemon on the agent's runner takes it, `runner/daemon/README.md`, and finds the folder through `linkedDirFor`, which reads `extensions.json` at each call). The manifest's TOML library is used in `extmanifest.Parse` alone. **`hub extension offer <folder>`** (`extension_offer.go`, #738) is the one place a prompt's text leaves the machine, on purpose:
+  an admin offers the folder to everyone, so the hub holds its prompts; `withdraw`, `list --hub` and `hub command off|on` go with it.
 - **`hub daemon` in the background** (#686, `daemon_service.go`, `daemon_status.go`, `daemon_settings.go`, `daemon_flags.go`,
   `internal/runner/service`): `start` saves `daemon.env` and drives launchd or systemd through `system.services`; **tests never
   reach the real service manager**: `testSystem` has no `services` (so `start` fails there), tests that need one use

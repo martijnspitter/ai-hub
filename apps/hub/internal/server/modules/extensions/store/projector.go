@@ -10,7 +10,9 @@ import (
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
 )
 
-// Projector keeps extensions, extension_commands and command_invocations in step with the log (in the command's transaction).
+// Projector keeps extensions, extension_commands and command_invocations, and the hub's offered extensions and switches
+// (hub_extensions, hub_extension_commands, hub_extension_versions, hub_commands_off; #738), in step with the log (in the
+// command's transaction).
 type Projector struct{ router *eventstore.Router[*Queries] }
 
 var _ eventstore.Projector = Projector{}
@@ -36,6 +38,19 @@ func NewProjector() Projector {
 	eventstore.On(r, domain.TypeCommandFinished, func(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.CommandFinished) error {
 		return q.MarkInvocationFinished(ctx, MarkInvocationFinishedParams{ID: ev.InvocationID, State: ev.State, Reason: ev.Reason, FinishedAt: &e.OccurredAt})
 	})
+	eventstore.On(r, domain.TypeExtensionOffered, onOffered)
+	eventstore.On(r, domain.TypeExtensionWithdrawn, func(ctx context.Context, q *Queries, _ eventstore.Recorded, ev domain.ExtensionWithdrawn) error {
+		if err := q.ForgetCommandsOff(ctx, ev.ExtensionID); err != nil {
+			return err
+		}
+		return q.DeleteHubExtension(ctx, ev.ExtensionID)
+	})
+	eventstore.On(r, domain.TypeCommandTurnedOff, func(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.CommandTurnedOff) error {
+		return q.TurnCommandOff(ctx, TurnCommandOffParams{ExtensionID: ev.ExtensionID, CommandID: ev.CommandID, TurnedOffBy: e.ActorID, TurnedOffAt: e.OccurredAt})
+	})
+	eventstore.On(r, domain.TypeCommandTurnedOn, func(ctx context.Context, q *Queries, _ eventstore.Recorded, ev domain.CommandTurnedOn) error {
+		return q.TurnCommandOn(ctx, TurnCommandOnParams{ExtensionID: ev.ExtensionID, CommandID: ev.CommandID})
+	})
 	return Projector{router: r}
 }
 
@@ -49,7 +64,10 @@ func (p Projector) Types() []string { return p.router.Types() }
 
 // Reset implements eventstore.Projector.
 func (Projector) Reset(ctx context.Context, tx pgx.Tx) error {
-	for _, table := range []string{"command_invocations", "extension_commands", "extensions"} {
+	for _, table := range []string{
+		"command_invocations", "extension_commands", "extensions",
+		"hub_commands_off", "hub_extension_commands", "hub_extensions", "hub_extension_versions",
+	} {
 		if _, err := tx.Exec(ctx, `DELETE FROM `+table); err != nil {
 			return err
 		}
@@ -78,6 +96,34 @@ func onRegistered(ctx context.Context, q *Queries, e eventstore.Recorded, ev dom
 		if err := q.InsertCommand(ctx, InsertCommandParams{
 			UserID: ev.UserID, ExtensionID: ev.ExtensionID, ID: c.ID, Position: int32(i), Kind: c.Kind, Title: c.Title,
 			Description: c.Description, Effects: c.Effects, Args: args,
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// onOffered replaces the offered extension: its catalog and prompts, who offered this version and when. Its switches stay.
+func onOffered(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.ExtensionOffered) error {
+	if err := q.UpsertHubExtension(ctx, UpsertHubExtensionParams{
+		ID: ev.ExtensionID, Name: ev.Name, Version: ev.Version, MinHubVersion: ev.MinHubVersion, OfferedBy: e.ActorID, OfferedAt: e.OccurredAt,
+	}); err != nil {
+		return err
+	}
+	if err := q.UpsertHubExtensionVersion(ctx, UpsertHubExtensionVersionParams{ID: ev.ExtensionID, Version: ev.Version}); err != nil {
+		return err
+	}
+	if err := q.DeleteHubExtensionCommands(ctx, ev.ExtensionID); err != nil {
+		return err
+	}
+	for i, c := range ev.Commands {
+		args, err := json.Marshal(nonNil(c.Args))
+		if err != nil {
+			return err
+		}
+		if err := q.InsertHubExtensionCommand(ctx, InsertHubExtensionCommandParams{
+			ExtensionID: ev.ExtensionID, ID: c.ID, Position: int32(i), Kind: c.Kind, Title: c.Title, Description: c.Description,
+			Effects: c.Effects, Args: args, Prompt: c.Prompt,
 		}); err != nil {
 			return err
 		}

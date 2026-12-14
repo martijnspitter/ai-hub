@@ -673,6 +673,39 @@ func (e HoldThreadSessionRequestState) Valid() bool {
 	}
 }
 
+// Defines values for HubCommandEffects.
+const (
+	HubCommandEffectsRead  HubCommandEffects = "read"
+	HubCommandEffectsWrite HubCommandEffects = "write"
+)
+
+// Valid indicates whether the value is a known member of the HubCommandEffects enum.
+func (e HubCommandEffects) Valid() bool {
+	switch e {
+	case HubCommandEffectsRead:
+		return true
+	case HubCommandEffectsWrite:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for HubCommandKind.
+const (
+	HubCommandKindPrompt HubCommandKind = "prompt"
+)
+
+// Valid indicates whether the value is a known member of the HubCommandKind enum.
+func (e HubCommandKind) Valid() bool {
+	switch e {
+	case HubCommandKindPrompt:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for InboxItemKind.
 const (
 	InboxItemKindAsk      InboxItemKind = "ask"
@@ -901,6 +934,39 @@ func (e NotifyMode) Valid() bool {
 	case NotifyModeMuted:
 		return true
 	case NotifyModeNormal:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OfferedCommandEffects.
+const (
+	OfferedCommandEffectsRead  OfferedCommandEffects = "read"
+	OfferedCommandEffectsWrite OfferedCommandEffects = "write"
+)
+
+// Valid indicates whether the value is a known member of the OfferedCommandEffects enum.
+func (e OfferedCommandEffects) Valid() bool {
+	switch e {
+	case OfferedCommandEffectsRead:
+		return true
+	case OfferedCommandEffectsWrite:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OfferedCommandKind.
+const (
+	OfferedCommandKindPrompt OfferedCommandKind = "prompt"
+)
+
+// Valid indicates whether the value is a known member of the OfferedCommandKind enum.
+func (e OfferedCommandKind) Valid() bool {
+	switch e {
+	case OfferedCommandKindPrompt:
 		return true
 	default:
 		return false
@@ -2677,7 +2743,7 @@ type Command struct {
 	Description string         `json:"description"`
 	Effects     CommandEffects `json:"effects"`
 
-	// ExtensionId `hub` for the hub's own commands; a linked extension's id otherwise.
+	// ExtensionId `hub` for the default set, an offered extension's id for its commands (both `source: hub`); a linked extension's id otherwise.
 	ExtensionId   string      `json:"extension_id"`
 	ExtensionName string      `json:"extension_name"`
 	Id            string      `json:"id"`
@@ -2688,8 +2754,9 @@ type Command struct {
 	// command: its text stays on the machine it was linked from.
 	Prompt *string `json:"prompt,omitempty"`
 
-	// Source Where a command comes from (ADR-0038 amendment 1): `hub`, the hub's own extension that every member has (its prompts
-	// are on the hub); `linked`, an extension a person linked from their machine (its prompts stay there).
+	// Source Where a command comes from (ADR-0038 amendment 1): `hub`, one of the hub's extensions that every member has, the
+	// default set or one an admin offered (its prompts are on the hub); `linked`, an extension a person linked from their
+	// machine (its prompts stay there).
 	Source CommandSource `json:"source"`
 	Title  string        `json:"title"`
 }
@@ -2790,8 +2857,9 @@ type CommandInvocation struct {
 	// References The pull request or issue each `reference` argument names, by argument id, as the hub resolved it when the invocation was recorded (#732). Absent when the command has none.
 	References *map[string]CommandReference `json:"references,omitempty"`
 
-	// Source Where a command comes from (ADR-0038 amendment 1): `hub`, the hub's own extension that every member has (its prompts
-	// are on the hub); `linked`, an extension a person linked from their machine (its prompts stay there).
+	// Source Where a command comes from (ADR-0038 amendment 1): `hub`, one of the hub's extensions that every member has, the
+	// default set or one an admin offered (its prompts are on the hub); `linked`, an extension a person linked from their
+	// machine (its prompts stay there).
 	Source CommandSource `json:"source"`
 
 	// State `queued` until the daemon on the agent's runner takes it, `running` while its turn runs, then `done` or `failed`.
@@ -2813,7 +2881,7 @@ type CommandInvokedPayload struct {
 	Effects     string             `json:"effects"`
 	ExtensionId string             `json:"extension_id"`
 
-	// ExtensionVersion The version of the hub extension the invocation was recorded against (hub commands only); its prompt runs in that version.
+	// ExtensionVersion The version of the hub extension (the default set or an offered one) the invocation was recorded against (hub commands only); its prompt runs in that version.
 	ExtensionVersion *string `json:"extension_version,omitempty"`
 	InvocationId     string  `json:"invocation_id"`
 	InvokerId        string  `json:"invoker_id"`
@@ -2868,8 +2936,9 @@ type CommandReference struct {
 // CommandReferenceKind A kind of item a `reference` argument takes.
 type CommandReferenceKind string
 
-// CommandSource Where a command comes from (ADR-0038 amendment 1): `hub`, the hub's own extension that every member has (its prompts
-// are on the hub); `linked`, an extension a person linked from their machine (its prompts stay there).
+// CommandSource Where a command comes from (ADR-0038 amendment 1): `hub`, one of the hub's extensions that every member has, the
+// default set or one an admin offered (its prompts are on the hub); `linked`, an extension a person linked from their
+// machine (its prompts stay there).
 type CommandSource string
 
 // CommandStartedPayload The payload of `command.started` (extensions module): the daemon on the agent's runner took a queued invocation.
@@ -2880,6 +2949,18 @@ type CommandStartedPayload struct {
 	// RunnerId The runner that took it, when it is a runner's.
 	RunnerId *string `json:"runner_id,omitempty"`
 	ThreadId *string `json:"thread_id,omitempty"`
+}
+
+// CommandTurnedOffPayload The payload of `command.turned_off` (extensions module): an admin turned one of the hub's commands off for everyone. The event's actor is who did.
+type CommandTurnedOffPayload struct {
+	CommandId   string `json:"command_id"`
+	ExtensionId string `json:"extension_id"`
+}
+
+// CommandTurnedOnPayload The payload of `command.turned_on` (extensions module): an admin turned one of the hub's commands on again. The event's actor is who did.
+type CommandTurnedOnPayload struct {
+	CommandId   string `json:"command_id"`
+	ExtensionId string `json:"extension_id"`
 }
 
 // Connection A connector set up with credentials (ADR-0037). The credentials are never part of it.
@@ -3325,6 +3406,12 @@ type EventPayloads struct {
 	// CommandStarted The payload of `command.started` (extensions module): the daemon on the agent's runner took a queued invocation.
 	CommandStarted *CommandStartedPayload `json:"command.started,omitempty"`
 
+	// CommandTurnedOff The payload of `command.turned_off` (extensions module): an admin turned one of the hub's commands off for everyone. The event's actor is who did.
+	CommandTurnedOff *CommandTurnedOffPayload `json:"command.turned_off,omitempty"`
+
+	// CommandTurnedOn The payload of `command.turned_on` (extensions module): an admin turned one of the hub's commands on again. The event's actor is who did.
+	CommandTurnedOn *CommandTurnedOnPayload `json:"command.turned_on,omitempty"`
+
 	// ConnectionCreated The payload of `connection.created` (connections module): records that an admin set up a connection. The event's actor is who did. It holds no secret: the App's id and the installation's id are identifiers, not credentials.
 	ConnectionCreated *ConnectionCreatedPayload `json:"connection.created,omitempty"`
 
@@ -3340,11 +3427,17 @@ type EventPayloads struct {
 	// DirectConversationParticipantAdded The payload of `direct_conversation.participant_added` (messaging module): records someone joining a direct conversation.
 	DirectConversationParticipantAdded *DirectConversationParticipantAddedPayload `json:"direct_conversation.participant_added,omitempty"`
 
+	// ExtensionOffered The payload of `extension.offered` (extensions module): an admin offered a prompt extension to the org, with its prompts; it replaces the earlier version of that id. The event's actor is who did.
+	ExtensionOffered *ExtensionOfferedPayload `json:"extension.offered,omitempty"`
+
 	// ExtensionRegistered The payload of `extension.registered` (extensions module): an extension's declared catalog; it replaces the installer's earlier one for that id.
 	ExtensionRegistered *ExtensionRegisteredPayload `json:"extension.registered,omitempty"`
 
 	// ExtensionUnlinked The payload of `extension.unlinked` (extensions module): an installer removed an extension and its catalog.
 	ExtensionUnlinked *ExtensionUnlinkedPayload `json:"extension.unlinked,omitempty"`
+
+	// ExtensionWithdrawn The payload of `extension.withdrawn` (extensions module): an admin took an offered extension off the hub. The event's actor is who did.
+	ExtensionWithdrawn *ExtensionWithdrawnPayload `json:"extension.withdrawn,omitempty"`
 
 	// HandoffAccepted The payload of `handoff.accepted` (asks module): records that the owner accepted a handoff, as work or for talk only.
 	HandoffAccepted *HandoffAcceptedPayload `json:"handoff.accepted,omitempty"`
@@ -3609,6 +3702,15 @@ type Extension struct {
 	Version       string               `json:"version"`
 }
 
+// ExtensionOfferedPayload The payload of `extension.offered` (extensions module): an admin offered a prompt extension to the org, with its prompts; it replaces the earlier version of that id. The event's actor is who did.
+type ExtensionOfferedPayload struct {
+	Commands      *[]OfferedCommand `json:"commands,omitempty"`
+	ExtensionId   string            `json:"extension_id"`
+	MinHubVersion *string           `json:"min_hub_version,omitempty"`
+	Name          string            `json:"name"`
+	Version       string            `json:"version"`
+}
+
 // ExtensionRegisteredPayload The payload of `extension.registered` (extensions module): an extension's declared catalog; it replaces the installer's earlier one for that id.
 type ExtensionRegisteredPayload struct {
 	Commands      *[]CommandDeclaration `json:"commands,omitempty"`
@@ -3623,6 +3725,14 @@ type ExtensionRegisteredPayload struct {
 type ExtensionUnlinkedPayload struct {
 	ExtensionId string `json:"extension_id"`
 	UserId      string `json:"user_id"`
+}
+
+// ExtensionWithdrawnPayload The payload of `extension.withdrawn` (extensions module): an admin took an offered extension off the hub. The event's actor is who did.
+type ExtensionWithdrawnPayload struct {
+	ExtensionId string `json:"extension_id"`
+
+	// Version The version it had.
+	Version string `json:"version"`
 }
 
 // ExternalEventCardV1 The `external_event@1` card (ADR-0037 decision 2, #423): an event line in a thread, a change of a pull request or an
@@ -3896,6 +4006,47 @@ type HoldThreadSessionRequest struct {
 
 // HoldThreadSessionRequestState The session's state while you hold it.
 type HoldThreadSessionRequestState string
+
+// HubCommand One command of a hub extension, with its prompt and its switch (glossary: Command).
+type HubCommand struct {
+	Args        []CommandArg      `json:"args"`
+	Description string            `json:"description"`
+	Effects     HubCommandEffects `json:"effects"`
+
+	// Enabled On (in everyone's `list_commands`, runnable) or turned off by an admin (`set_command_enabled`).
+	Enabled bool           `json:"enabled"`
+	Id      string         `json:"id"`
+	Kind    HubCommandKind `json:"kind"`
+
+	// Prompt The Markdown the invoker's agent follows, placeholders (`{{thread}}`, `{{arg.<id>}}`) as written.
+	Prompt string `json:"prompt"`
+	Title  string `json:"title"`
+}
+
+// HubCommandEffects defines model for HubCommand.Effects.
+type HubCommandEffects string
+
+// HubCommandKind defines model for HubCommand.Kind.
+type HubCommandKind string
+
+// HubExtension An extension the hub holds (ADR-0038 amendment 1, glossary: Extension): the default set that ships with hub-server
+// (`hub`, `default: true`) or one an admin offered. Prompt commands only, each with its prompt and its switch.
+type HubExtension struct {
+	Commands []HubCommand `json:"commands"`
+
+	// Default The default set that ships with hub-server (`hub`); it can't be withdrawn, only its commands turned off.
+	Default       bool    `json:"default"`
+	Id            string  `json:"id"`
+	MinHubVersion *string `json:"min_hub_version,omitempty"`
+	Name          string  `json:"name"`
+
+	// OfferedAt When this version was offered. Absent for the default set.
+	OfferedAt *time.Time `json:"offered_at,omitempty"`
+
+	// OfferedBy The admin (`usr_…`) who offered this version. Absent for the default set.
+	OfferedBy *string `json:"offered_by,omitempty"`
+	Version   string  `json:"version"`
+}
 
 // InboxItem defines model for InboxItem.
 type InboxItem struct {
@@ -4332,6 +4483,40 @@ type NotifyKind string
 // NotifyMode `normal`: replies in threads you posted in, direct messages, mentions and asks. `muted`: only asks and mentions.
 // `following`: every message. Clients must tolerate other values.
 type NotifyMode string
+
+// OfferExtensionRequest What `hub extension offer` read from a folder's `hub-extension.toml` and prompt files.
+type OfferExtensionRequest struct {
+	Commands      []OfferedCommand `json:"commands"`
+	Id            string           `json:"id"`
+	MinHubVersion *string          `json:"min_hub_version,omitempty"`
+	Name          string           `json:"name"`
+
+	// Version A semantic version, newer than any offered under this id before.
+	Version string `json:"version"`
+}
+
+// OfferedCommand A prompt command of an offered extension, with its prompt text (the hub holds it, ADR-0038 amendment 1).
+type OfferedCommand struct {
+	Args        *[]CommandArg `json:"args,omitempty"`
+	Description string        `json:"description"`
+
+	// Effects `read` only: an offered command reads and answers in the thread (`write` is refused).
+	Effects OfferedCommandEffects `json:"effects"`
+	Id      string                `json:"id"`
+
+	// Kind `prompt` only: a hub extension holds no code.
+	Kind OfferedCommandKind `json:"kind"`
+
+	// Prompt The prompt's Markdown, at most 64 KiB of UTF-8. It passes the secret guard.
+	Prompt string `json:"prompt"`
+	Title  string `json:"title"`
+}
+
+// OfferedCommandEffects `read` only: an offered command reads and answers in the thread (`write` is refused).
+type OfferedCommandEffects string
+
+// OfferedCommandKind `prompt` only: a hub extension holds no code.
+type OfferedCommandKind string
 
 // Onboarding A person's "Get started" checklist (glossary: Onboarding checklist).
 type Onboarding struct {
@@ -5372,6 +5557,12 @@ type SetAgentProfileRequest struct {
 type SetChannelRepoRequest struct {
 	// Repo A normalised remote on the org's list (`github.com/acme/web-app`); `""` clears the channel's repo.
 	Repo string `json:"repo"`
+}
+
+// SetCommandEnabledRequest defines model for SetCommandEnabledRequest.
+type SetCommandEnabledRequest struct {
+	// Enabled `false` turns the command off for everyone, `true` turns it on again.
+	Enabled bool `json:"enabled"`
 }
 
 // SetMeRequest defines model for SetMeRequest.
@@ -6965,6 +7156,57 @@ type CreateConnectionParams struct {
 
 // RevokeConnectionParams defines parameters for RevokeConnection.
 type RevokeConnectionParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// OfferExtensionParams defines parameters for OfferExtension.
+type OfferExtensionParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// WithdrawExtensionParams defines parameters for WithdrawExtension.
+type WithdrawExtensionParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// SetCommandEnabledParams defines parameters for SetCommandEnabled.
+type SetCommandEnabledParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
@@ -8667,6 +8909,12 @@ type GetWorkStatusParams struct {
 // CreateConnectionJSONRequestBody defines body for CreateConnection for application/json ContentType.
 type CreateConnectionJSONRequestBody = CreateConnectionRequest
 
+// OfferExtensionJSONRequestBody defines body for OfferExtension for application/json ContentType.
+type OfferExtensionJSONRequestBody = OfferExtensionRequest
+
+// SetCommandEnabledJSONRequestBody defines body for SetCommandEnabled for application/json ContentType.
+type SetCommandEnabledJSONRequestBody = SetCommandEnabledRequest
+
 // SetOrgJSONRequestBody defines body for SetOrg for application/json ContentType.
 type SetOrgJSONRequestBody = SetOrgRequest
 
@@ -9222,6 +9470,18 @@ type ServerInterface interface {
 	// RevokeConnection Revoke a connection
 	// (POST /admin/connections/{connection_id}/revoke)
 	RevokeConnection(w http.ResponseWriter, r *http.Request, connectionId ConnectionId, params RevokeConnectionParams)
+	// ListHubExtensions The hub's extensions, with their switches (admin)
+	// (GET /admin/extensions)
+	ListHubExtensions(w http.ResponseWriter, r *http.Request)
+	// OfferExtension Offer a prompt extension to the whole org (admin)
+	// (POST /admin/extensions)
+	OfferExtension(w http.ResponseWriter, r *http.Request, params OfferExtensionParams)
+	// WithdrawExtension Withdraw an offered extension (admin)
+	// (DELETE /admin/extensions/{extension_id})
+	WithdrawExtension(w http.ResponseWriter, r *http.Request, extensionId ExtensionId, params WithdrawExtensionParams)
+	// SetCommandEnabled Turn one of the hub's commands off or on (admin)
+	// (POST /admin/extensions/{extension_id}/commands/{command_id}/enabled)
+	SetCommandEnabled(w http.ResponseWriter, r *http.Request, extensionId ExtensionId, commandId CommandId, params SetCommandEnabledParams)
 	// GetOrgSettings Read the Org's settings
 	// (GET /admin/org)
 	GetOrgSettings(w http.ResponseWriter, r *http.Request)
@@ -10003,6 +10263,353 @@ func (siw *ServerInterfaceWrapper) RevokeConnection(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RevokeConnection(w, r, connectionId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListHubExtensions operation middleware
+func (siw *ServerInterfaceWrapper) ListHubExtensions(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListHubExtensions(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// OfferExtension operation middleware
+func (siw *ServerInterfaceWrapper) OfferExtension(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params OfferExtensionParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.OfferExtension(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// WithdrawExtension operation middleware
+func (siw *ServerInterfaceWrapper) WithdrawExtension(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "extension_id" -------------
+	var extensionId ExtensionId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "extension_id", r.PathValue("extension_id"), &extensionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "extension_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params WithdrawExtensionParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.WithdrawExtension(w, r, extensionId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetCommandEnabled operation middleware
+func (siw *ServerInterfaceWrapper) SetCommandEnabled(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "extension_id" -------------
+	var extensionId ExtensionId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "extension_id", r.PathValue("extension_id"), &extensionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "extension_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "command_id" -------------
+	var commandId CommandId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "command_id", r.PathValue("command_id"), &commandId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "command_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetCommandEnabledParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetCommandEnabled(w, r, extensionId, commandId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -21252,6 +21859,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/admin/users/{user}/tokens/{token_id}", wrapper.RevokeUserToken)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/admin/repos", wrapper.AddRepo)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/admin/repos/{repo}", wrapper.RemoveRepo)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/admin/extensions", wrapper.ListHubExtensions)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/admin/extensions", wrapper.OfferExtension)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/admin/extensions/{extension_id}", wrapper.WithdrawExtension)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/admin/extensions/{extension_id}/commands/{command_id}/enabled", wrapper.SetCommandEnabled)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/thread-sessions", wrapper.ListThreadSessions)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/thread-sessions", wrapper.StartThreadSession)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/thread-sessions/{session_id}/hold", wrapper.HoldThreadSession)
@@ -21486,6 +22097,165 @@ type RevokeConnectiondefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response RevokeConnectiondefaultApplicationProblemPlusJSONResponse) VisitRevokeConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListHubExtensionsRequestObject struct {
+}
+
+type ListHubExtensionsResponseObject interface {
+	VisitListHubExtensionsResponse(w http.ResponseWriter) error
+}
+
+type ListHubExtensions200JSONResponse struct {
+	Data []HubExtension `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
+func (response ListHubExtensions200JSONResponse) VisitListHubExtensionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListHubExtensionsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListHubExtensionsdefaultApplicationProblemPlusJSONResponse) VisitListHubExtensionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OfferExtensionRequestObject struct {
+	Params OfferExtensionParams
+	Body   *OfferExtensionJSONRequestBody
+}
+
+type OfferExtensionResponseObject interface {
+	VisitOfferExtensionResponse(w http.ResponseWriter) error
+}
+
+type OfferExtension201JSONResponse HubExtension
+
+func (response OfferExtension201JSONResponse) VisitOfferExtensionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OfferExtensiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response OfferExtensiondefaultApplicationProblemPlusJSONResponse) VisitOfferExtensionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type WithdrawExtensionRequestObject struct {
+	ExtensionId ExtensionId `json:"extension_id"`
+	Params      WithdrawExtensionParams
+}
+
+type WithdrawExtensionResponseObject interface {
+	VisitWithdrawExtensionResponse(w http.ResponseWriter) error
+}
+
+type WithdrawExtension204Response struct {
+}
+
+func (response WithdrawExtension204Response) VisitWithdrawExtensionResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type WithdrawExtensiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response WithdrawExtensiondefaultApplicationProblemPlusJSONResponse) VisitWithdrawExtensionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetCommandEnabledRequestObject struct {
+	ExtensionId ExtensionId `json:"extension_id"`
+	CommandId   CommandId   `json:"command_id"`
+	Params      SetCommandEnabledParams
+	Body        *SetCommandEnabledJSONRequestBody
+}
+
+type SetCommandEnabledResponseObject interface {
+	VisitSetCommandEnabledResponse(w http.ResponseWriter) error
+}
+
+type SetCommandEnabled200JSONResponse HubExtension
+
+func (response SetCommandEnabled200JSONResponse) VisitSetCommandEnabledResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetCommandEnableddefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SetCommandEnableddefaultApplicationProblemPlusJSONResponse) VisitSetCommandEnabledResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -27455,6 +28225,18 @@ type StrictServerInterface interface {
 	// RevokeConnection Revoke a connection
 	// (POST /admin/connections/{connection_id}/revoke)
 	RevokeConnection(ctx context.Context, request RevokeConnectionRequestObject) (RevokeConnectionResponseObject, error)
+	// ListHubExtensions The hub's extensions, with their switches (admin)
+	// (GET /admin/extensions)
+	ListHubExtensions(ctx context.Context, request ListHubExtensionsRequestObject) (ListHubExtensionsResponseObject, error)
+	// OfferExtension Offer a prompt extension to the whole org (admin)
+	// (POST /admin/extensions)
+	OfferExtension(ctx context.Context, request OfferExtensionRequestObject) (OfferExtensionResponseObject, error)
+	// WithdrawExtension Withdraw an offered extension (admin)
+	// (DELETE /admin/extensions/{extension_id})
+	WithdrawExtension(ctx context.Context, request WithdrawExtensionRequestObject) (WithdrawExtensionResponseObject, error)
+	// SetCommandEnabled Turn one of the hub's commands off or on (admin)
+	// (POST /admin/extensions/{extension_id}/commands/{command_id}/enabled)
+	SetCommandEnabled(ctx context.Context, request SetCommandEnabledRequestObject) (SetCommandEnabledResponseObject, error)
 	// GetOrgSettings Read the Org's settings
 	// (GET /admin/org)
 	GetOrgSettings(ctx context.Context, request GetOrgSettingsRequestObject) (GetOrgSettingsResponseObject, error)
@@ -28065,6 +28847,125 @@ func (sh *strictHandler) RevokeConnection(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RevokeConnectionResponseObject); ok {
 		if err := validResponse.VisitRevokeConnectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListHubExtensions operation middleware
+func (sh *strictHandler) ListHubExtensions(w http.ResponseWriter, r *http.Request) {
+	var request ListHubExtensionsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListHubExtensions(ctx, request.(ListHubExtensionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListHubExtensions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListHubExtensionsResponseObject); ok {
+		if err := validResponse.VisitListHubExtensionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// OfferExtension operation middleware
+func (sh *strictHandler) OfferExtension(w http.ResponseWriter, r *http.Request, params OfferExtensionParams) {
+	var request OfferExtensionRequestObject
+
+	request.Params = params
+
+	var body OfferExtensionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.OfferExtension(ctx, request.(OfferExtensionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "OfferExtension")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(OfferExtensionResponseObject); ok {
+		if err := validResponse.VisitOfferExtensionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// WithdrawExtension operation middleware
+func (sh *strictHandler) WithdrawExtension(w http.ResponseWriter, r *http.Request, extensionId ExtensionId, params WithdrawExtensionParams) {
+	var request WithdrawExtensionRequestObject
+
+	request.ExtensionId = extensionId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.WithdrawExtension(ctx, request.(WithdrawExtensionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "WithdrawExtension")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(WithdrawExtensionResponseObject); ok {
+		if err := validResponse.VisitWithdrawExtensionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetCommandEnabled operation middleware
+func (sh *strictHandler) SetCommandEnabled(w http.ResponseWriter, r *http.Request, extensionId ExtensionId, commandId CommandId, params SetCommandEnabledParams) {
+	var request SetCommandEnabledRequestObject
+
+	request.ExtensionId = extensionId
+	request.CommandId = commandId
+	request.Params = params
+
+	var body SetCommandEnabledJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetCommandEnabled(ctx, request.(SetCommandEnabledRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetCommandEnabled")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetCommandEnabledResponseObject); ok {
+		if err := validResponse.VisitSetCommandEnabledResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

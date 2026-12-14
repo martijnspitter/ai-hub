@@ -273,6 +273,7 @@ A package a team adds to the hub, a git repository with a manifest, that brings 
 installs it on their own runner; its code never runs on the hub. A hub also holds extensions of prompt commands only, whose
 prompts it stores and offers to the whole **Org**: every hub has one, `hub`, with the default commands (`/gate`, `/summarize`, …).
 When a person's own command has the same id, theirs takes the bare `/name` and the hub's stays `/hub/<name>`.
+An admin offers more of them to everyone from a folder, withdraws them, and turns any of the hub's commands off and on again.
 _Avoid_: plugin, app, add-on, mod
 
 **Command**:

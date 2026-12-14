@@ -203,29 +203,36 @@ func toManifest(r api.RegisterExtensionRequest) extmanifest.Manifest {
 	}
 	for _, c := range r.Commands {
 		cmd := extmanifest.Command{ID: c.Id, Kind: string(c.Kind), Title: c.Title, Description: c.Description, Effects: string(c.Effects)}
-		if c.Args != nil {
-			for _, a := range *c.Args {
-				arg := extmanifest.Arg{ID: a.Id, Title: a.Title, Type: string(a.Type), Required: a.Required}
-				if a.Description != nil {
-					arg.Description = *a.Description
-				}
-				if a.Default != nil {
-					arg.Default = *a.Default
-				}
-				if a.Options != nil {
-					arg.Options = *a.Options
-				}
-				if a.Kinds != nil {
-					for _, k := range *a.Kinds {
-						arg.Kinds = append(arg.Kinds, string(k))
-					}
-				}
-				cmd.Args = append(cmd.Args, arg)
-			}
-		}
+		cmd.Args = toManifestArgs(c.Args)
 		m.Commands = append(m.Commands, cmd)
 	}
 	return m
+}
+
+func toManifestArgs(args *[]api.CommandArg) []extmanifest.Arg {
+	if args == nil {
+		return nil
+	}
+	var out []extmanifest.Arg
+	for _, a := range *args {
+		arg := extmanifest.Arg{ID: a.Id, Title: a.Title, Type: string(a.Type), Required: a.Required}
+		if a.Description != nil {
+			arg.Description = *a.Description
+		}
+		if a.Default != nil {
+			arg.Default = *a.Default
+		}
+		if a.Options != nil {
+			arg.Options = *a.Options
+		}
+		if a.Kinds != nil {
+			for _, k := range *a.Kinds {
+				arg.Kinds = append(arg.Kinds, string(k))
+			}
+		}
+		out = append(out, arg)
+	}
+	return out
 }
 
 func toExtension(e app.Extension) api.Extension {

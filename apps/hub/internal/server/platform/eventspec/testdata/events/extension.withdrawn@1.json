@@ -1,0 +1,12 @@
+{
+  "type": "extension.withdrawn",
+  "version": 1,
+  "required": [
+    "extension_id",
+    "version"
+  ],
+  "example": {
+    "extension_id": "x",
+    "version": "x"
+  }
+}

@@ -48,9 +48,11 @@ func (d *deps) wireServices() {
 	d.activity = activityapp.New(d.pool, d.messaging, d.identity)
 	d.overview = overviewapp.New(d.events, d.pool, d.identity, overviewSources(d.messaging, d.activity, d.asks, d.connections, d.swarms))
 	// Extensions (ADR-0038): a command runs in a thread its invoker may read, the same place an Overview update takes.
-	// The hub's own commands (amendment 1) are everyone's, next to their linked ones.
-	d.extensions = extensionsapp.New(d.events, d.pool, d.identity, threadPlace(d.messaging), identityapp.TxActors{}, d.hubExtension,
-		threadReferences(d.overview))
+	// The hub's own commands (amendment 1) are everyone's, next to their linked ones; admins offer more and turn any off (#738).
+	d.extensions = extensionsapp.New(d.events, d.pool, extensionsapp.Deps{
+		Directory: d.identity, Admins: d.identity, Place: threadPlace(d.messaging), Runners: identityapp.TxActors{}, Hub: d.hubExtension,
+		Refs: threadReferences(d.overview),
+	})
 	d.extensionsRef.Bind(d.extensions)
 }
 

@@ -38,9 +38,13 @@ func TestRegisterChecksTheManifestAndTheLimit(t *testing.T) {
 	bad := manifest()
 	bad.Commands[0].Effects = ""
 	kerneltest.Given(t, state{}, none).When(func(state) ([]kernel.Event, error) { return Register("usr_anna", bad, 0, false) }).ThenError("invalid_manifest")
-	kerneltest.Given(t, state{}, none).When(func(state) ([]kernel.Event, error) { return Register("usr_anna", manifest(), MaxExtensions, false) }).ThenError("too_many_extensions")
+	kerneltest.Given(t, state{}, none).When(func(state) ([]kernel.Event, error) {
+		return Register("usr_anna", manifest(), MaxExtensions, false)
+	}).ThenError("too_many_extensions")
 	// Linking again replaces, even at the limit.
-	kerneltest.Given(t, state{}, none).When(func(state) ([]kernel.Event, error) { return Register("usr_anna", manifest(), MaxExtensions, true) }).Then(
+	kerneltest.Given(t, state{}, none).When(func(state) ([]kernel.Event, error) {
+		return Register("usr_anna", manifest(), MaxExtensions, true)
+	}).Then(
 		ExtensionRegistered{UserID: "usr_anna", ExtensionID: "acme-standup", Name: "Standup", Version: "0.1.0", Commands: []Command{{
 			ID: "standup", Kind: "prompt", Title: "Standup", Effects: "write",
 			Args: []Arg{{ID: "channel", Title: "Channel", Type: "string", Required: true}},
@@ -103,7 +107,7 @@ func TestAWriteCommandNeedsAnOwnerTurn(t *testing.T) {
 func TestStartTakesOnlyAQueuedInvocation(t *testing.T) {
 	inv := Invocation{ID: "cmi_1", AgentID: "agt_anna", ThreadID: "msg_1", State: StateQueued}
 	start := func(i Invocation) func(state) ([]kernel.Event, error) {
-		return func(state) ([]kernel.Event, error) { return Start(i, "run_1", "1.0.0") }
+		return func(state) ([]kernel.Event, error) { return Start(i, "run_1", HubNow{Version: "1.0.0"}) }
 	}
 	kerneltest.Given(t, state{}, none).When(start(inv)).Then(CommandStarted{InvocationID: "cmi_1", AgentID: "agt_anna", RunnerID: "run_1", ThreadID: "msg_1"})
 	for _, taken := range []string{StateRunning, StateDone, StateFailed} {
@@ -151,9 +155,9 @@ func TestAHubCommandsInvocationRecordsItsSourceAndVersion(t *testing.T) {
 
 // An upgrade between run and start: the hub holds other words than the invoker chose, so the invocation ends instead of running them.
 func TestAHubCommandRecordedAgainstAnotherVersionEndsAtStart(t *testing.T) {
-	inv := Invocation{ID: "cmi_1", AgentID: "agt_anna", ThreadID: "msg_1", State: StateQueued, Source: SourceHub, ExtensionVersion: "1.0.0"}
+	inv := Invocation{ID: "cmi_1", ExtensionID: HubExtensionID, AgentID: "agt_anna", ThreadID: "msg_1", State: StateQueued, Source: SourceHub, ExtensionVersion: "1.0.0"}
 	start := func(hubVersion string) func(state) ([]kernel.Event, error) {
-		return func(state) ([]kernel.Event, error) { return Start(inv, "run_1", hubVersion) }
+		return func(state) ([]kernel.Event, error) { return Start(inv, "run_1", HubNow{Version: hubVersion}) }
 	}
 	started := CommandStarted{InvocationID: "cmi_1", AgentID: "agt_anna", RunnerID: "run_1", ThreadID: "msg_1"}
 	kerneltest.Given(t, state{}, none).When(start("1.0.0")).Then(started)

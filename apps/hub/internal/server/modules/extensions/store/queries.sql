@@ -46,3 +46,65 @@ UPDATE command_invocations SET state = 'running', runner_id = sqlc.narg(runner_i
 
 -- name: MarkInvocationFinished :exec
 UPDATE command_invocations SET state = $2, reason = $3, finished_at = $4 WHERE id = $1;
+
+-- name: LockHubExtensions :exec
+-- Serialises an admin's changes to the hub's extensions (offer, withdraw, a switch): each decides on what the one before wrote.
+SELECT pg_advisory_xact_lock(hashtext('hub_extensions'));
+
+-- name: UpsertHubExtension :exec
+INSERT INTO hub_extensions (id, name, version, min_hub_version, offered_by, offered_at)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, version = EXCLUDED.version, min_hub_version = EXCLUDED.min_hub_version,
+    offered_by = EXCLUDED.offered_by, offered_at = EXCLUDED.offered_at;
+
+-- name: DeleteHubExtensionCommands :exec
+DELETE FROM hub_extension_commands WHERE extension_id = $1;
+
+-- name: InsertHubExtensionCommand :exec
+INSERT INTO hub_extension_commands (extension_id, id, position, kind, title, description, effects, args, prompt)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
+
+-- name: DeleteHubExtension :exec
+-- Removes the offered extension and, by cascade, its commands. Past invocations stay: they are history.
+DELETE FROM hub_extensions WHERE id = $1;
+
+-- name: UpsertHubExtensionVersion :exec
+-- Offers only go up, so the last offered version is the highest.
+INSERT INTO hub_extension_versions (id, version) VALUES ($1, $2)
+ON CONFLICT (id) DO UPDATE SET version = EXCLUDED.version;
+
+-- name: HubExtensionVersion :one
+SELECT version FROM hub_extension_versions WHERE id = $1;
+
+-- name: HubExtensionByID :one
+SELECT * FROM hub_extensions WHERE id = $1;
+
+-- name: CountHubExtensions :one
+SELECT count(*) FROM hub_extensions;
+
+-- name: ListHubExtensions :many
+SELECT * FROM hub_extensions ORDER BY id;
+
+-- name: ListHubExtensionCommands :many
+-- Every offered command, by extension and the manifest's order.
+SELECT * FROM hub_extension_commands ORDER BY extension_id, position;
+
+-- name: GetHubExtensionCommand :one
+SELECT c.*, e.version FROM hub_extension_commands c JOIN hub_extensions e ON e.id = c.extension_id
+WHERE c.extension_id = $1 AND c.id = $2;
+
+-- name: TurnCommandOff :exec
+INSERT INTO hub_commands_off (extension_id, command_id, turned_off_by, turned_off_at) VALUES ($1, $2, $3, $4)
+ON CONFLICT (extension_id, command_id) DO NOTHING;
+
+-- name: TurnCommandOn :exec
+DELETE FROM hub_commands_off WHERE extension_id = $1 AND command_id = $2;
+
+-- name: ForgetCommandsOff :exec
+DELETE FROM hub_commands_off WHERE extension_id = $1;
+
+-- name: IsCommandOff :one
+SELECT EXISTS (SELECT 1 FROM hub_commands_off WHERE extension_id = $1 AND command_id = $2);
+
+-- name: ListCommandsOff :many
+SELECT extension_id, command_id FROM hub_commands_off ORDER BY extension_id, command_id;

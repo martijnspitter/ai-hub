@@ -82,7 +82,7 @@ func saveLinked(sys system, f linkedFile) error {
 	return os.Rename(tmp, path)
 }
 
-func newExtensionCmd(opts *options, stdout io.Writer) *cobra.Command {
+func newExtensionCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "extension",
 		Short: "Link a folder of prompt commands (an extension) to the hub, list yours, unlink one",
@@ -95,9 +95,19 @@ command. An extension is words your agent will follow as you: read a prompt befo
   hub extension list                    # what you linked, and where on this machine
   hub extension unlink acme-standup     # forget it here and on the hub
 
-The catalog is personal: nobody else sees or runs your commands. Linking is yours to do (a person token), never your agent's.`,
+The catalog is personal: nobody else sees or runs your commands. Linking is yours to do (a person token), never your agent's.
+
+An admin also offers a prompt extension to everyone on the hub (its prompts go to the hub, every member has its commands):
+
+  hub extension offer ./team-commands   # admins: offer it, or a newer version of it, to the whole org
+  hub extension list --hub              # admins: the hub's extensions and the switch of each command
+  hub extension withdraw acme-oncall    # admins: take it off the hub
+
+You may link an extension under an id the hub offers (to try a newer version before offering it): your own wins, for you only,
+until you unlink it.`,
 	}
-	cmd.AddCommand(newExtensionLinkCmd(opts, stdout), newExtensionListCmd(opts, stdout), newExtensionUnlinkCmd(opts, stdout))
+	cmd.AddCommand(newExtensionLinkCmd(opts, stdout), newExtensionListCmd(opts, stdout), newExtensionUnlinkCmd(opts, stdout),
+		newExtensionOfferCmd(opts, stdin, stdout, stderr), newExtensionWithdrawCmd(opts, stdin, stdout, stderr))
 	return cmd
 }
 
@@ -107,26 +117,7 @@ func manifestRequest(m extmanifest.Manifest) client.RegisterExtensionRequest {
 		req.MinHubVersion = &m.MinHubVersion
 	}
 	for i, c := range m.Commands {
-		args := make([]client.CommandArg, len(c.Args))
-		for j, a := range c.Args {
-			args[j] = client.CommandArg{Id: a.ID, Title: a.Title, Type: client.CommandArgType(a.Type), Required: a.Required}
-			if a.Description != "" {
-				args[j].Description = &a.Description
-			}
-			if a.Default != "" {
-				args[j].Default = &a.Default
-			}
-			if len(a.Options) > 0 {
-				args[j].Options = &a.Options
-			}
-			if len(a.Kinds) > 0 {
-				kinds := make([]client.CommandReferenceKind, len(a.Kinds))
-				for k, kind := range a.Kinds {
-					kinds[k] = client.CommandReferenceKind(kind)
-				}
-				args[j].Kinds = &kinds
-			}
-		}
+		args := clientArgs(c.Args)
 		// The prompt's path and text stay here: the declaration has no field for them.
 		req.Commands[i] = client.CommandDeclaration{
 			Id: c.ID, Kind: client.CommandDeclarationKind(c.Kind), Title: c.Title, Description: c.Description,
@@ -134,6 +125,31 @@ func manifestRequest(m extmanifest.Manifest) client.RegisterExtensionRequest {
 		}
 	}
 	return req
+}
+
+// clientArgs is the argument form of a command as the API takes it.
+func clientArgs(in []extmanifest.Arg) []client.CommandArg {
+	args := make([]client.CommandArg, len(in))
+	for j, a := range in {
+		args[j] = client.CommandArg{Id: a.ID, Title: a.Title, Type: client.CommandArgType(a.Type), Required: a.Required}
+		if a.Description != "" {
+			args[j].Description = &a.Description
+		}
+		if a.Default != "" {
+			args[j].Default = &a.Default
+		}
+		if len(a.Options) > 0 {
+			args[j].Options = &a.Options
+		}
+		if len(a.Kinds) > 0 {
+			kinds := make([]client.CommandReferenceKind, len(a.Kinds))
+			for k, kind := range a.Kinds {
+				kinds[k] = client.CommandReferenceKind(kind)
+			}
+			args[j].Kinds = &kinds
+		}
+	}
+	return args
 }
 
 func newExtensionLinkCmd(opts *options, stdout io.Writer) *cobra.Command {
@@ -230,14 +246,18 @@ type extensionRow struct {
 }
 
 func newExtensionListCmd(opts *options, stdout io.Writer) *cobra.Command {
-	return &cobra.Command{
-		Use:   "list",
-		Short: "List the extensions you linked, and the folder of each on this machine",
+	var hub bool
+	cmd := &cobra.Command{
+		Use:   "list [--hub]",
+		Short: "List the extensions you linked, and the folder of each on this machine (--hub: the hub's own, for admins)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			s, err := newSession(opts)
 			if err != nil {
 				return err
+			}
+			if hub {
+				return listHubExtensions(cmd, opts, s, stdout)
 			}
 			resp, err := s.api.ListExtensionsWithResponse(cmd.Context())
 			if err = checkBody(s.server, resp, err); err != nil {
@@ -284,6 +304,8 @@ func newExtensionListCmd(opts *options, stdout io.Writer) *cobra.Command {
 			return tw.Flush()
 		},
 	}
+	cmd.Flags().BoolVar(&hub, "hub", false, "list the hub's extensions instead, every command with its switch (admins)")
+	return cmd
 }
 
 func newExtensionUnlinkCmd(opts *options, stdout io.Writer) *cobra.Command {
