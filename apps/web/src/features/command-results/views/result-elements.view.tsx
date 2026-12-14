@@ -72,7 +72,7 @@ const rowTone: Record<DiffRow["kind"], string> = {
 const sign: Record<DiffRow["kind"], string> = { hunk: "", context: " ", added: "+", removed: "−" };
 
 /** One file's hunks with line numbers, and each finding right under the line it is about. */
-export function DiffView({ diff }: { diff: ResultDiff }) {
+function DiffView({ diff }: { diff: ResultDiff }) {
 	return (
 		<figure
 			aria-label={translate("commandResult.diff.label", { path: diff.path })}

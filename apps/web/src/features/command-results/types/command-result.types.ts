@@ -122,33 +122,17 @@ export interface CommandResultViewModel {
 	readonly sections: readonly ResultSection[];
 }
 
-/** The few diff lines around one or more findings close together, for a layout that shows findings first. */
-export interface FindingExcerpt {
-	readonly key: string;
-	readonly diff: ResultDiff;
-}
-
-/** How a result's sections are laid out (`[commands.output] layout`), with the parts each layout needs ready. */
+/** How a result's sections are laid out (`[commands.output] layout`): the owner picked columns and tabs (#752). */
 export type ResultLayout =
 	| { readonly kind: "columns"; readonly sections: readonly ResultSection[] }
-	| { readonly kind: "stacked"; readonly sections: readonly ResultSection[] }
 	| {
 			readonly kind: "tabs";
 			readonly sections: readonly ResultSection[];
 			readonly tabs: readonly { readonly id: string; readonly label: string }[];
 			readonly defaultTab: string;
-	  }
-	| {
-			readonly kind: "findings";
-			readonly overview: ResultSection;
-			readonly findingsTitle: string;
-			readonly excerpts: readonly FindingExcerpt[];
-			readonly diagrams: ResultSection;
-			readonly changes: ResultSection;
-			readonly changesLabel: string;
 	  };
 
-/** A variant the owner picks from: its name, what it is, and the result drawn in its layout. */
+/** A command's result as a specimen: the layout's name, what it is, and the result drawn in it. */
 export interface ResultVariant {
 	readonly key: string;
 	readonly name: string;
@@ -157,7 +141,7 @@ export interface ResultVariant {
 	readonly layout: ResultLayout;
 }
 
-/** The specimens of #752: the frame in every state, then `/standup` and `/review` in two layouts each. */
+/** The specimens of #752: the frame in every state, then `/standup` in columns and `/review` in tabs. */
 export interface CommandResultSpecimens {
 	readonly title: string;
 	readonly description: string;

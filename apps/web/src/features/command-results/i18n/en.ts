@@ -18,26 +18,19 @@ export const en = {
 	"commandResult.severity.low": "Low",
 	"commandResult.diff.label": "Changes in {path}",
 	"commandResult.findings.onLine": "Finding on line {line}",
-	"commandResult.allChanges": "All changes ({count} files)",
 
 	"commandResult.specimens.title": "Command result (#752)",
 	"commandResult.specimens.description":
-		"One card per command run: the frame the hub fills in, and the sections the command declares. Pick one layout for /standup and one for /review.",
+		"One card per command run: the frame the hub fills in, and the sections the command declares, in its layout: columns for /standup, tabs for /review.",
 	"commandResult.specimens.frames": "The frame in each state",
-	"commandResult.specimens.standup": "/standup: two layouts",
-	"commandResult.specimens.review": "/review: two layouts",
-	"commandResult.variant.columns": "A · Columns",
+	"commandResult.specimens.standup": "/standup",
+	"commandResult.specimens.review": "/review",
+	"commandResult.variant.columns": "Columns",
 	"commandResult.variant.columns.description":
 		"Yesterday, Today and Needs you side by side; every row a reference tag. Reads at a glance on a wide screen; stacks on a phone.",
-	"commandResult.variant.sections": "B · Stacked",
-	"commandResult.variant.sections.description":
-		"The three sections under each other, Needs you first, with their counts. Narrower and quicker to scan top to bottom.",
-	"commandResult.variant.tabs": "A · Tabs",
+	"commandResult.variant.tabs": "Tabs",
 	"commandResult.variant.tabs.description":
 		"The verdict in the frame, then Overview, Diagrams, Changes and Findings as tabs. Each finding sits on its line in the diff.",
-	"commandResult.variant.findings": "B · Findings first",
-	"commandResult.variant.findings.description":
-		"One page: the summary, then each finding with the diff lines it is about, then the diagrams before and after, with no tabs to click through.",
 
 	"commandResult.sample.asked": "Asked by {person} · {agent} answered · {time}",
 	"commandResult.sample.askedRunning": "Asked by {person} · {agent} · {time}",

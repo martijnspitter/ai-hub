@@ -73,48 +73,6 @@ export function diffCounts(rows: readonly DiffRow[]): { added: number; removed: 
 	};
 }
 
-/**
- * The rows around some lines on the new side: `context` rows before the first and after the last, without hunk headers.
- * Empty when the diff shows none of them, so a finding never points at lines it isn't about.
- */
-export function excerptAround(
-	rows: readonly DiffRow[],
-	lines: readonly number[],
-	context = 3,
-): DiffRow[] {
-	const body = rows.filter((row) => row.kind !== "hunk");
-	const at = body.flatMap((row, index) =>
-		row.newLine !== null && lines.includes(row.newLine) ? [index] : [],
-	);
-	const first = at[0];
-	const last = at.at(-1);
-	if (first === undefined || last === undefined) {
-		return [];
-	}
-	return body.slice(Math.max(first - context, 0), last + context + 1);
-}
-
-/**
- * A file's findings in groups whose excerpts would overlap (lines at most `2 × context` apart), in line order, so
- * findings close together share one excerpt instead of repeating the same lines.
- */
-export function nearbyGroups<T extends { readonly line: number }>(
-	findings: readonly T[],
-	context = 3,
-): T[][] {
-	const groups: T[][] = [];
-	for (const finding of [...findings].sort((a, b) => a.line - b.line)) {
-		const group = groups.at(-1);
-		const previous = group?.at(-1);
-		if (group && previous && finding.line - previous.line <= 2 * context) {
-			group.push(finding);
-		} else {
-			groups.push([finding]);
-		}
-	}
-	return groups;
-}
-
 /** The rows with each finding of this file on the line it is about (new side); a removed line gets none. */
 export function withFindings(
 	rows: readonly DiffRow[],

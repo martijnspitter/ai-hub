@@ -5,7 +5,6 @@ import type { BadgeTone } from "@/shared/ui/badge";
 import type {
 	CommandResultSpecimens,
 	CommandResultViewModel,
-	FindingExcerpt,
 	FindingSeverity,
 	ResultDiff,
 	ResultElement,
@@ -17,13 +16,7 @@ import type {
 	ResultSection,
 	ResultState,
 } from "../types/command-result.types";
-import {
-	diffCounts,
-	excerptAround,
-	nearbyGroups,
-	toDiffRows,
-	withFindings,
-} from "./diff-rows.mapper";
+import { diffCounts, toDiffRows, withFindings } from "./diff-rows.mapper";
 
 const stateTones: Record<ResultState, BadgeTone> = {
 	queued: "neutral",
@@ -389,70 +382,25 @@ function review(state: ResultState, key: string): CommandResultViewModel {
 
 const sectionLabel = (s: ResultSection) => (s.count ? `${s.title} ${s.count}` : s.title);
 
-/** A section by its declared id; the samples always declare it. */
-function sectionOf(sections: readonly ResultSection[], id: string): ResultSection {
-	const found = sections.find((s) => s.id === id);
-	if (!found) {
-		throw new Error(`no section ${id}`);
-	}
-	return found;
+/** /standup in columns: Yesterday, Today and Needs you side by side (the owner's pick, #752). */
+function standupLayout(sections: readonly ResultSection[]): ResultLayout {
+	return { kind: "columns", sections };
 }
 
-/** The findings with the diff lines around them, one excerpt per file and group of findings close together. */
-function findingExcerpts(sections: readonly ResultSection[]): FindingExcerpt[] {
-	const elements = sections.flatMap((s) => s.elements);
-	const findings = elements.flatMap((e) => (e.kind === "finding" ? [e.finding] : []));
-	return elements
-		.flatMap((e) => (e.kind === "diff" ? [e.diff] : []))
-		.flatMap((diff) =>
-			nearbyGroups(findings.filter((f) => f.path === diff.path)).flatMap((group) => {
-				const rows = excerptAround(
-					diff.rows,
-					group.map((f) => f.line),
-				);
-				const key = `${diff.key}-${group.map((f) => f.key).join("-")}`;
-				return rows.length > 0 ? [{ key, diff: { ...diff, key, rows } }] : [];
-			}),
-		);
-}
-
-function standupLayout(
-	kind: "columns" | "stacked",
-	sections: readonly ResultSection[],
-): ResultLayout {
-	if (kind === "columns") {
-		return { kind, sections };
-	}
-	// Stacked reads top to bottom, so what needs you comes first.
-	const needsYou = sectionOf(sections, "needs-you");
-	return { kind, sections: [needsYou, ...sections.filter((s) => s !== needsYou)] };
-}
-
-function reviewLayout(kind: "tabs" | "findings", sections: readonly ResultSection[]): ResultLayout {
-	if (kind === "tabs") {
-		return {
-			kind,
-			sections,
-			tabs: sections.map((s) => ({ id: s.id, label: sectionLabel(s) })),
-			// The specimen opens on the diffs, where the findings sit on their lines.
-			defaultTab: "changes",
-		};
-	}
-	const changes = sectionOf(sections, "changes");
+/** /review in tabs: Overview, Diagrams, Changes, Findings (the owner's pick, #752). */
+function reviewLayout(sections: readonly ResultSection[]): ResultLayout {
 	return {
-		kind,
-		overview: sectionOf(sections, "overview"),
-		findingsTitle: sectionLabel(sectionOf(sections, "findings")),
-		excerpts: findingExcerpts(sections),
-		diagrams: sectionOf(sections, "diagrams"),
-		changes,
-		changesLabel: t("commandResult.allChanges", { count: changes.elements.length }),
+		kind: "tabs",
+		sections,
+		tabs: sections.map((s) => ({ id: s.id, label: sectionLabel(s) })),
+		// The specimen opens on the diffs, where the findings sit on their lines.
+		defaultTab: "changes",
 	};
 }
 
 /**
- * The specimens of #752: the frame queued, running, failed and superseded (a done one is in every variant), then
- * `/standup` and `/review` in two layouts each, drawn from the same results so only the layout differs.
+ * The specimens of #752: the frame queued, running, failed and superseded, then `/standup` in columns and `/review` in
+ * tabs, the layouts the owner picked (ask_01m9trayswe86t11d3t29d1vvr).
  */
 export function commandResultSpecimens(): CommandResultSpecimens {
 	return {
@@ -475,14 +423,7 @@ export function commandResultSpecimens(): CommandResultSpecimens {
 					name: t("commandResult.variant.columns"),
 					description: t("commandResult.variant.columns.description"),
 					result: standup("done", "standup-columns"),
-					layout: standupLayout("columns", standupSections()),
-				},
-				{
-					key: "sections",
-					name: t("commandResult.variant.sections"),
-					description: t("commandResult.variant.sections.description"),
-					result: standup("done", "standup-sections"),
-					layout: standupLayout("stacked", standupSections()),
+					layout: standupLayout(standupSections()),
 				},
 			],
 		},
@@ -494,14 +435,7 @@ export function commandResultSpecimens(): CommandResultSpecimens {
 					name: t("commandResult.variant.tabs"),
 					description: t("commandResult.variant.tabs.description"),
 					result: review("done", "review-tabs"),
-					layout: reviewLayout("tabs", reviewSections()),
-				},
-				{
-					key: "findings",
-					name: t("commandResult.variant.findings"),
-					description: t("commandResult.variant.findings.description"),
-					result: review("done", "review-findings"),
-					layout: reviewLayout("findings", reviewSections()),
+					layout: reviewLayout(reviewSections()),
 				},
 			],
 		},

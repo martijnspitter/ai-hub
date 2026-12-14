@@ -25,22 +25,26 @@ describe("commandResultSpecimens", () => {
 		expect(frames[1]?.frame.headline).toBeNull();
 	});
 
-	it("draws /standup in columns and stacked, stacked with what needs you first", () => {
-		const [columns, stacked] = specimens().standup.variants;
-		const ids = (variant: typeof columns) =>
-			variant && (variant.layout.kind === "columns" || variant.layout.kind === "stacked")
-				? [variant.layout.kind, ...variant.layout.sections.map((s) => s.id)]
-				: [];
-		expect(ids(columns)).toEqual(["columns", "yesterday", "today", "needs-you"]);
-		expect(ids(stacked)).toEqual(["stacked", "needs-you", "yesterday", "today"]);
-		expect(columns?.result.frame.headline).not.toBeNull();
+	it("draws /standup in columns: Yesterday, Today, Needs you", () => {
+		const [columns, ...rest] = specimens().standup.variants;
+		expect(rest).toEqual([]);
+		if (columns?.layout.kind !== "columns") {
+			throw new Error("unexpected layout");
+		}
+		expect(columns.layout.sections.map((s) => [s.id, s.count])).toEqual([
+			["yesterday", "3"],
+			["today", "3"],
+			["needs-you", "2"],
+		]);
+		expect(columns.result.frame.headline).not.toBeNull();
 	});
 
-	it("draws /review as tabs opening on the changes, and findings first with each finding's own lines", () => {
-		const [tabs, findings] = specimens().review.variants;
+	it("draws /review as tabs opening on the changes, each finding on its line", () => {
+		const [tabs, ...rest] = specimens().review.variants;
+		expect(rest).toEqual([]);
 		expect(tabs?.result.frame.outcome?.label).toBe("Ready after small fixes");
-		if (tabs?.layout.kind !== "tabs" || findings?.layout.kind !== "findings") {
-			throw new Error("unexpected layouts");
+		if (tabs?.layout.kind !== "tabs") {
+			throw new Error("unexpected layout");
 		}
 		expect(tabs.layout.tabs.map((tab) => tab.label)).toEqual([
 			"Overview",
@@ -49,7 +53,6 @@ describe("commandResultSpecimens", () => {
 			"Findings 3",
 		]);
 		expect(tabs.layout.defaultTab).toBe("changes");
-		// In the tabs' diffs, each finding sits on its line.
 		const changes = tabs.layout.sections.find((s) => s.id === "changes");
 		const onLines = changes?.elements.flatMap((e) =>
 			e.kind === "diff"
@@ -57,16 +60,5 @@ describe("commandResultSpecimens", () => {
 				: [],
 		);
 		expect(onLines).toEqual(["f1@42", "f2@6", "f3@7"]);
-		// Findings first: one excerpt per group of findings close together, never the same lines twice.
-		expect(
-			findings.layout.excerpts.map((x) => [
-				x.diff.path,
-				x.diff.rows.flatMap((row) => row.findings.map((f) => f.key)),
-			]),
-		).toEqual([
-			["apps/web/src/upload/queue.ts", ["f1"]],
-			["apps/web/src/upload/retry.ts", ["f2", "f3"]],
-		]);
-		expect(findings.layout.changesLabel).toBe("All changes (2 files)");
 	});
 });

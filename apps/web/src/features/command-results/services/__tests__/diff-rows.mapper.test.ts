@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ResultFinding } from "../../types/command-result.types";
-import {
-	diffCounts,
-	excerptAround,
-	nearbyGroups,
-	toDiffRows,
-	withFindings,
-} from "../diff-rows.mapper";
+import { diffCounts, toDiffRows, withFindings } from "../diff-rows.mapper";
 
 const hunk = `diff --git a/x.ts b/x.ts
 --- a/x.ts
@@ -72,36 +66,6 @@ describe("withFindings", () => {
 			["new", ["f11"]],
 			["more", []],
 			["end", []],
-		]);
-	});
-});
-
-describe("excerptAround", () => {
-	it("keeps the rows around its lines, from before the first to after the last, without hunk headers", () => {
-		const rows = toDiffRows(hunk);
-		expect(excerptAround(rows, [12], 1).map((row) => row.text)).toEqual(["new", "more", "end"]);
-		expect(excerptAround(rows, [10], 1).map((row) => row.text)).toEqual(["keep", "old"]);
-		expect(excerptAround(rows, [10, 13], 0).map((row) => row.text)).toEqual([
-			"keep",
-			"old",
-			"new",
-			"more",
-			"end",
-		]);
-	});
-
-	it("is empty for lines the diff doesn't show", () => {
-		expect(excerptAround(toDiffRows(hunk), [99])).toEqual([]);
-	});
-});
-
-describe("nearbyGroups", () => {
-	it("groups findings whose excerpts would overlap, in line order", () => {
-		const groups = nearbyGroups([finding(30), finding(6), finding(7), finding(14), finding(15)]);
-		expect(groups.map((group) => group.map((f) => f.line))).toEqual([[6, 7], [14, 15], [30]]);
-		// With 3 rows of context each side, 6 apart overlaps; 7 apart only touches.
-		expect(nearbyGroups([finding(1), finding(7), finding(14)]).map((g) => g.length)).toEqual([
-			2, 1,
 		]);
 	});
 });

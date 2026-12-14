@@ -1,7 +1,7 @@
 import { translate } from "@/core/i18n/translate";
 import { Tabs } from "@/shared/ui/tabs";
 import type { ResultLayout, ResultSection } from "../types/command-result.types";
-import { DiffView, ResultElementView } from "./result-elements.view";
+import { ResultElementView } from "./result-elements.view";
 
 function SectionHeading({ section, level = 3 }: { section: ResultSection; level?: 3 | 4 }) {
 	const Heading = level === 3 ? "h3" : "h4";
@@ -47,7 +47,7 @@ export function WaitingSectionsView({ sections }: { sections: readonly ResultSec
 	);
 }
 
-/** A result's sections in the layout its command declares: columns, stacked, tabs, or findings first. */
+/** A result's sections in the layout its command declares: columns or tabs. */
 export function ResultLayoutView({ layout }: { layout: ResultLayout }) {
 	switch (layout.kind) {
 		case "columns":
@@ -58,21 +58,6 @@ export function ResultLayoutView({ layout }: { layout: ResultLayout }) {
 							key={section.id}
 							aria-label={section.title}
 							className="flex flex-col gap-2 rounded-control border border-line-soft p-3"
-						>
-							<SectionHeading section={section} />
-							<SectionBody section={section} />
-						</section>
-					))}
-				</div>
-			);
-		case "stacked":
-			return (
-				<div className="flex flex-col divide-y divide-line-soft">
-					{layout.sections.map((section) => (
-						<section
-							key={section.id}
-							aria-label={section.title}
-							className="flex flex-col gap-2 py-3 first:pt-0"
 						>
 							<SectionHeading section={section} />
 							<SectionBody section={section} />
@@ -100,36 +85,6 @@ export function ResultLayoutView({ layout }: { layout: ResultLayout }) {
 							),
 					}))}
 				/>
-			);
-		case "findings":
-			return (
-				<div className="flex flex-col gap-4">
-					<SectionBody section={layout.overview} />
-					<section aria-label={layout.findingsTitle} className="flex flex-col gap-3">
-						<h3 className="font-semibold text-ink-muted text-xs uppercase tracking-wide">
-							{layout.findingsTitle}
-						</h3>
-						{layout.excerpts.map((excerpt) => (
-							<DiffView key={excerpt.key} diff={excerpt.diff} />
-						))}
-					</section>
-					<section aria-label={layout.diagrams.title} className="flex flex-col gap-2">
-						<SectionHeading section={layout.diagrams} />
-						<div className="grid gap-4 lg:grid-cols-2">
-							{layout.diagrams.elements.map((element) => (
-								<ResultElementView key={element.key} element={element} />
-							))}
-						</div>
-					</section>
-					<details className="group rounded-control border border-line-soft">
-						<summary className="cursor-pointer px-3 py-2 font-medium text-ink-muted text-sm hover:text-ink">
-							{layout.changesLabel}
-						</summary>
-						<div className="border-line-soft border-t p-3">
-							<SectionBody section={layout.changes} />
-						</div>
-					</details>
-				</div>
 			);
 	}
 }

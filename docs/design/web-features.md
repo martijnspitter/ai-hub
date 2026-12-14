@@ -360,10 +360,10 @@ again), a member with no command left, and an admin with no offered extension. E
 A command's answer as one card (#752, ADR-0038 amendment 2): a **frame** the hub fills in (the command, its pull request or issue as a
 reference tag, who asked and which agent answered, the state or the outcome, the agent's headline, and Run again / Copy as Markdown)
 and the **sections** the command declares, made of the hub's elements (`text`, `list`, `diagram`, `code`, `diff`, `finding`, `facts`),
-in its layout (columns, stacked, tabs, findings first). A `diff` element numbers each line on both sides and shows a finding under the
-line it is about (`diff-rows.mapper.ts`); findings first gives each group of nearby findings one excerpt. **Today only the workshop's
-specimens** (`CommandResultSpecimensView`): the frame queued, running, failed and superseded, and `/standup` and `/review` in two
-layouts each, for the owner to pick one per command. The card itself, its events and its actions come with the slices of #752.
+in its layout: the owner picked **columns** for `/standup` (Yesterday, Today, Needs you) and **tabs** for `/review` (Overview,
+Diagrams, Changes, Findings). A `diff` element numbers each line on both sides and shows a finding under the line it is about
+(`diff-rows.mapper.ts`). **Today only the workshop's specimens** (`CommandResultSpecimensView`): the frame queued, running, failed and
+superseded, then `/standup` and `/review` done. The card itself, its events and its actions come with the slices of #752.
 
 ## theme, settings, notices, audit, workshop
 `theme`: `theme.set|cycle`, per browser, `data-theme` on `<html>`; a switch is instant (the theme-switch adapter holds transitions until it is painted, #692). `settings`: Settings pages (Profile, My agent,

@@ -182,7 +182,7 @@ for (const theme of themes) {
 			await shoot(specimens, `workshop-reference-tags-${theme}.png`, info);
 		});
 
-		// The command result card (#752): the frame in each state, /standup and /review in two layouts each.
+		// The command result card (#752): the frame in each state, /standup in columns and /review in tabs.
 		test("command result: the frame names its command, and each layout holds its sections", async ({
 			page,
 		}) => {
@@ -218,14 +218,16 @@ for (const theme of themes) {
 			await expect(
 				tabs.getByRole("tabpanel", { name: "Findings 3" }).locator('[data-finding="high"]'),
 			).toBeVisible();
-			await tabs.getByRole("tab", { name: "Changes 2" }).click();
-
-			const findings = review.locator('[data-variant="findings"]');
 			await expect(
-				findings.getByRole("region", { name: "Findings 3" }).locator("[data-finding]"),
+				tabs.getByRole("tabpanel", { name: "Findings 3" }).locator("[data-finding]"),
 			).toHaveCount(3);
-			// Both diagrams are drawn.
-			await expect(findings.locator('[data-visualization][data-state="drawn"]')).toHaveCount(2);
+			// Both diagrams, before and after, are drawn.
+			await tabs.getByRole("tab", { name: "Diagrams" }).click();
+			await expect(
+				tabs
+					.getByRole("tabpanel", { name: "Diagrams" })
+					.locator('[data-visualization][data-state="drawn"]'),
+			).toHaveCount(2);
 		});
 
 		// One shot per part, each its own test: the section is taller than the viewport, and a missing baseline in one
@@ -235,9 +237,6 @@ for (const theme of themes) {
 				await open(page, theme);
 				const target = page.locator(`#workshop-command-results [data-specimen-part="${part}"]`);
 				await expect(target).toBeVisible();
-				if (part === "review") {
-					await expect(target.locator('[data-visualization][data-state="drawn"]')).toHaveCount(2);
-				}
 				await animationsDone(page);
 				await shoot(target, `workshop-command-results-${part}-${theme}.png`, info);
 			});
