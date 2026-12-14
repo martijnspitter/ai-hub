@@ -12,6 +12,7 @@ import {
 	useWorkStatusRepository,
 } from "../repositories/use-work.repository";
 import {
+	splitWorkSections,
 	toWorkSelectables,
 	workSectionsViewModel,
 	workSwarmsViewModel,
@@ -51,11 +52,14 @@ export function useWorkStatus() {
 	// The page's rows are one list: `j`/`k`/`enter`, and "stop sub-agent" or "stop session" on the selected row.
 	usePlace("work");
 	const list = useListSelection(scope, toWorkSelectables(swarms, sections));
+	// "Waiting on you" above the swarms and the other sections, so what you answer doesn't move (#730).
+	const { first, rest } = splitWorkSections(sections);
 
 	return {
 		viewModel: {
 			status: status ? ("ready" as const) : load,
-			sections,
+			firstSections: first,
+			sections: rest,
 			swarms,
 			selectedId: list.selectedId,
 		},

@@ -960,6 +960,38 @@ func (q *Queries) OpenAsksForInThread(ctx context.Context, arg OpenAsksForInThre
 	return items, nil
 }
 
+const openWakeAsk = `-- name: OpenWakeAsk :one
+SELECT id FROM asks
+WHERE kind = 'wake' AND state = 'open' AND wake_agent_id = $1 AND wake_thread_id = $2
+  AND wake_mode = $3 AND wake_trigger_author_id = $4
+  AND (expires_at IS NULL OR expires_at > $5)
+ORDER BY seq DESC
+LIMIT 1
+`
+
+type OpenWakeAskParams struct {
+	AgentID         *string
+	ThreadID        *string
+	Mode            *string
+	TriggerAuthorID *string
+	Now             *time.Time
+}
+
+// The open wake ask of an agent for a mode about a thread and its trigger's author (#730), newest first: a decision that
+// would ask the owner again joins it.
+func (q *Queries) OpenWakeAsk(ctx context.Context, arg OpenWakeAskParams) (string, error) {
+	row := q.db.QueryRow(ctx, openWakeAsk,
+		arg.AgentID,
+		arg.ThreadID,
+		arg.Mode,
+		arg.TriggerAuthorID,
+		arg.Now,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const policyOf = `-- name: PolicyOf :one
 SELECT agent_id, anyone_may_wake, allowed_senders, wake_talk, wake_work, away_cover, updated_at, max_agent_hops, agent_thread_budget FROM agent_policies WHERE agent_id = $1
 `

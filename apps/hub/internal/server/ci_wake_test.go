@@ -234,6 +234,43 @@ func TestTheCIWakeFollowsTheThreadsOwnTrigger(t *testing.T) {
 	}
 }
 
+func TestCIInAThreadWithNoApprovedTurnAsksNobody(t *testing.T) {
+	t.Parallel()
+	w := newCIWorld(t)
+	// A sub-agent's brief thread (#730): the agent posts it and names its pull request there, but no wake ever started
+	// a turn in it (a swarm started the sub-agent). CI fails on the pull request.
+	createChannel(t, w.anna, "dev")
+	brief := post(t, w.annasAgent, "dev", "sub-agent 1: fix the login")
+	reply(t, w.annasAgent, brief.Id, "Opened https://github.com/acme/web-app/pull/814")
+	w.deliverOK(t, "pull_request", prAt("opened", 814, "fix-login-2", sha1, "2026-12-10T10:00:00Z"))
+	w.deliverOK(t, "check_run", checkRunBody("build", sha1, "completed", "failure"))
+	var item client.InboxItem
+	for _, it := range w.ciItems(t) {
+		if it.ThreadId == brief.Id {
+			item = it
+		}
+	}
+	if item.Id == "" {
+		t.Fatalf("no CI item in the brief thread: %+v", summary(w.ciItems(t)))
+	}
+	// The item stays in the agent's inbox, declined: nobody is asked and nobody is told.
+	if item.Wake == nil || item.Wake.State != client.InboxItemWakeDeclined || item.Wake.AskId != nil {
+		t.Fatalf("the CI item's wake: %+v", item.Wake)
+	}
+	if r := requestWake(t, w.annasAgent, item.Id, client.WakeModeTalk); r.Decision != client.WakeRuleDeny ||
+		r.Reason != client.WakeRequestReasonNoThreadTurn || r.Ask != nil {
+		t.Fatalf("request_wake: %+v", r)
+	}
+	if n := w.count(t, `SELECT count(*) FROM asks WHERE kind = 'wake'`); n != 0 {
+		t.Fatalf("%d wake asks, want none", n)
+	}
+	for _, m := range eventLines(t, w.anna, brief.Id) {
+		if strings.Contains(m.Body, "won't pick this up") {
+			t.Fatalf("a deny notice in the brief thread: %q", m.Body)
+		}
+	}
+}
+
 func TestCIOnSomeoneElsesPullRequestWakesNobody(t *testing.T) {
 	t.Parallel()
 	w := newCIWorld(t)

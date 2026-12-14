@@ -140,6 +140,11 @@ func (w waker) decide(ctx context.Context, tx pgx.Tx, agentID, itemID, mode stri
 			return nil, "", err
 		}
 	}
+	if r.Trigger.Exists {
+		if r.OpenAskID, err = openWakeAsk(ctx, q, agentID, r.Trigger, mode, now); err != nil {
+			return nil, "", err
+		}
+	}
 	var handoff *store.Handoff
 	if r.Trigger.Exists {
 		// The brief of a handoff its owner accepted (#173) decides instead of the policy.
@@ -252,6 +257,11 @@ func (w waker) resume(ctx context.Context, tx pgx.Tx, requestID string, now time
 			return nil, err
 		}
 	}
+	if r.Trigger.Exists {
+		if r.OpenAskID, err = openWakeAsk(ctx, q, row.AgentID, r.Trigger, row.Mode, now); err != nil {
+			return nil, err
+		}
+	}
 	profiles, err := w.profiles(ctx, tx, []string{row.AgentID, r.Trigger.AuthorID})
 	if err != nil {
 		return nil, err
@@ -269,6 +279,9 @@ func (w waker) resume(ctx context.Context, tx pgx.Tx, requestID string, now time
 	if err != nil || asked == nil {
 		return nil, err
 	}
+	if ask == nil { // it joined the open wake ask of the thread and sender (#730)
+		return []eventstore.NewEvent{agentEvent(row.AgentID, *asked)}, nil
+	}
 	placed, err := w.postAsk(ctx, tx, agent, *ask, domain.WakeRequested{
 		RequestID: row.ID, AgentID: row.AgentID, ItemID: row.ItemID, Mode: row.Mode, ThreadID: row.ThreadID,
 		TriggerAuthorID: row.TriggerAuthorID,
@@ -277,6 +290,18 @@ func (w waker) resume(ctx context.Context, tx pgx.Tx, requestID string, now time
 		return nil, err
 	}
 	return append([]eventstore.NewEvent{agentEvent(row.AgentID, *asked)}, placed...), nil
+}
+
+// openWakeAsk returns the open wake ask of agentID for mode about trigger's thread and author at now (#730), "" for none:
+// a decision that would ask the owner joins it instead of asking again.
+func openWakeAsk(ctx context.Context, q *store.Queries, agentID string, trigger domain.Trigger, mode string, now time.Time) (string, error) {
+	id, err := q.OpenWakeAsk(ctx, store.OpenWakeAskParams{
+		AgentID: &agentID, ThreadID: &trigger.ThreadID, Mode: &mode, TriggerAuthorID: &trigger.AuthorID, Now: &now,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return id, err
 }
 
 // grantFor returns the id of the thread grant that lets senderID wake agentID in threadID at now (#156), "" for none.
@@ -310,33 +335,37 @@ func (w waker) trigger(ctx context.Context, tx pgx.Tx, itemID string) (domain.Tr
 	if err != nil || !ok {
 		return domain.Trigger{}, err
 	}
-	byHub := false
+	byHub, noTurn := false, false
 	if author == eventstore.SystemActor {
-		if author, byHub, err = w.hubTrigger(ctx, tx, item); err != nil {
+		if author, byHub, noTurn, err = w.hubTrigger(ctx, tx, item); err != nil {
 			return domain.Trigger{}, err
 		}
 	}
 	return domain.Trigger{
 		Exists: true, ItemID: item.ID, RecipientID: item.RecipientID, MessageID: item.MessageID, ThreadID: item.ThreadID,
-		SpaceID: item.SpaceID, AuthorID: author, ByHub: byHub,
+		SpaceID: item.SpaceID, AuthorID: author, ByHub: byHub, NoTurn: noTurn,
 	}, nil
 }
 
 // hubTrigger decides who triggers the agent's turn for an entry of the hub (ADR-0034, #424). A finished CI on the agent's own
 // pull request follows the thread's own trigger: whoever triggered the agent's latest approved turn in the thread (the owner's
 // own turn gives an owner-trigger turn, someone else's keeps the policy that applies to them), so CI never widens what the thread
-// was allowed (ADR-0029). Every other entry of the hub stays the hub's, as before. The agent has no approved turn in the thread:
-// the hub's.
-func (w waker) hubTrigger(ctx context.Context, tx pgx.Tx, item inboxapp.ItemRef) (author string, byHub bool, err error) {
+// was allowed (ADR-0029). Every other entry of the hub stays the hub's, as before. The agent has no approved turn in the thread
+// (a sub-agent's brief thread, whose session a swarm started): there is nothing to follow, so noTurn, and it wakes nobody and
+// asks nobody (#730); whoever runs the swarm hears of the CI in their own thread.
+func (w waker) hubTrigger(ctx context.Context, tx pgx.Tx, item inboxapp.ItemRef) (author string, byHub, noTurn bool, err error) {
 	ci, err := w.threads.HasCardChange(ctx, tx, item.MessageID, "external_event", connectionsevents.CIChanges)
 	if err != nil || !ci {
-		return eventstore.SystemActor, false, err
+		return eventstore.SystemActor, false, false, err
 	}
 	rows, err := store.New(tx).ApprovedWakesOfThread(ctx, store.ApprovedWakesOfThreadParams{AgentID: item.RecipientID, ThreadID: item.ThreadID})
-	if err != nil || len(rows) == 0 {
-		return eventstore.SystemActor, false, err
+	if err != nil {
+		return "", false, false, err
 	}
-	return rows[0].TriggerAuthorID, true, nil
+	if len(rows) == 0 {
+		return eventstore.SystemActor, true, true, nil
+	}
+	return rows[0].TriggerAuthorID, true, false, nil
 }
 
 // profiles looks profiles up through tx and fills gaps (e.g. a deleted actor) with the bare id, as resolve does.

@@ -155,7 +155,8 @@ An **Owner**'s rules for when their **Agent** may **Wake** without asking, must 
 **Wake ask**:
 The **Ask** in which an **Owner** decides whether their **Agent** may **Wake** for someone else's **Message**.
 It exists only for an **Agent** with a **Runner** that isn't revoked: without one the decision waits (reason `no_runner`)
-and becomes a wake ask when a runner asks within 24 hours of the message.
+and becomes a wake ask when a runner asks within 24 hours of the message. One open wake ask covers a sender's
+messages in a thread and mode: a follow-up joins it (#730).
 _Avoid_: wake request, approval request
 _Code and wire name_: `wake.requested`.
 

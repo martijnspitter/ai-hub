@@ -37,14 +37,15 @@ const stateLabels = {
 	failed: "work.state.failed",
 } as const satisfies Record<WorkState, Parameters<typeof translate>[0]>;
 
+// "Waiting on you" comes first (#730): what you answer stays put while the sessions your answers start come and go below.
 const sections = [
-	{ section: "agent", title: "work.section.agent", empty: "work.section.agentEmpty" },
-	{ section: "waiting_on", title: "work.section.waitingOn", empty: "work.section.waitingOnEmpty" },
 	{
 		section: "waiting_for_me",
 		title: "work.section.waitingForMe",
 		empty: "work.section.waitingForMeEmpty",
 	},
+	{ section: "agent", title: "work.section.agent", empty: "work.section.agentEmpty" },
+	{ section: "waiting_on", title: "work.section.waitingOn", empty: "work.section.waitingOnEmpty" },
 	{ section: "done", title: "work.section.done", empty: "work.section.doneEmpty" },
 ] as const satisfies ReadonlyArray<{
 	section: WorkSection;
@@ -214,14 +215,31 @@ function threadLinkPath(link: WorkThreadLink): string {
 }
 
 /**
- * The page's one list, in the order it is shown (swarms' sub-agents, the sections' items): what `j`/`k`
- * move through, where `enter` goes and the contexts of the item's own actions (stop a sub-agent, stop a session).
+ * The sections shown above the swarms (#730): "Waiting on you", so what you answer never moves while sessions and
+ * sub-agents come and go; the others are shown below the swarms.
+ */
+export function splitWorkSections(sections: readonly WorkSectionViewModel[]): {
+	readonly first: readonly WorkSectionViewModel[];
+	readonly rest: readonly WorkSectionViewModel[];
+} {
+	return {
+		first: sections.filter((s) => s.section === "waiting_for_me"),
+		rest: sections.filter((s) => s.section !== "waiting_for_me"),
+	};
+}
+
+/**
+ * The page's one list, in the order it is shown (the first sections' items, swarms' sub-agents, the other sections'
+ * items): what `j`/`k` move through, where `enter` goes and the contexts of the item's own actions (stop a sub-agent,
+ * stop a session).
  */
 export function toWorkSelectables(
 	swarms: readonly WorkSwarmViewModel[],
 	sections: readonly WorkSectionViewModel[],
 ): WorkSelectable[] {
+	const { first, rest } = splitWorkSections(sections);
 	return [
+		...first.flatMap(sectionSelectables),
 		...swarms.flatMap((swarm) =>
 			swarm.subAgents.map(
 				(sub): WorkSelectable =>
@@ -235,29 +253,28 @@ export function toWorkSelectables(
 						: { id: sub.key, openPath: paths.swarm(swarm.id), itemContexts: [], itemData: {} },
 			),
 		),
-		...sections.flatMap((section) =>
-			section.items.map(
-				(item): WorkSelectable => ({
-					id: item.id,
-					openPath: threadLinkPath(item.link),
-					itemContexts: [
-						...(item.stopSessionId ? ["work-session"] : []),
-						...(item.copyTail ? ["own-session"] : []),
-					],
-					itemData: {
-						...(item.stopSessionId ? { sessionId: item.stopSessionId } : {}),
-						...(item.copyTail
-							? sessionTailRun(
-									item.copyTail.sessionId,
-									item.copyTail.runnerName,
-									item.copyTail.viewers,
-								).data
-							: {}),
-					},
-				}),
-			),
-		),
+		...rest.flatMap(sectionSelectables),
 	];
+}
+
+function sectionSelectables(section: WorkSectionViewModel): WorkSelectable[] {
+	return section.items.map(
+		(item): WorkSelectable => ({
+			id: item.id,
+			openPath: threadLinkPath(item.link),
+			itemContexts: [
+				...(item.stopSessionId ? ["work-session"] : []),
+				...(item.copyTail ? ["own-session"] : []),
+			],
+			itemData: {
+				...(item.stopSessionId ? { sessionId: item.stopSessionId } : {}),
+				...(item.copyTail
+					? sessionTailRun(item.copyTail.sessionId, item.copyTail.runnerName, item.copyTail.viewers)
+							.data
+					: {}),
+			},
+		}),
+	);
 }
 
 /** How many live swarms the sidebar lists before "n more" (docs/design/05, section 5A). */

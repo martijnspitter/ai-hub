@@ -165,8 +165,8 @@ behind keeps working.
   daemon (what the service runs, `make dev`, containers). A bare `hub daemon` is `start` on a terminal and the foreground daemon
   elsewhere (so a hand-written launchd job keeps working). One daemon per runner (a lock per hub in the config dir); `start`
   refuses next to a hand-written launchd job or unit running `hub daemon` and prints how to remove it; `hub daemon login` offers
-  to start it; `hub update` restarts a running service. The by-hand check on macOS and Linux is the owner's.
-  **Fixes after the first day on it** (#710; **Done**, CLI and runner; by hand: the owner's): the service runs in the login
+  to start it; `hub update` restarts a running service. Checked by hand on macOS (owner, Dec 14, round 11); Linux by hand is still open.
+  **Fixes after the first day on it** (#710; **Done**, CLI and runner; checked by hand on macOS, Dec 14): the service runs in the login
   shell (`$SHELL -l -i -c 'exec hub daemon run'`), so the harness sees the shell's environment, with nothing of it on disk and
   no `PATH` recorded; the first `start` carries `HUB_DAEMON_HOMES`, the models and `HUB_MAX_SUB_AGENTS` from the environment
   and `hub.env` and says what it saved; a harness error (pi `stopReason: error`, Claude Code `is_error`) is a failed turn: the
@@ -174,12 +174,12 @@ behind keeps working.
   **Installed or running** (#709; **Done**, CLI and runner): `start` and `status` tell a hand-written launchd job or systemd unit that
   runs `hub daemon` and is loaded from one that is only installed (still refused: it would start a second daemon at the next login;
   only the `rm` is offered); `status --json` carries the state per file.
-- **Terminal status** (#707; **Done**, CLI; the by-hand check in Rex is the owner's): `hub session tail --follow` and `hub daemon run` report
+- **Terminal status** (#707; **Done**, CLI; checked by hand in Rex, Dec 14): `hub session tail --follow` and `hub daemon run` report
   their state with the Program Status Protocol (OSC 7501, revision 0.4, `internal/clients/termstatus`): working, blocked with the
   reason the hub already shows ("usage limit until 14:30", "waiting for an answer"), done, error (the protocol's word for failed), idle
   with "2 turns" for the daemon. On by default, written only when stdout is a terminal (never with `--json`), off with
   `HUB_NO_PROGRAM_STATUS=1`; terminals that don't know it ignore it. Never message text or a transcript.
-- **Watch live** (#706, built; the web part is #724; the by-hand check on the owner's Mac is his): the owner asks the runner
+- **Watch live** (#706, **Done**, with the web part #724; checked by hand on the owner's Mac, Dec 14): the owner asks the runner
   that ran a session to open a terminal view of it (`open_session_view`, person-only, `POST /v1/thread-sessions/{id}/view`; events
   `runner.view_requested` and `runner.view_answered`, scope `owner:<id>`). The daemon finds Rex by itself at its start and with each
   inventory report (`rex` on the `PATH` or inside `Rex.app`, and `rex whoami` answers: `can_open_views: ["rex"]` in `report_runner_status`,
@@ -232,7 +232,7 @@ says the grip is back.
     CI finishing wakes the agent; merged and Done show without anyone polling.
 - **GitHub** (epic #421):
   - the connection and live PR and issue state (#423, done: the `connections` module, secrets encrypted at rest, the org's GitHub App connection and verified webhooks (1a); the read model of linked items, linking by URL, `owner/repo#12`, link card or `agent/<thread>` branch, live state in the Overview and `hub read --overview`, event lines in the thread, and the slow reconciliation fetch (1b; live webhooks skip only the re-fetch of known items, an item the hub never fetched is fetched every pass, #714); the web shows it too, #636: the Overview's state, title, author and reviewers, "withheld: secret detected" and "No live events", state pills beside links in messages, the hub's event lines folded when many, and `thread.linked_item_changed` moving them live);
-  - CI state and the CI wake (#424, done; the web shows it too, #646: a CI badge beside a pull request's state pill in the Overview and on its links ("CI failed · 2 of 5", "CI running · 3/5"), live through `thread.linked_item_changed`, and the CI event line with the agent it is for as a mention chip. The server: the checks of each referenced pull request's head commit from `check_suite` and `check_run` deliveries or, without webhooks, the 5-minute fetch (Checks: Read-only); CI per reference in the Overview (`ci`) and `hub read --overview`; an event line when it finishes; the agent whose pull request it is woken once per commit and verdict, with the thread's own trigger; a check suite GitHub says has no runs (a deploy app that never runs on the repo) doesn't hold a CI, #713);
+  - CI state and the CI wake (#424, done; the web shows it too, #646: a CI badge beside a pull request's state pill in the Overview and on its links ("CI failed · 2 of 5", "CI running · 3/5"), live through `thread.linked_item_changed`, and the CI event line with the agent it is for as a mention chip. The server: the checks of each referenced pull request's head commit from `check_suite` and `check_run` deliveries or, without webhooks, the 5-minute fetch (Checks: Read-only); CI per reference in the Overview (`ci`) and `hub read --overview`; an event line when it finishes; the agent whose pull request it is woken once per commit and verdict, with the thread's own trigger, and nobody asked in a thread where it never had an approved turn (a sub-agent's brief thread; one open wake ask per thread and sender, #730); a check suite GitHub says has no runs (a deploy app that never runs on the repo) doesn't hold a CI, #713);
   - the diff view of a pull request or commit by link, a push being a new version (#445, backlog; the view itself is M4's #443);
   - then reviews and comments in the thread, issue-key coupling, the back-link, repo channels, and `@agent` from pull
     request comments (ADR-0013). No issues filed yet.

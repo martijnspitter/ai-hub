@@ -7,7 +7,7 @@ import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { CommandLink } from "@/shared/ui/command-link";
 import { Selectable } from "@/shared/ui/selectable";
-import type { WorkItemViewModel } from "../types/work.types";
+import type { WorkItemViewModel, WorkSectionViewModel } from "../types/work.types";
 import { useWorkStatus } from "../use-cases/use-work-status.use-case";
 
 const rowClass = "rounded-control px-2 py-1 data-[selected=true]:bg-selected";
@@ -87,6 +87,53 @@ function ItemBody({
 	);
 }
 
+/** One section of the page: its title, its items (selectable), and the idle sessions folded away. */
+function SectionView({
+	section,
+	selectedId,
+	handlers,
+}: {
+	section: WorkSectionViewModel;
+	selectedId: string | null;
+	handlers: Pick<
+		ReturnType<typeof useWorkStatus>["handlers"],
+		"onSelect" | "onStop" | "onCopyTail"
+	>;
+}) {
+	return (
+		<section aria-label={section.title} className="flex flex-col gap-2">
+			<h2 className="font-semibold text-lg">{section.title}</h2>
+			{section.items.length === 0 && <p className="text-ink-muted text-sm">{section.empty}</p>}
+			<ul className="flex flex-col gap-2">
+				{section.items.map((item) => (
+					<Selectable
+						key={item.id}
+						selected={item.id === selectedId}
+						onSelect={() => handlers.onSelect(item.id)}
+						className={`${cardClass} flex flex-col gap-1`}
+					>
+						<ItemBody item={item} onStop={handlers.onStop} onCopyTail={handlers.onCopyTail} />
+					</Selectable>
+				))}
+			</ul>
+			{section.idleItems.length > 0 && (
+				<details className="group flex flex-col gap-2" data-testid="idle-sessions">
+					<summary className="w-fit cursor-pointer text-ink-muted text-sm hover:text-ink">
+						{section.idleTitle}
+					</summary>
+					<ul className="mt-2 flex flex-col gap-2">
+						{section.idleItems.map((item) => (
+							<li key={item.id} className={`${cardClass} flex flex-col gap-1`}>
+								<ItemBody item={item} onStop={handlers.onStop} onCopyTail={handlers.onCopyTail} />
+							</li>
+						))}
+					</ul>
+				</details>
+			)}
+		</section>
+	);
+}
+
 /** Work in progress at a glance: the home page once you're signed in (#176). */
 export function WorkView() {
 	const { viewModel, handlers } = useWorkStatus();
@@ -106,6 +153,14 @@ export function WorkView() {
 					<Button onClick={handlers.onRetry}>{translate("common.retry")}</Button>
 				</div>
 			)}
+			{viewModel.firstSections.map((section) => (
+				<SectionView
+					key={section.section}
+					section={section}
+					selectedId={viewModel.selectedId}
+					handlers={handlers}
+				/>
+			))}
 			<UsageSummaryView />
 			<section aria-label={translate("work.swarms.title")} className="flex flex-col gap-2">
 				<h2 className="font-semibold text-lg">{translate("work.swarms.title")}</h2>
@@ -158,40 +213,12 @@ export function WorkView() {
 				</ul>
 			</section>
 			{viewModel.sections.map((section) => (
-				<section key={section.section} aria-label={section.title} className="flex flex-col gap-2">
-					<h2 className="font-semibold text-lg">{section.title}</h2>
-					{section.items.length === 0 && <p className="text-ink-muted text-sm">{section.empty}</p>}
-					<ul className="flex flex-col gap-2">
-						{section.items.map((item) => (
-							<Selectable
-								key={item.id}
-								selected={item.id === viewModel.selectedId}
-								onSelect={() => handlers.onSelect(item.id)}
-								className={`${cardClass} flex flex-col gap-1`}
-							>
-								<ItemBody item={item} onStop={handlers.onStop} onCopyTail={handlers.onCopyTail} />
-							</Selectable>
-						))}
-					</ul>
-					{section.idleItems.length > 0 && (
-						<details className="group flex flex-col gap-2" data-testid="idle-sessions">
-							<summary className="w-fit cursor-pointer text-ink-muted text-sm hover:text-ink">
-								{section.idleTitle}
-							</summary>
-							<ul className="mt-2 flex flex-col gap-2">
-								{section.idleItems.map((item) => (
-									<li key={item.id} className={`${cardClass} flex flex-col gap-1`}>
-										<ItemBody
-											item={item}
-											onStop={handlers.onStop}
-											onCopyTail={handlers.onCopyTail}
-										/>
-									</li>
-								))}
-							</ul>
-						</details>
-					)}
-				</section>
+				<SectionView
+					key={section.section}
+					section={section}
+					selectedId={viewModel.selectedId}
+					handlers={handlers}
+				/>
 			))}
 		</div>
 	);

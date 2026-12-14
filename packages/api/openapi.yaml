@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.4.23
+  version: 0.4.24
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, MCP and integrations (ADR-0016).
@@ -12436,8 +12436,8 @@ components:
           $ref: "#/components/schemas/WakeRule"
         reason:
           type: string
-          enum: [own_trigger, policy, sender_not_allowed, no_owner, agent_loop_limit, agent_budget_exceeded, thread_grant, handoff, no_runner]
-          x-enum-varnames: [WakeRequestReasonOwnTrigger, WakeRequestReasonPolicy, WakeRequestReasonSenderNotAllowed, WakeRequestReasonNoOwner, WakeRequestReasonAgentLoopLimit, WakeRequestReasonAgentBudgetExceeded, WakeRequestReasonThreadGrant, WakeRequestReasonHandoff, WakeRequestReasonNoRunner]
+          enum: [own_trigger, policy, sender_not_allowed, no_owner, agent_loop_limit, agent_budget_exceeded, thread_grant, handoff, no_runner, no_thread_turn]
+          x-enum-varnames: [WakeRequestReasonOwnTrigger, WakeRequestReasonPolicy, WakeRequestReasonSenderNotAllowed, WakeRequestReasonNoOwner, WakeRequestReasonAgentLoopLimit, WakeRequestReasonAgentBudgetExceeded, WakeRequestReasonThreadGrant, WakeRequestReasonHandoff, WakeRequestReasonNoRunner, WakeRequestReasonNoThreadTurn]
           description: |
             `own_trigger`: the owner or the agent wrote it (#68). `policy`: the policy's rule for the mode.
             `sender_not_allowed`: the policy doesn't take wake-ups from this sender. `no_owner`: nobody to ask.
@@ -12447,10 +12447,14 @@ components:
             handoff its owner accepted, so it wakes the agent without a policy ask: in work mode only when it was
             accepted as work, and that session runs isolated (`deny` otherwise). `no_runner` (#167): `ask_owner`, but
             the agent had no runner when the message arrived, so there was no ask; there is none (`ask` is absent)
-            unless the decision is at most 24 hours old, in which case this call has just made it.
+            unless the decision is at most 24 hours old, in which case this call has just made it. `no_thread_turn`
+            (#730): `deny` for the hub's CI line in a thread where the agent never had an approved turn (a
+            sub-agent's brief thread, say): there is no trigger to follow, so nobody is asked and nobody is told.
         ask:
           $ref: "#/components/schemas/Ask"
-          description: With `ask_owner`, the wake ask as it is now.
+          description: |
+            With `ask_owner`, the wake ask as it is now. One open wake ask covers every message from the same sender
+            in the same thread and mode (#730): a later one joins it, and its answer decides them all.
         created_at:
           type: string
           format: date-time
