@@ -149,10 +149,18 @@ test("the side panel lists the items the hub found in a thread, with their state
 		"href",
 		"https://github.com/acme/api/issues/7",
 	);
-	await expect(panel.getByText("Pull request", { exact: true })).toBeVisible();
-	await expect(panel.getByText("Pull request or issue", { exact: true })).toBeVisible();
-	await expect(panel.getByText("State unknown")).toBeVisible();
-	await expect(panel.getByText("Open", { exact: true })).toBeVisible();
+	// Each one reference tag (#729): an unknown state leaves the tag's state part out.
+	const pull = panel.getByTestId("reference-row").filter({ hasText: "acme/web-app#12" });
+	const either = panel.getByTestId("reference-row").filter({ hasText: "acme/api#7" });
+	await expect(pull).toContainText("Pull request");
+	await expect(pull.locator("[data-reference-tag]")).not.toHaveAttribute(
+		"data-reference-tag-state",
+	);
+	await expect(either).toContainText("Pull request or issue");
+	await expect(either.locator("[data-reference-tag]")).toHaveAttribute(
+		"data-reference-tag-state",
+		"Open",
+	);
 });
 
 test("a bare #12 links when the thread has a repo and stays text when it has none", async ({
