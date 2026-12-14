@@ -333,4 +333,4 @@ Hub admin sections disappear live. States: loading, failed (Try again) and "Only
 
 ## theme, settings, notices, audit, workshop
 `theme`: `theme.set|cycle`, per browser, `data-theme` on `<html>`; a switch is instant (the theme-switch adapter holds transitions until it is painted, #692). `settings`: Settings pages (Profile, My agent,
-Notifications, Hub: Repos, Members, Connections, About, Audit log; see `repos` for Repos, `members` for Members and `connections` for Connections). `notices`: the toast stack. `audit`: the audit log view. `workshop`: dev-only component gallery (`/workshop`).
+Notifications, Hub: Repos, Members, Connections, About, Audit log; see `repos` for Repos, `members` for Members and `connections` for Connections). `notices`: the toast stack. `audit`: the audit log view. `workshop`: dev-only component gallery (`/workshop`); below the page's own baselines it shows the reference tag's three variants (`shared/ui/reference-tag.tsx`: chip, split, rail; every state × CI, in a message and in an Overview row) for the owner to pick from (#729, design step: nothing uses it yet).

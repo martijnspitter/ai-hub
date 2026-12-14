@@ -132,6 +132,42 @@ for (const theme of themes) {
 			await shoot(workshop, `workshop-${theme}.png`, info, `214-workshop-${theme}.png`);
 		});
 
+		// The reference tag's variants (#729), for the owner to pick: one tag per item, its state and CI inside it, in
+		// words for hover and screen readers, on one line in a message and in the Overview's narrow column.
+		test("reference tag variants: one tag each, with its state and CI", async ({ page }, info) => {
+			await open(page, theme);
+			const specimens = page.locator("#workshop-reference-tags");
+			for (const name of ["A · Chip", "B · Split", "C · Rail"]) {
+				const variant = specimens.getByRole("region", { name });
+				await expect(variant).toBeVisible();
+				// A merged pull request whose CI failed: one tag, the kind, the state and CI in it.
+				const tags = variant
+					.locator("[data-reference-tag]")
+					.filter({ has: page.getByRole("link", { name: "acme/web-app#819", exact: true }) });
+				await expect(tags).toHaveCount(2); // in the message and in the Overview
+				for (const tag of await tags.all()) {
+					await expect(tag).toContainText("Pull request");
+					await expect(tag).toContainText("Merged");
+					await expect(tag).toContainText("CI failed · 2 of 5");
+					await expect(tag.locator('[data-reference-tag-ci="failed"]')).toHaveAttribute(
+						"title",
+						"CI failed · 2 of 5",
+					);
+					const box = await tag.boundingBox();
+					expect(box?.height).toBeLessThanOrEqual(24); // one line
+				}
+				// An unknown state: the tag without its state part.
+				const unknown = variant
+					.locator("[data-reference-tag]")
+					.filter({ has: page.getByRole("link", { name: "acme/web-app#828", exact: true }) });
+				await expect(unknown).toHaveCount(2);
+				for (const tag of await unknown.all()) {
+					await expect(tag).not.toHaveAttribute("data-reference-tag-state");
+				}
+			}
+			await shoot(specimens, `workshop-reference-tags-${theme}.png`, info);
+		});
+
 		// On a phone (#673) the menu's sheet is as tall as its items, and a long one stops at 70% of the screen and scrolls.
 		test("a menu's sheet fits its items on a phone, and a long one scrolls", async ({
 			page,

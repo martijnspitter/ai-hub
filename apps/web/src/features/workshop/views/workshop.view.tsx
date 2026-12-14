@@ -33,6 +33,7 @@ import { Toast } from "@/shared/ui/toast";
 import { Tooltip, TooltipProvider } from "@/shared/ui/tooltip";
 import { VisualizationViewer } from "@/shared/ui/visualization-viewer";
 import { useWorkshop } from "../use-cases/use-workshop.use-case";
+import { WorkshopReferenceTagsView } from "./workshop-reference-tags.view";
 
 const noOverviewHandlers = {
 	onToggleFold: () => undefined,
@@ -748,6 +749,10 @@ export function WorkshopView() {
 						</div>
 					</Specimen>
 				</Section>
+			</div>
+			{/* Outside #workshop, with its own screenshots: a design proposal (#729) that leaves the page's baselines alone. */}
+			<div id="workshop-reference-tags" className="flex max-w-6xl flex-col p-6 pt-0 lg:p-8 lg:pt-0">
+				<WorkshopReferenceTagsView specimens={viewModel.referenceTags} />
 			</div>
 			{/* Outside #workshop: that element's screenshot baselines are per platform, and this section is looked at open. */}
 			<div
