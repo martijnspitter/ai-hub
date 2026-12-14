@@ -16,6 +16,7 @@ never the copy.
 | `/release-notes [since]` | Notes from the pull requests merged since the last tag, grouped by type. |
 | `/explain <path, symbol or PR>` | How a piece of code works, for someone new to it, with a small diagram. |
 | `/show-me <PR>` | The parts a pull request touches and the flow before and after, as diagrams. |
+| `/show-me-branch <branch>` | The same for a branch with no pull request yet (its diff against the default branch). |
 
 All are prompt commands with `effects = "read"`: the invoker's own agent reads and answers in the thread, and changes nothing.
 They use what that agent reaches on its runner (`gh`, a checkout of the thread's repository) and say so when it isn't there;

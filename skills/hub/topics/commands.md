@@ -1,6 +1,6 @@
 ## Commands
 Every hub has its own **commands** (the extension `hub`): `gate`, `standup`, `summarize`, `review`, `ci`, `decide`,
-`release-notes`, `explain`, `show-me`. All only read and answer in the thread. A person can also link an **extension** (a folder
+`release-notes`, `explain`, `show-me` (a pull request), `show-me-branch` (a branch with no PR yet). All only read and answer in the thread. A person can also link an **extension** (a folder
 with a `hub-extension.toml` and Markdown prompts) so the team's own workflows become commands too. Today a command is a
 **prompt command**: Markdown an agent follows, with no code installed. Of a linked extension the hub keeps only what the
 manifest declares (ids, titles, arguments, effects): its prompt text stays on the machine of whoever linked it. The hub's own
