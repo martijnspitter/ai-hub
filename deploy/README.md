@@ -125,7 +125,9 @@ an error. To **rotate**, put the new key first and keep the old one after it: `H
 secrets are sealed with `k2`; the existing ones still open with `k1`, which you can drop once no secret names it (revoking and
 setting up the connection again re-seals it).
 
-**2. The GitHub App.** Create a GitHub App in your org (Settings → Developer settings → GitHub Apps → New) with:
+**2. The GitHub App.** Create a GitHub App on the account that owns the repositories your agents work in: your org, or your
+own profile when they live there (Settings → Developer settings → GitHub Apps → New). One connection holds one installation, so
+it covers one account. Give it:
 - **Webhook:** active; URL `<your public URL>/v1/webhooks/github` (**public HTTPS: GitHub must reach it**; behind NAT the
   hub gets no live events); a **webhook secret** (a long random string: you give it to the hub below).
 - **Repository permissions, all read-only:** *Pull requests: Read-only*, *Issues: Read-only*, *Checks: Read-only* (CI state, #424),
@@ -134,8 +136,9 @@ setting up the connection again re-seals it).
 - **Subscribe to events:** *Pull request*, *Issues*, *Check suite* and *Check run*. (Other events are acknowledged and ignored.)
   Webhooks are optional: without a public URL the hub fetches (below).
 - **Where can this App be installed:** only on this account. Then **generate a private key** (a `.pem` file) and **install** the
-  App on the org (all repositories, or the ones your agents work in). The installation's id is the number in its URL
-  (`github.com/organizations/<org>/settings/installations/<id>`); the App id is on the App's settings page.
+  App on that account (all repositories, or the ones your agents work in). The installation's id is the number in its URL
+  (`github.com/organizations/<org>/settings/installations/<id>` for an org, `github.com/settings/installations/<id>` for a
+  profile); the App id is on the App's settings page.
 
 **3. Connect.** **In the web:** as an admin, open Settings → Hub → Connections and choose Connect… on the GitHub card: the dialog
 shows the webhook URL to paste into the App (copy it), the permissions and events to tick, and takes the App id, the installation
