@@ -119,6 +119,13 @@ func manifestRequest(m extmanifest.Manifest) client.RegisterExtensionRequest {
 			if len(a.Options) > 0 {
 				args[j].Options = &a.Options
 			}
+			if len(a.Kinds) > 0 {
+				kinds := make([]client.CommandReferenceKind, len(a.Kinds))
+				for k, kind := range a.Kinds {
+					kinds[k] = client.CommandReferenceKind(kind)
+				}
+				args[j].Kinds = &kinds
+			}
 		}
 		// The prompt's path and text stay here: the declaration has no field for them.
 		req.Commands[i] = client.CommandDeclaration{

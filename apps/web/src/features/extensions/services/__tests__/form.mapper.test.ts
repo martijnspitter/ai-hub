@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
+import type { OverviewReference } from "@/features/references";
 import type { CatalogCommand, FormDraft } from "../../types/extensions.types";
 import {
 	argsToSend,
 	generalRefusal,
+	hasReferenceArgument,
 	isRunnable,
+	picksAndRuns,
 	refusalOf,
 	refusalText,
 	refusedArgument,
 	toFormFields,
+	withValue,
 } from "../form.mapper";
 
 /** The example extension's `/gate` (packages/hub-examples): one required argument and one choice with a default. */
@@ -28,6 +32,7 @@ const gate: CatalogCommand = {
 			required: true,
 			default: "",
 			options: [],
+			kinds: [],
 		},
 		{
 			id: "depth",
@@ -37,6 +42,7 @@ const gate: CatalogCommand = {
 			required: false,
 			default: "short",
 			options: ["short", "long"],
+			kinds: [],
 		},
 	],
 };
@@ -105,6 +111,7 @@ describe("toFormFields", () => {
 					required: false,
 					default: "false",
 					options: [],
+					kinds: [],
 				},
 			],
 		};
@@ -226,3 +233,134 @@ describe("isRunnable and argsToSend", () => {
 function never(): never {
 	throw new Error("fixture");
 }
+
+/** The hub's `/review` (#732): one required reference that takes a pull request. */
+const review: CatalogCommand = {
+	extensionId: "hub",
+	extensionName: "Hub",
+	source: "hub",
+	id: "review",
+	title: "Review a pull request",
+	description: "",
+	effects: "read",
+	args: [
+		{
+			id: "pr",
+			title: "Pull request",
+			description: "",
+			type: "reference",
+			required: true,
+			default: "",
+			options: [],
+			kinds: ["pull_request"],
+		},
+	],
+};
+
+const item = (over: Partial<OverviewReference>): OverviewReference => ({
+	kind: "pull_request",
+	repo: "acme/web-app",
+	number: 812,
+	url: "https://github.com/acme/web-app/pull/812",
+	label: "acme/web-app#812",
+	title: "Fix login",
+	state: "open",
+	source: "webhook",
+	author: null,
+	reviewers: [],
+	withheld: [],
+	linkedBy: "message",
+	provider: "github",
+	status: null,
+	assignee: null,
+	priority: null,
+	ci: { state: "passed", done: 5, total: 5, failed: 0 },
+	...over,
+});
+
+const threadRefs = {
+	items: [
+		item({}),
+		item({
+			kind: "issue",
+			number: 77,
+			label: "acme/web-app#77",
+			url: "https://github.com/acme/web-app/issues/77",
+			ci: null,
+		}),
+		item({
+			kind: "either",
+			number: 9,
+			label: "acme/api#9",
+			title: null,
+			state: "unknown",
+			ci: null,
+		}),
+	],
+	loading: false,
+};
+
+describe("a reference argument (#732)", () => {
+	it("offers the thread's pull requests with their state and CI, leaving out the issues", () => {
+		const [pr] = toFormFields(review, draft(), false, threadRefs);
+		expect(pr?.kind).toBe("reference");
+		expect(pr?.referencesNote).toBe("");
+		expect(pr?.references.map((r) => r.value)).toEqual(["acme/web-app#812", "acme/api#9"]);
+		expect(pr?.references[0]).toMatchObject({
+			label: "acme/web-app#812",
+			title: "Fix login",
+			itemKey: "acme/web-app#812",
+			tag: { kind: "pull", state: { label: "Open" }, ci: { status: "passed" } },
+			selected: false,
+		});
+	});
+
+	it("offers both kinds when it lists none, and marks the one picked", () => {
+		const either = {
+			...review,
+			args: [{ ...(review.args[0] ?? never()), kinds: [] }],
+		};
+		const [pr] = toFormFields(either, draft({ pr: "ACME/web-app#77" }), false, threadRefs);
+		expect(pr?.references.map((r) => r.value)).toEqual([
+			"acme/web-app#812",
+			"acme/web-app#77",
+			"acme/api#9",
+		]);
+		expect(pr?.references.find((r) => r.selected)?.value).toBe("acme/web-app#77");
+	});
+
+	it("says it is reading, then that the thread has none it takes", () => {
+		expect(
+			toFormFields(review, draft(), false, { items: [], loading: true })[0]?.referencesNote,
+		).toBe("Reading the thread's pull requests and issues…");
+		const issuesOnly = { items: [threadRefs.items[1] ?? never()], loading: false };
+		expect(toFormFields(review, draft(), false, issuesOnly)[0]?.referencesNote).toBe(
+			"This thread references no pull request yet. Type one below: owner/repo#12, #12 or its URL.",
+		);
+	});
+
+	it("takes a typed owner/repo#12, #12 or URL, and says how to write anything else", () => {
+		for (const typed of [
+			"acme/web-app#812",
+			"#812",
+			"812",
+			"https://github.com/acme/web-app/pull/812",
+		]) {
+			expect(isRunnable(review, draft({ pr: typed }))).toBe(true);
+		}
+		expect(toFormFields(review, draft({ pr: "the login fix" }), true)[0]?.error).toBe(
+			"Pick one of the thread's for Pull request, or write it as owner/repo#12, #12 or its URL.",
+		);
+		expect(isRunnable(review, draft())).toBe(false);
+	});
+
+	it("is read for, and picked to run at once, only where it applies", () => {
+		expect(hasReferenceArgument(review)).toBe(true);
+		expect(hasReferenceArgument(gate)).toBe(false);
+		expect(picksAndRuns(review)).toBe(true);
+		expect(picksAndRuns(gate)).toBe(false);
+		expect(withValue(draft({}, { tried: true }), "pr", "acme/web-app#812")).toEqual(
+			draft({ pr: "acme/web-app#812" }, { tried: true }),
+		);
+	});
+});

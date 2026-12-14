@@ -18,12 +18,15 @@ import {
 	mockServerInfo,
 	mockSession,
 	mockThread,
+	mockThreadOverview,
+	overviewOf,
 	starSpaces,
 	thread,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
 
 type Command = components["schemas"]["Command"];
+type Reference = components["schemas"]["ThreadReference"];
 
 const dev = channel("dev", "Building the hub with the hub");
 const root = message(
@@ -386,4 +389,161 @@ test("the catalog is live: a linked extension appears and an unlinked one goes, 
 		}),
 	);
 	await expect(palette(page).getByRole("option", { name: /Write my standup/ })).toHaveCount(0);
+});
+
+// A reference argument (#732): the hub's `/review` takes one of the thread's pull requests.
+const review: Command = {
+	extension_id: "hub",
+	extension_name: "Hub",
+	source: "hub",
+	id: "review",
+	kind: "prompt",
+	title: "Review a pull request",
+	description: "What a pull request changes, its risks, missing tests, and a verdict.",
+	effects: "read",
+	args: [
+		{
+			id: "pr",
+			title: "Pull request",
+			description: "One of the thread's pull requests, or owner/repo#812, #812 or its URL.",
+			type: "reference",
+			kinds: ["pull_request"],
+			required: true,
+		},
+	],
+	prompt: "Review the pull request {{arg.pr}}.",
+};
+
+const linkedPR: Reference = {
+	kind: "pull_request",
+	repo: "acme/web-app",
+	number: 812,
+	url: "https://github.com/acme/web-app/pull/812",
+	label: "acme/web-app#812",
+	title: "Fix the login redirect",
+	state: "open",
+	source: "webhook",
+	linked_by: "message",
+	ci: { state: "failed", done: 5, total: 5, failed: 2 },
+};
+const linkedIssue: Reference = {
+	kind: "issue",
+	repo: "acme/web-app",
+	number: 77,
+	url: "https://github.com/acme/web-app/issues/77",
+	label: "acme/web-app#77",
+	title: "Login fails on Safari",
+	state: "open",
+	source: "webhook",
+	linked_by: "message",
+};
+
+async function openReview(page: Page) {
+	await openPalette(page);
+	await page.keyboard.type("review a pull");
+	await expect(palette(page).getByRole("option", { name: /Review a pull request/ })).toBeVisible();
+	await page.keyboard.press("Enter");
+	return palette(page).getByRole("form", { name: "Review a pull request" });
+}
+
+test("⌘K → Review a pull request offers the thread's pull requests with state and CI, not its issues; one click runs it", async ({
+	page,
+}) => {
+	await setup(page);
+	await mockCommands(page, [gate, standup, review]);
+	await mockThreadOverview(page, "msg_root", () =>
+		overviewOf("msg_root", { references: [linkedPR, linkedIssue] }),
+	);
+	const asked = await mockRunCommand(page);
+	await openThread(page);
+
+	const form = await openReview(page);
+	const picks = form.getByRole("list", { name: "Pull request from this thread" });
+	const pr = picks.getByRole("button", { name: /acme\/web-app#812/ });
+	await expect(pr).toContainText("Open");
+	await expect(pr).toContainText("CI failed · 2 of 5");
+	await expect(pr).toContainText("Fix the login redirect");
+	await expect(picks.getByRole("button")).toHaveCount(1); // the issue is left out: it takes a pull request
+	await page.screenshot({ path: screenshotPath("732-reference-picker.png") });
+
+	await pr.click();
+	await expect(palette(page)).toBeHidden();
+	expect(asked).toEqual([
+		{
+			extension: "hub",
+			command: "review",
+			body: { thread: "msg_root", args: { pr: "acme/web-app#812" } },
+		},
+	]);
+});
+
+test("a thread with no pull request says so, and a typed owner/repo#12 runs; something else is refused before it is sent", async ({
+	page,
+}) => {
+	await setup(page);
+	await mockCommands(page, [gate, standup, review]);
+	await mockThreadOverview(page, "msg_root", () =>
+		overviewOf("msg_root", { references: [linkedIssue] }),
+	);
+	const asked = await mockRunCommand(page);
+	await openThread(page);
+
+	const form = await openReview(page);
+	await expect(form.getByRole("status")).toHaveText(
+		"This thread references no pull request yet. Type one below: owner/repo#12, #12 or its URL.",
+	);
+	const typed = form.getByRole("textbox", { name: /Pull request/ });
+	await typed.fill("the login fix");
+	await form.getByRole("button", { name: "Run" }).click();
+	await expect(form.getByRole("alert")).toHaveText(
+		"Pick one of the thread's for Pull request, or write it as owner/repo#12, #12 or its URL.",
+	);
+	expect(asked).toHaveLength(0);
+
+	await typed.fill("acme/web-app#9");
+	await form.getByRole("button", { name: "Run" }).click();
+	await expect(palette(page)).toBeHidden();
+	expect(asked).toEqual([
+		{
+			extension: "hub",
+			command: "review",
+			body: { thread: "msg_root", args: { pr: "acme/web-app#9" } },
+		},
+	]);
+});
+
+test("a bare /review in the composer opens its form with the thread's pull requests; /review #812 runs at once", async ({
+	page,
+}) => {
+	await setup(page);
+	await mockCommands(page, [gate, standup, review]);
+	await mockThreadOverview(page, "msg_root", () =>
+		overviewOf("msg_root", { references: [linkedPR] }),
+	);
+	const asked = await mockRunCommand(page);
+	const posts = await mockPost(page, "/v1/threads/msg_root/replies", ({ body }) =>
+		message("msg_new", "msg_root", annasAgent, body, "2026-12-01T10:08:00Z"),
+	);
+	await openThread(page);
+	const composer = page.getByRole("combobox", { name: "Reply in thread" });
+
+	await composer.pressSequentially("/review #812");
+	await composer.press("Enter");
+	await expect(composer).toHaveValue("");
+	expect(asked).toEqual([
+		{ extension: "hub", command: "review", body: { thread: "msg_root", args: { pr: "#812" } } },
+	]);
+
+	await composer.pressSequentially("/review");
+	await composer.press("Enter");
+	await expect(composer).toHaveValue("/review ");
+	await composer.press("Enter");
+	const form = palette(page).getByRole("form", { name: "Review a pull request" });
+	await expect(
+		form
+			.getByRole("list", { name: "Pull request from this thread" })
+			.getByRole("button", { name: /acme\/web-app#812/ }),
+	).toBeVisible();
+	expect(asked).toHaveLength(1); // nothing ran: the form waits for a pick
+	expect(posts).toHaveLength(0);
 });

@@ -93,6 +93,13 @@ func onInvoked(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain
 	if err != nil {
 		return err
 	}
+	if ev.References == nil {
+		ev.References = map[string]domain.Reference{}
+	}
+	refs, err := json.Marshal(ev.References)
+	if err != nil {
+		return err
+	}
 	var thread *string
 	if ev.ThreadID != "" {
 		thread = &ev.ThreadID
@@ -104,7 +111,7 @@ func onInvoked(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain
 	return q.InsertInvocation(ctx, InsertInvocationParams{
 		ID: ev.InvocationID, UserID: ev.UserID, ExtensionID: ev.ExtensionID, CommandID: ev.CommandID, Kind: ev.Kind, Effects: ev.Effects,
 		AgentID: ev.AgentID, InvokerID: ev.InvokerID, ThreadID: thread, Args: args, EventID: e.ID, CreatedAt: e.OccurredAt, Scope: e.Scope,
-		Source: source, ExtensionVersion: ev.ExtensionVersion,
+		Source: source, ExtensionVersion: ev.ExtensionVersion, Refs: refs,
 	})
 }
 

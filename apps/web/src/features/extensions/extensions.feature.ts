@@ -4,9 +4,11 @@ import type { CommandBus } from "@/core/commands/command-bus";
 import { CommandBusToken } from "@/core/commands/command-bus";
 import type { Container } from "@/core/di/container";
 import { defineFeature } from "@/core/di/feature";
+import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import { extensionsActions } from "./actions/extensions.action";
 import { createExtensionsAdapter, ExtensionsAdapterToken } from "./adapters/extensions.adapter";
 import { ChangeFormCommand, changeFormHandler } from "./commands/change-form.command";
+import { GetThreadReferencesCommand } from "./commands/get-thread-references.command";
 import { ListCommandsCommand } from "./commands/list-commands.command";
 import { NeedsThreadCommand, needsThreadHandler } from "./commands/needs-thread.command";
 import { createRunCommandHandler, RunCommandCommand } from "./commands/run-command.command";
@@ -32,10 +34,14 @@ const argumentsCommandView = defineCommandForm({
 function registerExtensionsFeature(container: Container, bus: CommandBus): void {
 	container
 		.register(ExtensionsAdapterToken, (c) => createExtensionsAdapter(c.resolve(HubApiClientToken)))
-		.register(ExtensionsServiceToken, (c) => new ExtensionsService(c.resolve(CommandBusToken)));
+		.register(
+			ExtensionsServiceToken,
+			(c) => new ExtensionsService(c.resolve(CommandBusToken), c.resolve(ViewScopeServiceToken)),
+		);
 	const adapter = container.resolve(ExtensionsAdapterToken);
 	bus
 		.register(ListCommandsCommand, ListCommandsCommand.handler(adapter))
+		.register(GetThreadReferencesCommand, GetThreadReferencesCommand.handler(adapter))
 		.register(RunCommandCommand, createRunCommandHandler(adapter))
 		.register(ChangeFormCommand, changeFormHandler)
 		.register(NeedsThreadCommand, needsThreadHandler);

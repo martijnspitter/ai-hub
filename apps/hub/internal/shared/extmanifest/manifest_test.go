@@ -92,6 +92,11 @@ func TestChecksTheFields(t *testing.T) {
 		"arg type":    {`type = "string"`, `type = "date"`, "type must be"},
 		"default":     {`default = "yesterday"`, `default = "tomorrow"`, "default is not valid"},
 		"req default": {`required = true`, "required = true\ndefault = \"x\"", "no use for a default"},
+		"kinds":       {`type = "string"`, "type = \"reference\"\nkinds = [\"commit\"]", "kinds must be"},
+		"kinds twice": {`type = "string"`, "type = \"reference\"\nkinds = [\"issue\", \"issue\"]", "kinds lists issue twice"},
+		"kinds type":  {`type = "string"`, "type = \"string\"\nkinds = [\"issue\"]", "kinds belong to type \"reference\" only"},
+		"ref default": {"type = \"string\"\nrequired = true", "type = \"reference\"\ndefault = \"#1\"", "a reference has no default"},
+		"ref options": {`type = "string"`, "type = \"reference\"\noptions = [\"a\"]", "options belong to type \"choice\" only"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -101,6 +106,21 @@ func TestChecksTheFields(t *testing.T) {
 				t.Fatalf("want a problem containing %q, got %v", c.want, err)
 			}
 		})
+	}
+}
+
+func TestAReferenceArgument(t *testing.T) {
+	t.Parallel()
+	src := strings.Replace(good, "type = \"string\"\nrequired = true", "type = \"reference\"\nkinds = [\"pull_request\"]\nrequired = true", 1)
+	m, err := extmanifest.Parse([]byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := m.Commands[0].Args[1]; a.Type != extmanifest.ArgReference || len(a.Kinds) != 1 || a.Kinds[0] != extmanifest.RefPullRequest {
+		t.Fatalf("parsed wrong: %+v", a)
+	}
+	if err := extmanifest.CheckCatalog(m); err != nil {
+		t.Fatalf("the catalog is valid: %v", err)
 	}
 }
 
@@ -119,6 +139,15 @@ func TestCheckValue(t *testing.T) {
 		{extmanifest.Arg{Type: "choice", Options: []string{"a", "b"}}, "c", false},
 		{extmanifest.Arg{Type: "string"}, "x\x1b[31m", false},
 		{extmanifest.Arg{Type: "string"}, strings.Repeat("x", 401), false},
+		{extmanifest.Arg{Type: "reference"}, "acme/web-app#812", true},
+		{extmanifest.Arg{Type: "reference"}, "#812", true},
+		{extmanifest.Arg{Type: "reference"}, "https://github.com/acme/web-app/pull/812", true},
+		{extmanifest.Arg{Type: "reference"}, "ENG-1234", true},
+		{extmanifest.Arg{Type: "reference"}, "the login fix", false},
+		{extmanifest.Arg{Type: "reference", Kinds: []string{"pull_request"}}, "https://github.com/acme/web-app/issues/9", false},
+		{extmanifest.Arg{Type: "reference", Kinds: []string{"pull_request"}}, "acme/web-app#9", true},
+		{extmanifest.Arg{Type: "reference", Kinds: []string{"pull_request"}}, "ENG-9", false},
+		{extmanifest.Arg{Type: "reference", Kinds: []string{"issue"}}, "https://github.com/acme/web-app/issues/9", true},
 	} {
 		if err := extmanifest.CheckValue(c.a, c.v); (err == nil) != c.ok {
 			t.Errorf("CheckValue(%+v, %q) = %v, want ok=%v", c.a, c.v, err, c.ok)
@@ -193,7 +222,7 @@ func TestTheExampleExtensionIsValid(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m.ID != "hub-examples" || len(m.Commands) != 3 {
+	if m.ID != "hub-examples" || len(m.Commands) != 4 {
 		t.Fatalf("the example's catalog: %+v", m)
 	}
 	known := regexp.MustCompile(`\{\{(thread|invoker|command|arg\.([a-z][a-z0-9-]*))\}\}`)

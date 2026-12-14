@@ -2,8 +2,63 @@ import { translate } from "@/core/i18n/translate";
 import { Button } from "@/shared/ui/button";
 import { IconButton } from "@/shared/ui/icon-button";
 import { Input } from "@/shared/ui/input";
+import { ReferenceTag } from "@/shared/ui/reference-tag";
 import { Select } from "@/shared/ui/select";
+import type { ReferenceOptionViewModel } from "../types/extensions.types";
 import { useArgumentForm } from "../use-cases/use-argument-form.use-case";
+
+// On a phone every control is at least 44px tall (docs/design/04 §10a).
+const pickClass =
+	"flex w-full flex-col items-start gap-0.5 rounded-control border border-line px-3 py-2 text-left hover:bg-hover focus-visible:outline-2 focus-visible:outline-focus aria-pressed:border-accent-strong aria-pressed:bg-selected max-md:min-h-11";
+
+/**
+ * The thread's pull requests and issues a reference argument takes (#732), each with its state and CI as the Overview
+ * shows them; picking one fills the field (and runs a command with no other argument). Still reading, or none: it says so,
+ * and a typed one works either way.
+ */
+function ReferencePicks({
+	label,
+	note,
+	references,
+	onPick,
+}: {
+	label: string;
+	note: string;
+	references: readonly ReferenceOptionViewModel[];
+	onPick: (value: string) => void;
+}) {
+	if (note !== "") {
+		return (
+			<p
+				role="status"
+				className="rounded-control bg-surface-sunken px-3 py-2 text-ink-muted text-sm"
+			>
+				{note}
+			</p>
+		);
+	}
+	return (
+		<ul aria-label={label} className="flex flex-col gap-1">
+			{references.map((ref) => (
+				<li key={ref.value}>
+					<button
+						type="button"
+						aria-pressed={ref.selected}
+						onClick={() => onPick(ref.value)}
+						className={pickClass}
+					>
+						<span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+							<ReferenceTag tag={ref.tag} itemKey={ref.itemKey}>
+								{ref.label}
+							</ReferenceTag>
+						</span>
+						{ref.title && <span className="text-ink-muted text-xs">{ref.title}</span>}
+					</button>
+				</li>
+			))}
+		</ul>
+	);
+}
 
 /**
  * The body of the command centre while an extension's command asks for its arguments (#668): a field per declared
@@ -48,6 +103,19 @@ export function ArgumentFormView({ param }: { param: string }) {
 								</span>
 							)}
 						</label>
+						{field.kind === "reference" && (
+							<ReferencePicks
+								label={translate("extensions.form.references.list", { name: field.label })}
+								note={field.referencesNote}
+								references={field.references}
+								onPick={(value) => handlers.onPick(field.id, value)}
+							/>
+						)}
+						{field.kind === "reference" && (
+							<span className="text-ink-muted text-xs">
+								{translate("extensions.form.references.typed")}
+							</span>
+						)}
 						{field.kind === "choice" ? (
 							<Select
 								aria-label={field.label}
@@ -62,6 +130,11 @@ export function ArgumentFormView({ param }: { param: string }) {
 								type="text"
 								inputMode={field.kind === "number" ? "numeric" : "text"}
 								autoFocus={index === 0}
+								placeholder={
+									field.kind === "reference"
+										? translate("extensions.form.references.placeholder")
+										: undefined
+								}
 								autoComplete="off"
 								value={field.value}
 								aria-invalid={field.error !== ""}

@@ -25,6 +25,10 @@ import (
 // who may read it; a thread they can't read is not found (messaging decides).
 type Placer func(ctx context.Context, a auth.Actor, ref string) (threadID, scope string, err error)
 
+// ThreadReferences reads the pull requests and issues of the thread ref names (any message id of it), as its Overview shows them,
+// for an actor who may read it (overview decides): what a `reference` argument is resolved against (#732).
+type ThreadReferences func(ctx context.Context, a auth.Actor, ref string) (domain.ThreadReferences, error)
+
 // Runners says whether an agent has a runner connected, inside the command's transaction (identity implements it).
 type Runners interface {
 	HasOnlineRunner(ctx context.Context, tx pgx.Tx, agentID string) (bool, error)
@@ -38,13 +42,15 @@ type Service struct {
 	place     Placer
 	runners   Runners
 	hub       domain.HubExtension
+	refs      ThreadReferences
 }
 
 // New creates the service. directory resolves the invoker's agent and the actors of an invocation (identity); place resolves a
 // thread (messaging); runners says whether the agent's runner is connected (identity); hub is the hub's own extension, the
-// commands every member has (hub-server embeds it, internal/server/hubcommands).
-func New(events *eventstore.Store, pool *pgxpool.Pool, directory auth.Directory, place Placer, runners Runners, hub domain.HubExtension) *Service {
-	return &Service{events: events, q: store.New(pool), directory: directory, place: place, runners: runners, hub: hub}
+// commands every member has (hub-server embeds it, internal/server/hubcommands); refs reads a thread's pull requests and issues
+// (overview).
+func New(events *eventstore.Store, pool *pgxpool.Pool, directory auth.Directory, place Placer, runners Runners, hub domain.HubExtension, refs ThreadReferences) *Service {
+	return &Service{events: events, q: store.New(pool), directory: directory, place: place, runners: runners, hub: hub, refs: refs}
 }
 
 var errNoAgent = kernel.NotFound("agent_not_found", "you have no personal agent", "Every person gets one when they first sign in.")
@@ -66,13 +72,14 @@ type Command struct {
 }
 
 // Invocation is a recorded invocation with its actors resolved. Prompt is set only when the daemon of its agent takes a hub
-// command (Start).
+// command (Start). References are the items its reference arguments name, as resolved when it was recorded (#732).
 type Invocation struct {
-	Row     store.CommandInvocation
-	Args    map[string]string
-	Agent   auth.Profile
-	Invoker auth.Profile
-	Prompt  string
+	Row        store.CommandInvocation
+	Args       map[string]string
+	References map[string]domain.Reference
+	Agent      auth.Profile
+	Invoker    auth.Profile
+	Prompt     string
 }
 
 // installerOf is whose catalog a request reads: a person's own, or, for an agent, its owner's. Nobody names another one.
@@ -222,12 +229,16 @@ func (s *Service) Run(ctx context.Context, a auth.Actor, idemKey, extensionID, c
 			return Invocation{}, err
 		}
 	}
+	thread, err := s.threadReferences(ctx, a, user, extensionID, commandID, ref)
+	if err != nil {
+		return Invocation{}, err
+	}
 	id := kernel.NewID("cmi")
 	_, err = eventstore.Execute(ctx, s.events, a.Command("run_command", idemKey, eventstore.HashRequest(extensionID, commandID, ref, args)),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
 			run := domain.Run{
 				InvocationID: id, UserID: user, ExtensionID: extensionID, AgentID: agentID, InvokerID: a.ID, ThreadID: threadID, Args: args,
-				OwnerTurn: a.Session == nil || a.Session.Scope == auth.ScopeAgent,
+				OwnerTurn: a.Session == nil || a.Session.Scope == auth.ScopeAgent, Thread: thread,
 			}
 			cmd, isHub := s.hubCommand(extensionID, commandID)
 			if isHub {
@@ -262,6 +273,34 @@ func (s *Service) Run(ctx context.Context, a auth.Actor, idemKey, extensionID, c
 		return Invocation{}, err
 	}
 	return s.invocation(ctx, id)
+}
+
+// threadReferences reads the thread's pull requests and issues when the command has a reference argument and runs in a thread
+// (#732), before the command's transaction: the Overview's read takes connections of its own. The command is read again, locked, in
+// the transaction; one that gained a reference argument in between resolves it against none, as typed.
+func (s *Service) threadReferences(ctx context.Context, a auth.Actor, user, extensionID, commandID, ref string) (domain.ThreadReferences, error) {
+	if ref == "" || s.refs == nil {
+		return domain.ThreadReferences{}, nil
+	}
+	cmd, isHub := s.hubCommand(extensionID, commandID)
+	if !isHub {
+		row, err := s.q.GetCommand(ctx, store.GetCommandParams{UserID: user, ExtensionID: extensionID, ID: commandID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.ThreadReferences{}, nil
+		}
+		if err != nil {
+			return domain.ThreadReferences{}, err
+		}
+		linked, err := toCommand(row)
+		if err != nil {
+			return domain.ThreadReferences{}, err
+		}
+		cmd = &linked
+	}
+	if cmd == nil || !slices.ContainsFunc(cmd.Args, func(arg domain.Arg) bool { return arg.Type == extmanifest.ArgReference }) {
+		return domain.ThreadReferences{}, nil
+	}
+	return s.refs(ctx, a, ref)
 }
 
 func (s *Service) invocation(ctx context.Context, id string) (Invocation, error) {
@@ -363,7 +402,11 @@ func toInvocation(row store.CommandInvocation, profiles map[string]auth.Profile)
 	if err := json.Unmarshal(row.Args, &args); err != nil {
 		return Invocation{}, err
 	}
-	return Invocation{Row: row, Args: args, Agent: profileOf(profiles, row.AgentID), Invoker: profileOf(profiles, row.InvokerID)}, nil
+	var refs map[string]domain.Reference
+	if err := json.Unmarshal(row.Refs, &refs); err != nil {
+		return Invocation{}, err
+	}
+	return Invocation{Row: row, Args: args, References: refs, Agent: profileOf(profiles, row.AgentID), Invoker: profileOf(profiles, row.InvokerID)}, nil
 }
 
 // Start takes a queued invocation of the caller's agent: it becomes running, once, for one process. Not the agent's: not found.

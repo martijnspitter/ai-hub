@@ -286,7 +286,8 @@ One run of a **Command**, recorded for an **Agent** (the invoker's own) in a **T
 command's argument form. It is queued until the daemon on the agent's runner takes it (it waits while the runner is offline), then runs
 one **Turn** in the thread (running), and ends done or failed with a reason. Recording it wakes nobody. A linked extension's prompt stays
 on the machine it was linked from; for one of the hub's own commands, the daemon gets the prompt from the hub, in the version the
-invocation recorded.
+invocation recorded. An argument may name one of the thread's pull requests or issues: the invocation records it with the state and CI
+the hub knew when it was run.
 _Avoid_: job, task, call
 
 ## Using the app

@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useSelector } from "react-redux";
+import type { OverviewReference } from "@/features/references";
 import {
 	type ExtensionsRootState,
 	selectCommands,
@@ -7,6 +8,7 @@ import {
 	selectInvocations,
 	selectLoaded,
 	selectMyUserId,
+	selectReferences,
 } from "../store/extensions.slice";
 import type { CatalogCommand, FormDraft, Invocation } from "../types/extensions.types";
 
@@ -25,6 +27,13 @@ export function useCatalogLoadedRepository(): boolean {
 /** What is typed into the argument form of this view scope. */
 export function useFormDraftRepository(scope: string): FormDraft {
 	return useSelector((state: ExtensionsRootState) => selectForm(state, scope)) ?? noDraft;
+}
+
+/** The thread's pull requests and issues read for the argument form of this view scope; undefined before the read answered. */
+export function useThreadReferencesRepository(
+	scope: string,
+): readonly OverviewReference[] | undefined {
+	return useSelector((state: ExtensionsRootState) => selectReferences(state, scope));
 }
 
 /** Every invocation the events told about, oldest first. */

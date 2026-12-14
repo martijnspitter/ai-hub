@@ -360,9 +360,10 @@ describe("the Extensions group (#668)", () => {
 		required: true,
 		default: "",
 		options: [],
+		kinds: [],
 	} as const;
 	const commands = [
-		command("gate", "Is this needed?", [{ ...ticket, options: [] }]),
+		command("gate", "Is this needed?", [{ ...ticket, options: [], kinds: [] }]),
 		command("standup", "Write my standup", []),
 	];
 	const run = { ...base, commands };

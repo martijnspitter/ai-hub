@@ -3,7 +3,8 @@
 An **extension** is a folder with a `hub-extension.toml` and the Markdown prompts it points at
 ([ADR-0038](../../docs/adr/0038-extensions-and-commands.md)). This one is an example to link and to copy from. Its commands:
 `gate` (the project-management gate on an issue number or a text), `standup` (three lines on what my agent's threads did),
-`summarize` (the thread so far).
+`summarize` (the thread so far), `review` (a pull request: its argument is a `reference`, #732, so `⌘K` and `/review` offer the
+thread's pull requests, and the prompt gets the one picked with its state and CI).
 
 Every hub already has commands of these names (the hub's own, `packages/hub-commands`). Linking this one shows how your own
 win: `/gate` and `hub command run gate` become this extension's, and the hub's stays `hub/gate`.

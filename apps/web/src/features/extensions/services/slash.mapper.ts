@@ -95,3 +95,14 @@ export function parseSlash(text: string, commands: readonly CatalogCommand[]): S
 	}
 	return { command, args };
 }
+
+/**
+ * A line that names a command and nothing else, while it needs a pull request or an issue (#732): `/review` opens the
+ * command's form, which offers the thread's, instead of running and being refused.
+ */
+export function needsReferencePick(run: SlashRun): boolean {
+	return (
+		Object.keys(run.args).length === 0 &&
+		run.command.args.some((arg) => arg.type === "reference" && arg.required)
+	);
+}

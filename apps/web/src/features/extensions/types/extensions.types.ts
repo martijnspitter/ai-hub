@@ -1,13 +1,18 @@
+import type { ReferenceTagViewModel } from "@/shared/ui/reference-tag";
+
 /** An argument of a command, as its manifest declares it (`list_commands`, ADR-0038). */
 export interface CatalogArg {
 	readonly id: string;
 	readonly title: string;
 	readonly description: string;
-	readonly type: "string" | "integer" | "boolean" | "choice";
+	/** `reference` (#732): one of the thread's pull requests or issues, or one typed as `owner/repo#12`, `#12` or a URL. */
+	readonly type: "string" | "integer" | "boolean" | "choice" | "reference";
 	readonly required: boolean;
 	/** "" when the argument has none. */
 	readonly default: string;
 	readonly options: string[];
+	/** What a `reference` takes: `pull_request`, `issue`; empty is both. */
+	readonly kinds: string[];
 }
 
 /**
@@ -77,4 +82,17 @@ export interface RunCommandRequest {
 	/** Any message id of the thread it runs in. */
 	readonly thread: string;
 	readonly args: Readonly<Record<string, string>>;
+}
+
+/** A pull request or issue of the thread a `reference` argument offers (#732), as the form lists it. */
+export interface ReferenceOptionViewModel {
+	/** What picking it sends: its short form (`acme/web-app#812`, `ENG-1234`). */
+	readonly value: string;
+	readonly label: string;
+	readonly title: string | null;
+	/** `acme/web-app#12`, `linear:ENG-1234`: marks the tag's state and CI parts. */
+	readonly itemKey: string;
+	/** Its kind, state and CI as the one reference tag (#729), as the Overview shows it. */
+	readonly tag: ReferenceTagViewModel;
+	readonly selected: boolean;
 }

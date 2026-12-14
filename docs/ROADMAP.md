@@ -298,8 +298,16 @@ says the grip is back.
     `hub command list` with nothing linked. Checked and through the secret guard at start; `source: hub | linked` on a command and an
     invocation. Your own linked command wins the bare `/gate` (web and CLI resolve alike); the hub's stays `/hub/gate`. The daemon gets a
     hub command's prompt in `start_command_invocation`'s response, in the version the invocation recorded (an upgrade in between fails
-    it); `hub command show` prints any command's prompt. **Left:** the admin's offer, withdraw and turn off (#738), the thread's pull
-    request as an argument (#732), reading a hub command's prompt in `⌘K`.
+    it); `hub command show` prints any command's prompt. **Left:** the admin's offer, withdraw and turn off (#738), reading a hub
+    command's prompt in `⌘K`.
+  - **The thread's pull request or issue as an argument (#732, **done**; API 0.4.26, migration 00078):** a manifest argument
+    `type = "reference"` (optional `kinds = ["pull_request", "issue"]`). `⌘K`'s argument form offers the thread's pull requests and issues
+    (the Overview's, with state and CI, filtered by `kinds`; one click runs a command with no other argument), a bare `/review` opens that
+    form, and a typed `owner/repo#12`, `#12` or URL works everywhere (`hub command run review --arg pr=acme/web-app#812`). `run_command`
+    resolves it against the thread's references (`CommandInvocation.references`; one the thread doesn't reference is taken as typed, state
+    `unknown`); the daemon puts it in the prompt as one line (`acme/web-app#812 Fix login (open, CI passed)`) and the item in
+    `HUB_COMMAND_CONTEXT_JSON` under `references.<arg id>`. The hub's `review`, `ci` and `show-me` use it (hub extension 1.1.0; `show-me`
+    takes a pull request, no longer a branch); the example extension has a `review`.
 - **Personal connections:** a person connects their own Linear or GitHub, so their agent can use it on their behalf.
 - Slack notifications.
 

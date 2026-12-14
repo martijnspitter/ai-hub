@@ -15,11 +15,13 @@ never the copy.
 | `/decide` | The thread's discussion as options and a recommendation, ending in a draft ask or ADR. |
 | `/release-notes [since]` | Notes from the pull requests merged since the last tag, grouped by type. |
 | `/explain <path, symbol or PR>` | How a piece of code works, for someone new to it, with a small diagram. |
-| `/show-me <PR or branch>` | The parts a change touches and the flow before and after, as diagrams. |
+| `/show-me <PR>` | The parts a pull request touches and the flow before and after, as diagrams. |
 
 All are prompt commands with `effects = "read"`: the invoker's own agent reads and answers in the thread, and changes nothing.
 They use what that agent reaches on its runner (`gh`, a checkout of the thread's repository) and say so when it isn't there;
-they need no connection.
+they need no connection. `/review`, `/ci` and `/show-me` take a pull request as a `reference` argument (#732): `⌘K` and `/name`
+offer the thread's pull requests, and the prompt gets the one picked on one line with its state and CI as the hub knew them
+(`acme/web-app#812 Fix login (open, CI passed)`); a typed `owner/repo#812`, `#812` or URL works too.
 
 - **Read before you run:** `hub command show hub/<id>` prints a prompt.
 - **Your own win:** a command you linked with the same id takes the bare `/gate`; this one stays `/hub/gate`.

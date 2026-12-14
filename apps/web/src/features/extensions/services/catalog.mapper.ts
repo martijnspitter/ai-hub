@@ -9,6 +9,7 @@ interface ArgDeclaration {
 	readonly required: boolean;
 	readonly default?: string;
 	readonly options?: readonly string[];
+	readonly kinds?: readonly string[];
 }
 
 interface CommandDeclaration {
@@ -44,6 +45,7 @@ export function toCatalogCommand(
 			required: arg.required,
 			default: arg.default ?? "",
 			options: [...(arg.options ?? [])],
+			kinds: [...(arg.kinds ?? [])],
 		})),
 	};
 }

@@ -15,6 +15,7 @@ import (
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/extmanifest"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/references"
 )
 
 // Command invocations (ADR-0038, #430 slice 2). `hub command run` records an invocation for the invoker's own agent; the
@@ -140,10 +141,18 @@ func (d *Daemon) prepareCommand(ctx context.Context, inv client.CommandInvocatio
 	for id, v := range inv.Args {
 		vars["arg."+id] = oneLine(v)
 	}
+	var refs map[string]client.CommandReference
+	if inv.References != nil {
+		refs = *inv.References
+	}
+	for id, ref := range refs {
+		vars["arg."+id] = ReferenceLine(ref) // a reference argument: the item as the hub resolved it (#732)
+	}
 	run.prompt = extmanifest.RenderPrompt(text, vars)
 	raw, err := json.Marshal(commandContext{
 		Command: run.ref(), Invocation: inv.Id, Thread: thread, Message: thread,
 		Invoker: commandActor{ID: inv.Invoker.Id, Type: string(inv.Invoker.Type), Handle: inv.Invoker.Handle, Name: inv.Invoker.DisplayName}, Arguments: inv.Args,
+		References: refs,
 	})
 	if err != nil {
 		return nil, err
@@ -184,6 +193,21 @@ type commandContext struct {
 	Message    string            `json:"message"`
 	Invoker    commandActor      `json:"invoker"`
 	Arguments  map[string]string `json:"arguments"`
+	// References: the pull request or issue each reference argument names, by argument id, as the hub resolved it (#732).
+	References map[string]client.CommandReference `json:"references,omitempty"`
+}
+
+// ReferenceLine is a reference argument's item as its prompt gets it, on one line: `acme/web-app#812 Fix login (open, CI passed)`.
+func ReferenceLine(r client.CommandReference) string {
+	title := ""
+	if r.Title != nil {
+		title = *r.Title
+	}
+	var ci *references.CI
+	if r.Ci != nil {
+		ci = &references.CI{State: r.Ci.State, Done: r.Ci.Done, Total: r.Ci.Total, Failed: r.Ci.Failed}
+	}
+	return references.Line(r.Label, title, r.State, ci)
 }
 
 type commandActor struct {

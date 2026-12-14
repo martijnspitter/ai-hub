@@ -1,6 +1,13 @@
 import type { CommandFailure } from "@/core/commands/command";
 import { translate } from "@/core/i18n/translate";
-import type { CatalogArg, CatalogCommand, FormDraft, FormRefusal } from "../types/extensions.types";
+import { type OverviewReference, referenceRow } from "@/features/references";
+import type {
+	CatalogArg,
+	CatalogCommand,
+	FormDraft,
+	FormRefusal,
+	ReferenceOptionViewModel,
+} from "../types/extensions.types";
 
 /** One field of an argument form, built from the declared schema. */
 export interface FormFieldViewModel {
@@ -8,10 +15,17 @@ export interface FormFieldViewModel {
 	readonly label: string;
 	readonly description: string;
 	readonly required: boolean;
-	/** `text` types it (`integer` with a number keyboard), `choice` picks one of `options`. */
-	readonly kind: "text" | "number" | "choice";
+	/**
+	 * `text` types it (`integer` with a number keyboard), `choice` picks one of `options`, `reference` picks one of the
+	 * thread's pull requests and issues (`references`) or types one (#732).
+	 */
+	readonly kind: "text" | "number" | "choice" | "reference";
 	readonly value: string;
 	readonly options: readonly { readonly value: string; readonly label: string }[];
+	/** A `reference`: the thread's pull requests and issues it takes; empty for other kinds. */
+	readonly references: readonly ReferenceOptionViewModel[];
+	/** A `reference`: what shows instead of the list (still reading, or none it takes); "" when the list shows. */
+	readonly referencesNote: string;
 	/** What is wrong with the value, from the form or from the hub's refusal; "" when nothing is. */
 	readonly error: string;
 }
@@ -28,10 +42,20 @@ function fieldValue(arg: CatalogArg, draft: FormDraft): string {
 	return draft.values[arg.id] ?? arg.default;
 }
 
+/**
+ * The forms a reference is typed in, as the hub reads them (shared/references in Go): a GitHub pull request or issue URL,
+ * `owner/repo#12`, `#12` or `12`, a Linear issue's key or URL. Which item it is, and whether the thread has it, the hub says.
+ */
+const typedReference =
+	/^(?:https?:\/\/(?:www\.)?github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]+\/(?:pull|issues)\/[1-9]\d*(?:[#?/]\S*)?|[A-Za-z0-9-]+\/[A-Za-z0-9._-]+#[1-9]\d*|#?[1-9]\d*|[A-Za-z][A-Za-z0-9]{1,9}-[1-9]\d*|https?:\/\/(?:www\.)?linear\.app\/\S+)$/;
+
 /** Why a value can't be sent, or "": checked like the hub does, so the person sees it before it is refused. */
 function problemWith(arg: CatalogArg, value: string): string {
 	if (value.trim() === "") {
 		return arg.required ? translate("extensions.form.required", { name: arg.title }) : "";
+	}
+	if (arg.type === "reference" && !typedReference.test(value.trim())) {
+		return translate("extensions.form.reference", { name: arg.title });
 	}
 	if (arg.type === "integer" && !/^-?\d+$/.test(value.trim())) {
 		return translate("extensions.form.integer", { name: arg.title });
@@ -82,11 +106,83 @@ export function refusedArgument(
 	return command.args.find((arg) => arg.id === refusal.field)?.id ?? null;
 }
 
+/** The thread's pull requests and issues as the form has them: read from its Overview, or still being read. */
+export interface ThreadReferences {
+	readonly items: readonly OverviewReference[];
+	/** The Overview hasn't answered yet. */
+	readonly loading: boolean;
+}
+
+/** Whether a reference argument takes an item: a Linear issue is an issue, a mention (`either`) may be both. */
+function takes(arg: CatalogArg, item: OverviewReference): boolean {
+	const kind = item.provider === "linear" ? "issue" : item.kind;
+	return arg.kinds.length === 0 || kind === "either" || arg.kinds.includes(kind);
+}
+
+/** "The thread references no pull request yet": what a reference argument takes, in words. */
+function noneNote(arg: CatalogArg): string {
+	const pr = arg.kinds.includes("pull_request");
+	const issue = arg.kinds.includes("issue");
+	if (pr && !issue) {
+		return translate("extensions.form.references.nonePullRequest");
+	}
+	if (issue && !pr) {
+		return translate("extensions.form.references.noneIssue");
+	}
+	return translate("extensions.form.references.none");
+}
+
+/** The thread's pull requests and issues a reference argument offers, and the one picked (by its short form). */
+function referenceOptions(
+	arg: CatalogArg,
+	value: string,
+	refs: ThreadReferences,
+): { references: ReferenceOptionViewModel[]; referencesNote: string } {
+	if (arg.type !== "reference") {
+		return { references: [], referencesNote: "" };
+	}
+	const picked = value.trim().toLowerCase();
+	const references = refs.items
+		.filter((item) => takes(arg, item))
+		.map((item) => {
+			const row = referenceRow(item);
+			return {
+				value: item.label,
+				label: row.label,
+				title: row.title,
+				itemKey: row.itemKey,
+				tag: row.tag,
+				selected: picked !== "" && picked === item.label.toLowerCase(),
+			};
+		});
+	if (references.length > 0) {
+		return { references, referencesNote: "" };
+	}
+	return {
+		references,
+		referencesNote: refs.loading ? translate("extensions.form.references.loading") : noneNote(arg),
+	};
+}
+
+/** How a field is filled in: picked from a list, a choice, a number or text. */
+function fieldKind(arg: CatalogArg, options: readonly string[]): FormFieldViewModel["kind"] {
+	if (arg.type === "reference") {
+		return "reference";
+	}
+	if (options.length > 0) {
+		return "choice";
+	}
+	return arg.type === "integer" ? "number" : "text";
+}
+
+const noReferences: ThreadReferences = { items: [], loading: false };
+
 /** The form's fields, with each one's value and what is wrong with it (shown once the person tried to run). */
 export function toFormFields(
 	command: CatalogCommand,
 	draft: FormDraft,
 	showProblems: boolean,
+	refs: ThreadReferences = noReferences,
 ): FormFieldViewModel[] {
 	const refused = refusedArgument(command, draft.refusal);
 	return command.args.map((arg) => {
@@ -98,7 +194,8 @@ export function toFormFields(
 			label: arg.title,
 			description: arg.description,
 			required: arg.required,
-			kind: options.length > 0 ? "choice" : arg.type === "integer" ? "number" : "text",
+			kind: fieldKind(arg, options),
+			...referenceOptions(arg, value, refs),
 			value,
 			options: [
 				...(arg.required || arg.default !== "" || options.length === 0
@@ -109,6 +206,21 @@ export function toFormFields(
 			error: own || (refused === arg.id && draft.refusal ? refusalText(draft.refusal) : ""),
 		};
 	});
+}
+
+/** Whether the command takes a pull request or an issue of the thread: the form reads the thread's then. */
+export function hasReferenceArgument(command: CatalogCommand | undefined): boolean {
+	return command?.args.some((arg) => arg.type === "reference") ?? false;
+}
+
+/** Picking a reference runs the command at once when it is the command's only argument (#732): one click. */
+export function picksAndRuns(command: CatalogCommand): boolean {
+	return command.args.length === 1;
+}
+
+/** The draft with a value picked (a reference from the list): the hub's last refusal no longer applies. */
+export function withValue(draft: FormDraft, id: string, value: string): FormDraft {
+	return { ...draft, values: { ...draft.values, [id]: value }, refusal: null };
 }
 
 /** Whether the values as they stand can be sent. */
