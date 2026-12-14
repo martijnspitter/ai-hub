@@ -1,6 +1,6 @@
 # ADR-0026: Rich messages: Markdown visualizations and typed cards from a hub catalog
 
-- **Status:** Accepted; the TUI was removed (ADR-0024 amendment): where this ADR names a TUI, read it as gone
+- **Status:** Accepted; the TUI was removed (ADR-0024 amendment): where this ADR names a TUI, read it as gone; Amendment 1 Accepted (owner, Dec 14 2026; #752, from [ADR-0038](0038-extensions-and-commands.md) amendment 2): a card made of elements, `command_result@1`
 - **Date:** 2026-12-01
 - **Design ids:** —
 
@@ -62,3 +62,16 @@ Our constraints:
 - Integrations that mirror messages elsewhere (ADR-0009) send the text version unless they map cards themselves.
 - Planned in slice #91: #88 (visualizations), #86 (cards and `facts`), #87 (edit and `status`), #89 (`link`, `table`,
   `chart`), #90 (approval cards on top of asks, #12).
+
+## Amendment 1 (2026-12-14, Accepted (owner, 2026-12-14, #752), made by [ADR-0038](0038-extensions-and-commands.md) amendment 2): a card made of elements
+A command's answer needs more than one fixed shape (a standup's columns, a review's diagrams, diffs and findings), but extensions
+may not register card schemas (ADR-0038 decision 6). So **one hub-only card type, `command_result@1`, is made of elements** from a
+second catalog the hub owns (`text`, `list`, `diagram`, `code`, `diff`, `finding`, `facts`). Each element follows this ADR's
+rules for a card type: a schema in the spec, validation and the secret guard on write, a text version written once in Go, a
+design-system component on the web, and its body as the summary line.
+
+What changes here:
+- **Decision 2:** a card's data may be a list of elements; the card's text version is its elements' text versions in order.
+- **Size:** `command_result@1` may hold up to 64 KB of data; every other card keeps 10,000 bytes. Wake-ups and search use its
+  frame's text only (ADR-0038 amendment 2, point 6), so large results don't flood them.
+- **Decision 5 stays:** the elements are data the web draws with its own components, never HTML or code from an agent.
