@@ -236,8 +236,12 @@ test("the CI event line is compact, says how many checks failed, and names the a
 	);
 
 	const line = messages(page).getByRole("region", { name: "Event from GitHub" });
-	await expect(line).toContainText("GitHub · CI failed on acme/web-app#812");
-	await expect(line.getByText("2 of 5 checks failed")).toBeVisible();
+	await expect(line).toContainText("GitHub · CI failed");
+	// The pull request's tag (#729) says how it came out: "2/5", titled "2 of 5 checks failed".
+	const ci = line.locator('[data-reference-tag] [data-reference-tag-ci="failed"]');
+	await expect(ci).toHaveAttribute("title", "2 of 5 checks failed");
+	await expect(ci).toContainText("2/5");
+	await expect(line.getByRole("link", { name: "acme/web-app#812" })).toBeVisible();
 	await expect(
 		messages(page).getByTestId("event-mentions").locator("[data-mention]"),
 	).toContainText("@anna/agent");

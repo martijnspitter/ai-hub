@@ -1,14 +1,17 @@
 import type { ComponentProps } from "react";
 import { cx } from "@/shared/lib/cx";
-import { Badge, type BadgeTone } from "@/shared/ui/badge";
 import { Icon } from "@/shared/ui/icon";
+import { ReferenceLink } from "@/shared/ui/reference-link";
+import { ReferenceTag } from "@/shared/ui/reference-tag";
+import type { ExternalEventTag } from "../types/card.types";
 
 export interface ExternalEventCardProps extends Omit<ComponentProps<"section">, "title"> {
+	/** The glyph before a line without a tag. */
 	readonly icon: "pullRequest" | "issue";
-	/** "GitHub · Pull request acme/web-app#812 merged". */
+	/** "GitHub · merged", before the item's tag; "Linear · anna commented on ENG-1234" for a comment. */
 	readonly line: string;
-	/** Null for a comment, which has no state of its own. */
-	readonly state: { readonly label: string; readonly tone: BadgeTone } | null;
+	/** The item as one reference tag with its state (and a finished CI); null for a comment, which has no state. */
+	readonly tag: ExternalEventTag | null;
 	/** A Linear comment: its text (data) or what to say instead, and "edited"; null for any other entry. */
 	readonly comment: {
 		readonly body: string | null;
@@ -23,15 +26,30 @@ export interface ExternalEventCardProps extends Omit<ComponentProps<"section">, 
 	readonly url: string | null;
 }
 
+/** The tag's label: the item's link, opened through the app like a link in a message, or its page, or its name alone. */
+function TagLabel({ tag }: { tag: ExternalEventTag }) {
+	if (tag.reference) {
+		return <ReferenceLink reference={tag.reference} text={tag.label} className="hover:underline" />;
+	}
+	if (tag.url) {
+		return (
+			<a href={tag.url} target="_blank" rel="noopener noreferrer" className="hover:underline">
+				{tag.label}
+			</a>
+		);
+	}
+	return <>{tag.label}</>;
+}
+
 /**
  * The `external_event@1` card (#636, #643): one compact event line from an outside system, marked with its source and
- * drawn apart from the people's messages (no author, no avatar, quiet colours). The title and a comment's text are
- * text, never markup. A comment folds under its line (`<details>`, open as it arrives).
+ * drawn apart from the people's messages (no author, no avatar, quiet colours), with the item as one reference tag
+ * (#729). The title and a comment's text are text, never markup. A comment folds under its line (`<details>`, open as it arrives).
  */
 export function ExternalEventCardView({
 	icon,
 	line,
-	state,
+	tag,
 	comment,
 	title,
 	withheld,
@@ -39,28 +57,23 @@ export function ExternalEventCardView({
 	className,
 	...props
 }: ExternalEventCardProps) {
-	const text = (
-		<>
-			<Icon name={icon} className="size-3.5" />
-			<span>{line}</span>
-		</>
-	);
-	// A comment's line is what folds it, so it is not a link: its issue's page is the title's link below it.
+	// With a tag the line is its words, and the tag's label is the link. A comment's line is what folds it, so it is not
+	// a link: its issue's page is the title's link below it.
 	const head = (
 		<>
-			{url && !comment ? (
-				<a
-					href={url}
-					target="_blank"
-					rel="noopener noreferrer"
-					className="inline-flex items-center gap-1.5 underline decoration-line underline-offset-2 hover:text-ink"
-				>
-					{text}
-				</a>
+			{tag ? (
+				<>
+					<span>{line}</span>
+					<ReferenceTag tag={tag.view}>
+						<TagLabel tag={tag} />
+					</ReferenceTag>
+				</>
 			) : (
-				<span className="inline-flex items-center gap-1.5">{text}</span>
+				<span className="inline-flex items-center gap-1.5">
+					<Icon name={icon} className="size-3.5" />
+					<span>{line}</span>
+				</span>
 			)}
-			{state && <Badge tone={state.tone}>{state.label}</Badge>}
 			{comment?.edited && <span>{comment.edited}</span>}
 		</>
 	);

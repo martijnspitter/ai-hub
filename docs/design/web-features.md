@@ -111,8 +111,9 @@ view model (a card of an unknown type or with data of the wrong shape isn't draw
 chart; an old `status@1` card is `status-note.view.tsx`, one line to the thread's Overview, #600). Copy is `card.*`. No events, commands or state of its own: the approval card's buttons call handlers `chat` passes in (its
 `answer_ask` actions and confirmation), and the `handoff@1` and `approval@1` cards arrive as `message.card_updated|posted`, which
 `channels` projects. The hub-only `external_event@1` card (#636, ADR-0037 decision 2) is an **event line**: `external-event-card.view.tsx`
-draws one compact, source-marked entry ("GitHub · Pull request acme/web-app#812 merged", a state pill, the title as text, "withheld: secret detected"
-instead of a title that held a secret), never a person's message. `toEventRuns` turns a thread's messages into rows: event lines that follow
+draws one compact, source-marked entry ("GitHub · merged", then the item as one reference tag with its state now and, after a finished CI, its
+outcome (#729, `referenceTag` of `references`); a Linear comment names its issue in words instead; the title as text, "withheld: secret
+detected" instead of a title that held a secret), never a person's message. `toEventRuns` turns a thread's messages into rows: event lines that follow
 each other are one `events` row, folded into "N events from GitHub" (`<details>`, no state) from four on (`EVENT_FOLD_AT`); `EventRunView`
 draws it, and the thread's `?message=` focus opens the fold it is in. Public surface: `CardView`, `EventRunView`, `toCardViewModels`, `toEventRuns` and the card types.
 

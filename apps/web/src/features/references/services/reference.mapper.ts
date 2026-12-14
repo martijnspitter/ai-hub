@@ -47,13 +47,16 @@ const linkedByKeys: Record<string, Key> = {
 	link: "overview.references.linkedBy.link",
 };
 
-const isLinear = (item: OverviewReference) => item.provider === "linear";
+/** What a reference tag is drawn from: the Overview's item, or an event line's card (#729). */
+type TagSource = Pick<OverviewReference, "kind" | "state" | "provider" | "status" | "ci">;
+
+const isLinear = (item: Pick<OverviewReference, "provider">) => item.provider === "linear";
 
 /**
  * A pull request's CI (#646) as the tag shows it: its result, "CI failed · 2 of 5" for hover and assistive technology,
  * and "2/5" in the tag. Null when the hub knows of no check, for an issue, and for a state a newer hub adds.
  */
-function ciOf(item: OverviewReference): ReferenceTagCI | null {
+function ciOf(item: TagSource): ReferenceTagCI | null {
 	const ci = item.ci;
 	if (!ci || isLinear(item)) {
 		return null;
@@ -86,7 +89,7 @@ function ciOf(item: OverviewReference): ReferenceTagCI | null {
  * What the tag says it is. A Linear issue is an issue; an item written `owner/repo#12` whose state or CI only a pull
  * request has is a pull request.
  */
-function kindOf(item: OverviewReference, ci: ReferenceTagCI | null): KindWords {
+function kindOf(item: TagSource, ci: ReferenceTagCI | null): KindWords {
 	if (isLinear(item)) {
 		return linear;
 	}
@@ -122,7 +125,7 @@ const issueIcon = (state: string): IconName => (state === "closed" ? "done" : "i
  * A Linear issue's state is the team's own word for its status ("In progress"); the tone says whether it is still open
  * or completed or canceled (ADR-0037, #643). A hub that sends no status gets the plain state.
  */
-function linearStateOf(item: OverviewReference): ReferenceTagState | null {
+function linearStateOf(item: TagSource): ReferenceTagState | null {
 	if (item.state !== "open" && item.state !== "closed") {
 		return null;
 	}
@@ -138,7 +141,7 @@ function linearStateOf(item: OverviewReference): ReferenceTagState | null {
  * The item as one reference tag (#729): a pull request (split: its state and CI), an issue, GitHub or Linear (rail:
  * its state, the circle dot or, once closed, the check), or an item of unknown kind. The state is null when the hub says `unknown` or one we don't know.
  */
-export function referenceTag(item: OverviewReference): ReferenceTagViewModel {
+export function referenceTag(item: TagSource): ReferenceTagViewModel {
 	const ci = ciOf(item);
 	const { kind, label } = kindOf(item, ci);
 	return {

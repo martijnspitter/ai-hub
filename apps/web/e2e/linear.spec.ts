@@ -1,7 +1,8 @@
 // Linear in the thread (#643, ADR-0037, #425): the Overview lists a Linear issue with its status, assignee and priority;
-// a key in a message links with a status pill when the hub knows the issue; status changes and comments are event lines;
-// "Link a Linear issue" (the header, ⌘K), "Unlink" and "Start a thread from a Linear issue" are actions; everything is
-// live through `thread.linked_item_changed` and `thread.issue_unlinked`. With no connection a key stays plain text.
+// a key in a message links in a reference tag with its status (#729) when the hub knows the issue; status changes and
+// comments are event lines; "Link a Linear issue" (the header, ⌘K), "Unlink" and "Start a thread from a Linear issue" are
+// actions; everything is live through `thread.linked_item_changed` and `thread.issue_unlinked`. With no connection a key
+// stays plain text.
 import type { components } from "../src/shared/api/schema.gen";
 import { expect, type Page, test } from "./fixtures";
 import {
@@ -393,10 +394,13 @@ test("a status change is a compact line from Linear, never a person's message", 
 	);
 
 	const line = messages(page).getByRole("region", { name: "Event from Linear" });
-	await expect(line).toContainText("Linear · ENG-1234 → Done");
-	await expect(line.getByText("Done", { exact: true })).toBeVisible();
+	await expect(line).toContainText("Linear · moved to");
+	// The issue is one reference tag (#729): a rail like a GitHub issue's, its status in the team's own word.
+	const tag = line.locator("[data-reference-tag]");
+	await expect(tag).toHaveAttribute("data-reference-tag", "rail");
+	await expect(tag.getByText("Done", { exact: true })).toBeVisible();
+	await expect(tag.getByRole("link", { name: "ENG-1234" })).toHaveAttribute("href", issueUrl);
 	await expect(line.getByText("Fix the login redirect")).toBeVisible();
-	await expect(line.getByRole("link")).toHaveAttribute("href", issueUrl);
 	await expect(messages(page).getByRole("article")).toHaveCount(1);
 });
 

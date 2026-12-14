@@ -1,6 +1,7 @@
 // Live pull request and issue state in the thread (#636, ADR-0037): the Overview's "Pull requests and issues" with
-// state, title, author and reviewers; a state pill beside a link in a message; the hub's event lines ("GitHub · Pull
-// request acme/web-app#812 merged"), folded when there are many; and `thread.linked_item_changed` moving a pill live.
+// state, title, author and reviewers; a link in a message as one reference tag with its state (#729); the hub's event
+// lines ("GitHub · merged", then the item's tag), folded when there are many; and `thread.linked_item_changed` moving a
+// state live.
 // With no connection nothing is drawn that wasn't before.
 import type { components } from "../src/shared/api/schema.gen";
 import { expect, type Page, test } from "./fixtures";
@@ -175,10 +176,14 @@ test("the hub's event lines are drawn as compact entries from GitHub, never as a
 	);
 
 	const line = messages(page).getByRole("region", { name: "Event from GitHub" });
-	await expect(line).toContainText("GitHub · Pull request acme/web-app#812 merged");
-	await expect(line.getByText("Merged", { exact: true })).toBeVisible();
+	await expect(line).toContainText("GitHub · merged");
+	// The item is one reference tag (#729): its link, its state now.
+	const tag = line.locator("[data-reference-tag]");
+	await expect(tag).toHaveAttribute("data-reference-tag", "split");
+	await expect(tag).toContainText("Pull request");
+	await expect(tag.getByText("Merged", { exact: true })).toBeVisible();
+	await expect(tag.getByRole("link", { name: "acme/web-app#812" })).toHaveAttribute("href", prUrl);
 	await expect(line.getByText("Fix the login redirect")).toBeVisible();
-	await expect(line.getByRole("link")).toHaveAttribute("href", prUrl);
 	// One message by a person, no entry with an author for the event.
 	await expect(messages(page).getByRole("article")).toHaveCount(1);
 });
@@ -297,7 +302,8 @@ test("a long run of event lines is folded into one line that opens them", async 
 	await expect(messages(page).getByRole("region", { name: "Event from GitHub" })).toHaveCount(0);
 	await fold.getByText("5 events from GitHub").click();
 	await expect(messages(page).getByRole("region", { name: "Event from GitHub" })).toHaveCount(5);
-	await expect(fold).toContainText("GitHub · Pull request acme/web-app#812 converted to draft");
+	await expect(fold).toContainText("GitHub · converted to draft");
+	await expect(fold.locator('[data-reference-tag-state="Draft"]')).toHaveCount(1);
 });
 
 const themes = ["light", "dark", "high-contrast"] as const;

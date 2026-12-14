@@ -235,7 +235,8 @@ says the grip is back.
   - CI state and the CI wake (#424, done; the web shows it too, #646: a CI badge beside a pull request's state pill in the Overview and on its links ("CI failed · 2 of 5", "CI running · 3/5"), live through `thread.linked_item_changed`, and the CI event line with the agent it is for as a mention chip. The server: the checks of each referenced pull request's head commit from `check_suite` and `check_run` deliveries or, without webhooks, the 5-minute fetch (Checks: Read-only); CI per reference in the Overview (`ci`) and `hub read --overview`; an event line when it finishes; the agent whose pull request it is woken once per commit and verdict, with the thread's own trigger, and nobody asked in a thread where it never had an approved turn (a sub-agent's brief thread; one open wake ask per thread and sender, #730); a check suite GitHub says has no runs (a deploy app that never runs on the repo) doesn't hold a CI, #713);
   - one reference tag per pull request or issue, with its state and CI inside it (#729, done: the owner picked a split tag
     for a pull request (label | state | CI) and a rail for an issue, GitHub and Linear alike (the circle dot, the check once
-    closed); links in messages and the Overview's "Pull requests and issues" show one tag instead of two badges);
+    closed); links in messages, the Overview's "Pull requests and issues" and the hub's event lines show one tag instead of
+    a badge or two);
   - the diff view of a pull request or commit by link, a push being a new version (#445, backlog; the view itself is M4's #443);
   - then reviews and comments in the thread, issue-key coupling, the back-link, repo channels, and `@agent` from pull
     request comments (ADR-0013). No issues filed yet.
