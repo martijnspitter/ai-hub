@@ -31,6 +31,9 @@ func TestServeAgainstRealPostgres(t *testing.T) {
 		t.Fatalf("new server: %v", err)
 	}
 	defer s.Close()
+	if !s.ReconcilesInBackground() {
+		t.Fatal("a hub built without options doesn't reconcile linked items in the background")
+	}
 
 	var lc net.ListenConfig
 	ln, err := lc.Listen(ctx, "tcp", "127.0.0.1:0")
@@ -127,6 +130,9 @@ func startServerOptions(t *testing.T, dev bool, databaseURL string, configure fu
 	cfg.Database.URL = databaseURL
 	configure(&cfg)
 	ctx, cancel := context.WithCancel(context.Background())
+	// No background reconciliation: a test that reconciles reconciles by hand (reconcileNow), and a tick between its
+	// setup and its own pass would take what it expects to find (#745).
+	opts = append([]server.Option{server.WithoutReconcileLoop()}, opts...)
 	s, err := server.New(ctx, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), opts...)
 	if err != nil {
 		cancel()

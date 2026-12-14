@@ -113,5 +113,6 @@ func (d *deps) server() *Server {
 	return &Server{
 		cfg: d.cfg, logger: d.logger, pool: d.pool, http: d.http, events: d.events, wake: d.wake, runner: d.runner, asks: d.asks, sessions: d.sessions,
 		messaging: d.messaging, identity: d.identity, connections: d.connections, InstanceID: d.instanceID, obs: d.obs,
+		reconcileInBackground: !d.o.noReconcileLoop,
 	}
 }

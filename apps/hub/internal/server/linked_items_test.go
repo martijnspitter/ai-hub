@@ -293,6 +293,20 @@ func reconcileNow(t *testing.T, base string) int {
 	return n
 }
 
+// A test server runs no background reconciliation, so that reconcileNow is the only reconciler: a tick between a test's
+// setup and its own pass would take what the pass expects to find (#745).
+func TestReconciliationRunsOnlyByHandInTestServers(t *testing.T) {
+	t.Parallel()
+	base := startServer(t, true)
+	s, ok := servers.Load(base)
+	if !ok {
+		t.Fatalf("no server at %s", base)
+	}
+	if s.(*server.Server).ReconcilesInBackground() {
+		t.Fatal("the test server reconciles linked items in the background")
+	}
+}
+
 func TestReconciliationFixesAMissedWebhook(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
