@@ -63,6 +63,9 @@ func (c Check) Failed() bool {
 	return c.Done() && slices.Contains([]string{"failure", "timed_out", "cancelled", "action_required", "startup_failure", "stale"}, c.Conclusion)
 }
 
+// superseded reports whether a suite was cancelled: what a newer run of the same concurrency group does to it (#735).
+func (c Check) superseded() bool { return c.Kind == CheckSuite && c.Conclusion == "cancelled" }
+
 // CI is what the checks of a commit add up to.
 type CI struct {
 	State  string `json:"state"`  // running, passed or failed; empty without any check
@@ -77,6 +80,10 @@ func (c CI) Finished() bool { return c.State == CIPassed || c.State == CIFailed 
 // CIOf adds the checks of one commit up. CI is finished when every run and every suite that has runs ended (a suite GitHub
 // says has none is ignored: it never ends, #713; one whose runs aren't known yet still keeps CI running). The counts are of
 // runs, or of suites when GitHub told of no run. No check, or only empty suites: no state.
+//
+// A newer workflow run cancels an older one of the same concurrency group (#735): the older run's suite stays cancelled while the
+// newer run's runs replace its runs (same key). So when there are runs, a cancelled suite doesn't fail CI: its runs say whether
+// it failed, and a cancelled run that nothing replaced still does.
 //
 // Delivery order: a suite is delivered "requested" with no runs before its first run, so it is empty then and CI has no state
 // (nothing to announce); the run's delivery makes it running. A suite that is not yet counted empty (Runs unknown, or > 0) holds CI.
@@ -108,7 +115,7 @@ func CIOf(checks []Check) CI {
 		return CI{}
 	case slices.ContainsFunc(checks, func(c Check) bool { return !c.Done() }):
 		out.State = CIRunning
-	case slices.ContainsFunc(checks, Check.Failed):
+	case slices.ContainsFunc(checks, func(c Check) bool { return c.Failed() && (len(runs) == 0 || !c.superseded()) }):
 		out.State = CIFailed
 		out.Failed = max(out.Failed, 1)
 	default:
