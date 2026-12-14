@@ -60,6 +60,7 @@ export const en = {
 	"card.approval.confirmNo": "Cancel",
 	"card.approval.cantUndo": "can't be undone",
 	"card.approval.addNote": "Add a note",
+	"card.approval.answerNote": "Note with the answer",
 	"card.approval.note": "Note",
 	"card.approval.notePlaceholder": "Say more, e.g. “Approve, but only for this week”",
 	"card.handoff": "Handoff",

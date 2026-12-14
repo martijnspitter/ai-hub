@@ -158,7 +158,11 @@ bottom**; an answer on its way folds it. State: `askContexts` slice (ask id → 
 `ask.context` (`space`, context `ask`: the inbox publishes it for the selected item). Asks without context (people's) have no
 "Show context". An approval card whose ask the inbox doesn't have (a deep link before `list_inbox` loaded, an answered ask, an ask you may see
 without being asked) reads it by id once, `get_ask` (`useAskReads`, `askReads` slice: ask id → what it carries, or null; a 404 only means
-no "Show context"), and the inbox's ask wins where both have it. Copy `asks.*`. The asks' answers, notes and Undo stay in `inbox`.
+no "Show context"), and the inbox's ask wins where both have it. Once answered, the card shows the note the answer came with under its
+status (#734, Markdown cut to four lines): the `askAnswerNotes` slice (ask id → note) from `ask.answered` (its `note` and the answer message's id)
+and from `get_ask` (`Ask.answer_note`), dropped on `message.deleted` of the answer message (an ask read by id doesn't name it: a message
+deleted in its thread by the person who answered drops it), so the note never outlives its answer (#406). Copy `asks.*`. The asks'
+answers, the notes being written and Undo stay in `inbox`.
 
 ## inbox
 Projects `inbox.*`. An open thread reads itself while the app is in view: `thread.markRead` → `mark_thread_read` up to the sync
@@ -171,6 +175,8 @@ A choice or approve ask takes a note (#406, #587): "Add a note" (`ask.note`, `n`
 options, on the inbox item and on the `approval@1` card (`AskNoteFieldView` in `cards`); the text is a draft (`change_ask_note`,
 the `askNotes` slice by ask id) that goes with the answer as `note` of `queue_answer_ask`/`answer_ask` (and of the confirmation);
 the draft leaves with the answer, so Undo takes the note back with it. Text, wake, handoff and scope asks offer none.
+`ask.approve`/`ask.deny` (`a`/`d`) send the note typed so far too: the selected item publishes it as `note` (#734). The toast
+says "Answered: B, with a note" when one goes with the answer.
 `ThreadLinkView` resolves `/threads/$threadId` (a push names only the thread).
 
 ## notifications

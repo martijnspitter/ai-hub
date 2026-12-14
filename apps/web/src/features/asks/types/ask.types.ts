@@ -29,6 +29,19 @@ export interface AskDetails {
 	readonly noCodeReason: string | null;
 }
 
+/** What `get_ask` says about an ask for its card: what it carries (#621), and the note its answer came with (#734). */
+export interface AskRead {
+	/** Null: it carries nothing, or you may not read it. */
+	readonly details: AskDetails | null;
+	/** Null: not answered, answered without a note, or its answer message was deleted. */
+	readonly answerNote: {
+		readonly note: string;
+		/** Where the answer is (the ask's thread) and who gave it: deleting that message takes the note with it. */
+		readonly threadId: string;
+		readonly answeredBy: string;
+	} | null;
+}
+
 /** An ask to answer, on its inbox item (#12): what to show and which answers it takes. */
 export interface AskViewModel {
 	readonly id: string;

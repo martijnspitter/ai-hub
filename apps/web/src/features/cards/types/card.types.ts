@@ -79,6 +79,8 @@ export interface ApprovalCardViewModel {
 	readonly confirming: string | null;
 	/** "Add a note" (#406): offered to you on an open choice or approve ask only; null otherwise. */
 	readonly note: ApprovalNoteViewModel | null;
+	/** The note the answer came with (#734), Markdown, once answered; null without one or once its answer is deleted. */
+	readonly answerNote: string | null;
 	/** What the asker handed over to decide it (#609, #621); null for asks that carry nothing (people's asks). */
 	readonly askContext: AskContextViewModel | null;
 }
@@ -121,6 +123,8 @@ export interface CardContext {
 	readonly details: Readonly<Record<string, AskDetails>>;
 	/** The asks whose context is open (#621), by ask. */
 	readonly expanded: Readonly<Record<string, true>>;
+	/** The notes answers came with (#734), by ask; absent: none known. */
+	readonly answerNotes?: Readonly<Record<string, string>>;
 	/** A narrow screen: an open context is a sheet. */
 	readonly narrow: boolean;
 }

@@ -11,6 +11,7 @@ import { UndoAnswerAskCommand } from "../commands/undo-answer-ask.command";
  * can't be undone; `now` is a confirmed answer, sent at once). The rest apply to the
  * selected ask (the inbox publishes it while an item has focus): `approve` is `confirm` when the answer can't
  * be undone (it waits for its confirmation, like the button) or `answer`; `deny` is `answer`. Absent: not an option.
+ * Each carries the ask's `note` typed so far, as its buttons do (#734).
  */
 /** The note an answer goes with (#406): only when there is one; the hub takes no empty note. */
 const noteOf = (note: string | undefined) => (note?.trim() ? { note: note.trim() } : {});
@@ -72,6 +73,7 @@ export const askActions = [
 						itemId: data.itemId ?? null,
 						askId: data.askId ?? "",
 						answer: "approve",
+						...noteOf(data.note),
 					})
 				: data.approve === "confirm"
 					? ChangeAskConfirmationCommand({
@@ -80,6 +82,7 @@ export const askActions = [
 								itemId: data.itemId ?? null,
 								askId: data.askId ?? "",
 								answer: "approve",
+								...noteOf(data.note),
 							},
 						})
 					: null,
@@ -96,6 +99,7 @@ export const askActions = [
 						itemId: data.itemId ?? null,
 						askId: data.askId ?? "",
 						answer: "deny",
+						...noteOf(data.note),
 					})
 				: null,
 	}),

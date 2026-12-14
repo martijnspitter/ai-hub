@@ -23,6 +23,7 @@ export const en = {
 	"inbox.ask.deny": "Deny",
 	"inbox.ask.pending": "Answered “{answer}” · not sent yet",
 	"pendingAnswer.title": "Answered: {answer}",
+	"pendingAnswer.titleWithNote": "Answered: {answer}, with a note",
 	"pendingAnswer.hint": "It is sent in a few seconds, unless you undo it.",
 	"pendingAnswer.undo": "Undo",
 	"pendingAnswer.close": "Send now",

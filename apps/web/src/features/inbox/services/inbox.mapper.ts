@@ -152,6 +152,8 @@ export function toAskSelection(item: InboxItemViewModel, scope: string): Record<
 		askId: ask.id,
 		scope,
 		...(ask.note && ask.confirming === null ? { canNote: "true" } : {}),
+		// What `a` and `d` send with the answer (#734): the note typed so far, as the buttons do.
+		...(ask.note?.text.trim() ? { note: ask.note.text } : {}),
 		...(ask.context ? { hasContext: "true", expanded: String(ask.context.expanded) } : {}),
 		...(approve ? { approve: approve.confirm ? "confirm" : "answer" } : {}),
 		...(deny ? { deny: "answer" } : {}),
@@ -168,8 +170,13 @@ export function toInboxRows(items: readonly InboxItemViewModel[], scope: string)
 	}));
 }
 
-/** An answer in words for the toast that offers Undo (#292): the fixed answers read as on the buttons. */
-export function toPendingAnswerViewModel(answer: string): string {
+/**
+ * An answer in words for the toast that offers Undo (#292): the fixed answers read as on the buttons, and whether a
+ * note goes with it (#734), so a note that was lost or wrong can still be undone.
+ */
+export function toPendingAnswerViewModel(answer: string, withNote: boolean): string {
 	const key = answerLabels[answer];
-	return translate("pendingAnswer.title", { answer: key ? translate(key) : answer });
+	return translate(withNote ? "pendingAnswer.titleWithNote" : "pendingAnswer.title", {
+		answer: key ? translate(key) : answer,
+	});
 }

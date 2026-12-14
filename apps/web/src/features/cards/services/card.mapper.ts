@@ -288,6 +288,8 @@ function toApprovalV1(data: unknown, key: string, context: CardContext): CardVie
 			mayAnswer && pendingAnswer === null && (kind === "choice" || kind === "approve")
 				? { open: noted?.open ?? false, text: noted?.text ?? "", maxLength: noteMaxLength }
 				: null,
+		// Where the person just typed it (#734): shown to everyone who sees the card, gone with its answer message.
+		answerNote: data.state === "answered" ? (context.answerNotes?.[askId] ?? null) : null,
 		askContext: toAskContextViewModel(
 			askId,
 			context.details[askId],
