@@ -132,6 +132,56 @@ for (const theme of themes) {
 			await shoot(workshop, `workshop-${theme}.png`, info, `214-workshop-${theme}.png`);
 		});
 
+		// The reference tag (#729): one tag per item, its state and CI inside it, in words for hover and screen readers,
+		// on one line in a message and in the Overview's narrow column. A pull request is split, an issue a rail.
+		test("reference tag: one tag each, a pull request split, an issue a rail", async ({
+			page,
+		}, info) => {
+			await open(page, theme);
+			const specimens = page.locator("#workshop-reference-tags");
+			const tagsOf = (name: string) =>
+				specimens
+					.locator("[data-reference-tag]")
+					.filter({ has: page.getByRole("link", { name, exact: true }) });
+			// A merged pull request whose CI failed: one split tag, the kind, the state and CI in it.
+			const merged = tagsOf("acme/web-app#819");
+			await expect(merged).toHaveCount(2); // in the message and in the Overview
+			for (const tag of await merged.all()) {
+				await expect(tag).toHaveAttribute("data-reference-tag", "split");
+				await expect(tag).toContainText("Pull request");
+				await expect(tag).toContainText("Merged");
+				await expect(tag).toContainText("CI failed · 2 of 5");
+				await expect(tag.locator('[data-reference-tag-ci="failed"]')).toHaveAttribute(
+					"title",
+					"CI failed · 2 of 5",
+				);
+				const box = await tag.boundingBox();
+				expect(box?.height).toBeLessThanOrEqual(24); // one line
+			}
+			// Issues, GitHub and Linear: a rail with the state in words, and no CI.
+			for (const [name, state] of [
+				["acme/web-app#826", "Open"],
+				["acme/web-app#827", "Closed"],
+				["ENG-1235", "In progress"],
+				["ENG-1236", "Done"],
+			] as const) {
+				const tags = tagsOf(name);
+				await expect(tags).toHaveCount(2);
+				for (const tag of await tags.all()) {
+					await expect(tag).toHaveAttribute("data-reference-tag", "rail");
+					await expect(tag).toHaveAttribute("data-reference-tag-state", state);
+					await expect(tag.locator("[data-reference-tag-ci]")).toHaveCount(0);
+				}
+			}
+			// An unknown state: the tag without its state part.
+			const unknown = tagsOf("acme/web-app#828");
+			await expect(unknown).toHaveCount(2);
+			for (const tag of await unknown.all()) {
+				await expect(tag).not.toHaveAttribute("data-reference-tag-state");
+			}
+			await shoot(specimens, `workshop-reference-tags-${theme}.png`, info);
+		});
+
 		// On a phone (#673) the menu's sheet is as tall as its items, and a long one stops at 70% of the screen and scrolls.
 		test("a menu's sheet fits its items on a phone, and a long one scrolls", async ({
 			page,

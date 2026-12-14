@@ -1,5 +1,7 @@
 import type { AskContextViewModel, AskDetails } from "@/features/asks";
+import type { Reference } from "@/shared/lib/references";
 import type { BadgeTone } from "@/shared/ui/badge";
+import type { ReferenceTagViewModel } from "@/shared/ui/reference-tag";
 
 /** One labelled value of a facts card; `link` is an http(s) URL or null. */
 export interface FactsRowViewModel {
@@ -170,12 +172,12 @@ interface ExternalEventCardViewModel {
 	readonly key: string;
 	/** "GitHub". */
 	readonly source: string;
-	/** The glyph before the line: a pull request's, or an issue's (Linear). */
+	/** The glyph before a line without a tag (a Linear comment): a pull request's, or an issue's. */
 	readonly icon: "pullRequest" | "issue";
-	/** "GitHub · Pull request acme/web-app#812 merged"; "Linear · ENG-1234 → In progress"; "Linear · anna commented on ENG-1234". */
+	/** "GitHub · merged", "GitHub · CI failed", "Linear · moved to"; "Linear · anna commented on ENG-1234" for a comment. */
 	readonly line: string;
-	/** The state now, as a pill; a Linear status change says the team's own word for it. Null for a Linear comment. */
-	readonly state: { readonly label: string; readonly tone: BadgeTone } | null;
+	/** The item as one reference tag, its state now and a finished CI's outcome (#729). Null for a Linear comment. */
+	readonly tag: ExternalEventTag | null;
 	/** A Linear comment (#643): its text in full, as data, and what to say about it; null for any other entry. */
 	readonly comment: {
 		/** Null when the comment held a secret (`withheld` says so) or had no text. */
@@ -190,6 +192,17 @@ interface ExternalEventCardViewModel {
 	readonly withheld: string | null;
 	/** The item's page: only an http(s) URL, null otherwise. */
 	readonly url: string | null;
+}
+
+/** The item an event line is about, as one reference tag (#729): its label, its link and what the tag shows. */
+export interface ExternalEventTag {
+	/** `acme/web-app#812`, `ENG-1234`. */
+	readonly label: string;
+	/** The item's page, an http(s) URL; null without. */
+	readonly url: string | null;
+	/** The link, opened through the app like a link in a message; null without a page. */
+	readonly reference: Reference | null;
+	readonly view: ReferenceTagViewModel;
 }
 
 /** An event line of a thread (#636): the message that carries an `external_event@1` card, and the cards it draws. */

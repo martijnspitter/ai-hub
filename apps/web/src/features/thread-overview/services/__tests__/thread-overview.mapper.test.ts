@@ -137,7 +137,10 @@ describe("toThreadOverviewViewModel", () => {
 		const onlyLinks = toThreadOverviewViewModel(full, ctx);
 		expect(onlyLinks.sections).toEqual(["references"]);
 		expect(onlyLinks.nothing).toBeNull();
-		expect(onlyLinks.references.rows[0]?.state).toEqual({ label: "Merged", tone: "accent" });
+		expect(onlyLinks.references.rows[0]?.tag.state).toMatchObject({
+			label: "Merged",
+			tone: "accent",
+		});
 
 		const both = toThreadOverviewViewModel(
 			withTopics(full, [topic({ kind: "step", id: "s1" })]),

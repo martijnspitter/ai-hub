@@ -4,7 +4,7 @@
 // what "open" means (`LinkOpenProvider`, core/adapters/navigation.adapter.tsx).
 import { createContext, type ReactNode, use } from "react";
 import type { Reference } from "../lib/references";
-import { Badge, type BadgeTone } from "./badge";
+import { ReferenceTag, type ReferenceTagViewModel } from "./reference-tag";
 
 const LinkOpenContext = createContext<((url: string) => void) | null>(null);
 
@@ -18,15 +18,13 @@ export function LinkOpenContextProvider({
 	return <LinkOpenContext value={open}>{children}</LinkOpenContext>;
 }
 
-/** The state of the pull requests and issues a thread's hub knows, by `itemKey`, in words (#636). */
+/** The pull requests and issues a thread's hub knows the state of, by `itemKey` (#636): each as its tag (#729). */
 export type ReferenceStates = Readonly<
 	Record<
 		string,
 		{
-			readonly label: string;
-			readonly tone: BadgeTone;
-			/** A pull request's CI (#646): "CI failed · 2 of 5"; absent when the hub knows of no check. */
-			readonly ci?: { readonly label: string; readonly tone: BadgeTone };
+			/** The kind, the state in words and tone and, for a pull request, its CI (#646). */
+			readonly tag: ReferenceTagViewModel;
 			/** A Linear issue's page (#643): a key in a message links there. Only an http(s) URL. */
 			readonly url?: string;
 		}
@@ -35,7 +33,7 @@ export type ReferenceStates = Readonly<
 
 const ReferenceStatesContext = createContext<ReferenceStates | null>(null);
 
-/** What the links below it show as state pills: the thread's pull requests and issues the hub knows the state of. */
+/** What the links below it show as reference tags: the thread's pull requests and issues the hub knows the state of. */
 export function ReferenceStatesProvider({
 	states,
 	children,
@@ -51,29 +49,30 @@ export function useReferenceStates(): ReferenceStates {
 	return use(ReferenceStatesContext) ?? {};
 }
 
-/** The state of the pull request or issue a link points at, as a small pill; nothing when it isn't known. */
-export function ReferenceStatePill({ reference }: { reference: Reference }) {
+/**
+ * A reference in a message: its link inside one reference tag with its state and CI (#729) when the thread's hub knows
+ * its state, else the plain link. A comment or a commit is always the plain link.
+ */
+export function ReferenceWithState({
+	reference,
+	text,
+}: {
+	reference: Reference;
+	/** What the link shows; defaults to the short form. */
+	text?: string | undefined;
+}) {
 	const states = use(ReferenceStatesContext);
-	const state =
+	const known =
 		reference.kind === "commit" || reference.comment ? undefined : states?.[reference.key];
-	if (!state) {
-		return null;
+	if (!known) {
+		return (
+			<ReferenceLink reference={reference} text={text} className="text-accent-strong underline" />
+		);
 	}
 	return (
-		<>
-			<Badge tone={state.tone} data-reference-state={reference.key} className="ml-1 align-baseline">
-				{state.label}
-			</Badge>
-			{state.ci && (
-				<Badge
-					tone={state.ci.tone}
-					data-reference-ci={reference.key}
-					className="ml-1 align-baseline"
-				>
-					{state.ci.label}
-				</Badge>
-			)}
-		</>
+		<ReferenceTag tag={known.tag} itemKey={reference.key}>
+			<ReferenceLink reference={reference} text={text} className="hover:underline" />
+		</ReferenceTag>
 	);
 }
 
@@ -89,7 +88,7 @@ export function ReferenceLink({
 }: {
 	reference: Reference;
 	/** What the link shows; defaults to the short form. */
-	text?: string;
+	text?: string | undefined;
 	className?: string;
 }) {
 	const open = use(LinkOpenContext);

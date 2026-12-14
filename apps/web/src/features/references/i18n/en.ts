@@ -10,6 +10,8 @@ export const en = {
 	"overview.references.ci.passed": "CI passed",
 	"overview.references.ci.failed": "CI failed · {failed} of {total}",
 	"overview.references.ci.running": "CI running · {done}/{total}",
+	"overview.references.ci.short": "CI",
+	"overview.references.ci.count": "{count}/{total}",
 	"overview.references.state.unknown": "State unknown",
 	"overview.references.author": "Opened by {name}",
 	"overview.references.reviewers": "Review asked of {names}",
