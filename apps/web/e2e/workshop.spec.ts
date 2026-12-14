@@ -182,6 +182,66 @@ for (const theme of themes) {
 			await shoot(specimens, `workshop-reference-tags-${theme}.png`, info);
 		});
 
+		// The command result card (#752): the frame in each state, /standup in columns and /review in tabs.
+		test("command result: the frame names its command, and each layout holds its sections", async ({
+			page,
+		}) => {
+			await open(page, theme);
+			const specimens = page.locator("#workshop-command-results");
+			const frames = specimens.locator('[data-specimen-part="frames"]');
+			for (const state of ["queued", "running", "failed", "superseded"]) {
+				await expect(frames.locator(`[data-command-result="${state}"]`)).toBeVisible();
+			}
+			const failed = frames.locator('[data-command-result="failed"]');
+			await expect(failed).toContainText("/review");
+			await expect(failed.getByRole("button", { name: "Run again" })).toBeVisible();
+
+			const standup = specimens.locator('[data-specimen-part="standup"]');
+			const columns = standup.locator('[data-variant="columns"]');
+			for (const name of ["Yesterday", "Today", "Needs you"]) {
+				await expect(columns.getByRole("region", { name, exact: true })).toBeVisible();
+			}
+			await expect(
+				columns.getByRole("link", { name: "acme/web-app#812", exact: true }),
+			).toBeVisible();
+
+			const review = specimens.locator('[data-specimen-part="review"]');
+			const tabs = review.locator('[data-variant="tabs"]');
+			await expect(tabs.getByText("Ready after small fixes")).toBeVisible();
+			await expect(tabs.getByRole("tab", { name: "Changes 2", selected: true })).toBeVisible();
+			// The finding sits on its line in the diff.
+			const queue = tabs.getByRole("figure", { name: "Changes in apps/web/src/upload/queue.ts" });
+			await expect(queue.getByRole("row", { name: "Finding on line 42" })).toContainText(
+				"Two retries can finish together",
+			);
+			await tabs.getByRole("tab", { name: "Findings 3" }).click();
+			await expect(
+				tabs.getByRole("tabpanel", { name: "Findings 3" }).locator('[data-finding="high"]'),
+			).toBeVisible();
+			await expect(
+				tabs.getByRole("tabpanel", { name: "Findings 3" }).locator("[data-finding]"),
+			).toHaveCount(3);
+			// Both diagrams, before and after, are drawn.
+			await tabs.getByRole("tab", { name: "Diagrams" }).click();
+			await expect(
+				tabs
+					.getByRole("tabpanel", { name: "Diagrams" })
+					.locator('[data-visualization][data-state="drawn"]'),
+			).toHaveCount(2);
+		});
+
+		// One shot per part, each its own test: the section is taller than the viewport, and a missing baseline in one
+		// part must not keep CI from recording the others.
+		for (const part of ["frames", "standup", "review"]) {
+			test(`command result: the ${part} as they look`, async ({ page }, info) => {
+				await open(page, theme);
+				const target = page.locator(`#workshop-command-results [data-specimen-part="${part}"]`);
+				await expect(target).toBeVisible();
+				await animationsDone(page);
+				await shoot(target, `workshop-command-results-${part}-${theme}.png`, info);
+			});
+		}
+
 		// On a phone (#673) the menu's sheet is as tall as its items, and a long one stops at 70% of the screen and scrolls.
 		test("a menu's sheet fits its items on a phone, and a long one scrolls", async ({
 			page,

@@ -17,6 +17,7 @@ import { channelThreadsFeature } from "@/features/channel-threads";
 import { channelsFeature } from "@/features/channels";
 import { chatFeature } from "@/features/chat";
 import { commandCentreFeature } from "@/features/command-centre";
+import { commandResultsFeature } from "@/features/command-results";
 import { connectionsFeature } from "@/features/connections";
 import { extensionsFeature } from "@/features/extensions";
 import { handoffsFeature } from "@/features/handoffs";
@@ -56,6 +57,7 @@ export const features = [
 	asksFeature,
 	cardsFeature,
 	chatFeature,
+	commandResultsFeature,
 	threadLifecycleFeature,
 	agentFeature,
 	profilesFeature,
