@@ -1,8 +1,8 @@
 import { translate } from "@/core/i18n/translate";
-import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { IconButton } from "@/shared/ui/icon-button";
 import { Input } from "@/shared/ui/input";
+import { ReferenceTag } from "@/shared/ui/reference-tag";
 import { Select } from "@/shared/ui/select";
 import type { ReferenceOptionViewModel } from "../types/extensions.types";
 import { useArgumentForm } from "../use-cases/use-argument-form.use-case";
@@ -48,10 +48,9 @@ function ReferencePicks({
 						className={pickClass}
 					>
 						<span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-							<span className="font-medium text-accent-strong">{ref.label}</span>
-							<Badge tone={ref.state.tone}>{ref.state.label}</Badge>
-							{ref.ci && <Badge tone={ref.ci.tone}>{ref.ci.label}</Badge>}
-							<span className="text-ink-muted text-xs">{ref.kindLabel}</span>
+							<ReferenceTag tag={ref.tag} itemKey={ref.itemKey}>
+								{ref.label}
+							</ReferenceTag>
 						</span>
 						{ref.title && <span className="text-ink-muted text-xs">{ref.title}</span>}
 					</button>

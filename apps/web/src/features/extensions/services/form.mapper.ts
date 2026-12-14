@@ -150,9 +150,8 @@ function referenceOptions(
 				value: item.label,
 				label: row.label,
 				title: row.title,
-				kindLabel: row.kindLabel,
-				state: row.state,
-				ci: row.ci,
+				itemKey: row.itemKey,
+				tag: row.tag,
 				selected: picked !== "" && picked === item.label.toLowerCase(),
 			};
 		});

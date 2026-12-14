@@ -1,4 +1,4 @@
-import type { BadgeTone } from "@/shared/ui/badge";
+import type { ReferenceTagViewModel } from "@/shared/ui/reference-tag";
 
 /** An argument of a command, as its manifest declares it (`list_commands`, ADR-0038). */
 export interface CatalogArg {
@@ -90,9 +90,9 @@ export interface ReferenceOptionViewModel {
 	readonly value: string;
 	readonly label: string;
 	readonly title: string | null;
-	readonly kindLabel: string;
-	readonly state: { readonly label: string; readonly tone: BadgeTone };
-	/** "CI failed · 2 of 5"; null when the hub knows of no check. */
-	readonly ci: { readonly label: string; readonly tone: BadgeTone } | null;
+	/** `acme/web-app#12`, `linear:ENG-1234`: marks the tag's state and CI parts. */
+	readonly itemKey: string;
+	/** Its kind, state and CI as the one reference tag (#729), as the Overview shows it. */
+	readonly tag: ReferenceTagViewModel;
 	readonly selected: boolean;
 }

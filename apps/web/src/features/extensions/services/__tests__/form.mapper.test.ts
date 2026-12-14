@@ -309,8 +309,8 @@ describe("a reference argument (#732)", () => {
 		expect(pr?.references[0]).toMatchObject({
 			label: "acme/web-app#812",
 			title: "Fix login",
-			state: { label: "Open" },
-			ci: { label: "CI passed" },
+			itemKey: "acme/web-app#812",
+			tag: { kind: "pull", state: { label: "Open" }, ci: { status: "passed" } },
 			selected: false,
 		});
 	});
