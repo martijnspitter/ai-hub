@@ -55,8 +55,8 @@ func TestAnAdminOffersAFolderAndTurnsCommandsOffAndOn(t *testing.T) {
 		t.Fatal("the offer carried no prompt")
 	}
 	var cmds []client.Command
-	if code, out, _ := run(t, "command", "list", "--json"); code != ExitOK || json.Unmarshal([]byte(out), &cmds) != nil || len(cmds) != 10 ||
-		cmds[9].ExtensionId != "acme-oncall" || cmds[9].Source != client.CommandSourceHub {
+	if code, out, _ := run(t, "command", "list", "--json"); code != ExitOK || json.Unmarshal([]byte(out), &cmds) != nil || len(cmds) != 11 ||
+		cmds[10].ExtensionId != "acme-oncall" || cmds[10].Source != client.CommandSourceHub {
 		t.Fatalf("command list: %d %q", code, out)
 	}
 	if code, out, _ := run(t, "command", "show", "handover"); code != ExitOK || !strings.Contains(out, promptMarker) || !strings.Contains(out, "prompt from the hub") {

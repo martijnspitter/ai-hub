@@ -207,7 +207,7 @@ func TestAnAdminTurnsADefaultCommandOffForEveryone(t *testing.T) {
 		t.Fatalf("again: %s", again.Body)
 	}
 	for name, c := range map[string]*client.ClientWithResponses{"Anna": w.anna, "Bob": w.bob, "Anna's agent": w.annasAgent} {
-		if got := listed(t, c); len(got) != 8 || slices.Contains(got, "hub/standup") {
+		if got := listed(t, c); len(got) != 9 || slices.Contains(got, "hub/standup") {
 			t.Fatalf("%s's commands: %v", name, got)
 		}
 	}
