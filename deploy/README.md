@@ -189,10 +189,11 @@ them. **CI (#424):** for each open pull request a thread references, the hub kee
 `check_run` deliveries or, without webhooks, from the same 5-minute fetch (`GET` the commit's check suites and check runs; the fetch records
 the same event a delivery would, only when the checks differ from what the hub knows). The Overview and `hub read --overview` show it
 per pull request: running (`3/5`), passed or failed (`2 of 5`), live through `thread.linked_item_changed`. **Without webhooks CI news is
-at most about 5 minutes late.** When CI **finishes** (every suite and run ended) the thread gets an event line ("CI failed on
-acme/web-app#812: 2 of 5 checks failed"), and **the agent whose pull request it is is woken** in that thread, once per head commit and
-verdict (a new commit, or a re-run with another verdict, wakes again; repeated deliveries and fetches don't): the line mentions the
-agent, so "CI failed on …" is in its inbox, and the hub decides the wake as for any item, with the thread's own trigger (an
+at most about 5 minutes late.** When CI **finishes** (every suite and run ended; a suite GitHub says has no runs counts only when its
+app runs checks on the commit, #713, #742) the thread gets an event line ("CI failed on acme/web-app#812: 2 of 5 checks failed"), and
+**the agent whose pull request it is is woken** in that thread, once per head commit and verdict (a new commit, or a re-run with
+another verdict, wakes again, and so does the same verdict with more checks; repeated deliveries and fetches don't): the line mentions
+the agent, so "CI failed on …" is in its inbox, and the hub decides the wake as for any item, with the thread's own trigger (an
 owner-started thread: the owner's own turn; anyone else's: the agent's wake policy). Whose pull request: an agent whose message in the
 thread names it, or, for the pull request on the thread's `agent/<thread>` branch, an agent that worked in the thread. CI on someone
 else's pull request wakes nobody. A fetch that finds a CI that ended more than an hour before, and never saw it run, tells nothing

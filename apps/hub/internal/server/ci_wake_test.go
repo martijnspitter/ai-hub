@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -190,6 +191,81 @@ func TestASuiteWithoutRunsDoesNotHoldCIAndTheAgentIsWokenOnce(t *testing.T) {
 	w.deliverOK(t, "check_suite", vercel)
 	if items := w.ciItems(t); len(items) != 1 || items[0].Message.Body != "CI passed on acme/web-app#812: 1 checks" {
 		t.Fatalf("items: %+v", summary(items))
+	}
+}
+
+// suiteOf is a check_suite delivery of app with the run count GitHub gives (latest_check_runs_count).
+func suiteOf(app string, id int, sha, status, conclusion string, runs int) []byte {
+	return []byte(fmt.Sprintf(`{"action":"%s","check_suite":{"id":%d,"head_sha":%q,"status":%q,"conclusion":%q,"latest_check_runs_count":%d,"app":{"slug":%q}},"repository":{"full_name":"acme/web-app"}}`,
+		map[bool]string{true: "completed", false: "requested"}[status == "completed"], id, sha, status, conclusion, runs, app))
+}
+
+// #742 (PR #741): a fast workflow passed while the slow workflow's suite was only requested (no runs yet). The agent is woken
+// once, when the slow one ends; Vercel's suite, which never runs, still holds nothing (#713).
+func TestAFastWorkflowDoesNotPassCIWhileASlowOnesSuiteIsRequested(t *testing.T) {
+	t.Parallel()
+	w := newCIWorld(t)
+	reply(t, w.annasAgent, w.thread, "Opened https://github.com/acme/web-app/pull/812")
+	w.deliverOK(t, "pull_request", prAt("opened", 812, "fix-login", sha1, "2026-12-10T10:00:00Z"))
+	const label = "acme/web-app#812"
+
+	w.deliverOK(t, "check_suite", suiteOf("vercel", 77, sha1, "queued", "", 0))
+	w.deliverOK(t, "check_suite", suiteOf("github-actions", 1, sha1, "queued", "", 0)) // the pr workflow
+	w.deliverOK(t, "check_suite", suiteOf("github-actions", 2, sha1, "queued", "", 0)) // the ci workflow
+	if ci := w.ci(t, label); ci != nil && ci.State != "" {
+		t.Fatalf("only requested suites: %+v", ci)
+	}
+	w.deliverOK(t, "check_run", checkRunBody("roadmap", sha1, "in_progress", ""))
+	w.deliverOK(t, "check_run", checkRunBody("roadmap", sha1, "completed", "success"))
+	w.deliverOK(t, "check_suite", suiteOf("github-actions", 1, sha1, "completed", "success", 1))
+	if ci := w.ci(t, label); ci == nil || ci.State != "running" || ci.Done != 1 || ci.Total != 1 {
+		t.Fatalf("the fast workflow ended, the slow one's suite is requested: %+v", ci)
+	}
+	if len(w.ciItems(t)) != 0 {
+		t.Fatal("woken when the fast workflow ended")
+	}
+
+	w.deliverOK(t, "check_run", checkRunBody("go-test", sha1, "in_progress", ""))
+	w.deliverOK(t, "check_suite", suiteOf("github-actions", 2, sha1, "in_progress", "", 1))
+	w.deliverOK(t, "check_run", checkRunBody("go-test", sha1, "completed", "success"))
+	w.deliverOK(t, "check_suite", suiteOf("github-actions", 2, sha1, "completed", "success", 1))
+	if ci := w.ci(t, label); ci == nil || ci.State != "passed" || ci.Total != 2 {
+		t.Fatalf("both workflows ended, Vercel's suite still queued: %+v", ci)
+	}
+	if items := w.ciItems(t); len(items) != 1 || items[0].Message.Body != "CI passed on acme/web-app#812: 2 checks" {
+		t.Fatalf("items: %+v", summary(items))
+	}
+}
+
+// #742: a CI announced as finished is announced again when it finishes with more checks (an app whose suite GitHub requested
+// after the others ended), never for the same total twice.
+func TestAFinishedCIIsAnnouncedAgainWhenItFinishesWithMoreChecks(t *testing.T) {
+	t.Parallel()
+	w := newCIWorld(t)
+	reply(t, w.annasAgent, w.thread, "Opened https://github.com/acme/web-app/pull/812")
+	w.deliverOK(t, "pull_request", prAt("opened", 812, "fix-login", sha1, "2026-12-10T10:00:00Z"))
+	late := func(name, status, conclusion string) []byte {
+		return []byte(strings.Replace(string(checkRunBody(name, sha1, status, conclusion)), `"github-actions"`, `"acme-ci"`, 1))
+	}
+
+	w.deliverOK(t, "check_run", checkRunBody("build", sha1, "completed", "success"))
+	w.deliverOK(t, "check_run", late("e2e", "queued", ""))
+	w.deliverOK(t, "check_run", late("lint", "queued", ""))
+	w.deliverOK(t, "check_run", late("e2e", "completed", "success"))
+	w.deliverOK(t, "check_run", late("lint", "completed", "success"))
+	// The same total again (a repeated delivery, a suite that doesn't change the count): no third line.
+	w.deliverOK(t, "check_run", late("lint", "completed", "success"))
+	w.deliverOK(t, "check_suite", suiteOf("acme-ci", 9, sha1, "completed", "success", 2))
+	var bodies []string
+	for _, it := range w.ciItems(t) {
+		bodies = append(bodies, it.Message.Body)
+	}
+	slices.Sort(bodies)
+	if len(bodies) != 2 || bodies[0] != "CI passed on acme/web-app#812: 1 checks" || bodies[1] != "CI passed on acme/web-app#812: 3 checks" {
+		t.Fatalf("items: %q", bodies)
+	}
+	if n := len(eventLines(t, w.anna, w.thread)); n != 3 {
+		t.Fatalf("%d event lines, want 3 (opened, passed 1, passed 3)", n)
 	}
 }
 
