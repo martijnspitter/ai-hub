@@ -1,6 +1,6 @@
 # ADR-0038: Extensions and commands: a manifest in a git repo, code on runners, the `hub` CLI as the API
 
-- **Status:** Accepted (owner, Dec 9 2026; #428)
+- **Status:** Accepted (owner, Dec 9 2026; #428); Amendment 1 proposed (2026-12-14): default commands for everyone, and prompt extensions the hub holds
 - **Date:** 2026-12-09
 - **Design ids:** —
 - **Relates to:** ADR-0002, ADR-0006, ADR-0007, ADR-0009, ADR-0012, ADR-0017, ADR-0026, ADR-0027, ADR-0029, ADR-0030, ADR-0033, ADR-0034, [ADR-0037](0037-connectors-and-connections.md) (connectors, Accepted); #403 (the command centre's drill-down)
@@ -119,3 +119,82 @@ event hooks (decision 10) run the other way, from the hub to a runner.
 - A prompt command is words that an agent follows: shared prompt text is shared instructions, and in talk mode a stranger's command can only read and answer.
 - Phase 2 is not free: shared runners (ADR-0030), service agents, and isolation (ADR-0029 triggers 3 and 4) come first, in their own ADR.
 - Nothing is built by this ADR; no spec, code or migration changes with it.
+
+## Amendment 1 (2026-12-14, Proposed): default commands for everyone, and prompt extensions the hub holds
+
+**Owner's decision (Dec 14 2026, round 12 of #227, ask_01m9t24z0nfrkvhg1n8nv24xfm: "B, org defaults on the hub").** In the
+owner's words: *"We should have a whole list of commands by default and users should be able to link their own. As part of
+starting a hub we should have a default list of extensions that everyone has access to."* Under decision 7 every extension is
+personal, a fresh hub offers **no command at all**, and each person links the example extension on their own machine.
+
+**Why the hub may hold prompts but not code.** Decision 7's real rule is that **the hub never pushes code onto a machine**. A
+prompt command is not code: it is Markdown that the invoker's own agent follows, in a turn bound by the same rules as any message
+(decision 2: an owner-trigger turn for the agent's owner, talk mode otherwise; decision 5: a `write` command only in an
+owner-trigger turn). So the hub may hold a prompt's text, and offer it, without running or installing anything. Script commands
+stay where decision 7 puts them.
+
+**What changes:**
+1. **Prompt extensions on the hub.** Besides personal extensions, a hub holds **hub extensions**: extensions with **prompt commands
+   only**, whose manifest and prompt texts the hub stores. The hub validates them with the same rules as the CLI (`extmanifest`),
+   with a size cap per prompt, and every prompt text passes the secret guard (ADR-0012). A manifest with a script command is
+   refused (422): code is still installed by each person (decision 7, slice 5 of #429).
+2. **The default set ships with the hub.** `hub-server` carries one hub extension, id **`hub`**, embedded like the web app and the
+   hub skill (ADR-0028). Every hub has it, a fresh one from its first start and an existing one from its next upgrade, with no step
+   of its own. It changes only with a release, and all members of one hub see the same list. Its commands (all prompt commands,
+   `effects = read`; the agent reads and answers in the thread):
+
+   | Command | What it does |
+   |---|---|
+   | `/gate <issue or text>` | Is this needed? The five questions of the gate, then pass, park or close. It stands on its own and reads a repo's project-management skill only when the repo has one. |
+   | `/standup [since]` | Write my standup: three lines on what my agent's threads did. |
+   | `/summarize` | The thread so far: what was decided, what is open, who waits on whom. |
+   | `/review <PR>` | Review a pull request: what it changes, its risks, missing tests, a verdict. |
+   | `/ci <PR>` | Why is CI red? Read the failing check's log, name the cause and the smallest fix. |
+   | `/decide` | Turn the thread's discussion into options, pros and cons and a recommendation, ending in a draft ask or ADR. |
+   | `/release-notes [since]` | Notes from the pull requests merged since the last tag, grouped by type. |
+   | `/explain <path, symbol or PR>` | How a piece of code works, for someone new to it, with a small diagram. |
+
+   `/review` and `/ci` take a typed `#812` until the argument for a thread's pull request or issue lands (#732), and then use it.
+   `/review`, `/ci` and `/release-notes` use whatever the invoker's agent can reach on its runner (`gh`, the checkout); without it,
+   the agent says so. They need no connection (ADR-0002). `/release-notes` becomes a script command later (decision 2, slice 3).
+3. **An admin adds and turns off.** An admin **offers** a prompt extension to the whole org (`hub extension offer <folder>`: the
+   CLI reads the folder and sends the manifest and prompts), offers a newer version the same way, and **withdraws** one. An admin
+   can **turn off** any hub command, the defaults included, and turn it on again. Settings → Hub lists the hub's commands with
+   these switches for admins. Each of these is an event, so who changed what is in the log. This is decision 7's "offer" for
+   prompts; offering a code extension stays a listing with a pinned ref that each person installs.
+4. **Everyone sees them, and your own win.** Every member's command list (`list_commands`, `⌘K`, `/`) holds the hub's commands that
+   are on, next to their own linked ones; teams don't gate (ADR-0017). Anyone can read a hub command's prompt before running it
+   (`hub command show`, and in `⌘K`), since it is instructions their agent will follow. When a person's own command has the same
+   command id as a hub one, **their own takes the bare `/name`**, and the hub's stays reachable as `/hub/gate` (or
+   `/<extension>/<id>`), as two extensions sharing an id already are.
+5. **Running one is unchanged.** A hub command runs exactly like a linked one: an invocation for the invoker's own agent, taken
+   by the daemon on its runner, one turn in the thread (decisions 2, 3 and 5). The only difference: the daemon **fetches the
+   prompt text from the hub** for the invocation it took (only its own agent's), in the version the invocation recorded, instead of
+   reading a local file. The hub still runs nothing.
+
+**What it amends:**
+- **Decision 7:** "Personal extensions are visible only to their installer" stays; hub extensions (prompt commands only) are a
+  third scope, visible to the whole org. The hub still never pushes code onto a machine.
+- **Decision 8:** discovery adds the hub's own list (point 3) in Settings → Hub.
+- **Decision 11:** a hub now has commands with no extension installed: the default set. An admin who turns them all off gets
+  decision 11's "nothing changes".
+- **The module's rule "the hub never reads a prompt's text"** (#430) holds for personal extensions only.
+
+**Considered and rejected (the other answers of the ask):**
+- **Defaults built into the `hub` CLI** (like `hub skill`): the smallest change, but the list changes only with a CLI release,
+  teammates on different versions see different lists, and an org can't add its own commands.
+- **Keep it personal, make linking one step** (`hub daemon start` links the example extension): no team-wide list; not what the
+  owner asked for.
+- **Install the defaults once with `hub-server init`** (the ask's wording) as org data: an upgraded hub would need its own step,
+  and new defaults would never reach a hub. Embedding gives every hub the current set, and turning off covers what an org doesn't want.
+
+**Consequences:**
+- The extensions module stores prompt text for hub extensions (in their events) and serves it to daemons; new operations for
+  offering, withdrawing, turning off and fetching a prompt (spec first, ADR-0016), and the admin's list in Settings → Hub.
+- A prompt an admin offers is instructions every member's agent may follow in its owner's turn. Offering is admin-only, every
+  change is in the log, and the prompt is readable before it runs; the turn rules are what bound it.
+- The glossary (**Extension**, **Command invocation**), the hub skill's commands topic, the `list_commands` and `register_extension`
+  descriptions and ADR-0030 amendment 1's "never the prompt text" (personal extensions) change with the slice that builds this.
+- Two slices, in order: (1) the default set from `hub-server` and the daemon fetching prompts, so everyone has the list; (2) the
+  admin's offer, withdraw and turn-off. #732 (the pull request argument) is independent of both.
+- Nothing is built by this amendment; no spec, code or migration changes with it.
