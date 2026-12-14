@@ -2832,6 +2832,9 @@ type ConnectionEventReceivedPayload struct {
 
 	// Checks GitHub (#424): the check the `check_suite` or `check_run` delivery tells of, or all the checks of the commit a fetch (`event: checks`) saw.
 	Checks *[]struct {
+		// App The slug of the app the check belongs to (`github-actions`, `vercel`, #742); absent in events recorded before it.
+		App *string `json:"app,omitempty"`
+
 		// CompletedAt When it ended (RFC 3339); tells a fetch's old news from new. Not kept.
 		CompletedAt *string `json:"completed_at,omitempty"`
 
@@ -2845,7 +2848,7 @@ type ConnectionEventReceivedPayload struct {
 		Kind string  `json:"kind"`
 		Name *string `json:"name,omitempty"`
 
-		// Runs A suite's run count as GitHub says it (`latest_check_runs_count`); absent when unknown. A suite with `0` doesn't hold a CI.
+		// Runs A suite's run count as GitHub says it (`latest_check_runs_count`); absent when unknown. A suite with `0` holds a CI only when its app runs checks on the commit (#742).
 		Runs *int64 `json:"runs,omitempty"`
 
 		// Status `queued`, `in_progress`, `completed`, …

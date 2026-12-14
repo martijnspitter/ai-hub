@@ -49,11 +49,44 @@ type Check struct {
 	// Runs is how many check runs GitHub says a suite has (latest_check_runs_count); nil when unknown, and for runs. Optional so
 	// events recorded before it still read (ADR-0015).
 	Runs *int64 `json:"runs,omitempty"`
+	// App is the slug of the app the check belongs to (#742); empty in events recorded before it (ADR-0015), where a run's key
+	// still says it.
+	App string `json:"app,omitempty"`
 }
 
 // Empty reports whether GitHub said the suite has no runs: an app with checks permission gets a suite on every commit, and one
-// that has nothing to run (a deploy app on a repo it ignores) leaves it queued forever.
+// that has nothing to run (a deploy app on a repo it ignores) leaves it queued forever. GitHub also delivers a suite with no runs
+// when it was just requested, before its first run starts.
 func (c Check) Empty() bool { return c.Kind == CheckSuite && c.Runs != nil && *c.Runs == 0 }
+
+// app is the slug of the app the check belongs to: what the event says, or for a run what its key ("run:<app>:<name>") says.
+func (c Check) app() string {
+	if c.App != "" || c.Kind != CheckRun {
+		return c.App
+	}
+	if parts := strings.SplitN(c.Key, ":", 3); len(parts) == 3 {
+		return parts[1]
+	}
+	return ""
+}
+
+// ignored reports whether a check doesn't count for CI: an empty suite of an app that runs nothing on the commit (#713). An empty
+// suite of an app that does (GitHub Actions requests one suite per workflow) is a workflow that hasn't started yet: it holds CI
+// (#742). running are the apps with a run, or a suite with runs, on the commit.
+func (c Check) ignored(running map[string]bool) bool {
+	return c.Empty() && (c.App == "" || !running[c.App])
+}
+
+// appsRunning are the apps that run checks on the commit: those with a run, or a suite GitHub says has runs.
+func appsRunning(checks []Check) map[string]bool {
+	out := map[string]bool{}
+	for _, c := range checks {
+		if app := c.app(); app != "" && (c.Kind == CheckRun || (c.Runs != nil && *c.Runs > 0)) {
+			out[app] = true
+		}
+	}
+	return out
+}
 
 // Done reports whether the check ended.
 func (c Check) Done() bool { return c.Status == "completed" }
@@ -77,18 +110,22 @@ type CI struct {
 // Finished reports whether the CI ended, with a verdict.
 func (c CI) Finished() bool { return c.State == CIPassed || c.State == CIFailed }
 
-// CIOf adds the checks of one commit up. CI is finished when every run and every suite that has runs ended (a suite GitHub
-// says has none is ignored: it never ends, #713; one whose runs aren't known yet still keeps CI running). The counts are of
-// runs, or of suites when GitHub told of no run. No check, or only empty suites: no state.
+// CIOf adds the checks of one commit up. CI is finished when every run and every suite that counts ended. A suite GitHub says
+// has no runs counts only when its app runs checks on the commit (a run, or another suite with runs): an app that never runs
+// (Vercel) leaves its suite queued forever and must not hold CI (#713), while GitHub Actions requests one suite per workflow and
+// a slow workflow's suite has no runs until its first job starts, so it must (#742). A suite whose runs aren't known yet keeps CI
+// running. The counts are of runs, or of suites when GitHub told of no run. No check, or only ignored suites: no state.
 //
 // A newer workflow run cancels an older one of the same concurrency group (#735): the older run's suite stays cancelled while the
 // newer run's runs replace its runs (same key). So when there are runs, a cancelled suite doesn't fail CI: its runs say whether
 // it failed, and a cancelled run that nothing replaced still does.
 //
-// Delivery order: a suite is delivered "requested" with no runs before its first run, so it is empty then and CI has no state
-// (nothing to announce); the run's delivery makes it running. A suite that is not yet counted empty (Runs unknown, or > 0) holds CI.
+// Delivery order: a suite is delivered "requested" with no runs before its first run. While no app runs anything, every such
+// suite is ignored and CI has no state (nothing to announce); the first run (or a suite with runs) makes CI running, and from then
+// on every requested suite of that app holds it until it ends. A suite with Runs unknown or > 0 always holds CI.
 func CIOf(checks []Check) CI {
-	checks = slices.DeleteFunc(slices.Clone(checks), Check.Empty)
+	running := appsRunning(checks)
+	checks = slices.DeleteFunc(slices.Clone(checks), func(c Check) bool { return c.ignored(running) })
 	var runs, suites []Check
 	for _, c := range checks {
 		if c.Kind == CheckRun {
@@ -189,11 +226,14 @@ func ParseGitHubCheck(event string, body []byte, containsSecret func(string) boo
 		Source: KindGitHub, Event: event, Action: w.text("action", p.Action, maxRefRunes),
 		Repository: w.text("repository", p.Repository.FullName, maxRefRunes), HeadSHA: strings.ToLower(c.HeadSHA), Labels: []string{},
 	}
-	check := Check{Kind: CheckRun, Name: w.text("name", c.Name, maxRefRunes), Status: w.text("status", c.Status, maxRefRunes), Conclusion: w.text("conclusion", c.Conclusion, maxRefRunes), CompletedAt: completedAt(*c)}
+	check := Check{
+		Kind: CheckRun, Name: w.text("name", c.Name, maxRefRunes), Status: w.text("status", c.Status, maxRefRunes), Conclusion: w.text("conclusion", c.Conclusion, maxRefRunes),
+		CompletedAt: completedAt(*c), App: w.text("app", c.App.Slug, maxRefRunes),
+	}
 	if event == GitHubCheckSuite {
 		check.Kind, check.Key, check.Runs = CheckSuite, fmt.Sprintf("suite:%d", c.ID), c.RunsCount
 	} else {
-		check.Key = fmt.Sprintf("run:%s:%s", w.text("app", c.App.Slug, maxRefRunes), check.Name)
+		check.Key = fmt.Sprintf("run:%s:%s", check.App, check.Name)
 	}
 	e.Checks = []Check{check}
 	e.Withheld = w.withheld
@@ -224,12 +264,15 @@ func ParseGitHubChecks(repo string, number int64, sha string, suites, runs []byt
 		HeadSHA: strings.ToLower(sha), Labels: []string{},
 	}
 	for _, s := range ps.Suites {
-		e.Checks = append(e.Checks, Check{Key: fmt.Sprintf("suite:%d", s.ID), Kind: CheckSuite, Status: w.text("status", s.Status, maxRefRunes), Conclusion: w.text("conclusion", s.Conclusion, maxRefRunes), CompletedAt: completedAt(s), Runs: s.RunsCount})
+		e.Checks = append(e.Checks, Check{
+			Key: fmt.Sprintf("suite:%d", s.ID), Kind: CheckSuite, Status: w.text("status", s.Status, maxRefRunes), Conclusion: w.text("conclusion", s.Conclusion, maxRefRunes),
+			CompletedAt: completedAt(s), Runs: s.RunsCount, App: w.text("app", s.App.Slug, maxRefRunes),
+		})
 	}
 	for _, r := range pr.Runs {
-		name := w.text("name", r.Name, maxRefRunes)
+		name, app := w.text("name", r.Name, maxRefRunes), w.text("app", r.App.Slug, maxRefRunes)
 		e.Checks = append(e.Checks, Check{
-			Key: fmt.Sprintf("run:%s:%s", w.text("app", r.App.Slug, maxRefRunes), name), Kind: CheckRun, Name: name,
+			Key: fmt.Sprintf("run:%s:%s", app, name), Kind: CheckRun, Name: name, App: app,
 			Status: w.text("status", r.Status, maxRefRunes), Conclusion: w.text("conclusion", r.Conclusion, maxRefRunes), CompletedAt: completedAt(r),
 		})
 	}
@@ -269,6 +312,6 @@ func SameChecks(a, b []Check) bool {
 	slices.SortFunc(sa, less)
 	slices.SortFunc(sb, less)
 	return slices.EqualFunc(sa, sb, func(x, y Check) bool {
-		return x.Key == y.Key && x.Status == y.Status && x.Conclusion == y.Conclusion && x.Empty() == y.Empty()
+		return x.Key == y.Key && x.Status == y.Status && x.Conclusion == y.Conclusion && x.Empty() == y.Empty() && x.App == y.App
 	})
 }

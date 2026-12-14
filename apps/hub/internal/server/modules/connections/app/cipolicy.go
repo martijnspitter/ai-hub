@@ -18,8 +18,8 @@ import (
 
 // CI of a pull request (ADR-0037 decision 4, #424). One path decides: a check_suite or check_run delivery and the fetch of a commit's
 // checks are both a connection.event_received, the projector adds the checks up and takes the announcement of a finished CI once per
-// commit and verdict (github_ci_finished), and this policy tells what that event changed: every thread that references the
-// pull request is told its CI state (thread.linked_item_changed, with the thread's scope), and when the CI finished (and the
+// commit and verdict, and again when it finished with more checks (github_ci_finished, #742), and this policy tells what that
+// event changed: every thread that references the pull request is told its CI state (thread.linked_item_changed, with the thread's scope), and when the CI finished (and the
 // projector says this event finished it) each of them gets an event line. Where an agent opened the pull request, that line
 // mentions the agent, which puts "CI failed on …" into its inbox: the hub then decides its wake as for any inbox item, and for
 // this one the trigger is the thread's own (asks, waker.trigger), so the wake never widens ADR-0029.
@@ -33,11 +33,7 @@ func (p Policy) ciOfCommit(ctx context.Context, q *store.Queries, pr store.Githu
 	if err != nil {
 		return domain.CI{}, err
 	}
-	checks := make([]domain.Check, len(rows))
-	for i, r := range rows {
-		checks[i] = domain.Check{Key: r.CheckKey, Kind: r.Kind, Name: r.Name, Status: r.Status, Conclusion: r.Conclusion, Runs: r.Runs}
-	}
-	return domain.CIOf(checks), nil
+	return domain.CIOf(store.Checks(rows)), nil
 }
 
 func (p Policy) reactChecks(ctx context.Context, tx pgx.Tx, q *store.Queries, e eventstore.Recorded, recv domain.EventReceived) ([]eventstore.NewEvent, error) {
