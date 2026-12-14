@@ -15,9 +15,8 @@ import { Avatar } from "./avatar";
 import { CodeBlock, type CodeBlockLabels } from "./code-block";
 import { useResolveMention } from "./mention-context";
 import {
-	ReferenceLink,
-	ReferenceStatePill,
 	type ReferenceStates,
+	ReferenceWithState,
 	referenceText,
 	useReferenceStates,
 } from "./reference-link";
@@ -216,18 +215,14 @@ function componentsWithBlocks(labels: MarkdownLabels): Components {
 			const bare = typeof children === "string" && children === props.href;
 			if (reference && ("data-reference" in props || bare)) {
 				return (
-					<>
-						<ReferenceLink
-							reference={reference}
-							text={
-								typeof children === "string" && !bare
-									? children
-									: referenceText(reference, labels.commentOn)
-							}
-							className="text-accent-strong underline"
-						/>
-						<ReferenceStatePill reference={reference} />
-					</>
+					<ReferenceWithState
+						reference={reference}
+						text={
+							typeof children === "string" && !bare
+								? children
+								: referenceText(reference, labels.commentOn)
+						}
+					/>
 				);
 			}
 			return (

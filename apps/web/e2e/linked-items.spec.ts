@@ -145,8 +145,11 @@ test("the Overview lists each item with its state, title, author, reviewers and 
 	await expect(pr).toContainText("Pull request · Fix the login redirect");
 	await expect(pr).toContainText("Opened by anna · Review asked of bob, carol");
 	await expect(pr).toContainText("Linked in a message");
-	// The repo the connection doesn't cover stays as it was; and live events arrive, so no note.
-	await expect(rows.filter({ hasText: "acme/api#7" }).getByText("State unknown")).toBeVisible();
+	// The repo the connection doesn't cover stays as it was (its tag without a state, #729); and live events arrive, so
+	// no note.
+	const unknown = rows.filter({ hasText: "acme/api#7" });
+	await expect(unknown.locator("[data-reference-tag]")).toBeVisible();
+	await expect(unknown.locator("[data-reference-state]")).toHaveCount(0);
 	await expect(panel(page).getByText("No live events")).toHaveCount(0);
 });
 
@@ -239,7 +242,7 @@ test('"No live events" shows, quietly, when the connection gets no deliveries', 
 	).toBeVisible();
 });
 
-test("with no connection nothing changes: states from cards, unknown ones said so, no pills, no note", async ({
+test("with no connection nothing changes: states from cards, unknown ones without a state, no tags in messages, no note", async ({
 	page,
 }) => {
 	await open(
@@ -262,7 +265,9 @@ test("with no connection nothing changes: states from cards, unknown ones said s
 	);
 
 	const rows = panel(page).getByTestId("reference-row");
-	await expect(rows.filter({ hasText: "acme/api#7" }).getByText("State unknown")).toBeVisible();
+	await expect(
+		rows.filter({ hasText: "acme/api#7" }).locator("[data-reference-state]"),
+	).toHaveCount(0);
 	await expect(
 		rows.filter({ hasText: "acme/web-app#812" }).getByText("Merged", { exact: true }),
 	).toBeVisible();

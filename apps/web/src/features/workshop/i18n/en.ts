@@ -196,20 +196,11 @@ export const en = {
 	"workshop.sample.time": "10:05",
 	"workshop.sample.person": "Anna",
 	"workshop.sample.agent": "Anna's agent",
-	"workshop.referenceTag": "Reference tag (#729, pick one)",
+	"workshop.referenceTag": "Reference tag",
+	"workshop.referenceTag.description":
+		"A pull request is split: its label, its state, its CI. An issue, GitHub or Linear, is a rail: the circle dot (the check once closed), a stripe in its state's colour and its state in words.",
 	"workshop.referenceTag.inMessage": "In a message",
 	"workshop.referenceTag.inOverview": "In the Overview",
-	"workshop.referenceTag.chip": "A · Chip",
-	"workshop.referenceTag.chip.description":
-		"Compact: the glyph's shape and colour are the state, CI a mark at the end. The words are in the tooltip and for screen readers.",
-	"workshop.referenceTag.split": "B · Split",
-	"workshop.referenceTag.split.description":
-		"Two-tone: the label, then the state in words on its tint, then CI with its count. Everything is visible.",
-	"workshop.referenceTag.rail": "C · Rail",
-	"workshop.referenceTag.rail.description":
-		"A stub with a stripe in the state's colour, the state in words, CI as a mark with its count.",
-	"workshop.referenceTag.ci": "CI",
-	"workshop.referenceTag.ciCount": "{count}/{total}",
 	"workshop.referenceTag.linear.todo": "Todo",
 	"workshop.referenceTag.linear.started": "In progress",
 	"workshop.referenceTag.linear.done": "Done",

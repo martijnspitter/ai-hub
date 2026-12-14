@@ -1,5 +1,5 @@
 import type { HubEventOf } from "@/core/store/events";
-import type { BadgeTone } from "@/shared/ui/badge";
+import type { ReferenceTagViewModel } from "@/shared/ui/reference-tag";
 
 /**
  * A pull request or issue the thread mentions or links (#636). `state` is `unknown` when neither the org's GitHub
@@ -44,12 +44,12 @@ export interface ReferenceRowViewModel {
 	readonly label: string;
 	readonly title: string | null;
 	readonly url: string;
-	readonly kindLabel: string;
-	readonly state: { readonly label: string; readonly tone: BadgeTone };
+	/** `acme/web-app#12`, `linear:ENG-1234`: marks the tag's state and CI parts. */
+	readonly itemKey: string;
+	/** Its kind, state and, for a pull request, CI, as one tag (#729); without a state part while it is unknown. */
+	readonly tag: ReferenceTagViewModel;
 	/** A Linear issue: its key (`ENG-1234`), which the thread links or unlinks by; null for a pull request or GitHub issue. */
 	readonly linearKey: string | null;
-	/** "CI failed · 2 of 5": the checks of a pull request as a badge; null when the hub knows of no check. */
-	readonly ci: CIBadge | null;
 	/** "Opened by anna · Review asked of bob, carol"; null without live state. */
 	readonly people: string | null;
 	/** "Linked in a message" / "Linked by its branch"; null when the hub doesn't say. */
@@ -62,9 +62,3 @@ export interface ReferenceRowViewModel {
 
 /** What `thread.linked_item_changed` says (#636, ADR-0037 decision 3). */
 export type LinkedItemChanged = HubEventOf<"thread.linked_item_changed">["payload"];
-
-/** A pull request's CI as a badge (#646): in words, with its tone. */
-export interface CIBadge {
-	readonly label: string;
-	readonly tone: BadgeTone;
-}

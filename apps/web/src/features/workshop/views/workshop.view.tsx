@@ -750,7 +750,7 @@ export function WorkshopView() {
 					</Specimen>
 				</Section>
 			</div>
-			{/* Outside #workshop, with its own screenshots: a design proposal (#729) that leaves the page's baselines alone. */}
+			{/* Outside #workshop, with its own screenshots (#729), so the page's baselines stay as they are. */}
 			<div id="workshop-reference-tags" className="flex max-w-6xl flex-col p-6 pt-0 lg:p-8 lg:pt-0">
 				<WorkshopReferenceTagsView specimens={viewModel.referenceTags} />
 			</div>

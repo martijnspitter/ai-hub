@@ -294,9 +294,14 @@ The owner answers asks and approvals from a phone, so below 768px the shell chan
   quiet line in the thread (a small icon, "GitHub · Pull request acme/web-app#812 merged", a state pill, the title below in
   `ink-muted`), no author, avatar, hairline or reactions, so it never reads as a person's or an agent's words. The source is
   always in the line; a title that held a secret says "withheld: secret detected". Four or more in a row fold into one line
-  ("5 events from GitHub") that opens them. A state pill (`Badge`: open `success`, draft `neutral`, merged `accent`, closed
-  `danger`; the word is always there, never colour alone) also follows a link to such an item in a message and fills the
-  Overview's "Pull requests and issues".
+  ("5 events from GitHub") that opens them.
+- **Reference tag (#729).** A link to a pull request or issue in a message, and a row of the Overview's "Pull requests and
+  issues", is **one tag** with the state and CI inside it, unlike every other tag (`Badge`). A pull request is **split**:
+  its glyph and label, its state on its tint (open `success`, draft `neutral`, merged `accent`, closed `danger`, each with
+  its own glyph), then CI (passed, failed or running, with "2/5"; the whole result as its title and for screen readers).
+  An issue, GitHub or Linear, is a **rail**: a stripe in its state's colour, the circle dot (the check once closed; closed
+  stays neutral), the label and the state in words. An unknown state leaves the state part out. The word is always there,
+  never colour alone (`shared/ui/reference-tag.tsx`).
 - **Motion.** Drawer and sheet slide in 220–240ms; none under `prefers-reduced-motion`.
 - **Themes.** Light, dark and high contrast come from the same tokens; the prototype includes all three.
 

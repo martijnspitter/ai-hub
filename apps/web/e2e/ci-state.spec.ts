@@ -1,5 +1,5 @@
-// CI state of a pull request in the web (#646, ADR-0037 decision 4): a badge beside the state pill in the Overview and
-// on the link in a message ("CI failed · 2 of 5", "CI running · 3/5"), moved live by `thread.linked_item_changed`, and
+// CI state of a pull request in the web (#646, ADR-0037 decision 4): inside the pull request's reference tag (#729) in
+// the Overview and on the link in a message ("2/5", titled "CI failed · 2 of 5"), moved live by `thread.linked_item_changed`, and
 // the hub's CI event line, compact, with the agent it is for as a mention chip.
 import type { components } from "../src/shared/api/schema.gen";
 import { expect, type Page, test } from "./fixtures";
@@ -121,6 +121,8 @@ const panel = (page: Page) => page.getByRole("complementary", { name: "Overview"
 const messages = (page: Page) => page.getByRole("list", { name: "Messages" });
 const row = (page: Page) => panel(page).getByTestId("reference-row");
 const linkCI = (page: Page) => messages(page).locator('[data-reference-ci="acme/web-app#812"]');
+// The CI part of the row's reference tag (#729): "2/5" in the tag, the whole result as its title and accessible words.
+const rowCI = (page: Page) => row(page).locator('[data-reference-ci="acme/web-app#812"]');
 const checksChanged = (seq: number, over: Record<string, unknown>) =>
 	hubEvent(seq, "thread.linked_item_changed", "thread:msg_root", {
 		thread_id: "msg_root",
@@ -150,9 +152,38 @@ test("a pull request with failed CI shows 'CI failed · 2 of 5' in the Overview 
 		}),
 	);
 
-	await expect(row(page).getByTestId("reference-ci")).toHaveText("CI failed · 2 of 5");
+	await expect(rowCI(page)).toHaveAttribute("title", "CI failed · 2 of 5");
 	await expect(row(page).getByText("Open", { exact: true })).toBeVisible();
-	await expect(linkCI(page)).toHaveText("CI failed · 2 of 5");
+	await expect(linkCI(page)).toHaveAttribute("title", "CI failed · 2 of 5");
+});
+
+// #729: the link in a message and the Overview's row are each one reference tag (a pull request's is split), with the
+// link, the state and CI inside it; nothing beside it.
+test("a message link and an Overview row show one tag each, with the state and CI inside it", async ({
+	page,
+}) => {
+	await open(
+		page,
+		overviewOf("msg_root", {
+			references: [pr({ state: "failed", done: 5, total: 5, failed: 2 })],
+			live_events: true,
+		}),
+	);
+
+	for (const where of [messages(page), row(page)]) {
+		const tags = where.locator("[data-reference-tag]");
+		await expect(tags).toHaveCount(1);
+		const tag = tags.filter({ has: page.getByRole("link", { name: "acme/web-app#812" }) });
+		await expect(tag).toHaveAttribute("data-reference-tag", "split");
+		await expect(tag.locator('[data-reference-state="acme/web-app#812"]')).toHaveText("Open");
+		await expect(tag.locator('[data-reference-ci="acme/web-app#812"]')).toContainText("2/5");
+		await expect(tag).toContainText("Pull request");
+		await expect(tag).toContainText("CI failed · 2 of 5");
+		const box = await tag.boundingBox();
+		expect(box?.height).toBeLessThanOrEqual(24); // one line
+	}
+	await expect(messages(page).locator("[data-reference-state]")).toHaveCount(1);
+	await expect(row(page).locator("[data-reference-state]")).toHaveCount(1);
 });
 
 test("running CI shows its progress, and `thread.linked_item_changed` moves it to passed live, without a new read", async ({
@@ -165,16 +196,16 @@ test("running CI shows its progress, and `thread.linked_item_changed` moves it t
 			live_events: true,
 		}),
 	);
-	await expect(row(page).getByTestId("reference-ci")).toHaveText("CI running · 3/5");
-	await expect(linkCI(page)).toHaveText("CI running · 3/5");
+	await expect(rowCI(page)).toHaveAttribute("title", "CI running · 3/5");
+	await expect(linkCI(page)).toHaveAttribute("title", "CI running · 3/5");
 	const reads = requests.length;
 
 	stream.publish(checksChanged(1, { ci_state: "running", ci_done: 4, ci_total: 5, ci_failed: 0 }));
-	await expect(row(page).getByTestId("reference-ci")).toHaveText("CI running · 4/5");
+	await expect(rowCI(page)).toHaveAttribute("title", "CI running · 4/5");
 
 	stream.publish(checksChanged(2, { ci_state: "passed", ci_done: 5, ci_total: 5, ci_failed: 0 }));
-	await expect(row(page).getByTestId("reference-ci")).toHaveText("CI passed");
-	await expect(linkCI(page)).toHaveText("CI passed");
+	await expect(rowCI(page)).toHaveAttribute("title", "CI passed");
+	await expect(linkCI(page)).toHaveAttribute("title", "CI passed");
 	expect(requests.length).toBe(reads);
 });
 
@@ -182,7 +213,7 @@ test("a pull request the hub knows of no check for shows no CI badge", async ({ 
 	await open(page, overviewOf("msg_root", { references: [pr()], live_events: true }));
 
 	await expect(row(page).getByText("Open", { exact: true })).toBeVisible();
-	await expect(row(page).getByTestId("reference-ci")).toHaveCount(0);
+	await expect(rowCI(page)).toHaveCount(0);
 	await expect(messages(page).locator("[data-reference-ci]")).toHaveCount(0);
 });
 
@@ -253,7 +284,7 @@ for (const theme of themes) {
 				[root, ...lines],
 			);
 			await page.setViewportSize({ width: size.width, height: size.height });
-			await expect(linkCI(page)).toHaveText("CI failed · 2 of 5");
+			await expect(linkCI(page)).toHaveAttribute("title", "CI failed · 2 of 5");
 			await expect(messages(page).getByRole("region", { name: "Event from GitHub" })).toHaveCount(
 				2,
 			);
@@ -261,7 +292,7 @@ for (const theme of themes) {
 			if (size.panel) {
 				await page.goto("/channels/dev/threads/msg_root?panel=overview");
 			}
-			await expect(page.getByTestId("reference-ci")).toHaveCount(2);
+			await expect(page.getByTestId("reference-row").locator("[data-reference-ci]")).toHaveCount(2);
 			await page.screenshot({ path: screenshotPath(`ci-state-${size.name}-${theme}-panel.png`) });
 		});
 	}

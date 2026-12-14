@@ -1,13 +1,12 @@
 import { translate } from "@/core/i18n/translate";
 import { referenceFromUrl } from "@/shared/lib/references";
-import { Badge } from "@/shared/ui/badge";
 import { ReferenceLink } from "@/shared/ui/reference-link";
+import { ReferenceTag } from "@/shared/ui/reference-tag";
 import type { ReferenceRowViewModel } from "../types/reference.types";
 import { useReferenceActions } from "../use-cases/use-reference-actions.use-case";
 
 // On a phone every control is at least 44px tall (docs/design/04 §10a).
-const linkClass =
-	"truncate text-accent-strong hover:underline max-md:inline-flex max-md:min-h-11 max-md:items-center";
+const linkClass = "hover:underline max-md:inline-flex max-md:min-h-11 max-md:items-center";
 
 /** A pull request or issue: through the app's link action when its URL says so, else a plain link. */
 function ReferenceItemLink({ url, text }: { url: string; text: string }) {
@@ -42,9 +41,9 @@ function UnlinkButton({ threadId, issue }: { threadId: string; issue: string }) 
 }
 
 /**
- * The Overview's "Pull requests and issues" (#364, #636): each with its state pill, kind and title, who opened it and
- * who was asked to review, how it was linked, and "withheld: secret detected" where a field held a secret. `note` is
- * the quiet "No live events". A Linear issue shows its status as the pill, who it is assigned to and its priority,
+ * The Overview's "Pull requests and issues" (#364, #636): each as one reference tag with its state and CI (#729), its
+ * kind and title, who opened it and who was asked to review, how it was linked, and "withheld: secret detected" where a
+ * field held a secret. `note` is the quiet "No live events". A Linear issue shows its status in its tag, who it is assigned to and its priority,
  * and can be unlinked from `threadId` (#643).
  */
 export function ReferencesBodyView({
@@ -67,17 +66,13 @@ export function ReferencesBodyView({
 				{rows.map((row) => (
 					<li key={row.key} data-testid="reference-row" className="flex flex-col text-sm">
 						<span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-							<ReferenceItemLink url={row.url} text={row.label} />
-							<Badge tone={row.state.tone}>{row.state.label}</Badge>
-							{row.ci && (
-								<Badge tone={row.ci.tone} data-testid="reference-ci">
-									{row.ci.label}
-								</Badge>
-							)}
+							<ReferenceTag tag={row.tag} itemKey={row.itemKey}>
+								<ReferenceItemLink url={row.url} text={row.label} />
+							</ReferenceTag>
 							{row.linearKey && <UnlinkButton threadId={threadId} issue={row.linearKey} />}
 						</span>
 						<span className="text-ink-muted text-xs">
-							{row.kindLabel}
+							{row.tag.kindLabel}
 							{row.title && ` · ${row.title}`}
 						</span>
 						{row.linearFacts && <span className="text-ink-muted text-xs">{row.linearFacts}</span>}

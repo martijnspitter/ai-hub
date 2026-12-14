@@ -1,29 +1,27 @@
 // The reference tag (#729): one tag per pull request or issue, with its state and its CI inside it, and unlike every
-// other tag (`Badge`). Design step: three variants for the owner to pick from, shown in the workshop; the one picked
-// replaces `ReferenceStatePill`'s two badges and the Overview row's two. Colour is never the only signal: every state
-// and CI result has its own glyph, a title (hover) and words for assistive technology. No copy inside: the caller
-// passes every word.
+// other tag (`Badge`). The owner's pick (Dec 14): a pull request is a split tag (its label | its state | its CI), an issue
+// (GitHub or Linear) a rail, a stub with a stripe in its state's colour, the circle-dot glyph (a check once closed, the
+// owner's correction) and its state in words.
+// The look follows the kind; callers don't choose it. Colour is never the only signal: the state is in words, a pull
+// request's state has its own glyph, and CI has a glyph, a title (hover) and words for assistive technology. No copy
+// inside: the caller passes every word.
 import type { ReactNode } from "react";
 import { cx } from "../lib/cx";
 import type { BadgeTone } from "./badge";
 import { Icon, type IconName } from "./icon";
 
-/** What the tag points at: a GitHub pull request or issue, a Linear issue, or a GitHub item of unknown kind. */
-export type ReferenceTagKind = "pull" | "issue" | "linear" | "either";
-
-/**
- * `chip`: compact, the state is the glyph (its shape and colour), CI a mark at the end; words on hover only.
- * `split`: two-tone, the label then the state in words on its tint, then CI with its count.
- * `rail`: a stub with a stripe in the state's colour, the state in words, CI as a mark with its count.
- */
-export type ReferenceTagVariant = "chip" | "split" | "rail";
+/** What the tag points at: a pull request, an issue (GitHub or Linear), or a GitHub item of unknown kind. */
+export type ReferenceTagKind = "pull" | "issue" | "either";
 
 export interface ReferenceTagState {
 	/** "Merged", "In progress": the provider's word, translated where it is ours. */
 	readonly label: string;
 	readonly tone: BadgeTone;
-	/** The state's glyph: its shape says the state without colour (a merge, a crossed pull request, a check…). */
-	readonly icon: IconName;
+	/**
+	 * The state's glyph: a pull request's (a merge, a crossed pull request…) beside the word in the split tag; an
+	 * issue's (the circle dot while open, the check once closed) in place of the kind glyph in the rail.
+	 */
+	readonly icon?: IconName;
 }
 
 type ReferenceTagCIStatus = "passed" | "failed" | "running";
@@ -36,10 +34,20 @@ export interface ReferenceTagCI {
 	readonly short: string;
 }
 
+/** Everything a tag shows but its label: what the mappers give. */
+export interface ReferenceTagViewModel {
+	readonly kind: ReferenceTagKind;
+	/** "Pull request", "Linear issue": said before the label to assistive technology, and the kind glyph's title. */
+	readonly kindLabel: string;
+	/** Null while the state is unknown: the tag without its state part. */
+	readonly state: ReferenceTagState | null;
+	/** A pull request's checks; null when the hub knows of none. */
+	readonly ci: ReferenceTagCI | null;
+}
+
 const kindIcons: Record<ReferenceTagKind, IconName> = {
 	pull: "pullRequest",
 	issue: "issue",
-	linear: "linearIssue",
 	either: "link",
 };
 
@@ -74,31 +82,28 @@ const toneRail: Record<BadgeTone, string> = {
 };
 
 export interface ReferenceTagProps {
-	readonly variant: ReferenceTagVariant;
-	readonly kind: ReferenceTagKind;
-	/** "Pull request", "Linear issue": said before the label to assistive technology, and the kind glyph's title. */
-	readonly kindLabel: string;
-	/** Absent while the state is unknown: the tag without its state part. */
-	readonly state?: ReferenceTagState | null;
-	/** A pull request's checks; absent when the hub knows of none. */
-	readonly ci?: ReferenceTagCI | null;
+	readonly tag: ReferenceTagViewModel;
+	/** The item's key (`acme/web-app#12`, `linear:ENG-1234`): marks the state and CI parts for tests and styles. */
+	readonly itemKey?: string | undefined;
 	/** The label: the link (`ReferenceLink`) or its text. */
 	readonly children: ReactNode;
 	readonly className?: string;
 }
 
+type BodyProps = Omit<ReferenceTagProps, "className">;
+
 const hidden = "sr-only";
 const glyph = "size-3.5";
 const labelClass = "min-w-0 truncate font-mono";
 
-/** The CI part: its mark, and its count where the variant shows one. */
+/** The CI part: its mark and its count. */
 function CIMark({
 	ci,
-	count,
+	itemKey,
 	className,
 }: {
 	ci: ReferenceTagCI;
-	count: boolean;
+	itemKey: string | undefined;
 	className?: string;
 }) {
 	const look = ciLooks[ci.status];
@@ -106,33 +111,18 @@ function CIMark({
 		<span
 			title={ci.label}
 			data-reference-tag-ci={ci.status}
+			data-reference-ci={itemKey}
 			className={cx("inline-flex shrink-0 items-center", toneText[look.tone], className)}
 		>
 			<Icon name={look.icon} className={glyph} />
-			{count && <span aria-hidden="true">{ci.short}</span>}
+			<span aria-hidden="true">{ci.short}</span>
 			<span className={hidden}>{ci.label}</span>
 		</span>
 	);
 }
 
-function Chip({ kind, kindLabel, state, ci, children }: ReferenceTagProps) {
-	return (
-		<>
-			<span
-				title={state?.label ?? kindLabel}
-				className={cx("inline-flex shrink-0", state ? toneText[state.tone] : "text-ink-muted")}
-			>
-				<Icon name={state?.icon ?? kindIcons[kind]} className={glyph} />
-			</span>
-			<span className={hidden}>{kindLabel}</span>
-			<span className={cx(labelClass, "text-ink")}>{children}</span>
-			{state && <span className={hidden}>{state.label}</span>}
-			{ci && <CIMark ci={ci} count={false} className="border-line border-l pl-1" />}
-		</>
-	);
-}
-
-function Split({ kind, kindLabel, state, ci, children }: ReferenceTagProps) {
+/** A pull request: two-tone, the label, then the state in words on its tint, then CI with its count. */
+function Split({ tag: { kind, kindLabel, state, ci }, itemKey, children }: BodyProps) {
 	const part = "gap-1 border-line border-l px-1.5 font-medium";
 	return (
 		<>
@@ -145,6 +135,7 @@ function Split({ kind, kindLabel, state, ci, children }: ReferenceTagProps) {
 			</span>
 			{state && (
 				<span
+					data-reference-state={itemKey}
 					className={cx(
 						"inline-flex shrink-0 items-center",
 						part,
@@ -152,65 +143,72 @@ function Split({ kind, kindLabel, state, ci, children }: ReferenceTagProps) {
 						toneText[state.tone],
 					)}
 				>
-					<Icon name={state.icon} className={glyph} />
+					{state.icon && <Icon name={state.icon} className={glyph} />}
 					{state.label}
 				</span>
 			)}
-			{ci && <CIMark ci={ci} count className={cx(part, toneSoft[ciLooks[ci.status].tone])} />}
+			{ci && (
+				<CIMark ci={ci} itemKey={itemKey} className={cx(part, toneSoft[ciLooks[ci.status].tone])} />
+			)}
 		</>
 	);
 }
 
-function Rail({ kind, kindLabel, state, ci, children }: ReferenceTagProps) {
+/**
+ * An issue: a stub with a stripe in the state's colour, its glyph (the circle dot, the check once closed), the label and
+ * the state in words.
+ */
+function Rail({ tag: { kind, kindLabel, state, ci }, itemKey, children }: BodyProps) {
 	return (
 		<>
 			<span
 				title={kindLabel}
 				className={cx("inline-flex shrink-0", state ? toneText[state.tone] : "text-ink-muted")}
 			>
-				<Icon name={kindIcons[kind]} className={glyph} />
+				<Icon name={state?.icon ?? kindIcons[kind]} className={glyph} />
 			</span>
 			<span className={hidden}>{kindLabel}</span>
 			<span className={cx(labelClass, "text-ink")}>{children}</span>
 			{state && (
-				<span className={cx("shrink-0 font-medium", toneText[state.tone])}>{state.label}</span>
+				<span
+					data-reference-state={itemKey}
+					className={cx("shrink-0 font-medium", toneText[state.tone])}
+				>
+					{state.label}
+				</span>
 			)}
-			{ci && <CIMark ci={ci} count className="gap-0.5 font-medium" />}
+			{ci && <CIMark ci={ci} itemKey={itemKey} className="gap-0.5 font-medium" />}
 		</>
 	);
 }
 
-const frames: Record<ReferenceTagVariant, (state: ReferenceTagState | null | undefined) => string> =
-	{
-		chip: () => "gap-1 rounded-full border border-line bg-surface py-px pr-2 pl-1.5",
-		split: () => "items-stretch overflow-hidden rounded-control border border-line bg-surface",
-		rail: (state) =>
-			cx(
-				"gap-1.5 rounded-r-control rounded-l-[2px] border border-line border-l-[3px] bg-surface-sunken py-px pr-1.5 pl-1",
-				state ? toneRail[state.tone] : "border-l-line",
-			),
-	};
-
-const bodies: Record<ReferenceTagVariant, (props: ReferenceTagProps) => ReactNode> = {
-	chip: Chip,
-	split: Split,
-	rail: Rail,
-};
-
 /** One pull request or issue as one tag: its kind, its label (the link), its state and, for a pull request, its CI. */
-export function ReferenceTag(props: ReferenceTagProps) {
-	const Body = bodies[props.variant];
+export function ReferenceTag({ tag, itemKey, children, className }: ReferenceTagProps) {
+	const split = tag.kind === "pull";
 	return (
 		<span
-			data-reference-tag={props.variant}
-			data-reference-tag-state={props.state ? props.state.label : undefined}
+			data-reference-tag={split ? "split" : "rail"}
+			data-reference-tag-state={tag.state ? tag.state.label : undefined}
 			className={cx(
 				"inline-flex max-w-full items-center whitespace-nowrap align-middle text-xs leading-5",
-				frames[props.variant](props.state),
-				props.className,
+				split
+					? "items-stretch overflow-hidden rounded-control border border-line bg-surface"
+					: cx(
+							"gap-1.5 rounded-r-control rounded-l-[2px] border border-line border-l-[3px] bg-surface-sunken py-px pr-1.5 pl-1",
+							tag.state ? toneRail[tag.state.tone] : "border-l-line",
+						),
+				className,
 			)}
 		>
-			<Body {...props} />
+			{split ? (
+				<Split tag={tag} itemKey={itemKey}>
+					{children}
+				</Split>
+			) : (
+				<Rail tag={tag} itemKey={itemKey}>
+					{children}
+				</Rail>
+			)}
 		</span>
 	);
 }
