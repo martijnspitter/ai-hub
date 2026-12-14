@@ -1,0 +1,157 @@
+import { type TranslationKey, translate } from "@/core/i18n/translate";
+import { type OverviewReference, referenceTag } from "@/features/references";
+import { linearReference, type Reference, referenceFromUrl } from "@/shared/lib/references";
+import type {
+	ReferenceTagSample,
+	ReferenceTagSampleGroup,
+	ReferenceTagSpecimens,
+} from "../types/reference-tag-samples.types";
+
+type SampleKind = "pull" | "issue" | "linear" | "either";
+
+const base: OverviewReference = {
+	kind: "pull_request",
+	repo: "acme/web-app",
+	number: 0,
+	url: "",
+	label: "",
+	title: null,
+	state: "unknown",
+	source: null,
+	author: null,
+	reviewers: [],
+	withheld: [],
+	linkedBy: null,
+	provider: null,
+	status: null,
+	assignee: null,
+	priority: null,
+	ci: null,
+};
+
+const titles: Record<SampleKind, TranslationKey> = {
+	pull: "workshop.referenceTag.title.pull",
+	issue: "workshop.referenceTag.title.issue",
+	linear: "workshop.referenceTag.title.linear",
+	either: "workshop.referenceTag.title.pull",
+};
+
+/** CI: passed, failed (2 of 5), running (3 of 5 done) and no check at all. */
+const ciResults: readonly (OverviewReference["ci"] | null)[] = [
+	{ state: "passed", done: 5, total: 5, failed: 0 },
+	{ state: "failed", done: 5, total: 5, failed: 2 },
+	{ state: "running", done: 3, total: 5, failed: 0 },
+	null,
+];
+
+const pullStates = ["open", "draft", "merged", "closed"] as const;
+
+/** A Linear issue: the team's own words; the hub says only whether it is open or closed (ADR-0037). */
+const linearStatuses: readonly { status: TranslationKey; state: "open" | "closed" }[] = [
+	{ status: "workshop.referenceTag.linear.todo", state: "open" },
+	{ status: "workshop.referenceTag.linear.started", state: "open" },
+	{ status: "workshop.referenceTag.linear.done", state: "closed" },
+	{ status: "workshop.referenceTag.linear.canceled", state: "closed" },
+];
+
+/** The item as the Overview has it, and the link a message has for it. */
+function itemOf(
+	kind: SampleKind,
+	id: number,
+	fields: Partial<OverviewReference>,
+): { item: OverviewReference; reference: Reference } {
+	if (kind === "linear") {
+		const label = `ENG-${id}`;
+		const url = `https://linear.app/acme/issue/${label}`;
+		const reference = linearReference(url, `linear:${label}`);
+		if (!reference) {
+			throw new Error(`not a Linear issue: ${label}`);
+		}
+		const item = { ...base, ...fields, kind: "issue", repo: "ENG", number: id, url, label };
+		return { item: { ...item, provider: "linear" }, reference };
+	}
+	const path = kind === "pull" ? "pull" : "issues";
+	const url = `https://github.com/acme/web-app/${path}/${id}`;
+	const reference = referenceFromUrl(kind === "either" ? `acme/web-app#${id}` : url);
+	if (!reference) {
+		throw new Error(`not a reference: ${url}`);
+	}
+	const itemKind = kind === "pull" ? "pull_request" : kind;
+	const item = { ...base, ...fields, kind: itemKind, number: id, url, label: reference.label };
+	return { item: { ...item, provider: "github" }, reference };
+}
+
+/** One specimen: drawn by the same mapper the Overview and the thread's links use. */
+function sample(
+	kind: SampleKind,
+	id: number,
+	fields: Partial<OverviewReference>,
+): ReferenceTagSample {
+	const { item, reference } = itemOf(kind, id, fields);
+	const tag = referenceTag(item);
+	return {
+		key: `${kind}-${id}`,
+		reference,
+		tag,
+		subtitle: `${tag.kindLabel}${translate("overview.references.separator")}${translate(titles[kind])}`,
+	};
+}
+
+const groupLabel = (kind: TranslationKey, label: string) =>
+	`${translate(kind)}${translate("overview.references.separator")}${label}`;
+
+/**
+ * The reference tag's specimens (#729): every pull request state with every CI result (split), a GitHub issue's and a
+ * Linear issue's states (rail), tags whose state is unknown, and a sentence with one of each kind in it.
+ */
+export function referenceTagSpecimens(): ReferenceTagSpecimens {
+	let id = 810;
+	const pulls: ReferenceTagSampleGroup[] = pullStates.map((state) => ({
+		key: `pull-${state}`,
+		label: groupLabel(
+			"overview.references.kind.pull_request",
+			translate(`overview.references.state.${state}`),
+		),
+		samples: ciResults.map((ci) => sample("pull", id++, { state, ci })),
+	}));
+	const groups: ReferenceTagSampleGroup[] = [
+		...pulls,
+		{
+			key: "issue",
+			label: translate("overview.references.kind.issue"),
+			samples: (["open", "closed"] as const).map((state) => sample("issue", id++, { state })),
+		},
+		{
+			key: "linear",
+			label: translate("overview.references.kind.linear"),
+			samples: linearStatuses.map(({ status, state }, index) =>
+				sample("linear", 1234 + index, { state, status: translate(status) }),
+			),
+		},
+		{
+			key: "unknown",
+			label: translate("overview.references.state.unknown"),
+			samples: [sample("pull", id++, {}), sample("either", id++, { kind: "either" })],
+		},
+	];
+	return {
+		description: translate("workshop.referenceTag.description"),
+		groups,
+		prose: {
+			parts: [
+				translate("workshop.referenceTag.prose.before"),
+				translate("workshop.referenceTag.prose.middle"),
+				translate("workshop.referenceTag.prose.and"),
+				translate("workshop.referenceTag.prose.after"),
+			],
+			tags: [
+				sample("pull", 900, { state: "merged", ci: ciResults[0] ?? null }),
+				sample("linear", 1240, {
+					state: "open",
+					status: translate("workshop.referenceTag.linear.started"),
+				}),
+				sample("issue", 640, { state: "open" }),
+			],
+		},
+	};
+}

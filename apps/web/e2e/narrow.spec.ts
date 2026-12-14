@@ -582,7 +582,7 @@ test("the sheet's sections are segments, and nothing in them is too small to tap
 	await page.screenshot({ path: screenshotPath("278-sheet-progress.png") });
 
 	await segments.getByRole("tab", { name: "Links" }).tap();
-	await expect(sheet.getByText("State unknown")).toBeVisible();
+	await expect(sheet.locator("[data-reference-tag]:not([data-reference-tag-state])")).toBeVisible();
 	await expectTouchTargets(page, sheet);
 	await expect(sheet.getByRole("button", { name: "Add someone" })).toBeVisible();
 	await sheet.getByRole("button", { name: "Waiting on you: 1" }).tap();
@@ -606,7 +606,9 @@ for (const theme of themes) {
 		await page.screenshot({ path: screenshotPath(`390-sheet-agents-${theme}.png`) });
 		await page.keyboard.press("Escape");
 		await sheet.getByRole("tab", { name: "Links" }).tap();
-		await expect(sheet.getByText("State unknown")).toBeVisible();
+		await expect(
+			sheet.locator("[data-reference-tag]:not([data-reference-tag-state])"),
+		).toBeVisible();
 		await animationsDone(page); // the tab indicator slides
 		await page.screenshot({ path: screenshotPath(`390-sheet-links-${theme}.png`) });
 	});

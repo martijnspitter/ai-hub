@@ -11,7 +11,7 @@ import {
 
 /**
  * The state of the thread's pull requests and issues the hub knows (#636), as the Overview last read it and as
- * `thread.linked_item_changed` kept it: the pills beside their links in the thread's messages. Without an Overview yet
+ * `thread.linked_item_changed` kept it: the tags of their links in the thread's messages. Without an Overview yet
  * (the panel isn't shown, say below `xl`) it reads one after a short pause, which the panel's own read cancels. Empty
  * for a reference whose state is unknown, so with no connection the links stay as they are.
  */

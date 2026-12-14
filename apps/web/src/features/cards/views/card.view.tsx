@@ -93,7 +93,7 @@ export function CardView({ card, approval }: { card: CardViewModel; approval: Ap
 					aria-label={translate("card.external", { source: card.source })}
 					icon={card.icon}
 					line={card.line}
-					state={card.state}
+					tag={card.tag}
 					comment={card.comment}
 					title={card.title}
 					withheld={card.withheld}

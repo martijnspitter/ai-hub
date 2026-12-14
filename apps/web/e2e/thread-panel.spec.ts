@@ -180,7 +180,9 @@ test("the panel updates live when a session starts, an ask is answered and a PR 
 		),
 	);
 	const reference = panel(page).getByRole("listitem").filter({ hasText: "acme/web-app#12" });
-	await expect(reference).toContainText("State unknown");
+	// Its reference tag without a state part while the state is unknown (#729).
+	await expect(reference.locator("[data-reference-tag]")).toBeVisible();
+	await expect(reference.locator("[data-reference-state]")).toHaveCount(0);
 
 	overview.current = overviewOf("msg_root", {
 		references: [

@@ -56,7 +56,7 @@ export function withLinkedItemChange(
 
 /**
  * The thread's references after a member unlinked a Linear issue (`thread.issue_unlinked`, #643): the issue is gone
- * from the Overview and from the pills beside keys in its messages. Anything else is left as it is.
+ * from the Overview and from the tags of keys in its messages. Anything else is left as it is.
  */
 export function withoutLinkedIssue(
 	references: readonly OverviewReference[],

@@ -495,7 +495,14 @@ describe("toCardViewModels", () => {
 		const draw = (over: Record<string, unknown> = {}) =>
 			toCardViewModels([{ type: "external_event", version: 1, data: { ...data, ...over } }]);
 
-		it("draws an event line marked with its source", () => {
+		const pullTag = (state: Record<string, unknown>, ci: unknown = null) => ({
+			label: "acme/web-app#812",
+			url: "https://github.com/acme/web-app/pull/812",
+			reference: expect.objectContaining({ kind: "pull", key: "acme/web-app#812" }),
+			view: { kind: "pull", kindLabel: "Pull request", state, ci },
+		});
+
+		it("draws an event line marked with its source, and the item as one reference tag (#729)", () => {
 			expect(draw()).toEqual([
 				{
 					kind: "external_event@1",
@@ -503,8 +510,8 @@ describe("toCardViewModels", () => {
 					source: "GitHub",
 					icon: "pullRequest",
 					comment: null,
-					line: "GitHub · Pull request acme/web-app#812 merged",
-					state: { label: "Merged", tone: "accent" },
+					line: "GitHub · merged",
+					tag: pullTag({ label: "Merged", tone: "accent", icon: "pullRequestMerged" }),
 					title: "Fix the login redirect",
 					withheld: null,
 					url: "https://github.com/acme/web-app/pull/812",
@@ -512,10 +519,27 @@ describe("toCardViewModels", () => {
 			]);
 		});
 
+		it("draws a GitHub issue as a rail with the check once closed", () => {
+			expect(
+				draw({ kind: "issue", number: 7, state: "closed", change: "closed", url: undefined }),
+			).toMatchObject([
+				{
+					icon: "issue",
+					line: "GitHub · closed",
+					tag: {
+						label: "acme/web-app#7",
+						url: null,
+						reference: null,
+						view: { kind: "issue", state: { label: "Closed", tone: "neutral", icon: "done" } },
+					},
+				},
+			]);
+		});
+
 		it("says a title that held a secret was withheld, and keeps a change a newer hub adds as it came", () => {
 			expect(draw({ title: undefined, title_withheld: true, change: "locked" })).toMatchObject([
 				{
-					line: "GitHub · Pull request acme/web-app#812 locked",
+					line: "GitHub · locked",
 					title: null,
 					withheld: "withheld: secret detected",
 				},
@@ -523,7 +547,9 @@ describe("toCardViewModels", () => {
 		});
 
 		it("links only to an http(s) page, and leaves out a card of a shape it doesn't know", () => {
-			expect(draw({ url: "javascript:alert(1)" })).toMatchObject([{ url: null }]);
+			expect(draw({ url: "javascript:alert(1)" })).toMatchObject([
+				{ url: null, tag: { url: null, reference: null } },
+			]);
 			expect(draw({ source: "gitlab" })).toEqual([]);
 			expect(draw({ state: "queued" })).toEqual([]);
 		});
@@ -536,28 +562,31 @@ describe("toCardViewModels", () => {
 					null,
 					body,
 				);
+			const open = { label: "Open", tone: "success", icon: "pullRequest" };
 
-			it("says which pull request, and how it came out with the counts of the notice", () => {
+			it("says it finished, and the tag how it came out with the counts of the notice", () => {
 				expect(
 					ci("CI failed", "CI failed on acme/web-app#812: 2 of 5 checks failed"),
 				).toMatchObject([
 					{
-						line: "GitHub · CI failed on acme/web-app#812",
-						state: { label: "2 of 5 checks failed", tone: "danger" },
+						line: "GitHub · CI failed",
+						tag: pullTag(open, { status: "failed", label: "2 of 5 checks failed", short: "2/5" }),
 					},
 				]);
 				expect(ci("CI passed", "CI passed on acme/web-app#812: 5 checks")).toMatchObject([
 					{
-						line: "GitHub · CI passed on acme/web-app#812",
-						state: { label: "5 checks passed", tone: "success" },
+						line: "GitHub · CI passed",
+						tag: pullTag(open, { status: "passed", label: "5 checks passed", short: "CI" }),
 					},
 				]);
 			});
 
 			it("leaves the counts out when the notice has none", () => {
-				expect(ci("CI failed", "")).toMatchObject([{ state: { label: "CI failed" } }]);
+				expect(ci("CI failed", "")).toMatchObject([
+					{ tag: { view: { ci: { status: "failed", label: "CI failed", short: "CI" } } } },
+				]);
 				expect(ci("CI passed", "CI passed on acme/web-app#812")).toMatchObject([
-					{ state: { label: "CI passed" } },
+					{ tag: { view: { ci: { status: "passed", label: "CI passed", short: "CI" } } } },
 				]);
 			});
 		});
@@ -575,15 +604,25 @@ describe("toCardViewModels", () => {
 				url: "https://linear.app/acme/issue/ENG-1234/fix-the-login-redirect",
 			};
 
-			it("draws a status change with the team's own word as its pill", () => {
+			it("draws a status change with the team's own word in its tag, a rail like a GitHub issue's", () => {
 				expect(draw(linear)).toEqual([
 					{
 						kind: "external_event@1",
 						key: "0",
 						source: "Linear",
 						icon: "issue",
-						line: "Linear · ENG-1234 → In progress",
-						state: { label: "In progress", tone: "accent" },
+						line: "Linear · moved to",
+						tag: {
+							label: "ENG-1234",
+							url: linear.url,
+							reference: expect.objectContaining({ kind: "linear", key: "linear:ENG-1234" }),
+							view: {
+								kind: "issue",
+								kindLabel: "Linear issue",
+								state: { label: "In progress", tone: "accent", icon: "issue" },
+								ci: null,
+							},
+						},
 						comment: null,
 						title: "Fix the login redirect",
 						withheld: null,
@@ -591,11 +630,14 @@ describe("toCardViewModels", () => {
 					},
 				]);
 				expect(draw({ ...linear, change: "Done", status: "Done", state: "closed" })).toMatchObject([
-					{ line: "Linear · ENG-1234 → Done", state: { label: "Done", tone: "neutral" } },
+					{
+						line: "Linear · moved to",
+						tag: { view: { state: { label: "Done", tone: "neutral", icon: "done" } } },
+					},
 				]);
 			});
 
-			it("draws a comment with its author and its text in full, and no pill", () => {
+			it("draws a comment with its author and its text in full, and no tag", () => {
 				expect(
 					draw({
 						...linear,
@@ -609,7 +651,7 @@ describe("toCardViewModels", () => {
 				).toMatchObject([
 					{
 						line: "Linear · anna commented on ENG-1234",
-						state: null,
+						tag: null,
 						comment: { body: "Looks good.\nShip it.", withheld: null, edited: "(edited)" },
 					},
 				]);
