@@ -18,7 +18,7 @@ const lines = (list: Invocation[], me: string | null = "usr_me") =>
 	toInvocationLines(list, "msg_1", me).map((line) => [line.state, line.text, line.note]);
 
 describe("toInvocationLines", () => {
-	it("says where an invocation is: queued, waiting for the runner, running, done, failed with the reason", () => {
+	it("says where an invocation is: queued, waiting for the runner, running, failed with the reason", () => {
 		expect(lines([invocation("cmi_1")])).toEqual([
 			["queued", "/gate is queued for your agent.", ""],
 		]);
@@ -28,12 +28,19 @@ describe("toInvocationLines", () => {
 		expect(lines([invocation("cmi_1", { state: "running" })])).toEqual([
 			["running", "/gate is running with your agent.", ""],
 		]);
-		expect(lines([invocation("cmi_1", { state: "done" })])).toEqual([
-			["done", "/gate is done.", "The answer is the reply in this thread."],
-		]);
 		expect(
 			lines([invocation("cmi_1", { state: "failed", reason: "the prompt file is missing" })]),
 		).toEqual([["failed", "/gate failed.", "the prompt file is missing"]]);
+	});
+
+	it("shows no line for a done invocation: its answer is the agent's reply", () => {
+		expect(
+			lines([
+				invocation("cmi_1", { state: "done" }),
+				invocation("cmi_2", { state: "running", commandId: "summarize" }),
+			]),
+		).toEqual([["running", "/summarize is running with your agent.", ""]]);
+		expect(lines([invocation("cmi_1", { state: "done" })])).toEqual([]);
 	});
 
 	it("says an agent, not yours, for what someone else's agent runs", () => {

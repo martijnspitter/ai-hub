@@ -186,10 +186,11 @@ test("⌘K → Is this needed? → the argument form → run: the state, then th
 			),
 		),
 	);
-	await expect(lines).toContainText("/gate is done.");
+	// Done: the answer is the agent's reply, and the line goes (#752's card will take its place).
 	await expect(
 		page.getByRole("article").filter({ hasText: "the ticket is still needed" }),
 	).toBeVisible();
+	await expect(lines).toBeHidden();
 });
 
 test("a refusal of the hub lands on the field it is about, with its hint, and the form stays open", async ({
