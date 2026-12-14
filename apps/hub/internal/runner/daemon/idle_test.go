@@ -16,6 +16,7 @@ import (
 
 // The daemon ends the idle sessions its own runner started once they are past FreshFor (#286), and nothing else.
 func TestTheDaemonEndsOnlyItsOwnRunnersSessionsThatSatIdlePastFreshFor(t *testing.T) {
+	t.Parallel()
 	const mine, other = "run_mine", "run_other"
 	ago := func(d time.Duration) time.Time { return time.Now().Add(-d) }
 	holder := "hub-daemon@elsewhere/1"

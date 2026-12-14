@@ -14,6 +14,7 @@ import (
 // the rules as a prompt carries them: a change to the rules shows up here too. Update it with the new text of
 // coreRules() when you change rules.md on purpose.
 func TestThePromptsCarryTheCoreRulesFromTheSkill(t *testing.T) {
+	t.Parallel()
 	want, err := os.ReadFile("testdata/core-rules.golden")
 	if err != nil {
 		t.Fatal(err)
@@ -86,6 +87,7 @@ func TestThePromptsCarryTheCoreRulesFromTheSkill(t *testing.T) {
 
 // Who a turn's prompt is for (#608): only a person's message makes it person-triggered.
 func TestOnlyAPersonsMessageMakesATurnPersonTriggered(t *testing.T) {
+	t.Parallel()
 	item := func(kind client.ActorType) client.InboxItem {
 		return client.InboxItem{Message: client.Message{Author: client.Actor{Type: kind}}}
 	}

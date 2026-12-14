@@ -41,6 +41,7 @@ func connRig(t *testing.T, cuts int, only, style string, down bool, extraEnv ...
 	cfg := r.config(daemon.ClaudeCode, env...)
 	cfg.Home, cfg.WorktreeRoot, cfg.SwarmPoll = gitRepo(t), realTempDir(t), 50*time.Millisecond
 	cfg.ConnProbe, cfg.ConnBackoff = hub.probe, []time.Duration{20 * time.Millisecond}
+	cfg.ResumeBackoff = []time.Duration{20 * time.Millisecond} // the default waits 5 s before the first resume (#749)
 	cfg.MaxAttempts = 1
 	return r, cfg, hub
 }
@@ -48,6 +49,7 @@ func connRig(t *testing.T, cuts int, only, style string, down bool, extraEnv ...
 // A turn whose harness reports a network error is paused, not failed: its session shows "paused: connection lost", its
 // item stays open, and when the hub answers the same session is resumed with the prompt to carry on.
 func TestANetworkErrorExitPausesTheSessionAndItResumesWhenTheHubAnswers(t *testing.T) {
+	t.Parallel()
 	r, cfg, hub := connRig(t, 1, "", "network", true)
 	run(t, cfg)
 	msg := dm(t, r.anna, "anna/agent", "Port the billing tests")
@@ -79,6 +81,7 @@ func TestANetworkErrorExitPausesTheSessionAndItResumesWhenTheHubAnswers(t *testi
 
 // A turn that failed and finds the hub unreachable was cut off, whatever the harness said.
 func TestAFailedTurnWhileTheHubIsUnreachableIsPausedNotFailed(t *testing.T) {
+	t.Parallel()
 	r, cfg, hub := connRig(t, 1, "", "plain", true)
 	run(t, cfg)
 	msg := dm(t, r.anna, "anna/agent", "Port the billing tests")
@@ -98,6 +101,7 @@ func TestAFailedTurnWhileTheHubIsUnreachableIsPausedNotFailed(t *testing.T) {
 // A turn cut off before its harness wrote anything may never have created its session: it starts again under the same
 // session id instead of resuming one the harness doesn't have.
 func TestATurnCutOffBeforeItWroteAnythingStartsAgainUnderTheSameSession(t *testing.T) {
+	t.Parallel()
 	r, cfg, hub := connRig(t, 1, "", "silent", true)
 	run(t, cfg)
 	msg := dm(t, r.anna, "anna/agent", "Port the billing tests")
@@ -116,6 +120,7 @@ func TestATurnCutOffBeforeItWroteAnythingStartsAgainUnderTheSameSession(t *testi
 
 // A failure with the hub reachable and no sign of a lost connection is still a failure, counted as before.
 func TestAFailedTurnWithAReachableHubStaysAFailure(t *testing.T) {
+	t.Parallel()
 	r, cfg, _ := connRig(t, 1, "", "plain", false)
 	run(t, cfg)
 	msg := dm(t, r.anna, "anna/agent", "Port the billing tests")
@@ -132,9 +137,10 @@ func TestAFailedTurnWithAReachableHubStaysAFailure(t *testing.T) {
 
 // A moveable clock for the sleep detector: the monotonic clock stands still while the wall clock jumps.
 type fakeClock struct {
-	mu   sync.Mutex
-	wall time.Time
-	mono time.Duration
+	mu    sync.Mutex
+	wall  time.Time
+	mono  time.Duration
+	reads int // the daemon's looks at the clocks: it reads Mono after Wall in each
 }
 
 func (c *fakeClock) Wall() time.Time {
@@ -146,7 +152,14 @@ func (c *fakeClock) Wall() time.Time {
 func (c *fakeClock) Mono() time.Duration {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.reads++
 	return c.mono
+}
+
+func (c *fakeClock) looks() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.reads
 }
 
 // sleep is the machine sleeping for d: the wall clock goes on, the monotonic one doesn't.
@@ -159,8 +172,10 @@ func (c *fakeClock) sleep(d time.Duration) {
 // A turn that failed while the machine slept (the wall clock jumped against the monotonic one) was cut off by it: it
 // resumes, though the hub is reachable and the harness said nothing about a network.
 func TestAClockJumpDuringAFailedTurnResumesIt(t *testing.T) {
+	t.Parallel()
 	started := filepath.Join(t.TempDir(), "started")
-	r, cfg, _ := connRig(t, 1, "", "plain", false, "FAKE_HARNESS_SLEEP=1s", "FAKE_HARNESS_STARTED="+started)
+	held, release := hold(t)
+	r, cfg, _ := connRig(t, 1, "", "plain", false, held, "FAKE_HARNESS_STARTED="+started)
 	clock := &fakeClock{wall: time.Now()}
 	cfg.Clock, cfg.ClockCheck, cfg.ClockJump = clock, 20*time.Millisecond, 30*time.Second
 	run(t, cfg)
@@ -168,6 +183,10 @@ func TestAClockJumpDuringAFailedTurnResumesIt(t *testing.T) {
 
 	eventually(t, "the harness runs", func() bool { _, err := os.Stat(started); return err == nil })
 	clock.sleep(2 * time.Hour) // the lid closes and opens within the turn
+	// Two more looks: the second starts after the first, which saw the jump, was done with it.
+	seen := clock.looks()
+	eventually(t, "the daemon looked at the clocks since the jump", func() bool { return clock.looks() >= seen+2 })
+	release()
 	eventually(t, "the turn that failed meanwhile was resumed, in its session", func() bool {
 		turns := r.turnsIn(t, msg.ThreadId)
 		return len(turns) == 2 && turns[0].Cut && turns[1].Resumed && turns[1].Session == turns[0].Session && strings.Contains(turns[1].Prompt, "lost connection")
@@ -178,6 +197,7 @@ func TestAClockJumpDuringAFailedTurnResumesIt(t *testing.T) {
 // A sub-agent cut off by a lost connection pauses: it doesn't end, its lead isn't woken, and it carries on in its own
 // session once the hub answers.
 func TestACutOffSubAgentResumesAndIsNotEnded(t *testing.T) {
+	t.Parallel()
 	r, cfg, hub := connRig(t, 1, "sub-agent", "network", true, "FAKE_HARNESS_SWARM=start")
 	swarm, lead := leadASwarm(t, r, cfg)
 	sub := swarm.SubAgents[0]
@@ -206,6 +226,7 @@ func TestACutOffSubAgentResumesAndIsNotEnded(t *testing.T) {
 // over the consecutive cut-offs (5 s, 10 s, 30 s, 1 min), though each probe of the hub succeeds; nothing counts towards
 // MaxAttempts and nothing ends. A recording sleep stands in for the clock: no real time passes.
 func TestConsecutiveCutOffsWaitLongerBeforeEachResumeEvenWhenTheHubAnswers(t *testing.T) {
+	t.Parallel()
 	r, cfg, _ := connRig(t, 5, "", "network", false)
 	var mu sync.Mutex
 	var waits []time.Duration

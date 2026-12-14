@@ -9,12 +9,14 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/runner/daemon"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
 func TestNormalizeRemoteKeepsOnlyHostAndPath(t *testing.T) {
+	t.Parallel()
 	for remote, want := range map[string]string{
 		"https://github.com/acme/web-app.git":         "github.com/acme/web-app",
 		"https://GitHub.com/acme/web-app/":            "github.com/acme/web-app",
@@ -38,6 +40,7 @@ func TestNormalizeRemoteKeepsOnlyHostAndPath(t *testing.T) {
 // A registered runner gets its tokens with its key, hands them to woken sessions through the token file, and reports
 // its presence and inventory while it runs; revoked, it stops at once (#11).
 func TestARunnerDaemonReportsItsPresenceAndStopsWhenRevoked(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r := newRig(t)
 	pub, priv, _ := ed25519.GenerateKey(nil)
@@ -56,10 +59,12 @@ func TestARunnerDaemonReportsItsPresenceAndStopsWhenRevoked(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	cfg := r.config(daemon.ClaudeCode, "FAKE_HARNESS_SLEEP=2s")
+	held, release := hold(t)
+	cfg := r.config(daemon.ClaudeCode, held)
 	cfg.API, cfg.TokenFile = runnerAPI, tokenFile
 	cfg.Runner = &daemon.RunnerInventory{Harnesses: []string{"claude-code"}, Repos: []string{"github.com/acme/web-app"}}
 	cfg.Isolation, cfg.IsolationVersion = daemon.IsolationNono, "0.83.0"
+	cfg.Poll = 200 * time.Millisecond // the inbox poll finds the runner revoked: its next one, not one 5 s on (#749)
 	done := make(chan error, 1)
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -93,6 +98,7 @@ func TestARunnerDaemonReportsItsPresenceAndStopsWhenRevoked(t *testing.T) {
 	// A turn makes it working, and its reply is the runner's.
 	question := dm(t, r.anna, "anna/agent", "Is the build green?")
 	eventually(t, "the runner is working", func() bool { return runner().Presence == client.RunnerPresenceWorking })
+	release()
 	eventually(t, "the agent answered", func() bool { return len(agentReplies(t, r.anna, question.ThreadId)) == 1 })
 	eventually(t, "the runner is idle again", func() bool { return runner().Presence == client.RunnerPresenceIdle })
 
@@ -107,6 +113,7 @@ func TestARunnerDaemonReportsItsPresenceAndStopsWhenRevoked(t *testing.T) {
 
 // A daemon stopping says so: its runner goes offline.
 func TestARunnerDaemonGoesOfflineWhenItStops(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r := newRig(t)
 	pub, priv, _ := ed25519.GenerateKey(nil)
@@ -178,6 +185,7 @@ func turnsOf(t *testing.T, r rig, cfg daemon.Config) []Turn {
 // session; once that runner is offline, the other one takes the thread and starts a fresh session. Sessions and
 // replies say which repo they worked in.
 func TestAThreadStaysWithTheRunnerHoldingItsSession(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	laptop, laptopID := runnerDaemon(t, r, "laptop")
 	desktop, desktopID := runnerDaemon(t, r, "desktop")

@@ -20,6 +20,7 @@ func (f *fakeResult) Denials() []string           { return []string{"Bash: make"
 // A harness is added by writing its recipe: isolation (domains, home, secrets) and result reading come from the recipe,
 // with no edit to the sandbox or the turn code (ADR-0029).
 func TestThirdRecipeNeedsNoOtherFile(t *testing.T) {
+	t.Parallel()
 	r := Recipe{
 		Harness: "fakeharness", Bin: "sh", ReadResult: func() ResultReader { return &fakeResult{} },
 		Isolation: IsolationRecipe{

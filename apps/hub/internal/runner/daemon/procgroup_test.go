@@ -51,6 +51,7 @@ func eventuallyGone(t *testing.T, pids ...int) {
 
 // A stopped turn stops the harness and its children, not only the harness (#482).
 func TestStoppingATurnStopsTheHarnessesChildrenToo(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	pids := filepath.Join(t.TempDir(), "pids")
 	cfg := r.config(daemon.ClaudeCode, "FAKE_HARNESS_SLEEP=5m", "FAKE_HARNESS_CHILD="+pids)
@@ -77,6 +78,7 @@ func TestStoppingATurnStopsTheHarnessesChildrenToo(t *testing.T) {
 
 // The daemon exiting stops every running harness group (#482).
 func TestTheDaemonExitingStopsTheHarnessGroups(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	pids := filepath.Join(t.TempDir(), "pids")
 	stop := run(t, r.config(daemon.Pi, "FAKE_HARNESS_SLEEP=5m", "FAKE_HARNESS_CHILD="+pids))
@@ -90,6 +92,7 @@ func TestTheDaemonExitingStopsTheHarnessGroups(t *testing.T) {
 // A panic in a turn's goroutine fails that turn and releases its session; the daemon keeps running and the next
 // wake works (#482).
 func TestAPanicFailsTheTurnNotTheDaemon(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	var first atomic.Bool
 	cfg := r.config(daemon.Pi)

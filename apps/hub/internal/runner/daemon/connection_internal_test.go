@@ -24,6 +24,7 @@ func newConnRig(t *testing.T, probe func(context.Context) error, backoff ...time
 
 // When the hub answers again, the turns that waited go leads first, then sub-agents, then the rest.
 func TestWaitingTurnsGoLeadsFirstWhenTheConnectionIsBack(t *testing.T) {
+	t.Parallel()
 	var up atomic.Bool
 	d := newConnRig(t, func(context.Context) error {
 		if up.Load() {
@@ -66,6 +67,7 @@ func TestWaitingTurnsGoLeadsFirstWhenTheConnectionIsBack(t *testing.T) {
 
 // The probe waits 5 s, 10 s, 30 s, then a minute, and keeps asking at that pace.
 func TestTheProbeBacksOffAndKeepsTheLastPause(t *testing.T) {
+	t.Parallel()
 	d := New(Config{Recipe: Pi})
 	var got []time.Duration
 	for i := range 6 {
@@ -81,6 +83,7 @@ func TestTheProbeBacksOffAndKeepsTheLastPause(t *testing.T) {
 
 // A turn waiting for the connection stops waiting when it is cancelled (a stop, or the daemon stopping).
 func TestAWaitingTurnStopsWhenItIsCancelled(t *testing.T) {
+	t.Parallel()
 	d := newConnRig(t, func(context.Context) error { return errors.New("down") }, time.Millisecond)
 	d.connectionLost("test")
 	ctx, cancel := context.WithCancel(context.Background())
@@ -95,6 +98,7 @@ func TestAWaitingTurnStopsWhenItIsCancelled(t *testing.T) {
 
 // "terminated" is undici's own error: it counts in the harness's error text, not in a tool's output.
 func TestATerminatedInAToolsOutputIsNotANetworkError(t *testing.T) {
+	t.Parallel()
 	tool := []byte(`{"type":"user","message":{"content":[{"type":"tool_result","content":"process terminated"}]}}` + "\n" +
 		`{"type":"result","is_error":false,"result":"done"}` + "\n")
 	if text := ClaudeCode.Network.ErrorText(tool, nil, false); ClaudeCode.Network.Matches(text) {

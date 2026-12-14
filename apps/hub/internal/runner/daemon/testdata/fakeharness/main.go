@@ -1,7 +1,7 @@
 // Command fakeharness stands in for pi and Claude Code in the daemon's tests: no model, no tokens. It records how
-// it was run (one JSON line per turn in $FAKE_HARNESS_LOG), optionally sleeps ($FAKE_HARNESS_SLEEP) and fails
-// ($FAKE_HARNESS_EXIT), and otherwise does what a woken agent does: it replies in the thread the prompt points at,
-// with the hub client, as the agent whose token is in $HUB_TOKEN_FILE.
+// it was run (one JSON line per turn in $FAKE_HARNESS_LOG), optionally sleeps ($FAKE_HARNESS_SLEEP), waits until a file
+// exists ($FAKE_HARNESS_HOLD) and fails ($FAKE_HARNESS_EXIT), and otherwise does what a woken agent does: it replies in
+// the thread the prompt points at, with the hub client, as the agent whose token is in $HUB_TOKEN_FILE.
 package main
 
 import (
@@ -214,6 +214,17 @@ func run() error {
 			return err
 		}
 		time.Sleep(d)
+	}
+	if hold := os.Getenv("FAKE_HARNESS_HOLD"); hold != "" && !subAgent {
+		// The turn runs until the test creates this file (#749): a test that must act while a turn is in flight
+		// releases it when it is done, instead of sleeping for a guess at how long that takes.
+		deadline := time.Now().Add(30 * time.Second)
+		for time.Now().Before(deadline) {
+			if _, err := os.Stat(hold); err == nil {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
 	}
 	if os.Getenv("FAKE_HARNESS_AWAIT_RENEWAL") != "" {
 		// Wait until a renewal rewrote the token file (no fixed sleep: it holds however loaded the machine is).

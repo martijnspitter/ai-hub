@@ -60,8 +60,10 @@ func isolatedConfig(t *testing.T, r *rig, isolation string) daemon.Config {
 // A talk turn runs in the sandbox: it gets its own HOME and not the daemon's environment, can't read beside its
 // token file, and still reaches the hub; the owner's own work mode runs outside it (#152, ADR-0029).
 func TestIsolatedTurnsRunInTheSandbox(t *testing.T) {
+	t.Parallel()
 	for _, isolation := range []string{daemon.IsolationNono, daemon.IsolationSrt} {
 		t.Run(isolation, func(t *testing.T) {
+			t.Parallel()
 			r := newRig(t)
 			allowAnyoneToWake(t, r.anna)
 			cfg := isolatedConfig(t, &r, isolation)

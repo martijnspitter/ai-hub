@@ -20,6 +20,7 @@ func keyStateFile(r rig) string { return filepath.Join(filepath.Dir(r.log), "swa
 // swarm's own key, in a window of its own, so it can add a sub-agent. The raw key is on the 0600 state file while
 // the swarm works.
 func TestASubAgentEndingWakesItsLeadWithTheSameKey(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	cfg := r.config(daemon.ClaudeCode, "FAKE_HARNESS_SWARM=start")
 	cfg.Home, cfg.WorktreeRoot, cfg.SwarmPoll = gitRepo(t), realTempDir(t), 50*time.Millisecond
@@ -55,6 +56,7 @@ func TestASubAgentEndingWakesItsLeadWithTheSameKey(t *testing.T) {
 
 // A talk-mode turn has no key and no swarm, so nothing is tracked and nothing wakes a lead.
 func TestATalkModeTurnCantCauseALeadWake(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	allowAnyoneToWake(t, r.anna)
 	cfg := r.config(daemon.ClaudeCode, "FAKE_HARNESS_SWARM=start")
@@ -73,6 +75,7 @@ func TestATalkModeTurnCantCauseALeadWake(t *testing.T) {
 
 // A restarted daemon keeps waking: it keeps the raw key of a swarm at work on its state file.
 func TestARestartedDaemonStillWakesTheLead(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	cfg := r.config(daemon.ClaudeCode, "FAKE_HARNESS_SWARM=start")
 	cfg.Home, cfg.WorktreeRoot, cfg.SwarmPoll = gitRepo(t), realTempDir(t), 50*time.Millisecond
@@ -95,6 +98,7 @@ func TestARestartedDaemonStillWakesTheLead(t *testing.T) {
 
 // After `hub swarm stop` nothing wakes the lead and the raw key is forgotten (its hash stays for earlier requests).
 func TestAStoppedSwarmWakesNoLead(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	cfg := r.config(daemon.ClaudeCode, "FAKE_HARNESS_SWARM=start", "FAKE_HARNESS_SUB_SLEEP=60s")
 	cfg.Home, cfg.WorktreeRoot, cfg.SwarmPoll = gitRepo(t), realTempDir(t), 50*time.Millisecond
@@ -124,6 +128,7 @@ func stopSwarm(t *testing.T, r rig, id string) {
 
 // The wake names the sub-agent that ended, how, and its brief thread (#219), so the lead needn't ask for the status.
 func TestTheLeadWakeNamesTheSubAgentThatEnded(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	cfg := r.config(daemon.ClaudeCode, "FAKE_HARNESS_SWARM=start")
 	cfg.Home, cfg.WorktreeRoot, cfg.SwarmPoll = gitRepo(t), realTempDir(t), 50*time.Millisecond
@@ -137,6 +142,7 @@ func TestTheLeadWakeNamesTheSubAgentThatEnded(t *testing.T) {
 }
 
 func TestTheLeadWakePromptSaysHowEachEnded(t *testing.T) {
+	t.Parallel()
 	p := daemon.ClaudeCode.LeadWakePrompt("msg_lead", "spc_1", "", "swm_1", []daemon.EndedSubAgent{
 		{Number: 2, How: "failed", Thread: "msg_b"}, {Number: 3, How: "asked", Thread: "msg_c"},
 	})
@@ -150,6 +156,7 @@ func TestTheLeadWakePromptSaysHowEachEnded(t *testing.T) {
 // A lead wake whose turn crashes is tried again, with a pause, up to MaxAttempts times, and the lead is still told
 // which sub-agent ended (#195).
 func TestAFailedLeadWakeIsRetried(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	cfg := r.config(daemon.ClaudeCode, "FAKE_HARNESS_SWARM=start", "FAKE_HARNESS_WAKE_FAILS=2")
 	cfg.Home, cfg.WorktreeRoot, cfg.SwarmPoll, cfg.LeadWakeBackoff = gitRepo(t), realTempDir(t), 50*time.Millisecond, 20*time.Millisecond
@@ -165,6 +172,7 @@ func TestAFailedLeadWakeIsRetried(t *testing.T) {
 
 // Retries are bounded: a harness that always crashes on the wake gets MaxAttempts tries, not a storm.
 func TestLeadWakeRetriesAreBounded(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	cfg := r.config(daemon.ClaudeCode, "FAKE_HARNESS_SWARM=start", "FAKE_HARNESS_WAKE_FAILS=100")
 	cfg.Home, cfg.WorktreeRoot, cfg.SwarmPoll, cfg.LeadWakeBackoff = gitRepo(t), realTempDir(t), 50*time.Millisecond, 10*time.Millisecond
@@ -180,8 +188,10 @@ func TestLeadWakeRetriesAreBounded(t *testing.T) {
 // A sub-agent that switched its worktree to a branch of its own (feat/…) leaves no worktree behind when its swarm
 // stops, if there's nothing to lose; one with uncommitted work is kept (#195).
 func TestStoppingASwarmCleansRenamedBranchWorktrees(t *testing.T) {
+	t.Parallel()
 	for _, dirty := range []bool{false, true} {
 		t.Run(map[bool]string{false: "clean", true: "uncommitted work"}[dirty], func(t *testing.T) {
+			t.Parallel()
 			r := newRig(t)
 			cfg := r.config(daemon.ClaudeCode, "FAKE_HARNESS_SWARM=start", "FAKE_HARNESS_SUB_SLEEP=60s")
 			cfg.Home, cfg.WorktreeRoot, cfg.SwarmPoll = gitRepo(t), realTempDir(t), 50*time.Millisecond
@@ -221,6 +231,7 @@ func TestStoppingASwarmCleansRenamedBranchWorktrees(t *testing.T) {
 // The owner answers in the lead thread of an idle swarm at work (#264): that work turn gets the swarm's own key
 // (never in argv), so it adds a sub-agent to that swarm instead of being refused or starting another.
 func TestTheOwnersReplyInAnIdleSwarmsLeadThreadCanDirectTheSwarm(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	cfg := r.config(daemon.ClaudeCode, "FAKE_HARNESS_SWARM=start", "FAKE_HARNESS_SWARM_ADD_MINE=1", "FAKE_HARNESS_SUB_SLEEP=60s")
 	cfg.Home, cfg.WorktreeRoot, cfg.SwarmPoll = gitRepo(t), realTempDir(t), 50*time.Millisecond

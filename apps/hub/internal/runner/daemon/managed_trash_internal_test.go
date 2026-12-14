@@ -40,6 +40,7 @@ func trashEntries(t *testing.T, root string) []string {
 
 // A normal delete: the clone and its empty owner folder go, and nothing stays in the trash.
 func TestDeletingAClonePutsItInTheTrashAndRemovesIt(t *testing.T) {
+	t.Parallel()
 	d, root, clone := trashRig(t)
 	d.deleteManaged(context.Background(), "github.com/acme/api", clone)
 	if _, err := os.Stat(filepath.Join(root, "github.com")); err == nil {
@@ -56,6 +57,7 @@ func TestDeletingAClonePutsItInTheTrashAndRemovesIt(t *testing.T) {
 // A daemon killed partway through removing: the clone is not a clone any more (a scan neither uses nor reports it),
 // and the next start finishes the removal.
 func TestAHalfDeletedCloneIsNeverUsedAndTheStartFinishesIt(t *testing.T) {
+	t.Parallel()
 	d, root, clone := trashRig(t)
 	d.removeAll = func(dir string) error { // takes the .git away, then the daemon "dies"
 		_ = os.RemoveAll(filepath.Join(dir, ".git"))
@@ -83,6 +85,7 @@ func TestAHalfDeletedCloneIsNeverUsedAndTheStartFinishesIt(t *testing.T) {
 
 // A clone a daemon killed mid-clone left in .partial: a scan never reports it, and the next start removes it.
 func TestAKilledCloneInPartialIsRemovedAtStart(t *testing.T) {
+	t.Parallel()
 	d, root, _ := trashRig(t)
 	half := filepath.Join(root, partialDir, "0190-killed", ".git")
 	if err := os.MkdirAll(half, 0o700); err != nil {
@@ -104,6 +107,7 @@ func TestAKilledCloneInPartialIsRemovedAtStart(t *testing.T) {
 
 // A folder named like the trash is not a repo for a scan, even with a .git in it.
 func TestAScanIgnoresTheTrash(t *testing.T) {
+	t.Parallel()
 	d, root, _ := trashRig(t)
 	whole := filepath.Join(root, trashDir, "api-1", ".git")
 	if err := os.MkdirAll(whole, 0o700); err != nil {

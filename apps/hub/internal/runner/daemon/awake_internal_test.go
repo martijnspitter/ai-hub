@@ -9,6 +9,7 @@ import (
 // The operating system's assertion (#572): which tool each system uses, and that releasing it ends the tool.
 
 func TestTheInhibitorUsesCaffeinateOnMacAndSystemdInhibitOnLinuxElseIsUnsupported(t *testing.T) {
+	t.Parallel()
 	found := func(name string) (string, error) { return "/usr/bin/" + name, nil }
 	missing := func(string) (string, error) { return "", errors.New("not found") }
 
@@ -31,6 +32,7 @@ func TestTheInhibitorUsesCaffeinateOnMacAndSystemdInhibitOnLinuxElseIsUnsupporte
 }
 
 func TestReleasingTheAssertionEndsItsProcess(t *testing.T) {
+	t.Parallel()
 	sleep, err := exec.LookPath("sleep")
 	if err != nil {
 		t.Skip("no sleep(1) on this system")

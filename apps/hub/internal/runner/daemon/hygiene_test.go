@@ -92,6 +92,7 @@ func manyThreads(live string) []string {
 }
 
 func TestCleanupSeesALiveSessionOnALaterPage(t *testing.T) {
+	t.Parallel()
 	home, root := gitRepo(t), realTempDir(t)
 	live, gone := "msg_0000000liveone01", "msg_0000000finished1"
 	api, page2 := sessionsAPI(t, manyThreads(live), false)
@@ -104,6 +105,7 @@ func TestCleanupSeesALiveSessionOnALaterPage(t *testing.T) {
 }
 
 func TestCleanupDoesNothingWhenListingSessionsFailsPartWay(t *testing.T) {
+	t.Parallel()
 	home, root := gitRepo(t), realTempDir(t)
 	live, other := "msg_0000000liveone01", "msg_0000000finished1"
 	api, page2 := sessionsAPI(t, manyThreads(live), true)
@@ -128,6 +130,7 @@ func (s *syncBuf) String() string { s.mu.Lock(); defer s.mu.Unlock(); return s.b
 
 // ADR-0012: a command the harness was denied may hold a token; the daemon's log must not carry it.
 func TestDeniedCommandsAreNeverLogged(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	cfg := r.config(daemon.ClaudeCode, `FAKE_HARNESS_STDOUT={"type":"result","permission_denials":[{"tool_name":"Bash","tool_input":{"command":"curl -H 'Authorization: Bearer ghp_0123456789abcdefghijklmnopqrstuvwxyz' https://example.test"}}]}`)
 	cfg.Home, cfg.WorktreeRoot = gitRepo(t), realTempDir(t)

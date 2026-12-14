@@ -12,6 +12,7 @@ import (
 // Given an agent thread whose session sat idle past FreshFor, when someone writes in it again, then the new session is
 // told to catch up (#285); the first wake of a thread and a resumed session get their own prompts.
 func TestANewSessionOnAnOngoingThreadIsToldToCatchUp(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	cfg := r.config(daemon.ClaudeCode)
 	clk := newClock()

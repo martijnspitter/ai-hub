@@ -86,6 +86,7 @@ func (m *managedRig) runner(t *testing.T) client.Runner {
 
 // The first wake clones the repo, a worktree per thread works in it; the second wake reuses the clone.
 func TestTheFirstWakeClonesAnAutomaticRepoAndTheSecondReusesIt(t *testing.T) {
+	t.Parallel()
 	m := newManagedRig(t)
 	run(t, m.cfg)
 	if _, err := os.Stat(m.cloneDir()); err == nil {
@@ -115,6 +116,7 @@ func TestTheFirstWakeClonesAnAutomaticRepoAndTheSecondReusesIt(t *testing.T) {
 
 // The clone is fetched before each turn: a commit pushed meanwhile is in the next thread's worktree.
 func TestTheCloneIsFetchedBeforeEachTurn(t *testing.T) {
+	t.Parallel()
 	m := newManagedRig(t)
 	run(t, m.cfg)
 	m.thread(t, repoAPI, "First")
@@ -127,6 +129,7 @@ func TestTheCloneIsFetchedBeforeEachTurn(t *testing.T) {
 
 // No access: the reason is told in the thread (no path, no secret), the item is settled; the next wake tries again.
 func TestACloneFailureIsToldInTheThreadAndTheNextWakeTriesAgain(t *testing.T) {
+	t.Parallel()
 	m := newManagedRig(t)
 	m.setURLs(filepath.Join(m.reposRoot, "gone.git"), "https://user:s3cretvalue@github.invalid/acme/api.git")
 	run(t, m.cfg)
@@ -164,6 +167,7 @@ func TestACloneFailureIsToldInTheThreadAndTheNextWakeTriesAgain(t *testing.T) {
 
 // A folder the owner chose, and one named to this run, still win: nothing is cloned.
 func TestAChosenFolderAndTheEnvironmentStillWin(t *testing.T) {
+	t.Parallel()
 	m := newManagedRig(t)
 	chosen := repoCheckout(t, repoAPI)
 	m.set(t, repoAPI, client.RepoPlacementFolder, chosen)
@@ -187,15 +191,19 @@ func TestAChosenFolderAndTheEnvironmentStillWin(t *testing.T) {
 // A repo that left the org's list: its clone is deleted after the grace period, only when no worktree uses it, and only
 // ever under the managed root: a folder the owner chose stays.
 func TestCleanUpDeletesOnlyManagedClonesOfRemovedRepos(t *testing.T) {
+	t.Parallel()
 	m := newManagedRig(t)
-	m.cfg.CloneGrace = 300 * time.Millisecond
+	clk := newClock()
+	m.cfg.CloneGrace, m.cfg.Now = time.Hour, clk.Now
 	run(t, m.cfg)
 	turn := m.thread(t, repoAPI, "Fix it")
 
 	if resp, _ := m.anna.RemoveRepoWithResponse(context.Background(), repoAPI); resp.JSON200 == nil {
 		t.Fatalf("remove_repo: %s", resp.Body)
 	}
-	time.Sleep(1500 * time.Millisecond) // several status rounds past the grace period
+	m.waitRemovedSeen(t)
+	clk.advance(2 * time.Hour)
+	time.Sleep(300 * time.Millisecond) // several status rounds past the grace period
 	if _, err := os.Stat(m.cloneDir()); err != nil {
 		t.Fatalf("a clone a thread's worktree still uses was deleted: %v", err)
 	}
@@ -215,22 +223,37 @@ func TestCleanUpDeletesOnlyManagedClonesOfRemovedRepos(t *testing.T) {
 
 // A repo added back before the grace period ends keeps its clone.
 func TestAClonePutBackBeforeTheGracePeriodStays(t *testing.T) {
+	t.Parallel()
 	m := newManagedRig(t)
-	m.cfg.CloneGrace = 2 * time.Second
+	clk := newClock()
+	m.cfg.CloneGrace, m.cfg.Now = time.Hour, clk.Now
 	run(t, m.cfg)
 	turn := m.thread(t, repoAPI, "Fix it")
 	gitIn(t, m.cloneDir(), "worktree", "remove", "--force", turn.Dir)
 	if resp, _ := m.anna.RemoveRepoWithResponse(context.Background(), repoAPI); resp.JSON200 == nil {
 		t.Fatalf("remove_repo: %s", resp.Body)
 	}
-	time.Sleep(400 * time.Millisecond)
+	m.waitRemovedSeen(t)
 	if resp, _ := m.anna.AddRepoWithResponse(context.Background(), &client.AddRepoParams{IdempotencyKey: uuid.NewString()}, client.AddRepoRequest{Remote: repoAPI}); resp.JSON201 == nil {
 		t.Fatalf("add_repo: %s", resp.Body)
 	}
-	time.Sleep(3 * time.Second)
+	eventually(t, "the daemon saw the repo come back", func() bool { _, err := os.Stat(m.removedMarker()); return os.IsNotExist(err) })
+	clk.advance(2 * time.Hour)
+	time.Sleep(300 * time.Millisecond) // several status rounds past the grace period
 	if _, err := os.Stat(m.cloneDir()); err != nil {
 		t.Fatalf("the clone of a repo that came back was deleted: %v", err)
 	}
+}
+
+// removedMarker is where the daemon notes when it first saw the clone's repo gone from the org's list (managed.go).
+func (m *managedRig) removedMarker() string {
+	return filepath.Join(m.cloneDir(), ".git", "ai-hub-removed-from-org")
+}
+
+// waitRemovedSeen waits until the daemon saw the clone's repo leave the org's list: the grace period runs from then.
+func (m *managedRig) waitRemovedSeen(t *testing.T) {
+	t.Helper()
+	eventually(t, "the daemon saw the repo leave the org's list", func() bool { _, err := os.Stat(m.removedMarker()); return err == nil })
 }
 
 func contains(list []string, s string) bool {

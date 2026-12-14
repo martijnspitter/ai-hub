@@ -24,6 +24,7 @@ func planFor(t *testing.T, server string, mode client.WakeMode) sandboxPlan {
 
 // A talk session reads the home folder and writes only its own home; a work session writes its worktree.
 func TestSandboxPlanLimitsWrites(t *testing.T) {
+	t.Parallel()
 	talk := planFor(t, "https://hub.acme.test", client.WakeModeTalk)
 	if !slices.Equal(talk.writeDirs, []string{"/cache/sandbox/pi"}) || !slices.Contains(talk.readDirs, "/work/home") {
 		t.Errorf("talk: %+v", talk)
@@ -39,6 +40,7 @@ func TestSandboxPlanLimitsWrites(t *testing.T) {
 
 // The network is the model providers, the hub and the owner's extras; a hub on this machine is a loopback port.
 func TestSandboxPlanLimitsTheNetworkToProvidersAndTheHub(t *testing.T) {
+	t.Parallel()
 	remote := planFor(t, "https://hub.acme.test", client.WakeModeTalk)
 	for _, want := range []string{"api.anthropic.com", "hub.acme.test", "registry.acme.test"} {
 		if !slices.Contains(remote.domains, want) {
@@ -55,6 +57,7 @@ func TestSandboxPlanLimitsTheNetworkToProvidersAndTheHub(t *testing.T) {
 }
 
 func TestNonoCommandDeniesByDefault(t *testing.T) {
+	t.Parallel()
 	p := sandboxPlan{
 		readDirs: []string{"/usr"}, readFiles: []string{"/run/token"}, writeDirs: []string{"/cache/pi"},
 		domains: []string{"api.anthropic.com"}, openPorts: []string{"8080"},
@@ -70,6 +73,7 @@ func TestNonoCommandDeniesByDefault(t *testing.T) {
 }
 
 func TestSrtSettingsDenyTheHomeAndAllowOnlyThePlan(t *testing.T) {
+	t.Parallel()
 	p := sandboxPlan{
 		readDirs: []string{"/usr"}, readFiles: []string{"/run/token"}, writeDirs: []string{"/cache/pi"},
 		domains: []string{"api.anthropic.com"}, openPorts: []string{"8080"},
@@ -92,6 +96,7 @@ func TestSrtSettingsDenyTheHomeAndAllowOnlyThePlan(t *testing.T) {
 }
 
 func TestHubIsLoopback(t *testing.T) {
+	t.Parallel()
 	lookup := func(_ context.Context, host string) ([]net.IPAddr, error) {
 		switch host {
 		case "hub.local-only.test":
@@ -124,6 +129,7 @@ func TestHubIsLoopback(t *testing.T) {
 
 // nono's broad default groups (all of /private on macOS: /tmp, /var/folders) are not part of a turn's sandbox.
 func TestNonoProfileDropsTheBroadDefaultGroups(t *testing.T) {
+	t.Parallel()
 	var got struct {
 		Groups  struct{ Exclude []string }
 		Workdir struct{ Access string }

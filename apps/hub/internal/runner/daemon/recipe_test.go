@@ -7,6 +7,7 @@ import (
 )
 
 func TestRecipesStartAndResumeTheSessionInTalkMode(t *testing.T) {
+	t.Parallel()
 	const id, prompt = "3f0c2a8e-6b1d-4c57-9a2e-0d4b7e1f5c93", "There's new activity in hub thread msg_1."
 	piArgs := []string{"-p", "--mode", "json", "--session-id", id, "--no-mcp", "--no-extensions", "--tools", "read,grep,find,ls,bash", "--", prompt}
 	cases := []struct {
@@ -38,6 +39,7 @@ func TestRecipesStartAndResumeTheSessionInTalkMode(t *testing.T) {
 // Agents reach the hub through the hub CLI only (ADR-0029): a recipe loads no extension and no MCP tools, and pi's
 // talk mode is the read-only tools plus bash, because pi can't limit bash to `hub` commands.
 func TestRecipesReachTheHubThroughTheCLIOnly(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{Pi.Start, Pi.Resume} {
 		i := slices.Index(args, "--tools")
 		if i < 0 || i+1 >= len(args) || args[i+1] != "read,grep,find,ls,bash" {
@@ -51,6 +53,7 @@ func TestRecipesReachTheHubThroughTheCLIOnly(t *testing.T) {
 }
 
 func TestThePromptPointsAtTheThread(t *testing.T) {
+	t.Parallel()
 	const thread, space = "msg_01jd7k6n9fexbr5q2w8y3zt4hq", "spc_01jd7k6n9fexbr5q2w8y3zt4hp"
 	for _, recipe := range []Recipe{ClaudeCode, Pi} {
 		p := recipe.Prompt(thread, space, FirstWake)
@@ -63,6 +66,7 @@ func TestThePromptPointsAtTheThread(t *testing.T) {
 }
 
 func TestWorkModeRecipes(t *testing.T) {
+	t.Parallel()
 	const id, prompt = "3f0c2a8e-6b1d-4c57-9a2e-0d4b7e1f5c93", "go"
 	cases := []struct {
 		recipe Recipe
@@ -95,6 +99,7 @@ func TestWorkModeRecipes(t *testing.T) {
 }
 
 func TestPermissionDenialsListTheDeniedCommands(t *testing.T) {
+	t.Parallel()
 	obj := `{"type":"result","permission_denials":[{"tool_name":"Bash","tool_input":{"command":"make test"}},{"tool_name":"Write","tool_input":{}}]}`
 	for _, out := range []string{obj, `[{"type":"system"},` + obj + `]`} {
 		if got := permissionDenials([]byte(out)); !slices.Equal(got, []string{"Bash: make test", "Write"}) {
@@ -109,6 +114,7 @@ func TestPermissionDenialsListTheDeniedCommands(t *testing.T) {
 }
 
 func TestDeniedNoteListsTheCommandsOnOneLineEach(t *testing.T) {
+	t.Parallel()
 	got := deniedNote([]string{"Bash: make\ttest\n  now", "Write"})
 	for _, want := range []string{"denied these commands", "- Bash: make test now", "- Write"} {
 		if !strings.Contains(got, want) {
@@ -125,6 +131,7 @@ func TestDeniedNoteListsTheCommandsOnOneLineEach(t *testing.T) {
 }
 
 func TestThePromptSaysHowToReadByHowTheSessionStarts(t *testing.T) {
+	t.Parallel()
 	const thread, space = "msg_01jd7k6n9fexbr5q2w8y3zt4hq", "spc_01jd7k6n9fexbr5q2w8y3zt4hp"
 	read := "`hub read " + thread
 	cases := []struct {

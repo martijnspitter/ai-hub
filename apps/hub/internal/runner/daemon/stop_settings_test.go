@@ -15,6 +15,7 @@ import (
 // The owner stops a running turn: the daemon sees the request, stops the harness, ends the session and doesn't run
 // the item again (#191).
 func TestTheDaemonStopsARunningTurnTheOwnerStopped(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	cfg := r.config(daemon.ClaudeCode, "FAKE_HARNESS_SLEEP=5m")
 	cfg.StopPoll = 100 * time.Millisecond
@@ -43,6 +44,7 @@ func TestTheDaemonStopsARunningTurnTheOwnerStopped(t *testing.T) {
 
 // The models come from the owner's swarm settings in the web; the daemon's flags are the default (#191).
 func TestTheOwnersSwarmSettingsChooseTheModel(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	cfg := r.config(daemon.ClaudeCode)
 	cfg.Model = "flag-model"

@@ -10,6 +10,7 @@ import (
 
 // A failed turn's log line says status and size, never what the harness printed, unless the owner asks (#484).
 func TestAFailedTurnLogsNoHarnessOutputByDefault(t *testing.T) {
+	t.Parallel()
 	for _, debug := range []bool{false, true} {
 		var buf bytes.Buffer
 		cfg := Config{

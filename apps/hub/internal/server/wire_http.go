@@ -30,11 +30,11 @@ import (
 // Phase 3, HTTP: handlers, routes and the reactor runner. Every service exists by now.
 
 func (d *deps) wireHTTP() error {
-	system, err := newSystemHandlers(d.instanceID, d.cfg.Dev)
+	doc, err := apispec.Document()
 	if err != nil {
 		return err
 	}
-	doc, err := apispec.Document()
+	system, err := newSystemHandlers(d.instanceID, d.cfg.Dev, doc)
 	if err != nil {
 		return err
 	}

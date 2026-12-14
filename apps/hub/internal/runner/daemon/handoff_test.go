@@ -14,6 +14,7 @@ import (
 // Work for someone else runs only isolated (#173, #182, ADR-0029): Bob hands off work to Anna's agent, Anna accepts it
 // as work, and the daemon wakes her agent in work mode inside the sandbox, never on the owner's unisolated work path.
 func TestAHandoffsWorkSessionRunsInTheSandbox(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r := newRig(t)
 	cfg := isolatedConfig(t, &r, daemon.IsolationNono)

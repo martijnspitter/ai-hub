@@ -24,6 +24,7 @@ func leadEntry(raw, thread string, end time.Time) swarmKeyEntry {
 
 // The owner's own work turn in the lead thread of a swarm at work gets that swarm's key, in a new window (#264).
 func TestAnOwnerWorkTurnInALeadThreadGetsItsSwarmsKey(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	d := leadThreadDaemon(t, map[string]swarmKeyEntry{hashSwarmKey("raw-a"): leadEntry("raw-a", "thr_a", now.Add(-time.Hour))})
 	got := d.swarmKeyFor(client.WakeModeWork, false, "thr_a", "spc_1")
@@ -40,6 +41,7 @@ func TestAnOwnerWorkTurnInALeadThreadGetsItsSwarmsKey(t *testing.T) {
 
 // Refusals (ADR-0029): talk mode and work for others never get a key, also not in a lead thread.
 func TestNoKeyForTalkOrHandoffWorkInALeadThread(t *testing.T) {
+	t.Parallel()
 	d := leadThreadDaemon(t, map[string]swarmKeyEntry{hashSwarmKey("raw-a"): leadEntry("raw-a", "thr_a", time.Now().Add(-time.Hour))})
 	if k := d.swarmKeyFor(client.WakeModeTalk, false, "thr_a", "spc_1"); k != "" {
 		t.Fatalf("a talk turn got a key: %q", k)
@@ -54,6 +56,7 @@ func TestNoKeyForTalkOrHandoffWorkInALeadThread(t *testing.T) {
 
 // Another thread's turn never gets the swarm's key; it gets a fresh one (its own swarm, if it starts one).
 func TestAnotherThreadDoesNotGetTheLeadThreadsKey(t *testing.T) {
+	t.Parallel()
 	d := leadThreadDaemon(t, map[string]swarmKeyEntry{hashSwarmKey("raw-a"): leadEntry("raw-a", "thr_a", time.Now().Add(-time.Hour))})
 	k := d.swarmKeyFor(client.WakeModeWork, false, "thr_other", "spc_1")
 	if k == "" || k == "raw-a" {
@@ -63,6 +66,7 @@ func TestAnotherThreadDoesNotGetTheLeadThreadsKey(t *testing.T) {
 
 // A swarm whose raw key is gone (stopped), or whose lead is running a turn, doesn't hand it out: the turn gets a fresh key.
 func TestAStoppedOrRunningLeadThreadGivesNoOldKey(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	stopped := leadEntry("", "thr_a", now.Add(-time.Hour))
 	running := oneWindow(now.Add(-time.Minute), time.Time{})
@@ -81,6 +85,7 @@ func TestAStoppedOrRunningLeadThreadGivesNoOldKey(t *testing.T) {
 
 // Several swarms in one lead thread: the one whose lead's turn ended last, always the same.
 func TestSeveralSwarmsInOneLeadThreadPickTheLatest(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	for i := 0; i < 20; i++ {
 		d := leadThreadDaemon(t, map[string]swarmKeyEntry{

@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"io"
 	"log/slog"
@@ -13,7 +14,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -32,7 +35,21 @@ import (
 // fakeHarness is testdata/fakeharness, built once: it stands in for pi and Claude Code, so no test calls a model.
 var fakeHarness string
 
+// maxParallel is how many of the package's tests run at once unless -parallel says otherwise. Each starts a hub, a
+// daemon and harness processes, and under -race they are CPU-bound: past about four at once (measured on 18 cores) the
+// package gets no faster, and the slowest tests' waits come near their deadlines (#749).
+const maxParallel = 4
+
 func TestMain(m *testing.M) {
+	flag.Parse()
+	parallelSet := false
+	flag.Visit(func(f *flag.Flag) { parallelSet = parallelSet || f.Name == "test.parallel" })
+	if !parallelSet {
+		if err := flag.Set("test.parallel", strconv.Itoa(min(maxParallel, runtime.GOMAXPROCS(0)))); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+	}
 	dir, err := os.MkdirTemp("", "fakeharness")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -250,6 +267,44 @@ func eventually(t *testing.T, what string, cond func() bool) {
 	}
 }
 
+// hold makes the fake harness's turns run until release is called ($FAKE_HARNESS_HOLD), so a test acts while a turn
+// is in flight without sleeping for a guess at how long it takes (#749). The test's end releases it at the latest.
+func hold(t *testing.T) (env string, release func()) {
+	t.Helper()
+	file := filepath.Join(t.TempDir(), "release")
+	release = func() {
+		if err := os.WriteFile(file, nil, 0o600); err != nil {
+			t.Error(err)
+		}
+	}
+	t.Cleanup(release)
+	return "FAKE_HARNESS_HOLD=" + file, release
+}
+
+// settled waits until the agents are done with thread: none of their items in it is open and no session of it is
+// starting or working. Nothing then wakes them again unless someone posts (#749: no fixed wait for "they settle down").
+func settled(t *testing.T, owner *client.ClientWithResponses, thread string, agents ...*client.ClientWithResponses) {
+	t.Helper()
+	open := []client.InboxItemState{client.InboxItemStatePending, client.InboxItemStateDelivered, client.InboxItemStateAcked}
+	eventually(t, "the agents settled down in "+thread, func() bool {
+		if len(sessions(t, owner, thread, client.ThreadSessionStateStarting, client.ThreadSessionStateWorking)) > 0 {
+			return false
+		}
+		for _, agent := range agents {
+			resp, _ := agent.ListInboxWithResponse(context.Background(), &client.ListInboxParams{State: &open})
+			if resp.JSON200 == nil {
+				t.Fatalf("list_inbox: %s", resp.Body)
+			}
+			for _, it := range resp.JSON200.Data {
+				if it.Message.ThreadId == thread {
+					return false
+				}
+			}
+		}
+		return true
+	})
+}
+
 type rig struct {
 	base      string
 	anna      *client.ClientWithResponses // the owner
@@ -335,8 +390,10 @@ func (r rig) turnsIn(t *testing.T, thread string) []Turn {
 // A DM to the agent wakes a session that answers in the thread; a follow-up resumes the same session; a daemon
 // restart resumes it too instead of starting a second one (#14). The same with both recipes.
 func TestADirectMessageWakesASessionAndFollowUpsResumeIt(t *testing.T) {
+	t.Parallel()
 	for _, recipe := range []daemon.Recipe{daemon.Pi, daemon.ClaudeCode} {
 		t.Run(recipe.Harness, func(t *testing.T) {
+			t.Parallel()
 			r := newRig(t)
 			stop := run(t, r.config(recipe))
 
@@ -405,19 +462,27 @@ func TestADirectMessageWakesASessionAndFollowUpsResumeIt(t *testing.T) {
 // Two threads run in two sessions at once; a message that arrives while its thread's turn runs joins that thread's
 // session in the next turn; never more than MaxParallel turns at once (#14).
 func TestThreadsRunInParallelAndAFollowUpJoinsItsBusyThread(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
-	cfg := r.config(daemon.Pi, "FAKE_HARNESS_SLEEP=1500ms")
+	held, release := hold(t)
+	cfg := r.config(daemon.Pi, held)
 	cfg.MaxParallel = 2
 	run(t, cfg)
 
 	a := dm(t, r.anna, "anna/agent", "Thread A")
 	b := dm(t, r.anna, "anna/agent", "Thread B")
-	eventually(t, "A's first turn runs", func() bool {
-		s := sessions(t, r.anna, a.ThreadId)
+	working := func(thread string) bool {
+		s := sessions(t, r.anna, thread)
 		return len(s) == 1 && s[0].State == client.ThreadSessionStateWorking
-	})
-	reply(t, r.anna, a.ThreadId, "A, one more thing")
+	}
+	eventually(t, "A's and B's first turns run", func() bool { return working(a.ThreadId) && working(b.ThreadId) })
+	more := reply(t, r.anna, a.ThreadId, "A, one more thing")
 	c := dm(t, r.anna, "anna/agent", "Thread C")
+	eventually(t, "the daemon took A's follow-up while A's turn runs", func() bool {
+		st := itemState(t, r.agent, more.Id)
+		return st == client.InboxItemStateDelivered || st == client.InboxItemStateAcked
+	})
+	release()
 	eventually(t, "every message is answered", func() bool {
 		return len(agentReplies(t, r.anna, a.ThreadId)) == 2 && len(agentReplies(t, r.anna, b.ThreadId)) == 1 &&
 			len(agentReplies(t, r.anna, c.ThreadId)) == 1 && len(r.turns(t)) == 4
@@ -453,6 +518,7 @@ func TestThreadsRunInParallelAndAFollowUpJoinsItsBusyThread(t *testing.T) {
 // Someone else's message waits for the owner's approval (ADR-0008); meanwhile the owner's own threads keep flowing.
 // A denied wake-up dismisses the item and runs nothing.
 func TestWakeAsksWaitForTheOwnerWhileOtherThreadsFlow(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	run(t, r.config(daemon.ClaudeCode))
 	ctx := context.Background()
@@ -501,6 +567,7 @@ func TestWakeAsksWaitForTheOwnerWhileOtherThreadsFlow(t *testing.T) {
 // TestTheDaemonFollowsDecisionsMadeWhileItWasStopped covers #155: the hub decides as the items arrive, and a daemon
 // that starts later wakes at once for an approved item, dismisses a declined one, and waits on a pending wake ask.
 func TestTheDaemonFollowsDecisionsMadeWhileItWasStopped(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	ctx := context.Background()
 	// Anna has a runner (the hub asks about wake-ups only then, #167); it isn't the daemon of this test.
@@ -567,6 +634,7 @@ func TestTheDaemonFollowsDecisionsMadeWhileItWasStopped(t *testing.T) {
 // A session another process holds (another runner) is never resumed: the daemon leaves the
 // thread's items for later (ADR-0006).
 func TestTheDaemonNeverResumesASessionHeldElsewhere(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	ctx := context.Background()
 	question := dm(t, r.anna, "anna/agent", "Hello")
@@ -592,6 +660,7 @@ func TestTheDaemonNeverResumesASessionHeldElsewhere(t *testing.T) {
 // A new session whose first turn fails is ended (the harness may never have created it), and its item stays open,
 // to come back when its lease expires.
 func TestAFailedFirstTurnEndsItsSessionAndKeepsTheItem(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	run(t, r.config(daemon.ClaudeCode, "FAKE_HARNESS_EXIT=3"))
 	question := dm(t, r.anna, "anna/agent", "Hello")
@@ -628,6 +697,7 @@ func mentionItem(t *testing.T, c *client.ClientWithResponses, messageID string) 
 // Two agents that wake each other automatically stop at the hop limit, and both owners are told; a person's
 // message lets them carry on (#95).
 func TestTwoAutoWakingAgentsStopAtTheHopLimit(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	ctx := context.Background()
 	bobFile, bobToken := agentToken(t, r.bob)
@@ -665,7 +735,7 @@ func TestTwoAutoWakingAgentsStopAtTheHopLimit(t *testing.T) {
 		}
 		return false
 	})
-	time.Sleep(2 * time.Second) // the agents settle down: no further messages
+	settled(t, r.anna, thread, r.agent, api(t, r.base, bobToken))
 	before := threadMessages(t, r.anna, thread)
 	for _, m := range before {
 		if m.Author.Type == client.ActorTypeAgent && (m.Hop == nil || *m.Hop > 4) {
@@ -675,7 +745,7 @@ func TestTwoAutoWakingAgentsStopAtTheHopLimit(t *testing.T) {
 	if agents := len(before) - 1; agents < 4 {
 		t.Fatalf("the agents answered each other %d times", agents)
 	}
-	time.Sleep(time.Second)
+	time.Sleep(300 * time.Millisecond) // nothing is open: a message now would be one the guard let through
 	if after := threadMessages(t, r.anna, thread); len(after) != len(before) {
 		t.Fatalf("the thread kept growing after the notice %s: %d → %d messages", notice.Id, len(before), len(after))
 	}

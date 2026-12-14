@@ -6,6 +6,7 @@ import (
 )
 
 func TestSwarmKeysAreGoodOnlyWhileTheirTurnRuns(t *testing.T) {
+	t.Parallel()
 	t0 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 	skew := 5 * time.Second
 	ended := swarmKeyEntry{Windows: []keyWindow{{IssuedAt: t0, EndedAt: t0.Add(time.Minute)}}}
@@ -28,6 +29,7 @@ func TestSwarmKeysAreGoodOnlyWhileTheirTurnRuns(t *testing.T) {
 }
 
 func TestAKeyHasOneWindowPerLeadTurn(t *testing.T) {
+	t.Parallel()
 	t0 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 	e := swarmKeyEntry{Windows: []keyWindow{
 		{IssuedAt: t0, EndedAt: t0.Add(time.Minute)},
@@ -46,6 +48,7 @@ func oneWindow(issued time.Time, ended time.Time) swarmKeyEntry {
 }
 
 func TestPruningKeepsTheNewestAndWhatARunningSwarmUses(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
 	keys := map[string]swarmKeyEntry{
 		"aaa-old":     oneWindow(now.Add(-9*24*time.Hour), now.Add(-8*24*time.Hour)),
@@ -65,6 +68,7 @@ func TestPruningKeepsTheNewestAndWhatARunningSwarmUses(t *testing.T) {
 
 // The raw key is kept only while its swarm works: once no swarm at work uses it and no turn of its lead runs, it goes.
 func TestTheRawKeyIsForgottenOnceItsSwarmIsNotAtWork(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
 	ended := oneWindow(now.Add(-time.Hour), now.Add(-time.Minute))
 	ended.Key = "raw-ended"

@@ -42,6 +42,7 @@ func createDev(t *testing.T, owner *client.ClientWithResponses) {
 // A thread session reaches only its thread, runs with a token of its own (0600, a file of its own, not the runner's),
 // the token is revoked and its file removed when the turn ends, and the runner's token never reaches the session.
 func TestARunnersSessionGetsATokenOfItsOwnThatEndsWithTheTurn(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	allowAnyoneToWake(t, r.anna)
 	cfg, runnerID := runnerDaemon(t, r, "laptop")
@@ -91,6 +92,7 @@ func channelOrDM(t *testing.T, r rig) client.Message {
 
 // The owner's own turn is an agent token: it can write in any thread.
 func TestTheOwnersTurnGetsAnAgentToken(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	cfg, _ := runnerDaemon(t, r, "laptop")
 	cfg.Home, cfg.WorktreeRoot = gitRepo(t), realTempDir(t)
@@ -107,6 +109,7 @@ func TestTheOwnersTurnGetsAnAgentToken(t *testing.T) {
 
 // A long turn's token is renewed: the file is rewritten while the turn runs, and the session keeps working.
 func TestARunningTurnsTokenFileIsRewrittenByRenewal(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	allowAnyoneToWake(t, r.anna)
 	cfg, _ := runnerDaemon(t, r, "laptop")
@@ -126,6 +129,7 @@ func TestARunningTurnsTokenFileIsRewrittenByRenewal(t *testing.T) {
 // first session's `thread` token never carries over to her turn (a session never gets a wider token; when its mode
 // would have let it resume, the hub refuses with session_scope_narrower and the daemon starts a new session).
 func TestTheOwnersReplyInSomeoneElsesThreadGetsAnAgentToken(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	allowAnyoneToWake(t, r.anna)
 	createDev(t, r.anna)
@@ -155,6 +159,7 @@ func TestTheOwnersReplyInSomeoneElsesThreadGetsAnAgentToken(t *testing.T) {
 // A lead woken for its sub-agents (#195) has no inbox item: its token comes from the hub's swarm record (the swarm the
 // lead started, a sub-agent of which ended), as an agent token, so it can add to the swarm again. A runner can't replay it.
 func TestARunnersLeadWakeMintsFromTheSwarmRecord(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	cfg, _ := runnerDaemon(t, r, "laptop")
 	cfg.Env = append(cfg.Env, "FAKE_HARNESS_SWARM=start")
