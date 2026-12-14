@@ -123,6 +123,43 @@ describe("ask.answer", () => {
 	});
 });
 
+describe("ask.approve and ask.deny, the keys a and d", () => {
+	const approve = find(askActions, "ask.approve");
+	const deny = find(askActions, "ask.deny");
+	const note = "Keep the old endpoint for a week.";
+
+	it("carry the open note of the selected ask, as its buttons do (#734)", () => {
+		const selected = { itemId: "inb_1", askId: "ask_1", scope: "s1", note: `  ${note}\n` };
+
+		expect(approve.command(contextOf({ ...selected, approve: "answer" }))).toEqual(
+			QueueAnswerAskCommand({ itemId: "inb_1", askId: "ask_1", answer: "approve", note }),
+		);
+		expect(approve.command(contextOf({ ...selected, approve: "confirm" }))).toEqual(
+			ChangeAskConfirmationCommand({
+				scope: "s1",
+				confirmation: { itemId: "inb_1", askId: "ask_1", answer: "approve", note },
+			}),
+		);
+		expect(deny.command(contextOf({ ...selected, deny: "answer" }))).toEqual(
+			QueueAnswerAskCommand({ itemId: "inb_1", askId: "ask_1", answer: "deny", note }),
+		);
+	});
+
+	it("send no note field without one", () => {
+		expect(
+			approve.command(contextOf({ itemId: "inb_1", askId: "ask_1", approve: "answer", note: " " })),
+		).toEqual(QueueAnswerAskCommand({ itemId: "inb_1", askId: "ask_1", answer: "approve" }));
+		expect(deny.command(contextOf({ itemId: "inb_1", askId: "ask_1", deny: "answer" }))).toEqual(
+			QueueAnswerAskCommand({ itemId: "inb_1", askId: "ask_1", answer: "deny" }),
+		);
+	});
+
+	it("create nothing where the ask doesn't take that answer", () => {
+		expect(approve.command(contextOf({ askId: "ask_1", note }))).toBeNull();
+		expect(deny.command(contextOf({ askId: "ask_1", note }))).toBeNull();
+	});
+});
+
 describe("ask.note (#406)", () => {
 	const note = find(askActions, "ask.note");
 

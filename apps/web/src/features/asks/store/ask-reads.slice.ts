@@ -1,12 +1,9 @@
 import { createAction, createSelector, createSlice } from "@reduxjs/toolkit";
 import { signedOut } from "@/core/store/session";
-import type { AskDetails } from "../types/ask.types";
+import type { AskDetails, AskRead } from "../types/ask.types";
 
-/** `get_ask` answered: what the ask carries (null: nothing, or an ask you may not read). */
-export const askRead = createAction<{
-	readonly askId: string;
-	readonly details: AskDetails | null;
-}>("asks/askRead");
+/** `get_ask` answered: what the ask carries (null: nothing, or an ask you may not read), and its answer's note. */
+export const askRead = createAction<AskRead & { readonly askId: string }>("asks/askRead");
 
 type AskReadsState = Readonly<Record<string, AskDetails | null>>;
 

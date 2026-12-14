@@ -1,16 +1,22 @@
 // "Add a note" on an ask (#587, web part of #406): a choice or approve ask takes a note with its answer, from its card
 // and from its inbox item (`n` on the selected item); undo takes the note back with the answer; the answer line shows
-// the note under the choice; a text, wake, handoff or scope ask offers no note.
+// the note under the choice; a text, wake, handoff or scope ask offers no note. Once answered (#734) the toast says a
+// note goes with the answer, the answered card shows the note until its answer message is deleted, and `a`/`d` on the
+// selected inbox ask send the note typed so far.
 
 import type { components } from "../src/shared/api/schema.gen";
 import { mockAnswerThread } from "./answer-mocks";
+import { mockGetAsk } from "./ask-context-mocks";
 import { expect, type Page, test } from "./fixtures";
 import {
 	anna,
 	annasAgent,
 	bob,
 	channel,
+	hubEvent,
 	message,
+	messageCardUpdated,
+	messageDeleted,
 	mockAnswerAsk,
 	mockChannels,
 	mockChannelThreads,
@@ -51,30 +57,87 @@ function approval(kind: string, options: { answer: string }[]): Card {
 	} as Card;
 }
 
+/** The card once `anna` answered `answer`: what the hub puts on the question message (`message.card_updated`). */
+function answeredApproval(kind: string, options: { answer: string }[], answer: string): Card {
+	const open = approval(kind, options);
+	return {
+		...open,
+		data: {
+			...(open.data as Record<string, unknown>),
+			state: "answered",
+			answer,
+			answered_by: { id: anna.id, handle: anna.handle, display_name: anna.display_name },
+			answered_at: "2026-12-01T10:40:00Z",
+		},
+		text: "Approval · answered",
+	} as Card;
+}
+
+const askMessage = (cards: Card[]) => ({
+	...message("msg_ask", "msg_ask", annasAgent, "May I deploy?", "2026-12-01T10:01:00Z"),
+	cards,
+});
+
+/** The message `answer_ask` posts as Anna's reply in the ask's thread. */
+const answerMessage = message(
+	"msg_answer",
+	"msg_ask",
+	anna,
+	"**Approve** (answer to ask_1)",
+	"2026-12-01T10:40:00Z",
+);
+
 async function openCard(
 	page: Page,
 	kind = "approve",
 	options = [{ answer: "approve" }, { answer: "deny" }],
+	cards: Card[] = [approval(kind, options)],
 ) {
 	// A fake clock: the 5 s undo window is moved past with `runFor`, never waited out.
 	await page.clock.install();
 	await mockServerInfo(page);
 	await mockSession(page);
 	await mockChannels(page, [dev]);
-	await mockLiveEventStream(page);
+	const stream = await mockLiveEventStream(page);
 	const answers = await mockAnswerAsk(page);
-	const question = {
-		...message("msg_ask", "msg_ask", annasAgent, "May I deploy?", "2026-12-01T10:01:00Z"),
-		cards: [approval(kind, options)],
-	};
+	const question = askMessage(cards);
 	await mockChannelThreads(page, dev, [thread(question, 0, question.created_at)]);
 	await page.goto("/channels/dev");
 	const card = page.getByRole("region", { name: "Approval" });
 	return {
 		answers,
 		card,
+		stream,
 		buttons: card.getByRole("group", { name: "Answer" }).getByRole("button"),
 	};
+}
+
+/** What the hub sends once the answer with `withNote` is in: the ask answered, and its card updated. */
+function publishAnswered(
+	stream: Awaited<ReturnType<typeof openCard>>["stream"],
+	withNote: string | null,
+) {
+	stream.publish(
+		hubEvent(1, "ask.answered", "ask:ask_1", {
+			ask_id: "ask_1",
+			message_id: "msg_ask",
+			answer: "approve",
+			answered_by: anna.id,
+			answer_message_id: answerMessage.id,
+			...(withNote === null ? {} : { note: withNote }),
+		}),
+		messageCardUpdated(
+			2,
+			{
+				...askMessage([
+					answeredApproval("approve", [{ answer: "approve" }, { answer: "deny" }], "approve"),
+				]),
+				version: 2,
+			},
+			anna,
+			"2026-12-01T10:40:00Z",
+		),
+	);
 }
 
 const toast = (page: Page) => page.getByRole("status").filter({ hasText: "Answered:" });
@@ -153,6 +216,82 @@ test("a wake ask's card offers no note", async ({ page }) => {
 	await expect(card.getByRole("button", { name: "Add a note" })).toHaveCount(0);
 });
 
+// --- once answered (#734) ----------------------------------------------------------------------------------------
+
+test("the toast says a note goes with the answer; without one it doesn't", async ({ page }) => {
+	const { card, buttons } = await openCard(page);
+
+	await card.getByRole("button", { name: "Add a note" }).click();
+	await card.getByRole("textbox", { name: "Note" }).fill(note);
+	await buttons.filter({ hasText: "Approve" }).click();
+	await expect(toast(page)).toContainText("Answered: Approve, with a note");
+	await toast(page).getByRole("button", { name: "Undo" }).click();
+	await expect(toast(page)).toHaveCount(0);
+
+	await buttons.filter({ hasText: "Approve" }).click();
+	await expect(toast(page)).toContainText("Answered: Approve");
+	await expect(toast(page)).not.toContainText("with a note");
+});
+
+test("the answered card shows the note under its status, until the answer message is deleted", async ({
+	page,
+}) => {
+	const { answers, card, buttons, stream } = await openCard(page);
+
+	await card.getByRole("button", { name: "Add a note" }).click();
+	await card
+		.getByRole("textbox", { name: "Note" })
+		.fill("Approve, but keep the old endpoint **a week**.");
+	await buttons.filter({ hasText: "Approve" }).click();
+	await page.clock.runFor(6000);
+	await expect.poll(() => answers.length).toBe(1);
+	publishAnswered(stream, "Approve, but keep the old endpoint **a week**.");
+
+	await expect(card).toContainText("Approved by Anna");
+	const shown = card.getByRole("blockquote", { name: "Note with the answer" });
+	await expect(shown).toHaveText("Approve, but keep the old endpoint a week.");
+	await expect(shown.locator("strong")).toHaveText("a week");
+
+	// Deleting the answer message removes the note everywhere (#406), from the card too.
+	stream.publish(messageDeleted(3, answerMessage, anna, "2026-12-01T10:45:00Z"));
+	await expect(shown).toHaveCount(0);
+	await expect(card).toContainText("Approved by Anna");
+});
+
+test("an answer without a note leaves the card as it was", async ({ page }) => {
+	const { answers, card, buttons, stream } = await openCard(page);
+
+	await buttons.filter({ hasText: "Approve" }).click();
+	await page.clock.runFor(6000);
+	await expect.poll(() => answers.length).toBe(1);
+	publishAnswered(stream, null);
+
+	await expect(card).toContainText("Approved by Anna");
+	await expect(card.getByRole("blockquote")).toHaveCount(0);
+});
+
+test("a card answered before the page loaded shows its note, read with its ask", async ({
+	page,
+}) => {
+	const answered = answeredApproval("choice", [{ answer: "A" }, { answer: "B" }], "B");
+	await mockGetAsk(page, {
+		...askOf("choice", ["A", "B"]),
+		id: "ask_1",
+		state: "answered",
+		answer: "B",
+		answer_note: "but then also I want to add a couple more commands",
+		answered_by: anna,
+		answered_at: "2026-12-01T10:40:00Z",
+		thread_id: "msg_ask",
+	});
+	const { card } = await openCard(page, "choice", [{ answer: "A" }, { answer: "B" }], [answered]);
+
+	await expect(card).toContainText("Answered “B” by Anna");
+	await expect(card.getByRole("blockquote", { name: "Note with the answer" })).toHaveText(
+		"but then also I want to add a couple more commands",
+	);
+});
+
 // --- the inbox item ---------------------------------------------------------------------------------------------
 
 const question = {
@@ -223,6 +362,28 @@ test("n opens the note of the selected inbox ask; the answer goes with it", asyn
 	expect(answers[0]?.postDataJSON()).toEqual({ answer: "approve", note });
 });
 
+for (const [key, answer] of [
+	["a", "approve"],
+	["d", "deny"],
+] as const) {
+	test(`${key} sends the note typed so far, as the buttons do`, async ({ page }) => {
+		const { answers, entry } = await openInbox(page, askOf("approve", ["approve", "deny"]));
+
+		await entry.getByRole("button", { name: "Add a note" }).click();
+		const field = entry.getByRole("textbox", { name: "Note" });
+		await field.fill(note);
+		// Leave the field: keys are actions again, and the selected ask is still the one the note is for.
+		await field.blur();
+		await expect(async () => {
+			await page.keyboard.press(key);
+			await expect(toast(page)).toContainText(", with a note", { timeout: 300 });
+		}).toPass();
+		await page.clock.runFor(6000);
+		await expect.poll(() => answers.length).toBe(1);
+		expect(answers[0]?.postDataJSON()).toEqual({ answer, note });
+	});
+}
+
 test("an irreversible ask keeps its note through the confirmation", async ({ page }) => {
 	const { answers, entry } = await openInbox(page, {
 		...askOf("approve", ["approve", "deny"]),
@@ -285,6 +446,26 @@ test("the answer line shows the note under the choice, as Markdown", async ({ pa
 });
 
 for (const theme of ["light", "dark", "high-contrast"] as const) {
+	test(`the answered card with its note, and the toast, in the ${theme} theme`, async ({
+		page,
+	}) => {
+		await page.addInitScript((value) => localStorage.setItem("theme", value), theme);
+		const { answers, card, buttons, stream } = await openCard(page);
+		await page.evaluate((value) => {
+			document.documentElement.dataset.theme = value;
+		}, theme);
+		await card.getByRole("button", { name: "Add a note" }).click();
+		await card.getByRole("textbox", { name: "Note" }).fill(note);
+		await buttons.filter({ hasText: "Approve" }).click();
+		await expect(toast(page)).toContainText("with a note");
+		await page.screenshot({ path: screenshotPath(`734-answer-toast-${theme}.png`) });
+		await page.clock.runFor(6000);
+		await expect.poll(() => answers.length).toBe(1);
+		publishAnswered(stream, note);
+		await expect(card.getByRole("blockquote", { name: "Note with the answer" })).toHaveText(note);
+		await card.screenshot({ path: screenshotPath(`734-answered-card-${theme}.png`) });
+	});
+
 	test(`the note field on a card in the ${theme} theme`, async ({ page }) => {
 		await page.addInitScript((value) => localStorage.setItem("theme", value), theme);
 		const { card } = await openCard(page);

@@ -7,7 +7,7 @@ import { useWaitingAnswersRepository } from "../repositories/use-pending-answers
 import { toPendingAnswerViewModel } from "../services/inbox.mapper";
 
 /**
- * The toasts of answers still inside their undo window (#292): "Answered: Approve · Undo". Undo (`mod+z`, which the
+ * The toasts of answers still inside their undo window (#292): "Answered: Approve · Undo" (", with a note" when one goes with it, #734). Undo (`mod+z`, which the
  * newest answer owns) cancels the answer so it never reaches the hub; closing the toast sends it now.
  */
 export function usePendingAnswers() {
@@ -28,7 +28,7 @@ export function usePendingAnswers() {
 		viewModel: {
 			items: waiting.map((pending) => ({
 				askId: pending.askId,
-				title: toPendingAnswerViewModel(pending.answer),
+				title: toPendingAnswerViewModel(pending.answer, pending.note !== undefined),
 			})),
 		},
 		handlers: {

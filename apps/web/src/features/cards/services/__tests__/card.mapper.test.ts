@@ -289,7 +289,7 @@ describe("toCardViewModels", () => {
 	describe("approval@1 note (#406)", () => {
 		const anna = { id: "usr_anna", handle: "anna", display_name: "Anna" };
 		const agent = { id: "agt_anna", handle: "anna/agent", display_name: "Anna's agent" };
-		const askCard = (kind: string, state = "open") => [
+		const askCard = (kind: string, state = "open", more: Record<string, unknown> = {}) => [
 			{
 				type: "approval",
 				version: 1,
@@ -300,6 +300,7 @@ describe("toCardViewModels", () => {
 					asked_by: agent,
 					asked_for: [anna],
 					options: [{ answer: "approve" }, { answer: "deny" }],
+					...more,
 				},
 			},
 		];
@@ -336,6 +337,32 @@ describe("toCardViewModels", () => {
 			expect(toCardViewModels(askCard("approve"), context({ ask_1: "approve" }))[0]).toMatchObject({
 				note: null,
 			});
+		});
+
+		it("shows the note an answer came with on the answered card, to everyone who sees it (#734)", () => {
+			const answered = askCard("choice", "answered", {
+				answer: "B",
+				answered_by: anna,
+				answered_at: "2026-12-14T11:42:00Z",
+			});
+			const answerNotes = { ask_1: "but then also a couple more commands" };
+			const [card] = toCardViewModels(answered, { ...context(), answerNotes });
+			expect(card).toMatchObject({
+				answerNote: "but then also a couple more commands",
+				note: null,
+				options: [],
+			});
+			expect(
+				toCardViewModels(answered, { ...context(), meId: "usr_bob", answerNotes })[0],
+			).toMatchObject({ answerNote: "but then also a couple more commands" });
+			expect(toCardViewModels(answered, context())[0]).toMatchObject({ answerNote: null });
+		});
+
+		it("shows no answer note while the ask is open, even with your answer on its way", () => {
+			const answerNotes = { ask_1: "a note" };
+			expect(
+				toCardViewModels(askCard("approve"), { ...context({ ask_1: "approve" }), answerNotes })[0],
+			).toMatchObject({ answerNote: null });
 		});
 	});
 	describe("handoff@1 (#187)", () => {
