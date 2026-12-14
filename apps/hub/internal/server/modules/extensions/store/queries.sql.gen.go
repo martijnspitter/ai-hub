@@ -138,8 +138,8 @@ func (q *Queries) InsertExtension(ctx context.Context, arg InsertExtensionParams
 }
 
 const insertInvocation = `-- name: InsertInvocation :exec
-INSERT INTO command_invocations (id, user_id, extension_id, command_id, kind, effects, agent_id, invoker_id, thread_id, args, event_id, created_at, scope, source, extension_version)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $15, $9, $10, $11, $12, $13, $14)
+INSERT INTO command_invocations (id, user_id, extension_id, command_id, kind, effects, agent_id, invoker_id, thread_id, args, event_id, created_at, scope, source, extension_version, refs)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $16, $9, $10, $11, $12, $13, $14, $15)
 `
 
 type InsertInvocationParams struct {
@@ -157,6 +157,7 @@ type InsertInvocationParams struct {
 	Scope            string
 	Source           string
 	ExtensionVersion string
+	Refs             []byte
 	ThreadID         *string
 }
 
@@ -176,13 +177,14 @@ func (q *Queries) InsertInvocation(ctx context.Context, arg InsertInvocationPara
 		arg.Scope,
 		arg.Source,
 		arg.ExtensionVersion,
+		arg.Refs,
 		arg.ThreadID,
 	)
 	return err
 }
 
 const invocationByID = `-- name: InvocationByID :one
-SELECT id, user_id, extension_id, command_id, kind, effects, agent_id, invoker_id, thread_id, args, state, event_id, created_at, scope, reason, runner_id, started_at, finished_at, source, extension_version FROM command_invocations WHERE id = $1
+SELECT id, user_id, extension_id, command_id, kind, effects, agent_id, invoker_id, thread_id, args, state, event_id, created_at, scope, reason, runner_id, started_at, finished_at, source, extension_version, refs FROM command_invocations WHERE id = $1
 `
 
 func (q *Queries) InvocationByID(ctx context.Context, id string) (CommandInvocation, error) {
@@ -209,6 +211,7 @@ func (q *Queries) InvocationByID(ctx context.Context, id string) (CommandInvocat
 		&i.FinishedAt,
 		&i.Source,
 		&i.ExtensionVersion,
+		&i.Refs,
 	)
 	return i, err
 }
@@ -280,7 +283,7 @@ func (q *Queries) ListExtensions(ctx context.Context, userID string) ([]Extensio
 }
 
 const listInvocations = `-- name: ListInvocations :many
-SELECT id, user_id, extension_id, command_id, kind, effects, agent_id, invoker_id, thread_id, args, state, event_id, created_at, scope, reason, runner_id, started_at, finished_at, source, extension_version FROM command_invocations WHERE agent_id = $1 AND state = $2 ORDER BY created_at, id LIMIT $3
+SELECT id, user_id, extension_id, command_id, kind, effects, agent_id, invoker_id, thread_id, args, state, event_id, created_at, scope, reason, runner_id, started_at, finished_at, source, extension_version, refs FROM command_invocations WHERE agent_id = $1 AND state = $2 ORDER BY created_at, id LIMIT $3
 `
 
 type ListInvocationsParams struct {
@@ -320,6 +323,7 @@ func (q *Queries) ListInvocations(ctx context.Context, arg ListInvocationsParams
 			&i.FinishedAt,
 			&i.Source,
 			&i.ExtensionVersion,
+			&i.Refs,
 		); err != nil {
 			return nil, err
 		}
@@ -332,7 +336,7 @@ func (q *Queries) ListInvocations(ctx context.Context, arg ListInvocationsParams
 }
 
 const lockInvocation = `-- name: LockInvocation :one
-SELECT id, user_id, extension_id, command_id, kind, effects, agent_id, invoker_id, thread_id, args, state, event_id, created_at, scope, reason, runner_id, started_at, finished_at, source, extension_version FROM command_invocations WHERE id = $1 AND agent_id = $2 FOR UPDATE
+SELECT id, user_id, extension_id, command_id, kind, effects, agent_id, invoker_id, thread_id, args, state, event_id, created_at, scope, reason, runner_id, started_at, finished_at, source, extension_version, refs FROM command_invocations WHERE id = $1 AND agent_id = $2 FOR UPDATE
 `
 
 type LockInvocationParams struct {
@@ -365,6 +369,7 @@ func (q *Queries) LockInvocation(ctx context.Context, arg LockInvocationParams) 
 		&i.FinishedAt,
 		&i.Source,
 		&i.ExtensionVersion,
+		&i.Refs,
 	)
 	return i, err
 }

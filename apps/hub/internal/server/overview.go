@@ -6,10 +6,13 @@ import (
 	activityapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/activity/app"
 	asksapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/app"
 	connectionsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/connections/app"
+	extensionsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/extensions/app"
+	extensionsdomain "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/extensions/domain"
 	messagingapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/app"
 	overviewapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/overview/app"
 	swarmsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/swarms/app"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/references"
 )
 
 // overviewSources gives the thread overview (#364) what it reads of the other modules. Messaging's read says whether
@@ -113,6 +116,26 @@ func threadPlace(messaging *messagingapp.Service) func(ctx context.Context, a au
 			return "", "", err
 		}
 		return messaging.ThreadScope(ctx, ref)
+	}
+}
+
+// threadReferences gives the extensions module a thread's pull requests and issues, as its Overview shows them, for a `reference`
+// argument (#732): the Overview's read says whether the invoker may read the thread.
+func threadReferences(overview *overviewapp.Service) extensionsapp.ThreadReferences {
+	return func(ctx context.Context, a auth.Actor, ref string) (extensionsdomain.ThreadReferences, error) {
+		repo, refs, err := overview.References(ctx, a, ref)
+		if err != nil {
+			return extensionsdomain.ThreadReferences{}, err
+		}
+		out := extensionsdomain.ThreadReferences{Repo: references.ThreadRepo(repo), Items: make([]extensionsdomain.ThreadItem, len(refs))}
+		for i, r := range refs {
+			item := extensionsdomain.Reference{Kind: r.Kind, Repo: r.Repo, Number: r.Number, URL: r.URL, Label: r.Label, Title: r.Title, State: r.State}
+			if r.CI.State != "" {
+				item.CI = &extensionsdomain.CI{State: r.CI.State, Done: r.CI.Done, Total: r.CI.Total, Failed: r.CI.Failed}
+			}
+			out.Items[i] = extensionsdomain.ThreadItem{Key: r.Key, Reference: item}
+		}
+		return out, nil
 	}
 }
 

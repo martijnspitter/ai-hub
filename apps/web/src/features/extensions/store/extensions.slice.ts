@@ -2,6 +2,7 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import { eventsReceived, isEventOfType } from "@/core/store/events";
 import { bootstrapReceived, signedOut } from "@/core/store/session";
 import { viewScopeEnded } from "@/core/store/view-scope";
+import type { OverviewReference } from "@/features/references";
 import { toCatalogCommand } from "../services/catalog.mapper";
 import type {
 	CatalogCommand,
@@ -29,6 +30,8 @@ interface ExtensionsState {
 	readonly invocations: Record<string, Invocation>;
 	/** What is typed into an argument form, by the form's view scope. */
 	readonly forms: Record<string, FormDraft>;
+	/** The thread's pull requests and issues an argument form offers (#732), by the form's view scope. */
+	readonly references: Record<string, OverviewReference[]>;
 }
 
 const initialState: ExtensionsState = {
@@ -38,6 +41,7 @@ const initialState: ExtensionsState = {
 	changedByEvent: [],
 	invocations: {},
 	forms: {},
+	references: {},
 };
 
 const emptyForm: FormDraft = { values: {}, refusal: null, tried: false };
@@ -56,6 +60,11 @@ const extensionsSlice = createSlice({
 			];
 			state.loaded = true;
 		},
+		referencesLoaded(state, action: PayloadAction<{ scope: string; items: OverviewReference[] }>) {
+			// Never changed in place, so its readonly arrays are kept as they are.
+			state.references[action.payload.scope] = action.payload
+				.items as unknown as (typeof state.references)[string];
+		},
 		formChanged(state, action: PayloadAction<FormDraftChange>) {
 			const { scope, change } = action.payload;
 			state.forms[scope] = { ...(state.forms[scope] ?? emptyForm), ...change };
@@ -69,6 +78,7 @@ const extensionsSlice = createSlice({
 			})
 			.addCase(viewScopeEnded, (state, action) => {
 				delete state.forms[action.payload];
+				delete state.references[action.payload];
 			})
 			.addCase(eventsReceived, (state, action) => {
 				for (const event of action.payload) {
@@ -123,7 +133,7 @@ function markChanged(state: ExtensionsState, extensionId: string): void {
 	}
 }
 
-export const { commandsLoaded, formChanged } = extensionsSlice.actions;
+export const { commandsLoaded, formChanged, referencesLoaded } = extensionsSlice.actions;
 export const extensionsReducer = extensionsSlice.reducer;
 
 export interface ExtensionsRootState {
@@ -136,3 +146,7 @@ export const selectInvocations = (state: ExtensionsRootState) => state.extension
 export const selectMyUserId = (state: ExtensionsRootState) => state.extensions.myUserId;
 export const selectForm = (state: ExtensionsRootState, scope: string): FormDraft | undefined =>
 	state.extensions.forms[scope];
+export const selectReferences = (
+	state: ExtensionsRootState,
+	scope: string,
+): OverviewReference[] | undefined => state.extensions.references[scope];

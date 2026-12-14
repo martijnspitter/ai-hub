@@ -7,9 +7,11 @@ import {
 	commandsLoaded,
 	extensionsReducer,
 	formChanged,
+	referencesLoaded,
 	selectCommands,
 	selectForm,
 	selectInvocations,
+	selectReferences,
 } from "../extensions.slice";
 
 /** The example extension's `/gate` (packages/hub-examples): one required argument and one choice with a default. */
@@ -30,6 +32,7 @@ const gate: CatalogCommand = {
 			required: true,
 			default: "",
 			options: [],
+			kinds: [],
 		},
 		{
 			id: "depth",
@@ -39,6 +42,7 @@ const gate: CatalogCommand = {
 			required: false,
 			default: "short",
 			options: ["short", "long"],
+			kinds: [],
 		},
 	],
 };
@@ -121,6 +125,7 @@ describe("the catalog", () => {
 						required: false,
 						default: "monday",
 						options: [],
+						kinds: [],
 					},
 				],
 			},
@@ -262,5 +267,35 @@ describe("forms", () => {
 			tried: true,
 		});
 		expect(extensionsReducer(s, viewScopeEnded("s1")).forms).toEqual({});
+	});
+});
+
+describe("a form's thread references (#732)", () => {
+	it("keeps what was read per view scope and drops it when the view ends", () => {
+		const pr = {
+			kind: "pull_request",
+			repo: "acme/web-app",
+			number: 812,
+			url: "https://github.com/acme/web-app/pull/812",
+			label: "acme/web-app#812",
+			title: "Fix login",
+			state: "open",
+			source: null,
+			author: null,
+			reviewers: [],
+			withheld: [],
+			linkedBy: "message",
+			provider: null,
+			status: null,
+			assignee: null,
+			priority: null,
+			ci: null,
+		};
+		const s = extensionsReducer(init, referencesLoaded({ scope: "s1", items: [pr] }));
+		expect(selectReferences(root(s), "s1")).toEqual([pr]);
+		expect(selectReferences(root(s), "s2")).toBeUndefined();
+		expect(
+			selectReferences(root(extensionsReducer(s, viewScopeEnded("s1"))), "s1"),
+		).toBeUndefined();
 	});
 });

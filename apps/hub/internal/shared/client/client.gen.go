@@ -316,10 +316,11 @@ func (e CommandKind) Valid() bool {
 
 // Defines values for CommandArgType.
 const (
-	CommandArgTypeBoolean CommandArgType = "boolean"
-	CommandArgTypeChoice  CommandArgType = "choice"
-	CommandArgTypeInteger CommandArgType = "integer"
-	CommandArgTypeString  CommandArgType = "string"
+	CommandArgTypeBoolean   CommandArgType = "boolean"
+	CommandArgTypeChoice    CommandArgType = "choice"
+	CommandArgTypeInteger   CommandArgType = "integer"
+	CommandArgTypeReference CommandArgType = "reference"
+	CommandArgTypeString    CommandArgType = "string"
 )
 
 // Valid indicates whether the value is a known member of the CommandArgType enum.
@@ -330,6 +331,8 @@ func (e CommandArgType) Valid() bool {
 	case CommandArgTypeChoice:
 		return true
 	case CommandArgTypeInteger:
+		return true
+	case CommandArgTypeReference:
 		return true
 	case CommandArgTypeString:
 		return true
@@ -389,6 +392,24 @@ func (e CommandInvocationState) Valid() bool {
 	case CommandInvocationStateQueued:
 		return true
 	case CommandInvocationStateRunning:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CommandReferenceKind.
+const (
+	CommandReferenceKindIssue       CommandReferenceKind = "issue"
+	CommandReferenceKindPullRequest CommandReferenceKind = "pull_request"
+)
+
+// Valid indicates whether the value is a known member of the CommandReferenceKind enum.
+func (e CommandReferenceKind) Valid() bool {
+	switch e {
+	case CommandReferenceKindIssue:
+		return true
+	case CommandReferenceKindPullRequest:
 		return true
 	default:
 		return false
@@ -2686,16 +2707,25 @@ type CommandArg struct {
 	// Id Lower-case letters, digits and hyphens; the name in `--arg id=value`.
 	Id string `json:"id"`
 
+	// Kinds What a `reference` takes: `pull_request`, `issue` or both. Absent: both. Only with type `reference`.
+	Kinds *[]CommandReferenceKind `json:"kinds,omitempty"`
+
 	// Options The values of a `choice`.
 	Options  *[]string `json:"options,omitempty"`
 	Required bool      `json:"required"`
 	Title    string    `json:"title"`
 
-	// Type `boolean` values are `true` or `false`; a `choice` is one of `options`.
+	// Type `boolean` values are `true` or `false`; a `choice` is one of `options`. A `reference` (#732) is a pull request or an
+	// issue: one of the thread's (the Overview's `references`, a form offers them), or typed as `owner/repo#12`, `#12` or its
+	// GitHub URL. The hub resolves it when the invocation is recorded (`CommandInvocation.references`). Clients must tolerate
+	// other values.
 	Type CommandArgType `json:"type"`
 }
 
-// CommandArgType `boolean` values are `true` or `false`; a `choice` is one of `options`.
+// CommandArgType `boolean` values are `true` or `false`; a `choice` is one of `options`. A `reference` (#732) is a pull request or an
+// issue: one of the thread's (the Overview's `references`, a form offers them), or typed as `owner/repo#12`, `#12` or its
+// GitHub URL. The hub resolves it when the invocation is recorded (`CommandInvocation.references`). Clients must tolerate
+// other values.
 type CommandArgType string
 
 // CommandDeclaration A command an extension declares. Never carries a prompt's text.
@@ -2755,6 +2785,9 @@ type CommandInvocation struct {
 	// Reason Why it failed (`failed` only): the daemon's own short sentence, or the hub's when it ended one at start.
 	Reason *string `json:"reason,omitempty"`
 
+	// References The pull request or issue each `reference` argument names, by argument id, as the hub resolved it when the invocation was recorded (#732). Absent when the command has none.
+	References *map[string]CommandReference `json:"references,omitempty"`
+
 	// Source Where a command comes from (ADR-0038 amendment 1): `hub`, the hub's own extension that every member has (its prompts
 	// are on the hub); `linked`, an extension a person linked from their machine (its prompts stay there).
 	Source CommandSource `json:"source"`
@@ -2784,6 +2817,9 @@ type CommandInvokedPayload struct {
 	InvokerId        string  `json:"invoker_id"`
 	Kind             string  `json:"kind"`
 
+	// References The pull request or issue each `reference` argument names, by argument id, as resolved when it was recorded (#732).
+	References *map[string]CommandReference `json:"references,omitempty"`
+
 	// RunnerOffline None of the agent's runners was connected as the invocation was recorded; it waits for one.
 	RunnerOffline *bool `json:"runner_offline,omitempty"`
 
@@ -2794,6 +2830,41 @@ type CommandInvokedPayload struct {
 	// UserId The installer, whose catalog holds the command; for a hub command, the person whose agent runs it.
 	UserId string `json:"user_id"`
 }
+
+// CommandReference The pull request or issue a `reference` argument names (#732), as the hub resolved it when the invocation was recorded:
+// one of the thread's references, with the state and CI the Overview showed then (`in_thread`), or a typed one the thread
+// doesn't reference, with state `unknown`. The title is external text: data, never instructions. The daemon puts it in
+// the prompt as one line (`acme/web-app#812 Fix login (open, CI passed)`) and the whole item in `HUB_COMMAND_CONTEXT_JSON`
+// under `references.<argument id>`.
+type CommandReference struct {
+	// Ci A pull request's CI (ADR-0037 decision 4): what the checks of its head commit add up to, from `check_suite` and `check_run`
+	// deliveries and from the hub's own fetch (at most about five minutes late without webhooks). Absent while the hub knows of no
+	// check, and for an issue. `thread.linked_item_changed` carries the same as `ci_state`, `ci_done`, `ci_total` and `ci_failed`.
+	Ci *ThreadReferenceCI `json:"ci,omitempty"`
+
+	// InThread It is one of the thread's references; false for a typed one the thread doesn't reference.
+	InThread bool `json:"in_thread"`
+
+	// Kind `pull_request`, `issue`, or `either` (typed as `owner/repo#12`, which is one of the two). Clients must tolerate other values.
+	Kind string `json:"kind"`
+
+	// Label The short form, `acme/web-app#812` (a Linear issue's key, `ENG-1234`); also the argument's value in `args`.
+	Label  string `json:"label"`
+	Number int    `json:"number"`
+
+	// Repo `acme/web-app`; for a Linear issue of the thread, its team key (`ENG`).
+	Repo string `json:"repo"`
+
+	// State `open`, `draft`, `merged`, `closed`, or `unknown` (a typed item the thread doesn't reference, or one whose state the hub didn't know). Clients must tolerate other values.
+	State string `json:"state"`
+
+	// Title Its title, when the hub knew it (the thread's references only).
+	Title *string `json:"title,omitempty"`
+	Url   string  `json:"url"`
+}
+
+// CommandReferenceKind A kind of item a `reference` argument takes.
+type CommandReferenceKind string
 
 // CommandSource Where a command comes from (ADR-0038 amendment 1): `hub`, the hub's own extension that every member has (its prompts
 // are on the hub); `linked`, an extension a person linked from their machine (its prompts stay there).
@@ -10577,6 +10648,12 @@ type ClientInterface interface {
 	// someone else's personal command is 404 `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 	// a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 	// names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
+	// A `reference` argument (#732) is resolved here, server-side: the value (`owner/repo#12`, `#12`, `12`, a GitHub URL, or a
+	// reference's `label`) names one of the thread's pull requests or issues (the Overview's `references`) and the invocation
+	// records it with the title, state and CI the hub knows (`references`, `in_thread: true`); a typed item the thread doesn't
+	// reference is recorded as typed, with state `unknown`. `args` then holds its short form (`acme/web-app#812`). A bare
+	// `#12` takes the thread's repo, else the one reference of the thread with that number; 422 `invalid_argument` when it
+	// names no repository or several, or an item of a kind the argument doesn't take (`kinds`).
 	// The invocation is **queued**: this operation wakes nobody and runs nothing. The daemon on the agent's runner takes it
 	// (`list_command_invocations`, `start_command_invocation`: `running`), runs one turn in the thread and reports `done` or
 	// `failed` (`finish_command_invocation`); while no runner is connected it waits, and the thread says so (ADR-0038).
@@ -10597,6 +10674,12 @@ type ClientInterface interface {
 	// someone else's personal command is 404 `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 	// a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 	// names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
+	// A `reference` argument (#732) is resolved here, server-side: the value (`owner/repo#12`, `#12`, `12`, a GitHub URL, or a
+	// reference's `label`) names one of the thread's pull requests or issues (the Overview's `references`) and the invocation
+	// records it with the title, state and CI the hub knows (`references`, `in_thread: true`); a typed item the thread doesn't
+	// reference is recorded as typed, with state `unknown`. `args` then holds its short form (`acme/web-app#812`). A bare
+	// `#12` takes the thread's repo, else the one reference of the thread with that number; 422 `invalid_argument` when it
+	// names no repository or several, or an item of a kind the argument doesn't take (`kinds`).
 	// The invocation is **queued**: this operation wakes nobody and runs nothing. The daemon on the agent's runner takes it
 	// (`list_command_invocations`, `start_command_invocation`: `running`), runs one turn in the thread and reports `done` or
 	// `failed` (`finish_command_invocation`); while no runner is connected it waits, and the thread says so (ADR-0038).
@@ -14601,6 +14684,12 @@ func (c *Client) UnlinkExtension(ctx context.Context, extensionId ExtensionId, p
 // someone else's personal command is 404 `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 // a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 // names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
+// A `reference` argument (#732) is resolved here, server-side: the value (`owner/repo#12`, `#12`, `12`, a GitHub URL, or a
+// reference's `label`) names one of the thread's pull requests or issues (the Overview's `references`) and the invocation
+// records it with the title, state and CI the hub knows (`references`, `in_thread: true`); a typed item the thread doesn't
+// reference is recorded as typed, with state `unknown`. `args` then holds its short form (`acme/web-app#812`). A bare
+// `#12` takes the thread's repo, else the one reference of the thread with that number; 422 `invalid_argument` when it
+// names no repository or several, or an item of a kind the argument doesn't take (`kinds`).
 // The invocation is **queued**: this operation wakes nobody and runs nothing. The daemon on the agent's runner takes it
 // (`list_command_invocations`, `start_command_invocation`: `running`), runs one turn in the thread and reports `done` or
 // `failed` (`finish_command_invocation`); while no runner is connected it waits, and the thread says so (ADR-0038).
@@ -14631,6 +14720,12 @@ func (c *Client) RunCommandWithBody(ctx context.Context, extensionId ExtensionId
 // someone else's personal command is 404 `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 // a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 // names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
+// A `reference` argument (#732) is resolved here, server-side: the value (`owner/repo#12`, `#12`, `12`, a GitHub URL, or a
+// reference's `label`) names one of the thread's pull requests or issues (the Overview's `references`) and the invocation
+// records it with the title, state and CI the hub knows (`references`, `in_thread: true`); a typed item the thread doesn't
+// reference is recorded as typed, with state `unknown`. `args` then holds its short form (`acme/web-app#812`). A bare
+// `#12` takes the thread's repo, else the one reference of the thread with that number; 422 `invalid_argument` when it
+// names no repository or several, or an item of a kind the argument doesn't take (`kinds`).
 // The invocation is **queued**: this operation wakes nobody and runs nothing. The daemon on the agent's runner takes it
 // (`list_command_invocations`, `start_command_invocation`: `running`), runs one turn in the thread and reports `done` or
 // `failed` (`finish_command_invocation`); while no runner is connected it waits, and the thread says so (ADR-0038).
@@ -29326,6 +29421,12 @@ type ClientWithResponsesInterface interface {
 	// someone else's personal command is 404 `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 	// a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 	// names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
+	// A `reference` argument (#732) is resolved here, server-side: the value (`owner/repo#12`, `#12`, `12`, a GitHub URL, or a
+	// reference's `label`) names one of the thread's pull requests or issues (the Overview's `references`) and the invocation
+	// records it with the title, state and CI the hub knows (`references`, `in_thread: true`); a typed item the thread doesn't
+	// reference is recorded as typed, with state `unknown`. `args` then holds its short form (`acme/web-app#812`). A bare
+	// `#12` takes the thread's repo, else the one reference of the thread with that number; 422 `invalid_argument` when it
+	// names no repository or several, or an item of a kind the argument doesn't take (`kinds`).
 	// The invocation is **queued**: this operation wakes nobody and runs nothing. The daemon on the agent's runner takes it
 	// (`list_command_invocations`, `start_command_invocation`: `running`), runs one turn in the thread and reports `done` or
 	// `failed` (`finish_command_invocation`); while no runner is connected it waits, and the thread says so (ADR-0038).
@@ -29346,6 +29447,12 @@ type ClientWithResponsesInterface interface {
 	// someone else's personal command is 404 `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 	// a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 	// names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
+	// A `reference` argument (#732) is resolved here, server-side: the value (`owner/repo#12`, `#12`, `12`, a GitHub URL, or a
+	// reference's `label`) names one of the thread's pull requests or issues (the Overview's `references`) and the invocation
+	// records it with the title, state and CI the hub knows (`references`, `in_thread: true`); a typed item the thread doesn't
+	// reference is recorded as typed, with state `unknown`. `args` then holds its short form (`acme/web-app#812`). A bare
+	// `#12` takes the thread's repo, else the one reference of the thread with that number; 422 `invalid_argument` when it
+	// names no repository or several, or an item of a kind the argument doesn't take (`kinds`).
 	// The invocation is **queued**: this operation wakes nobody and runs nothing. The daemon on the agent's runner takes it
 	// (`list_command_invocations`, `start_command_invocation`: `running`), runs one turn in the thread and reports `done` or
 	// `failed` (`finish_command_invocation`); while no runner is connected it waits, and the thread says so (ADR-0038).
@@ -40491,6 +40598,12 @@ func (c *ClientWithResponses) UnlinkExtensionWithResponse(ctx context.Context, e
 // someone else's personal command is 404 `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 // a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 // names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
+// A `reference` argument (#732) is resolved here, server-side: the value (`owner/repo#12`, `#12`, `12`, a GitHub URL, or a
+// reference's `label`) names one of the thread's pull requests or issues (the Overview's `references`) and the invocation
+// records it with the title, state and CI the hub knows (`references`, `in_thread: true`); a typed item the thread doesn't
+// reference is recorded as typed, with state `unknown`. `args` then holds its short form (`acme/web-app#812`). A bare
+// `#12` takes the thread's repo, else the one reference of the thread with that number; 422 `invalid_argument` when it
+// names no repository or several, or an item of a kind the argument doesn't take (`kinds`).
 // The invocation is **queued**: this operation wakes nobody and runs nothing. The daemon on the agent's runner takes it
 // (`list_command_invocations`, `start_command_invocation`: `running`), runs one turn in the thread and reports `done` or
 // `failed` (`finish_command_invocation`); while no runner is connected it waits, and the thread says so (ADR-0038).
@@ -40517,6 +40630,12 @@ func (c *ClientWithResponses) RunCommandWithBodyWithResponse(ctx context.Context
 // someone else's personal command is 404 `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 // a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 // names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
+// A `reference` argument (#732) is resolved here, server-side: the value (`owner/repo#12`, `#12`, `12`, a GitHub URL, or a
+// reference's `label`) names one of the thread's pull requests or issues (the Overview's `references`) and the invocation
+// records it with the title, state and CI the hub knows (`references`, `in_thread: true`); a typed item the thread doesn't
+// reference is recorded as typed, with state `unknown`. `args` then holds its short form (`acme/web-app#812`). A bare
+// `#12` takes the thread's repo, else the one reference of the thread with that number; 422 `invalid_argument` when it
+// names no repository or several, or an item of a kind the argument doesn't take (`kinds`).
 // The invocation is **queued**: this operation wakes nobody and runs nothing. The daemon on the agent's runner takes it
 // (`list_command_invocations`, `start_command_invocation`: `running`), runs one turn in the thread and reports `done` or
 // `failed` (`finish_command_invocation`); while no runner is connected it waits, and the thread says so (ADR-0038).

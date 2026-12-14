@@ -46,6 +46,8 @@ type Arg struct {
 	Required    bool     `json:"required"`
 	Default     string   `json:"default,omitempty"`
 	Options     []string `json:"options,omitempty"`
+	// Kinds: what a reference argument takes (pull_request, issue); none listed is both.
+	Kinds []string `json:"kinds,omitempty"`
 }
 
 // Command is one declared command. A prompt's file path is not here: it stays on the machine.
@@ -101,6 +103,9 @@ type CommandInvoked struct {
 	// extension it was recorded against: its prompt runs in that version or not at all.
 	Source           string `json:"source,omitempty"`
 	ExtensionVersion string `json:"extension_version,omitempty"`
+	// References are the items the reference arguments name, by argument id, as resolved now (#732); their values in Args are
+	// the items' short forms. Optional, so version 1 stays.
+	References map[string]Reference `json:"references,omitempty"`
 }
 
 // EventType implements kernel.Event.
@@ -196,6 +201,9 @@ type Run struct {
 	// Source and ExtensionVersion: set for a hub command (SourceHub and the hub extension's version), empty for a linked one.
 	Source           string
 	ExtensionVersion string
+	// Thread: the pull requests and issues of the thread, which a reference argument is resolved against (#732). Empty outside
+	// a thread, or when the command has no reference argument.
+	Thread ThreadReferences
 }
 
 // Invoke decides running a command (cmd is nil when the catalog has none by that id): the arguments are checked against its
@@ -211,10 +219,14 @@ func Invoke(cmd *Command, r Run) ([]kernel.Event, error) {
 	if err != nil {
 		return nil, err
 	}
+	refs, err := resolveReferences(*cmd, args, r.Thread)
+	if err != nil {
+		return nil, err
+	}
 	return []kernel.Event{CommandInvoked{
 		InvocationID: r.InvocationID, UserID: r.UserID, ExtensionID: r.ExtensionID, CommandID: cmd.ID, Kind: cmd.Kind,
 		Effects: cmd.Effects, AgentID: r.AgentID, InvokerID: r.InvokerID, ThreadID: r.ThreadID, RunnerOffline: r.RunnerOffline, Args: args,
-		Source: r.Source, ExtensionVersion: r.ExtensionVersion,
+		Source: r.Source, ExtensionVersion: r.ExtensionVersion, References: refs,
 	}}, nil
 }
 

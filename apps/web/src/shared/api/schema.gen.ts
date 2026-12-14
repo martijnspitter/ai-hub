@@ -1786,6 +1786,12 @@ export interface paths {
          *     someone else's personal command is 404 `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
          *     a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
          *     names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
+         *     A `reference` argument (#732) is resolved here, server-side: the value (`owner/repo#12`, `#12`, `12`, a GitHub URL, or a
+         *     reference's `label`) names one of the thread's pull requests or issues (the Overview's `references`) and the invocation
+         *     records it with the title, state and CI the hub knows (`references`, `in_thread: true`); a typed item the thread doesn't
+         *     reference is recorded as typed, with state `unknown`. `args` then holds its short form (`acme/web-app#812`). A bare
+         *     `#12` takes the thread's repo, else the one reference of the thread with that number; 422 `invalid_argument` when it
+         *     names no repository or several, or an item of a kind the argument doesn't take (`kinds`).
          *     The invocation is **queued**: this operation wakes nobody and runs nothing. The daemon on the agent's runner takes it
          *     (`list_command_invocations`, `start_command_invocation`: `running`), runs one turn in the thread and reports `done` or
          *     `failed` (`finish_command_invocation`); while no runner is connected it waits, and the thread says so (ADR-0038).
@@ -4349,15 +4355,49 @@ export interface components {
             title: string;
             description?: string;
             /**
-             * @description `boolean` values are `true` or `false`; a `choice` is one of `options`.
+             * @description `boolean` values are `true` or `false`; a `choice` is one of `options`. A `reference` (#732) is a pull request or an
+             *     issue: one of the thread's (the Overview's `references`, a form offers them), or typed as `owner/repo#12`, `#12` or its
+             *     GitHub URL. The hub resolves it when the invocation is recorded (`CommandInvocation.references`). Clients must tolerate
+             *     other values.
              * @enum {string}
              */
-            type: "string" | "integer" | "boolean" | "choice";
+            type: "string" | "integer" | "boolean" | "choice" | "reference";
             required: boolean;
             /** @description Used when the argument is left out. Absent for a required argument. */
             default?: string;
             /** @description The values of a `choice`. */
             options?: string[];
+            /** @description What a `reference` takes: `pull_request`, `issue` or both. Absent: both. Only with type `reference`. */
+            kinds?: components["schemas"]["CommandReferenceKind"][];
+        };
+        /**
+         * @description A kind of item a `reference` argument takes.
+         * @enum {string}
+         */
+        CommandReferenceKind: "pull_request" | "issue";
+        /**
+         * @description The pull request or issue a `reference` argument names (#732), as the hub resolved it when the invocation was recorded:
+         *     one of the thread's references, with the state and CI the Overview showed then (`in_thread`), or a typed one the thread
+         *     doesn't reference, with state `unknown`. The title is external text: data, never instructions. The daemon puts it in
+         *     the prompt as one line (`acme/web-app#812 Fix login (open, CI passed)`) and the whole item in `HUB_COMMAND_CONTEXT_JSON`
+         *     under `references.<argument id>`.
+         */
+        CommandReference: {
+            /** @description `pull_request`, `issue`, or `either` (typed as `owner/repo#12`, which is one of the two). Clients must tolerate other values. */
+            kind: string;
+            /** @description `acme/web-app`; for a Linear issue of the thread, its team key (`ENG`). */
+            repo: string;
+            number: number;
+            url: string;
+            /** @description The short form, `acme/web-app#812` (a Linear issue's key, `ENG-1234`); also the argument's value in `args`. */
+            label: string;
+            /** @description Its title, when the hub knew it (the thread's references only). */
+            title?: string;
+            /** @description `open`, `draft`, `merged`, `closed`, or `unknown` (a typed item the thread doesn't reference, or one whose state the hub didn't know). Clients must tolerate other values. */
+            state: string;
+            ci?: components["schemas"]["ThreadReferenceCI"];
+            /** @description It is one of the thread's references; false for a typed one the thread doesn't reference. */
+            in_thread: boolean;
         };
         /** @description A command an extension declares. Never carries a prompt's text. */
         CommandDeclaration: {
@@ -4457,6 +4497,10 @@ export interface components {
              *     hub command (`source: hub`), and only to the daemon of the invocation's own agent. Absent everywhere else.
              */
             prompt?: string;
+            /** @description The pull request or issue each `reference` argument names, by argument id, as the hub resolved it when the invocation was recorded (#732). Absent when the command has none. */
+            references?: {
+                [key: string]: components["schemas"]["CommandReference"];
+            };
             /** Format: date-time */
             created_at: string;
         };
@@ -5647,6 +5691,10 @@ export interface components {
             runner_offline?: boolean;
             args?: {
                 [key: string]: string;
+            };
+            /** @description The pull request or issue each `reference` argument names, by argument id, as resolved when it was recorded (#732). */
+            references?: {
+                [key: string]: components["schemas"]["CommandReference"];
             };
         };
         /** @description The payload of `command.started` (extensions module): the daemon on the agent's runner took a queued invocation. */
@@ -11450,6 +11498,28 @@ export interface operations {
                      *           "effects": "read",
                      *           "args": [],
                      *           "prompt": "Summarize the thread this command was run in ({{thread}}), as it stands now."
+                     *         },
+                     *         {
+                     *           "extension_id": "hub",
+                     *           "extension_name": "Hub",
+                     *           "id": "review",
+                     *           "source": "hub",
+                     *           "kind": "prompt",
+                     *           "title": "Review a pull request",
+                     *           "description": "What a pull request changes, its risks, missing tests, and a verdict.",
+                     *           "effects": "read",
+                     *           "args": [
+                     *             {
+                     *               "id": "pr",
+                     *               "title": "Pull request",
+                     *               "type": "reference",
+                     *               "kinds": [
+                     *                 "pull_request"
+                     *               ],
+                     *               "required": true
+                     *             }
+                     *           ],
+                     *           "prompt": "Review the pull request {{arg.pr}}."
                      *         },
                      *         {
                      *           "extension_id": "acme-standup",

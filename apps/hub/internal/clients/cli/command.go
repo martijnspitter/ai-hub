@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/runner/daemon"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/extmanifest"
 )
@@ -77,7 +78,8 @@ func newCommandListCmd(opts *options, stdout io.Writer) *cobra.Command {
 	}
 }
 
-// describeArgs is `since:choice(yesterday|monday)=yesterday channel:string*`: a * marks a required argument.
+// describeArgs is `since:choice(yesterday|monday)=yesterday channel:string* pr:reference(pull_request)*`: a * marks a required
+// argument; a reference says what it takes, when not both.
 func describeArgs(args []client.CommandArg) string {
 	if len(args) == 0 {
 		return "-"
@@ -87,6 +89,13 @@ func describeArgs(args []client.CommandArg) string {
 		p := a.Id + ":" + string(a.Type)
 		if a.Options != nil && len(*a.Options) > 0 {
 			p += "(" + strings.Join(*a.Options, "|") + ")"
+		}
+		if a.Kinds != nil && len(*a.Kinds) > 0 {
+			kinds := make([]string, len(*a.Kinds))
+			for j, k := range *a.Kinds {
+				kinds[j] = string(k)
+			}
+			p += "(" + strings.Join(kinds, "|") + ")"
 		}
 		if a.Required {
 			p += "*"
@@ -202,14 +211,34 @@ and runs one turn in the thread that posts the answer there (hub daemon). With n
 			if inv.ThreadId != nil {
 				where = "thread " + *inv.ThreadId
 			}
-			_, err = fmt.Fprintf(stdout, "Queued %s (%s/%s) for %s in %s\n", inv.Id, inv.ExtensionId, inv.CommandId, inv.Agent.DisplayName, where)
-			return err
+			if _, err = fmt.Fprintf(stdout, "Queued %s (%s/%s) for %s in %s\n", inv.Id, inv.ExtensionId, inv.CommandId, inv.Agent.DisplayName, where); err != nil {
+				return err
+			}
+			return printReferences(stdout, inv)
 		},
 	}
 	cmd.Flags().StringArrayVar(&argPairs, "arg", nil, "an argument, name=value (repeat for more)")
 	cmd.Flags().StringVar(&thread, "thread", "", "the thread to run in: any message id (msg_…) of it")
 	cmd.Flags().StringVar(&key, "idempotency-key", "", "reuse a key to retry a write safely")
 	return cmd
+}
+
+// printReferences prints what the hub resolved each reference argument to (#732), as the agent's prompt gets it.
+func printReferences(stdout io.Writer, inv *client.CommandInvocation) error {
+	if inv.References == nil {
+		return nil
+	}
+	ids := make([]string, 0, len(*inv.References))
+	for id := range *inv.References {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		if _, err := fmt.Fprintf(stdout, "  %s: %s\n", id, daemon.ReferenceLine((*inv.References)[id])); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // argFlags names a refused argument as the flag that sets it (#680): the hub's field `/args/<id>` (a JSON pointer) prints as

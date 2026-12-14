@@ -1,10 +1,10 @@
-# An example extension for the hub (ADR-0038): three prompt commands, no code. Link it with
+# An example extension for the hub (ADR-0038): four prompt commands, no code. Link it with
 #   hub extension link packages/hub-examples
 # and run one in a thread:
 #   hub command run hub-examples/gate --arg subject=430 --thread msg_…
 id = "hub-examples"
 name = "Hub examples"
-version = "0.1.0"
+version = "0.2.0"
 
 [[commands]]
 kind = "prompt"
@@ -43,3 +43,21 @@ title = "Summarize this thread"
 description = "The thread so far: what was decided, what is open, who waits on whom."
 effects = "read"
 prompt = "prompts/summarize.md"
+
+[[commands]]
+kind = "prompt"
+id = "review"
+title = "Review a pull request"
+description = "What a pull request changes and a verdict, from the thread's pull requests."
+effects = "read"
+prompt = "prompts/review.md"
+
+# A reference (#732): the thread's pull requests are offered in ⌘K and for /review; owner/repo#12, #12 or a URL works too. The
+# prompt gets it on one line with its state and CI, HUB_COMMAND_CONTEXT_JSON the whole item under references.pr.
+[[commands.args]]
+id = "pr"
+title = "Pull request"
+description = "One of the thread's pull requests, or owner/repo#812, #812 or its URL."
+type = "reference"
+kinds = ["pull_request"]
+required = true

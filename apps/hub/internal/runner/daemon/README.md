@@ -405,7 +405,9 @@ next to another turn of that thread, and it takes a slot of `--max-parallel`.
   file under 64 KiB) and `RenderPrompt` fills `{{arg.<id>}}`, `{{thread}}`, `{{invoker}}` and `{{command}}` in one pass (a value holding a
   placeholder is not filled again; values are put on one line). The turn's prompt is `Recipe.CommandPrompt`: who ran which command, where to read
   the thread, how to report with `hub reply`, the hub skill's core rules, then the rendered instructions. `HUB_COMMAND_CONTEXT_JSON` (thread,
-  message = the thread's root, invoker, arguments) is in the turn's environment, never in argv. **The prompt text never reaches the hub**:
+  message = the thread's root, invoker, arguments, and `references`: the item of each `reference` argument as the hub resolved it, #732) is in
+  the turn's environment, never in argv. A reference argument's `{{arg.<id>}}` is its item on one line (`ReferenceLine`:
+  `acme/web-app#812 Fix login (open, CI passed)`), not the typed value. **The prompt text never reaches the hub**:
   `TestAQueuedCommandRunsAsAnOwnerTriggerTurn…` records every request the daemon and its harness make and looks for it.
 - **The turn:** one turn in the invocation's thread, **talk mode** always (a command never gets work mode here, whatever its effects), in the
   thread's home by the repo cascade, with `HUB_TRIGGER` = the thread. A runner's daemon mints the session token **from the invocation**

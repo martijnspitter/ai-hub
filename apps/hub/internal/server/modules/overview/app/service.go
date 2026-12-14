@@ -357,6 +357,24 @@ func (s *Service) Of(ctx context.Context, a auth.Actor, ref string, activity int
 	return Derive(in, activity), nil
 }
 
+// References are the pull requests and issues of the thread ref (any message in it) as its Overview shows them, with the live
+// state the org's connection knows, and the thread's repo as written (`github.com/acme/web-app`, "" when none). a must be able to
+// read the thread (messaging's ErrThreadNotFound otherwise). A command's `reference` argument is resolved against them (#732).
+func (s *Service) References(ctx context.Context, a auth.Actor, ref string) (repo string, refs []LinkedItem, err error) {
+	t, err := s.src.Thread(ctx, a, ref, RepliesRead)
+	if err != nil {
+		return "", nil, err
+	}
+	var live []LiveItem
+	if s.src.Linked != nil {
+		if live, err = s.src.Linked(ctx, t.ID, referenceKeys(t)); err != nil {
+			return "", nil, err
+		}
+	}
+	refs, _, _ = messageFacts(t)
+	return t.Repo, withLiveState(refs, live), nil
+}
+
 func deref(s *string) string {
 	if s == nil {
 		return ""

@@ -157,3 +157,7 @@ runs), nothing else.
   `read` commands in its own thread only (`sessionTargets["RunCommand"]` makes it name one), a `brief` token none. A test per refusal in
   `internal/server/extensions_test.go`.
 - The event's scope is the thread's (`threadPlace`, as for the Overview) or the agent's unit when no thread is named; catalog events are the person's unit.
+- **A `reference` argument (#732)** is resolved in `domain.Invoke` (`references.go`) against the thread's pull requests and issues, which `Run`
+  reads before the transaction through `ThreadReferences` (wired to `overview.Service.References` in `internal/server/overview.go`, so the
+  Overview's read decides who may see them). `command.invoked` carries the items (`references`, read model column `refs`); `args` holds each
+  item's short form. One the thread doesn't reference is taken as typed with state `unknown`; a Linear key must be one of the thread's.

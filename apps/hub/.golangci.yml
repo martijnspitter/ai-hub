@@ -38,6 +38,7 @@ linters:
             - github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel
             - github.com/martijnspitter/ai-hub/apps/hub/internal/shared/cards # the card catalog (ADR-0026): pure, stdlib and kernel only
             - github.com/martijnspitter/ai-hub/apps/hub/internal/shared/extmanifest # the manifest rules (ADR-0038): pure, stdlib and the TOML decoder; the hub checks a catalog with the CLI's own rules
+            - github.com/martijnspitter/ai-hub/apps/hub/internal/shared/references # the pull request and issue forms (#267, #732): pure, stdlib only
           deny:
             - pkg: net/http
               desc: "domain is pure (ADR-0015): HTTP belongs in <module>/http"

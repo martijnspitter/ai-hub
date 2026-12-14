@@ -174,6 +174,25 @@ func toInvocation(inv app.Invocation) api.CommandInvocation {
 	if inv.Prompt != "" {
 		out.Prompt = &inv.Prompt
 	}
+	if len(inv.References) > 0 {
+		refs := make(map[string]api.CommandReference, len(inv.References))
+		for id, r := range inv.References {
+			refs[id] = toReference(r)
+		}
+		out.References = &refs
+	}
+	return out
+}
+
+func toReference(r domain.Reference) api.CommandReference {
+	out := api.CommandReference{Kind: r.Kind, Repo: r.Repo, Number: r.Number, Url: r.URL, Label: r.Label, State: r.State, InThread: r.InThread}
+	if r.Title != "" {
+		title := r.Title
+		out.Title = &title
+	}
+	if r.CI != nil {
+		out.Ci = &api.ThreadReferenceCI{State: r.CI.State, Done: r.CI.Done, Total: r.CI.Total, Failed: r.CI.Failed}
+	}
 	return out
 }
 
@@ -195,6 +214,11 @@ func toManifest(r api.RegisterExtensionRequest) extmanifest.Manifest {
 				}
 				if a.Options != nil {
 					arg.Options = *a.Options
+				}
+				if a.Kinds != nil {
+					for _, k := range *a.Kinds {
+						arg.Kinds = append(arg.Kinds, string(k))
+					}
 				}
 				cmd.Args = append(cmd.Args, arg)
 			}
@@ -231,6 +255,13 @@ func toArgs(args []domain.Arg) []api.CommandArg {
 		}
 		if len(a.Options) > 0 {
 			out[i].Options = &a.Options
+		}
+		if len(a.Kinds) > 0 {
+			kinds := make([]api.CommandReferenceKind, len(a.Kinds))
+			for j, k := range a.Kinds {
+				kinds[j] = api.CommandReferenceKind(k)
+			}
+			out[i].Kinds = &kinds
 		}
 	}
 	return out

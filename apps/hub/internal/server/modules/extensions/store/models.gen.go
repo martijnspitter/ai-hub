@@ -29,6 +29,7 @@ type CommandInvocation struct {
 	FinishedAt       *time.Time
 	Source           string
 	ExtensionVersion string
+	Refs             []byte
 }
 
 type Extension struct {

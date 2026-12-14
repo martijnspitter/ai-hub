@@ -217,6 +217,35 @@ func TestHubCommandsAreThereAndYourOwnWinTheBareName(t *testing.T) {
 	}
 }
 
+// A reference argument (#732): the list says what it takes, `--arg pr=acme/web-app#812` names the pull request, and the run prints
+// what the hub resolved it to (state unknown outside a thread that references it).
+func TestAReferenceArgumentTakesTheFormsOfAPullRequest(t *testing.T) {
+	t.Parallel()
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_SERVER", startHub(t))
+	setenv(t, "HUB_TOKEN", "")
+	setenv(t, "HUB_TOKEN_FILE", "")
+	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
+		t.Fatalf("login: %s", errOut)
+	}
+	if code, out, _ := run(t, "command", "list"); code != ExitOK || !strings.Contains(out, "pr:reference(pull_request)*") {
+		t.Fatalf("command list: %d %q", code, out)
+	}
+	code, out, errOut := run(t, "command", "run", "review", "--arg", "pr=acme/web-app#812")
+	if code != ExitOK || !strings.Contains(out, "(hub/review)") || !strings.Contains(out, "pr: acme/web-app#812 (state unknown)") {
+		t.Fatalf("command run review: %d %q %q", code, out, errOut)
+	}
+	if code, out, _ := run(t, "command", "run", "review", "--arg", "pr=https://github.com/acme/web-app/pull/812", "--json"); code != ExitOK ||
+		!strings.Contains(out, `"references":{"pr":{`) || !strings.Contains(out, `"kind":"pull_request"`) {
+		t.Fatalf("command run review --json: %d %q", code, out)
+	}
+	// An issue's URL for a pull request is refused on the argument's flag.
+	if code, _, errOut := run(t, "command", "run", "review", "--arg", "pr=https://github.com/acme/web-app/issues/9"); code != ExitError ||
+		!strings.Contains(errOut, "--arg pr:") || !strings.Contains(errOut, "takes a pull request") {
+		t.Fatalf("an issue for a pull request: %d %q", code, errOut)
+	}
+}
+
 func TestABareIDIsYourOwnCommandBeforeTheHubs(t *testing.T) {
 	t.Parallel()
 	cmd := func(ext, id string, source client.CommandSource) client.Command {

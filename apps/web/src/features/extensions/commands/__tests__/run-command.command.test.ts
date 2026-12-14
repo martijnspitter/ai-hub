@@ -21,6 +21,7 @@ describe("RunCommandCommand handler", () => {
 		const ran: { request: RunCommandRequest; key: string }[] = [];
 		const handler = createRunCommandHandler({
 			listCommands: async () => [],
+			threadReferences: async () => [],
 			runCommand: async (r, key) => {
 				ran.push({ request: r, key });
 			},

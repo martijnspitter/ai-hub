@@ -21,6 +21,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/BurntSushi/toml"
+
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/references"
 )
 
 // ManifestFile is the manifest's file name, at the root of the extension.
@@ -41,6 +43,15 @@ const (
 	ArgInteger = "integer"
 	ArgBoolean = "boolean"
 	ArgChoice  = "choice"
+	// ArgReference is a pull request or an issue (#732): one of the thread's, or typed as `owner/repo#12`, `#12` or a URL. The hub
+	// resolves it when the invocation is recorded.
+	ArgReference = "reference"
+)
+
+// Kinds a reference argument takes (Arg.Kinds); none listed is both.
+const (
+	RefPullRequest = "pull_request"
+	RefIssue       = "issue"
 )
 
 // Limits (the hub applies the same ones).
@@ -88,6 +99,8 @@ type Arg struct {
 	Required    bool     `toml:"required" json:"required"`
 	Default     string   `toml:"default" json:"default,omitempty"`
 	Options     []string `toml:"options" json:"options,omitempty"`
+	// Kinds are what a reference argument takes: RefPullRequest, RefIssue or both (none listed).
+	Kinds []string `toml:"kinds" json:"kinds,omitempty"`
 }
 
 // reserved are the tables the manifest keeps for later (ADR-0038 decisions 1, 9, 10): refused for now.
@@ -243,11 +256,16 @@ func (c *checker) arg(where string, a Arg) {
 	c.id(prefix+"id", a.ID)
 	c.text(prefix+"title", a.Title, MaxNameRunes, true)
 	c.text(prefix+"description", a.Description, MaxTextRunes, false)
+	if a.Type != ArgReference && len(a.Kinds) > 0 {
+		c.add(prefix + "kinds belong to type \"reference\" only")
+	}
 	switch a.Type {
 	case ArgString, ArgInteger, ArgBoolean:
 		if len(a.Options) > 0 {
 			c.add(prefix + "options belong to type \"choice\" only")
 		}
+	case ArgReference:
+		c.reference(prefix, a)
 	case ArgChoice:
 		if len(a.Options) == 0 || len(a.Options) > MaxOptions {
 			c.add(fmt.Sprintf("%sa choice needs 1 to %d options", prefix, MaxOptions))
@@ -256,7 +274,7 @@ func (c *checker) arg(where string, a Arg) {
 			c.text(prefix+"option", o, MaxValueRunes, true)
 		}
 	default:
-		c.add(prefix + "type must be string, integer, boolean or choice (got " + strconv.Quote(clip(a.Type)) + ")")
+		c.add(prefix + "type must be string, integer, boolean, choice or reference (got " + strconv.Quote(clip(a.Type)) + ")")
 		return
 	}
 	if a.Default != "" {
@@ -268,6 +286,31 @@ func (c *checker) arg(where string, a Arg) {
 	if a.Required && a.Default != "" {
 		c.add(prefix + "a required arg has no use for a default: drop one")
 	}
+}
+
+func (c *checker) reference(prefix string, a Arg) {
+	if len(a.Options) > 0 {
+		c.add(prefix + "options belong to type \"choice\" only")
+	}
+	if a.Default != "" {
+		c.add(prefix + "a reference has no default: it names a pull request or an issue of the thread a command runs in")
+	}
+	seen := map[string]bool{}
+	for _, k := range a.Kinds {
+		switch {
+		case k != RefPullRequest && k != RefIssue:
+			c.add(prefix + `kinds must be "pull_request" and/or "issue" (got ` + strconv.Quote(clip(k)) + ")")
+		case seen[k]:
+			c.add(prefix + "kinds lists " + k + " twice")
+		}
+		seen[k] = true
+	}
+}
+
+// Takes says whether a reference argument takes an item of kind: one of its kinds, or any when it lists none. An item typed as
+// `owner/repo#12` (references.KindEither) may be either, so it passes.
+func Takes(a Arg, kind string) bool {
+	return len(a.Kinds) == 0 || kind == references.KindEither || slices.Contains(a.Kinds, kind)
 }
 
 // CheckValue checks one argument value against its declaration (the hub runs it on every invocation).
@@ -291,8 +334,36 @@ func CheckValue(a Arg, v string) error {
 		if !slices.Contains(a.Options, v) {
 			return fmt.Errorf("%q is not one of: %s", clip(v), strings.Join(a.Options, ", "))
 		}
+	case ArgReference:
+		t, ok := references.ParseTyped(v)
+		if !ok {
+			return fmt.Errorf("%q is no pull request or issue: write owner/repo#12, #12 or its URL", clip(v))
+		}
+		if !Takes(a, t.Kind) {
+			return fmt.Errorf("%s is %s, and this argument takes %s", t.Label(), KindWords(t.Kind), KindsWords(a.Kinds))
+		}
 	}
 	return nil
+}
+
+// KindWords is a kind of item in words: "a pull request", "an issue".
+func KindWords(kind string) string {
+	if kind == RefPullRequest {
+		return "a pull request"
+	}
+	return "an issue"
+}
+
+// KindsWords is what a reference argument takes, in words: "a pull request or an issue".
+func KindsWords(kinds []string) string {
+	if len(kinds) == 0 {
+		kinds = []string{RefPullRequest, RefIssue}
+	}
+	words := make([]string, len(kinds))
+	for i, k := range kinds {
+		words[i] = KindWords(k)
+	}
+	return strings.Join(words, " or ")
 }
 
 func checkPromptPath(p string) error {

@@ -80,3 +80,61 @@ func TestLinearKeysInABranchOrATitle(t *testing.T) {
 		t.Fatalf("got %v", got)
 	}
 }
+
+func TestTypedReferencesAreTheFormsAPersonTypes(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		in   string
+		want Typed
+	}{
+		{"acme/web-app#812", Typed{Kind: KindEither, Repo: "acme/web-app", Number: 812}},
+		{"  #812 ", Typed{Kind: KindEither, Number: 812}},
+		{"812", Typed{Kind: KindEither, Number: 812}},
+		{"https://github.com/acme/web-app/pull/812", Typed{Kind: KindPullRequest, Repo: "acme/web-app", Number: 812}},
+		{"https://github.com/acme/web-app/issues/9#issuecomment-5", Typed{Kind: KindIssue, Repo: "acme/web-app", Number: 9}},
+		{"ENG-1234", Typed{Kind: KindIssue, Linear: "ENG-1234", Number: 1234}},
+		{"eng-1234", Typed{Kind: KindIssue, Linear: "ENG-1234", Number: 1234}},
+		{"https://linear.app/acme/issue/ENG-77/the-slug", Typed{Kind: KindIssue, Linear: "ENG-77", Number: 77}},
+	} {
+		got, ok := ParseTyped(tc.in)
+		if !ok || got != tc.want {
+			t.Errorf("ParseTyped(%q) = %+v, %v; want %+v", tc.in, got, ok, tc.want)
+		}
+	}
+	for _, in := range []string{"", "fix the login", "#0", "acme/web-app", "https://github.com/acme/web-app/commit/1a2b3c4d", "https://example.com/a/b/pull/1", "acme/web-app#12 and #13", "-3"} {
+		if got, ok := ParseTyped(in); ok {
+			t.Errorf("ParseTyped(%q) = %+v, want no reference", in, got)
+		}
+	}
+}
+
+func TestATypedReferenceHasTheKeyOfTheThreadsReferences(t *testing.T) {
+	t.Parallel()
+	ty, _ := ParseTyped("Acme/Web-App#12")
+	if ty.Key() != "acme/web-app#12" || ty.Label() != "Acme/Web-App#12" {
+		t.Errorf("key %q, label %q", ty.Key(), ty.Label())
+	}
+	lin, _ := ParseTyped("eng-5")
+	if lin.Key() != "linear:eng-5" || lin.Label() != "ENG-5" {
+		t.Errorf("Linear key %q, label %q", lin.Key(), lin.Label())
+	}
+}
+
+func TestALineSaysTheStateAndTheCI(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		label, title, state string
+		ci                  *CI
+		want                string
+	}{
+		{"acme/web-app#812", "Fix login", "open", &CI{State: "passed", Done: 5, Total: 5}, "acme/web-app#812 Fix login (open, CI passed)"},
+		{"acme/web-app#812", "Fix login", "open", &CI{State: "failed", Done: 5, Total: 5, Failed: 2}, "acme/web-app#812 Fix login (open, CI failed: 2 of 5 checks)"},
+		{"acme/web-app#812", "", "draft", &CI{State: "running", Done: 3, Total: 5}, "acme/web-app#812 (draft, CI running: 3 of 5 checks done)"},
+		{"acme/web-app#9", "A\ntitle  on\tlines", "closed", nil, "acme/web-app#9 A title on lines (closed)"},
+		{"acme/web-app#9", "", "unknown", nil, "acme/web-app#9 (state unknown)"},
+	} {
+		if got := Line(tc.label, tc.title, tc.state, tc.ci); got != tc.want {
+			t.Errorf("Line = %q, want %q", got, tc.want)
+		}
+	}
+}

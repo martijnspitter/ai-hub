@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CatalogCommand } from "../../types/extensions.types";
-import { parseSlash, slashIdOf, suggestCommands } from "../slash.mapper";
+import { needsReferencePick, parseSlash, slashIdOf, suggestCommands } from "../slash.mapper";
 
 /** The example extension's `/gate` (packages/hub-examples): one required argument and one choice with a default. */
 const gate: CatalogCommand = {
@@ -20,6 +20,7 @@ const gate: CatalogCommand = {
 			required: true,
 			default: "",
 			options: [],
+			kinds: [],
 		},
 		{
 			id: "depth",
@@ -29,6 +30,7 @@ const gate: CatalogCommand = {
 			required: false,
 			default: "short",
 			options: ["short", "long"],
+			kinds: [],
 		},
 	],
 };
@@ -128,5 +130,34 @@ describe("suggestCommands", () => {
 		]);
 		expect(suggestCommands(catalog, "needed").map((s) => s.handle)).toEqual(["gate"]);
 		expect(suggestCommands(catalog, "zzz")).toEqual([]);
+	});
+});
+
+describe("needsReferencePick (#732)", () => {
+	const review: CatalogCommand = {
+		...standup,
+		extensionId: "hub",
+		source: "hub",
+		id: "review",
+		args: [
+			{
+				id: "pr",
+				title: "Pull request",
+				description: "",
+				type: "reference",
+				required: true,
+				default: "",
+				options: [],
+				kinds: ["pull_request"],
+			},
+		],
+	};
+	it("opens the form for a bare /review, and runs one that names its pull request", () => {
+		const bare = parseSlash("/review", [review]);
+		expect(bare && needsReferencePick(bare)).toBe(true);
+		const named = parseSlash("/review #812", [review]);
+		expect(named && needsReferencePick(named)).toBe(false);
+		const gateRun = parseSlash("/gate", [gate]);
+		expect(gateRun && needsReferencePick(gateRun)).toBe(false);
 	});
 });
