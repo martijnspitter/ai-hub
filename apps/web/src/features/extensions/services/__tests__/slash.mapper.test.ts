@@ -6,6 +6,7 @@ import { parseSlash, slashIdOf, suggestCommands } from "../slash.mapper";
 const gate: CatalogCommand = {
 	extensionId: "acme-flow",
 	extensionName: "Acme flow",
+	source: "linked",
 	id: "gate",
 	title: "Is this needed?",
 	description: "Asks whether a ticket still needs doing.",
@@ -36,6 +37,7 @@ const gate: CatalogCommand = {
 const standup: CatalogCommand = {
 	extensionId: "acme-flow",
 	extensionName: "Acme flow",
+	source: "linked",
 	id: "standup",
 	title: "Write my standup",
 	description: "Three lines for the team channel.",
@@ -83,6 +85,31 @@ describe("parseSlash", () => {
 		expect(slashIdOf(gate, both)).toBe("acme-flow/gate");
 		expect(parseSlash("/gate 1", both)).toBeNull();
 		expect(parseSlash("/other-flow/gate 1", both)?.command).toBe(other);
+	});
+
+	it("gives the bare id to your own command over the hub's, which stays /hub/<id> (ADR-0038 amendment 1)", () => {
+		const hubGate: CatalogCommand = {
+			...gate,
+			extensionId: "hub",
+			extensionName: "Hub",
+			source: "hub",
+		};
+		const both = [hubGate, gate];
+		expect(slashIdOf(gate, both)).toBe("gate");
+		expect(slashIdOf(hubGate, both)).toBe("hub/gate");
+		expect(parseSlash("/gate 1", both)?.command).toBe(gate);
+		expect(parseSlash("/hub/gate 1", both)?.command).toBe(hubGate);
+		// With nothing of yours by that id, the hub's is the bare one.
+		expect(parseSlash("/gate 1", [hubGate, standup])?.command).toBe(hubGate);
+		// Two of yours sharing it both go in full, and the hub's too.
+		const other = { ...gate, extensionId: "other-flow", extensionName: "Other" };
+		const three = [hubGate, gate, other];
+		expect(three.map((c) => slashIdOf(c, three))).toEqual([
+			"hub/gate",
+			"acme-flow/gate",
+			"other-flow/gate",
+		]);
+		expect(parseSlash("/gate 1", three)).toBeNull();
 	});
 
 	it("names the argument of a command that declares none, so the hub refuses it with its hint", () => {

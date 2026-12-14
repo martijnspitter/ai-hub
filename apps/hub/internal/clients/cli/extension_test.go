@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
 const promptMarker = "PROMPT-TEXT-STAYS-HERE-7f3a"
@@ -149,8 +152,98 @@ func TestLinkingAnExtensionTellsTheHubTheCatalogAndNeverThePrompt(t *testing.T) 
 	if code, out, _ := run(t, "extension", "list", "--json"); code != ExitOK || strings.TrimSpace(out) != "[]" {
 		t.Fatalf("list after unlinking: %d %q", code, out)
 	}
-	if code, out, _ := run(t, "command", "list", "--json"); code != ExitOK || strings.TrimSpace(out) != "[]" {
+	// What stays are the hub's own commands, which every member has (ADR-0038 amendment 1).
+	var left []client.Command
+	if code, out, _ := run(t, "command", "list", "--json"); code != ExitOK || json.Unmarshal([]byte(out), &left) != nil || len(left) != 9 || left[0].Source != client.CommandSourceHub {
 		t.Fatalf("commands after unlinking: %d %q", code, out)
+	}
+}
+
+// The hub's commands are there with nothing linked; their prompts are readable before running one; a linked command of the same
+// id takes the bare name and the hub's stays hub/<id>. A linked prompt is shown from its folder here, never fetched from the hub.
+func TestHubCommandsAreThereAndYourOwnWinTheBareName(t *testing.T) {
+	t.Parallel()
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	setenv(t, "HUB_SERVER", startHub(t))
+	setenv(t, "HUB_TOKEN", "")
+	setenv(t, "HUB_TOKEN_FILE", "")
+	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
+		t.Fatalf("login: %s", errOut)
+	}
+	code, out, _ := run(t, "command", "list")
+	if code != ExitOK || !strings.Contains(out, "hub/summarize") || !strings.Contains(out, "TYPE IT AS") || !strings.Contains(out, "subject:string*") {
+		t.Fatalf("command list with nothing linked: %d %q", code, out)
+	}
+	code, out, errOut := run(t, "command", "show", "gate")
+	if code != ExitOK || !strings.Contains(out, "hub/gate (hub, effects: read; prompt from the hub)") || !strings.Contains(out, "{{arg.subject}}") {
+		t.Fatalf("command show gate: %d %q %q", code, out, errOut)
+	}
+
+	// Anna links her own gate: the bare name is hers, the hub's is hub/gate.
+	dir := writeExtension(t, strings.Replace(standupManifest, `id = "summary"`, `id = "gate"`, 1))
+	if code, _, errOut := run(t, "extension", "link", dir); code != ExitOK {
+		t.Fatalf("link: %s", errOut)
+	}
+	code, out, _ = run(t, "command", "show", "gate")
+	if code != ExitOK || !strings.Contains(out, "acme-standup/gate (linked") || !strings.Contains(out, dir) || !strings.Contains(out, promptMarker) {
+		t.Fatalf("command show gate after linking: %d %q", code, out)
+	}
+	if code, out, _ := run(t, "command", "show", "hub/gate", "--json"); code != ExitOK || !strings.Contains(out, `"source":"hub"`) {
+		t.Fatalf("command show hub/gate: %d %q", code, out)
+	}
+	if code, out, _ := run(t, "command", "run", "gate"); code != ExitOK || !strings.Contains(out, "(acme-standup/gate)") {
+		t.Fatalf("command run gate: %d %q", code, out)
+	}
+	if code, out, _ := run(t, "command", "run", "hub/gate", "--arg", "subject=430"); code != ExitOK || !strings.Contains(out, "(hub/gate)") {
+		t.Fatalf("command run hub/gate: %d %q", code, out)
+	}
+	if code, out, _ = run(t, "command", "list"); code != ExitOK {
+		t.Fatalf("command list: %d %q", code, out)
+	}
+	for _, line := range strings.Split(out, "\n") {
+		f := strings.Fields(line)
+		if len(f) > 1 && ((f[0] == "hub/gate" && f[1] != "hub/gate") || (f[0] == "acme-standup/gate" && f[1] != "gate")) {
+			t.Fatalf("how each gate is typed: %q", out)
+		}
+	}
+
+	// On a machine where it isn't linked there is nothing to show: the prompt never went to the hub.
+	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
+	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
+		t.Fatalf("login again: %s", errOut)
+	}
+	if code, _, errOut := run(t, "command", "show", "acme-standup/gate"); code != ExitNotFound || !strings.Contains(errOut, "stays on the machine it was linked from") {
+		t.Fatalf("a linked prompt elsewhere: %d %q", code, errOut)
+	}
+}
+
+func TestABareIDIsYourOwnCommandBeforeTheHubs(t *testing.T) {
+	t.Parallel()
+	cmd := func(ext, id string, source client.CommandSource) client.Command {
+		return client.Command{ExtensionId: ext, Id: id, Source: source}
+	}
+	hubGate, mine, theirs := cmd("hub", "gate", client.CommandSourceHub), cmd("acme", "gate", client.CommandSourceLinked), cmd("beta", "gate", client.CommandSourceLinked)
+	for name, tc := range map[string]struct {
+		all  []client.Command
+		ref  string
+		want string
+		code int
+	}{
+		"only the hub's":     {[]client.Command{hubGate}, "gate", "hub", ExitOK},
+		"yours wins":         {[]client.Command{hubGate, mine}, "gate", "acme", ExitOK},
+		"the hub's in full":  {[]client.Command{hubGate, mine}, "hub/gate", "hub", ExitOK},
+		"two of yours":       {[]client.Command{hubGate, mine, theirs}, "gate", "", ExitUsage},
+		"one of two in full": {[]client.Command{hubGate, mine, theirs}, "beta/gate", "beta", ExitOK},
+		"none by that name":  {[]client.Command{hubGate}, "nope", "", ExitNotFound},
+	} {
+		got, err := resolveCommand(tc.all, tc.ref)
+		var exit *exitError
+		switch {
+		case tc.code == ExitOK && (err != nil || got.ExtensionId != tc.want):
+			t.Errorf("%s: %+v %v", name, got, err)
+		case tc.code != ExitOK && (!errors.As(err, &exit) || exit.code != tc.code):
+			t.Errorf("%s: want exit %d, got %v", name, tc.code, err)
+		}
 	}
 }
 

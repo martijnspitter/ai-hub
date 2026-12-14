@@ -5,6 +5,9 @@ An **extension** is a folder with a `hub-extension.toml` and the Markdown prompt
 `gate` (the project-management gate on an issue number or a text), `standup` (three lines on what my agent's threads did),
 `summarize` (the thread so far).
 
+Every hub already has commands of these names (the hub's own, `packages/hub-commands`). Linking this one shows how your own
+win: `/gate` and `hub command run gate` become this extension's, and the hub's stays `hub/gate`.
+
 ## Try one for real
 On a machine where your agent's `hub daemon` runs, as yourself (linking is yours, never your agent's):
 

@@ -57,7 +57,8 @@ session) and what they can run, without learning anything about the machine's fi
 
 **Owner's decision (ADR-0038, #428).** Next to its harnesses and repos (decision 5), a runner reports the **extensions installed on
 it**: for each, the id, the version, the pinned ref (a commit) and the **declared catalog** of its commands (ids, names, argument
-forms, `effects`), as the `hub` binary parsed it from the manifest. Never local paths, and never the code or the prompt text. A
+forms, `effects`), as the `hub` binary parsed it from the manifest. Never local paths, and never the code or the prompt text of
+an extension installed on the runner (the hub's own prompt extensions, ADR-0038 amendment 1, are the hub's and not in the inventory). A
 change is recorded in `runner.inventory_reported` like any other. The hub uses it to offer commands in `⌘K` and to route a run to a
 runner that has the extension. The limits of decision 5 (short names, a cap per list, 422 on anything else) apply, and the numbers
 come with the slice.

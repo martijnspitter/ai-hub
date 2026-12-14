@@ -26,6 +26,7 @@ WORKDIR /src
 COPY Makefile ./
 COPY packages/api/openapi.yaml packages/api/
 COPY skills/hub skills/hub/
+COPY packages/hub-commands packages/hub-commands/
 RUN make assets
 WORKDIR /src/apps/hub
 ARG TARGETOS TARGETARCH

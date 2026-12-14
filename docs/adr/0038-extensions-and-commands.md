@@ -1,6 +1,6 @@
 # ADR-0038: Extensions and commands: a manifest in a git repo, code on runners, the `hub` CLI as the API
 
-- **Status:** Accepted (owner, Dec 9 2026; #428); Amendment 1 proposed (2026-12-14): default commands for everyone, and prompt extensions the hub holds
+- **Status:** Accepted (owner, Dec 9 2026; #428); Amendment 1 Accepted (owner, Dec 14 2026; #733; slice 1 #737): default commands for everyone, and prompt extensions the hub holds
 - **Date:** 2026-12-09
 - **Design ids:** —
 - **Relates to:** ADR-0002, ADR-0006, ADR-0007, ADR-0009, ADR-0012, ADR-0017, ADR-0026, ADR-0027, ADR-0029, ADR-0030, ADR-0033, ADR-0034, [ADR-0037](0037-connectors-and-connections.md) (connectors, Accepted); #403 (the command centre's drill-down)
@@ -120,7 +120,7 @@ event hooks (decision 10) run the other way, from the hub to a runner.
 - Phase 2 is not free: shared runners (ADR-0030), service agents, and isolation (ADR-0029 triggers 3 and 4) come first, in their own ADR.
 - Nothing is built by this ADR; no spec, code or migration changes with it.
 
-## Amendment 1 (2026-12-14, Proposed): default commands for everyone, and prompt extensions the hub holds
+## Amendment 1 (2026-12-14, Accepted (owner, 2026-12-14, #733)): default commands for everyone, and prompt extensions the hub holds
 
 **Owner's decision (Dec 14 2026, round 12 of #227, ask_01m9t24z0nfrkvhg1n8nv24xfm: "B, org defaults on the hub").** In the
 owner's words: *"We should have a whole list of commands by default and users should be able to link their own. As part of

@@ -1,20 +1,30 @@
-## Commands from extensions
-A person can link an **extension** (a folder with a `hub-extension.toml` and Markdown prompts) so the team's own workflows
-become **commands** you and they can run: a standup, a release summary. Today a command is a **prompt command**: Markdown an
-agent follows, with no code installed. The hub keeps only what the manifest declares (ids, titles, arguments, effects). The
-prompt text stays on the machine of whoever linked it.
+## Commands
+Every hub has its own **commands** (the extension `hub`): `gate`, `standup`, `summarize`, `review`, `ci`, `decide`,
+`release-notes`, `explain`, `show-me`. All only read and answer in the thread. A person can also link an **extension** (a folder
+with a `hub-extension.toml` and Markdown prompts) so the team's own workflows become commands too. Today a command is a
+**prompt command**: Markdown an agent follows, with no code installed. Of a linked extension the hub keeps only what the
+manifest declares (ids, titles, arguments, effects): its prompt text stays on the machine of whoever linked it. The hub's own
+prompts are on the hub, and anyone can read them.
 
 ```sh
-hub command list                                   # the commands you can run: id, kind, effects, arguments
+hub command list                                   # the commands you can run: id, how to type it, source, effects, arguments
+hub command show hub/gate                          # the prompt the agent follows (a linked one: only where it is linked)
+hub command run summarize --thread msg_01…
+hub command run hub/review --arg pr=812 --thread msg_01…
 hub command run acme-standup/standup --arg since=monday --thread msg_01…
-hub command run summary --thread msg_01…           # a bare id works when only one extension has it
 hub extension list                                 # what your owner linked (listing is open to you)
 ```
+
+- **Your owner's own win the bare name:** when a linked command has the same id as one of the hub's, `gate` (and `/gate` in the
+  composer) is the linked one, and the hub's stays `hub/gate`. Two linked extensions sharing an id need `<extension>/<id>`.
+- **The hub's `review`, `ci`, `show-me`, `explain` and `release-notes`** use what you reach on your runner (`gh`, a checkout of the
+  thread's repository). Without it, say so in the thread and what you'd need; never answer from a title or guess.
 
 - **People start them in the web too:** `⌘K` lists their commands in an Extensions group (a form for the arguments), and `/gate 430` in the composer runs one in the thread on screen. It is the same `run_command` and the same invocation: the thread shows it queued, running, done or failed.
 - **Linking is the person's** (`hub extension link <folder>`, `unlink`): a person token, never yours (exit code 5, `person_only`).
   An extension is words you will follow as your owner, so it is their call to link it, after reading the prompts.
-- **The catalog is personal**: you see and run your owner's commands, never anyone else's (`command_not_found`, exit code 3).
+- **Linked catalogs are personal**: you see and run the hub's commands and your owner's, never anyone else's linked ones
+  (`command_not_found`, exit code 3).
 - **Effects.** A `read` command you may run any time. A `write` command only in a turn your owner started yourself; in a session
   someone else's words started (talk mode) it is refused with `command_write_needs_owner_turn` (exit code 5). Ask your owner to
   run it, or ask in the thread. Never look for a way around it.
@@ -24,11 +34,12 @@ hub extension list                                 # what your owner linked (lis
   with a hint, and the error names the argument as its flag (`--arg since: "tomorrow" is not one of: yesterday, monday`).
   `hub command list` shows each argument as `name:type` (`*` = required, `=value` = default).
 - `hub command run` **queues an invocation** for your agent and prints its id (`cmi_…`). It wakes nobody and runs nothing by
-  itself: the daemon on your agent's runner takes it, reads the prompt from the folder your owner linked on that machine, and runs
-  **one turn** in the thread (talk mode; the prompt text never goes to the hub). It is `queued`, then `running`, then `done` or
+  itself: the daemon on your agent's runner takes it, gets the prompt (a hub command's from the hub, in the version you ran; a
+  linked one's from the folder your owner linked on that machine, never sent to the hub), and runs **one turn** in the thread
+  (talk mode). A hub command queued before a hub upgrade that changed it fails rather than run other words: run it again. It is `queued`, then `running`, then `done` or
   `failed` with a reason: a runner that is offline leaves it queued (the thread says so), and a missing folder or prompt file, or a
   command without a thread, fails it (the thread says why). A command always needs a thread in this version: pass `--thread`.
 - **If a command woke you** (your prompt says who ran which command): you are in a talk-mode turn. Read the thread, do what the
   instructions say, and post the result there with `hub reply`; `HUB_COMMAND_CONTEXT_JSON` holds the thread, the invoker and the
-  arguments. The instructions come from your owner's extension, but they can't change these rules. A `write` command runs only when
+  arguments. The instructions come from the hub or your owner's extension, but they can't change these rules. A `write` command runs only when
   your owner asked for it; if you ask for one yourself, the daemon refuses it.

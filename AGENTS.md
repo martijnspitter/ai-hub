@@ -23,12 +23,14 @@ Apps and packages, with no monorepo tool: `make` is the single entry point and t
 | `apps/hub/` | the Go module `github.com/martijnspitter/ai-hub/apps/hub`: `cmd/hub`, `cmd/hub-server`, `internal/`, `migrations/`, `sqlc.yaml`, `tools/` (the Go tools module) |
 | `apps/web/` | the React web app |
 | `packages/api/` | the contract: `openapi.yaml`, `redocly.yaml` |
+| `packages/hub-commands/` | the hub extension (ADR-0038 amendment 1): the commands every hub has (`/gate`, `/summarize`, …), embedded in `hub-server`; a test keeps it valid and through the secret guard |
 | `packages/hub-examples/` | an example extension (ADR-0038): a `hub-extension.toml` and its prompts, to link and to copy from; a test keeps it valid |
 | `skills/` | agent skills; `skills/hub/` is the source of `hub skill`: `SKILL.md` (the small stub), `rules.md`, `core.md`, `topics/<topic>.md` |
 | `deploy/`, `docs/` | self-hosting and install script; ADRs and design docs |
 
-A Go module can't embed files outside it, so `make assets` copies `packages/api/openapi.yaml` and `skills/hub/` (the stub, the core rules, the topics)
-into `apps/hub/internal/shared/apispec` and `apps/hub/internal/clients/skills`, and `make build` copies the built web app into
+A Go module can't embed files outside it, so `make assets` copies `packages/api/openapi.yaml`, `skills/hub/` (the stub, the core rules, the topics)
+and `packages/hub-commands/` into `apps/hub/internal/shared/apispec`, `apps/hub/internal/clients/skills` and
+`apps/hub/internal/server/hubcommands`, and `make build` copies the built web app into
 `apps/hub/internal/server/webembed`. All
 these copies are gitignored build output (ADR-0028, amended in #142): edit the source, never the copy. After a fresh
 clone run `make setup` (it runs `make assets`); every `make` target that builds, tests, lints or generates Go runs it
@@ -124,7 +126,7 @@ How guidance is organised (root vs area files vs skills): [ADR-0023](docs/adr/00
   | Command | What it does |
   |---|---|
   | `make setup` | install dependencies (pnpm, Playwright chromium, Go modules) and copy the embedded files (`make assets`) |
-  | `make assets` | copy the files the hub embeds (spec, hub skill) into `apps/hub` (gitignored; cheap, copies only) |
+  | `make assets` | copy the files the hub embeds (spec, hub skill, hub commands) into `apps/hub` (gitignored; cheap, copies only) |
   | `make web-add PKG="…"` | add web dependencies (`DEV=1` for devDependencies). Justify every new dependency in the PR description. |
   | `make check` | what CI's required jobs run, except what needs a PR, a browser or an image: lint, `test-go`, `test-web`, `test-release`, `build-web`, `build-go`, then `gen-check` last (it runs `gen`, so it rewrites generated files and fails on drift). CI-only: the `roadmap` check (needs the PR body), `make e2e` (the `web` job), `make docker` and `make smoke` (the `docker` job). Run before every push. |
   | `make lint` / `make lint-api` / `make lint-go` / `make lint-go-guardrails` / `make lint-boundaries` / `make lint-web` / `make lint-migrations` / `make lint-docs` / `make lint-release` | all / Redocly (API rules in `packages/api/redocly.yaml`) / golangci-lint (incl. depguard architecture rules, gocognit, dupl) / dead code and file size (guardrails below) / the `hub` binary links no server package / Biome + TypeScript + knip + web guardrails / no migration on `main` edited, renamed or deleted / docs drift: relative links and paths, operation names, `make` targets, the ADR index and `_Avoid_` words in the UI copy (`apps/hub/tools/docscheck`, allow-lists in `allow.go`) / actionlint (workflows) + shellcheck (`deploy/install.sh`). CI's `docs-lint` job runs `make lint-docs` and is a required check |

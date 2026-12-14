@@ -11,10 +11,12 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/hubcommands"
 	activityapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/activity/app"
 	asksapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/app"
 	connectionsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/connections/app"
 	extensionsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/extensions/app"
+	extensionsdomain "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/extensions/domain"
 	identityapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/app"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/google"
 	identityhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/httpapi"
@@ -116,6 +118,11 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger, opts ...Op
 
 // wire runs the construction phases in order. The caller closes pool when it fails.
 func wire(ctx context.Context, cfg config.Config, logger *slog.Logger, o options, pool *pgxpool.Pool) (*Server, error) {
+	// The commands every member has (ADR-0038 amendment 1): checked, prompts through the secret guard, before anything else.
+	hub, err := hubcommands.Load()
+	if err != nil {
+		return nil, err
+	}
 	if err := db.Migrate(ctx, pool, logger); err != nil {
 		return nil, err
 	}
@@ -124,6 +131,7 @@ func wire(ctx context.Context, cfg config.Config, logger *slog.Logger, o options
 		return nil, err
 	}
 	d := newDeps(cfg, logger, o, pool, instanceID)
+	d.hubExtension = hub
 	if err := d.wireStores(ctx); err != nil {
 		return nil, err
 	}
@@ -147,6 +155,8 @@ type deps struct {
 	instanceID string
 	obs        *observability
 	binder     *binder
+	// hubExtension is the hub's own extension, embedded (internal/server/hubcommands).
+	hubExtension extensionsdomain.HubExtension
 
 	// Late dependencies (bind.go): bound as soon as the module is built.
 	sessionsRef   *late[*sessionsapp.Service]

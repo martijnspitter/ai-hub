@@ -10,10 +10,17 @@ export interface CatalogArg {
 	readonly options: string[];
 }
 
-/** A command in the person's catalog: what their linked extensions declare (glossary: Command). */
+/**
+ * Where a command comes from (ADR-0038 amendment 1): `hub`, the hub's own commands every member has; `linked`, an
+ * extension the person linked from their machine.
+ */
+export type CommandSource = "hub" | "linked";
+
+/** A command the person can run: one of the hub's, or what their linked extensions declare (glossary: Command). */
 export interface CatalogCommand {
 	readonly extensionId: string;
 	readonly extensionName: string;
+	readonly source: CommandSource;
 	readonly id: string;
 	readonly title: string;
 	readonly description: string;

@@ -345,6 +345,7 @@ describe("the Extensions group (#668)", () => {
 	const command = (id: string, title: string, args: CatalogCommand["args"]): CatalogCommand => ({
 		extensionId: "acme-flow",
 		extensionName: "Acme flow",
+		source: "linked",
 		id,
 		title,
 		description: "",

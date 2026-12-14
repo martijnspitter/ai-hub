@@ -1,6 +1,7 @@
-// Package app implements the extension use cases (ADR-0038, #430): linking an extension's declared catalog, listing it, and
-// recording the invocation of one of its commands for an agent. The hub keeps only what the manifest declares and never reads or
-// runs code; an invocation stays queued until a runner picks it up (slice 2).
+// Package app implements the extension use cases (ADR-0038, #430): linking an extension's declared catalog, listing it with the
+// hub's own commands (amendment 1, #737), and recording the invocation of one of them for an agent. Of a linked extension the hub
+// keeps only what the manifest declares; the hub extension's prompts are the hub's, handed to the daemon that takes an invocation.
+// It never runs code; an invocation stays queued until a runner picks it up.
 package app
 
 import (
@@ -36,12 +37,14 @@ type Service struct {
 	directory auth.Directory
 	place     Placer
 	runners   Runners
+	hub       domain.HubExtension
 }
 
 // New creates the service. directory resolves the invoker's agent and the actors of an invocation (identity); place resolves a
-// thread (messaging); runners says whether the agent's runner is connected (identity).
-func New(events *eventstore.Store, pool *pgxpool.Pool, directory auth.Directory, place Placer, runners Runners) *Service {
-	return &Service{events: events, q: store.New(pool), directory: directory, place: place, runners: runners}
+// thread (messaging); runners says whether the agent's runner is connected (identity); hub is the hub's own extension, the
+// commands every member has (hub-server embeds it, internal/server/hubcommands).
+func New(events *eventstore.Store, pool *pgxpool.Pool, directory auth.Directory, place Placer, runners Runners, hub domain.HubExtension) *Service {
+	return &Service{events: events, q: store.New(pool), directory: directory, place: place, runners: runners, hub: hub}
 }
 
 var errNoAgent = kernel.NotFound("agent_not_found", "you have no personal agent", "Every person gets one when they first sign in.")
@@ -52,19 +55,24 @@ type Extension struct {
 	Commands []domain.Command
 }
 
-// Command is a command of the caller's catalog, with the name of its extension.
+// Command is a command the caller can run, with the name of its extension: one of the hub's (Source domain.SourceHub, with its
+// Prompt) or of their catalog (domain.SourceLinked, never a prompt).
 type Command struct {
 	ExtensionID   string
 	ExtensionName string
+	Source        string
 	Command       domain.Command
+	Prompt        string
 }
 
-// Invocation is a recorded invocation with its actors resolved.
+// Invocation is a recorded invocation with its actors resolved. Prompt is set only when the daemon of its agent takes a hub
+// command (Start).
 type Invocation struct {
 	Row     store.CommandInvocation
 	Args    map[string]string
 	Agent   auth.Profile
 	Invoker auth.Profile
+	Prompt  string
 }
 
 // installerOf is whose catalog a request reads: a person's own, or, for an agent, its owner's. Nobody names another one.
@@ -172,22 +180,33 @@ func (s *Service) Extensions(ctx context.Context, a auth.Actor) ([]Extension, er
 	return out, nil
 }
 
-// Commands lists every command in a's catalog.
+// Commands lists every command a can run: the hub's own first (the same for every member, with their prompts), then a's catalog.
 func (s *Service) Commands(ctx context.Context, a auth.Actor) ([]Command, error) {
 	exts, err := s.Extensions(ctx, a)
 	if err != nil {
 		return nil, err
 	}
 	out := []Command{}
+	for _, c := range s.hub.Commands {
+		out = append(out, Command{ExtensionID: s.hub.ID, ExtensionName: s.hub.Name, Source: domain.SourceHub, Command: c, Prompt: s.hub.Prompts[c.ID]})
+	}
 	for _, e := range exts {
 		for _, c := range e.Commands {
-			out = append(out, Command{ExtensionID: e.Row.ID, ExtensionName: e.Row.Name, Command: c})
+			out = append(out, Command{ExtensionID: e.Row.ID, ExtensionName: e.Row.Name, Source: domain.SourceLinked, Command: c})
 		}
 	}
 	return out, nil
 }
 
-// Run records the invocation of a command in a's catalog for a's agent, in the thread ref names (when it does). The
+// hubCommand is the hub extension's command by id, when extensionID names the hub extension.
+func (s *Service) hubCommand(extensionID, commandID string) (*domain.Command, bool) {
+	if extensionID != domain.HubExtensionID {
+		return nil, false
+	}
+	return s.hub.Command(commandID), true
+}
+
+// Run records the invocation of a hub command, or of one in a's catalog, for a's agent, in the thread ref names (when it does). The
 // arguments are checked against the command's schema; a write command needs an owner-trigger turn (a person, or an agent
 // with an `agent` session token or no session). Nothing is woken: the invocation is queued, for the daemon on the agent's
 // runner to take (List, Start, Finish).
@@ -206,18 +225,26 @@ func (s *Service) Run(ctx context.Context, a auth.Actor, idemKey, extensionID, c
 	id := kernel.NewID("cmi")
 	_, err = eventstore.Execute(ctx, s.events, a.Command("run_command", idemKey, eventstore.HashRequest(extensionID, commandID, ref, args)),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
-			cmd, err := lockCommand(ctx, tx, user, extensionID, commandID)
-			if err != nil {
-				return eventstore.Decision[string]{}, err
+			run := domain.Run{
+				InvocationID: id, UserID: user, ExtensionID: extensionID, AgentID: agentID, InvokerID: a.ID, ThreadID: threadID, Args: args,
+				OwnerTurn: a.Session == nil || a.Session.Scope == auth.ScopeAgent,
+			}
+			cmd, isHub := s.hubCommand(extensionID, commandID)
+			if isHub {
+				run.Source, run.ExtensionVersion = domain.SourceHub, s.hub.Version
+			} else {
+				linked, err := lockCommand(ctx, tx, user, extensionID, commandID)
+				if err != nil {
+					return eventstore.Decision[string]{}, err
+				}
+				cmd = linked
 			}
 			online, err := s.runners.HasOnlineRunner(ctx, tx, agentID)
 			if err != nil {
 				return eventstore.Decision[string]{}, err
 			}
-			events, err := domain.Invoke(cmd, domain.Run{
-				InvocationID: id, UserID: user, ExtensionID: extensionID, AgentID: agentID, InvokerID: a.ID, ThreadID: threadID, Args: args,
-				OwnerTurn: a.Session == nil || a.Session.Scope == auth.ScopeAgent, RunnerOffline: !online,
-			})
+			run.RunnerOffline = !online
+			events, err := domain.Invoke(cmd, run)
 			if err != nil {
 				return eventstore.Decision[string]{}, err
 			}
@@ -340,10 +367,20 @@ func toInvocation(row store.CommandInvocation, profiles map[string]auth.Profile)
 }
 
 // Start takes a queued invocation of the caller's agent: it becomes running, once, for one process. Not the agent's: not found.
+// A hub command's invocation comes back with the prompt its agent follows, in the version it was recorded against (one recorded
+// against another version ends failed instead: domain.Start).
 func (s *Service) Start(ctx context.Context, a auth.Actor, idemKey, invocationID string) (Invocation, error) {
-	return s.advance(ctx, a, "start_command_invocation", idemKey, invocationID, "", func(inv domain.Invocation) ([]kernel.Event, error) {
-		return domain.Start(inv, a.RunnerID)
+	inv, err := s.advance(ctx, a, "start_command_invocation", idemKey, invocationID, "", func(inv domain.Invocation) ([]kernel.Event, error) {
+		return domain.Start(inv, a.RunnerID, s.hub.Version)
 	})
+	if err != nil {
+		return Invocation{}, err
+	}
+	row := inv.Row
+	if row.Source == domain.SourceHub && row.State == domain.StateRunning && row.ExtensionVersion == s.hub.Version {
+		inv.Prompt = s.hub.Prompts[row.CommandID]
+	}
+	return inv, nil
 }
 
 // Finish ends a running invocation of the caller's agent as done, or failed with the daemon's reason.
@@ -372,7 +409,9 @@ func (s *Service) advance(ctx context.Context, a auth.Actor, op, idemKey, invoca
 			if row.ThreadID != nil {
 				thread = *row.ThreadID
 			}
-			events, err := decide(domain.Invocation{ID: row.ID, AgentID: row.AgentID, ThreadID: thread, State: row.State})
+			events, err := decide(domain.Invocation{
+				ID: row.ID, AgentID: row.AgentID, ThreadID: thread, State: row.State, Source: row.Source, ExtensionVersion: row.ExtensionVersion,
+			})
 			if err != nil {
 				return eventstore.Decision[string]{}, err
 			}
