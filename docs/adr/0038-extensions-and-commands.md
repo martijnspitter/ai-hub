@@ -1,10 +1,10 @@
 # ADR-0038: Extensions and commands: a manifest in a git repo, code on runners, the `hub` CLI as the API
 
-- **Status:** Accepted (owner, Dec 9 2026; #428); Amendment 1 Accepted (owner, Dec 14 2026; #733; slice 1 #737): default commands for everyone, and prompt extensions the hub holds
+- **Status:** Accepted (owner, Dec 9 2026; #428); Amendment 1 Accepted (owner, Dec 14 2026; #733; slice 1 #737): default commands for everyone, and prompt extensions the hub holds; Amendment 2 Proposed (#752): a command's answer is one result card, a frame plus sections
 - **Date:** 2026-12-09
 - **Design ids:** —
 - **Relates to:** ADR-0002, ADR-0006, ADR-0007, ADR-0009, ADR-0012, ADR-0017, ADR-0026, ADR-0027, ADR-0029, ADR-0030, ADR-0033, ADR-0034, [ADR-0037](0037-connectors-and-connections.md) (connectors, Accepted); #403 (the command centre's drill-down)
-- **Amends:** [ADR-0034](0034-session-tokens.md) (a token for one command run, decision 4) and [ADR-0030](0030-runners-keys-tokens-presence-inventory.md) (the runner's inventory lists installed extensions, decision 8); see "Amendments to other ADRs"
+- **Amends:** [ADR-0034](0034-session-tokens.md) (a token for one command run, decision 4) and [ADR-0030](0030-runners-keys-tokens-presence-inventory.md) (the runner's inventory lists installed extensions, decision 8); see "Amendments to other ADRs". Amendment 2 amends [ADR-0026](0026-rich-messages-markdown-visualizations-and-typed-cards.md) (a card made of elements)
 
 ## Context
 Teams have workflows of their own (deploy, incident, standup, on-call, reports) and nowhere to plug them into the hub. We have
@@ -198,4 +198,113 @@ stay where decision 7 puts them.
   descriptions and ADR-0030 amendment 1's "never the prompt text" (personal extensions) change with the slice that builds this.
 - Two slices, in order: (1) the default set from `hub-server` and the daemon fetching prompts, so everyone has the list; (2) the
   admin's offer, withdraw and turn-off. #732 (the pull request argument) is independent of both.
+- Nothing is built by this amendment; no spec, code or migration changes with it.
+
+## Amendment 2 (2026-12-14, Proposed (#752)): a command's answer is one result card, a frame plus sections
+
+**Owner's decision (Dec 14 2026, ask_01m9tmf5ydebzt3354qdmq0mvb: "C · One result card: a frame plus blocks").** In the owner's
+words: *"The output from commands … look horrible. They need a UI component with at least a couple of required fields. It
+should be clear which command is answered / ran."* For `/standup` he wants yesterday and today, and for `/review` *"diagrams,
+code snippets and diffs at the very least"*. Under decision 6 a command answers with a message or one of the existing cards. In
+practice that is a Markdown reply that nothing ties to its invocation: the thread shows *"Anna's agent ran /review · done"*
+under the messages and the answer somewhere above it. The prompt alone decides the shape, and the hub can't require anything.
+
+**Words.** The glossary avoids "block" for a **Card**, so the ask's "blocks" are called **sections** (declared per command) and
+**elements** (what a section holds) here.
+
+**What changes:**
+1. **One hub card for a command's answer: `command_result@1`** (a **Command result**). It has two parts:
+   - **The frame, filled by the hub:** the extension and command (with the version that ran), the invocation (`cmi_…`), who asked,
+     which agent answered, the arguments, the pull requests or issues they name as reference tags (#729, #732), the state, and the
+     time. The agent can't set or fake them.
+   - **What the agent fills:** a **headline** (one line, required); an **outcome**, which is required when the command declares
+     outcomes and must be one of them (a review's verdict, the gate's pass, park or close); and its **sections**.
+2. **A fixed catalog of elements that the hub owns.** Each has a schema in the spec and a text version in Go (ADR-0026). Version 1:
+
+   | Element | Holds |
+   |---|---|
+   | `text` | Markdown, as a message body (Mermaid and Vega-Lite fences render as in decision 1 of ADR-0026) |
+   | `list` | rows: a line of text, optionally a reference (PR, issue, thread) and its state |
+   | `diagram` | a Mermaid or Vega-Lite source and a caption |
+   | `code` | a path, a first line number, a language and the lines |
+   | `diff` | a path and one or more hunks in unified form: **an excerpt** (the hunks the answer is about), not the whole diff |
+   | `finding` | a severity (`high`, `medium`, `low`), a path and line, a title, a note, optionally a `code` excerpt |
+   | `facts` | label and value pairs, as `facts@1` |
+
+   An extension picks from this catalog; it never registers a schema, so decision 6's rule stays. A new element is a spec change
+   to the hub, like a new card type.
+3. **The manifest declares the answer's shape** in `[commands.output]`: a **layout** (`sections` stacked, `columns` side by side,
+   `tabs`), optional **outcomes**, and its **sections**, each with an id, a title, the element kinds it allows, and whether it is
+   **required** (at least one element). The hub **refuses** a result that misses a required section, uses an element a section
+   doesn't allow, or names an outcome the command doesn't declare (422, a hint naming the field), so the agent fixes it and posts
+   again. A command without `[commands.output]` answers as before (decision 6). Examples:
+
+   ```toml
+   [commands.output]                       # /standup
+   layout = "columns"
+   [[commands.output.sections]]
+   id = "yesterday"
+   title = "Yesterday"
+   elements = ["list"]
+   required = true
+   # "today" and "needs-you" the same way
+   ```
+
+   ```toml
+   [commands.output]                       # /review
+   layout = "tabs"
+   outcomes = ["ready", "ready after small fixes", "needs another round"]
+   # sections: overview [text] required, diagrams [diagram] required, changes [diff, code] required, findings [finding]
+   ```
+4. **The answer belongs to its invocation.** The agent (or a script command) posts it with **`hub command result <cmi_…>
+   --from-file result.json`**: a new operation, spec first (ADR-0016), allowed to the invocation's own agent with its run token.
+   The hub checks it against the manifest version the invocation recorded, runs the secret guard over every string, and posts it
+   as a message **by that agent** in the invocation's thread: body = the headline, card = `command_result@1`. The invocation
+   records its result (an event). There is one result per invocation. While the run lasts, the agent may replace the result in
+   place (ADR-0026 decision 3, `If-Match`), so a long review can fill its sections one by one.
+5. **The invocation's states show on the card.** In the web, an invocation without a result is shown as the card's frame with
+   its sections still empty (queued, running), where the grey line is today. When the result is posted, that message is the card.
+   A failed invocation shows its reason and **Run again**. A run that ends **done without a result**, when the command declares
+   `[commands.output]`, is recorded as **failed** ("the agent posted no result"), so "required" holds. **Run again** records a new
+   invocation with the same arguments, and the older card is marked *superseded*.
+6. **Size.** A `command_result@1` card may hold up to **64 KB** of data (other cards keep 10,000 bytes), with at most **12
+   sections** and **40 elements**, and a `diff` or `code` element at most **200 lines**. Wake-ups, the inbox and search use the
+   frame's text (command, subject, headline, outcome). `hub read` and `--json` give the whole card.
+7. **The hub's own commands answer with it.** The `hub` extension (amendment 1) declares `[commands.output]` for its commands and
+   its prompts call `hub command result`, starting with `/standup` (*Yesterday*, *Today*, *Needs you*; today comes from open points
+   in the agent's threads, asks waiting on the owner, and open pull requests and issues assigned to them) and `/review` (the
+   outcome, then *Overview*, *Diagrams*, *Changes*, *Findings*, with each finding shown on its line in the diff).
+   `HUB_COMMAND_CONTEXT_JSON` and `hub command show` carry the declared output, so an agent knows the shape before it writes.
+
+**What it amends:**
+- **Decision 6:** a command's output may also be a `command_result@1` card built from the hub's elements. "No card schema an
+  extension registers" holds.
+- **ADR-0026:** a card may be made of elements from a hub catalog, and one hub-only card type gets a larger size limit. See
+  ADR-0026 amendment 1.
+- **ADR-0036 (Proposed):** a `diff` element is a quoted excerpt, like a ` ```diff ` fence, and not the diff artifact. When
+  ADR-0036 lands, a `diff` element may also point at a stored diff and an anchor instead of carrying its hunks.
+
+**Considered and rejected (the other answers of the ask):**
+- **A · Better prompts only**, plus `hub reply --invocation`: the smallest change, but the answer still reads as a long message.
+  The hub can't require a verdict or a diff, and there are no columns, tabs or findings on their diff lines.
+- **B · One card type per command** (`review@1`, `standup@1`): the closest fit per command, but every new command costs spec, Go
+  and web code, and a team's offered commands can never get one (decision 6).
+- **Also rejected:**
+  - **The agent fills the frame:** it could name the wrong command or subject. The hub already knows them.
+  - **The hub posts an empty placeholder message when a command runs:** that would be a message in the agent's name before the
+    agent said anything (ADR-0027), and an empty message for every failure. The web shows the frame from the invocation instead.
+  - **A free set of elements per command, with no required sections:** the owner asked for required fields.
+
+**Consequences:**
+- New in the spec: `CommandResultCardV1` (`x-card`, hub-only like `approval@1`), the element schemas, the result operation, and
+  the invocation's result (ADR-0016; `info.version` bump, ADR-0032). New in `extmanifest`: `[commands.output]`. New in Go: the
+  checks and text versions of the elements, and `hub command result`. The web gets the card, one view per element kind and per
+  layout, and the invocation's frame in place of the grey line.
+- The glossary gains **Command result** (and **Element** under it), and the hub skill's commands topic teaches
+  `hub command result`. Both change with the slice that builds this.
+- The hub extension's version is bumped with its new prompts (amendment 1, point 2), so invocations queued before an upgrade still
+  run their old words.
+- Slices, in order: (1) workshop specimens of the card for `/standup` and `/review` in light, dark and high contrast, picked by
+  the owner (as in #729); (2) server and CLI: the card, the elements, `[commands.output]` and the operation; (3) the web card;
+  (4) the hub's prompts.
 - Nothing is built by this amendment; no spec, code or migration changes with it.
