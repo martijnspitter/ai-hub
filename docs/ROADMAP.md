@@ -296,7 +296,7 @@ says the grip is back.
     hub command's prompt in `start_command_invocation`'s response, in the version the invocation recorded (an upgrade in between fails
     it); `hub command show` prints any command's prompt. **Left:** the admin's offer, withdraw and turn off (#738), reading a hub
     command's prompt in `⌘K`.
-  - **The thread's pull request or issue as an argument (#732, **done**; API 0.4.26, migration 00077):** a manifest argument
+  - **The thread's pull request or issue as an argument (#732, **done**; API 0.4.26, migration 00078):** a manifest argument
     `type = "reference"` (optional `kinds = ["pull_request", "issue"]`). `⌘K`'s argument form offers the thread's pull requests and issues
     (the Overview's, with state and CI, filtered by `kinds`; one click runs a command with no other argument), a bare `/review` opens that
     form, and a typed `owner/repo#12`, `#12` or URL works everywhere (`hub command run review --arg pr=acme/web-app#812`). `run_command`
