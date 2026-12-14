@@ -1285,7 +1285,11 @@ export async function mockHubExtensionsAdmin(page: Page, extensions: HubExtensio
 		const problem = hub.problem;
 		hub.problem = null;
 		return problem
-			? route.fulfill({ status: problem.status, contentType: "application/problem+json", json: problem })
+			? route.fulfill({
+					status: problem.status,
+					contentType: "application/problem+json",
+					json: problem,
+				})
 			: null;
 	};
 	await page.route(
@@ -1295,9 +1299,9 @@ export async function mockHubExtensionsAdmin(page: Page, extensions: HubExtensio
 	await page.route(
 		(url) => /^\/v1\/admin\/extensions\/[^/]+\/commands\/[^/]+\/enabled$/.test(url.pathname),
 		(route) => {
-			const [, , , , extension = "", , command = ""] = new URL(route.request().url()).pathname.split(
-				"/",
-			);
+			const [, , , , extension = "", , command = ""] = new URL(
+				route.request().url(),
+			).pathname.split("/");
 			const body = route.request().postDataJSON() as { enabled: boolean };
 			hub.calls.push(`enabled:${extension}/${command}:${body.enabled}`);
 			return (

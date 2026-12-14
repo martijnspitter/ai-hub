@@ -133,10 +133,9 @@ test.describe("an admin", () => {
 		await expect(page.getByRole("switch", { name: "Summarize this thread" })).toBeChecked();
 
 		await standup.click();
-		await expect.poll(() => hub.calls).toEqual([
-			"enabled:hub/standup:false",
-			"enabled:hub/standup:true",
-		]);
+		await expect
+			.poll(() => hub.calls)
+			.toEqual(["enabled:hub/standup:false", "enabled:hub/standup:true"]);
 		stream.publish(turnedOn(11, "hub", "standup"));
 		await expect(standup).toBeChecked();
 		await expect(commandRow(page, "hub/standup")).toContainText("On");
@@ -224,7 +223,9 @@ test.describe("an admin", () => {
 					: route.fulfill({ json: { data: hub.extensions, next_cursor: null } }),
 		);
 		await page.reload();
-		await expect(page.getByTestId("hub-commands")).toContainText("Couldn't read the hub's commands.");
+		await expect(page.getByTestId("hub-commands")).toContainText(
+			"Couldn't read the hub's commands.",
+		);
 		fail = false;
 		await page.getByTestId("hub-commands").getByRole("button", { name: "Try again" }).click();
 		await expect(page.getByTestId("hub-extension")).toHaveCount(2);
@@ -291,7 +292,9 @@ test.describe("a member", () => {
 		await expect(page.getByRole("button", { name: /^Withdraw/ })).toHaveCount(0);
 		await expect(page.getByTestId("hub-commands")).toContainText("Admins turn them on and off.");
 		await commandRow(page, "hub/standup").getByText("Show prompt").click();
-		await expect(commandRow(page, "hub/standup").getByText("three lines", { exact: true })).toBeVisible();
+		await expect(
+			commandRow(page, "hub/standup").getByText("three lines", { exact: true }),
+		).toBeVisible();
 	});
 
 	test("a command an admin turns off leaves the list", async ({ page }) => {
