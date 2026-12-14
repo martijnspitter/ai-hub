@@ -153,9 +153,10 @@ stay where decision 7 puts them.
    | `/decide` | Turn the thread's discussion into options, pros and cons and a recommendation, ending in a draft ask or ADR. |
    | `/release-notes [since]` | Notes from the pull requests merged since the last tag, grouped by type. |
    | `/explain <path, symbol or PR>` | How a piece of code works, for someone new to it, with a small diagram. |
+   | `/show-me <PR or diff>` | A visual explanation of a change: the parts it touches and the flow before and after, as diagrams in the thread with a short note each. (`/explain` is code as it is; `/show-me` is what a change does.) |
 
-   `/review` and `/ci` take a typed `#812` until the argument for a thread's pull request or issue lands (#732), and then use it.
-   `/review`, `/ci` and `/release-notes` use whatever the invoker's agent can reach on its runner (`gh`, the checkout); without it,
+   `/review`, `/ci` and `/show-me` take a typed `#812` (`/show-me` also a branch) until the argument for a thread's pull request or issue lands (#732), and then use it.
+   `/review`, `/ci`, `/show-me` and `/release-notes` use whatever the invoker's agent can reach on its runner (`gh`, the checkout); without it,
    the agent says so. They need no connection (ADR-0002). `/release-notes` becomes a script command later (decision 2, slice 3).
 3. **An admin adds and turns off.** An admin **offers** a prompt extension to the whole org (`hub extension offer <folder>`: the
    CLI reads the folder and sends the manifest and prompts), offers a newer version the same way, and **withdraws** one. An admin
