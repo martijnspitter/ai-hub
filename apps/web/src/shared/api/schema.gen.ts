@@ -5574,9 +5574,11 @@ export interface components {
                 completed_at?: string;
                 /**
                  * Format: int64
-                 * @description A suite's run count as GitHub says it (`latest_check_runs_count`); absent when unknown. A suite with `0` doesn't hold a CI.
+                 * @description A suite's run count as GitHub says it (`latest_check_runs_count`); absent when unknown. A suite with `0` holds a CI only when its app runs checks on the commit (#742).
                  */
                 runs?: number;
+                /** @description The slug of the app the check belongs to (`github-actions`, `vercel`, #742); absent in events recorded before it. */
+                app?: string;
             }[] | null;
         };
         /** @description The payload of `thread.issue_linked` (connections module): a member linked a thread to a Linear issue by hand. The event's actor is who did. */

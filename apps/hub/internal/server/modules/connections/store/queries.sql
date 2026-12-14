@@ -239,10 +239,12 @@ WHERE r.message_id = $1 AND r.repo_key LIKE 'linear:%' AND i.issue_key IS NULL;
 
 -- name: UpsertCheck :exec
 -- One check suite or run of a commit as a delivery or a fetch says it (#424).
-INSERT INTO github_checks (repo_key, head_sha, check_key, kind, name, status, conclusion, updated_at, runs)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+-- An event that doesn't say the check's app (recorded before #742) keeps the one known.
+INSERT INTO github_checks (repo_key, head_sha, check_key, kind, name, status, conclusion, updated_at, runs, app)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 ON CONFLICT (repo_key, head_sha, check_key) DO UPDATE SET
-    kind = EXCLUDED.kind, name = EXCLUDED.name, status = EXCLUDED.status, conclusion = EXCLUDED.conclusion, updated_at = EXCLUDED.updated_at, runs = EXCLUDED.runs;
+    kind = EXCLUDED.kind, name = EXCLUDED.name, status = EXCLUDED.status, conclusion = EXCLUDED.conclusion, updated_at = EXCLUDED.updated_at, runs = EXCLUDED.runs,
+    app = COALESCE(NULLIF(EXCLUDED.app, ''), github_checks.app);
 
 -- name: DeleteChecksOfCommit :exec
 -- A fetch lists all the checks of a commit: what it doesn't list is gone.
@@ -253,7 +255,7 @@ SELECT * FROM github_checks WHERE repo_key = $1 AND head_sha = $2 ORDER BY check
 
 -- name: ChecksOfItems :many
 -- The checks of the head commits of the items "repo_key#number" (#424).
-SELECT i.repo_key, i.number, c.kind, c.status, c.conclusion, c.check_key, c.name, c.runs
+SELECT i.repo_key, i.number, c.kind, c.status, c.conclusion, c.check_key, c.name, c.runs, c.app
 FROM github_items i JOIN github_checks c ON c.repo_key = i.repo_key AND c.head_sha = i.head_sha
 WHERE i.head_sha <> '' AND i.repo_key || '#' || i.number::text = ANY(sqlc.arg(keys)::text[])
 ORDER BY i.repo_key, i.number, c.check_key;
@@ -263,10 +265,14 @@ ORDER BY i.repo_key, i.number, c.check_key;
 SELECT * FROM github_items WHERE repo_key = $1 AND head_sha = $2 AND kind = 'pull_request' AND state IN ('open', 'draft') ORDER BY number;
 
 -- name: InsertCIFinished :execrows
--- A finished CI of a commit, once per verdict: no row inserted means it was announced (or seen) already. event_id is empty for a
+-- A finished CI of a commit, once per verdict and again when it finishes with more checks than announced (#742: a check suite
+-- GitHub requested after the others ended): no row written means it was announced (or seen) already. event_id is empty for a
 -- CI the hub learned of long after it ended, which is no news.
 INSERT INTO github_ci_finished (repo_key, head_sha, outcome, event_id, done, total, failed)
-VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING;
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+ON CONFLICT (repo_key, head_sha, outcome) DO UPDATE SET
+    event_id = EXCLUDED.event_id, done = EXCLUDED.done, total = EXCLUDED.total, failed = EXCLUDED.failed
+WHERE EXCLUDED.total > github_ci_finished.total;
 
 -- name: CIFinishedBy :one
 SELECT * FROM github_ci_finished WHERE event_id = $1;
