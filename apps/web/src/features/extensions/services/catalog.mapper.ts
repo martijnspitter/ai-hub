@@ -18,6 +18,8 @@ interface CommandDeclaration {
 	readonly description: string;
 	readonly effects: CatalogCommand["effects"];
 	readonly args?: readonly ArgDeclaration[];
+	/** A hub command's prompt (`list_commands`, `source: hub`); a linked one never has it. */
+	readonly prompt?: string;
 }
 
 /**
@@ -47,5 +49,6 @@ export function toCatalogCommand(
 			options: [...(arg.options ?? [])],
 			kinds: [...(arg.kinds ?? [])],
 		})),
+		prompt: source === "hub" ? (declaration.prompt ?? "") : "",
 	};
 }

@@ -477,6 +477,57 @@ test("⌘K → Review a pull request offers the thread's pull requests with stat
 	]);
 });
 
+test("a hub command's form shows its prompt under Show prompt, folded; a linked command's stays on its machine (#738)", async ({
+	page,
+}) => {
+	await setup(page);
+	await mockCommands(page, [gate, standup, review]);
+	await openThread(page);
+
+	const form = await openReview(page);
+	const disclosure = form.getByTestId("command-prompt");
+	await expect(disclosure.getByText("Show prompt")).toBeVisible();
+	await expect(disclosure.getByText("Review the pull request")).toBeHidden();
+	await disclosure.getByText("Show prompt").click();
+	await expect(disclosure.getByText("Review the pull request")).toBeVisible();
+	await expect(disclosure).toContainText("What your agent will follow");
+	await page.screenshot({ path: screenshotPath("738-command-prompt.png") });
+
+	await form.getByRole("button", { name: "Back" }).click();
+	const search = palette(page).getByRole("combobox", { name: "Search actions and places" });
+	await search.fill("is this needed");
+	await expect(palette(page).getByRole("option", { name: /Is this needed\?/ })).toBeVisible();
+	await search.press("Enter");
+	const gateForm = palette(page).getByRole("form", { name: "Is this needed?" });
+	await expect(gateForm.getByRole("textbox", { name: /Ticket/ })).toBeVisible();
+	await expect(gateForm.getByTestId("command-prompt")).toHaveCount(0);
+});
+
+test("a command an admin turned off is refused in its own words, on the form (#738)", async ({
+	page,
+}) => {
+	await setup(page);
+	await mockCommands(page, [gate, standup, review]);
+	await mockRunCommand(page, () => ({
+		problem: {
+			type: "about:blank",
+			title: "Conflict",
+			status: 409,
+			code: "command_turned_off",
+			detail: "an admin turned this command off",
+			hint: "Ask an admin of this hub to turn it on again.",
+		},
+	}));
+	await openThread(page);
+
+	const form = await openReview(page);
+	await form.getByRole("textbox", { name: /Pull request/ }).fill("#812");
+	await form.getByRole("button", { name: "Run" }).click();
+	await expect(form.getByRole("alert")).toHaveText(
+		"An admin turned this command off. Ask an admin of this hub to turn it on again.",
+	);
+});
+
 test("a thread with no pull request says so, and a typed owner/repo#12 runs; something else is refused before it is sent", async ({
 	page,
 }) => {

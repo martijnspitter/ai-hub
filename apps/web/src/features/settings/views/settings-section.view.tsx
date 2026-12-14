@@ -1,6 +1,7 @@
 import { translate } from "@/core/i18n/translate";
 import { AuditLogView } from "@/features/audit";
 import { ConnectionsView } from "@/features/connections";
+import { HubCommandsSettingsView } from "@/features/hub-commands";
 import { MembersView } from "@/features/members";
 import { NotificationsToggleView, PushToggleView } from "@/features/notifications";
 import { PlacementsView } from "@/features/placements";
@@ -41,6 +42,9 @@ export function SettingsSectionView({ tab }: { tab: string }) {
 				</>
 			)}
 			{viewModel.status === "ready" && viewModel.section === "repos" && <ReposSettingsView />}
+			{viewModel.status === "ready" && viewModel.section === "commands" && (
+				<HubCommandsSettingsView />
+			)}
 			{viewModel.status === "ready" && viewModel.section === "members" && <MembersView />}
 			{viewModel.status === "ready" && viewModel.section === "connections" && <ConnectionsView />}
 			{viewModel.status === "ready" && viewModel.section === "about" && (

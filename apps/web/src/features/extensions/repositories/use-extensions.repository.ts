@@ -9,6 +9,7 @@ import {
 	selectLoaded,
 	selectMyUserId,
 	selectReferences,
+	selectStale,
 } from "../store/extensions.slice";
 import type { CatalogCommand, FormDraft, Invocation } from "../types/extensions.types";
 
@@ -22,6 +23,11 @@ export function useCatalogRepository(): readonly CatalogCommand[] {
 /** The catalog was read once. */
 export function useCatalogLoadedRepository(): boolean {
 	return useSelector(selectLoaded);
+}
+
+/** An admin changed the hub's commands since the catalog was read: read it again. */
+export function useCatalogStaleRepository(): boolean {
+	return useSelector(selectStale);
 }
 
 /** What is typed into the argument form of this view scope. */

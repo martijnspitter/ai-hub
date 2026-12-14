@@ -15,6 +15,7 @@ import {
 	argsToSend,
 	generalRefusal,
 	hasReferenceArgument,
+	hubPromptOf,
 	isRunnable,
 	picksAndRuns,
 	refusalOf,
@@ -30,7 +31,8 @@ import { useExtensionCommands } from "./use-extension-commands.use-case";
  * The argument form of an extension's command (#668), the body of the command centre's form view: a field per declared
  * argument, the command running in the thread that is on screen behind the command centre. A refusal of the hub lands
  * here, on its field or above the buttons; the command centre closes when it ran. A `reference` argument (#732) offers the
- * thread's pull requests and issues, read when the form opens; picking one runs a command that has no other argument.
+ * thread's pull requests and issues, read when the form opens; picking one runs a command that has no other argument. A
+ * hub command shows its prompt under "Show prompt" (#738), folded: what the person's agent will follow.
  */
 export function useArgumentForm(param: string) {
 	const service = useInjected(ExtensionsServiceToken);
@@ -88,6 +90,8 @@ export function useArgumentForm(param: string) {
 			title: command?.title ?? translate("extensions.form.gone"),
 			description: command?.description ?? "",
 			extension: command?.extensionName ?? "",
+			/** A hub command's prompt, under "Show prompt" (#738); "" hides the disclosure. */
+			prompt: hubPromptOf(command),
 			needsThread: threadId === "",
 			fields: command
 				? toFormFields(command, draft, draft.tried, {

@@ -31,6 +31,11 @@ export interface CatalogCommand {
 	readonly description: string;
 	readonly effects: "read" | "write";
 	readonly args: CatalogArg[];
+	/**
+	 * The Markdown a hub command's agent follows (`source: hub`, placeholders as written), so anyone can read it before
+	 * running it; "" for a linked command, whose prompt stays on its machine.
+	 */
+	readonly prompt: string;
 }
 
 type InvocationState = "queued" | "running" | "done" | "failed";

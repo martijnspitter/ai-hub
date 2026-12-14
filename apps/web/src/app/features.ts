@@ -20,6 +20,7 @@ import { commandCentreFeature } from "@/features/command-centre";
 import { connectionsFeature } from "@/features/connections";
 import { extensionsFeature } from "@/features/extensions";
 import { handoffsFeature } from "@/features/handoffs";
+import { hubCommandsFeature } from "@/features/hub-commands";
 import { inboxFeature } from "@/features/inbox";
 import { membersFeature } from "@/features/members";
 import { noticesFeature } from "@/features/notices";
@@ -59,6 +60,7 @@ export const features = [
 	agentFeature,
 	profilesFeature,
 	extensionsFeature,
+	hubCommandsFeature,
 	swarmsFeature,
 	handoffsFeature,
 	reposFeature,

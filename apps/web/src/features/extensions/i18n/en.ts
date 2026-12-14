@@ -16,6 +16,9 @@ export const en = {
 	"extensions.form.needsThread":
 		"A command runs in a thread, and none is open. Open a thread, then run it from there.",
 	"extensions.form.gone": "This command is no longer there",
+	"extensions.form.showPrompt": "Show prompt",
+	"extensions.form.promptNote":
+		"What your agent will follow, as the hub holds it. The thread and your arguments are filled in when it runs.",
 	"extensions.form.reference":
 		"Pick one of the thread's for {name}, or write it as owner/repo#12, #12 or its URL.",
 	"extensions.form.references.list": "{name} from this thread",

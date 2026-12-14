@@ -299,8 +299,8 @@ says the grip is back.
     `hub command list` with nothing linked. Checked and through the secret guard at start; `source: hub | linked` on a command and an
     invocation. Your own linked command wins the bare `/gate` (web and CLI resolve alike); the hub's stays `/hub/gate`. The daemon gets a
     hub command's prompt in `start_command_invocation`'s response, in the version the invocation recorded (an upgrade in between fails
-    it); `hub command show` prints any command's prompt. **Left:** reading a hub command's prompt in `⌘K`.
-  - **Admins offer, withdraw and turn off the hub's commands (#738, ADR-0038 amendment 1 slice 2; server and CLI done, API 0.4.27,
+    it); `hub command show` prints any command's prompt, and `⌘K`'s argument form shows it under **Show prompt** (#738).
+  - **Admins offer, withdraw and turn off the hub's commands (#738, ADR-0038 amendment 1 slice 2, **done**; API 0.4.27,
     migration 00079):** `offer_extension` (`hub extension offer <folder>`: the manifest and its prompts; prompt commands, `effects = read`
     only, 64 KiB per prompt, the secret guard, a version newer than any offered under the id, at most 20), `withdraw_extension`
     (`hub extension withdraw <id>`; not the default set), `set_command_enabled` (`hub command off|on <ext>/<id>`, the default set's
@@ -308,8 +308,12 @@ says the grip is back.
     are on are in everyone's `list_commands` as `source: hub` and run through the same start path, the prompt pinned to the version;
     `run_command` refuses one turned off (409) or withdrawn (404), and a queued one fails at start with the reason. The events
     (`extension.offered`, `extension.withdrawn`, `command.turned_off`, `command.turned_on`) are in the admin audit log. Linking an
-    offered id is allowed at any time and your own wins: the offer is left out for you until you unlink yours (only `hub` is refused). **Left:** Settings → Hub (the list with switches) and the prompt view in
-    `⌘K` (the web half of #738).
+    offered id is allowed at any time and your own wins: the offer is left out for you until you unlink yours (only `hub` is refused). In the
+    web, **Settings → Hub → Commands** (`/settings/commands`, `g f`; `features/hub-commands`): admins see every extension the hub holds,
+    the default set first, with its version and who offered it, a switch per command and Withdraw (confirmed first) for an offered one;
+    members see the hub's commands they have, read-only. Both follow the four events, and the catalog in `⌘K` and `/` drops a command
+    turned off or withdrawn at once and reads again. A hub command's argument form in `⌘K` has **Show prompt** (folded, Markdown), and
+    `command_turned_off` is said in the app's words. Offering stays the CLI's (it needs a folder): the page says how.
   - **The thread's pull request or issue as an argument (#732, **done**; API 0.4.26, migration 00078):** a manifest argument
     `type = "reference"` (optional `kinds = ["pull_request", "issue"]`). `⌘K`'s argument form offers the thread's pull requests and issues
     (the Overview's, with state and CI, filtered by `kinds`; one click runs a command with no other argument), a bare `/review` opens that

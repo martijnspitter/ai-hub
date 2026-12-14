@@ -1,5 +1,5 @@
 import type { CommandFailure } from "@/core/commands/command";
-import { translate } from "@/core/i18n/translate";
+import { isTranslationKey, translate } from "@/core/i18n/translate";
 import { type OverviewReference, referenceRow } from "@/features/references";
 import type {
 	CatalogArg,
@@ -67,9 +67,11 @@ function problemWith(arg: CatalogArg, value: string): string {
 	return "";
 }
 
-/** A refusal as one line: what the hub said, and what to do. */
+/** A refusal as one line: what the hub said (in our words when we know its code), and what to do. */
 export function refusalText(refusal: FormRefusal): string {
-	return [refusal.detail || refusal.title, refusal.hint].filter((part) => part !== "").join(" ");
+	const key = `problem.${refusal.code}`;
+	const said = isTranslationKey(key) ? translate(key) : refusal.detail || refusal.title;
+	return [said, refusal.hint].filter((part) => part !== "").join(" ");
 }
 
 const argumentPointer = "/args/";
@@ -243,4 +245,12 @@ export function argsToSend(command: CatalogCommand, draft: FormDraft): Record<st
 /** A refusal that sits on no field: the form shows it above the buttons, with its hint. */
 export function generalRefusal(command: CatalogCommand, draft: FormDraft): FormRefusal | null {
 	return draft.refusal && refusedArgument(command, draft.refusal) === null ? draft.refusal : null;
+}
+
+/**
+ * The prompt a command's drill-down shows under "Show prompt" (#738): a hub command's, as the hub holds it, so the person
+ * reads what their agent will follow before running it. "" for a linked command (its prompt stays on its machine).
+ */
+export function hubPromptOf(command: CatalogCommand | undefined): string {
+	return command?.source === "hub" ? command.prompt : "";
 }

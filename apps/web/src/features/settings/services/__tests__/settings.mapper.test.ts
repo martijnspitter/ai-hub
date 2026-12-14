@@ -2,15 +2,15 @@ import { describe, expect, it } from "vitest";
 import { isSettingsSection, sectionAllowed, toSettingsNav } from "../settings.mapper";
 
 describe("settings mapper", () => {
-	it("shows the Hub group's Members, Connections, About and Audit log to admins only, Repos to everyone", () => {
+	it("shows the Hub group's Members, Connections, About and Audit log to admins only, Repos and Commands to everyone", () => {
 		expect(toSettingsNav(true).map((group) => group.id)).toEqual(["account", "agent", "hub"]);
 		expect(toSettingsNav(false).map((group) => group.id)).toEqual(["account", "agent", "hub"]);
 		const hub = (isAdmin: boolean) =>
 			toSettingsNav(isAdmin)
 				.find((group) => group.id === "hub")
 				?.items.map((item) => item.id);
-		expect(hub(true)).toEqual(["repos", "members", "connections", "about", "audit"]);
-		expect(hub(false)).toEqual(["repos"]);
+		expect(hub(true)).toEqual(["repos", "commands", "members", "connections", "about", "audit"]);
+		expect(hub(false)).toEqual(["repos", "commands"]);
 	});
 	it("links every section to /settings/<id>", () => {
 		const links = toSettingsNav(true).flatMap((group) => group.items.map((item) => item.to));
@@ -20,6 +20,7 @@ describe("settings mapper", () => {
 			"/settings/notifications",
 			"/settings/agent",
 			"/settings/repos",
+			"/settings/commands",
 			"/settings/members",
 			"/settings/connections",
 			"/settings/about",
@@ -37,6 +38,7 @@ describe("settings mapper", () => {
 		expect(sectionAllowed("audit", true)).toBe(true);
 		expect(sectionAllowed("profile", false)).toBe(true);
 		expect(sectionAllowed("repos", false)).toBe(true);
+		expect(sectionAllowed("commands", false)).toBe(true);
 	});
 	it("knows its sections", () => {
 		expect(isSettingsSection("agent")).toBe(true);

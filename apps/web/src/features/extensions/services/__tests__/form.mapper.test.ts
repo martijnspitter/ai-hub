@@ -5,6 +5,7 @@ import {
 	argsToSend,
 	generalRefusal,
 	hasReferenceArgument,
+	hubPromptOf,
 	isRunnable,
 	picksAndRuns,
 	refusalOf,
@@ -19,6 +20,7 @@ const gate: CatalogCommand = {
 	extensionId: "acme-flow",
 	extensionName: "Acme flow",
 	source: "linked",
+	prompt: "",
 	id: "gate",
 	title: "Is this needed?",
 	description: "Asks whether a ticket still needs doing.",
@@ -52,6 +54,7 @@ const standup: CatalogCommand = {
 	extensionId: "acme-flow",
 	extensionName: "Acme flow",
 	source: "linked",
+	prompt: "",
 	id: "standup",
 	title: "Write my standup",
 	description: "Three lines for the team channel.",
@@ -211,6 +214,18 @@ describe("refusalOf, refusedArgument and generalRefusal", () => {
 		expect(refusalText({ ...gone, detail: "" })).toBe("Not Found Link it again.");
 		expect(generalRefusal(gate, draft())).toBeNull();
 	});
+
+	it("says in its own words that an admin turned the command off, with the hub's hint (#738)", () => {
+		const off = refusalOf({
+			code: "command_turned_off",
+			title: "Conflict",
+			detail: "an admin turned this command off",
+			hint: "Ask an admin of this hub to turn it on again.",
+		});
+		expect(refusalText(off)).toBe(
+			"An admin turned this command off. Ask an admin of this hub to turn it on again.",
+		);
+	});
 });
 
 describe("isRunnable and argsToSend", () => {
@@ -239,6 +254,7 @@ const review: CatalogCommand = {
 	extensionId: "hub",
 	extensionName: "Hub",
 	source: "hub",
+	prompt: "",
 	id: "review",
 	title: "Review a pull request",
 	description: "",
@@ -362,5 +378,22 @@ describe("a reference argument (#732)", () => {
 		expect(withValue(draft({}, { tried: true }), "pr", "acme/web-app#812")).toEqual(
 			draft({ pr: "acme/web-app#812" }, { tried: true }),
 		);
+	});
+});
+
+describe("hubPromptOf (#738)", () => {
+	const prompt = "Write three lines on what your threads did since {{arg.since}}.";
+
+	it("shows a hub command's prompt, as the hub holds it", () => {
+		expect(hubPromptOf({ ...review, prompt })).toBe(prompt);
+	});
+
+	it("never shows one for a linked command (its prompt stays on its machine), nor for a command that is gone", () => {
+		expect(hubPromptOf({ ...gate, prompt })).toBe("");
+		expect(hubPromptOf(undefined)).toBe("");
+	});
+
+	it("shows nothing for a hub command whose prompt is empty", () => {
+		expect(hubPromptOf(review)).toBe("");
 	});
 });

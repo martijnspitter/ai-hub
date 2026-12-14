@@ -17,6 +17,9 @@ export const en = {
 	"settings.section.repos": "Repos",
 	"settings.section.repos.description":
 		"The repos of this organisation: the ones channels and threads can work in.",
+	"settings.section.commands": "Commands",
+	"settings.section.commands.description":
+		"The hub's own commands, by extension: what everyone can run from ⌘K and with / in a thread.",
 	"settings.section.members": "Members",
 	"settings.section.members.description":
 		"The people of this hub: who is an admin, and who is deactivated.",
@@ -37,6 +40,7 @@ export const en = {
 	"actions.settings.notifications": "Go to notification settings",
 	"actions.settings.agent": "Go to my agent's settings",
 	"actions.settings.repos": "Go to the hub's repos",
+	"actions.settings.commands": "Go to the hub's commands",
 	"actions.settings.members": "Go to the hub's members",
 	"actions.settings.connections": "Go to the hub's connections",
 	"actions.settings.about": "Go to the hub's about page",

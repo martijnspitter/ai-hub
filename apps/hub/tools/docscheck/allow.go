@@ -61,4 +61,8 @@ var allowedTerms = map[string]string{
 	"context":  "an Ask carries its context (GLOSSARY Ask, #609); the Avoid is for what an Agent remembers (Agent memory)",
 	"model":    "the LLM model a harness runs; the glossary Avoid is for the Harness term",
 }
-var avoidAllowed = map[string]string{}
+
+var avoidAllowed = map[string]string{
+	"prompt|extensions.form.showPrompt": "a hub command's prompt (GLOSSARY Command: a Prompt command is Markdown an agent executes, #738); the Avoid is for an Ask",
+	"prompt|hubCommands.showPrompt":     "a hub command's prompt (GLOSSARY Command: a Prompt command is Markdown an agent executes, #738); the Avoid is for an Ask",
+}

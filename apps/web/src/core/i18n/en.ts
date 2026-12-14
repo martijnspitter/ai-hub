@@ -74,6 +74,10 @@ export const en = {
 	"problem.user_version_mismatch":
 		"Your profile changed somewhere else, so it was reloaded. Check your name and save again.",
 	"problem.person_only": "Only you can do this, signed in as yourself: your agent can't.",
+	"problem.command_turned_off": "An admin turned this command off.",
+	"problem.default_extension":
+		"The hub's default commands ship with the hub and can't be withdrawn: turn the ones you don't want off instead.",
+	"problem.hub_extension_not_found": "The hub doesn't offer this extension any more.",
 	"problem.invalid_tag":
 		"Use at most 20 tags of lowercase letters, digits, dots, dashes, underscores or plus signs.",
 	"problem.invalid_description": "The description is too long or has control characters.",
