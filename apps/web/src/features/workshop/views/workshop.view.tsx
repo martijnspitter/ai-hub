@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { translate } from "@/core/i18n/translate";
 import { ActivityLineView } from "@/features/activity";
 import { AnswerLineView } from "@/features/chat";
+import { CommandResultSpecimensView } from "@/features/command-results";
 import { ThreadOverviewBodyView } from "@/features/thread-overview";
 import { visualizationViewerLabels } from "@/features/visualization";
 import { Avatar } from "@/shared/ui/avatar";
@@ -753,6 +754,10 @@ export function WorkshopView() {
 			{/* Outside #workshop, with its own screenshots (#729), so the page's baselines stay as they are. */}
 			<div id="workshop-reference-tags" className="flex max-w-6xl flex-col p-6 pt-0 lg:p-8 lg:pt-0">
 				<WorkshopReferenceTagsView specimens={viewModel.referenceTags} />
+			</div>
+			{/* Outside #workshop too, with its own screenshots (#752). */}
+			<div className="flex max-w-6xl flex-col p-6 pt-0 lg:p-8 lg:pt-0">
+				<CommandResultSpecimensView />
 			</div>
 			{/* Outside #workshop: that element's screenshot baselines are per platform, and this section is looked at open. */}
 			<div

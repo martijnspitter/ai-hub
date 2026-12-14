@@ -356,6 +356,15 @@ the `source: hub` part, with its own read status). Each command shows its `/id` 
 under Show prompt (folded). Offering stays the CLI's (`hub extension offer <folder>`): the page says so. States: loading, failed (Try
 again), a member with no command left, and an admin with no offered extension. Entry: the settings sidebar and `g f`.
 
+## command-results
+A command's answer as one card (#752, ADR-0038 amendment 2): a **frame** the hub fills in (the command, its pull request or issue as a
+reference tag, who asked and which agent answered, the state or the outcome, the agent's headline, and Run again / Copy as Markdown)
+and the **sections** the command declares, made of the hub's elements (`text`, `list`, `diagram`, `code`, `diff`, `finding`, `facts`),
+in its layout (columns, stacked, tabs, findings first). A `diff` element numbers each line on both sides and shows a finding under the
+line it is about (`diff-rows.mapper.ts`); findings first gives each group of nearby findings one excerpt. **Today only the workshop's
+specimens** (`CommandResultSpecimensView`): the frame queued, running, failed and superseded, and `/standup` and `/review` in two
+layouts each, for the owner to pick one per command. The card itself, its events and its actions come with the slices of #752.
+
 ## theme, settings, notices, audit, workshop
 `theme`: `theme.set|cycle`, per browser, `data-theme` on `<html>`; a switch is instant (the theme-switch adapter holds transitions until it is painted, #692). `settings`: Settings pages (Profile, My agent,
-Notifications, Hub: Repos, Commands, Members, Connections, About, Audit log; see `repos` for Repos, `hub-commands` for Commands, `members` for Members and `connections` for Connections). `notices`: the toast stack. `audit`: the audit log view. `workshop`: dev-only component gallery (`/workshop`); below the page's own baselines it shows the reference tag (`shared/ui/reference-tag.tsx`, #729: every pull request state × CI as a split tag, every issue state as a rail, in a message and in an Overview row).
+Notifications, Hub: Repos, Commands, Members, Connections, About, Audit log; see `repos` for Repos, `hub-commands` for Commands, `members` for Members and `connections` for Connections). `notices`: the toast stack. `audit`: the audit log view. `workshop`: dev-only component gallery (`/workshop`); below the page's own baselines it shows the reference tag (`shared/ui/reference-tag.tsx`, #729: every pull request state × CI as a split tag, every issue state as a rail, in a message and in an Overview row), and the command result card's specimens (`command-results`, #752).
