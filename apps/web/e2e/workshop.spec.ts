@@ -185,7 +185,7 @@ for (const theme of themes) {
 		// The command result card (#752): the frame in each state, /standup and /review in two layouts each.
 		test("command result: the frame names its command, and each layout holds its sections", async ({
 			page,
-		}, info) => {
+		}) => {
 			await open(page, theme);
 			const specimens = page.locator("#workshop-command-results");
 			const frames = specimens.locator('[data-specimen-part="frames"]');
@@ -226,16 +226,22 @@ for (const theme of themes) {
 			).toHaveCount(3);
 			// Both diagrams are drawn.
 			await expect(findings.locator('[data-visualization][data-state="drawn"]')).toHaveCount(2);
-			await animationsDone(page);
-			// One shot per part: the whole section is taller than the viewport.
-			for (const part of ["frames", "standup", "review"]) {
-				await shoot(
-					specimens.locator(`[data-specimen-part="${part}"]`),
-					`workshop-command-results-${part}-${theme}.png`,
-					info,
-				);
-			}
 		});
+
+		// One shot per part, each its own test: the section is taller than the viewport, and a missing baseline in one
+		// part must not keep CI from recording the others.
+		for (const part of ["frames", "standup", "review"]) {
+			test(`command result: the ${part} as they look`, async ({ page }, info) => {
+				await open(page, theme);
+				const target = page.locator(`#workshop-command-results [data-specimen-part="${part}"]`);
+				await expect(target).toBeVisible();
+				if (part === "review") {
+					await expect(target.locator('[data-visualization][data-state="drawn"]')).toHaveCount(2);
+				}
+				await animationsDone(page);
+				await shoot(target, `workshop-command-results-${part}-${theme}.png`, info);
+			});
+		}
 
 		// On a phone (#673) the menu's sheet is as tall as its items, and a long one stops at 70% of the screen and scrolls.
 		test("a menu's sheet fits its items on a phone, and a long one scrolls", async ({
