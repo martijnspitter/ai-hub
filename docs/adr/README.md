@@ -30,7 +30,7 @@ Canonical decisions for AI Hub. Process: [ADR-0001](0001-record-architecture-dec
 | [0023](0023-how-agent-guidance-is-organised.md) | How agent guidance is organised (root, area guides, skills) | — |
 | [0024](0024-terminal-first.md) | Terminal first: a minimal TUI before the web (amends 0021) (amended: web first; TUI removed) | — |
 | [0025](0025-data-stays-disposable-until-shared.md) | Hub data stays disposable until there is a shared instance (amends 0022) | — |
-| [0026](0026-rich-messages-markdown-visualizations-and-typed-cards.md) | Rich messages: Markdown visualizations and typed cards from a hub catalog; amendment 1 (Proposed, #752): a card made of elements (`command_result@1`) | — |
+| [0026](0026-rich-messages-markdown-visualizations-and-typed-cards.md) | Rich messages: Markdown visualizations and typed cards from a hub catalog; amendment 1 (Accepted, #752): a card made of elements (`command_result@1`) | — |
 | [0027](0027-agents-never-act-as-their-owner.md) | Agents act on behalf of their owner, never as their owner (refines 0005) | — |
 | [0028](0028-repository-layout-apps-and-packages.md) | Repository layout: apps and packages | — |
 | [0029](0029-harness-agnostic-access-isolation-later.md) | Agents reach the hub through the CLI only; isolation comes later, at fixed triggers (amended: your own agent has your rights; connector content under trigger 2) | — |
@@ -42,4 +42,4 @@ Canonical decisions for AI Hub. Process: [ADR-0001](0001-record-architecture-dec
 | [0035](0035-org-name-and-web-editable-allow-list.md) | Org name and a web-editable allow-list, env wins when set (amends 0011; accepted, #261) | — |
 | [0036](0036-diff-as-an-artifact.md) | A diff is an immutable artifact that something outside the hub computes (Proposed, #401) | — |
 | [0037](0037-connectors-and-connections.md) | Connectors and connections: the hub knows, agents act (read-only plus webhooks) (Accepted, #420; amended: Linear by read-only API key, #425) | — |
-| [0038](0038-extensions-and-commands.md) | Extensions and commands: a manifest in a git repo, code on runners, the `hub` CLI as the API (Accepted, #428); amendment 1 (Accepted, #733): default commands for everyone, prompt extensions the hub holds; amendment 2 (Proposed, #752): a command's answer is one result card, a frame plus sections | — |
+| [0038](0038-extensions-and-commands.md) | Extensions and commands: a manifest in a git repo, code on runners, the `hub` CLI as the API (Accepted, #428); amendment 1 (Accepted, #733): default commands for everyone, prompt extensions the hub holds; amendment 2 (Accepted, #752): a command's answer is one result card, a frame plus sections | — |

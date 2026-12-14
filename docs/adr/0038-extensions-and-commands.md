@@ -1,6 +1,6 @@
 # ADR-0038: Extensions and commands: a manifest in a git repo, code on runners, the `hub` CLI as the API
 
-- **Status:** Accepted (owner, Dec 9 2026; #428); Amendment 1 Accepted (owner, Dec 14 2026; #733; slice 1 #737): default commands for everyone, and prompt extensions the hub holds; Amendment 2 Proposed (#752): a command's answer is one result card, a frame plus sections
+- **Status:** Accepted (owner, Dec 9 2026; #428); Amendment 1 Accepted (owner, Dec 14 2026; #733; slice 1 #737): default commands for everyone, and prompt extensions the hub holds; Amendment 2 Accepted (owner, Dec 14 2026; #752): a command's answer is one result card, a frame plus sections
 - **Date:** 2026-12-09
 - **Design ids:** —
 - **Relates to:** ADR-0002, ADR-0006, ADR-0007, ADR-0009, ADR-0012, ADR-0017, ADR-0026, ADR-0027, ADR-0029, ADR-0030, ADR-0033, ADR-0034, [ADR-0037](0037-connectors-and-connections.md) (connectors, Accepted); #403 (the command centre's drill-down)
@@ -200,7 +200,7 @@ stay where decision 7 puts them.
   admin's offer, withdraw and turn-off. #732 (the pull request argument) is independent of both.
 - Nothing is built by this amendment; no spec, code or migration changes with it.
 
-## Amendment 2 (2026-12-14, Proposed (#752)): a command's answer is one result card, a frame plus sections
+## Amendment 2 (2026-12-14, Accepted (owner, 2026-12-14, #752)): a command's answer is one result card, a frame plus sections
 
 **Owner's decision (Dec 14 2026, ask_01m9tmf5ydebzt3354qdmq0mvb: "C · One result card: a frame plus blocks").** In the owner's
 words: *"The output from commands … look horrible. They need a UI component with at least a couple of required fields. It
