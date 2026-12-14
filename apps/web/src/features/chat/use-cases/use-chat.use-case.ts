@@ -16,7 +16,11 @@ import { useUiPrefsRepository } from "@/core/repositories/use-ui-prefs.repositor
 import { ActionServiceToken } from "@/core/services/action.service";
 import { SelectionServiceToken } from "@/core/services/selection.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
-import { useAskContextsRepository, useAskReads } from "@/features/asks";
+import {
+	useAskAnswerNotesRepository,
+	useAskContextsRepository,
+	useAskReads,
+} from "@/features/asks";
 import { approvalAskIds, type CardContext, toEventRuns } from "@/features/cards";
 import { toStateLabel, toThreadTitle } from "@/features/channels";
 import {
@@ -125,6 +129,7 @@ export function useChat(
 		notes: useAskNotesRepository(),
 		details: { ...readDetails, ...inboxDetails },
 		expanded: useAskContextsRepository(),
+		answerNotes: useAskAnswerNotesRepository(),
 		narrow,
 	};
 	const unreadThreads = useUnreadThreadsRepository();

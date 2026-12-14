@@ -3,6 +3,7 @@ import { AskContextView, type AskContextViewModel, AskNoteFieldView } from "@/fe
 import { cx } from "@/shared/lib/cx";
 import { Badge, type BadgeTone } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
+import { Markdown, type MarkdownLabels } from "@/shared/ui/markdown";
 
 interface ApprovalCardOption {
 	readonly answer: string;
@@ -21,6 +22,9 @@ interface ApprovalCardLabels {
 	readonly confirmNo: string;
 	/** The button that opens the note field, e.g. "Add a note". */
 	readonly addNote: string;
+	/** Names the note an answer came with, e.g. "Note with the answer". */
+	readonly answerNote: string;
+	readonly markdown: MarkdownLabels;
 }
 
 export interface ApprovalCardProps extends Omit<ComponentProps<"section">, "title"> {
@@ -45,6 +49,8 @@ export interface ApprovalCardProps extends Omit<ComponentProps<"section">, "titl
 	} | null;
 	/** What the asker handed over (#621); null when it handed over nothing. */
 	readonly askContext: AskContextViewModel | null;
+	/** The note the answer came with (#734), Markdown; null without one. */
+	readonly answerNote: string | null;
 	readonly labels: ApprovalCardLabels;
 	readonly onToggleContext: () => void;
 	readonly onAnswer: (answer: string, confirm: boolean) => void;
@@ -68,6 +74,7 @@ export function ApprovalCardView({
 	confirming,
 	note,
 	askContext,
+	answerNote,
 	labels,
 	onToggleContext,
 	onAnswer,
@@ -144,6 +151,14 @@ export function ApprovalCardView({
 			)}
 			{!inSheet && answerBlock}
 			<p className="text-ink-muted text-xs">{status}</p>
+			{answerNote && (
+				<blockquote
+					aria-label={labels.answerNote}
+					className="line-clamp-4 border-line border-l-2 pl-3"
+				>
+					<Markdown body={answerNote} labels={labels.markdown} />
+				</blockquote>
+			)}
 		</section>
 	);
 }
