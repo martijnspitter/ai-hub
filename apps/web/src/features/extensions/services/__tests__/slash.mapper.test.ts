@@ -7,6 +7,7 @@ const gate: CatalogCommand = {
 	extensionId: "acme-flow",
 	extensionName: "Acme flow",
 	source: "linked",
+	prompt: "",
 	id: "gate",
 	title: "Is this needed?",
 	description: "Asks whether a ticket still needs doing.",
@@ -40,6 +41,7 @@ const standup: CatalogCommand = {
 	extensionId: "acme-flow",
 	extensionName: "Acme flow",
 	source: "linked",
+	prompt: "",
 	id: "standup",
 	title: "Write my standup",
 	description: "Three lines for the team channel.",
@@ -138,6 +140,7 @@ describe("needsReferencePick (#732)", () => {
 		...standup,
 		extensionId: "hub",
 		source: "hub",
+		prompt: "",
 		id: "review",
 		args: [
 			{

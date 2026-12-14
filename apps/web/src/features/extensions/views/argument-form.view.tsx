@@ -1,7 +1,9 @@
+import { markdownLabels } from "@/core/i18n/markdown-labels";
 import { translate } from "@/core/i18n/translate";
 import { Button } from "@/shared/ui/button";
 import { IconButton } from "@/shared/ui/icon-button";
 import { Input } from "@/shared/ui/input";
+import { Markdown } from "@/shared/ui/markdown";
 import { ReferenceTag } from "@/shared/ui/reference-tag";
 import { Select } from "@/shared/ui/select";
 import type { ReferenceOptionViewModel } from "../types/extensions.types";
@@ -62,7 +64,8 @@ function ReferencePicks({
 
 /**
  * The body of the command centre while an extension's command asks for its arguments (#668): a field per declared
- * argument (text, a choice with its default, required marks), and the hub's refusals on the field they are about.
+ * argument (text, a choice with its default, required marks), and the hub's refusals on the field they are about. A hub
+ * command's prompt is under "Show prompt", folded (#738); a linked command's stays on its machine.
  */
 export function ArgumentFormView({ param }: { param: string }) {
 	const { viewModel, handlers } = useArgumentForm(param);
@@ -152,6 +155,17 @@ export function ArgumentFormView({ param }: { param: string }) {
 						)}
 					</div>
 				))}
+				{viewModel.prompt !== "" && (
+					<details data-testid="command-prompt" className="group text-sm">
+						<summary className="cursor-pointer rounded-control text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-focus max-md:min-h-11">
+							{translate("extensions.form.showPrompt")}
+						</summary>
+						<div className="mt-2 flex flex-col gap-2 rounded-control border border-line bg-surface-sunken px-3 py-2">
+							<p className="text-ink-muted text-xs">{translate("extensions.form.promptNote")}</p>
+							<Markdown body={viewModel.prompt} labels={markdownLabels()} />
+						</div>
+					</details>
+				)}
 				{viewModel.refusal && (
 					<p role="alert" className="text-danger text-sm">
 						{viewModel.refusal}

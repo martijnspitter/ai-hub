@@ -37,9 +37,10 @@ const groups: readonly GroupDefinition[] = [
 	{
 		id: "hub",
 		title: "settings.group.hub",
-		// Everyone reads the org's repos (admins change them); the rest of the Hub group is for admins.
+		// Everyone reads the org's repos and the hub's commands (admins change them); the rest of the Hub group is for admins.
 		sections: [
 			{ id: "repos", label: "settings.section.repos", adminOnly: false },
+			{ id: "commands", label: "settings.section.commands", adminOnly: false },
 			{ id: "members", label: "settings.section.members", adminOnly: true },
 			{ id: "connections", label: "settings.section.connections", adminOnly: true },
 			{ id: "about", label: "settings.section.about", adminOnly: true },

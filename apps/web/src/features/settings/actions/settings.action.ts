@@ -5,7 +5,7 @@ import { OpenSettingsCommand } from "../commands/open-settings.command";
 
 /**
  * Settings are their own place (#283): `⌘,` and `g s` open them, each section has a chord, and `Esc` (no field focused)
- * or "Back to app" returns to where you were. The Hub group's sections are for admins, except Repos, which everyone reads (admins change it); the page itself says no to others.
+ * or "Back to app" returns to where you were. The Hub group's sections are for admins, except Repos and Commands, which everyone reads (admins change them); the page itself says no to others.
  */
 export const settingsActions = [
 	defineAction({
@@ -57,6 +57,14 @@ export const settingsActions = [
 		where: "global",
 		keybinding: "g h",
 		command: () => withThenOpen(OpenSettingsCommand({ section: "repos" })),
+	}),
+	defineAction({
+		id: "settings.commands",
+		group: "navigation",
+		label: "actions.settings.commands",
+		where: "global",
+		keybinding: "g f",
+		command: () => withThenOpen(OpenSettingsCommand({ section: "commands" })),
 	}),
 	defineAction({
 		id: "settings.members",

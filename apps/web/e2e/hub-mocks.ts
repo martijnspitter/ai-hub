@@ -1267,6 +1267,56 @@ export async function mockMembersAdmin(page: Page, users: User[]) {
 	return hub;
 }
 
+type HubExtension = components["schemas"]["HubExtension"];
+
+/**
+ * A stateful fake of the hub's own extensions for admins (#738): `GET /v1/admin/extensions` (list_hub_extensions) answers
+ * `hub.extensions`; `POST …/commands/{command}/enabled` (set_command_enabled) and `DELETE /v1/admin/extensions/{id}`
+ * (withdraw_extension) record what was asked (`enabled:hub/standup:false`, `withdraw:acme-oncall`) and answer like the hub
+ * (`hub.problem` fails the next write). The list changes only through the events a spec publishes, as in the app.
+ */
+export async function mockHubExtensionsAdmin(page: Page, extensions: HubExtension[]) {
+	const hub = {
+		extensions: [...extensions],
+		calls: [] as string[],
+		problem: null as Problem | null,
+	};
+	const refuse = (route: Route) => {
+		const problem = hub.problem;
+		hub.problem = null;
+		return problem
+			? route.fulfill({ status: problem.status, contentType: "application/problem+json", json: problem })
+			: null;
+	};
+	await page.route(
+		(url) => url.pathname === "/v1/admin/extensions",
+		(route) => route.fulfill({ json: { data: hub.extensions, next_cursor: null } }),
+	);
+	await page.route(
+		(url) => /^\/v1\/admin\/extensions\/[^/]+\/commands\/[^/]+\/enabled$/.test(url.pathname),
+		(route) => {
+			const [, , , , extension = "", , command = ""] = new URL(route.request().url()).pathname.split(
+				"/",
+			);
+			const body = route.request().postDataJSON() as { enabled: boolean };
+			hub.calls.push(`enabled:${extension}/${command}:${body.enabled}`);
+			return (
+				refuse(route) ??
+				route.fulfill({ json: hub.extensions.find((e) => e.id === extension) ?? hub.extensions[0] })
+			);
+		},
+	);
+	await page.route(
+		(url) => /^\/v1\/admin\/extensions\/[^/]+$/.test(url.pathname),
+		(route) => {
+			const extension = new URL(route.request().url()).pathname.split("/")[4] ?? "";
+			hub.calls.push(`withdraw:${extension}`);
+			return refuse(route) ?? route.fulfill({ status: 204 });
+		},
+	);
+	return hub;
+}
+
 /** Answers `POST /v1/handoffs` (create_handoff) with `respond` (a problem fails it); records the bodies sent. */
 export async function mockCreateHandoff(
 	page: Page,

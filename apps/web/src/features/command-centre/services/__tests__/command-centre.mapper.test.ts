@@ -346,6 +346,7 @@ describe("the Extensions group (#668)", () => {
 		extensionId: "acme-flow",
 		extensionName: "Acme flow",
 		source: "linked",
+		prompt: "",
 		id,
 		title,
 		description: "",

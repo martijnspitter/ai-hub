@@ -19,6 +19,7 @@ const gate: CatalogCommand = {
 	extensionId: "acme-flow",
 	extensionName: "Acme flow",
 	source: "linked",
+	prompt: "",
 	id: "gate",
 	title: "Is this needed?",
 	description: "Asks whether a ticket still needs doing.",
@@ -52,6 +53,7 @@ const standup: CatalogCommand = {
 	extensionId: "acme-flow",
 	extensionName: "Acme flow",
 	source: "linked",
+	prompt: "",
 	id: "standup",
 	title: "Write my standup",
 	description: "Three lines for the team channel.",
@@ -112,6 +114,7 @@ describe("the catalog", () => {
 				extensionId: "acme-flow",
 				extensionName: "Acme flow",
 				source: "linked",
+				prompt: "",
 				id: "standup",
 				title: "Standup",
 				description: "",
@@ -184,6 +187,78 @@ describe("the catalog", () => {
 	it("forgets everything on sign out", () => {
 		const s = extensionsReducer(extensionsReducer(init, commandsLoaded([gate])), signedOut());
 		expect(s).toEqual(init);
+	});
+});
+
+describe("the hub's commands, as admins change them (#738)", () => {
+	const hubStandup: CatalogCommand = {
+		...standup,
+		extensionId: "hub",
+		extensionName: "Hub",
+		source: "hub",
+		effects: "read",
+		prompt: "Write three lines.",
+	};
+	const handover: CatalogCommand = {
+		...standup,
+		extensionId: "acme-oncall",
+		extensionName: "On-call",
+		source: "hub",
+		id: "handover",
+		effects: "read",
+		prompt: "Write the handover.",
+	};
+	const seeded = extensionsReducer(init, commandsLoaded([hubStandup, handover, gate, standup]));
+	const org = (seq: number, type: string, payload: object) => ({
+		...event(seq, type, payload),
+		subject: "org",
+	});
+
+	it("drops a command an admin turned off at once, only the hub's of that id, and reads again", () => {
+		const s = extensionsReducer(
+			seeded,
+			eventsReceived([
+				org(1, "command.turned_off", { extension_id: "hub", command_id: "standup" }),
+			]),
+		);
+		expect(ids(s)).toEqual(["acme-oncall/handover", "acme-flow/gate", "acme-flow/standup"]);
+		expect(s.stale).toBe(true);
+	});
+
+	it("drops every command of a withdrawn extension, and reads again", () => {
+		const s = extensionsReducer(
+			seeded,
+			eventsReceived([
+				org(1, "extension.withdrawn", { extension_id: "acme-oncall", version: "1.2.0" }),
+			]),
+		);
+		expect(ids(s)).toEqual(["hub/standup", "acme-flow/gate", "acme-flow/standup"]);
+		expect(s.stale).toBe(true);
+	});
+
+	it("reads again when an extension is offered or a command turned on: only the hub knows what it holds", () => {
+		for (const e of [
+			org(1, "extension.offered", {
+				extension_id: "acme-oncall",
+				name: "On-call",
+				version: "1.3.0",
+			}),
+			org(1, "command.turned_on", { extension_id: "hub", command_id: "standup" }),
+		]) {
+			const s = extensionsReducer(seeded, eventsReceived([e]));
+			expect(ids(s)).toEqual(ids(seeded));
+			expect(s.stale).toBe(true);
+		}
+	});
+
+	it("is current again once the read answered", () => {
+		const stale = extensionsReducer(
+			seeded,
+			eventsReceived([org(1, "command.turned_on", { extension_id: "hub", command_id: "standup" })]),
+		);
+		const s = extensionsReducer(stale, commandsLoaded([hubStandup, gate]));
+		expect(s.stale).toBe(false);
+		expect(ids(s)).toEqual(["hub/standup", "acme-flow/gate"]);
 	});
 });
 

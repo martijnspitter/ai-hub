@@ -29,6 +29,7 @@ link, with the values its command needs; it appears in the command centre only w
 | `settings.notifications` | Go to notification settings | Everywhere | `g n` | `open_settings` |
 | `settings.agent` | Go to my agent's settings | Everywhere | `g e` | `open_settings` |
 | `settings.repos` | Go to the hub's repos | Everywhere | `g h` | `open_settings` |
+| `settings.commands` | Go to the hub's commands | Everywhere | `g f` | `open_settings` |
 | `settings.members` | Go to the hub's members | Everywhere | `g b` | `open_settings` |
 | `settings.connections` | Go to the hub's connections | Everywhere | `g k` | `open_settings` |
 | `settings.about` | Go to the hub's about page | Everywhere | `g o` | `open_settings` |
@@ -150,6 +151,10 @@ link, with the values its command needs; it appears in the command centre only w
 | Action | What it does | Where | Keys | Command |
 |---|---|---|---|---|
 | `extensions.run` | Run a command from an extension | Everywhere |  | `run_command` |
+| `hubCommands.setEnabled` | Turn one of the hub's commands on or off | Everywhere |  |  |
+| `hubCommands.askWithdraw` | Withdraw an extension… | Everywhere |  | `change_withdrawal` |
+| `hubCommands.cancelWithdraw` | Keep the extension | Everywhere |  | `change_withdrawal` |
+| `hubCommands.withdraw` | Withdraw the extension | Everywhere |  |  |
 
 ## Composer
 

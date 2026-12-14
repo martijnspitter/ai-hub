@@ -15,6 +15,7 @@ import { en as commandCentre } from "@/features/command-centre/i18n/en";
 import { en as connections } from "@/features/connections/i18n/en";
 import { en as extensions } from "@/features/extensions/i18n/en";
 import { en as handoffs } from "@/features/handoffs/i18n/en";
+import { en as hubCommands } from "@/features/hub-commands/i18n/en";
 import { en as inbox } from "@/features/inbox/i18n/en";
 import { en as members } from "@/features/members/i18n/en";
 import { en as notices } from "@/features/notices/i18n/en";
@@ -60,6 +61,7 @@ export const translations = mergeTranslations(
 	onboarding,
 	profiles,
 	extensions,
+	hubCommands,
 	placements,
 	repos,
 	search,

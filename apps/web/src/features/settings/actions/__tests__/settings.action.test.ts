@@ -21,6 +21,7 @@ describe("settings actions", () => {
 			["settings.notifications", "notifications"],
 			["settings.agent", "agent"],
 			["settings.repos", "repos"],
+			["settings.commands", "commands"],
 			["settings.members", "members"],
 			["settings.connections", "connections"],
 			["settings.about", "about"],

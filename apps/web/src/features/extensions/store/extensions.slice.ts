@@ -14,8 +14,12 @@ import {
 	COMMAND_FINISHED,
 	COMMAND_INVOKED,
 	COMMAND_STARTED,
+	COMMAND_TURNED_OFF,
+	COMMAND_TURNED_ON,
+	EXTENSION_OFFERED,
 	EXTENSION_REGISTERED,
 	EXTENSION_UNLINKED,
+	EXTENSION_WITHDRAWN,
 } from "./extensions-events";
 
 interface ExtensionsState {
@@ -24,6 +28,8 @@ interface ExtensionsState {
 	readonly commands: CatalogCommand[];
 	/** `list_commands` was read once: the catalog is not just "empty yet". */
 	readonly loaded: boolean;
+	/** An admin changed the hub's commands since the last read (#738): the views that offer the catalog read it again. */
+	readonly stale: boolean;
 	/** Extensions an event changed: a read that comes after it can be older, so it doesn't overwrite them. */
 	readonly changedByEvent: string[];
 	/** The invocations the events told about, by id, oldest first. */
@@ -38,6 +44,7 @@ const initialState: ExtensionsState = {
 	myUserId: null,
 	commands: [],
 	loaded: false,
+	stale: false,
 	changedByEvent: [],
 	invocations: {},
 	forms: {},
@@ -47,7 +54,8 @@ const initialState: ExtensionsState = {
 const emptyForm: FormDraft = { values: {}, refusal: null, tried: false };
 
 // The catalog is seeded by `list_commands` and kept by `extension.registered` (it replaces that extension's commands)
-// and `extension.unlinked`. Only your own unit's events count: the catalog is personal.
+// and `extension.unlinked`. Only your own unit's events count: the catalog is personal. The hub's own commands are the
+// same for everyone: an offer, a withdrawal or a switch drops what is surely gone and asks for a fresh read.
 const extensionsSlice = createSlice({
 	name: "extensions",
 	initialState,
@@ -59,6 +67,7 @@ const extensionsSlice = createSlice({
 				...kept,
 			];
 			state.loaded = true;
+			state.stale = false;
 		},
 		referencesLoaded(state, action: PayloadAction<{ scope: string; items: OverviewReference[] }>) {
 			// Never changed in place, so its readonly arrays are kept as they are.
@@ -98,6 +107,23 @@ const extensionsSlice = createSlice({
 							state.commands = state.commands.filter((c) => c.extensionId !== extension_id);
 							markChanged(state, extension_id);
 						}
+					} else if (isEventOfType(event, EXTENSION_WITHDRAWN)) {
+						const { extension_id } = event.payload;
+						state.commands = state.commands.filter(
+							(c) => c.source !== "hub" || c.extensionId !== extension_id,
+						);
+						state.stale = true;
+					} else if (isEventOfType(event, COMMAND_TURNED_OFF)) {
+						const { extension_id, command_id } = event.payload;
+						state.commands = state.commands.filter(
+							(c) => c.source !== "hub" || c.extensionId !== extension_id || c.id !== command_id,
+						);
+						state.stale = true;
+					} else if (
+						isEventOfType(event, EXTENSION_OFFERED) ||
+						isEventOfType(event, COMMAND_TURNED_ON)
+					) {
+						state.stale = true;
 					} else if (isEventOfType(event, COMMAND_INVOKED)) {
 						const p = event.payload;
 						state.invocations[p.invocation_id] = {
@@ -141,6 +167,7 @@ export interface ExtensionsRootState {
 }
 
 export const selectLoaded = (state: ExtensionsRootState) => state.extensions.loaded;
+export const selectStale = (state: ExtensionsRootState) => state.extensions.stale;
 export const selectCommands = (state: ExtensionsRootState) => state.extensions.commands;
 export const selectInvocations = (state: ExtensionsRootState) => state.extensions.invocations;
 export const selectMyUserId = (state: ExtensionsRootState) => state.extensions.myUserId;
