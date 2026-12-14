@@ -83,6 +83,7 @@ func ownerAsks(t *testing.T, r rig) []client.Ask {
 // A limited turn isn't a failure: the same session waits (reported waiting, with the time it waits until), the item stays
 // open, the owner is told once, and when the reset has passed the session is resumed with the prompt to carry on (#340).
 func TestALimitedTurnWaitsAndResumesTheSameSession(t *testing.T) {
+	t.Parallel()
 	r, cfg, clk := limitRig(t, 1, "")
 	run(t, cfg)
 	msg := dm(t, r.anna, "anna/agent", "Port the billing tests")
@@ -129,6 +130,7 @@ func TestALimitedTurnWaitsAndResumesTheSameSession(t *testing.T) {
 // A sub-agent stopped by a limit pauses: it doesn't end, its lead isn't woken, and it carries on in its own session after
 // the reset (#340). A turn on another model isn't held by it.
 func TestALimitedSubAgentPausesAndTheLeadIsNotWoken(t *testing.T) {
+	t.Parallel()
 	r, cfg, clk := limitRig(t, 1, "sub-agent", "FAKE_HARNESS_SWARM=start")
 	cfg.Model, cfg.SubAgentModel = "opus-lead", "haiku-sub"
 	swarm, lead := leadASwarm(t, r, cfg)
@@ -160,6 +162,7 @@ func TestALimitedSubAgentPausesAndTheLeadIsNotWoken(t *testing.T) {
 
 // A restarted daemon keeps waiting: the pause is on the session's note, and it reads it back instead of trying at once.
 func TestARestartedDaemonKeepsWaitingForTheLimit(t *testing.T) {
+	t.Parallel()
 	r, cfg, clk := limitRig(t, 1, "")
 	stop := run(t, cfg)
 	first := dm(t, r.anna, "anna/agent", "Port the billing tests")
@@ -181,6 +184,7 @@ func TestARestartedDaemonKeepsWaitingForTheLimit(t *testing.T) {
 
 // pi's `--mode json` exits 0 when a 429 cut the turn off: the limit is read from the events, not the exit code.
 func TestAPiTurnThatHitTheLimitAndExitedZeroWaits(t *testing.T) {
+	t.Parallel()
 	r, cfg, clk := limitRig(t, 1, "", "FAKE_HARNESS_LIMIT_STYLE=pi")
 	run(t, cfg)
 	msg := dm(t, r.anna, "anna/agent", "Port the billing tests")
@@ -199,6 +203,7 @@ func TestAPiTurnThatHitTheLimitAndExitedZeroWaits(t *testing.T) {
 // A turn that failed for another reason, after tool output that mentions a limit, is an ordinary failure: no pause,
 // no owner ask, no retry loop outside MaxAttempts.
 func TestAFailedTurnWhoseToolOutputMentionsALimitIsNoLimit(t *testing.T) {
+	t.Parallel()
 	r, cfg, _ := limitRig(t, 0, "", "FAKE_HARNESS_LIMIT_STYLE=pi", "FAKE_HARNESS_NOISY_FAILURE=1")
 	run(t, cfg)
 	msg := dm(t, r.anna, "anna/agent", "Port the billing tests")
@@ -233,6 +238,7 @@ func slicesEqual(got []string, want ...string) bool {
 // A reset further away than the window (a weekly cap) isn't waited out silently: the notice is a question, and answering
 // stop stops the swarm at work (#340).
 func TestAResetBeyondTheWindowAsksWaitOrStop(t *testing.T) {
+	t.Parallel()
 	far := strconv.FormatInt(time.Now().Add(72*time.Hour).Unix(), 10)
 	r, cfg, _ := limitRig(t, 1, "sub-agent", "FAKE_HARNESS_SWARM=start", "FAKE_HARNESS_LIMIT_RESET="+far)
 	swarm, _ := leadASwarm(t, r, cfg)

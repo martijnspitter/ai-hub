@@ -29,6 +29,7 @@ func blockWorktrees(t *testing.T, root string) (unblock func()) {
 // Given a thread's first turn, when the worktree can't be created, then its session ends (the harness never saw its
 // id, so resuming it would fail for good) and the next turn starts a fresh one.
 func TestAFailedWorktreeOnTheFirstTurnEndsItsSession(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	root := filepath.Join(realTempDir(t), "worktrees")
 	unblock := blockWorktrees(t, root)
@@ -59,6 +60,7 @@ func TestAFailedWorktreeOnTheFirstTurnEndsItsSession(t *testing.T) {
 
 // Given a session that really exists, when a later turn fails before its harness starts, then it stays resumable.
 func TestAFailedWorktreeOnAResumedSessionKeepsItResumable(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	root := filepath.Join(realTempDir(t), "worktrees")
 	cfg := r.config(daemon.ClaudeCode)

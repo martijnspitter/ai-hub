@@ -97,6 +97,7 @@ func (r *cleanRig) hasBranch(t *testing.T, branch string) bool {
 }
 
 func TestCleanKeepsUnmergedBranchWithGoneUpstreamAndNewerCommit(t *testing.T) {
+	t.Parallel()
 	r := newCleanRig(t)
 	dir, branch := r.worktree(t, "msg_00000000aaaaaaaa")
 	r.squashMerge(t, branch)
@@ -110,6 +111,7 @@ func TestCleanKeepsUnmergedBranchWithGoneUpstreamAndNewerCommit(t *testing.T) {
 }
 
 func TestCleanRemovesSquashMergedBranch(t *testing.T) {
+	t.Parallel()
 	r := newCleanRig(t)
 	dir, branch := r.worktree(t, "msg_00000000bbbbbbbb")
 	r.squashMerge(t, branch)
@@ -120,6 +122,7 @@ func TestCleanRemovesSquashMergedBranch(t *testing.T) {
 }
 
 func TestCleanKeepsGoneUpstreamBranchThatWasNeverMerged(t *testing.T) {
+	t.Parallel()
 	r := newCleanRig(t)
 	dir, branch := r.worktree(t, "msg_00000000cccccccc")
 	git(t, r.home, "push", "-q", "origin", "--delete", branch)
@@ -131,6 +134,7 @@ func TestCleanKeepsGoneUpstreamBranchThatWasNeverMerged(t *testing.T) {
 }
 
 func TestCleanRemovesMergedBranch(t *testing.T) {
+	t.Parallel()
 	r := newCleanRig(t)
 	dir, branch := r.worktree(t, "msg_00000000dddddddd")
 	git(t, r.home, "merge", "-q", "--no-edit", branch)
@@ -141,6 +145,7 @@ func TestCleanRemovesMergedBranch(t *testing.T) {
 }
 
 func TestCleanKeepsDirtyWorktree(t *testing.T) {
+	t.Parallel()
 	r := newCleanRig(t)
 	dir, branch := r.worktree(t, "msg_00000000eeeeeeee")
 	git(t, r.home, "merge", "-q", "--no-edit", branch)
@@ -152,6 +157,7 @@ func TestCleanKeepsDirtyWorktree(t *testing.T) {
 }
 
 func TestCleanDetachedWorktree(t *testing.T) {
+	t.Parallel()
 	r := newCleanRig(t)
 	merged, branch := r.worktree(t, "msg_00000000ffffffff")
 	git(t, r.home, "merge", "-q", "--no-edit", branch)
@@ -171,6 +177,7 @@ func TestCleanDetachedWorktree(t *testing.T) {
 }
 
 func TestConcurrentCleanupsDontRace(t *testing.T) {
+	t.Parallel()
 	r := newCleanRig(t)
 	var dirs []string
 	for _, th := range []string{"msg_0000000hhhhhhhh1", "msg_0000000hhhhhhhh2", "msg_0000000hhhhhhhh3"} {

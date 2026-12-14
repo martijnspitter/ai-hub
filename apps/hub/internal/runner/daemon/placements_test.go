@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -99,6 +100,7 @@ func (h placementsRig) thread(t *testing.T, repo, body string) Turn {
 
 // A folder the owner chose is validated, reported (without its path) and worked in, worktree per thread as before.
 func TestAFolderTheOwnerChoseIsValidatedAndUsed(t *testing.T) {
+	t.Parallel()
 	h := newPlacementsRig(t)
 	apiDir := repoCheckout(t, repoAPI)
 	h.set(t, repoAPI, client.RepoPlacementFolder, apiDir)
@@ -129,6 +131,7 @@ func TestAFolderTheOwnerChoseIsValidatedAndUsed(t *testing.T) {
 
 // The daemon follows the owner's changes without a restart: a new folder, another folder, and back to automatic.
 func TestADaemonFollowsPlacementChangesLive(t *testing.T) {
+	t.Parallel()
 	h := newPlacementsRig(t)
 	run(t, h.cfg)
 	eventually(t, "the daemon reported in", func() bool {
@@ -148,11 +151,9 @@ func TestADaemonFollowsPlacementChangesLive(t *testing.T) {
 	}
 	// Back to automatic: this runner has no other home for the repo, so it says so instead of guessing.
 	h.set(t, repoAPI, client.RepoPlacementAutomatic, "")
-	eventually(t, "the daemon dropped the folder", func() bool {
-		msg := h.post(t, repoAPI, "Third")
-		time.Sleep(300 * time.Millisecond)
-		return len(agentReplies(t, h.anna, msg.Id)) == 1
-	})
+	eventually(t, "the daemon dropped the folder: its inventory lacks the repo", func() bool { return !slices.Contains(h.runnerRepos(t), repoAPI) })
+	msg := h.post(t, repoAPI, "Third")
+	eventually(t, "the daemon says so in the thread", func() bool { return len(agentReplies(t, h.anna, msg.Id)) == 1 })
 }
 
 func (h placementsRig) runnerRepos(t *testing.T) []string {
@@ -168,6 +169,7 @@ func (h placementsRig) runnerRepos(t *testing.T) []string {
 
 // A folder named to this run (--home, HUB_DAEMON_HOMES) wins over the hub's preference for that repo, and the hub is told.
 func TestTheEnvironmentWinsOverTheHubsPreference(t *testing.T) {
+	t.Parallel()
 	h := newPlacementsRig(t)
 	apiHome, other := repoCheckout(t, repoAPI), repoCheckout(t, repoAPI)
 	h.cfg.Homes = append(h.cfg.Homes, daemon.Home{Dir: apiHome, Repos: []string{repoAPI}, Explicit: true})
@@ -185,6 +187,7 @@ func TestTheEnvironmentWinsOverTheHubsPreference(t *testing.T) {
 
 // A home that is only the working directory (not named to this run) doesn't beat the owner's choice.
 func TestTheWorkingDirectoryFallbackDoesNotBeatTheOwnersChoice(t *testing.T) {
+	t.Parallel()
 	h := newPlacementsRig(t)
 	cwd, chosen := repoCheckout(t, repoAPI), repoCheckout(t, repoAPI)
 	h.cfg.Homes = append(h.cfg.Homes, daemon.Home{Dir: cwd, Repos: []string{repoAPI}})
@@ -199,6 +202,7 @@ func TestTheWorkingDirectoryFallbackDoesNotBeatTheOwnersChoice(t *testing.T) {
 
 // Each thing the daemon can find at a folder.
 func TestEachFolderResultIsReportedToTheHub(t *testing.T) {
+	t.Parallel()
 	h := newPlacementsRig(t)
 	notARepo, aFile, otherRemote := realTempDir(t), filepath.Join(realTempDir(t), "file"), repoCheckout(t, "github.com/acme/elsewhere")
 	if err := os.WriteFile(aFile, []byte("x"), 0o600); err != nil {

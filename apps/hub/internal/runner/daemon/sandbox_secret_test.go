@@ -54,6 +54,7 @@ func TestIsolatedCredentialsNeverAppearInArguments(t *testing.T) {
 
 // Inside a real nono sandbox, the harness gets the credential from the file and the file is gone by then.
 func TestIsolatedCredentialReachesTheHarnessInsideNono(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("nono"); err != nil {
 		t.Skip("nono isn't installed")
 	}

@@ -55,6 +55,7 @@ func leadASwarm(t *testing.T, r rig, cfg daemon.Config) (client.Swarm, Turn) {
 // the agent in its own worktree, on the sub-agent model, with its own label, answers in its thread of the swarm
 // channel, can't add sub-agents itself, and is reported done (#175).
 func TestAnOwnerWorkTurnStartsASwarmAndItsSubAgentRuns(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	root := realTempDir(t)
 	cfg := r.config(daemon.ClaudeCode, "FAKE_HARNESS_SWARM=start")
@@ -100,6 +101,7 @@ func TestAnOwnerWorkTurnStartsASwarmAndItsSubAgentRuns(t *testing.T) {
 // A talk-mode session (someone else's message) has no swarm key, so `start_swarm` is refused: it can't reach the
 // owner's rights through sub-agents (ADR-0029).
 func TestATalkModeTurnCantStartASwarm(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	allowAnyoneToWake(t, r.anna)
 	cfg := r.config(daemon.ClaudeCode, "FAKE_HARNESS_SWARM=start")
@@ -120,6 +122,7 @@ func TestATalkModeTurnCantStartASwarm(t *testing.T) {
 // A swarm started with a key this daemon never issued (a forged one, or one made from elsewhere) gets no sub-agent
 // run: the sub-agent fails with the reason and the swarm stops.
 func TestASwarmWithAForgedKeyGetsNoSubAgentRun(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	cfg := r.config(daemon.ClaudeCode)
 	cfg.SwarmPoll = 50 * time.Millisecond
@@ -152,6 +155,7 @@ func TestASwarmWithAForgedKeyGetsNoSubAgentRun(t *testing.T) {
 // A key is only good while the turn it was issued to runs: a sub-agent requested with the lead's (leaked) key after
 // that turn ended is refused, while one requested during the turn ran (the tests above).
 func TestAKeyIsNoGoodAfterItsTurnEnded(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	keyFile := filepath.Join(t.TempDir(), "leaked-key")
 	cfg := r.config(daemon.ClaudeCode, "FAKE_HARNESS_SWARM=start", "FAKE_HARNESS_SWARM_NOADD=1", "FAKE_HARNESS_KEY_OUT="+keyFile)
@@ -185,6 +189,7 @@ func TestAKeyIsNoGoodAfterItsTurnEnded(t *testing.T) {
 // A restarted daemon still runs the sub-agents of the swarms its owner work-mode turns started: it remembers the
 // hashes of its keys in a 0600 file.
 func TestARestartedDaemonStillKnowsItsSwarmKeys(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	root := realTempDir(t)
 	cfg := r.config(daemon.ClaudeCode, "FAKE_HARNESS_SWARM=start", "FAKE_HARNESS_SUB_SLEEP=60s")
@@ -221,6 +226,7 @@ func TestARestartedDaemonStillKnowsItsSwarmKeys(t *testing.T) {
 
 // The lead stops a running sub-agent: the daemon stops its harness and the sub-agent ends as stopped.
 func TestStoppingASubAgentStopsItsHarness(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	ready := filepath.Join(t.TempDir(), "sub-agent-ready")
 	cfg := r.config(daemon.ClaudeCode, "FAKE_HARNESS_SWARM=start", "FAKE_HARNESS_SUB_SLEEP=60s", "FAKE_HARNESS_READY="+ready)
@@ -247,8 +253,10 @@ func TestStoppingASubAgentStopsItsHarness(t *testing.T) {
 // it, so the stop always lands in the window (no sleeps, whatever the load): before the session the hub even refuses
 // the start (mode_not_granted) because the sub-agent is stopping.
 func TestStoppingASubAgentWhileItStartsEndsItAsStopped(t *testing.T) {
+	t.Parallel()
 	for _, point := range []string{"before its session", "before its worktree"} {
 		t.Run(point, func(t *testing.T) {
+			t.Parallel()
 			r := newRig(t)
 			cfg := r.config(daemon.ClaudeCode, "FAKE_HARNESS_SWARM=start", "FAKE_HARNESS_SUB_SLEEP=60s")
 			cfg.Home, cfg.WorktreeRoot, cfg.SwarmPoll = gitRepo(t), realTempDir(t), 50*time.Millisecond

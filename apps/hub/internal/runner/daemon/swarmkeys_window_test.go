@@ -8,6 +8,7 @@ import (
 // A window still open when the daemon stopped ends when its state was last written, not at the restart: a restart
 // never stretches a key's window across the downtime.
 func TestAnOpenWindowEndsWhenTheDaemonWasLastKnownToRun(t *testing.T) {
+	t.Parallel()
 	issued := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
 	lastWrite := issued.Add(2 * time.Minute)
 	w := closeOpenWindow(keyWindow{IssuedAt: issued}, lastWrite)

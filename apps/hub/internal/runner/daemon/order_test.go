@@ -64,6 +64,7 @@ func actedNote(t *testing.T, r rig, thread string) (int, string) {
 // A person's message starts a turn; what the harness did first decides whether its session gets the note. The same
 // with both harnesses' transcripts.
 func TestAPersonTriggeredTurnThatActedBeforeSayingGetsAQuietNote(t *testing.T) {
+	t.Parallel()
 	for _, recipe := range []daemon.Recipe{daemon.Pi, daemon.ClaudeCode} {
 		for _, c := range []struct {
 			fixture string
@@ -77,6 +78,7 @@ func TestAPersonTriggeredTurnThatActedBeforeSayingGetsAQuietNote(t *testing.T) {
 			{"command-then-reply", 1, "Bash"}, // `make check` is not read-only, even after `hub read` in one command line
 		} {
 			t.Run(recipe.Harness+"/"+c.fixture, func(t *testing.T) {
+				t.Parallel()
 				r := newRig(t)
 				run(t, orderConfig(t, r, recipe, c.fixture))
 				msg := dm(t, r.anna, "anna/agent", "Fix the billing rounding bug")
@@ -91,6 +93,7 @@ func TestAPersonTriggeredTurnThatActedBeforeSayingGetsAQuietNote(t *testing.T) {
 
 // Only the fact and the tool's name reach the hub: the transcript (a command, a file name, the plan) stays here.
 func TestTheNoteCarriesNoContentOfTheTranscript(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	run(t, orderConfig(t, r, daemon.ClaudeCode, "edit-then-reply"))
 	msg := dm(t, r.anna, "anna/agent", "Fix the billing rounding bug")
@@ -108,6 +111,7 @@ func TestTheNoteCarriesNoContentOfTheTranscript(t *testing.T) {
 // though the transcript they leave is the same as a turn that acted first. The lead's own first turn (a person asked)
 // is, and counts once.
 func TestASubAgentAndALeadWakeAreNotChecked(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	cfg := orderConfig(t, r, daemon.ClaudeCode, "edit-then-reply")
 	cfg.Env = append(cfg.Env, "FAKE_HARNESS_SWARM=start")

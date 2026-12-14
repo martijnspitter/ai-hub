@@ -13,6 +13,7 @@ import (
 
 // The harness's own error event is read from each harness's output (#710): the message the owner needs to see.
 func TestTheHarnessErrorIsReadFromItsGoldenOutput(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		file   string
 		recipe daemon.Recipe
@@ -36,8 +37,10 @@ func TestTheHarnessErrorIsReadFromItsGoldenOutput(t *testing.T) {
 // A turn the harness ended with an error is a failed turn, however it exited (pi's json mode exits 0): the thread says
 // so, with the harness's message, the session is released as failed, the log says it at WARN, and the item isn't done.
 func TestAHarnessErrorIsAFailedTurnWithItsMessage(t *testing.T) {
+	t.Parallel()
 	for _, style := range []string{"pi", "claude"} {
 		t.Run(style, func(t *testing.T) {
+			t.Parallel()
 			r := newRig(t)
 			recipe := daemon.ClaudeCode
 			if style == "pi" {
@@ -68,6 +71,7 @@ func TestAHarnessErrorIsAFailedTurnWithItsMessage(t *testing.T) {
 
 // The hub's secret guard reads what the thread is told (ADR-0012): a message it refuses is replaced by a note.
 func TestAHarnessErrorThatLooksLikeASecretIsNotPostedInTheThread(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	token := "ghp_" + strings.Repeat("aB3dE5gH7j", 3) + "aB3dE5"
 	run(t, r.config(daemon.Pi, "FAKE_HARNESS_ERROR_STYLE=pi", "FAKE_HARNESS_ERROR_TEXT=bad credentials "+token))

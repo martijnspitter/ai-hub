@@ -231,11 +231,8 @@ type systemHandlers struct {
 	spec map[string]any
 }
 
-func newSystemHandlers(instanceID string, dev bool) (*systemHandlers, error) {
-	doc, err := apispec.Document()
-	if err != nil {
-		return nil, err
-	}
+// newSystemHandlers serves doc, the embedded spec (apispec.Document), which nothing else may change.
+func newSystemHandlers(instanceID string, dev bool, doc map[string]any) (*systemHandlers, error) {
 	id, err := uuid.Parse(instanceID)
 	if err != nil {
 		return nil, fmt.Errorf("instance id: %w", err)

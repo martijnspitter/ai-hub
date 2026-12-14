@@ -9,6 +9,7 @@ import (
 )
 
 func TestHarnessUsageReadsClaudeCodesJSONResult(t *testing.T) {
+	t.Parallel()
 	for name, out := range map[string]string{
 		"an object": `{"type":"result","total_cost_usd":0.42,"usage":{"input_tokens":81000,"output_tokens":6400}}`,
 		"an array":  `[{"type":"system"},{"type":"result","total_cost_usd":0.42,"usage":{"input_tokens":81000,"output_tokens":6400}}]`,
@@ -25,6 +26,7 @@ func TestHarnessUsageReadsClaudeCodesJSONResult(t *testing.T) {
 }
 
 func TestTheModelOptionComesBeforeTheOtherArguments(t *testing.T) {
+	t.Parallel()
 	args := []string{"-p", "hi"}
 	if got := ClaudeCode.WithModel(args, "haiku-sub"); !slices.Equal(got, []string{"--model", "haiku-sub", "-p", "hi"}) {
 		t.Errorf("with a model: %q", got)
@@ -48,6 +50,7 @@ func ptrTo[T any](v T) *T { return &v }
 // Claude Code's result (a golden file): tokens, cache tokens, the cost, and the model that cost most; the result's text
 // is never read.
 func TestClaudeCodesUsageFromAGoldenResult(t *testing.T) {
+	t.Parallel()
 	got := harnessUsage(golden(t, "claude-code.json"))
 	if got.Model != "claude-sonnet-4-5" || *got.CostUSD != 0.4213 || *got.InputTokens != 81000 || *got.OutputTokens != 6400 || *got.CacheReadTokens != 120000 || *got.CacheWriteTokens != 9000 {
 		t.Errorf("%+v", got)
@@ -57,6 +60,7 @@ func TestClaudeCodesUsageFromAGoldenResult(t *testing.T) {
 // pi's `--mode json` stream (a golden file): the assistant's messages are summed, the model is the last one's, and
 // what the user, the tools and the assistant said is never kept.
 func TestPisUsageFromAGoldenEventStream(t *testing.T) {
+	t.Parallel()
 	var s usageScanner
 	_, _ = s.Write(golden(t, "pi.jsonl"))
 	got := s.usage(Usage{})
@@ -81,6 +85,7 @@ func TestPisUsageFromAGoldenEventStream(t *testing.T) {
 // The stream arrives in arbitrary pieces: the same numbers whatever the chunking, and a long line of anything else
 // is never buffered whole.
 func TestUsageScannerReadsAnyChunking(t *testing.T) {
+	t.Parallel()
 	stream := golden(t, "pi.jsonl")
 	var whole usageScanner
 	_, _ = whole.Write(stream)

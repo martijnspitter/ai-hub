@@ -30,6 +30,7 @@ import (
 //
 // docs/demo.md is the same flow by hand, with real Claude Code and pi.
 func TestMVPDemo(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r := newRig(t) // Anna, her agent's token for her daemon, and Bob
 
@@ -154,7 +155,7 @@ func TestMVPDemo(t *testing.T) {
 		}
 		return false
 	})
-	time.Sleep(2 * time.Second) // the agents settle down: no further messages
+	settled(t, r.anna, pingPong, r.agent, bobRunner)
 	msgs := threadMessages(t, r.anna, pingPong)
 	var byAgent []string
 	for _, m := range msgs {
@@ -169,7 +170,7 @@ func TestMVPDemo(t *testing.T) {
 	if !slices.Contains(byAgent, "anna/agent") || !slices.Contains(byAgent, "bob/agent") || len(byAgent) < 4 {
 		t.Fatalf("the agents answered each other: %v", byAgent)
 	}
-	time.Sleep(time.Second)
+	time.Sleep(300 * time.Millisecond) // nothing is open: a message now would be one the guard let through
 	if after := threadMessages(t, r.anna, pingPong); len(after) != len(msgs) {
 		t.Fatalf("the thread kept growing after the loop guard: %d → %d messages", len(msgs), len(after))
 	}

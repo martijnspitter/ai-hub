@@ -37,6 +37,7 @@ func (r *recordingViewer) views() []daemon.View {
 // The owner's "Watch live" reaches the daemon that ran the session within its poll, once, and the hub is told how it went.
 // Without a viewer on the machine the hub refuses the request (nothing is opened).
 func TestWatchLiveOpensTheViewOnTheMachineThatRanTheSessionOnce(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	cfg, runnerID := runnerDaemon(t, r, "laptop")
 	viewer := &recordingViewer{}

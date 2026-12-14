@@ -166,6 +166,7 @@ func recordingProxy(t *testing.T, hub string) (proxy string, bodies func() strin
 // the prompt is the local file with the arguments and the context filled in, in talk mode, in the invocation's thread. The prompt's
 // text never reaches the hub.
 func TestAQueuedCommandRunsAsAnOwnerTriggerTurnFromTheLocalPromptAndNeverSendsThePrompt(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	createDev(t, r.anna)
 	thread := channelThread(t, r.anna, "dev", "Should we build the importer now?")
@@ -244,6 +245,7 @@ func TestAQueuedCommandRunsAsAnOwnerTriggerTurnFromTheLocalPromptAndNeverSendsTh
 // One of the hub's own commands (ADR-0038 amendment 1, #737) runs with nothing linked on this machine: the daemon gets the
 // prompt from the hub as it takes the invocation, fills it in, and the turn is told the instructions are the hub's.
 func TestAHubCommandRunsWithThePromptFromTheHubAndNothingLinked(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	createDev(t, r.anna)
 	thread := channelThread(t, r.anna, "dev", "Where are we on the importer?")
@@ -272,6 +274,7 @@ func TestAHubCommandRunsWithThePromptFromTheHubAndNothingLinked(t *testing.T) {
 // A reference argument (#732): the prompt gets the pull request on one line, with the state and CI the hub resolved when the
 // command ran, and HUB_COMMAND_CONTEXT_JSON the whole item under references.<argument id>.
 func TestAReferenceArgumentReachesThePromptAsOneLineAndTheContextAsTheItem(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	createDev(t, r.anna)
 	thread := channelThread(t, r.anna, "dev", "Can someone look at https://github.com/acme/web-app/pull/812 ?")
@@ -322,6 +325,7 @@ func TestAReferenceLineIsOneLine(t *testing.T) {
 // A runner's daemon gives the turn a token the hub bound to the invocation: owner-trigger scope for what the owner asked, a write
 // command included; and an agent that asks for a write command itself is refused by the daemon, with the reason in the thread.
 func TestARunnersCommandTurnGetsTheInvocationsTokenAndAWriteCommandNeedsTheOwnersAsk(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	createDev(t, r.anna)
 	thread := channelThread(t, r.anna, "dev", "Release day.")
@@ -360,20 +364,22 @@ func TestARunnersCommandTurnGetsTheInvocationsTokenAndAWriteCommandNeedsTheOwner
 
 var extensionDirs sync.Map
 
-// extensionFolderOnce is one folder per test.
+// extensionFolderOnce is one folder per test. It is keyed by the test itself, not its name: with -count a test's name
+// comes again, and its earlier folder is gone.
 func extensionFolderOnce(t *testing.T) string {
 	t.Helper()
-	if dir, ok := extensionDirs.Load(t.Name()); ok {
+	if dir, ok := extensionDirs.Load(t); ok {
 		return dir.(string)
 	}
 	dir := extensionFolder(t)
-	extensionDirs.Store(t.Name(), dir)
+	extensionDirs.Store(t, dir)
 	return dir
 }
 
 // What can't run here ends failed with the reason, in the hub's record and in the thread, and starts no turn: an extension that
 // isn't linked on this machine, a prompt file that is gone, a command without a thread.
 func TestACommandThatCantRunHereFailsWithAReasonAndNoTurn(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	createDev(t, r.anna)
 	thread := channelThread(t, r.anna, "dev", "Anything to ship?")
@@ -423,6 +429,7 @@ func TestACommandThatCantRunHereFailsWithAReasonAndNoTurn(t *testing.T) {
 // The daemon takes only its own agent's invocations: Bob's command for Bob's agent never reaches Anna's daemon, and a stranger's
 // extension folder isn't read for it.
 func TestADaemonRunsOnlyItsOwnAgentsInvocations(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	createDev(t, r.anna)
 	thread := channelThread(t, r.anna, "dev", "Open to all.")

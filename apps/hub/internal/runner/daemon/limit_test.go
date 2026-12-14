@@ -12,6 +12,7 @@ import (
 // Failed turns' last output is classified per harness, with the recipe's patterns (#340): a usage or rate limit, and
 // when it says the limit resets; anything else is an ordinary failure.
 func TestClassifyingAFailedTurnsOutput(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
 	at := func(h, m int) time.Time { return time.Date(2026, 12, 5, h, m, 0, 0, time.UTC) }
 	for _, tc := range []struct {
@@ -48,6 +49,7 @@ func TestClassifyingAFailedTurnsOutput(t *testing.T) {
 
 // A reset that has already passed (a clock that disagrees, a stale message) counts as none: the daemon backs off.
 func TestAResetInThePastIsNotGiven(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
 	got, ok := daemon.ClaudeCode.Limit.Classify("Claude AI usage limit reached|1796457600", now) // 08:00Z
 	if !ok || !got.Reset.IsZero() {
@@ -57,6 +59,7 @@ func TestAResetInThePastIsNotGiven(t *testing.T) {
 
 // Both recipes carry their patterns as data (ADR-0029): a harness without any never classifies a limit.
 func TestARecipeWithoutLimitPatternsNeverLimits(t *testing.T) {
+	t.Parallel()
 	if _, ok := (daemon.LimitRecipe{}).Classify("usage limit reached", time.Now()); ok {
 		t.Fatal("an empty LimitRecipe classified a limit")
 	}
@@ -68,6 +71,7 @@ func TestARecipeWithoutLimitPatternsNeverLimits(t *testing.T) {
 // Only what the harness says went wrong is classified: tool outputs around it (this daemon's code, logs) may mention
 // "429" or "rate limit" and a turn that failed for another reason is an ordinary failure, not a limit to wait out.
 func TestToolOutputThatMentionsALimitIsNotALimit(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
 	noise := "grep: if status == 429 { rate limit exceeded; overloaded, usage limit reached|1796472000 }"
 	piStdout := `{"type":"agent_start"}
@@ -98,6 +102,7 @@ func TestToolOutputThatMentionsALimitIsNotALimit(t *testing.T) {
 // pi's last assistant message decides: an error that a later successful message follows (a retry that worked) is none,
 // and agent_end's messages count when no message_end came before.
 func TestPiErrorTextIsTheLastAssistantMessagesError(t *testing.T) {
+	t.Parallel()
 	errMsg := `{"type":"message_end","message":{"role":"assistant","stopReason":"error","errorMessage":"429 rate limit"}}` + "\n"
 	ok := `{"type":"message_end","message":{"role":"assistant","stopReason":"stop","content":[]}}` + "\n"
 	for name, tc := range map[string]struct{ out, want string }{
@@ -115,6 +120,7 @@ func TestPiErrorTextIsTheLastAssistantMessagesError(t *testing.T) {
 
 // Claude Code: a result that isn't an error is no error text, even when stderr says something.
 func TestClaudeCodeErrorTextNeedsAnErrorResult(t *testing.T) {
+	t.Parallel()
 	if got := daemon.ClaudeCode.Limit.ErrorText([]byte(`{"type":"result","is_error":false,"result":"429"}`), []byte("429"), true); got != "" {
 		t.Fatalf("%q", got)
 	}
@@ -126,6 +132,7 @@ func TestClaudeCodeErrorTextNeedsAnErrorResult(t *testing.T) {
 // Claude Code's plain-text talk mode: stdout is the final answer. An answer that succeeded and mentions a limit is no
 // limit; the same text from a failed turn is.
 func TestClaudeCodePlainTextCountsOnlyWhenTheTurnFailed(t *testing.T) {
+	t.Parallel()
 	answer := []byte("The usage limit feature pauses on a 429 and a limit reached message.")
 	if got := daemon.ClaudeCode.Limit.ErrorText(answer, []byte("limit reached"), false); got != "" {
 		t.Fatalf("a succeeded turn's plain answer is no error text, got %q", got)

@@ -12,6 +12,7 @@ import (
 
 // Two saves racing must leave the file of the last in-memory state, never an older one written late (#483).
 func TestConcurrentSwarmKeySavesLeaveTheLastState(t *testing.T) {
+	t.Parallel()
 	file := filepath.Join(t.TempDir(), "state", "swarm-keys.json")
 	d := New(Config{SwarmKeyFile: file})
 	var wg sync.WaitGroup

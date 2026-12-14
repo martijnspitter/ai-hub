@@ -43,6 +43,7 @@ func (r *gateRig) limit(key string, probe bool, reset time.Time) {
 
 // Without a reset time the wait is 15 minutes, 30, an hour, 2: capped at the end of the window of the first limited turn.
 func TestWithoutAResetTheBackoffGrowsAndIsCappedAtTheWindow(t *testing.T) {
+	t.Parallel()
 	r := newGateRig(t)
 	start := r.now
 	var waits []time.Duration
@@ -69,6 +70,7 @@ func TestWithoutAResetTheBackoffGrowsAndIsCappedAtTheWindow(t *testing.T) {
 
 // A reset the harness reports is when to try again, even far beyond the window.
 func TestAReportedResetIsWhenToTryAgain(t *testing.T) {
+	t.Parallel()
 	r := newGateRig(t)
 	reset := r.now.Add(3 * 24 * time.Hour)
 	r.limit("pi/m", false, reset)
@@ -79,6 +81,7 @@ func TestAReportedResetIsWhenToTryAgain(t *testing.T) {
 
 // One limited turn pauses new turns on the same harness and model, not on another model.
 func TestTheGateIsPerModel(t *testing.T) {
+	t.Parallel()
 	r := newGateRig(t)
 	r.limit("pi/m", false, r.now.Add(time.Hour))
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
@@ -94,6 +97,7 @@ func TestTheGateIsPerModel(t *testing.T) {
 // When the gate opens one turn goes first (a lead's if one waits); the rest wait for it. If it gets through, they
 // follow, leads then sub-agents then other wakes; if it hits the limit again, back to waiting.
 func TestTheGateReopensWithOneProbeLeadsFirst(t *testing.T) {
+	t.Parallel()
 	r := newGateRig(t)
 	r.limit("pi/m", false, r.now.Add(time.Hour))
 	var mu sync.Mutex
@@ -159,6 +163,7 @@ func TestTheGateReopensWithOneProbeLeadsFirst(t *testing.T) {
 
 // A probe that runs a while without hitting the limit again has got through (the grace), not only one that ends.
 func TestAProbeThatRunsOnWithoutALimitOpensTheGate(t *testing.T) {
+	t.Parallel()
 	r := newGateRig(t)
 	r.limit("pi/m", false, r.now.Add(time.Hour))
 	r.advance(time.Hour + time.Second)
@@ -189,6 +194,7 @@ func TestAProbeThatRunsOnWithoutALimitOpensTheGate(t *testing.T) {
 
 // The session's note carries what a restarted daemon reads back.
 func TestTheLimitNoteRoundTrips(t *testing.T) {
+	t.Parallel()
 	r := newGateRig(t)
 	until := r.now.Add(90 * time.Minute)
 	note := r.d.limitNote("claude-opus", until, false)

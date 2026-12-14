@@ -121,6 +121,7 @@ func branchesGone(t *testing.T, home string) bool {
 
 // Two homes: the runner reports both repos, as normalised remotes only, never local paths (ADR-0013).
 func TestTwoHomesPutBothReposInTheInventory(t *testing.T) {
+	t.Parallel()
 	h := newHomesRig(t)
 	run(t, h.cfg)
 	h.knowsRepos(t, repoWeb, repoAPI)
@@ -136,6 +137,7 @@ func TestTwoHomesPutBothReposInTheInventory(t *testing.T) {
 
 // A thread with repo B wakes in a worktree of B's home, and its turn and session say B.
 func TestAThreadWithRepoBWakesInBsWorktree(t *testing.T) {
+	t.Parallel()
 	h := newHomesRig(t)
 	run(t, h.cfg)
 	h.knowsRepos(t, repoWeb, repoAPI)
@@ -158,6 +160,7 @@ func TestAThreadWithRepoBWakesInBsWorktree(t *testing.T) {
 
 // A channel's repo applies to a new thread that names none.
 func TestAChannelsRepoAppliesToANewThread(t *testing.T) {
+	t.Parallel()
 	h := newHomesRig(t)
 	run(t, h.cfg)
 	h.knowsRepos(t, repoWeb, repoAPI)
@@ -176,6 +179,7 @@ func TestAChannelsRepoAppliesToANewThread(t *testing.T) {
 
 // With no repo anywhere, the agent's preferred repo is used, then the first home.
 func TestNoRepoTakesTheAgentsPreferredRepoThenTheFirstHome(t *testing.T) {
+	t.Parallel()
 	h := newHomesRig(t)
 	run(t, h.cfg)
 	h.knowsRepos(t, repoWeb, repoAPI)
@@ -220,6 +224,7 @@ func (h homesRig) chooseMissingFolder(t *testing.T, repo string) {
 // A repo no home has and this runner can't serve (the owner's folder for it isn't there; an automatic one would be
 // cloned, #603): the thread is told, no session starts, and nothing runs in another repo's folder.
 func TestAnUnknownRepoIsRefusedInTheThread(t *testing.T) {
+	t.Parallel()
 	h := newHomesRig(t)
 	stop := run(t, h.cfg)
 	h.knowsRepos(t, repoWeb, repoAPI)
@@ -248,6 +253,7 @@ func TestAnUnknownRepoIsRefusedInTheThread(t *testing.T) {
 
 // A resumed session goes back to the repo it started in, even when the channel's repo changed meanwhile.
 func TestAResumeKeepsItsHome(t *testing.T) {
+	t.Parallel()
 	h := newHomesRig(t)
 	run(t, h.cfg)
 	h.knowsRepos(t, repoWeb, repoAPI)
@@ -273,6 +279,7 @@ func TestAResumeKeepsItsHome(t *testing.T) {
 
 // Worktrees of finished sessions are cleaned up in every home, each from its own repo.
 func TestWorktreesAreCleanedUpPerHome(t *testing.T) {
+	t.Parallel()
 	h := newHomesRig(t)
 	stop := run(t, h.cfg)
 	h.knowsRepos(t, repoWeb, repoAPI)

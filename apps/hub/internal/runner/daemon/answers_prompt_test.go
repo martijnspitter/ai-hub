@@ -12,6 +12,7 @@ import (
 )
 
 func TestTheAnswersNoteNamesTheAsksByIDOnly(t *testing.T) {
+	t.Parallel()
 	r := daemon.ClaudeCode
 	got := r.WithAnswersNote("Go on.", []string{"ask_1", "ask_2"})
 	if want := "answers arrived for your asks ask_1, ask_2: `hub ask show <id>` shows each question with its answer. Go on."; !strings.Contains(got, want) {
@@ -25,6 +26,7 @@ func TestTheAnswersNoteNamesTheAsksByIDOnly(t *testing.T) {
 // #341: three of the agent's asks answered out of order arrive together, and are one wake whose prompt names all
 // three asks by id, never what the answers said.
 func TestSeveralAnswersAreOneWakeThatNamesTheirAsks(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	ctx := context.Background()
 	root := dm(t, r.agent, "anna", "Three questions for you.")

@@ -596,3 +596,10 @@ in an OS sandbox, built per turn (`sandbox.go`):
 ## Tests
 `daemon_test.go` drives the loop against a real hub with `testdata/fakeharness`, a small Go program that stands in for
 pi and Claude Code (it records how it was run and replies in the thread): no model is called in tests or CI.
+
+Each test owns its hub, database, daemon and folders, so they call `t.Parallel()`, at most four at once (`maxParallel`:
+under `-race` more only wait on each other; `-parallel` overrides it). Only a test that sets the environment (`t.Setenv`)
+runs alone. No test sleeps to wait (#749): a turn that must still run while the test acts waits for the test to release
+it (`hold`, `$FAKE_HARNESS_HOLD`), a clock the test moves stands in for grace periods and resets, and a test injects a
+short interval where the daemon's default is seconds (`ResumeBackoff`, `Poll`). A short sleep is left only to show that
+nothing happens.

@@ -63,6 +63,7 @@ func allowAnyoneToWake(t *testing.T, owner *client.ClientWithResponses) {
 // The owner's own message is work mode: in a worktree of the home folder, with the owner's opted-in permission
 // mode. Anyone else's message stays talk mode in the home folder, whatever the permission mode says (#171).
 func TestTheOwnersMessageRunsInWorkModeInAWorktreeAndOthersStayInTalkMode(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	allowAnyoneToWake(t, r.anna)
 	home, root := gitRepo(t), realTempDir(t)
@@ -113,6 +114,7 @@ func TestTheOwnersMessageRunsInWorkModeInAWorktreeAndOthersStayInTalkMode(t *tes
 
 // Without a git repo as the home folder, a work session runs in the home folder itself.
 func TestWorkModeRunsInTheHomeFolderWhenItIsNotAGitRepo(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	cfg := r.config(daemon.Pi)
 	cfg.WorktreeRoot = t.TempDir()
@@ -128,6 +130,7 @@ func TestWorkModeRunsInTheHomeFolderWhenItIsNotAGitRepo(t *testing.T) {
 // A work turn that was denied commands leaves its session waiting, with a note that lists them for the owner. A
 // command with a secret-looking value is redacted by the hub (#184, ADR-0012).
 func TestADeniedCommandInWorkModeLeavesTheSessionWaitingWithANote(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	token := "ghp_" + strings.Repeat("aB3dE5gH7j", 3) + "aB3dE5"
 	cfg := r.config(daemon.ClaudeCode, `FAKE_HARNESS_STDOUT={"type":"result","permission_denials":[`+
@@ -147,6 +150,7 @@ func TestADeniedCommandInWorkModeLeavesTheSessionWaitingWithANote(t *testing.T) 
 
 // A finished work session's worktree goes when its branch is merged, unless the worktree has uncommitted changes.
 func TestWorktreesOfFinishedSessionsAreCleanedUp(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	home, root := gitRepo(t), realTempDir(t)
 	cfg := r.config(daemon.ClaudeCode)
