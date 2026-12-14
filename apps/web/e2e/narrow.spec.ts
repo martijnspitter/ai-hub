@@ -709,6 +709,7 @@ for (const theme of themes) {
 			{
 				extension_id: "acme-flow",
 				extension_name: "Acme flow",
+				source: "linked",
 				id: "gate",
 				kind: "prompt",
 				title: "Is this needed?",

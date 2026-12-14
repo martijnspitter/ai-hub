@@ -2,18 +2,26 @@ import type { CatalogCommand } from "../types/extensions.types";
 
 /** Someone to run: a command offered while `/` is typed at the start of the composer. */
 export interface SlashSuggestion {
-	/** What follows the slash: `gate`, or `acme/gate` where two extensions share the id. */
+	/** What follows the slash: `gate`, or `acme/gate` where another command takes the bare id. */
 	readonly handle: string;
 	readonly label: string;
 }
 
 const MAX_SUGGESTIONS = 8;
 
-/** The id a command is typed with: its own, unless another extension has the same (then `<extension>/<id>`). */
+/**
+ * The id a command is typed with: its own, unless another command competes for it (then `<extension>/<id>`). Your own
+ * linked command wins the bare id over the hub's (ADR-0038 amendment 1): `/gate` is yours, the hub's stays `/hub/gate`.
+ * Two of your own sharing an id both go in full. The CLI's `hub command run` resolves a bare id the same way.
+ */
 export function slashIdOf(command: CatalogCommand, all: readonly CatalogCommand[]): string {
-	return all.some((other) => other !== command && other.id === command.id)
-		? `${command.extensionId}/${command.id}`
-		: command.id;
+	const competes = all.some(
+		(other) =>
+			other !== command &&
+			other.id === command.id &&
+			(command.source === "hub" || other.source === "linked"),
+	);
+	return competes ? `${command.extensionId}/${command.id}` : command.id;
 }
 
 /** Commands whose id starts with the prefix, then those whose id or title contains it. */
@@ -55,7 +63,7 @@ const named = /^([a-z0-9-]+)=(.*)$/;
 /**
  * A composer line that runs a command: `/<id>`, then the first argument as plain words and the others as `key=value`
  * (`/gate 430`, `/standup since=monday`). Null when the text is not a command of the catalog: an unknown `/xyz` is a
- * message like any other, and so is an id that two extensions share and was typed bare.
+ * message like any other, and so is an id that two of your extensions share and was typed bare.
  */
 export function parseSlash(text: string, commands: readonly CatalogCommand[]): SlashRun | null {
 	const line = text.trim();

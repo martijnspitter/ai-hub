@@ -93,7 +93,8 @@ func onReceived(ctx context.Context, q *Queries, e eventstore.Recorded, ev domai
 const CIFreshFor = time.Hour
 
 // onChecksReceived keeps the checks of a commit (a check_suite or check_run delivery adds one, a fetch lists them all) and, when
-// they add up to a finished CI that wasn't announced for this commit and verdict, takes the announcement for this event: the
+// they add up to a finished CI that wasn't announced for this commit and verdict (or was, with fewer checks: #742), takes the
+// announcement for this event: the
 // policy that tells the threads and wakes the agent reads it (CIFinishedBy), so a repeated delivery or fetch finds it taken.
 func onChecksReceived(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.EventReceived) error {
 	key := strings.ToLower(ev.Repository)
@@ -106,7 +107,9 @@ func onChecksReceived(ctx context.Context, q *Queries, e eventstore.Recorded, ev
 		}
 	}
 	for _, c := range ev.Checks {
-		if err := q.UpsertCheck(ctx, UpsertCheckParams{RepoKey: key, HeadSha: ev.HeadSHA, CheckKey: c.Key, Kind: c.Kind, Name: c.Name, Status: c.Status, Conclusion: c.Conclusion, UpdatedAt: e.OccurredAt, Runs: c.Runs}); err != nil {
+		if err := q.UpsertCheck(ctx, UpsertCheckParams{
+			RepoKey: key, HeadSha: ev.HeadSHA, CheckKey: c.Key, Kind: c.Kind, Name: c.Name, Status: c.Status, Conclusion: c.Conclusion, UpdatedAt: e.OccurredAt, Runs: c.Runs, App: c.App,
+		}); err != nil {
 			return err
 		}
 	}
@@ -114,11 +117,7 @@ func onChecksReceived(ctx context.Context, q *Queries, e eventstore.Recorded, ev
 	if err != nil {
 		return err
 	}
-	checks := make([]domain.Check, len(rows))
-	for i, r := range rows {
-		checks[i] = domain.Check{Key: r.CheckKey, Kind: r.Kind, Name: r.Name, Status: r.Status, Conclusion: r.Conclusion, Runs: r.Runs}
-	}
-	ci := domain.CIOf(checks)
+	ci := domain.CIOf(Checks(rows))
 	if !ci.Finished() {
 		return nil
 	}
@@ -128,6 +127,15 @@ func onChecksReceived(ctx context.Context, q *Queries, e eventstore.Recorded, ev
 	}
 	_, err = q.InsertCIFinished(ctx, InsertCIFinishedParams{RepoKey: key, HeadSha: ev.HeadSHA, Outcome: ci.State, EventID: announce, Done: int64(ci.Done), Total: int64(ci.Total), Failed: int64(ci.Failed)})
 	return err
+}
+
+// Checks are the stored checks of a commit as the domain adds them up.
+func Checks(rows []GithubCheck) []domain.Check {
+	out := make([]domain.Check, len(rows))
+	for i, r := range rows {
+		out[i] = domain.Check{Key: r.CheckKey, Kind: r.Kind, Name: r.Name, Status: r.Status, Conclusion: r.Conclusion, Runs: r.Runs, App: r.App}
+	}
+	return out
 }
 
 // staleCI says a fetch found a CI that ended long before: no check of it ended within CIFreshFor of now.

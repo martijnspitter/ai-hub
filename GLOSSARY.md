@@ -270,7 +270,9 @@ agent** on their behalf.
 
 **Extension**:
 A package a team adds to the hub, a git repository with a manifest, that brings **Commands** (and later more). Each person
-installs it on their own runner; its code never runs on the hub.
+installs it on their own runner; its code never runs on the hub. A hub also holds extensions of prompt commands only, whose
+prompts it stores and offers to the whole **Org**: every hub has one, `hub`, with the default commands (`/gate`, `/summarize`, …).
+When a person's own command has the same id, theirs takes the bare `/name` and the hub's stays `/hub/<name>`.
 _Avoid_: plugin, app, add-on, mod
 
 **Command**:
@@ -282,7 +284,9 @@ _Avoid_: slash command, action, skill
 **Command invocation**:
 One run of a **Command**, recorded for an **Agent** (the invoker's own) in a **Thread**, with its arguments checked against the
 command's argument form. It is queued until the daemon on the agent's runner takes it (it waits while the runner is offline), then runs
-one **Turn** in the thread (running), and ends done or failed with a reason. Recording it wakes nobody; the prompt's text stays on the machine.
+one **Turn** in the thread (running), and ends done or failed with a reason. Recording it wakes nobody. A linked extension's prompt stays
+on the machine it was linked from; for one of the hub's own commands, the daemon gets the prompt from the hub, in the version the
+invocation recorded.
 _Avoid_: job, task, call
 
 ## Using the app

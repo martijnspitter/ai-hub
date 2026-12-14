@@ -2,6 +2,7 @@ package domain
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/extmanifest"
@@ -102,7 +103,7 @@ func TestAWriteCommandNeedsAnOwnerTurn(t *testing.T) {
 func TestStartTakesOnlyAQueuedInvocation(t *testing.T) {
 	inv := Invocation{ID: "cmi_1", AgentID: "agt_anna", ThreadID: "msg_1", State: StateQueued}
 	start := func(i Invocation) func(state) ([]kernel.Event, error) {
-		return func(state) ([]kernel.Event, error) { return Start(i, "run_1") }
+		return func(state) ([]kernel.Event, error) { return Start(i, "run_1", "1.0.0") }
 	}
 	kerneltest.Given(t, state{}, none).When(start(inv)).Then(CommandStarted{InvocationID: "cmi_1", AgentID: "agt_anna", RunnerID: "run_1", ThreadID: "msg_1"})
 	for _, taken := range []string{StateRunning, StateDone, StateFailed} {
@@ -126,4 +127,67 @@ func TestFinishEndsARunningInvocation(t *testing.T) {
 	kerneltest.Given(t, state{}, none).When(finish(queued, StateDone, "")).ThenError("invocation_not_running")
 	kerneltest.Given(t, state{}, none).When(finish(done, StateDone, "")).Then()
 	kerneltest.Given(t, state{}, none).When(finish(done, StateFailed, "late")).ThenError("invocation_not_running")
+}
+
+func TestNobodyLinksAnExtensionUnderTheHubsOwnID(t *testing.T) {
+	m := manifest()
+	m.ID = HubExtensionID
+	kerneltest.Given(t, state{}, none).When(func(state) ([]kernel.Event, error) { return Register("usr_anna", m, 0, false) }).ThenError("invalid_manifest")
+}
+
+func TestAHubCommandsInvocationRecordsItsSourceAndVersion(t *testing.T) {
+	read := standup
+	read.Effects = "read"
+	r := Run{
+		InvocationID: "cmi_1", UserID: "usr_anna", ExtensionID: HubExtensionID, AgentID: "agt_anna", InvokerID: "usr_anna", ThreadID: "msg_1",
+		Args: map[string]string{"channel": "eng"}, Source: SourceHub, ExtensionVersion: "1.0.0",
+	}
+	kerneltest.Given(t, state{}, none).When(run(&read, r)).Then(CommandInvoked{
+		InvocationID: "cmi_1", UserID: "usr_anna", ExtensionID: HubExtensionID, CommandID: "standup", Kind: "prompt", Effects: "read",
+		AgentID: "agt_anna", InvokerID: "usr_anna", ThreadID: "msg_1", Args: map[string]string{"channel": "eng", "since": "yesterday"},
+		Source: SourceHub, ExtensionVersion: "1.0.0",
+	})
+}
+
+// An upgrade between run and start: the hub holds other words than the invoker chose, so the invocation ends instead of running them.
+func TestAHubCommandRecordedAgainstAnotherVersionEndsAtStart(t *testing.T) {
+	inv := Invocation{ID: "cmi_1", AgentID: "agt_anna", ThreadID: "msg_1", State: StateQueued, Source: SourceHub, ExtensionVersion: "1.0.0"}
+	start := func(hubVersion string) func(state) ([]kernel.Event, error) {
+		return func(state) ([]kernel.Event, error) { return Start(inv, "run_1", hubVersion) }
+	}
+	started := CommandStarted{InvocationID: "cmi_1", AgentID: "agt_anna", RunnerID: "run_1", ThreadID: "msg_1"}
+	kerneltest.Given(t, state{}, none).When(start("1.0.0")).Then(started)
+	kerneltest.Given(t, state{}, none).When(start("1.1.0")).Then(started,
+		CommandFinished{InvocationID: "cmi_1", AgentID: "agt_anna", State: StateFailed, Reason: ReasonHubVersionChanged, ThreadID: "msg_1"})
+}
+
+func hubManifest() extmanifest.Manifest {
+	return extmanifest.Manifest{ID: HubExtensionID, Name: "Hub", Version: "1.0.0", Commands: []extmanifest.Command{
+		{Kind: "prompt", ID: "summarize", Title: "Summarize", Effects: "read", Prompt: "prompts/summarize.md"},
+	}}
+}
+
+func TestAHubExtensionHoldsAPromptForEachPromptCommand(t *testing.T) {
+	h, err := NewHubExtension(hubManifest(), map[string]string{"summarize": "Summarize {{thread}}."})
+	if err != nil || h.Version != "1.0.0" || h.Command("summarize") == nil || h.Command("gate") != nil || h.Prompts["summarize"] != "Summarize {{thread}}." {
+		t.Fatalf("NewHubExtension: %+v %v", h, err)
+	}
+	script := hubManifest()
+	script.Commands[0].Kind = extmanifest.KindScript
+	other := hubManifest()
+	other.ID = "acme"
+	for name, tc := range map[string]struct {
+		m       extmanifest.Manifest
+		prompts map[string]string
+	}{
+		"no prompt":      {hubManifest(), map[string]string{}},
+		"too long":       {hubManifest(), map[string]string{"summarize": strings.Repeat("a", MaxHubPromptBytes+1)}},
+		"not UTF-8":      {hubManifest(), map[string]string{"summarize": "\xff"}},
+		"script command": {script, map[string]string{"summarize": "x"}},
+		"another id":     {other, map[string]string{"summarize": "x"}},
+	} {
+		if _, err := NewHubExtension(tc.m, tc.prompts); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
 }

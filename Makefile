@@ -34,14 +34,17 @@ web-add: ## Add web dependencies: make web-add PKG="name …" (DEV=1 for devDepe
 	@test -n "$(PKG)" || (echo 'usage: make web-add PKG="name …" [DEV=1]' && exit 2)
 	$(PNPM) add $(if $(DEV),--save-dev) $(PKG)
 
-# A Go module can't embed files outside it, so the hub embeds copies (#142): the spec (internal/shared/apispec) and the hub
-# skill (internal/clients/skills). They are gitignored build output: every target that builds, tests, lints or generates Go
-# depends on assets.
-assets: ## Copy the files the hub embeds (spec, hub skill) into apps/hub (cheap: copies only)
+# A Go module can't embed files outside it, so the hub embeds copies (#142): the spec (internal/shared/apispec), the hub
+# skill (internal/clients/skills) and the hub extension, the commands every hub has (internal/server/hubcommands, #737).
+# They are gitignored build output: every target that builds, tests, lints or generates Go depends on assets.
+assets: ## Copy the files the hub embeds (spec, hub skill, hub commands) into apps/hub (cheap: copies only)
 	cp $(API_SPEC) $(HUB_DIR)/internal/shared/apispec/openapi.yaml
 	rm -rf $(HUB_DIR)/internal/clients/skills/hub
 	mkdir -p $(HUB_DIR)/internal/clients/skills/hub
 	cp -R skills/hub/. $(HUB_DIR)/internal/clients/skills/hub/
+	rm -rf $(HUB_DIR)/internal/server/hubcommands/hub
+	mkdir -p $(HUB_DIR)/internal/server/hubcommands/hub
+	cp -R packages/hub-commands/. $(HUB_DIR)/internal/server/hubcommands/hub/
 
 # What CI's required jobs run, minus what needs a PR or a browser: the roadmap check (needs PR_BODY), e2e (make e2e)
 # and the docker image (make docker). gen-check runs last: it rewrites the generated files, then fails on drift.

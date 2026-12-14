@@ -74,8 +74,12 @@ func (h *Extensions) ListCommands(ctx context.Context, _ api.ListCommandsRequest
 	out := api.ListCommands200JSONResponse{Data: make([]api.Command, len(cmds))}
 	for i, c := range cmds {
 		out.Data[i] = api.Command{
-			ExtensionId: c.ExtensionID, ExtensionName: c.ExtensionName, Id: c.Command.ID, Kind: api.CommandKind(c.Command.Kind),
-			Title: c.Command.Title, Description: c.Command.Description, Effects: api.CommandEffects(c.Command.Effects), Args: toArgs(c.Command.Args),
+			ExtensionId: c.ExtensionID, ExtensionName: c.ExtensionName, Id: c.Command.ID, Source: api.CommandSource(c.Source),
+			Kind: api.CommandKind(c.Command.Kind), Title: c.Command.Title, Description: c.Command.Description,
+			Effects: api.CommandEffects(c.Command.Effects), Args: toArgs(c.Command.Args),
+		}
+		if c.Prompt != "" {
+			out.Data[i].Prompt = &c.Prompt
 		}
 	}
 	return out, nil
@@ -160,12 +164,15 @@ func (h *Extensions) FinishCommandInvocation(ctx context.Context, req api.Finish
 
 func toInvocation(inv app.Invocation) api.CommandInvocation {
 	out := api.CommandInvocation{
-		Id: inv.Row.ID, ExtensionId: inv.Row.ExtensionID, CommandId: inv.Row.CommandID, Kind: inv.Row.Kind, Effects: inv.Row.Effects,
-		ThreadId: inv.Row.ThreadID, Agent: toActor(inv.Agent), Invoker: toActor(inv.Invoker), Args: inv.Args,
-		State: api.CommandInvocationState(inv.Row.State), CreatedAt: inv.Row.CreatedAt,
+		Id: inv.Row.ID, ExtensionId: inv.Row.ExtensionID, CommandId: inv.Row.CommandID, Source: api.CommandSource(inv.Row.Source),
+		Kind: inv.Row.Kind, Effects: inv.Row.Effects, ThreadId: inv.Row.ThreadID, Agent: toActor(inv.Agent), Invoker: toActor(inv.Invoker),
+		Args: inv.Args, State: api.CommandInvocationState(inv.Row.State), CreatedAt: inv.Row.CreatedAt,
 	}
 	if inv.Row.Reason != "" {
 		out.Reason = &inv.Row.Reason
+	}
+	if inv.Prompt != "" {
+		out.Prompt = &inv.Prompt
 	}
 	return out
 }

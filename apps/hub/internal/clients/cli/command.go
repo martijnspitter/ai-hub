@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"io"
+	"os"
 	"sort"
 	"strings"
 	"text/tabwriter"
@@ -10,24 +11,30 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/extmanifest"
 )
 
-// Commands (ADR-0038, #430, glossary: Command, Command invocation): `hub command list` shows what an extension declared, and
-// `hub command run` records an invocation for your own agent (with a person token) or for yourself (with an agent token). The hub
-// checks the arguments and queues the invocation; it wakes nobody and runs nothing.
+// Commands (ADR-0038, #430, glossary: Command, Command invocation): `hub command list` shows the hub's own commands (amendment 1,
+// #737) and what your extensions declared, `hub command show` prints a command's prompt, and `hub command run` records an
+// invocation for your own agent (with a person token) or for yourself (with an agent token). The hub checks the arguments and
+// queues the invocation; it wakes nobody and runs nothing.
 
 func newCommandCmd(opts *options, stdout io.Writer) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "command",
-		Short: "List the commands of your extensions and run one",
-		Long: `Commands come from the extensions you linked (hub extension link). Today they are prompt commands: Markdown your
+		Short: "List the commands you can run, read one's prompt, run one",
+		Long: `Every hub has its own commands (extension hub: gate, standup, summarize, review, ci, decide, release-notes, explain,
+show-me), and you add your own by linking an extension (hub extension link). Today they are prompt commands: Markdown your
 agent follows. A read command may be run by an agent any time; a write command only in a turn its owner started. Somebody
-else's command is never listed or run for you.
+else's linked command is never listed or run for you. When one of yours has the same id as one of the hub's, yours takes the
+bare name and the hub's stays hub/<id>.
 
   hub command list
+  hub command show hub/gate                 # the prompt your agent will follow
+  hub command run summarize --thread msg_…
   hub command run acme-standup/standup --arg since=monday --thread msg_…`,
 	}
-	cmd.AddCommand(newCommandListCmd(opts, stdout), newCommandRunCmd(opts, stdout))
+	cmd.AddCommand(newCommandListCmd(opts, stdout), newCommandShowCmd(opts, stdout), newCommandRunCmd(opts, stdout))
 	return cmd
 }
 
@@ -61,9 +68,9 @@ func newCommandListCmd(opts *options, stdout io.Writer) *cobra.Command {
 				return err
 			}
 			tw := tabwriter.NewWriter(stdout, 0, 2, 2, ' ', 0)
-			_, _ = fmt.Fprintln(tw, "COMMAND\tKIND\tEFFECTS\tARGUMENTS\tTITLE")
+			_, _ = fmt.Fprintln(tw, "COMMAND\tTYPE IT AS\tSOURCE\tKIND\tEFFECTS\tARGUMENTS\tTITLE")
 			for _, c := range cmds {
-				_, _ = fmt.Fprintf(tw, "%s/%s\t%s\t%s\t%s\t%s\n", c.ExtensionId, c.Id, c.Kind, c.Effects, describeArgs(c.Args), c.Title)
+				_, _ = fmt.Fprintf(tw, "%s/%s\t%s\t%s\t%s\t%s\t%s\t%s\n", c.ExtensionId, c.Id, typedAs(c, cmds), c.Source, c.Kind, c.Effects, describeArgs(c.Args), c.Title)
 			}
 			return tw.Flush()
 		},
@@ -92,13 +99,20 @@ func describeArgs(args []client.CommandArg) string {
 	return strings.Join(parts, " ")
 }
 
-// resolveCommand finds "<extension>/<command>", or a bare command id when only one extension has it.
+// resolveCommand finds "<extension>/<command>", or a bare command id: your own linked command when exactly one of your extensions
+// has it (it wins over the hub's, ADR-0038 amendment 1), else the hub's. The web's composer resolves `/name` the same way.
 func resolveCommand(cmds []client.Command, ref string) (client.Command, error) {
-	var matches []client.Command
+	var matches, linked []client.Command
 	for _, c := range cmds {
 		if ref == c.ExtensionId+"/"+c.Id || (!strings.Contains(ref, "/") && ref == c.Id) {
 			matches = append(matches, c)
+			if c.Source == client.CommandSourceLinked {
+				linked = append(linked, c)
+			}
 		}
+	}
+	if len(linked) > 0 && len(linked) < len(matches) {
+		matches = linked // your own take the bare name; the hub's stays hub/<id>
 	}
 	switch len(matches) {
 	case 1:
@@ -112,6 +126,14 @@ func resolveCommand(cmds []client.Command, ref string) (client.Command, error) {
 	}
 	sort.Strings(names)
 	return client.Command{}, &exitError{code: ExitUsage, msg: ref + " is in more than one extension", hint: "say which: " + strings.Join(names, ", ")}
+}
+
+// typedAs is how a command is named bare or in full: the bare id when it resolves to this command, else <extension>/<id>.
+func typedAs(c client.Command, all []client.Command) string {
+	if got, err := resolveCommand(all, c.Id); err == nil && got.ExtensionId == c.ExtensionId {
+		return c.Id
+	}
+	return c.ExtensionId + "/" + c.Id
 }
 
 func parseArgs(pairs []string) (map[string]string, error) {
@@ -137,12 +159,12 @@ func newCommandRunCmd(opts *options, stdout io.Writer) *cobra.Command {
 		Short: "Run a command: queue an invocation for your agent (the hub wakes nobody and runs nothing)",
 		Long: `Records an invocation of a command for your own agent (with your person token) or for yourself (with an agent token),
 in the thread --thread names (any message id of it), after checking the arguments against the command's argument form.
-A bare command id works when only one of your extensions has it.
+A bare command id works when only one of your extensions has it; one of yours wins over the hub's command of that id.
 
 An agent may run a read command any time. A write command works only in a turn its owner started: a session someone else's words
 started is refused (exit code 5, forbidden), and so is a command outside the session's own thread. The invocation is queued: the daemon on your
-agent's runner takes it, reads the prompt from the folder you linked on that machine, and runs one turn in the thread that posts
-the answer there (hub daemon). With no daemon running it waits; with no thread it is refused by the daemon in this version.`,
+agent's runner takes it, gets the prompt (a hub command's from the hub, a linked one's from the folder you linked on that machine),
+and runs one turn in the thread that posts the answer there (hub daemon). With no daemon running it waits; with no thread it is refused by the daemon in this version.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			given, err := parseArgs(argPairs)
@@ -206,4 +228,66 @@ func argFlags(p *client.Problem) *client.Problem {
 	}
 	out.Errors = &errs
 	return &out
+}
+
+// commandPrompt is what `hub command show` prints of a command.
+type commandPrompt struct {
+	Command string `json:"command"`
+	Source  string `json:"source"`
+	Effects string `json:"effects"`
+	Prompt  string `json:"prompt"`
+	Folder  string `json:"folder,omitempty"`
+}
+
+func newCommandShowCmd(opts *options, stdout io.Writer) *cobra.Command {
+	return &cobra.Command{
+		Use:   "show <extension>/<command>",
+		Short: "Print a command's prompt: the instructions your agent follows when it runs",
+		Long: `Prints the prompt of a command, placeholders ({{thread}}, {{arg.<id>}}) as written, so you can read what your agent will
+follow before you run it. A hub command's prompt comes from the hub; a linked command's from the folder it was linked from on
+this machine (it never goes to the hub, so on another machine there is nothing to show). Resolves a bare id like hub command run.`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			s, err := newSession(opts)
+			if err != nil {
+				return err
+			}
+			cmds, err := fetchCommands(cmd, s)
+			if err != nil {
+				return err
+			}
+			c, err := resolveCommand(cmds, args[0])
+			if err != nil {
+				return err
+			}
+			out := commandPrompt{Command: c.ExtensionId + "/" + c.Id, Source: string(c.Source), Effects: string(c.Effects)}
+			if c.Source == client.CommandSourceHub {
+				if c.Prompt == nil {
+					return &exitError{code: ExitError, msg: "the hub sent no prompt for " + out.Command, hint: "upgrade hub, or try again"}
+				}
+				out.Prompt = *c.Prompt
+			} else {
+				dir, ok := linkedDirFor(opts.sys, s.server)(c.ExtensionId)
+				if !ok {
+					return &exitError{
+						code: ExitNotFound, msg: "the prompt of " + out.Command + " stays on the machine it was linked from",
+						hint: "run this where the extension is linked (hub extension list shows its folder)",
+					}
+				}
+				if out.Prompt, err = extmanifest.ReadPrompt(os.DirFS(dir), c.Id); err != nil {
+					return &exitError{code: ExitError, msg: err.Error(), hint: "fix the folder, or link it again (hub extension link <folder>)"}
+				}
+				out.Folder = dir
+			}
+			if opts.json {
+				return encode(stdout, out)
+			}
+			from := "the hub"
+			if out.Folder != "" {
+				from = out.Folder
+			}
+			_, err = fmt.Fprintf(stdout, "%s (%s, effects: %s; prompt from %s)\n\n%s\n", out.Command, out.Source, out.Effects, from, strings.TrimRight(out.Prompt, "\n"))
+			return err
+		},
+	}
 }

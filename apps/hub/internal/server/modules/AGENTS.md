@@ -140,8 +140,15 @@ column on `messages` (`search`, config `hub_search`), so edits, deletes and rebu
   is linked to are not recorded. `Place` (messaging's, as for the Overview's update) says who may link or unlink.
 
 ## Extensions (ADR-0038, #430)
-`extensions` holds a person's declared catalog and the invocations of its commands. **It never reads or runs extension code and never sees a prompt's text**:
-`extension.registered` carries ids, titles, argument forms and effects (the same `extmanifest.CheckCatalog` the CLI runs), nothing else.
+`extensions` holds a person's declared catalog, the hub's own commands, and the invocations of both. **It never reads or runs extension code and never sees
+a linked extension's prompt text**: `extension.registered` carries ids, titles, argument forms and effects (the same `extmanifest.CheckCatalog` the CLI
+runs), nothing else.
+- **The hub extension** (ADR-0038 amendment 1, #737): `hub-server` embeds `packages/hub-commands` (`internal/server/hubcommands`, a `make assets` copy) and
+  serves it as extension `hub` to every member, next to their linked commands (`list_commands`, with each `prompt`). No rows of its own: `hubcommands.Load`
+  checks it (`extmanifest`, `domain.NewHubExtension`: prompt commands only, a size cap) and runs each prompt through `secretguard.Scan` when the server
+  starts; a failure stops the start. `hub` can't be linked (`invalid_manifest`). An invocation of one records `source: hub` and the extension's
+  `version`; `start_command_invocation` hands that daemon the `prompt`, and one recorded against another version (an upgrade between run and start)
+  ends `failed` as it is taken (`domain.Start`). The prompt is never in an event or any other response.
 - **Personal**: every query is keyed by the installer (a person, or an agent's owner). Someone else's command is `command_not_found` (404), the
   same answer as for one that doesn't exist. Linking is `x-person-only`.
 - **`run_command` records `command.invoked`** (state `queued`, read model `command_invocations`) for the invoker's own agent. No inbox item, no wake:

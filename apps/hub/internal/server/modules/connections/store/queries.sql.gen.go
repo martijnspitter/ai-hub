@@ -174,7 +174,7 @@ func (q *Queries) CIFinishedBy(ctx context.Context, eventID string) (GithubCiFin
 }
 
 const checksOfCommit = `-- name: ChecksOfCommit :many
-SELECT repo_key, head_sha, check_key, kind, name, status, conclusion, updated_at, runs FROM github_checks WHERE repo_key = $1 AND head_sha = $2 ORDER BY check_key
+SELECT repo_key, head_sha, check_key, kind, name, status, conclusion, updated_at, runs, app FROM github_checks WHERE repo_key = $1 AND head_sha = $2 ORDER BY check_key
 `
 
 type ChecksOfCommitParams struct {
@@ -201,6 +201,7 @@ func (q *Queries) ChecksOfCommit(ctx context.Context, arg ChecksOfCommitParams) 
 			&i.Conclusion,
 			&i.UpdatedAt,
 			&i.Runs,
+			&i.App,
 		); err != nil {
 			return nil, err
 		}
@@ -213,7 +214,7 @@ func (q *Queries) ChecksOfCommit(ctx context.Context, arg ChecksOfCommitParams) 
 }
 
 const checksOfItems = `-- name: ChecksOfItems :many
-SELECT i.repo_key, i.number, c.kind, c.status, c.conclusion, c.check_key, c.name, c.runs
+SELECT i.repo_key, i.number, c.kind, c.status, c.conclusion, c.check_key, c.name, c.runs, c.app
 FROM github_items i JOIN github_checks c ON c.repo_key = i.repo_key AND c.head_sha = i.head_sha
 WHERE i.head_sha <> '' AND i.repo_key || '#' || i.number::text = ANY($1::text[])
 ORDER BY i.repo_key, i.number, c.check_key
@@ -228,6 +229,7 @@ type ChecksOfItemsRow struct {
 	CheckKey   string
 	Name       string
 	Runs       *int64
+	App        string
 }
 
 // The checks of the head commits of the items "repo_key#number" (#424).
@@ -249,6 +251,7 @@ func (q *Queries) ChecksOfItems(ctx context.Context, keys []string) ([]ChecksOfI
 			&i.CheckKey,
 			&i.Name,
 			&i.Runs,
+			&i.App,
 		); err != nil {
 			return nil, err
 		}
@@ -400,7 +403,10 @@ func (q *Queries) HealthOfConnections(ctx context.Context, ids []string) ([]Conn
 
 const insertCIFinished = `-- name: InsertCIFinished :execrows
 INSERT INTO github_ci_finished (repo_key, head_sha, outcome, event_id, done, total, failed)
-VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+ON CONFLICT (repo_key, head_sha, outcome) DO UPDATE SET
+    event_id = EXCLUDED.event_id, done = EXCLUDED.done, total = EXCLUDED.total, failed = EXCLUDED.failed
+WHERE EXCLUDED.total > github_ci_finished.total
 `
 
 type InsertCIFinishedParams struct {
@@ -413,7 +419,8 @@ type InsertCIFinishedParams struct {
 	Failed  int64
 }
 
-// A finished CI of a commit, once per verdict: no row inserted means it was announced (or seen) already. event_id is empty for a
+// A finished CI of a commit, once per verdict and again when it finishes with more checks than announced (#742: a check suite
+// GitHub requested after the others ended): no row written means it was announced (or seen) already. event_id is empty for a
 // CI the hub learned of long after it ended, which is no news.
 func (q *Queries) InsertCIFinished(ctx context.Context, arg InsertCIFinishedParams) (int64, error) {
 	result, err := q.db.Exec(ctx, insertCIFinished,
@@ -1343,10 +1350,11 @@ func (q *Queries) UnknownLinearOfMessage(ctx context.Context, messageID string) 
 }
 
 const upsertCheck = `-- name: UpsertCheck :exec
-INSERT INTO github_checks (repo_key, head_sha, check_key, kind, name, status, conclusion, updated_at, runs)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO github_checks (repo_key, head_sha, check_key, kind, name, status, conclusion, updated_at, runs, app)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 ON CONFLICT (repo_key, head_sha, check_key) DO UPDATE SET
-    kind = EXCLUDED.kind, name = EXCLUDED.name, status = EXCLUDED.status, conclusion = EXCLUDED.conclusion, updated_at = EXCLUDED.updated_at, runs = EXCLUDED.runs
+    kind = EXCLUDED.kind, name = EXCLUDED.name, status = EXCLUDED.status, conclusion = EXCLUDED.conclusion, updated_at = EXCLUDED.updated_at, runs = EXCLUDED.runs,
+    app = COALESCE(NULLIF(EXCLUDED.app, ''), github_checks.app)
 `
 
 type UpsertCheckParams struct {
@@ -1359,9 +1367,11 @@ type UpsertCheckParams struct {
 	Conclusion string
 	UpdatedAt  time.Time
 	Runs       *int64
+	App        string
 }
 
 // One check suite or run of a commit as a delivery or a fetch says it (#424).
+// An event that doesn't say the check's app (recorded before #742) keeps the one known.
 func (q *Queries) UpsertCheck(ctx context.Context, arg UpsertCheckParams) error {
 	_, err := q.db.Exec(ctx, upsertCheck,
 		arg.RepoKey,
@@ -1373,6 +1383,7 @@ func (q *Queries) UpsertCheck(ctx context.Context, arg UpsertCheckParams) error 
 		arg.Conclusion,
 		arg.UpdatedAt,
 		arg.Runs,
+		arg.App,
 	)
 	return err
 }
