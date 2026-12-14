@@ -29,6 +29,7 @@ export function CardView({ card, approval }: { card: CardViewModel; approval: Ap
 					confirming={card.confirming}
 					note={card.note}
 					askContext={card.askContext}
+					answerNote={card.answerNote}
 					onToggleContext={() =>
 						approval.onToggleContext(card.askId, card.askContext?.expanded === true)
 					}
@@ -38,6 +39,8 @@ export function CardView({ card, approval }: { card: CardViewModel; approval: Ap
 						confirmYes: translate("card.approval.confirmYes"),
 						confirmNo: translate("card.approval.confirmNo"),
 						addNote: translate("card.approval.addNote"),
+						answerNote: translate("card.approval.answerNote"),
+						markdown: markdownLabels(),
 					}}
 					onOpenNote={() => approval.onOpenNote(card.askId)}
 					onChangeNote={(text) => approval.onChangeNote(card.askId, text)}

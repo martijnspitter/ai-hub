@@ -11,8 +11,8 @@ INSERT INTO extension_commands (user_id, extension_id, id, position, kind, title
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
 
 -- name: InsertInvocation :exec
-INSERT INTO command_invocations (id, user_id, extension_id, command_id, kind, effects, agent_id, invoker_id, thread_id, args, event_id, created_at, scope)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, sqlc.narg(thread_id), $9, $10, $11, $12);
+INSERT INTO command_invocations (id, user_id, extension_id, command_id, kind, effects, agent_id, invoker_id, thread_id, args, event_id, created_at, scope, source, extension_version)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, sqlc.narg(thread_id), $9, $10, $11, $12, $13, $14);
 
 -- name: CountExtensions :one
 SELECT count(*) FROM extensions WHERE user_id = $1;

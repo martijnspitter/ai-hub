@@ -37,6 +37,7 @@ const root = message(
 const gate: Command = {
 	extension_id: "acme-flow",
 	extension_name: "Acme flow",
+	source: "linked",
 	id: "gate",
 	kind: "prompt",
 	title: "Is this needed?",
@@ -63,6 +64,7 @@ const gate: Command = {
 const standup: Command = {
 	extension_id: "acme-flow",
 	extension_name: "Acme flow",
+	source: "linked",
 	id: "standup",
 	kind: "prompt",
 	title: "Write my standup",

@@ -46,6 +46,17 @@ func runCommand(t *testing.T, c *client.ClientWithResponses, ext, cmd, thread st
 	return r
 }
 
+// linkedOnly leaves out the hub's own commands (ADR-0038 amendment 1), which every member has: what a person linked.
+func linkedOnly(cmds []client.Command) []client.Command {
+	var out []client.Command
+	for _, c := range cmds {
+		if c.Source == client.CommandSourceLinked {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
 func wantExtProblem(t *testing.T, what string, status int, code string, got int, p *client.Problem) {
 	t.Helper()
 	if got != status || p == nil || p.Code != code || p.Hint == nil || *p.Hint == "" {
@@ -60,18 +71,19 @@ func TestLinkingAnExtensionIsPersonalAndReplacesTheCatalog(t *testing.T) {
 
 	linkStandup(t, w.anna)
 	list, _ := w.anna.ListCommandsWithResponse(ctx)
-	if list.JSON200 == nil || len(list.JSON200.Data) != 2 || list.JSON200.Data[0].Id != "standup" || list.JSON200.Data[0].ExtensionName != "Standup" {
+	if list.JSON200 == nil || len(linkedOnly(list.JSON200.Data)) != 2 || linkedOnly(list.JSON200.Data)[0].Id != "standup" ||
+		linkedOnly(list.JSON200.Data)[0].ExtensionName != "Standup" || linkedOnly(list.JSON200.Data)[0].Prompt != nil {
 		t.Fatalf("list_commands: %d %s", list.StatusCode(), list.Body)
 	}
 	// Her agent lists them too (the owner's catalog); nobody else sees a thing.
-	if r, _ := w.annasAgent.ListCommandsWithResponse(ctx); r.JSON200 == nil || len(r.JSON200.Data) != 2 {
+	if r, _ := w.annasAgent.ListCommandsWithResponse(ctx); r.JSON200 == nil || len(linkedOnly(r.JSON200.Data)) != 2 {
 		t.Fatalf("the agent's list_commands: %d %s", r.StatusCode(), r.Body)
 	}
 	if r, _ := w.annasAgent.ListExtensionsWithResponse(ctx); r.JSON200 == nil || len(r.JSON200.Data) != 1 || len(r.JSON200.Data[0].Commands) != 2 {
 		t.Fatalf("the agent's list_extensions: %d %s", r.StatusCode(), r.Body)
 	}
 	for name, c := range map[string]*client.ClientWithResponses{"bob": w.bob, "carol": w.carol} {
-		if r, _ := c.ListCommandsWithResponse(ctx); r.JSON200 == nil || len(r.JSON200.Data) != 0 {
+		if r, _ := c.ListCommandsWithResponse(ctx); r.JSON200 == nil || len(linkedOnly(r.JSON200.Data)) != 0 {
 			t.Fatalf("%s sees Anna's commands: %d %s", name, r.StatusCode(), r.Body)
 		}
 	}
@@ -83,7 +95,7 @@ func TestLinkingAnExtensionIsPersonalAndReplacesTheCatalog(t *testing.T) {
 	if r, _ := w.anna.RegisterExtensionWithResponse(ctx, &client.RegisterExtensionParams{IdempotencyKey: key()}, again); r.JSON201 == nil || len(r.JSON201.Commands) != 1 || r.JSON201.Version != "0.2.0" {
 		t.Fatalf("link again: %d %s", r.StatusCode(), r.Body)
 	}
-	if r, _ := w.anna.ListCommandsWithResponse(ctx); len(r.JSON200.Data) != 1 {
+	if r, _ := w.anna.ListCommandsWithResponse(ctx); len(linkedOnly(r.JSON200.Data)) != 1 {
 		t.Fatalf("the catalog was not replaced: %s", r.Body)
 	}
 
@@ -105,7 +117,7 @@ func TestLinkingAnExtensionIsPersonalAndReplacesTheCatalog(t *testing.T) {
 	if r, _ := w.anna.UnlinkExtensionWithResponse(ctx, "acme-standup", &client.UnlinkExtensionParams{IdempotencyKey: key()}); r.StatusCode() != http.StatusNoContent {
 		t.Fatalf("unlink: %d %s", r.StatusCode(), r.Body)
 	}
-	if r, _ := w.anna.ListCommandsWithResponse(ctx); len(r.JSON200.Data) != 0 {
+	if r, _ := w.anna.ListCommandsWithResponse(ctx); len(linkedOnly(r.JSON200.Data)) != 0 {
 		t.Fatalf("commands after unlinking: %s", r.Body)
 	}
 }

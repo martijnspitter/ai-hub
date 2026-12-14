@@ -1698,7 +1698,8 @@ export interface paths {
          * The extensions I linked
          * @description The extensions linked by you (with a person token) or by your agent's owner (with an agent token), each with the
          *     commands it declared (ADR-0038). The catalog is personal: nobody else's extension is ever listed. The hub holds
-         *     only what the manifest declares; a prompt's text never reaches it.
+         *     only what a linked manifest declares; a linked extension's prompt text never reaches it. The hub's own extension
+         *     (`hub`, ADR-0038 amendment 1) isn't listed here: its commands are in `list_commands`.
          */
         get: operations["list_extensions"];
         put?: never;
@@ -1707,7 +1708,8 @@ export interface paths {
          * @description Registers what the `hub` CLI read from an extension's `hub-extension.toml` on your machine (`hub extension link`): its
          *     id, name, version and commands with their argument forms and effects. Linking an id again **replaces** its catalog.
          *     The catalog is personal (ADR-0038 decision 7): only you, and your agent, see and run it. The hub checks the same
-         *     rules as the CLI (422 `invalid_manifest`) and never reads or runs code: the request has no prompt text. At most 20
+         *     rules as the CLI (422 `invalid_manifest`) and never reads or runs code: the request has no prompt text. The id `hub`
+         *     is the hub's own extension (ADR-0038 amendment 1) and can't be linked (422 `invalid_manifest`). At most 20
          *     extensions (409 `too_many_extensions`). Owner-only (ADR-0027): agent tokens get 403 `person_only`.
          */
         post: operations["register_extension"];
@@ -1747,8 +1749,13 @@ export interface paths {
         };
         /**
          * The commands I can run
-         * @description Every command of the extensions you linked (a person token), or that your agent's owner linked (an agent token), as
-         *     one list for `hub command list` and the command centre. Personal: nobody else's commands appear.
+         * @description Every command you can run, as one list for `hub command list`, `/` in the composer and the command centre: the hub's
+         *     own commands (`source: hub`, extension `hub`, the same for every member: ADR-0038 amendment 1), then those of the
+         *     extensions you linked (a person token) or your agent's owner linked (an agent token; `source: linked`). Linked
+         *     commands are personal: nobody else's appear. A hub command carries its `prompt`, so anyone can read what their
+         *     agent will follow before running it (`hub command show`); a linked command never does (its text stays on the
+         *     machine). When a linked command has the same id as a hub one, the linked one takes the bare name (`/gate`) and the
+         *     hub's stays `hub/gate`: clients resolve it, this list holds both.
          */
         get: operations["list_commands"];
         put?: never;
@@ -1775,8 +1782,8 @@ export interface paths {
          *     in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
          *     pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
          *     wrong with the value), so a client puts it on the argument's field without reading the message (#680). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
-         *     must be in your catalog (or your owner's, for an agent): someone else's personal command is 404
-         *     `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
+         *     must be one of the hub's (extension `hub`, anyone may run it) or in your catalog (or your owner's, for an agent):
+         *     someone else's personal command is 404 `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
          *     a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
          *     names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
          *     The invocation is **queued**: this operation wakes nobody and runs nothing. The daemon on the agent's runner takes it
@@ -1825,8 +1832,13 @@ export interface paths {
         /**
          * Take a queued invocation to run it (daemon)
          * @description The daemon takes a `queued` invocation of its agent: it becomes `running` (event `command.started`, in the
-         *     invocation's thread). 409 `invocation_taken` when another process took it first or it isn't queued any more; 404
-         *     `invocation_not_found` for one that isn't the caller's agent's. Agent tokens only, never a session token.
+         *     invocation's thread). For a hub command (`source: hub`) the response carries the `prompt` the agent follows, in the
+         *     version the invocation recorded, so the daemon reads no local file; a linked command's prompt stays on the runner.
+         *     When the hub was upgraded between the run and the start and holds another version of that command, the invocation
+         *     is taken and ends `failed` at once (event `command.finished`, a `reason`, no `prompt`): its agent would follow other
+         *     words than the invoker chose, so they run it again. 409 `invocation_taken` when another process took it first or it
+         *     isn't queued any more; 404 `invocation_not_found` for one that isn't the caller's agent's. Agent tokens only, never
+         *     a session token.
          */
         post: operations["start_command_invocation"];
         delete?: never;
@@ -4383,11 +4395,13 @@ export interface components {
             registered_at: string;
             commands: components["schemas"]["CommandDeclaration"][];
         };
-        /** @description A command in the caller's catalog (glossary: Command). */
+        /** @description A command the caller can run: one of the hub's, or one of their catalog's (glossary: Command). */
         Command: {
+            /** @description `hub` for the hub's own commands; a linked extension's id otherwise. */
             extension_id: string;
             extension_name: string;
             id: string;
+            source: components["schemas"]["CommandSource"];
             /** @enum {string} */
             kind: "prompt";
             title: string;
@@ -4395,7 +4409,19 @@ export interface components {
             /** @enum {string} */
             effects: "read" | "write";
             args: components["schemas"]["CommandArg"][];
+            /**
+             * @description A hub command's prompt (`source: hub` only): the Markdown its invoker's agent follows, with its placeholders
+             *     (`{{thread}}`, `{{arg.<id>}}`) as written, so anyone can read it before running it. Never present for a linked
+             *     command: its text stays on the machine it was linked from.
+             */
+            prompt?: string;
         };
+        /**
+         * @description Where a command comes from (ADR-0038 amendment 1): `hub`, the hub's own extension that every member has (its prompts
+         *     are on the hub); `linked`, an extension a person linked from their machine (its prompts stay there).
+         * @enum {string}
+         */
+        CommandSource: "hub" | "linked";
         RunCommandRequest: {
             /** @description Any message id (`msg_…`) of the thread the command runs in. Absent: the invocation belongs to no thread. */
             thread?: string;
@@ -4410,6 +4436,7 @@ export interface components {
             id: string;
             extension_id: string;
             command_id: string;
+            source: components["schemas"]["CommandSource"];
             kind: string;
             effects: string;
             /** @description The thread it runs in (its root message id), if any. */
@@ -4423,8 +4450,13 @@ export interface components {
                 [key: string]: string;
             };
             state: components["schemas"]["CommandInvocationState"];
-            /** @description Why it failed (`failed` only), the daemon's own short sentence. */
+            /** @description Why it failed (`failed` only): the daemon's own short sentence, or the hub's when it ended one at start. */
             reason?: string;
+            /**
+             * @description The prompt the agent follows, placeholders as written: only in `start_command_invocation`'s response, only for a
+             *     hub command (`source: hub`), and only to the daemon of the invocation's own agent. Absent everywhere else.
+             */
+            prompt?: string;
             /** Format: date-time */
             created_at: string;
         };
@@ -5599,10 +5631,14 @@ export interface components {
         /** @description The payload of `command.invoked` (extensions module): a command run for an agent, queued. Never holds a prompt's text. */
         CommandInvokedPayload: {
             invocation_id: string;
-            /** @description The installer, whose catalog holds the command. */
+            /** @description The installer, whose catalog holds the command; for a hub command, the person whose agent runs it. */
             user_id: string;
             extension_id: string;
             command_id: string;
+            /** @description `hub` for a hub command (ADR-0038 amendment 1); absent for a linked one. */
+            source?: string;
+            /** @description The version of the hub extension the invocation was recorded against (hub commands only); its prompt runs in that version. */
+            extension_version?: string;
             kind: string;
             effects: string;
             /** @description The agent that runs it, the invoker's own. */
@@ -11396,7 +11432,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The commands, by extension and the manifest's order. */
+            /** @description The commands, the hub's first, then by extension and the manifest's order. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -11406,9 +11442,22 @@ export interface operations {
                      * @example {
                      *       "data": [
                      *         {
+                     *           "extension_id": "hub",
+                     *           "extension_name": "Hub",
+                     *           "id": "summarize",
+                     *           "source": "hub",
+                     *           "kind": "prompt",
+                     *           "title": "Summarize this thread",
+                     *           "description": "The thread so far: what was decided, what is open, who waits on whom.",
+                     *           "effects": "read",
+                     *           "args": [],
+                     *           "prompt": "Summarize the thread this command was run in ({{thread}}), as it stands now."
+                     *         },
+                     *         {
                      *           "extension_id": "acme-standup",
                      *           "extension_name": "Standup",
                      *           "id": "standup",
+                     *           "source": "linked",
                      *           "kind": "prompt",
                      *           "title": "Write my standup",
                      *           "description": "Three lines for the team channel.",
@@ -11478,6 +11527,7 @@ export interface operations {
                      *       "id": "cmi_01jd7k6n9fexbr5q2w8y3zt4hn",
                      *       "extension_id": "acme-standup",
                      *       "command_id": "standup",
+                     *       "source": "linked",
                      *       "kind": "prompt",
                      *       "effects": "write",
                      *       "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hn",
@@ -11533,6 +11583,7 @@ export interface operations {
                      *           "id": "cmi_01jd7k6n9fexbr5q2w8y3zt4hn",
                      *           "extension_id": "acme-standup",
                      *           "command_id": "standup",
+                     *           "source": "linked",
                      *           "kind": "prompt",
                      *           "effects": "read",
                      *           "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hn",
@@ -11601,8 +11652,9 @@ export interface operations {
                     /**
                      * @example {
                      *       "id": "cmi_01jd7k6n9fexbr5q2w8y3zt4hn",
-                     *       "extension_id": "acme-standup",
-                     *       "command_id": "standup",
+                     *       "extension_id": "hub",
+                     *       "command_id": "summarize",
+                     *       "source": "hub",
                      *       "kind": "prompt",
                      *       "effects": "read",
                      *       "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hn",
@@ -11618,10 +11670,9 @@ export interface operations {
                      *         "handle": "anna",
                      *         "display_name": "Anna"
                      *       },
-                     *       "args": {
-                     *         "since": "monday"
-                     *       },
+                     *       "args": {},
                      *       "state": "running",
+                     *       "prompt": "Summarize the thread this command was run in ({{thread}}), as it stands now.",
                      *       "created_at": "2026-12-10T09:05:00Z"
                      *     }
                      */
@@ -11677,6 +11728,7 @@ export interface operations {
                      *       "id": "cmi_01jd7k6n9fexbr5q2w8y3zt4hn",
                      *       "extension_id": "acme-standup",
                      *       "command_id": "standup",
+                     *       "source": "linked",
                      *       "kind": "prompt",
                      *       "effects": "read",
                      *       "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hn",

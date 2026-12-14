@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.4.24
+  version: 0.4.25
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, MCP and integrations (ADR-0016).
@@ -3586,7 +3586,8 @@ paths:
       description: |
         The extensions linked by you (with a person token) or by your agent's owner (with an agent token), each with the
         commands it declared (ADR-0038). The catalog is personal: nobody else's extension is ever listed. The hub holds
-        only what the manifest declares; a prompt's text never reaches it.
+        only what a linked manifest declares; a linked extension's prompt text never reaches it. The hub's own extension
+        (`hub`, ADR-0038 amendment 1) isn't listed here: its commands are in `list_commands`.
       responses:
         "200":
           description: The linked extensions, by id.
@@ -3635,7 +3636,8 @@ paths:
         Registers what the `hub` CLI read from an extension's `hub-extension.toml` on your machine (`hub extension link`): its
         id, name, version and commands with their argument forms and effects. Linking an id again **replaces** its catalog.
         The catalog is personal (ADR-0038 decision 7): only you, and your agent, see and run it. The hub checks the same
-        rules as the CLI (422 `invalid_manifest`) and never reads or runs code: the request has no prompt text. At most 20
+        rules as the CLI (422 `invalid_manifest`) and never reads or runs code: the request has no prompt text. The id `hub`
+        is the hub's own extension (ADR-0038 amendment 1) and can't be linked (422 `invalid_manifest`). At most 20
         extensions (409 `too_many_extensions`). Owner-only (ADR-0027): agent tokens get 403 `person_only`.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -3721,11 +3723,16 @@ paths:
       tags: [extensions]
       summary: The commands I can run
       description: |
-        Every command of the extensions you linked (a person token), or that your agent's owner linked (an agent token), as
-        one list for `hub command list` and the command centre. Personal: nobody else's commands appear.
+        Every command you can run, as one list for `hub command list`, `/` in the composer and the command centre: the hub's
+        own commands (`source: hub`, extension `hub`, the same for every member: ADR-0038 amendment 1), then those of the
+        extensions you linked (a person token) or your agent's owner linked (an agent token; `source: linked`). Linked
+        commands are personal: nobody else's appear. A hub command carries its `prompt`, so anyone can read what their
+        agent will follow before running it (`hub command show`); a linked command never does (its text stays on the
+        machine). When a linked command has the same id as a hub one, the linked one takes the bare name (`/gate`) and the
+        hub's stays `hub/gate`: clients resolve it, this list holds both.
       responses:
         "200":
-          description: The commands, by extension and the manifest's order.
+          description: The commands, the hub's first, then by extension and the manifest's order.
           content:
             application/json:
               schema:
@@ -3741,9 +3748,20 @@ paths:
                     $ref: "#/components/schemas/NextCursor"
               example:
                 data:
+                  - extension_id: hub
+                    extension_name: Hub
+                    id: summarize
+                    source: hub
+                    kind: prompt
+                    title: Summarize this thread
+                    description: "The thread so far: what was decided, what is open, who waits on whom."
+                    effects: read
+                    args: []
+                    prompt: "Summarize the thread this command was run in ({{thread}}), as it stands now."
                   - extension_id: acme-standup
                     extension_name: Standup
                     id: standup
+                    source: linked
                     kind: prompt
                     title: Write my standup
                     description: Three lines for the team channel.
@@ -3764,8 +3782,8 @@ paths:
         in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
         pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
         wrong with the value), so a client puts it on the argument's field without reading the message (#680). With a person token the invocation is for your agent; with an agent token, for that agent itself. The command
-        must be in your catalog (or your owner's, for an agent): someone else's personal command is 404
-        `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
+        must be one of the hub's (extension `hub`, anyone may run it) or in your catalog (or your owner's, for an agent):
+        someone else's personal command is 404 `command_not_found`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
         a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
         names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
         The invocation is **queued**: this operation wakes nobody and runs nothing. The daemon on the agent's runner takes it
@@ -3799,6 +3817,7 @@ paths:
                 id: cmi_01jd7k6n9fexbr5q2w8y3zt4hn
                 extension_id: acme-standup
                 command_id: standup
+                source: linked
                 kind: prompt
                 effects: write
                 thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hn
@@ -3857,6 +3876,7 @@ paths:
                   - id: cmi_01jd7k6n9fexbr5q2w8y3zt4hn
                     extension_id: acme-standup
                     command_id: standup
+                    source: linked
                     kind: prompt
                     effects: read
                     thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hn
@@ -3884,8 +3904,13 @@ paths:
       summary: Take a queued invocation to run it (daemon)
       description: |
         The daemon takes a `queued` invocation of its agent: it becomes `running` (event `command.started`, in the
-        invocation's thread). 409 `invocation_taken` when another process took it first or it isn't queued any more; 404
-        `invocation_not_found` for one that isn't the caller's agent's. Agent tokens only, never a session token.
+        invocation's thread). For a hub command (`source: hub`) the response carries the `prompt` the agent follows, in the
+        version the invocation recorded, so the daemon reads no local file; a linked command's prompt stays on the runner.
+        When the hub was upgraded between the run and the start and holds another version of that command, the invocation
+        is taken and ends `failed` at once (event `command.finished`, a `reason`, no `prompt`): its agent would follow other
+        words than the invoker chose, so they run it again. 409 `invocation_taken` when another process took it first or it
+        isn't queued any more; 404 `invocation_not_found` for one that isn't the caller's agent's. Agent tokens only, never
+        a session token.
       parameters:
         - $ref: "#/components/parameters/InvocationId"
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -3901,8 +3926,9 @@ paths:
                 $ref: "#/components/schemas/CommandInvocation"
               example:
                 id: cmi_01jd7k6n9fexbr5q2w8y3zt4hn
-                extension_id: acme-standup
-                command_id: standup
+                extension_id: hub
+                command_id: summarize
+                source: hub
                 kind: prompt
                 effects: read
                 thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hn
@@ -3916,9 +3942,9 @@ paths:
                   id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
                   handle: anna
                   display_name: Anna
-                args:
-                  since: monday
+                args: {}
                 state: running
+                prompt: "Summarize the thread this command was run in ({{thread}}), as it stands now."
                 created_at: "2026-12-10T09:05:00Z"
         default:
           $ref: "#/components/responses/Problem"
@@ -3958,6 +3984,7 @@ paths:
                 id: cmi_01jd7k6n9fexbr5q2w8y3zt4hn
                 extension_id: acme-standup
                 command_id: standup
+                source: linked
                 kind: prompt
                 effects: read
                 thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hn
@@ -8351,16 +8378,19 @@ components:
             $ref: "#/components/schemas/CommandDeclaration"
     Command:
       type: object
-      description: "A command in the caller's catalog (glossary: Command)."
+      description: "A command the caller can run: one of the hub's, or one of their catalog's (glossary: Command)."
       additionalProperties: false
-      required: [extension_id, extension_name, id, kind, title, description, effects, args]
+      required: [extension_id, extension_name, id, source, kind, title, description, effects, args]
       properties:
         extension_id:
           type: string
+          description: "`hub` for the hub's own commands; a linked extension's id otherwise."
         extension_name:
           type: string
         id:
           type: string
+        source:
+          $ref: "#/components/schemas/CommandSource"
         kind:
           type: string
           enum: [prompt]
@@ -8377,6 +8407,19 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/CommandArg"
+        prompt:
+          type: string
+          description: |
+            A hub command's prompt (`source: hub` only): the Markdown its invoker's agent follows, with its placeholders
+            (`{{thread}}`, `{{arg.<id>}}`) as written, so anyone can read it before running it. Never present for a linked
+            command: its text stays on the machine it was linked from.
+    CommandSource:
+      type: string
+      enum: [hub, linked]
+      x-enum-varnames: [CommandSourceHub, CommandSourceLinked]
+      description: |
+        Where a command comes from (ADR-0038 amendment 1): `hub`, the hub's own extension that every member has (its prompts
+        are on the hub); `linked`, an extension a person linked from their machine (its prompts stay there).
     RunCommandRequest:
       type: object
       additionalProperties: false
@@ -8394,7 +8437,7 @@ components:
       type: object
       description: "A command run for an agent (glossary: Command invocation)."
       additionalProperties: false
-      required: [id, extension_id, command_id, kind, effects, thread_id, agent, invoker, args, state, created_at]
+      required: [id, extension_id, command_id, source, kind, effects, thread_id, agent, invoker, args, state, created_at]
       properties:
         id:
           type: string
@@ -8403,6 +8446,8 @@ components:
           type: string
         command_id:
           type: string
+        source:
+          $ref: "#/components/schemas/CommandSource"
         kind:
           type: string
         effects:
@@ -8425,7 +8470,12 @@ components:
           $ref: "#/components/schemas/CommandInvocationState"
         reason:
           type: string
-          description: "Why it failed (`failed` only), the daemon's own short sentence."
+          description: "Why it failed (`failed` only): the daemon's own short sentence, or the hub's when it ended one at start."
+        prompt:
+          type: string
+          description: |
+            The prompt the agent follows, placeholders as written: only in `start_command_invocation`'s response, only for a
+            hub command (`source: hub`), and only to the daemon of the invocation's own agent. Absent everywhere else.
         created_at:
           type: string
           format: date-time
@@ -10380,11 +10430,17 @@ components:
           type: string
         user_id:
           type: string
-          description: The installer, whose catalog holds the command.
+          description: The installer, whose catalog holds the command; for a hub command, the person whose agent runs it.
         extension_id:
           type: string
         command_id:
           type: string
+        source:
+          type: string
+          description: "`hub` for a hub command (ADR-0038 amendment 1); absent for a linked one."
+        extension_version:
+          type: string
+          description: The version of the hub extension the invocation was recorded against (hub commands only); its prompt runs in that version.
         kind:
           type: string
         effects:

@@ -1823,7 +1823,7 @@ type Command = components["schemas"]["Command"];
 type CommandInvocation = components["schemas"]["CommandInvocation"];
 type RunCommandRequest = components["schemas"]["RunCommandRequest"];
 
-/** Answers `GET /v1/me/commands` (list_commands) with the commands of the person's linked extensions. */
+/** Answers `GET /v1/me/commands` (list_commands) with the given commands: the hub's own and the person's linked ones. */
 export async function mockCommands(page: Page, commands: readonly Command[]) {
 	await page.route(
 		(url) => url.pathname === "/v1/me/commands",
@@ -1868,6 +1868,7 @@ export async function mockRunCommand(
 				id: "cmi_1",
 				extension_id: extension,
 				command_id: command,
+				source: extension === "hub" ? "hub" : "linked",
 				kind: "prompt",
 				effects: "read",
 				thread_id: request.body.thread ?? null,

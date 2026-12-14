@@ -397,6 +397,24 @@ func (e CommandInvocationState) Valid() bool {
 	}
 }
 
+// Defines values for CommandSource.
+const (
+	CommandSourceHub    CommandSource = "hub"
+	CommandSourceLinked CommandSource = "linked"
+)
+
+// Valid indicates whether the value is a known member of the CommandSource enum.
+func (e CommandSource) Valid() bool {
+	switch e {
+	case CommandSourceHub:
+		return true
+	case CommandSourceLinked:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreateAskRequestKind.
 const (
 	CreateAskKindApprove CreateAskRequestKind = "approve"
@@ -2632,16 +2650,27 @@ type CloseThreadRequest struct {
 // is also for someone else stays open (only the caller's item for it is dismissed).
 type CloseThreadRequestOpenAsks string
 
-// Command A command in the caller's catalog (glossary: Command).
+// Command A command the caller can run: one of the hub's, or one of their catalog's (glossary: Command).
 type Command struct {
-	Args          []CommandArg   `json:"args"`
-	Description   string         `json:"description"`
-	Effects       CommandEffects `json:"effects"`
-	ExtensionId   string         `json:"extension_id"`
-	ExtensionName string         `json:"extension_name"`
-	Id            string         `json:"id"`
-	Kind          CommandKind    `json:"kind"`
-	Title         string         `json:"title"`
+	Args        []CommandArg   `json:"args"`
+	Description string         `json:"description"`
+	Effects     CommandEffects `json:"effects"`
+
+	// ExtensionId `hub` for the hub's own commands; a linked extension's id otherwise.
+	ExtensionId   string      `json:"extension_id"`
+	ExtensionName string      `json:"extension_name"`
+	Id            string      `json:"id"`
+	Kind          CommandKind `json:"kind"`
+
+	// Prompt A hub command's prompt (`source: hub` only): the Markdown its invoker's agent follows, with its placeholders
+	// (`{{thread}}`, `{{arg.<id>}}`) as written, so anyone can read it before running it. Never present for a linked
+	// command: its text stays on the machine it was linked from.
+	Prompt *string `json:"prompt,omitempty"`
+
+	// Source Where a command comes from (ADR-0038 amendment 1): `hub`, the hub's own extension that every member has (its prompts
+	// are on the hub); `linked`, an extension a person linked from their machine (its prompts stay there).
+	Source CommandSource `json:"source"`
+	Title  string        `json:"title"`
 }
 
 // CommandEffects defines model for Command.Effects.
@@ -2721,8 +2750,16 @@ type CommandInvocation struct {
 	Invoker Actor  `json:"invoker"`
 	Kind    string `json:"kind"`
 
-	// Reason Why it failed (`failed` only), the daemon's own short sentence.
+	// Prompt The prompt the agent follows, placeholders as written: only in `start_command_invocation`'s response, only for a
+	// hub command (`source: hub`), and only to the daemon of the invocation's own agent. Absent everywhere else.
+	Prompt *string `json:"prompt,omitempty"`
+
+	// Reason Why it failed (`failed` only): the daemon's own short sentence, or the hub's when it ended one at start.
 	Reason *string `json:"reason,omitempty"`
+
+	// Source Where a command comes from (ADR-0038 amendment 1): `hub`, the hub's own extension that every member has (its prompts
+	// are on the hub); `linked`, an extension a person linked from their machine (its prompts stay there).
+	Source CommandSource `json:"source"`
 
 	// State `queued` until the daemon on the agent's runner takes it, `running` while its turn runs, then `done` or `failed`.
 	State CommandInvocationState `json:"state"`
@@ -2737,22 +2774,32 @@ type CommandInvocationState string
 // CommandInvokedPayload The payload of `command.invoked` (extensions module): a command run for an agent, queued. Never holds a prompt's text.
 type CommandInvokedPayload struct {
 	// AgentId The agent that runs it, the invoker's own.
-	AgentId      string             `json:"agent_id"`
-	Args         *map[string]string `json:"args,omitempty"`
-	CommandId    string             `json:"command_id"`
-	Effects      string             `json:"effects"`
-	ExtensionId  string             `json:"extension_id"`
-	InvocationId string             `json:"invocation_id"`
-	InvokerId    string             `json:"invoker_id"`
-	Kind         string             `json:"kind"`
+	AgentId     string             `json:"agent_id"`
+	Args        *map[string]string `json:"args,omitempty"`
+	CommandId   string             `json:"command_id"`
+	Effects     string             `json:"effects"`
+	ExtensionId string             `json:"extension_id"`
+
+	// ExtensionVersion The version of the hub extension the invocation was recorded against (hub commands only); its prompt runs in that version.
+	ExtensionVersion *string `json:"extension_version,omitempty"`
+	InvocationId     string  `json:"invocation_id"`
+	InvokerId        string  `json:"invoker_id"`
+	Kind             string  `json:"kind"`
 
 	// RunnerOffline None of the agent's runners was connected as the invocation was recorded; it waits for one.
-	RunnerOffline *bool   `json:"runner_offline,omitempty"`
-	ThreadId      *string `json:"thread_id,omitempty"`
+	RunnerOffline *bool `json:"runner_offline,omitempty"`
 
-	// UserId The installer, whose catalog holds the command.
+	// Source `hub` for a hub command (ADR-0038 amendment 1); absent for a linked one.
+	Source   *string `json:"source,omitempty"`
+	ThreadId *string `json:"thread_id,omitempty"`
+
+	// UserId The installer, whose catalog holds the command; for a hub command, the person whose agent runs it.
 	UserId string `json:"user_id"`
 }
+
+// CommandSource Where a command comes from (ADR-0038 amendment 1): `hub`, the hub's own extension that every member has (its prompts
+// are on the hub); `linked`, an extension a person linked from their machine (its prompts stay there).
+type CommandSource string
 
 // CommandStartedPayload The payload of `command.started` (extensions module): the daemon on the agent's runner took a queued invocation.
 type CommandStartedPayload struct {
