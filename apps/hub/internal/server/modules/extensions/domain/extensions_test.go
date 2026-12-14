@@ -31,19 +31,19 @@ func TestRegisterDeclaresTheCatalogWithoutThePromptPath(t *testing.T) {
 		ID: "standup", Kind: "prompt", Title: "Standup", Effects: "write",
 		Args: []Arg{{ID: "channel", Title: "Channel", Type: "string", Required: true}},
 	}}}
-	kerneltest.Given(t, state{}, none).When(func(state) ([]kernel.Event, error) { return Register("usr_anna", manifest(), 0, false, false) }).Then(want)
+	kerneltest.Given(t, state{}, none).When(func(state) ([]kernel.Event, error) { return Register("usr_anna", manifest(), 0, false) }).Then(want)
 }
 
 func TestRegisterChecksTheManifestAndTheLimit(t *testing.T) {
 	bad := manifest()
 	bad.Commands[0].Effects = ""
-	kerneltest.Given(t, state{}, none).When(func(state) ([]kernel.Event, error) { return Register("usr_anna", bad, 0, false, false) }).ThenError("invalid_manifest")
+	kerneltest.Given(t, state{}, none).When(func(state) ([]kernel.Event, error) { return Register("usr_anna", bad, 0, false) }).ThenError("invalid_manifest")
 	kerneltest.Given(t, state{}, none).When(func(state) ([]kernel.Event, error) {
-		return Register("usr_anna", manifest(), MaxExtensions, false, false)
+		return Register("usr_anna", manifest(), MaxExtensions, false)
 	}).ThenError("too_many_extensions")
 	// Linking again replaces, even at the limit.
 	kerneltest.Given(t, state{}, none).When(func(state) ([]kernel.Event, error) {
-		return Register("usr_anna", manifest(), MaxExtensions, true, false)
+		return Register("usr_anna", manifest(), MaxExtensions, true)
 	}).Then(
 		ExtensionRegistered{UserID: "usr_anna", ExtensionID: "acme-standup", Name: "Standup", Version: "0.1.0", Commands: []Command{{
 			ID: "standup", Kind: "prompt", Title: "Standup", Effects: "write",
@@ -136,7 +136,7 @@ func TestFinishEndsARunningInvocation(t *testing.T) {
 func TestNobodyLinksAnExtensionUnderTheHubsOwnID(t *testing.T) {
 	m := manifest()
 	m.ID = HubExtensionID
-	kerneltest.Given(t, state{}, none).When(func(state) ([]kernel.Event, error) { return Register("usr_anna", m, 0, false, false) }).ThenError("invalid_manifest")
+	kerneltest.Given(t, state{}, none).When(func(state) ([]kernel.Event, error) { return Register("usr_anna", m, 0, false) }).ThenError("invalid_manifest")
 }
 
 func TestAHubCommandsInvocationRecordsItsSourceAndVersion(t *testing.T) {

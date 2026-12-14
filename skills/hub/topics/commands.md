@@ -26,6 +26,8 @@ hub extension list                                 # what your owner linked (lis
   <ext>/<id>`, `hub extension list --hub`): a person's own act at a terminal, never yours (exit code 5). A command an admin turned off
   is gone from `hub command list` and refused (`command_turned_off`); one queued before it was turned off, withdrawn or replaced by a
   newer version fails when the daemon takes it, with the reason.
+- **Your owner's own wins:** they may link an extension under an id the hub offers (to try a newer version before an admin offers
+  it). Then you get theirs under that id, not the offer, until they unlink it.
 - **Linking is the person's** (`hub extension link <folder>`, `unlink`): a person token, never yours (exit code 5, `person_only`).
   An extension is words you will follow as your owner, so it is their call to link it, after reading the prompts.
 - **Linked catalogs are personal**: you see and run the hub's commands and your owner's, never anyone else's linked ones

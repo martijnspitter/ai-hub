@@ -157,8 +157,8 @@ runs), nothing else.
   guard is the platform's: it sees the prompts in the event. Every change takes `LockHubExtensions` (an advisory lock) in its decide, so two
   offers can't both pass the version check. The events are `org`-scoped (subject `hub_extension:<id>`) and in the admin audit log
   (`auditedTypes`). An offered command is `source: hub` with its extension's version; `run_command` resolves the default set, then the
-  caller's catalog, then the offers (a member who linked the id before it was offered keeps their own, and nobody links an offered id
-  after: `invalid_manifest`); `domain.Start` ends a queued one whose extension changed version, was withdrawn or whose command was turned off
+  caller's catalog, then the offers (a member who linked the id, before or after it was offered, keeps their own: your own wins, and
+  unlinking brings the offer back; only `hub` is refused, `invalid_manifest`); `domain.Start` ends a queued one whose extension changed version, was withdrawn or whose command was turned off
   since (`HubNow`).
 - **Personal**: every query is keyed by the installer (a person, or an agent's owner). Someone else's command is `command_not_found` (404), the
   same answer as for one that doesn't exist. Linking is `x-person-only`.

@@ -101,7 +101,10 @@ An admin also offers a prompt extension to everyone on the hub (its prompts go t
 
   hub extension offer ./team-commands   # admins: offer it, or a newer version of it, to the whole org
   hub extension list --hub              # admins: the hub's extensions and the switch of each command
-  hub extension withdraw acme-oncall    # admins: take it off the hub`,
+  hub extension withdraw acme-oncall    # admins: take it off the hub
+
+You may link an extension under an id the hub offers (to try a newer version before offering it): your own wins, for you only,
+until you unlink it.`,
 	}
 	cmd.AddCommand(newExtensionLinkCmd(opts, stdout), newExtensionListCmd(opts, stdout), newExtensionUnlinkCmd(opts, stdout),
 		newExtensionOfferCmd(opts, stdin, stdout, stderr), newExtensionWithdrawCmd(opts, stdin, stdout, stderr))

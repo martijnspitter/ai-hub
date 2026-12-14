@@ -100,12 +100,6 @@ func TestAnAdminOffersAPromptExtensionAndATeammateRunsIt(t *testing.T) {
 		t.Fatalf("list_hub_extensions: %d %s", hub.StatusCode(), hub.Body)
 	}
 
-	// Nobody links an id the hub offers.
-	taken := standupRequest()
-	taken.Id = "acme-oncall"
-	link, _ := w.bob.RegisterExtensionWithResponse(ctx, &client.RegisterExtensionParams{IdempotencyKey: key()}, taken)
-	wantExtProblem(t, "linking an offered id", http.StatusUnprocessableEntity, "invalid_manifest", link.StatusCode(), link.ApplicationproblemJSONDefault)
-
 	// The log says who did what: the offer is in the admin audit log.
 	audit, _ := w.anna.ListAuditLogWithResponse(ctx, &client.ListAuditLogParams{Type: ptr("extension.offered")})
 	if audit.JSON200 == nil || len(audit.JSON200.Data) != 1 {
@@ -293,6 +287,41 @@ func TestYourOwnExtensionKeepsItsIDWhenTheHubOffersIt(t *testing.T) {
 	if got := listed(t, w.anna); !slices.Contains(got, "acme-oncall/handover") {
 		t.Fatalf("Anna has the offer: %v", got)
 	}
+}
+
+// Linking an id the hub offers is allowed at any time, and your own wins: the offer is left out for you until you unlink yours.
+func TestLinkingAnOfferedIDYourOwnWins(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	w := newScopeWorld(t)
+	if r := offerExt(t, w.anna, oncallOffer("1.0.0")); r.JSON201 == nil {
+		t.Fatalf("offer: %s", r.Body)
+	}
+	mine := standupRequest()
+	mine.Id = "acme-oncall"
+	if r, _ := w.bob.RegisterExtensionWithResponse(ctx, &client.RegisterExtensionParams{IdempotencyKey: key()}, mine); r.JSON201 == nil {
+		t.Fatalf("Bob linking the offered id: %d %s", r.StatusCode(), r.Body)
+	}
+	got := listed(t, w.bob)
+	if slices.Contains(got, "acme-oncall/handover") || !slices.Contains(got, "acme-oncall/standup") {
+		t.Fatalf("Bob's commands while his own is linked: %v", got)
+	}
+	if got := listed(t, w.anna); !slices.Contains(got, "acme-oncall/handover") {
+		t.Fatalf("Anna has the offer: %v", got)
+	}
+	if r, _ := w.bob.UnlinkExtensionWithResponse(ctx, "acme-oncall", &client.UnlinkExtensionParams{IdempotencyKey: key()}); r.StatusCode() != http.StatusNoContent {
+		t.Fatalf("unlink: %d %s", r.StatusCode(), r.Body)
+	}
+	got = listed(t, w.bob)
+	if !slices.Contains(got, "acme-oncall/handover") || slices.Contains(got, "acme-oncall/standup") {
+		t.Fatalf("Bob's commands after unlinking: %v", got)
+	}
+
+	// `hub` stays the hub's own.
+	hub := standupRequest()
+	hub.Id = "hub"
+	r, _ := w.bob.RegisterExtensionWithResponse(ctx, &client.RegisterExtensionParams{IdempotencyKey: key()}, hub)
+	wantExtProblem(t, "linking hub", http.StatusUnprocessableEntity, "invalid_manifest", r.StatusCode(), r.ApplicationproblemJSONDefault)
 }
 
 func TestRebuildingReproducesTheHubsExtensions(t *testing.T) {

@@ -101,15 +101,6 @@ func (s *Service) hubExtension(ctx context.Context, id string) (HubExtension, er
 	return HubExtension{}, domain.ErrHubExtensionNotFound
 }
 
-// isOffered says whether the hub offers an extension under id.
-func isOffered(ctx context.Context, q *store.Queries, id string) (bool, error) {
-	_, err := q.HubExtensionByID(ctx, id)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return false, nil
-	}
-	return err == nil, err
-}
-
 // HubExtensions lists the hub's extensions with every command and its switch: admins only.
 func (s *Service) HubExtensions(ctx context.Context, a auth.Actor) ([]HubExtension, error) {
 	if err := s.admins.RequireAdmin(ctx, a); err != nil {

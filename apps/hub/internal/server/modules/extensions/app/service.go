@@ -138,11 +138,7 @@ func (s *Service) Register(ctx context.Context, a auth.Actor, idemKey string, m 
 			if err != nil {
 				return eventstore.Decision[string]{}, err
 			}
-			offered, err := isOffered(ctx, q, m.ID)
-			if err != nil {
-				return eventstore.Decision[string]{}, err
-			}
-			events, err := domain.Register(user, m, int(count), exists, offered)
+			events, err := domain.Register(user, m, int(count), exists)
 			if err != nil {
 				return eventstore.Decision[string]{}, err
 			}
@@ -211,7 +207,7 @@ func (s *Service) Extensions(ctx context.Context, a auth.Actor) ([]Extension, er
 
 // Commands lists every command a can run: the hub's first (the same for every member, with their prompts: the default set, then
 // the offered extensions, without the commands an admin turned off), then a's catalog. An offered extension whose id a linked
-// before it was offered is left out for a: their own keeps its id.
+// (before or after it was offered) is left out for a: their own wins, until they unlink it.
 func (s *Service) Commands(ctx context.Context, a auth.Actor) ([]Command, error) {
 	exts, err := s.Extensions(ctx, a)
 	if err != nil {

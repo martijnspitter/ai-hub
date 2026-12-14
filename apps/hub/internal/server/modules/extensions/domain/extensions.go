@@ -157,19 +157,15 @@ var (
 )
 
 // Register decides the registration of a manifest by userID, who has count extensions linked; exists says that this id is one
-// of them (linking again replaces the catalog); offered says that the hub offers an extension under this id (#738), which nobody
-// links then.
-func Register(userID string, m extmanifest.Manifest, count int, exists, offered bool) ([]kernel.Event, error) {
+// of them (linking again replaces the catalog). An id the hub offers can be linked, at any time: for userID their own wins over the
+// offer (ADR-0038 amendment 1, point 4); only `hub` is refused.
+func Register(userID string, m extmanifest.Manifest, count int, exists bool) ([]kernel.Event, error) {
 	if err := extmanifest.CheckCatalog(m); err != nil {
 		return nil, kernel.Invalid("invalid_manifest", err.Error(), "Fix hub-extension.toml and link the folder again.")
 	}
 	if m.ID == HubExtensionID {
 		return nil, kernel.Invalid("invalid_manifest", `the id "hub" is the hub's own extension`,
 			"Give your extension another id in hub-extension.toml and link the folder again.")
-	}
-	if offered {
-		return nil, kernel.Invalid("invalid_manifest", "the hub offers an extension with the id "+quote(m.ID)+" to everyone",
-			"Its commands are in hub command list already. To link your own, give it another id in hub-extension.toml.")
 	}
 	if !exists && count >= MaxExtensions {
 		return nil, ErrTooManyExtensions

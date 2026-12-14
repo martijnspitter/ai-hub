@@ -306,8 +306,8 @@ says the grip is back.
     included) and `list_hub_extensions` (`hub extension list --hub`), admins only, each confirmed on a terminal. Offered commands that
     are on are in everyone's `list_commands` as `source: hub` and run through the same start path, the prompt pinned to the version;
     `run_command` refuses one turned off (409) or withdrawn (404), and a queued one fails at start with the reason. The events
-    (`extension.offered`, `extension.withdrawn`, `command.turned_off`, `command.turned_on`) are in the admin audit log. Nobody links an
-    offered id; a member who linked it before keeps their own. **Left:** Settings → Hub (the list with switches) and the prompt view in
+    (`extension.offered`, `extension.withdrawn`, `command.turned_off`, `command.turned_on`) are in the admin audit log. Linking an
+    offered id is allowed at any time and your own wins: the offer is left out for you until you unlink yours (only `hub` is refused). **Left:** Settings → Hub (the list with switches) and the prompt view in
     `⌘K` (the web half of #738).
   - **The thread's pull request or issue as an argument (#732, **done**; API 0.4.26, migration 00078):** a manifest argument
     `type = "reference"` (optional `kinds = ["pull_request", "issue"]`). `⌘K`'s argument form offers the thread's pull requests and issues

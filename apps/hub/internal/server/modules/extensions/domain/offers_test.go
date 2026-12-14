@@ -133,8 +133,15 @@ func TestAnOfferedCommandsInvocationEndsAtStartWhenItsExtensionChanged(t *testin
 	kerneltest.Given(t, state{}, none).When(start(linked, HubNow{})).Then(started)
 }
 
-func TestNobodyLinksAnIDTheHubOffers(t *testing.T) {
-	kerneltest.Given(t, state{}, none).When(func(state) ([]kernel.Event, error) { return Register("usr_anna", manifest(), 0, false, true) }).ThenError("invalid_manifest")
+// Linking an id the hub offers is allowed, at any time: your own wins (ADR-0038 amendment 1, point 4). Only `hub` is refused.
+func TestYouLinkAnIDTheHubOffers(t *testing.T) {
+	m := manifest()
+	m.ID = "acme-oncall"
+	want := ExtensionRegistered{UserID: "usr_anna", ExtensionID: "acme-oncall", Name: m.Name, Version: m.Version}
+	for _, c := range m.Commands {
+		want.Commands = append(want.Commands, toDomainCommand(c))
+	}
+	kerneltest.Given(t, state{}, none).When(func(state) ([]kernel.Event, error) { return Register("usr_anna", m, 0, false) }).Then(want)
 }
 
 func TestNewerVersion(t *testing.T) {

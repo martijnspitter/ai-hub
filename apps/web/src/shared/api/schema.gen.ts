@@ -1709,8 +1709,8 @@ export interface paths {
          *     id, name, version and commands with their argument forms and effects. Linking an id again **replaces** its catalog.
          *     The catalog is personal (ADR-0038 decision 7): only you, and your agent, see and run it. The hub checks the same
          *     rules as the CLI (422 `invalid_manifest`) and never reads or runs code: the request has no prompt text. The id `hub`
-         *     is the hub's own extension (ADR-0038 amendment 1) and can't be linked (422 `invalid_manifest`), and neither can the id
-         *     of an extension the hub offers (#738). At most 20
+         *     is the hub's own extension (ADR-0038 amendment 1) and can't be linked (422 `invalid_manifest`). The id of an
+         *     extension the hub offers can (#738): your own wins, and the offer is left out for you until you unlink yours. At most 20
          *     extensions (409 `too_many_extensions`). Owner-only (ADR-0027): agent tokens get 403 `person_only`.
          */
         post: operations["register_extension"];
@@ -1758,8 +1758,8 @@ export interface paths {
          *     commands are personal: nobody else's appear. A hub command carries its `prompt`, so anyone can read what their
          *     agent will follow before running it (`hub command show`); a linked command never does (its text stays on the
          *     machine). When a linked command has the same id as a hub one, the linked one takes the bare name (`/gate`) and the
-         *     hub's stays `hub/gate`: clients resolve it, this list holds both. An offered extension whose id you linked before it was
-         *     offered is left out for you: your own keeps its id.
+         *     hub's stays `hub/gate`: clients resolve it, this list holds both. An offered extension whose id you linked, before or after it
+         *     was offered, is left out for you: your own wins, until you unlink it.
          */
         get: operations["list_commands"];
         put?: never;
@@ -2794,8 +2794,8 @@ export interface paths {
          *     UTF-8 prompt of at most 64 KiB per command, and not the id `hub` (the default set). Every prompt passes the secret
          *     guard (422 `secret_detected`, ADR-0012). Offering an id again **replaces** it, with a version strictly newer than any
          *     offered under that id before, also one since withdrawn (409 `extension_version_not_newer`); its switches stay. At
-         *     most 20 offered extensions (409 `too_many_hub_extensions`). A member who linked an extension with the same id
-         *     before keeps their own under it; nobody can link an offered id afterwards. Admins only, with a person token: an
+         *     most 20 offered extensions (409 `too_many_hub_extensions`). A member who links an extension with the same id,
+         *     before or after, keeps their own under it: for them, their own wins over the offer. Admins only, with a person token: an
          *     agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
          */
         post: operations["offer_extension"];
