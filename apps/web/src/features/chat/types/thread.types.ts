@@ -48,6 +48,8 @@ export interface OpenThreadViewModel {
 	readonly suggestClose: boolean;
 	/** "Back to #dev": the back control below `lg`, where the thread takes the whole screen. */
 	readonly backLabel: string;
+	/** Where the thread is, as a list says it (`#dev`): what a message scheduled for it names (#309). */
+	readonly spaceTitle: string;
 	readonly status: "loading" | "ready" | "failed";
 	/** The thread's mute and follow menu (#295). */
 	readonly notify: NotifyViewModel;

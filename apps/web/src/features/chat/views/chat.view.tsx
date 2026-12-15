@@ -268,6 +268,7 @@ export function ChatView({
 					spaceId={viewModel.spaceId}
 					threadId={null}
 					label={viewModel.composerLabel}
+					where={viewModel.title}
 				/>
 			)}
 		</section>

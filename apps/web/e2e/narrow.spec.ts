@@ -335,9 +335,30 @@ test("inbox → answer an ask → thread → reply", async ({ page }) => {
 	const composer = page.getByRole("combobox", { name: "Reply in thread" });
 	expect(await composer.evaluate((node) => getComputedStyle(node).fontSize)).toBe("16px");
 	await composer.fill("Looks good, merging.");
-	await page.getByRole("button", { name: "Send" }).tap();
+	await page.getByRole("button", { name: "Send", exact: true }).tap();
 	await expect.poll(() => replies.length).toBe(1);
 	expect(replies[0]?.postDataJSON()).toEqual({ body: "Looks good, merging." });
+});
+
+test("Send later on the phone: the picker is a sheet with controls of 44px (#309)", async ({
+	page,
+}) => {
+	await mockInbox(page, []);
+	await page.goto("/channels/dev/threads/msg_review");
+	await page.getByRole("combobox", { name: "Reply in thread" }).fill("Check on this tomorrow.");
+	await page.getByRole("button", { name: "Send later" }).tap();
+	const sheet = page.getByRole("dialog", { name: "Send later" });
+	await settled(sheet);
+	await expectTouchTargets(page, sheet);
+	await sheet.getByRole("button", { name: "At…" }).tap();
+	// Date and time fields are 16px on a phone, so it doesn't zoom in on focus.
+	expect(await sheet.getByLabel("Date").evaluate((node) => getComputedStyle(node).fontSize)).toBe(
+		"16px",
+	);
+	await sheet.getByRole("button", { name: "In 1 hour" }).tap();
+	await sheet.getByRole("button", { name: "Schedule" }).tap();
+	await expect(sheet).toBeHidden();
+	await expect(page.getByTestId("scheduled-line")).toContainText("Scheduled (1)");
 });
 
 test("add a note to an ask's answer on the phone (#587)", async ({ page }) => {
