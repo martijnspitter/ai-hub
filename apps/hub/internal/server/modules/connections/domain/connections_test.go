@@ -107,3 +107,47 @@ func TestParseGitHubRefusesWhatIsNoItem(t *testing.T) {
 		t.Fatal("Recorded")
 	}
 }
+
+// ghIssueDelivery is an issues delivery of acme/web-app#7 with GitHub's issue status (#761); status "" sends "status": null.
+func ghIssueDelivery(action, state, status string) []byte {
+	s := `null`
+	if status != "" {
+		s = status
+	}
+	return []byte(`{"action":"` + action + `","issue":{"number":7,"title":"Crash","state":"` + state + `","updated_at":"2026-12-15T10:00:00Z",
+"status":` + s + `,"labels":[]},"repository":{"full_name":"acme/web-app"},"sender":{"login":"bob"}}`)
+}
+
+func TestParseGitHubReadsAnIssuesStatusByItsCategory(t *testing.T) {
+	inProgress := `{"id":4,"name":"In progress","category":"started"}`
+	for _, tc := range []struct {
+		name, action, state, status string
+		wantStatus, wantType        string
+	}{
+		{"opened", "opened", "open", `{"id":1,"name":"Backlog","category":"backlog"}`, "Backlog", "backlog"},
+		{"status_changed", "status_changed", "open", inProgress, "In progress", "started"},
+		{"closed", "closed", "closed", `{"id":6,"name":"Done","category":"completed"}`, "Done", "completed"},
+		{"a renamed status keeps its category", "status_changed", "open", `{"id":4,"name":"Being built","category":"started"}`, "Being built", "started"},
+		{"no status: open stays open", "opened", "open", "", "", ""},
+		{"no status: closed stays closed", "closed", "closed", "", "", ""},
+	} {
+		got, err := ParseGitHub(GitHubIssues, ghIssueDelivery(tc.action, tc.state, tc.status), nil)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if got.Action != tc.action || got.Status != tc.wantStatus || got.StateType != tc.wantType || got.StateOf() != tc.state {
+			t.Errorf("%s: action %q status %q type %q state %q", tc.name, got.Action, got.Status, got.StateType, got.StateOf())
+		}
+	}
+}
+
+func TestParseGitHubWithholdsAStatusThatLooksLikeASecret(t *testing.T) {
+	hit := func(s string) bool { return strings.Contains(s, "SECRETLOOKING") }
+	got, err := ParseGitHub(GitHubIssues, ghIssueDelivery("status_changed", "open", `{"id":9,"name":"SECRETLOOKING","category":"started"}`), hit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != "" || got.StateType != "started" || strings.Join(got.Withheld, ",") != "status" {
+		t.Fatalf("got status %q type %q withheld %v", got.Status, got.StateType, got.Withheld)
+	}
+}

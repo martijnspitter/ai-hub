@@ -72,6 +72,8 @@ type GithubItem struct {
 	Changed           bool
 	IssueKeys         []string
 	HeadSha           string
+	Status            string
+	StateType         string
 }
 
 type LinearItem struct {

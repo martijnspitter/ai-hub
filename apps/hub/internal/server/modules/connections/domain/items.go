@@ -84,10 +84,12 @@ type LinkedItemChanged struct {
 	Author        string   `json:"author"`
 	Reviewers     []string `json:"reviewers"`
 	Withheld      []string `json:"withheld"`
-	// A Linear issue's workflow status, assignee and priority (#425); empty for GitHub.
-	Status   string `json:"status,omitempty"`
-	Assignee string `json:"assignee,omitempty"`
-	Priority string `json:"priority,omitempty"`
+	// An issue's status, by name ("In progress") and by type (Linear's state type, GitHub's category: #425, #761); empty
+	// without one. A Linear issue's assignee and priority (#425); empty for GitHub.
+	Status    string `json:"status,omitempty"`
+	StateType string `json:"state_type,omitempty"`
+	Assignee  string `json:"assignee,omitempty"`
+	Priority  string `json:"priority,omitempty"`
 	// A pull request's CI (#424): running, passed or failed, with the checks that ended, all of them and those that failed; empty
 	// while the hub knows of no check.
 	CIState  string `json:"ci_state,omitempty"`
@@ -111,6 +113,9 @@ type Item struct {
 	Reviewers  []string
 	Withheld   []string
 	CI         CI
+	// An issue's status (#761): GitHub's name and category; empty without one.
+	Status    string
+	StateType string
 }
 
 // Change says what happened to an item's state between two deliveries, in the words of the event line ("merged"), or ""
@@ -180,7 +185,7 @@ func Announce(threadID string, prev string, next Item, action string, fetched bo
 	ev := LinkedItemChanged{
 		ThreadID: threadID, Source: KindGitHub, Repository: next.Repository, Number: next.Number, Kind: next.Kind, Title: next.Title,
 		State: next.State, PreviousState: prev, Change: change, URL: next.URL, Author: next.Author,
-		Reviewers: nonNil(next.Reviewers), Withheld: nonNil(next.Withheld),
+		Reviewers: nonNil(next.Reviewers), Withheld: nonNil(next.Withheld), Status: next.Status, StateType: next.StateType,
 		CIState: next.CI.State, CIDone: next.CI.Done, CITotal: next.CI.Total, CIFailed: next.CI.Failed,
 	}
 	if change == "" {

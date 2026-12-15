@@ -291,7 +291,7 @@ func AnnounceLinear(threadID, previousStatus string, next LinearItem) (LinkedIte
 	ev := LinkedItemChanged{
 		ThreadID: threadID, Source: KindLinear, Repository: next.Team, Number: next.Number, Kind: ItemIssue, Title: next.Title,
 		State: next.State, PreviousState: previousStatus, Change: change, URL: next.URL, Reviewers: []string{}, Withheld: nonNil(next.Withheld),
-		Status: next.Status, Assignee: next.Assignee, Priority: next.Priority,
+		Status: next.Status, StateType: next.StateType, Assignee: next.Assignee, Priority: next.Priority,
 	}
 	if change == "" {
 		return ev, ""

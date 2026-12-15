@@ -59,7 +59,7 @@ func renderOverview(w io.Writer, o client.ThreadOverview, now time.Time, limit i
 			if state == "unknown" {
 				state = "state unknown"
 			}
-			if r.Status != nil && *r.Status != "" { // a Linear issue: the team's own word for where it stands
+			if r.Status != nil && *r.Status != "" { // an issue (Linear, GitHub: #761): its status, the provider's own word for where it stands
 				state = *r.Status
 			}
 			title := ""
