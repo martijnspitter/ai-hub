@@ -54,18 +54,7 @@ func (s *Service) post(ctx context.Context, a auth.Actor, cmd eventstore.Command
 		return MessageView{}, err
 	}
 	out, err := eventstore.Execute(ctx, s.events, cmd, func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
-		var err error
-		if m.mentions, err = s.MentionsTx(ctx, tx, body); err != nil {
-			return eventstore.Decision[string]{}, err
-		}
-		d, err := decide(ctx, tx, m)
-		if err != nil {
-			return d, err
-		}
-		if d.Events, err = s.takeStatusCards(ctx, tx, a, d.Events); err != nil {
-			return eventstore.Decision[string]{}, err
-		}
-		return d, nil
+		return s.decideWrite(ctx, tx, a, &m, body, decide)
 	})
 	if err != nil {
 		s.notifyLimit(ctx, a, err, limitRef, trigger)
@@ -74,48 +63,94 @@ func (s *Service) post(ctx context.Context, a auth.Actor, cmd eventstore.Command
 	return s.Message(ctx, out.Result)
 }
 
+// decideWrite is what a message write does inside its transaction: resolve the mentions, decide with the rules that are the
+// write's own, and let an agent's status card become an update of the Overview. A scheduled message's send does the same.
+func (s *Service) decideWrite(ctx context.Context, tx pgx.Tx, a auth.Actor, m *newMessage, body string,
+	decide func(ctx context.Context, tx pgx.Tx, m newMessage) (eventstore.Decision[string], error),
+) (eventstore.Decision[string], error) {
+	var err error
+	if m.mentions, err = s.MentionsTx(ctx, tx, body); err != nil {
+		return eventstore.Decision[string]{}, err
+	}
+	d, err := decide(ctx, tx, *m)
+	if err != nil {
+		return d, err
+	}
+	if d.Events, err = s.takeStatusCards(ctx, tx, a, d.Events); err != nil {
+		return eventstore.Decision[string]{}, err
+	}
+	return d, nil
+}
+
+// guardFunc is the loop guard of one write: the hop of its message in threadID ("" for a new thread), or a refusal.
+type guardFunc func(threadID string) (int, error)
+
+// guardFor is the loop guard for a write by a, reacting to trigger.
+func (s *Service) guardFor(ctx context.Context, tx pgx.Tx, a auth.Actor, m newMessage, trigger string) guardFunc {
+	return func(threadID string) (int, error) { return s.guard(ctx, tx, a.ID, m.unit, trigger, threadID) }
+}
+
+// noGuard is for deciding a write that isn't made now: scheduling one only checks that it could be posted, and the loop
+// guard counts when it is.
+func noGuard(string) (int, error) { return 0, nil }
+
 // Post starts a thread in a channel, with the cards attached (checked against the catalog). trigger is the message
 // an agent reacts to (Hub-Trigger, "" for none): the loop guard counts from it (#95).
 func (s *Service) Post(ctx context.Context, a auth.Actor, idemKey, ref, body string, attached []cards.Card, trigger, repo string) (MessageView, error) {
-	cmd := a.Command("post_message", idemKey, requestHash(ref, body, attached, repoExtra(repo)...))
+	return s.postRoot(ctx, a, "post_message", idemKey, ref, body, attached, trigger, repo, s.decidePost)
+}
+
+// rootDecider decides the post that starts a thread in ref (a channel, or a direct conversation): decidePost, decidePostDirect.
+type rootDecider func(ctx context.Context, tx pgx.Tx, actorID string, m newMessage, ref, body string, attached []cards.Card, repo string, guard guardFunc) (eventstore.Decision[string], error)
+
+// postRoot is the write that starts a thread: operation, the request's hash, and the rules of decide.
+func (s *Service) postRoot(ctx context.Context, a auth.Actor, operation, idemKey, ref, body string, attached []cards.Card, trigger, repo string, decide rootDecider) (MessageView, error) {
+	cmd := a.Command(operation, idemKey, requestHash(ref, body, attached, repoExtra(repo)...))
 	return s.post(ctx, a, cmd, body, trigger, trigger, func(ctx context.Context, tx pgx.Tx, m newMessage) (eventstore.Decision[string], error) {
-		q := store.New(tx)
-		repo, err := s.checkRepo(ctx, tx, repo)
+		return decide(ctx, tx, a.ID, m, ref, body, attached, repo, s.guardFor(ctx, tx, a, m, trigger))
+	})
+}
+
+// decidePost is what post_message decides: where the thread starts, and the events that post its root.
+func (s *Service) decidePost(ctx context.Context, tx pgx.Tx, actorID string, m newMessage, ref, body string, attached []cards.Card, repo string,
+	guard guardFunc,
+) (eventstore.Decision[string], error) {
+	q := store.New(tx)
+	repo, err := s.checkRepo(ctx, tx, repo)
+	if err != nil {
+		return eventstore.Decision[string]{}, err
+	}
+	if sw, ok, err := swarmByRef(ctx, q, ref); err != nil || ok {
 		if err != nil {
 			return eventstore.Decision[string]{}, err
 		}
-		if sw, ok, err := swarmByRef(ctx, q, ref); err != nil || ok {
-			if err != nil {
-				return eventstore.Decision[string]{}, err
-			}
-			hop, err := s.guard(ctx, tx, a.ID, m.unit, trigger, "")
-			if err != nil {
-				return eventstore.Decision[string]{}, err
-			}
-			events, err := domain.PostSwarm(sw, m.unit, a.ID, m.id, body, attached, hop)
-			if err == nil {
-				events, err = domain.StartedIn(events, m.id, repo)
-			}
-			return decision(swarmScope(sw), events, err, m.id)
-		}
-		sp, err := resolveChannel(ctx, q, ref)
+		hop, err := guard("")
 		if err != nil {
 			return eventstore.Decision[string]{}, err
 		}
-		c, err := channelState(ctx, q, sp, a.ID)
-		if err != nil {
-			return eventstore.Decision[string]{}, err
-		}
-		hop, err := s.guard(ctx, tx, a.ID, m.unit, trigger, "")
-		if err != nil {
-			return eventstore.Decision[string]{}, err
-		}
-		events, err := domain.Post(c, a.ID, m.id, body, attached, m.mentions, hop)
+		events, err := domain.PostSwarm(sw, m.unit, actorID, m.id, body, attached, hop)
 		if err == nil {
 			events, err = domain.StartedIn(events, m.id, repo)
 		}
-		return decision(orgScope, events, err, m.id)
-	})
+		return decision(swarmScope(sw), events, err, m.id)
+	}
+	sp, err := resolveChannel(ctx, q, ref)
+	if err != nil {
+		return eventstore.Decision[string]{}, err
+	}
+	c, err := channelState(ctx, q, sp, actorID)
+	if err != nil {
+		return eventstore.Decision[string]{}, err
+	}
+	hop, err := guard("")
+	if err != nil {
+		return eventstore.Decision[string]{}, err
+	}
+	events, err := domain.Post(c, actorID, m.id, body, attached, m.mentions, hop)
+	if err == nil {
+		events, err = domain.StartedIn(events, m.id, repo)
+	}
+	return decision(orgScope, events, err, m.id)
 }
 
 // Reply adds a message to the thread that ref (any message in it) belongs to, in a channel or a direct
@@ -127,61 +162,71 @@ func (s *Service) Reply(ctx context.Context, a auth.Actor, idemKey, ref, body st
 	}
 	cmd := s.withSession(ctx, a, ref, a.Command("reply_to_thread", idemKey, requestHash(ref, body, attached, answersAskOf(answersAsk)...)))
 	return s.post(ctx, a, cmd, body, ref, trigger, func(ctx context.Context, tx pgx.Tx, m newMessage) (eventstore.Decision[string], error) {
-		hop := func(threadID string) (int, error) { return s.guard(ctx, tx, a.ID, m.unit, trigger, threadID) }
-		placed, err := replyAs(ctx, store.New(tx), a.ID, m.unit, ref, m.id, body, attached, m.mentions, hop)
+		return s.decideReply(ctx, tx, a, m, ref, body, attached, answersAsk, s.guardFor(ctx, tx, a, m, trigger))
+	})
+}
+
+// decideReply is what reply_to_thread decides: the thread's place, and the events that post the reply.
+func (s *Service) decideReply(ctx context.Context, tx pgx.Tx, a auth.Actor, m newMessage, ref, body string, attached []cards.Card, answersAsk string,
+	guard guardFunc,
+) (eventstore.Decision[string], error) {
+	placed, err := replyAs(ctx, store.New(tx), a.ID, m.unit, ref, m.id, body, attached, m.mentions, guard)
+	if err != nil {
+		return eventstore.Decision[string]{}, err
+	}
+	events := placed.Events
+	if s.askReplies != nil && a.Credential == auth.CredentialPerson {
+		// One write: the reply is the answer (a text ask), or it responds to a choice or approve ask (its item is done).
+		var more []eventstore.NewEvent
+		if answersAsk != "" {
+			var ref AnswerRef
+			if more, ref, err = s.askReplies.AnswerByReply(ctx, tx, a.ID, answersAsk, placed.ThreadID, body); err == nil {
+				placed, err = withAnswers(placed, ref)
+				events = placed.Events
+			}
+		} else {
+			more, err = s.askReplies.CompleteByReply(ctx, tx, a.ID, placed.ThreadID)
+		}
 		if err != nil {
 			return eventstore.Decision[string]{}, err
 		}
-		events := placed.Events
-		if s.askReplies != nil && a.Credential == auth.CredentialPerson {
-			// One write: the reply is the answer (a text ask), or it responds to a choice or approve ask (its item is done).
-			var more []eventstore.NewEvent
-			if answersAsk != "" {
-				var ref AnswerRef
-				if more, ref, err = s.askReplies.AnswerByReply(ctx, tx, a.ID, answersAsk, placed.ThreadID, body); err == nil {
-					placed, err = withAnswers(placed, ref)
-					events = placed.Events
-				}
-			} else {
-				more, err = s.askReplies.CompleteByReply(ctx, tx, a.ID, placed.ThreadID)
-			}
-			if err != nil {
-				return eventstore.Decision[string]{}, err
-			}
-			events = append(events, more...)
-		}
-		return eventstore.Decision[string]{Events: events, Result: m.id}, nil
-	})
+		events = append(events, more...)
+	}
+	return eventstore.Decision[string]{Events: events, Result: m.id}, nil
 }
 
 // PostDirect starts a thread in a direct conversation the actor can see. Mentioning someone who isn't a
 // participant adds them (ADR-0007).
 func (s *Service) PostDirect(ctx context.Context, a auth.Actor, idemKey, conversationID, body string, attached []cards.Card, trigger, repo string) (MessageView, error) {
-	cmd := a.Command("post_direct_message", idemKey, requestHash(conversationID, body, attached, repoExtra(repo)...))
-	return s.post(ctx, a, cmd, body, trigger, trigger, func(ctx context.Context, tx pgx.Tx, m newMessage) (eventstore.Decision[string], error) {
-		q := store.New(tx)
-		repo, err := s.checkRepo(ctx, tx, repo)
-		if err != nil {
-			return eventstore.Decision[string]{}, err
-		}
-		sp, err := resolveDirect(ctx, q, conversationID)
-		if err != nil {
-			return eventstore.Decision[string]{}, err
-		}
-		d, err := directState(ctx, q, sp)
-		if err != nil {
-			return eventstore.Decision[string]{}, err
-		}
-		hop, err := s.guard(ctx, tx, a.ID, m.unit, trigger, "")
-		if err != nil {
-			return eventstore.Decision[string]{}, err
-		}
-		events, err := domain.PostDirect(d, m.unit, a.ID, m.id, body, attached, m.mentions, hop)
-		if err == nil {
-			events, err = domain.StartedIn(events, m.id, repo)
-		}
-		return decision(scopeOf(sp), events, err, m.id)
-	})
+	return s.postRoot(ctx, a, "post_direct_message", idemKey, conversationID, body, attached, trigger, repo, s.decidePostDirect)
+}
+
+// decidePostDirect is what post_direct_message decides: the conversation, and the events that post the root of the thread.
+func (s *Service) decidePostDirect(ctx context.Context, tx pgx.Tx, actorID string, m newMessage, conversationID, body string, attached []cards.Card, repo string,
+	guard guardFunc,
+) (eventstore.Decision[string], error) {
+	q := store.New(tx)
+	repo, err := s.checkRepo(ctx, tx, repo)
+	if err != nil {
+		return eventstore.Decision[string]{}, err
+	}
+	sp, err := resolveDirect(ctx, q, conversationID)
+	if err != nil {
+		return eventstore.Decision[string]{}, err
+	}
+	d, err := directState(ctx, q, sp)
+	if err != nil {
+		return eventstore.Decision[string]{}, err
+	}
+	hop, err := guard("")
+	if err != nil {
+		return eventstore.Decision[string]{}, err
+	}
+	events, err := domain.PostDirect(d, m.unit, actorID, m.id, body, attached, m.mentions, hop)
+	if err == nil {
+		events, err = domain.StartedIn(events, m.id, repo)
+	}
+	return decision(scopeOf(sp), events, err, m.id)
 }
 
 // answersAskOf is the part of a reply's request hash that names the ask it answers: nothing without one, so replies

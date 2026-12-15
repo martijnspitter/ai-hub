@@ -4,6 +4,7 @@ import (
 	"context"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -99,6 +100,25 @@ func TestRebuildReproducesIdenticalReadModels(t *testing.T) {
 	if r, _ := anna.PostDirectMessageWithResponse(ctx, dm.JSON201.Id, &client.PostDirectMessageParams{IdempotencyKey: key()},
 		client.PostMessageRequest{Body: "lunch?"}); r.JSON201 == nil {
 		t.Fatalf("post_direct_message: %s", r.Body)
+	}
+	// Send later (#309): one that waits (and was edited), one cancelled, one sent now, one that is only a reply.
+	at := time.Now().Add(time.Hour)
+	waiting := schedule(t, anna, "dev", "Restart the swarm", at).JSON202
+	cancelled := schedule(t, anna, "dev", "A draft", at).JSON202
+	sentNow := schedule(t, annasAgent, "dev", "Checking in", at).JSON202
+	if waiting == nil || cancelled == nil || sentNow == nil {
+		t.Fatal("schedule: no 202")
+	}
+	edited := "Restart the swarm on #309"
+	if r, _ := anna.EditScheduledMessageWithResponse(ctx, waiting.Id, &client.EditScheduledMessageParams{IfMatch: `"1"`, IdempotencyKey: key()},
+		client.EditScheduledMessageRequest{Body: &edited}); r.JSON200 == nil {
+		t.Fatalf("edit_scheduled_message: %s", r.Body)
+	}
+	if r, _ := anna.CancelScheduledMessageWithResponse(ctx, cancelled.Id); r.JSON200 == nil {
+		t.Fatalf("cancel_scheduled_message: %s", r.Body)
+	}
+	if r, _ := annasAgent.SendScheduledMessageNowWithResponse(ctx, sentNow.Id, &client.SendScheduledMessageNowParams{IdempotencyKey: key()}); r.JSON201 == nil {
+		t.Fatalf("send_scheduled_message_now: %s", r.Body)
 	}
 	items := inbox(t, bob)
 	if len(items) < 3 {

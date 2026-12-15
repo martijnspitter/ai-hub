@@ -21,6 +21,10 @@ const (
 	TypeMessageDeleted            = domain.TypeMessageDeleted            // message.deleted
 	TypeMessageEdited             = domain.TypeMessageEdited             // message.edited
 	TypeMessagePosted             = domain.TypeMessagePosted             // message.posted
+	TypeMessageScheduleCancelled  = domain.TypeMessageScheduleCancelled  // message.schedule_cancelled
+	TypeMessageScheduleEdited     = domain.TypeMessageScheduleEdited     // message.schedule_edited
+	TypeMessageScheduleFailed     = domain.TypeMessageScheduleFailed     // message.schedule_failed
+	TypeMessageScheduled          = domain.TypeMessageScheduled          // message.scheduled
 	TypeParticipantAdded          = domain.TypeParticipantAdded          // direct_conversation.participant_added
 	TypeReactionAdded             = domain.TypeReactionAdded             // reaction.added
 	TypeReactionRemoved           = domain.TypeReactionRemoved           // reaction.removed
@@ -53,6 +57,14 @@ type (
 	MessageEdited = domain.MessageEdited
 	// MessagePosted is message.posted: records a message.
 	MessagePosted = domain.MessagePosted
+	// MessageScheduleCancelled is message.schedule_cancelled: records that its author cancelled a scheduled message.
+	MessageScheduleCancelled = domain.MessageScheduleCancelled
+	// MessageScheduleEdited is message.schedule_edited: records a change of a pending scheduled message: what it says and when it is sent, now, and its
+	MessageScheduleEdited = domain.MessageScheduleEdited
+	// MessageScheduleFailed is message.schedule_failed: records that a scheduled message could not be posted at its time: Code and Message are the problem
+	MessageScheduleFailed = domain.MessageScheduleFailed
+	// MessageScheduled is message.scheduled: records a message written now to be posted later, as AuthorID.
+	MessageScheduled = domain.MessageScheduled
 	// ParticipantAdded is direct_conversation.participant_added: records someone joining a direct conversation (e.g.
 	ParticipantAdded = domain.ParticipantAdded
 	// ReactionAdded is reaction.added: records that the event's actor reacted to a message.
@@ -86,6 +98,10 @@ var All = []kernel.Event{
 	MessageDeleted{},
 	MessageEdited{},
 	MessagePosted{},
+	MessageScheduleCancelled{},
+	MessageScheduleEdited{},
+	MessageScheduleFailed{},
+	MessageScheduled{},
 	ParticipantAdded{},
 	ReactionAdded{},
 	ReactionRemoved{},

@@ -1,0 +1,14 @@
+{
+  "type": "message.schedule_cancelled",
+  "version": 1,
+  "required": [
+    "message_id",
+    "scheduled_id",
+    "thread_id"
+  ],
+  "example": {
+    "scheduled_id": "x",
+    "message_id": "x",
+    "thread_id": "x"
+  }
+}

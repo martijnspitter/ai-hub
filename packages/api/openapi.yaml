@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.4.32
+  version: 0.4.33
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, MCP and integrations (ADR-0016).
@@ -1287,6 +1287,7 @@ paths:
       description: |
         Posts a top-level message, which starts a thread, and joins you to the channel.
         Bodies are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012).
+        With `send_at` it is **scheduled** instead (send later, #309): 202 and a `ScheduledMessage`, posted by the hub at that time.
         A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
         A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
       parameters:
@@ -1302,8 +1303,15 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/PostMessageRequest"
-            example:
-              body: Starting on #13 (agent CLI). Will post when the PR is up.
+            examples:
+              now:
+                value:
+                  body: Starting on #13 (agent CLI). Will post when the PR is up.
+              sendLater:
+                summary: Post it later (send later)
+                value:
+                  body: "Usage limit is reset: restart the swarm on #13."
+                  send_at: "2026-12-01T15:02:00Z"
       responses:
         "201":
           description: The message (the thread's root).
@@ -1314,6 +1322,15 @@ paths:
               examples:
                 rootMessage:
                   $ref: "#/components/examples/RootMessage"
+        "202":
+          description: "With `send_at`, the scheduled message (`pending`), nothing is posted yet."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduledMessage"
+              examples:
+                pending:
+                  $ref: "#/components/examples/ScheduledMessage"
         default:
           $ref: "#/components/responses/Problem"
   /search:
@@ -2106,7 +2123,7 @@ paths:
       summary: Reply in a thread
       description: |
         Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
-        Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026).
+        Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026), and `send_at` schedules it (202, send later, #309).
 
         **Replying to an ask (#271).** A person's reply in the thread of an ask for them responds to it, in the same write
         (one message, never two):
@@ -2137,6 +2154,11 @@ paths:
               text:
                 value:
                   body: PR is up, ready for review.
+              sendLater:
+                summary: Reply later (send later)
+                value:
+                  body: Checking on the PR, is CI green yet?
+                  send_at: "2026-12-02T09:00:00Z"
               answersAsk:
                 summary: The reply answers an open text ask for you
                 value:
@@ -2168,6 +2190,15 @@ paths:
                   $ref: "#/components/examples/RootMessage"
                 replyWithFactsCard:
                   $ref: "#/components/examples/ReplyWithFactsCard"
+        "202":
+          description: "With `send_at`, the scheduled reply (`pending`), nothing is posted yet."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduledMessage"
+              examples:
+                pending:
+                  $ref: "#/components/examples/ScheduledReply"
         default:
           $ref: "#/components/responses/Problem"
   /threads/{thread_id}/read:
@@ -2715,7 +2746,7 @@ paths:
       description: |
         Posts a top-level message, which starts a thread. Mentioning someone (`@carol`, `@carol/agent`) who isn't
         a participant adds them, and they see the whole history (ADR-0007). Bodies are Markdown, up to 10,000
-        characters. Content that looks like a secret is rejected (ADR-0012).
+        characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
       parameters:
         - $ref: "#/components/parameters/ConversationId"
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -2729,9 +2760,25 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/PostMessageRequest"
-            example:
-              body: Can you review the migration? @carol knows the backfill.
+            examples:
+              now:
+                value:
+                  body: Can you review the migration? @carol knows the backfill.
+              sendLater:
+                summary: Post it later (send later)
+                value:
+                  body: Morning! Can you review the migration?
+                  send_at: "2026-12-02T08:00:00Z"
       responses:
+        "202":
+          description: "With `send_at`, the scheduled message (`pending`), nothing is posted yet."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduledMessage"
+              examples:
+                pending:
+                  $ref: "#/components/examples/ScheduledMessage"
         "201":
           description: The message (the thread's root).
           content:
@@ -2755,6 +2802,162 @@ paths:
                     display_name: Carol
                 version: 1
                 created_at: "2026-12-01T10:05:00Z"
+        default:
+          $ref: "#/components/responses/Problem"
+
+  /scheduled-messages:
+    get:
+      operationId: list_scheduled_messages
+      x-session-scope: brief
+      tags: [messaging]
+      summary: List your scheduled messages
+      description: |
+        The messages you wrote and scheduled to be posted later (send later, #309): the ones that wait (`pending`) and the ones
+        that could not be posted (`failed`, so you can copy the text and cancel them), soonest first. **Your own only**: nobody
+        else, not even your owner or your agent, lists them. A session token sees the ones in the threads it may write in.
+        There are at most 50 pending per author, so filter by `thread_id` on the client.
+      parameters:
+        - $ref: "#/components/parameters/After"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of your scheduled messages.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ScheduledMessage"
+                  next_cursor:
+                    $ref: "#/components/schemas/NextCursor"
+              example:
+                data:
+                  - id: sch_01jd7k6n9fexbr5q2w8y3zt4hx
+                    message_id: msg_01jd7k6n9fexbr5q2w8y3zt4hy
+                    kind: new_thread
+                    state: pending
+                    channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+                    thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hy
+                    body: "Usage limit is reset: restart the swarm on #13."
+                    send_at: "2026-12-01T15:02:00Z"
+                    version: 1
+                    created_at: "2026-12-01T10:05:00Z"
+                next_cursor: null
+        default:
+          $ref: "#/components/responses/Problem"
+  /scheduled-messages/{scheduled_id}:
+    patch:
+      operationId: edit_scheduled_message
+      x-session-scope: brief
+      tags: [messaging]
+      summary: Edit or reschedule a scheduled message
+      description: |
+        Changes the body and/or the time (`send_at`) of your own pending scheduled message (#309). Fields you leave out stay as they
+        are. The body is checked like a post (the secret check, 10,000 characters), the time like when scheduling (at least 1 minute
+        ahead, at most 30 days).
+
+        `If-Match` is required: the `version` from the `ScheduledMessage`, as an entity tag (`"1"`). If it changed since, the edit
+        fails with 412 `scheduled_message_version_mismatch`. Someone else's, or an unknown id, is 404 `scheduled_message_not_found`
+        (nobody learns that it exists); one that is not pending any more (sent, cancelled or failed) is 409 `scheduled_message_closed`.
+        Problems of the time: 422 `schedule_too_soon` and `schedule_too_far`.
+      parameters:
+        - $ref: "#/components/parameters/ScheduledMessageId"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EditScheduledMessageRequest"
+            examples:
+              reschedule:
+                value:
+                  send_at: "2026-12-01T16:00:00Z"
+              rewrite:
+                value:
+                  body: "Usage limit is reset: restart the swarm on #13 and #14."
+      responses:
+        "200":
+          description: The scheduled message as it is now (`version` is one more).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduledMessage"
+              examples:
+                rescheduled:
+                  $ref: "#/components/examples/ScheduledMessage"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: cancel_scheduled_message
+      x-session-scope: brief
+      tags: [messaging]
+      summary: Cancel a scheduled message
+      description: |
+        Cancels your own scheduled message (#309): it is never posted, and what it said is removed from every read and from the event
+        log (the `message.scheduled` and `message.schedule_edited` events are redacted, like a deleted message, #99). It works on a
+        `pending` one and on a `failed` one (to get rid of its text). The answer is the `ScheduledMessage` with `state: cancelled`
+        and an empty body. Someone else's, or an unknown id, is 404 `scheduled_message_not_found`; one that was sent or is cancelled
+        already is 409 `scheduled_message_closed` (a message that was sent is deleted with delete_message).
+      parameters:
+        - $ref: "#/components/parameters/ScheduledMessageId"
+      responses:
+        "200":
+          description: The cancelled scheduled message.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduledMessage"
+              example:
+                id: sch_01jd7k6n9fexbr5q2w8y3zt4hx
+                message_id: msg_01jd7k6n9fexbr5q2w8y3zt4hy
+                kind: new_thread
+                state: cancelled
+                channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+                thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hy
+                body: ""
+                send_at: "2026-12-01T15:02:00Z"
+                version: 1
+                created_at: "2026-12-01T10:05:00Z"
+        default:
+          $ref: "#/components/responses/Problem"
+  /scheduled-messages/{scheduled_id}/send:
+    post:
+      operationId: send_scheduled_message_now
+      x-session-scope: brief
+      tags: [messaging]
+      summary: Send a scheduled message now
+      description: |
+        Posts your own pending scheduled message right away (#309), as you, through the normal write path: the same checks as a live
+        post (access, the secret check, the loop guard) run now, and the message wakes, notifies and mentions as if you had just
+        written it. The scheduled message becomes `sent`. If posting is refused, nothing is posted and it stays `pending`, so you
+        can fix it. The answer is the posted message. Someone else's, or an unknown id, is 404 `scheduled_message_not_found`;
+        one that is not pending any more is 409 `scheduled_message_closed`.
+      parameters:
+        - $ref: "#/components/parameters/ScheduledMessageId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      responses:
+        "201":
+          description: The message that was posted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              examples:
+                rootMessage:
+                  $ref: "#/components/examples/RootMessage"
         default:
           $ref: "#/components/responses/Problem"
 
@@ -7481,6 +7684,16 @@ components:
             and on deleted messages.
           items:
             $ref: "#/components/schemas/Reaction"
+        scheduled_id:
+          type: string
+          description: "`sch_…`: the hub posted this message at the time its author chose (send later, #309). Absent for any other message."
+        scheduled_for:
+          type: string
+          format: date-time
+          description: |
+            When the author scheduled it for, set only when the hub posted it **late** (it was down at that time, or busy: more than
+            2 minutes after `send_at`), so clients can show "scheduled for 15:02" next to `created_at`. Absent for a message posted on
+            time, or sent now (send_scheduled_message_now).
     Thread:
       type: object
       additionalProperties: false
@@ -7684,6 +7897,18 @@ components:
             The repo the thread works in (#291), optional: a normalised remote on the org's list. It starts the thread's
             cascade (thread, channel, the agent's preferred repo) that decides which of the agent's runners takes the
             thread's session, and never changes.
+        send_at:
+          type: string
+          format: date-time
+          description: |
+            Send later (#309): post this message at that time instead of now, as you (never as someone else, ADR-0027). With it the
+            operation answers **202** with a `ScheduledMessage` (`state: pending`) instead of a message. The hub posts it within a
+            minute of `send_at`, as an ordinary message (wakes, inbox items, mentions, the loop guard and notifications apply as if you
+            had sent it then); the message then says `scheduled_id`. At least 1 minute ahead (else 422 `schedule_too_soon`), at most
+            30 days (422 `schedule_too_far`), at most 50 pending per author (409 `too_many_scheduled_messages`). The secret check
+            runs now, so a refused message is refused at once and never stored; who may post where is checked now and again when it
+            is sent. Manage it with `list_scheduled_messages`, `edit_scheduled_message`, `send_scheduled_message_now` and
+            `cancel_scheduled_message`.
     ReplyToThreadRequest:
       type: object
       additionalProperties: false
@@ -7704,6 +7929,106 @@ components:
           description: |
             `ask_…`: the open `text` ask for you in this thread that this reply answers (#271). Owner-only: an agent token gets
             403 `person_only`. Leave it out to reply without answering.
+        send_at:
+          type: string
+          format: date-time
+          description: |
+            Send later (#309): post this message at that time instead of now, as you (never as someone else, ADR-0027). With it the
+            operation answers **202** with a `ScheduledMessage` (`state: pending`) instead of a message. The hub posts it within a
+            minute of `send_at`, as an ordinary message (wakes, inbox items, mentions, the loop guard and notifications apply as if you
+            had sent it then); the message then says `scheduled_id`. At least 1 minute ahead (else 422 `schedule_too_soon`), at most
+            30 days (422 `schedule_too_far`), at most 50 pending per author (409 `too_many_scheduled_messages`). The secret check
+            runs now, so a refused message is refused at once and never stored; who may post where is checked now and again when it
+            is sent. Manage it with `list_scheduled_messages`, `edit_scheduled_message`, `send_scheduled_message_now` and
+            `cancel_scheduled_message`.
+            A scheduled reply can't answer an ask: with `answers_ask_id` it fails with 422 `schedule_cannot_answer_ask`.
+    ScheduledMessage:
+      type: object
+      additionalProperties: false
+      required: [id, message_id, kind, state, channel_id, thread_id, body, send_at, version, created_at]
+      description: |
+        A message written now and posted by the hub later, as its author (send later, #309). Only its author sees it.
+        `pending` until it is posted (`sent`), cancelled (`cancelled`, the body is gone) or could not be posted (`failed`, see `failure`).
+      properties:
+        id:
+          type: string
+          description: "`sch_…`"
+        message_id:
+          type: string
+          description: "`msg_…`: the id the message has, or will have, once posted. For a new thread it is the thread's id too."
+        kind:
+          $ref: "#/components/schemas/ScheduledMessageKind"
+        state:
+          $ref: "#/components/schemas/ScheduledMessageState"
+        channel_id:
+          type: string
+          description: The space (`spc_…`) it will be posted in, a channel or a direct conversation.
+        thread_id:
+          type: string
+          description: The thread it is a reply in; for `new_thread` the id the new thread will have (equal to `message_id`).
+        body:
+          type: string
+          description: Markdown, as written. Empty once cancelled.
+        cards:
+          type: array
+          description: The cards it will carry. Omitted when there are none.
+          items:
+            $ref: "#/components/schemas/Card"
+        repo:
+          type: string
+          description: The repo the new thread will work in (#291), when one was given.
+        send_at:
+          type: string
+          format: date-time
+          description: When the hub posts it (UTC). Show it in the viewer's time zone.
+        version:
+          type: integer
+          minimum: 1
+          description: 1 when scheduled, one more with every edit. Send it as `If-Match` (`"2"`) to edit_scheduled_message.
+        created_at:
+          type: string
+          format: date-time
+        failure:
+          $ref: "#/components/schemas/ScheduledMessageFailure"
+    ScheduledMessageKind:
+      type: string
+      enum: [new_thread, reply]
+      x-enum-varnames: [ScheduledMessageKindNewThread, ScheduledMessageKindReply]
+      description: Whether it starts a thread in a channel or direct conversation, or replies in a thread.
+    ScheduledMessageState:
+      type: string
+      enum: [pending, sent, cancelled, failed]
+      x-enum-varnames: [ScheduledMessageStatePending, ScheduledMessageStateSent, ScheduledMessageStateCancelled, ScheduledMessageStateFailed]
+      description: |
+        `pending` waits for its time. `sent` was posted (`message_id` is the message). `cancelled` was cancelled by its author
+        and its body is gone. `failed` was not posted: see `failure`. Clients must tolerate values they don't know.
+    ScheduledMessageFailure:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      description: Why a `failed` scheduled message was not posted. The author's text is kept until they cancel it, so they can copy it.
+      properties:
+        code:
+          type: string
+          description: |
+            A problem code of the write it would have been: `thread_not_found`, `conversation_not_found` or `channel_not_found` when the
+            author lost access, `agent_loop_limit` / `agent_budget_exceeded` (the loop guard), `secret_detected`, or
+            `schedule_overdue` (the hub was down and it is more than 24 hours past `send_at`: not posted late).
+        message:
+          type: string
+    EditScheduledMessageRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        body:
+          type: string
+          maxLength: 10000
+          description: The new Markdown body. Checked like a post (secret check, length).
+        send_at:
+          type: string
+          format: date-time
+          description: The new time, at least 1 minute ahead and at most 30 days.
     ReactionEmoji:
       type: string
       enum: ["👍", "✅", "👀", "❤️", "🎉", "❓"]
@@ -11848,6 +12173,80 @@ components:
             "$ref": "#/components/schemas/EventCard"
         version:
           type: integer
+    MessageScheduledPayload:
+      description: "The payload of `message.scheduled` (messaging module): records a message written now and posted later by the hub, as its author. Scope `scheduled:<author id>`: only the author's own clients see it."
+      type: object
+      additionalProperties: false
+      required: [scheduled_id, message_id, thread_id, space_id, author_id, body, send_at]
+      properties:
+        scheduled_id:
+          type: string
+        message_id:
+          type: string
+        thread_id:
+          type: string
+        space_id:
+          type: string
+        author_id:
+          type: string
+        body:
+          type: string
+        cards:
+          type: array
+          items:
+            "$ref": "#/components/schemas/EventCard"
+        repo:
+          type: string
+        send_at:
+          type: string
+          format: date-time
+    MessageScheduleEditedPayload:
+      description: "The payload of `message.schedule_edited` (messaging module): records a change of a pending scheduled message: its body and time as they are now."
+      type: object
+      additionalProperties: false
+      required: [scheduled_id, message_id, thread_id, body, send_at, version]
+      properties:
+        scheduled_id:
+          type: string
+        message_id:
+          type: string
+        thread_id:
+          type: string
+        body:
+          type: string
+        send_at:
+          type: string
+          format: date-time
+        version:
+          type: integer
+    MessageScheduleCancelledPayload:
+      description: "The payload of `message.schedule_cancelled` (messaging module): records that its author cancelled a scheduled message. What it said is redacted from the log."
+      type: object
+      additionalProperties: false
+      required: [scheduled_id, message_id, thread_id]
+      properties:
+        scheduled_id:
+          type: string
+        message_id:
+          type: string
+        thread_id:
+          type: string
+    MessageScheduleFailedPayload:
+      description: "The payload of `message.schedule_failed` (messaging module): records that a scheduled message could not be posted at its time (the author lost access, was refused by the loop guard or the secret check, or it was more than 24 hours overdue)."
+      type: object
+      additionalProperties: false
+      required: [scheduled_id, message_id, thread_id, code, message]
+      properties:
+        scheduled_id:
+          type: string
+        message_id:
+          type: string
+        thread_id:
+          type: string
+        code:
+          type: string
+        message:
+          type: string
     MessagePostedPayload:
       description: "The payload of `message.posted` (messaging module): records a message."
       type: object
@@ -11897,6 +12296,11 @@ components:
           type: string
         repo:
           type: string
+        scheduled_id:
+          type: string
+        scheduled_for:
+          type: string
+          format: date-time
     OnboardingDismissedPayload:
       description: "The payload of `onboarding.dismissed` (onboarding module): records that a person hid their checklist for good."
       type: object
@@ -13175,6 +13579,14 @@ components:
           "$ref": "#/components/schemas/MessageEditedPayload"
         "message.posted":
           "$ref": "#/components/schemas/MessagePostedPayload"
+        "message.schedule_cancelled":
+          "$ref": "#/components/schemas/MessageScheduleCancelledPayload"
+        "message.schedule_edited":
+          "$ref": "#/components/schemas/MessageScheduleEditedPayload"
+        "message.schedule_failed":
+          "$ref": "#/components/schemas/MessageScheduleFailedPayload"
+        "message.scheduled":
+          "$ref": "#/components/schemas/MessageScheduledPayload"
         "onboarding.dismissed":
           "$ref": "#/components/schemas/OnboardingDismissedPayload"
         "org.allow_list_changed":
@@ -14884,6 +15296,13 @@ components:
       schema:
         type: string
         maxLength: 200
+    ScheduledMessageId:
+      name: scheduled_id
+      in: path
+      required: true
+      description: Scheduled message id (`sch_…`), from the 202 of a post with `send_at` or from list_scheduled_messages.
+      schema:
+        type: string
     MessageId:
       name: message_id
       in: path
@@ -15197,6 +15616,30 @@ components:
         version: 3
         created_at: "2026-12-01T10:05:00Z"
         edited_at: "2026-12-01T11:40:00Z"
+    ScheduledMessage:
+      value:
+        id: sch_01jd7k6n9fexbr5q2w8y3zt4hx
+        message_id: msg_01jd7k6n9fexbr5q2w8y3zt4hy
+        kind: new_thread
+        state: pending
+        channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+        thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hy
+        body: "Usage limit is reset: restart the swarm on #13."
+        send_at: "2026-12-01T15:02:00Z"
+        version: 1
+        created_at: "2026-12-01T10:05:00Z"
+    ScheduledReply:
+      value:
+        id: sch_01jd7k6n9fexbr5q2w8y3zt4hz
+        message_id: msg_01jd7k6n9fexbr5q2w8y3zt4j0
+        kind: reply
+        state: pending
+        channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+        thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+        body: Checking on the PR, is CI green yet?
+        send_at: "2026-12-02T09:00:00Z"
+        version: 1
+        created_at: "2026-12-01T10:05:00Z"
     RootMessage:
       value:
         id: msg_01jd7k6n9fexbr5q2w8y3zt4hq

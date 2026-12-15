@@ -69,10 +69,18 @@ func (d *deps) wireIdentity() {
 }
 
 // Messages say the mode of the session they are written from (#184): messaging asks sessions, built after it.
+// messagingClock makes messaging's timers read the clock a test moves; without one they read the system clock.
+func (d *deps) messagingClock() messagingapp.Option {
+	if d.o.clock == nil {
+		return func(*messagingapp.Service) {}
+	}
+	return messagingapp.WithClock(d.o.clock)
+}
+
 func (d *deps) wireMessaging() {
 	d.messaging = messagingapp.New(d.events, d.pool, d.identity, d.identity, asksapp.TxAsks{}, messagingapp.WithLimits(asksapp.TxAsks{}), messagingapp.WithAskReplies(asksapp.TxAsks{}), messagingapp.WithStatusCards(overviewapp.TxStatusCards{}), messagingapp.WithOpenAsks(asksapp.TxAsks{}),
 		messagingapp.WithKnownRepos(identityapp.TxRepos{}), messagingapp.WithRemovedRepos(d.identity),
-		messagingapp.WithTxHandles(identityapp.TxActors{}), messagingapp.WithLogger(d.logger),
+		messagingapp.WithTxHandles(identityapp.TxActors{}), messagingapp.WithDeactivated(identityapp.TxActors{}), d.messagingClock(), messagingapp.WithLogger(d.logger),
 		// What is open in a thread (#287): a live session, an open ask or handoff keeps it from closing by itself.
 		messagingapp.WithOpenWork(openWork(sessionsapp.ThreadsWithOpenWork), openWork(asksapp.ThreadsWithOpenWork)),
 		messagingapp.WithSessionModes(sessionModes{d.sessionsRef}),

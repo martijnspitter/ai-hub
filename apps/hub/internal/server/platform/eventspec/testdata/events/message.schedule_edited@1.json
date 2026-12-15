@@ -1,0 +1,20 @@
+{
+  "type": "message.schedule_edited",
+  "version": 1,
+  "required": [
+    "body",
+    "message_id",
+    "scheduled_id",
+    "send_at",
+    "thread_id",
+    "version"
+  ],
+  "example": {
+    "scheduled_id": "x",
+    "message_id": "x",
+    "thread_id": "x",
+    "body": "x",
+    "send_at": "2026-12-01T10:00:00Z",
+    "version": 1
+  }
+}

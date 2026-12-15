@@ -29,6 +29,10 @@ func (MessageDeleted) EventType() string { return TypeMessageDeleted }
 var ContentFields = map[string][]string{
 	TypeMessagePosted: {"body", "mentions", "cards", "answers", "answers_question"},
 	TypeMessageEdited: {"body", "mentions", "cards"},
+	// A scheduled message (#309) holds what it will say until it is posted, and after: cancelling it, or deleting the message
+	// it became, redacts them.
+	TypeMessageScheduled:      {"body", "cards"},
+	TypeMessageScheduleEdited: {"body"},
 	// The hub's update of its own card on the message, e.g. an ask's approval card (#90).
 	TypeMessageCardUpdated: {"cards"},
 }

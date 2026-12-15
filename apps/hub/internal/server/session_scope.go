@@ -100,6 +100,9 @@ var sessionTargets = map[string]sessionTarget{
 	// Scope asks: the session's own, answered by its owner with a person token (never a session's).
 	"RequestScope": {}, "GetScopeRequest": {}, "ListScopeRequests": {},
 	"GetMe": {}, "ListAgents": {}, "GetAgentProfile": {}, "GetAgentPresence": {},
+	// Send later (#309): a session's own scheduled messages, in the threads it writes in. The messaging service filters by the
+	// session's threads (listing and every change), as the inbox does; scheduling itself goes through post_message and reply_to_thread.
+	"ListScheduledMessages": {}, "EditScheduledMessage": {}, "CancelScheduledMessage": {}, "SendScheduledMessageNow": {},
 }
 
 // sessionGuard enforces the scope of session tokens. It reads the hub's own records through messaging, swarms and, for

@@ -9,23 +9,45 @@ import (
 )
 
 type Message struct {
-	ID        string
-	ThreadID  string
-	SpaceID   string
-	AuthorID  string
-	Body      string
-	Via       []byte
-	CreatedAt time.Time
-	Seq       int64
-	Mentions  []string
-	Cards     []byte
-	DeletedAt *time.Time
-	DeletedBy *string
-	Version   int32
-	EditedAt  *time.Time
-	Hop       int32
-	Answers   []byte
-	Search    interface{}
+	ID           string
+	ThreadID     string
+	SpaceID      string
+	AuthorID     string
+	Body         string
+	Via          []byte
+	CreatedAt    time.Time
+	Seq          int64
+	Mentions     []string
+	Cards        []byte
+	DeletedAt    *time.Time
+	DeletedBy    *string
+	Version      int32
+	EditedAt     *time.Time
+	Hop          int32
+	Answers      []byte
+	Search       interface{}
+	ScheduledID  *string
+	ScheduledFor *time.Time
+}
+
+type ScheduledMessage struct {
+	ID             string
+	MessageID      string
+	AuthorID       string
+	ThreadID       string
+	SpaceID        string
+	Body           string
+	Cards          []byte
+	Repo           string
+	Via            []byte
+	SendAt         time.Time
+	State          string
+	Version        int32
+	FailureCode    string
+	FailureMessage string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	Seq            int64
 }
 
 type Space struct {
