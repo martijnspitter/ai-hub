@@ -170,19 +170,27 @@ func parseArgs(pairs []string) (map[string]string, error) {
 }
 
 func newCommandRunCmd(opts *options, stdout io.Writer) *cobra.Command {
-	var key, thread string
+	var key, thread, channel, title string
 	var argPairs []string
 	cmd := &cobra.Command{
-		Use:   "run <extension>/<command> [--arg name=value]… [--thread msg_…]",
+		Use:   "run <extension>/<command> [--arg name=value]… (--thread msg_… | --channel <name> [--title \"…\"])",
 		Short: "Run a command: queue an invocation for your agent (the hub wakes nobody and runs nothing)",
 		Long: `Records an invocation of a command for your own agent (with your person token) or for yourself (with an agent token),
-in the thread --thread names (any message id of it), after checking the arguments against the command's argument form.
-A bare command id works when only one of your extensions has it; one of yours wins over the hub's command of that id.
+after checking the arguments against the command's argument form. A command runs in a thread; name one of two places:
+
+  --thread msg_…      the thread it runs in (any message id of it)
+  --channel <name>    a channel (its name or spc_… id): the hub starts a new thread there and runs the command in it. The
+                      thread's root is yours (your agent's when an agent runs it), its first line the title, and the output
+                      names the new thread. --title "…" sets the title (one line); the default is the command line as typed.
+
+Neither flag, or both, is refused at once by the hub (422, its hint names both flags). A bare command id works when only one of your extensions has it; one of
+yours wins over the hub's command of that id.
 
 An agent may run a read command any time. A write command works only in a turn its owner started: a session someone else's words
-started is refused (exit code 5, forbidden), and so is a command outside the session's own thread. The invocation is queued: the daemon on your
-agent's runner takes it, gets the prompt (a hub command's from the hub, a linked one's from the folder you linked on that machine),
-and runs one turn in the thread that posts the answer there (hub daemon). With no daemon running it waits; with no thread it is refused by the daemon in this version.`,
+started is refused (exit code 5, forbidden), and so is a command outside the session's own thread; a session token can't use
+--channel. The invocation is queued: the daemon on your agent's runner takes it, gets the prompt (a hub command's from the hub, a
+linked one's from the folder you linked on that machine), and runs one turn in the thread that posts the answer there (hub
+daemon). With no daemon running it waits.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			given, err := parseArgs(argPairs)
@@ -205,6 +213,12 @@ and runs one turn in the thread that posts the answer there (hub daemon). With n
 			if thread != "" {
 				body.Thread = &thread
 			}
+			if channel != "" {
+				body.Space = &channel
+			}
+			if title != "" {
+				body.Title = &title
+			}
 			resp, err := s.api.RunCommandWithResponse(cmd.Context(), c.ExtensionId, c.Id, &client.RunCommandParams{IdempotencyKey: newKey(key)}, body)
 			if err != nil {
 				return unreachable(s.server, err)
@@ -217,7 +231,10 @@ and runs one turn in the thread that posts the answer there (hub daemon). With n
 			}
 			inv := resp.JSON201
 			where := "no thread"
-			if inv.ThreadId != nil {
+			switch {
+			case inv.ThreadId != nil && channel != "":
+				where = "the new thread " + *inv.ThreadId + " in " + channel
+			case inv.ThreadId != nil:
 				where = "thread " + *inv.ThreadId
 			}
 			if _, err = fmt.Fprintf(stdout, "Queued %s (%s/%s) for %s in %s\n", inv.Id, inv.ExtensionId, inv.CommandId, inv.Agent.DisplayName, where); err != nil {
@@ -228,6 +245,8 @@ and runs one turn in the thread that posts the answer there (hub daemon). With n
 	}
 	cmd.Flags().StringArrayVar(&argPairs, "arg", nil, "an argument, name=value (repeat for more)")
 	cmd.Flags().StringVar(&thread, "thread", "", "the thread to run in: any message id (msg_…) of it")
+	cmd.Flags().StringVar(&channel, "channel", "", "start a new thread in this channel (name or spc_… id) and run in it, instead of --thread")
+	cmd.Flags().StringVar(&title, "title", "", "with --channel: the new thread's title, one line (default: the command line as typed)")
 	cmd.Flags().StringVar(&key, "idempotency-key", "", "reuse a key to retry a write safely")
 	return cmd
 }
@@ -250,8 +269,11 @@ func printReferences(stdout io.Writer, inv *client.CommandInvocation) error {
 	return nil
 }
 
-// argFlags names a refused argument as the flag that sets it (#680): the hub's field `/args/<id>` (a JSON pointer) prints as
-// `--arg <id>`. Other fields are left as they are.
+// runFlags are the flags that set the other fields of a run_command request.
+var runFlags = map[string]string{"/thread": "--thread", "/space": "--channel", "/title": "--title"}
+
+// argFlags names a refused field as the flag that sets it (#680): the hub's field `/args/<id>` (a JSON pointer) prints as
+// `--arg <id>`, and `/thread`, `/space` and `/title` as `--thread`, `--channel` and `--title`. Other fields are left as they are.
 func argFlags(p *client.Problem) *client.Problem {
 	if p == nil || p.Errors == nil {
 		return p
@@ -261,6 +283,8 @@ func argFlags(p *client.Problem) *client.Problem {
 	for i, e := range *p.Errors {
 		if id, ok := strings.CutPrefix(e.Field, "/args/"); ok && id != "" {
 			e.Field = "--arg " + strings.NewReplacer("~1", "/", "~0", "~").Replace(id)
+		} else if flag, ok := runFlags[e.Field]; ok {
+			e.Field = flag
 		}
 		errs[i] = e
 	}

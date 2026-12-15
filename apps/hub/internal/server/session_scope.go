@@ -85,7 +85,8 @@ var sessionTargets = map[string]sessionTarget{
 	"ListMemory": {}, "AddMemoryEntry": {}, "EditMemoryEntry": {}, "DeleteMemoryEntry": {},
 	"ListAsks": {}, "GetAsk": {},
 	// Commands of the owner's extensions (ADR-0038): listing is open; running a command in a thread is a write to that thread
-	// (the token's own threads only, and it must name one), and a write command needs an owner-trigger turn (the extensions domain).
+	// (the token's own threads only, and it must name one; naming a channel to start a thread in is refused in enforce), and a write
+	// command needs an owner-trigger turn (the extensions domain).
 	"ListExtensions": {}, "ListCommands": {},
 	"RunCommand": {accessWrite, func(r any) string {
 		if body := r.(api.RunCommandRequestObject).Body; body != nil && body.Thread != nil {
@@ -125,6 +126,11 @@ func (g *sessionGuard) enforce(ctx context.Context, a auth.Actor, operation stri
 	s := a.Session
 	if scope == "" {
 		return ctx, auth.ErrTokenScope(s, "call this operation: session tokens can't use it")
+	}
+	if body := runCommandBody(req); body != nil && body.Space != nil && *body.Space != "" {
+		// A command that starts a thread posts its root in a channel: a session starts none, whatever its scope (#769). It runs
+		// a command in a thread, or asks its owner to run it.
+		return ctx, auth.ErrTokenScope(s, "start a thread with a command: run it in a thread instead")
 	}
 	if s.Scope.Rank() < scope.Rank() {
 		if operation == "PostMessage" {
@@ -186,6 +192,14 @@ func (g *sessionGuard) enforce(ctx context.Context, a auth.Actor, operation stri
 		}
 	}
 	return ctx, nil
+}
+
+// runCommandBody is the body of a run_command request, nil for any other.
+func runCommandBody(req any) *api.RunCommandRequest {
+	if r, ok := req.(api.RunCommandRequestObject); ok {
+		return r.Body
+	}
+	return nil
 }
 
 // readGrant is what a read of a thread outside the token's reach comes to: allowed when a live read_thread grant names

@@ -167,7 +167,17 @@ runs), nothing else.
   needs `OwnerTurn` (`domain.Invoke`: a person, or an agent whose session scope is `agent` or that has no session); a `thread` session may run
   `read` commands in its own thread only (`sessionTargets["RunCommand"]` makes it name one), a `brief` token none. A test per refusal in
   `internal/server/extensions_test.go`.
-- The event's scope is the thread's (`threadPlace`, as for the Overview) or the agent's unit when no thread is named; catalog events are the person's unit.
+- The event's scope is the thread's (`threadPlace`, as for the Overview); catalog events are the person's unit.
+- **A run names a thread or a channel (#769, `domain/thread_start.go`, `Service.Run`).** Exactly one of `thread` and `space`, else 422
+  `thread_or_space` naming `/thread` and `/space` (a command with no thread is no longer queued: nothing could run it); `title` only with
+  `space` (`invalid_title`, `title_needs_space`). With `space` the run starts the thread: `runInNewThread` posts the root through
+  messaging's `TxThreads.PostRootAs` (post_message's rules: joins the channel, swarm channels are their agent's only, the secret guard sees
+  it at append) **by the invoker** (ADR-0027), then `command.invoked` with the root's id as `thread_id`, in one `Execute`: a refused
+  invocation (argument, command, turned off) leaves no root. The root's body is `domain.RootBody`: the command line as typed
+  (`domain.CommandLine`, the slash id from `domain.SlashID`) alone, or the title and the command line under it; mentions are resolved
+  through `MentionsTx`. A `reference` argument resolves against no thread items and the channel's repo (`references.ThreadRepo`). A
+  session token with `space` is 403 `token_scope` whatever its scope (`session_scope.go` `enforce`). Idempotency: the request hash holds
+  the space and the title, and a replay returns the stored invocation (`Outcome.Result`), never a second thread.
 - **A `reference` argument (#732)** is resolved in `domain.Invoke` (`references.go`) against the thread's pull requests and issues, which `Run`
   reads before the transaction through `ThreadReferences` (wired to `overview.Service.References` in `internal/server/overview.go`, so the
   Overview's read decides who may see them). `command.invoked` carries the items (`references`, read model column `refs`); `args` holds each

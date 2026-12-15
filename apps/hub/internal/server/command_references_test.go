@@ -48,9 +48,11 @@ func TestAReferenceArgumentIsResolvedAgainstTheThreadsReferences(t *testing.T) {
 		}
 	}
 
-	// One the thread doesn't reference is taken as typed, with state unknown; so is one run outside a thread.
-	for name, thread := range map[string]string{"in the thread": thread, "outside a thread": ""} {
-		r := runCommand(t, w.anna, "hub", "review", thread, map[string]string{"pr": "acme/api#5"})
+	// One the thread doesn't reference is taken as typed, with state unknown; so is one of a thread a channel run starts (#769).
+	for name, r := range map[string]*client.RunCommandResponse{
+		"in the thread":   runCommand(t, w.anna, "hub", "review", thread, map[string]string{"pr": "acme/api#5"}),
+		"in a new thread": startCommand(t, w.anna, "hub", "review", "dev", "", map[string]string{"pr": "acme/api#5"}),
+	} {
 		if ref := referenceOf(t, r.JSON201, "pr"); ref.InThread || ref.State != "unknown" || ref.Kind != "either" || ref.Title != nil || ref.Label != "acme/api#5" {
 			t.Fatalf("%s: %s", name, r.Body)
 		}
@@ -65,9 +67,9 @@ func TestAReferenceArgumentIsResolvedAgainstTheThreadsReferences(t *testing.T) {
 	if p := issue.ApplicationproblemJSONDefault; p == nil || p.Errors == nil || len(*p.Errors) != 1 || (*p.Errors)[0].Field != "/args/pr" {
 		t.Fatalf("the refusal names the argument: %s", issue.Body)
 	}
-	// No repo to put a bare number in, outside a thread.
-	bare := runCommand(t, w.anna, "hub", "review", "", map[string]string{"pr": "#812"})
-	wantExtProblem(t, "a bare number outside a thread", http.StatusUnprocessableEntity, "invalid_argument", bare.StatusCode(), bare.ApplicationproblemJSONDefault)
+	// No repo to put a bare number in, in a new thread of a channel that has none; the channel's repo is the one it takes (#769).
+	bare := startCommand(t, w.anna, "hub", "review", "dev", "", map[string]string{"pr": "#812"})
+	wantExtProblem(t, "a bare number in a channel with no repo", http.StatusUnprocessableEntity, "invalid_argument", bare.StatusCode(), bare.ApplicationproblemJSONDefault)
 
 	// The daemon of Anna's agent gets the item with the invocation, in the list and when it takes it.
 	queued := queuedFor(t, w.annasAgent)

@@ -56,7 +56,11 @@ The owner answered the ten open questions of the proposal with "A", the recommen
    `hub command run <id> --arg …` and `hub command list`; later also by hooks and schedules. Every way is an action and a command
    (ADR-0033). **An agent runs a `read` command freely, and a `write` command only in an owner-trigger turn** (ADR-0034), so a
    stranger's words in talk mode can never cause a write. The glossary avoids "slash command" for the noun; `/name` is only how
-   it is typed.
+   it is typed. *Note (#769, no new decision):* a command runs in a thread, and the ways above say which one. From a channel, which
+   has no composer and no thread open, a run starts its own: `run_command` with `space` (the channel) posts the thread's root by
+   the invoker (a person's, or the agent's when it runs it: ADR-0027) with the rules of `post_message`, and records the invocation
+   in it, in one command; `hub command run --channel`. A run names a thread or a channel, never neither: the hub refuses it at
+   once (422) rather than queue what no thread can run.
 6. **A command's output is data only:** a message, one of the existing cards (`status@1`, `table@1`, `chart@1`, `facts@1`), or a
    list for a drill-down. No third-party code in the web app, no sandboxed panel, and **no card schema an extension registers**:
    that needs a text version for every card, which ADR-0026 writes once in Go, so it would be its own decision later.
@@ -171,7 +175,7 @@ stay where decision 7 puts them.
 5. **Running one is unchanged.** A hub command runs exactly like a linked one: an invocation for the invoker's own agent, taken
    by the daemon on its runner, one turn in the thread (decisions 2, 3 and 5). The only difference: the daemon **fetches the
    prompt text from the hub** for the invocation it took (only its own agent's), in the version the invocation recorded, instead of
-   reading a local file. The hub still runs nothing.
+   reading a local file. The hub still runs nothing. (A run from a channel starts its thread first: see the note at decision 5.)
 
 **What it amends:**
 - **Decision 7:** "Personal extensions are visible only to their installer" stays; hub extensions (prompt commands only) are a

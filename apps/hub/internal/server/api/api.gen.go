@@ -5575,8 +5575,14 @@ type RunCommandRequest struct {
 	// Args Argument values by argument id, as text.
 	Args *map[string]string `json:"args,omitempty"`
 
-	// Thread Any message id (`msg_…`) of the thread the command runs in. Absent: the invocation belongs to no thread.
+	// Space A channel, by id (`spc_…`) or name: the hub starts a new thread there and runs the command in it. Exactly one of `thread` and `space`.
+	Space *string `json:"space,omitempty"`
+
+	// Thread Any message id (`msg_…`) of the thread the command runs in. Exactly one of `thread` and `space`.
 	Thread *string `json:"thread,omitempty"`
+
+	// Title With `space`: the new thread's title, one line, which becomes the first line of its root. Default: the command line as typed. 422 `invalid_title` for a title of more than one line or none; 422 `title_needs_space` with `thread`.
+	Title *string `json:"title,omitempty"`
 }
 
 // Runner A machine that runs an agent's sessions (ADR-0006), registered by its owner with a public key.

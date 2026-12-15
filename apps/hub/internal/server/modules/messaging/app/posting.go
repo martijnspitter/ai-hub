@@ -23,6 +23,7 @@ type Placed struct {
 	ThreadID  string
 	SpaceID   string
 	Scope     string // who may see the space's events: "org" for a channel, "space:<id>" for a direct conversation
+	Repo      string // the repo of the channel the thread starts in (PostRootAs), "" when it has none
 	Events    []eventstore.NewEvent
 }
 
@@ -50,6 +51,40 @@ func (TxThreads) ReplyAs(ctx context.Context, tx pgx.Tx, actorID string, unit []
 		return placed, nil
 	}
 	return withHubCards(placed, hubCards)
+}
+
+// PostRootAs starts a thread by actorID (whose unit is unit) in the channel ref names (an id or a name; a swarm channel by its
+// id), with the rules of post_message, through another module's command transaction: it joins the channel as a post does, and a
+// swarm channel takes only its own agent. The thread starts in the channel's repo (Placed.Repo). It is the root of the thread:
+// its hop is 0, as for any message that reacts to nothing (the loop guard counts from the second message).
+func (TxThreads) PostRootAs(ctx context.Context, tx pgx.Tx, actorID string, unit []string, ref, messageID, body string, mentions []string) (Placed, error) {
+	q := store.New(tx)
+	hop := domain.Hop(actorID, domain.Trail{}, -1)
+	sw, isSwarm, err := swarmByRef(ctx, q, ref)
+	if err != nil {
+		return Placed{}, err
+	}
+	if isSwarm {
+		events, err := domain.PostSwarm(sw, unit, actorID, messageID, body, nil, hop)
+		if err != nil {
+			return Placed{}, err
+		}
+		scope := swarmScope(sw)
+		return Placed{MessageID: messageID, ThreadID: messageID, SpaceID: sw.ID, Scope: scope, Events: toEvents(scope, events)}, nil
+	}
+	sp, err := resolveChannel(ctx, q, ref)
+	if err != nil {
+		return Placed{}, err
+	}
+	c, err := channelState(ctx, q, sp, actorID)
+	if err != nil {
+		return Placed{}, err
+	}
+	events, err := domain.Post(c, actorID, messageID, body, nil, mentions, hop)
+	if err != nil {
+		return Placed{}, err
+	}
+	return Placed{MessageID: messageID, ThreadID: messageID, SpaceID: sp.ID, Scope: orgScope, Repo: sp.Repo, Events: toEvents(orgScope, events)}, nil
 }
 
 // AnswerRef is the ask a message answers (#341), set by the hub.

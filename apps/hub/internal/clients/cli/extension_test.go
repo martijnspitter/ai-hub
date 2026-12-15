@@ -120,19 +120,48 @@ func TestLinkingAnExtensionTellsTheHubTheCatalogAndNeverThePrompt(t *testing.T) 
 		t.Fatalf("command list: %d %q", code, out)
 	}
 
-	// Running it queues an invocation; the arguments are the hub's to check.
-	code, out, errOut = run(t, "command", "run", "standup", "--arg", "since=monday")
-	if code != ExitOK || !strings.Contains(out, "Queued cmi_") || !strings.Contains(out, "acme-standup/standup") {
+	// Running it in a new thread of a channel queues an invocation in it, and the output names the thread; the arguments are the hub's
+	// to check (#769).
+	if code, _, errOut := run(t, "channels", "create", "dev"); code != ExitOK {
+		t.Fatalf("channels create: %s", errOut)
+	}
+	code, out, errOut = run(t, "command", "run", "standup", "--arg", "since=monday", "--channel", "dev")
+	if code != ExitOK || !strings.Contains(out, "Queued cmi_") || !strings.Contains(out, "acme-standup/standup") || !strings.Contains(out, "the new thread msg_") || !strings.Contains(out, " in dev") {
 		t.Fatalf("command run: %d %q %q", code, out, errOut)
+	}
+	var started client.CommandInvocation
+	if code, out, errOut := run(t, "command", "run", "summary", "--channel", "dev", "--title", "Where are we?", "--json"); code != ExitOK || json.Unmarshal([]byte(out), &started) != nil ||
+		started.ThreadId == nil || !strings.HasPrefix(*started.ThreadId, "msg_") {
+		t.Fatalf("command run --channel --title --json: %d %q %q", code, out, errOut)
+	}
+	if code, out, _ := run(t, "read", *started.ThreadId); code != ExitOK || !strings.Contains(out, "Where are we?") || !strings.Contains(out, "/summary") {
+		t.Fatalf("the new thread: %d %q", code, out)
+	}
+	// The thread to run in, or the channel to start one in: neither, and both, are refused at once, naming both flags.
+	for name, args := range map[string][]string{
+		"neither":               {"command", "run", "summary"},
+		"both":                  {"command", "run", "summary", "--thread", *started.ThreadId, "--channel", "dev"},
+		"a title with a thread": {"command", "run", "summary", "--thread", *started.ThreadId, "--title", "x"},
+		"a title of two lines":  {"command", "run", "summary", "--channel", "dev", "--title", "x\ny"},
+		"a channel that isn't":  {"command", "run", "summary", "--channel", "nope"},
+	} {
+		code, _, errOut := run(t, args...)
+		want := map[string]string{"neither": "thread_or_space", "both": "thread_or_space", "a title with a thread": "title_needs_space", "a title of two lines": "invalid_title", "a channel that isn't": "channel_not_found"}[name]
+		if code == ExitOK || !strings.Contains(errOut, want) || !strings.Contains(errOut, "hint:") {
+			t.Fatalf("%s: %d %q", name, code, errOut)
+		}
+		if want == "thread_or_space" && (!strings.Contains(errOut, "--thread:") || !strings.Contains(errOut, "--channel:") || !strings.Contains(errOut, "hub command run --thread") || !strings.Contains(errOut, "hub command run --channel")) {
+			t.Fatalf("%s: the refusal names both flags: %q", name, errOut)
+		}
 	}
 	// A refused argument is named as the flag that sets it (#680), with the hub's hint; --json prints the same.
 	for _, extra := range [][]string{nil, {"--json"}} {
-		args := append([]string{"command", "run", "acme-standup/standup", "--arg", "since=tomorrow"}, extra...)
+		args := append([]string{"command", "run", "acme-standup/standup", "--arg", "since=tomorrow", "--channel", "dev"}, extra...)
 		if code, _, errOut := run(t, args...); code != ExitError || !strings.Contains(errOut, `--arg since: "tomorrow" is not one of: yesterday, monday`) || !strings.Contains(errOut, "hint:") {
 			t.Fatalf("a bad argument %v: %d %q", extra, code, errOut)
 		}
 	}
-	if code, _, errOut := run(t, "command", "run", "standup", "--arg", "a/b~c=1"); code != ExitError || !strings.Contains(errOut, "--arg a/b~c: not an argument of standup") {
+	if code, _, errOut := run(t, "command", "run", "standup", "--arg", "a/b~c=1", "--channel", "dev"); code != ExitError || !strings.Contains(errOut, "--arg a/b~c: not an argument of standup") {
 		t.Fatalf("an unknown argument: %d %q", code, errOut)
 	}
 	if code, _, errOut := run(t, "command", "run", "nothing"); code != ExitNotFound || !strings.Contains(errOut, "hub command list") {
@@ -191,10 +220,13 @@ func TestHubCommandsAreThereAndYourOwnWinTheBareName(t *testing.T) {
 	if code, out, _ := run(t, "command", "show", "hub/gate", "--json"); code != ExitOK || !strings.Contains(out, `"source":"hub"`) {
 		t.Fatalf("command show hub/gate: %d %q", code, out)
 	}
-	if code, out, _ := run(t, "command", "run", "gate"); code != ExitOK || !strings.Contains(out, "(acme-standup/gate)") {
+	if code, _, errOut := run(t, "channels", "create", "dev"); code != ExitOK {
+		t.Fatalf("channels create: %s", errOut)
+	}
+	if code, out, _ := run(t, "command", "run", "gate", "--channel", "dev"); code != ExitOK || !strings.Contains(out, "(acme-standup/gate)") {
 		t.Fatalf("command run gate: %d %q", code, out)
 	}
-	if code, out, _ := run(t, "command", "run", "hub/gate", "--arg", "subject=430"); code != ExitOK || !strings.Contains(out, "(hub/gate)") {
+	if code, out, _ := run(t, "command", "run", "hub/gate", "--arg", "subject=430", "--channel", "dev"); code != ExitOK || !strings.Contains(out, "(hub/gate)") {
 		t.Fatalf("command run hub/gate: %d %q", code, out)
 	}
 	if code, out, _ = run(t, "command", "list"); code != ExitOK {
@@ -218,7 +250,7 @@ func TestHubCommandsAreThereAndYourOwnWinTheBareName(t *testing.T) {
 }
 
 // A reference argument (#732): the list says what it takes, `--arg pr=acme/web-app#812` names the pull request, and the run prints
-// what the hub resolved it to (state unknown outside a thread that references it).
+// what the hub resolved it to (state unknown in a thread that doesn't reference it, and in a new one).
 func TestAReferenceArgumentTakesTheFormsOfAPullRequest(t *testing.T) {
 	t.Parallel()
 	setenv(t, "HUB_CONFIG_DIR", t.TempDir())
@@ -231,16 +263,19 @@ func TestAReferenceArgumentTakesTheFormsOfAPullRequest(t *testing.T) {
 	if code, out, _ := run(t, "command", "list"); code != ExitOK || !strings.Contains(out, "pr:reference(pull_request)*") {
 		t.Fatalf("command list: %d %q", code, out)
 	}
-	code, out, errOut := run(t, "command", "run", "review", "--arg", "pr=acme/web-app#812")
+	if code, _, errOut := run(t, "channels", "create", "dev"); code != ExitOK {
+		t.Fatalf("channels create: %s", errOut)
+	}
+	code, out, errOut := run(t, "command", "run", "review", "--arg", "pr=acme/web-app#812", "--channel", "dev")
 	if code != ExitOK || !strings.Contains(out, "(hub/review)") || !strings.Contains(out, "pr: acme/web-app#812 (state unknown)") {
 		t.Fatalf("command run review: %d %q %q", code, out, errOut)
 	}
-	if code, out, _ := run(t, "command", "run", "review", "--arg", "pr=https://github.com/acme/web-app/pull/812", "--json"); code != ExitOK ||
+	if code, out, _ := run(t, "command", "run", "review", "--arg", "pr=https://github.com/acme/web-app/pull/812", "--channel", "dev", "--json"); code != ExitOK ||
 		!strings.Contains(out, `"references":{"pr":{`) || !strings.Contains(out, `"kind":"pull_request"`) {
 		t.Fatalf("command run review --json: %d %q", code, out)
 	}
 	// An issue's URL for a pull request is refused on the argument's flag.
-	if code, _, errOut := run(t, "command", "run", "review", "--arg", "pr=https://github.com/acme/web-app/issues/9"); code != ExitError ||
+	if code, _, errOut := run(t, "command", "run", "review", "--arg", "pr=https://github.com/acme/web-app/issues/9", "--channel", "dev"); code != ExitError ||
 		!strings.Contains(errOut, "--arg pr:") || !strings.Contains(errOut, "takes a pull request") {
 		t.Fatalf("an issue for a pull request: %d %q", code, errOut)
 	}
@@ -322,6 +357,9 @@ func TestAnAgentCannotLinkOrUnlink(t *testing.T) {
 	if code, _, errOut := run(t, "extension", "link", dir); code != ExitOK {
 		t.Fatalf("link: %s", errOut)
 	}
+	if code, _, errOut := run(t, "channels", "create", "dev"); code != ExitOK {
+		t.Fatalf("channels create: %s", errOut)
+	}
 	setenv(t, "HUB_TOKEN", mintAgentToken(t))
 	if code, _, errOut := run(t, "extension", "link", dir); code != ExitForbidden || !strings.Contains(errOut, "person_only") {
 		t.Fatalf("an agent linking: %d %q", code, errOut)
@@ -333,7 +371,7 @@ func TestAnAgentCannotLinkOrUnlink(t *testing.T) {
 	if code, out, _ := run(t, "command", "list"); code != ExitOK || !strings.Contains(out, "acme-standup/summary") {
 		t.Fatalf("the agent's command list: %d %q", code, out)
 	}
-	if code, out, errOut := run(t, "command", "run", "summary", "--json"); code != ExitOK || !json.Valid([]byte(out)) || !strings.Contains(out, `"state":"queued"`) {
+	if code, out, errOut := run(t, "command", "run", "summary", "--channel", "dev", "--json"); code != ExitOK || !json.Valid([]byte(out)) || !strings.Contains(out, `"state":"queued"`) {
 		t.Fatalf("the agent running a command: %d %q %q", code, out, errOut)
 	}
 }
