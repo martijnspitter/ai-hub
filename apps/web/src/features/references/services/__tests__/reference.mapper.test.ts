@@ -17,15 +17,43 @@ const ref: OverviewReference = {
 	linkedBy: null,
 	provider: null,
 	status: null,
+	stateType: null,
 	assignee: null,
 	priority: null,
 	ci: null,
 };
 
+/** A pull request's kind, mark and short label: the repo without its owner and the number (#754). */
+const pullLabel = {
+	kind: "pull",
+	kindLabel: "Pull request",
+	provider: "github",
+	providerLabel: "GitHub",
+	label: { repo: "web-app", number: "#12" },
+	name: "acme/web-app#12, pull request on GitHub",
+} as const;
+
+const issueLabel = {
+	kind: "issue",
+	kindLabel: "Issue",
+	provider: "github",
+	providerLabel: "GitHub",
+	label: { repo: "", number: "#12" },
+	name: "acme/web-app#12, issue on GitHub",
+} as const;
+
+const linearLabel = {
+	kind: "issue",
+	kindLabel: "Linear issue",
+	provider: "linear",
+	providerLabel: "Linear",
+	label: { repo: "", number: "ENG-1234" },
+	name: "ENG-1234, issue on Linear",
+} as const;
+
 describe("referenceRow", () => {
 	it("names the title the card gave, links to the page, and keys the tag by repo and number", () => {
 		expect(referenceRow(ref)).toMatchObject({
-			label: "acme/web-app#12",
 			title: "Retry migration",
 			url: "https://github.com/acme/web-app/pull/12",
 			itemKey: "acme/web-app#12",
@@ -46,6 +74,7 @@ describe("referenceRow", () => {
 			linkedBy: "branch",
 			provider: null,
 			status: null,
+			stateType: null,
 			assignee: null,
 			priority: null,
 			ci: null,
@@ -81,8 +110,7 @@ describe("toReferenceStates", () => {
 		expect(toReferenceStates([ref, unknown])).toEqual({
 			"acme/web-app#12": {
 				tag: {
-					kind: "pull",
-					kindLabel: "Pull request",
+					...pullLabel,
 					state: { label: "Merged", tone: "accent", icon: "pullRequestMerged" },
 					ci: null,
 				},
@@ -108,6 +136,10 @@ describe("toReferenceStates", () => {
 				tag: {
 					kind: "issue",
 					kindLabel: "Linear issue",
+					provider: "linear",
+					providerLabel: "Linear",
+					label: { repo: "", number: "ENG-1234" },
+					name: "ENG-1234, issue on Linear",
 					state: { label: "In progress", tone: "accent", icon: "issue" },
 					ci: null,
 				},
@@ -154,8 +186,7 @@ describe("referenceTag", () => {
 		"draws a %s pull request with CI %s as one split tag",
 		(state, _, words, checks, tagCI) => {
 			expect(referenceTag({ ...ref, state, ci: checks })).toEqual({
-				kind: "pull",
-				kindLabel: "Pull request",
+				...pullLabel,
 				state: words,
 				ci: tagCI,
 			});
@@ -169,13 +200,14 @@ describe("referenceTag", () => {
 		"draws a %s GitHub issue as a rail with its state in words, a closed one quiet with the check",
 		(state, words) => {
 			expect(referenceTag({ ...ref, kind: "issue", state })).toEqual({
-				kind: "issue",
-				kindLabel: "Issue",
+				...issueLabel,
 				state: words,
 				ci: null,
 			});
 		},
 	);
+
+	const linearRef = { ...ref, kind: "issue", provider: "linear", repo: "ENG", number: 1234 };
 
 	it.each([
 		["open", "Todo", "accent", "issue"],
@@ -185,16 +217,13 @@ describe("referenceTag", () => {
 		["open", null, "accent", "issue"],
 	])("draws a %s Linear issue (%s) as a rail like a GitHub issue", (state, status, tone, icon) => {
 		const tag = referenceTag({
-			...ref,
-			kind: "issue",
-			provider: "linear",
+			...linearRef,
 			state,
 			status,
 			ci: ci("failed", 1, 1, 1),
 		});
 		expect(tag).toEqual({
-			kind: "issue",
-			kindLabel: "Linear issue",
+			...linearLabel,
 			state: { label: status ?? "Open", tone, icon },
 			ci: null,
 		});
@@ -218,5 +247,134 @@ describe("referenceTag", () => {
 			kind: "either",
 			state: { label: "Open", tone: "success" },
 		});
+	});
+});
+
+/** The short label and the full name of each kind (#754): the number is all of it but a pull request's repo. */
+describe("referenceTag's label", () => {
+	it.each([
+		[
+			"pull_request",
+			"github",
+			"acme/web-app",
+			812,
+			"web-app",
+			"#812",
+			"acme/web-app#812, pull request on GitHub",
+		],
+		["issue", "github", "acme/web-app", 826, "", "#826", "acme/web-app#826, issue on GitHub"],
+		[
+			"either",
+			"github",
+			"acme/web-app",
+			7,
+			"web-app",
+			"#7",
+			"acme/web-app#7, pull request or issue on GitHub",
+		],
+		["issue", "linear", "ENG", 1235, "", "ENG-1235", "ENG-1235, issue on Linear"],
+	])(
+		"labels a %s on %s as its mark, %s → %s%s, named in full",
+		(kind, provider, repo, number, short, id, name) => {
+			const tag = referenceTag({ ...ref, kind, provider, repo, number, state: "open" });
+			expect(tag).toMatchObject({ provider, label: { repo: short, number: id }, name });
+		},
+	);
+
+	it("draws an item the hub gave no provider (a card's) as a GitHub item", () => {
+		expect(referenceTag({ ...ref, provider: null })).toMatchObject({
+			provider: "github",
+			providerLabel: "GitHub",
+		});
+	});
+
+	it("keeps a repo without an owner as it is", () => {
+		expect(referenceTag({ ...ref, repo: "web-app" }).label).toEqual({
+			repo: "web-app",
+			number: "#12",
+		});
+	});
+});
+
+/**
+ * An issue's status (#761): its word as the label, its tone and glyph from its kind (`stateType`) for GitHub and Linear
+ * alike, never from the word.
+ */
+describe("referenceTag's issue status", () => {
+	const github = { ...ref, kind: "issue", provider: "github", state: "open" };
+	const linear = { ...github, provider: "linear", repo: "ENG", number: 1234 };
+	const waiting = { tone: "neutral", icon: "issue" };
+	const started = { tone: "accent", icon: "issue" };
+	const completed = { tone: "success", icon: "done" };
+	const dropped = { tone: "neutral", icon: "done" };
+
+	it.each([
+		["backlog", "Backlog", "open", waiting],
+		["planned", "Todo", "open", waiting],
+		["started", "In progress", "open", started],
+		["completed", "Done", "closed", completed],
+		["not_planned", "Not planned", "closed", dropped],
+		["duplicate", "Duplicate", "closed", dropped],
+	])("draws a GitHub issue status of the category %s (%s)", (stateType, status, state, look) => {
+		expect(referenceTag({ ...github, state, status, stateType }).state).toEqual({
+			label: status,
+			...look,
+		});
+	});
+
+	it.each([
+		["triage", "Triage", "open", waiting],
+		["backlog", "Backlog", "open", waiting],
+		["unstarted", "Todo", "open", waiting],
+		["started", "In review", "open", started],
+		["completed", "Done", "closed", completed],
+		["canceled", "Canceled", "closed", dropped],
+	])("draws a Linear issue status of the type %s (%s)", (stateType, status, state, look) => {
+		expect(referenceTag({ ...linear, state, status, stateType }).state).toEqual({
+			label: status,
+			...look,
+		});
+	});
+
+	it("follows the kind, never the word: a renamed status keeps its kind's look", () => {
+		expect(referenceTag({ ...github, status: "Done", stateType: "started" }).state).toEqual({
+			label: "Done",
+			...started,
+		});
+	});
+
+	it("keeps the word of a status of a kind it doesn't know, with the open or closed look", () => {
+		expect(referenceTag({ ...github, status: "Blocked", stateType: "paused" }).state).toEqual({
+			label: "Blocked",
+			tone: "success",
+			icon: "issue",
+		});
+		expect(
+			referenceTag({ ...linear, state: "closed", status: "Archived", stateType: null }).state,
+		).toEqual({ label: "Archived", tone: "neutral", icon: "done" });
+	});
+
+	it("says open or closed without a status, as before", () => {
+		expect(referenceTag({ ...github, stateType: "started" }).state).toEqual({
+			label: "Open",
+			tone: "success",
+			icon: "issue",
+		});
+		expect(referenceTag({ ...github, state: "closed" }).state).toEqual({
+			label: "Closed",
+			tone: "neutral",
+			icon: "done",
+		});
+		expect(referenceTag({ ...linear }).state).toEqual({
+			label: "Open",
+			tone: "accent",
+			icon: "issue",
+		});
+	});
+
+	it("leaves a pull request's state to the pull request, whatever status it carries", () => {
+		expect(
+			referenceTag({ ...ref, state: "open", status: "In progress", stateType: "started" }).state,
+		).toEqual({ label: "Open", tone: "success", icon: "pullRequest" });
 	});
 });

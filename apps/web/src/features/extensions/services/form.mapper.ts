@@ -150,7 +150,6 @@ function referenceOptions(
 			const row = referenceRow(item);
 			return {
 				value: item.label,
-				label: row.label,
 				title: row.title,
 				itemKey: row.itemKey,
 				tag: row.tag,

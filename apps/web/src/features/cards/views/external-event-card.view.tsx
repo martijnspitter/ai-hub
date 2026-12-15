@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { cx } from "@/shared/lib/cx";
 import { Icon } from "@/shared/ui/icon";
 import { ReferenceLink } from "@/shared/ui/reference-link";
@@ -26,19 +26,23 @@ export interface ExternalEventCardProps extends Omit<ComponentProps<"section">, 
 	readonly url: string | null;
 }
 
-/** The tag's label: the item's link, opened through the app like a link in a message, or its page, or its name alone. */
-function TagLabel({ tag }: { tag: ExternalEventTag }) {
+/** The tag's label in the item's link, opened through the app like a link in a message, or its page, or alone. */
+function TagLink({ tag, children }: { tag: ExternalEventTag; children: ReactNode }) {
 	if (tag.reference) {
-		return <ReferenceLink reference={tag.reference} text={tag.label} className="hover:underline" />;
+		return (
+			<ReferenceLink reference={tag.reference} className="hover:underline">
+				{children}
+			</ReferenceLink>
+		);
 	}
 	if (tag.url) {
 		return (
 			<a href={tag.url} target="_blank" rel="noopener noreferrer" className="hover:underline">
-				{tag.label}
+				{children}
 			</a>
 		);
 	}
-	return <>{tag.label}</>;
+	return <>{children}</>;
 }
 
 /**
@@ -65,7 +69,7 @@ export function ExternalEventCardView({
 				<>
 					<span>{line}</span>
 					<ReferenceTag tag={tag.view}>
-						<TagLabel tag={tag} />
+						{(label) => <TagLink tag={tag}>{label}</TagLink>}
 					</ReferenceTag>
 				</>
 			) : (

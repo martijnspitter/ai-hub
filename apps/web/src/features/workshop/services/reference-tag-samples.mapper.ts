@@ -24,6 +24,7 @@ const base: OverviewReference = {
 	linkedBy: null,
 	provider: null,
 	status: null,
+	stateType: null,
 	assignee: null,
 	priority: null,
 	ci: null,
@@ -46,13 +47,18 @@ const ciResults: readonly (OverviewReference["ci"] | null)[] = [
 
 const pullStates = ["open", "draft", "merged", "closed"] as const;
 
-/** A Linear issue: the team's own words; the hub says only whether it is open or closed (ADR-0037). */
-const linearStatuses: readonly { status: TranslationKey; state: "open" | "closed" }[] = [
-	{ status: "workshop.referenceTag.linear.todo", state: "open" },
-	{ status: "workshop.referenceTag.linear.started", state: "open" },
-	{ status: "workshop.referenceTag.linear.done", state: "closed" },
-	{ status: "workshop.referenceTag.linear.canceled", state: "closed" },
-];
+/** Issue statuses (#761) by their kind, each in a team's word: GitHub's categories, a Linear team's state types. */
+const kindsOn = {
+	github: ["backlog", "planned", "started", "completed", "not_planned", "duplicate"],
+	linear: ["unstarted", "started", "completed", "canceled"],
+} as const;
+const openKinds = new Set<string>(["backlog", "planned", "unstarted", "started"]);
+
+const statusFields = (kind: (typeof kindsOn)[keyof typeof kindsOn][number]) => ({
+	state: openKinds.has(kind) ? "open" : "closed",
+	stateType: kind,
+	status: translate(`workshop.referenceTag.status.${kind}`),
+});
 
 /** The item as the Overview has it, and the link a message has for it. */
 function itemOf(
@@ -70,9 +76,10 @@ function itemOf(
 		const item = { ...base, ...fields, kind: "issue", repo: "ENG", number: id, url, label };
 		return { item: { ...item, provider: "linear" }, reference };
 	}
+	const repo = fields.repo ?? base.repo;
 	const path = kind === "pull" ? "pull" : "issues";
-	const url = `https://github.com/acme/web-app/${path}/${id}`;
-	const reference = referenceFromUrl(kind === "either" ? `acme/web-app#${id}` : url);
+	const url = `https://github.com/${repo}/${path}/${id}`;
+	const reference = referenceFromUrl(kind === "either" ? `${repo}#${id}` : url);
 	if (!reference) {
 		throw new Error(`not a reference: ${url}`);
 	}
@@ -101,8 +108,9 @@ const groupLabel = (kind: TranslationKey, label: string) =>
 	`${translate(kind)}${translate("overview.references.separator")}${label}`;
 
 /**
- * The reference tag's specimens (#729): every pull request state with every CI result (split), a GitHub issue's and a
- * Linear issue's states (rail), tags whose state is unknown, and a sentence with one of each kind in it.
+ * The reference tag's specimens (#729): every pull request state with every CI result (split), a GitHub issue's states
+ * and statuses and a Linear issue's statuses (rail, #761), tags whose state is unknown, a pull request of a repo whose
+ * name doesn't fit (#754), and a sentence with one of each kind in it.
  */
 export function referenceTagSpecimens(): ReferenceTagSpecimens {
 	let id = 810;
@@ -119,19 +127,33 @@ export function referenceTagSpecimens(): ReferenceTagSpecimens {
 		{
 			key: "issue",
 			label: translate("overview.references.kind.issue"),
-			samples: (["open", "closed"] as const).map((state) => sample("issue", id++, { state })),
+			samples: [
+				...(["open", "closed"] as const).map((state) => sample("issue", id++, { state })),
+				...kindsOn.github.map((kind) => sample("issue", id++, statusFields(kind))),
+			],
 		},
 		{
 			key: "linear",
 			label: translate("overview.references.kind.linear"),
-			samples: linearStatuses.map(({ status, state }, index) =>
-				sample("linear", 1234 + index, { state, status: translate(status) }),
+			samples: kindsOn.linear.map((kind, index) =>
+				sample("linear", 1234 + index, statusFields(kind)),
 			),
 		},
 		{
 			key: "unknown",
 			label: translate("overview.references.state.unknown"),
 			samples: [sample("pull", id++, {}), sample("either", id++, { kind: "either" })],
+		},
+		{
+			key: "long",
+			label: translate("workshop.referenceTag.longRepo"),
+			samples: [
+				sample("pull", id++, {
+					repo: "acme/web-app-with-a-long-name",
+					state: "open",
+					ci: ciResults[1] ?? null,
+				}),
+			],
 		},
 	];
 	return {
@@ -146,10 +168,7 @@ export function referenceTagSpecimens(): ReferenceTagSpecimens {
 			],
 			tags: [
 				sample("pull", 900, { state: "merged", ci: ciResults[0] ?? null }),
-				sample("linear", 1240, {
-					state: "open",
-					status: translate("workshop.referenceTag.linear.started"),
-				}),
+				sample("linear", 1240, statusFields("started")),
 				sample("issue", 640, { state: "open" }),
 			],
 		},

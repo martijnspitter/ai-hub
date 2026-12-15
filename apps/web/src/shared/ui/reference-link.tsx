@@ -51,7 +51,8 @@ export function useReferenceStates(): ReferenceStates {
 
 /**
  * A reference in a message: its link inside one reference tag with its state and CI (#729) when the thread's hub knows
- * its state, else the plain link. A comment or a commit is always the plain link.
+ * its state, else the plain link. A comment or a commit is always the plain link. The tag shows its own short label
+ * (#754), whatever way the reference was written.
  */
 export function ReferenceWithState({
 	reference,
@@ -69,9 +70,24 @@ export function ReferenceWithState({
 			<ReferenceLink reference={reference} text={text} className="text-accent-strong underline" />
 		);
 	}
+	return <LinkedReferenceTag tag={known.tag} reference={reference} />;
+}
+
+/** A reference tag whose label is the reference's link (#754): the provider's mark and the short label, opened through the app. */
+export function LinkedReferenceTag({
+	tag,
+	reference,
+}: {
+	tag: ReferenceTagViewModel;
+	reference: Reference;
+}) {
 	return (
-		<ReferenceTag tag={known.tag} itemKey={reference.key}>
-			<ReferenceLink reference={reference} text={text} className="hover:underline" />
+		<ReferenceTag tag={tag} itemKey={reference.key}>
+			{(label) => (
+				<ReferenceLink reference={reference} className="hover:underline">
+					{label}
+				</ReferenceLink>
+			)}
 		</ReferenceTag>
 	);
 }
@@ -85,11 +101,14 @@ export function ReferenceLink({
 	reference,
 	text,
 	className,
+	children,
 }: {
 	reference: Reference;
 	/** What the link shows; defaults to the short form. */
 	text?: string | undefined;
 	className?: string;
+	/** What the link shows instead of text: a reference tag's label (#754). */
+	children?: ReactNode;
 }) {
 	const open = use(LinkOpenContext);
 	return (
@@ -119,7 +138,7 @@ export function ReferenceLink({
 				open(reference.url);
 			}}
 		>
-			{text ?? reference.label}
+			{children ?? text ?? reference.label}
 		</a>
 	);
 }

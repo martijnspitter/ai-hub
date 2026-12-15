@@ -143,8 +143,16 @@ test("the side panel lists the items the hub found in a thread, with their state
 	await page.goto("/channels/dev/threads/msg_root");
 
 	const panel = page.getByRole("complementary", { name: "Overview" });
+	// Each by its short label (#754), named in full.
 	const items = panel.getByRole("link", { name: /^acme\// });
-	await expect(items).toHaveText(["acme/web-app#12", "acme/api#7"]);
+	await expect(items).toHaveCount(2);
+	for (const name of [
+		"acme/web-app#12, pull request on GitHub",
+		"acme/api#7, pull request or issue on GitHub",
+	]) {
+		await expect(panel.getByRole("link", { name, exact: true })).toBeVisible();
+	}
+	await expect(items.locator("[data-reference-number]")).toHaveText(["#12", "#7"]);
 	await expect(panel.getByRole("link", { name: "acme/api#7" })).toHaveAttribute(
 		"href",
 		"https://github.com/acme/api/issues/7",

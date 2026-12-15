@@ -17,7 +17,8 @@ function ciOf(change: LinkedItemChanged): ReferenceCI | null {
 /**
  * The thread's references after a linked item changed: the one it names takes the new state, title, author,
  * reviewers and withheld fields (the event carries them whole), a reference the Overview doesn't have yet is added.
- * A pull request takes its CI too (none when the event says none). A Linear issue also takes its status, assignee and priority. A title left empty because it held a secret doesn't wipe the one we show: `withheld` says why instead.
+ * A pull request takes its CI too (none when the event says none). An issue takes its status and its kind (#761), a
+ * Linear issue its assignee and priority too. A title left empty because it held a secret doesn't wipe the one we show: `withheld` says why instead.
  */
 export function withLinkedItemChange(
 	references: readonly OverviewReference[],
@@ -43,6 +44,7 @@ export function withLinkedItemChange(
 		linkedBy: before?.linkedBy ?? null,
 		provider: change.source,
 		status: change.status || null,
+		stateType: change.state_type || null,
 		assignee: change.assignee || null,
 		priority: change.priority || null,
 		ci: ciOf(change),

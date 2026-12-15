@@ -180,7 +180,7 @@ test("the hub's event lines are drawn as compact entries from GitHub, never as a
 	// The item is one reference tag (#729): its link, its state now.
 	const tag = line.locator("[data-reference-tag]");
 	await expect(tag).toHaveAttribute("data-reference-tag", "split");
-	await expect(tag).toContainText("Pull request");
+	await expect(tag).toContainText("pull request on GitHub");
 	await expect(tag.getByText("Merged", { exact: true })).toBeVisible();
 	await expect(tag.getByRole("link", { name: "acme/web-app#812" })).toHaveAttribute("href", prUrl);
 	await expect(line.getByText("Fix the login redirect")).toBeVisible();

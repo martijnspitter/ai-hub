@@ -1,4 +1,5 @@
 import type { HubEventOf } from "@/core/store/events";
+import type { components } from "@/shared/api/schema.gen";
 import type { ReferenceTagViewModel } from "@/shared/ui/reference-tag";
 
 /**
@@ -23,8 +24,15 @@ export interface OverviewReference {
 	readonly linkedBy: string | null;
 	/** `github` or `linear` (ADR-0037); null without live state. */
 	readonly provider: string | null;
-	/** Linear only: the team's own word for the issue's status ("In progress"), who it is assigned to, its priority. */
+	/** An issue's status in the provider's own word ("In progress"): Linear's workflow status, GitHub's issue status (#761). */
 	readonly status: string | null;
+	/**
+	 * What kind of status `status` is, which its look follows (never its name): GitHub's category (`backlog`, `planned`,
+	 * `started`, `completed`, `not_planned`, `duplicate`) or Linear's state type (`triage`, `backlog`, `unstarted`,
+	 * `started`, `completed`, `canceled`); null without one. A value a newer hub adds is kept.
+	 */
+	readonly stateType: string | null;
+	/** Linear only: who the issue is assigned to, its priority. */
 	readonly assignee: string | null;
 	readonly priority: string | null;
 	/** A pull request's CI (ADR-0037 decision 4, #424): null while the hub knows of no check, and for an issue. */
@@ -41,7 +49,6 @@ export interface ReferenceCI {
 
 export interface ReferenceRowViewModel {
 	readonly key: string;
-	readonly label: string;
 	readonly title: string | null;
 	readonly url: string;
 	/** `acme/web-app#12`, `linear:ENG-1234`: marks the tag's state and CI parts. */
@@ -60,5 +67,14 @@ export interface ReferenceRowViewModel {
 	readonly withheld: string | null;
 }
 
+/**
+ * The status's kind (`state_type`, #761) that #763 adds to `ThreadReference` and `thread.linked_item_changed`: optional
+ * here until its spec is merged and generated, then redundant (remove it with the next `make gen` that has it).
+ */
+type WithStateType<T> = T & { readonly state_type?: string };
+
+/** A `ThreadReference` of the API. */
+export type ThreadReference = WithStateType<components["schemas"]["ThreadReference"]>;
+
 /** What `thread.linked_item_changed` says (#636, ADR-0037 decision 3). */
-export type LinkedItemChanged = HubEventOf<"thread.linked_item_changed">["payload"];
+export type LinkedItemChanged = WithStateType<HubEventOf<"thread.linked_item_changed">["payload"]>;

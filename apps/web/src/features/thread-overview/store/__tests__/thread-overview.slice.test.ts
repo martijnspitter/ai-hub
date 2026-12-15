@@ -130,6 +130,7 @@ describe("thread overview slice", () => {
 			linkedBy: "message",
 			provider: null,
 			status: null,
+			stateType: null,
 			assignee: null,
 			priority: null,
 			ci: null,

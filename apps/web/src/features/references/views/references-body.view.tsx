@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { translate } from "@/core/i18n/translate";
 import { referenceFromUrl } from "@/shared/lib/references";
 import { ReferenceLink } from "@/shared/ui/reference-link";
@@ -9,14 +10,18 @@ import { useReferenceActions } from "../use-cases/use-reference-actions.use-case
 const linkClass = "hover:underline max-md:inline-flex max-md:min-h-11 max-md:items-center";
 
 /** A pull request or issue: through the app's link action when its URL says so, else a plain link. */
-function ReferenceItemLink({ url, text }: { url: string; text: string }) {
+function ReferenceItemLink({ url, children }: { url: string; children: ReactNode }) {
 	const reference = referenceFromUrl(url);
 	if (reference) {
-		return <ReferenceLink reference={reference} text={text} className={linkClass} />;
+		return (
+			<ReferenceLink reference={reference} className={linkClass}>
+				{children}
+			</ReferenceLink>
+		);
 	}
 	return (
 		<a href={url} target="_blank" rel="noreferrer noopener" className={linkClass}>
-			{text}
+			{children}
 		</a>
 	);
 }
@@ -67,7 +72,7 @@ export function ReferencesBodyView({
 					<li key={row.key} data-testid="reference-row" className="flex flex-col text-sm">
 						<span className="flex flex-wrap items-center gap-x-2 gap-y-1">
 							<ReferenceTag tag={row.tag} itemKey={row.itemKey}>
-								<ReferenceItemLink url={row.url} text={row.label} />
+								{(label) => <ReferenceItemLink url={row.url}>{label}</ReferenceItemLink>}
 							</ReferenceTag>
 							{row.linearKey && <UnlinkButton threadId={threadId} issue={row.linearKey} />}
 						</span>

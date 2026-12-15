@@ -1,17 +1,12 @@
 import { translate } from "@/core/i18n/translate";
-import { ReferenceLink } from "@/shared/ui/reference-link";
-import { ReferenceTag } from "@/shared/ui/reference-tag";
+import { LinkedReferenceTag } from "@/shared/ui/reference-link";
 import type {
 	ReferenceTagSample,
 	ReferenceTagSpecimens,
 } from "../types/reference-tag-samples.types";
 
 function Tag({ sample }: { sample: ReferenceTagSample }) {
-	return (
-		<ReferenceTag tag={sample.tag} itemKey={sample.reference.key}>
-			<ReferenceLink reference={sample.reference} className="hover:underline" />
-		</ReferenceTag>
-	);
+	return <LinkedReferenceTag tag={sample.tag} reference={sample.reference} />;
 }
 
 /**

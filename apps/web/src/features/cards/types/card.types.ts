@@ -196,8 +196,6 @@ interface ExternalEventCardViewModel {
 
 /** The item an event line is about, as one reference tag (#729): its label, its link and what the tag shows. */
 export interface ExternalEventTag {
-	/** `acme/web-app#812`, `ENG-1234`. */
-	readonly label: string;
 	/** The item's page, an http(s) URL; null without. */
 	readonly url: string | null;
 	/** The link, opened through the app like a link in a message; null without a page. */

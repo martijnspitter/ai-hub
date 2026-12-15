@@ -47,6 +47,7 @@ const base: OverviewReference = {
 	linkedBy: null,
 	provider: "github",
 	status: null,
+	stateType: null,
 	assignee: null,
 	priority: null,
 	ci: null,

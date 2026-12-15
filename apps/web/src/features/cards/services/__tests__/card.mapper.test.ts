@@ -496,10 +496,18 @@ describe("toCardViewModels", () => {
 			toCardViewModels([{ type: "external_event", version: 1, data: { ...data, ...over } }]);
 
 		const pullTag = (state: Record<string, unknown>, ci: unknown = null) => ({
-			label: "acme/web-app#812",
 			url: "https://github.com/acme/web-app/pull/812",
 			reference: expect.objectContaining({ kind: "pull", key: "acme/web-app#812" }),
-			view: { kind: "pull", kindLabel: "Pull request", state, ci },
+			view: {
+				kind: "pull",
+				kindLabel: "Pull request",
+				provider: "github",
+				providerLabel: "GitHub",
+				label: { repo: "web-app", number: "#812" },
+				name: "acme/web-app#812, pull request on GitHub",
+				state,
+				ci,
+			},
 		});
 
 		it("draws an event line marked with its source, and the item as one reference tag (#729)", () => {
@@ -527,10 +535,14 @@ describe("toCardViewModels", () => {
 					icon: "issue",
 					line: "GitHub · closed",
 					tag: {
-						label: "acme/web-app#7",
 						url: null,
 						reference: null,
-						view: { kind: "issue", state: { label: "Closed", tone: "neutral", icon: "done" } },
+						view: {
+							kind: "issue",
+							label: { repo: "", number: "#7" },
+							name: "acme/web-app#7, issue on GitHub",
+							state: { label: "Closed", tone: "neutral", icon: "done" },
+						},
 					},
 				},
 			]);
@@ -613,12 +625,15 @@ describe("toCardViewModels", () => {
 						icon: "issue",
 						line: "Linear · moved to",
 						tag: {
-							label: "ENG-1234",
 							url: linear.url,
 							reference: expect.objectContaining({ kind: "linear", key: "linear:ENG-1234" }),
 							view: {
 								kind: "issue",
 								kindLabel: "Linear issue",
+								provider: "linear",
+								providerLabel: "Linear",
+								label: { repo: "", number: "ENG-1234" },
+								name: "ENG-1234, issue on Linear",
 								state: { label: "In progress", tone: "accent", icon: "issue" },
 								ci: null,
 							},
