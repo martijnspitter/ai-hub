@@ -313,10 +313,12 @@ func TestReconciliationFixesAMissedWebhook(t *testing.T) {
 	w := newConnectionsWorld(t, true)
 	w.connect(t)
 	createChannel(t, w.anna, "dev")
-	root := post(t, w.anna, "dev", "Reviewing acme/web-app#812")
+	// The delivery first, so the hub knows the pull request when the root mentions it: an unknown item is fetched in the
+	// background, which would race the merge set below (#773). So the thread has no "opened" line, only the merge's.
 	if status, _ := w.deliver(t, "pull_request", "d-1", prDelivery("opened", 812, "Fix the login", "open", false, false, "feature", "2026-12-10T10:00:00Z"), testWebhookSecret, ""); status != http.StatusAccepted {
 		t.Fatal(status)
 	}
+	root := post(t, w.anna, "dev", "Reviewing acme/web-app#812")
 	// GitHub merged it, but that delivery never reached the hub.
 	w.github.setItem("/repos/acme/web-app/pulls/812", `{"number":812,"title":"Fix the login","state":"closed","merged":true,"draft":false,"updated_at":"2026-12-10T11:00:00Z",
 		"html_url":"https://github.com/acme/web-app/pull/812","user":{"login":"anna"},"requested_reviewers":[],"head":{"ref":"feature"},"base":{"ref":"main"}}`)
@@ -340,11 +342,11 @@ func TestReconciliationFixesAMissedWebhook(t *testing.T) {
 		t.Fatalf("a delivery two hours ago still counts as live events: %v", o.LiveEvents)
 	}
 	lines := eventLines(t, w.bob, root.Id)
-	if len(lines) != 2 || !strings.Contains(lines[1].Body, "#812 merged") {
+	if len(lines) != 1 || !strings.Contains(lines[0].Body, "#812 merged") {
 		t.Fatalf("event lines: %+v", lines)
 	}
 	// Nothing changed since: the next pass fetches nothing (a merged item isn't checked again) and records nothing.
-	if n := reconcileNow(t, w.base); n != 0 || len(eventLines(t, w.bob, root.Id)) != 2 {
+	if n := reconcileNow(t, w.base); n != 0 || len(eventLines(t, w.bob, root.Id)) != 1 {
 		t.Fatalf("a second pass: %d", n)
 	}
 }
