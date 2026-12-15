@@ -9,9 +9,9 @@ import { toRepoViewData } from "../services/repos.mapper";
 import { ReposServiceToken } from "../services/repos.service";
 
 /**
- * The items of the command centre's `repos.composer` view (#522): the same repos, for the thread the composer behind the
- * command centre starts (its published `composerScope` and `composerRepo`, the repo it would post with). Leaving the
- * view ends the scope.
+ * The items of the command centre's `repos.composer` view (#522): the same repos, for the thread the New thread form behind
+ * the command centre starts (#769: the `newThreadChannel` it published and `composerRepo`, the repo it would post with).
+ * Leaving the view ends the scope.
  */
 export function useComposerRepoCommandView(): CommandViewData {
 	const service = useInjected(ReposServiceToken);
@@ -29,7 +29,7 @@ export function useComposerRepoCommandView(): CommandViewData {
 	return toRepoViewData({
 		known,
 		current: data.composerRepo ?? "",
-		target: { kind: "composer", scope: data.composerScope ?? "" },
+		target: { kind: "newThread", channel: data.newThreadChannel ?? "" },
 		state: status === "failed" ? "failed" : status === "done" ? "ready" : "loading",
 	});
 }

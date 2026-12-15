@@ -92,6 +92,4 @@ export interface Draft {
 	readonly caretAfterRender: number | null;
 	/** "Reply without answering" (#271): the reply doesn't answer the open text ask it would. */
 	readonly withoutAnswer: boolean;
-	/** The repo chosen for the thread this composer starts (#522); "" follows the channel's repo. */
-	readonly repo: string;
 }

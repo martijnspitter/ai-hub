@@ -6,13 +6,13 @@ import {
 	anna,
 	annasAgent,
 	bob,
-	channel,
+	directConversation,
 	hubEvent,
 	message,
 	messagePosted,
 	mockAgentProfiles,
-	mockChannels,
-	mockChannelThreads,
+	mockConversations,
+	mockConversationThreads,
 	mockListAgents,
 	mockLiveEventStream,
 	mockPost,
@@ -64,15 +64,17 @@ test.beforeEach(async ({ page }) => {
 
 const chat = (page: Page) => page.getByRole("list", { name: "Messages" });
 
+/** A message in the conversation with Bob: a channel has no composer (#769), a direct conversation does. */
+const inBob = (posted: ReturnType<typeof message>) => ({ ...posted, channel_id: "spc_bob" });
+
 async function openDev(page: Page) {
 	const stream = await mockLiveEventStream(page);
-	const dev = channel("dev");
-	await mockChannels(page, [dev]);
-	await mockChannelThreads(page, dev, []);
-	const posts = await mockPost(page, "/v1/channels/spc_dev/messages", ({ body }) =>
-		message("msg_m", "msg_m", anna, body, "2026-12-01T10:05:00Z"),
+	await mockConversations(page, [directConversation("spc_bob", [anna, bob])]);
+	await mockConversationThreads(page, "spc_bob", []);
+	const posts = await mockPost(page, "/v1/conversations/spc_bob/messages", ({ body }) =>
+		inBob(message("msg_m", "msg_m", anna, body, "2026-12-01T10:05:00Z")),
 	);
-	await page.goto("/channels/dev");
+	await page.goto("/direct/spc_bob");
 	return { stream, posts };
 }
 
@@ -80,7 +82,7 @@ test("@alfr suggests the agent by its mention name and owner, and inserts @alfre
 	page,
 }) => {
 	const { stream, posts } = await openDev(page);
-	const composer = page.getByRole("combobox", { name: "Message #dev" });
+	const composer = page.getByRole("combobox", { name: "Message Bob" });
 	await composer.pressSequentially("ping @alfr");
 	const options = page.getByRole("listbox", { name: "People and agents" }).getByRole("option");
 	await expect(options).toHaveText([/^@alfred\s*Alfred · Bob's agent$/]);
@@ -98,7 +100,7 @@ test("@alfr suggests the agent by its mention name and owner, and inserts @alfre
 	stream.publish(
 		messagePosted(
 			1,
-			message("msg_m", "msg_m", anna, "ping @alfred please", "2026-12-01T10:05:00Z"),
+			inBob(message("msg_m", "msg_m", anna, "ping @alfred please", "2026-12-01T10:05:00Z")),
 		),
 	);
 	const chip = chat(page).locator("[data-mention]");
@@ -114,12 +116,14 @@ test("a mention of an agent shows its hexagon and owner, by handle or by mention
 	stream.publish(
 		messagePosted(
 			1,
-			message(
-				"msg_a",
-				"msg_a",
-				anna,
-				"@bob/agent and @alfred, and @bob and @anna/agent",
-				"2026-12-01T10:05:00Z",
+			inBob(
+				message(
+					"msg_a",
+					"msg_a",
+					anna,
+					"@bob/agent and @alfred, and @bob and @anna/agent",
+					"2026-12-01T10:05:00Z",
+				),
 			),
 		),
 	);

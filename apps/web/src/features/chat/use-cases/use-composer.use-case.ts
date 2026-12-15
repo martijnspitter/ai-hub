@@ -14,7 +14,6 @@ import { useSlashCommands } from "@/features/extensions";
 import { useThreadTextAsksRepository, useUnreadRepository } from "@/features/inbox";
 import { useMentionableAgents } from "@/features/profiles";
 import { completeMention, mentionQueryAt, slashQueryAt } from "@/shared/lib/mentions";
-import { useChatChannelsRepository } from "../repositories/use-chat-channels.repository";
 import { useChatMeRepository } from "../repositories/use-chat-me.repository";
 import { useDraftRepository } from "../repositories/use-draft.repository";
 import { usePeopleRepository } from "../repositories/use-people.repository";
@@ -23,7 +22,6 @@ import { ChatServiceToken, type SendTarget } from "../services/chat.service";
 import { draftKeyOf } from "../services/draft-key.mapper";
 import { answersAskIdOf, toReplyAnswers } from "../services/reply-answers.mapper";
 import { toSendContext } from "../services/send-context.mapper";
-import { repoToSend } from "../services/send-repo.mapper";
 import { suggest } from "../services/suggestions.mapper";
 import type { Draft } from "../types/chat.types";
 
@@ -54,16 +52,8 @@ export function useComposer({ target, spaceId, threadId, label }: ComposerProps)
 	const { messages: threadMessages } = useThreadRepository(threadId);
 	// The composer's view scope, which keeps its draft, doubles as the id of its suggestions.
 	const listboxId = useId();
-	const { text, caret, active, dismissedAt, caretAfterRender, withoutAnswer, repo } =
+	const { text, caret, active, dismissedAt, caretAfterRender, withoutAnswer } =
 		useDraftRepository(listboxId);
-	// A new thread in a channel can start in another repo than the channel's (#522); a reply or a direct message can't.
-	const channels = useChatChannelsRepository();
-	const startsChannelThread = target?.kind === "channel" && threadId === null;
-	const channelRepo =
-		(startsChannelThread && channels.find((channel) => channel.id === target.channelId)?.repo) ||
-		"";
-	// The repo this thread would work in: the one chosen for it, else the channel's; null where a repo can't be chosen.
-	const currentRepo = startsChannelThread ? repo || channelRepo : null;
 
 	useEffect(() => {
 		void service.loadPeople();
@@ -84,17 +74,12 @@ export function useComposer({ target, spaceId, threadId, label }: ComposerProps)
 	// The action system knows the composer while it is on screen (`composer.mention`, "Add someone" in the thread
 	// panel), and while a reply could answer an ask also its toggle (`message.toggleAnswer`).
 	useEffect(() => {
-		const contexts = [
-			"composer",
-			...(openAsk ? ["composer-ask"] : []),
-			...(currentRepo === null ? [] : ["composer-repo"]),
-		];
+		const contexts = ["composer", ...(openAsk ? ["composer-ask"] : [])];
 		void actions.publish(listboxId, contexts, {
 			scope: listboxId,
 			withoutAnswer: String(withoutAnswer),
-			...(currentRepo === null ? {} : { composerScope: listboxId, composerRepo: currentRepo }),
 		});
-	}, [actions, listboxId, openAsk, withoutAnswer, currentRepo]);
+	}, [actions, listboxId, openAsk, withoutAnswer]);
 
 	const change = (draft: Partial<Draft>) =>
 		void service.changeDraft(listboxId, draft, draftKey ?? undefined);
@@ -119,8 +104,7 @@ export function useComposer({ target, spaceId, threadId, label }: ComposerProps)
 		if (!target || !me || body.trim() === "" || slash.run(body)) {
 			return;
 		}
-		const sendRepo = startsChannelThread ? repoToSend(repo, channelRepo) : undefined;
-		change({ text: "", caret: 0, withoutAnswer: false, repo: "" });
+		change({ text: "", caret: 0, withoutAnswer: false });
 		for (const itemId of spaceId ? (unread[spaceId] ?? []) : []) {
 			void actions.runById("inbox.done", contextOf({ itemId }));
 		}
@@ -152,7 +136,6 @@ export function useComposer({ target, spaceId, threadId, label }: ComposerProps)
 					body,
 					author: me.actor,
 					...(threadId && answersAskId ? { answersAskId } : {}),
-					...(sendRepo ? { repo: sendRepo } : {}),
 				}),
 			),
 		);
@@ -205,7 +188,6 @@ export function useComposer({ target, spaceId, threadId, label }: ComposerProps)
 				active: index === activeIndex,
 			})),
 			activeId: suggestions.length > 0 ? `${listboxId}-${activeIndex}` : undefined,
-			repo: currentRepo === null ? null : { chosen: repo, current: currentRepo },
 			answers: toReplyAnswers(asksHere, asker?.display_name ?? null, withoutAnswer),
 		},
 		handlers: {

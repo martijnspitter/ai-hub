@@ -1,5 +1,5 @@
 import { defineAction } from "@/core/actions/action";
-import { withIdempotencyKey } from "@/core/commands/command";
+import { withIdempotencyKey, withQuietFailure } from "@/core/commands/command";
 import { OpenCommandViewCommand } from "@/core/commands/open-command-view.command";
 import { thenOpenIf } from "@/core/commands/then-open";
 import { ChangeDraftCommand } from "../commands/change-draft.command";
@@ -14,6 +14,7 @@ import { ReplyToThreadCommand } from "../commands/reply-to-thread.command";
  * What the composer (or a retry) gives `message.send` in the context's data (`toSendContext`): `kind` (`channel` or
  * `direct`), `spaceId`, `threadId` (empty starts a thread), `body`, the author (`authorType`, `authorId`,
  * `authorHandle`, `authorName`), for a reply `answersAskId` (the open text ask it answers, #271), for a new thread in a channel `repo` (#522) and, to retry a refused message with its first idempotency key, `clientId`.
+ * The New thread form (#769) also sends `form`: it shows a refusal itself, so no notice.
  */
 export const messageActions = [
 	defineAction({
@@ -50,7 +51,8 @@ export const messageActions = [
 							...(data.repo ? { repo: data.repo } : {}),
 						})
 					: PostDirectMessageCommand({ ...input, threadId: null });
-			return data.clientId ? withIdempotencyKey(command, data.clientId) : command;
+			const keyed = data.clientId ? withIdempotencyKey(command, data.clientId) : command;
+			return data.form === "true" ? withQuietFailure(keyed) : keyed;
 		},
 	}),
 	// While the composer shows "Your reply answers …'s question" (#271): it publishes its draft `scope` and whether it

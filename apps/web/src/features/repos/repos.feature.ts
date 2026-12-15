@@ -44,8 +44,8 @@ const channelRepoCommandView = defineCommandView({
 });
 
 /**
- * The repo of the thread the composer starts (#522): the same repos; `↵` runs `composer.setRepo`, which puts the choice
- * in the composer's draft. Opened by `composer.chooseRepo` (the composer's repo chip).
+ * The repo of the thread the New thread form starts (#522, #769): the same repos; `↵` runs `newThread.setRepo`, which
+ * puts the choice in the form's draft. Opened by `newThread.chooseRepo` (the form's Repo field).
  */
 const composerRepoCommandView = defineCommandView({
 	id: "repos.composer",

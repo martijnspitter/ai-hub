@@ -87,7 +87,6 @@ export const en = {
 	"actions.conversation.openProfile": "Open profile",
 	"actions.channel.toggleMute": "Mute or unmute the channel",
 	"actions.channel.toggleFollow": "Follow or unfollow the channel",
-	"actions.composer.setRepo": "Start the thread in this repo",
 	"actions.channel.setRepo": "Set the channel's repo",
 	"actions.channel.join": "Join a channel",
 	"actions.channel.create": "Create a channel",

@@ -65,17 +65,20 @@ describe("toRepoViewData", () => {
 		expect(data.items.at(-1)?.hint).toBe("Current: no repo");
 	});
 
-	it("a composer chooses among repos only and runs composer.setRepo", () => {
+	it("the New thread form of a channel chooses among repos only and runs newThread.setRepo (#769)", () => {
 		const data = toRepoViewData({
 			known: ["github.com/acme/api"],
-			current: "",
-			target: { kind: "composer", scope: "s1" },
+			current: "github.com/acme/web-app",
+			target: { kind: "newThread", channel: "dev" },
 			state: "ready",
 		});
-		expect(data.items).toHaveLength(1);
+		expect(data.items.map((item) => item.id)).toEqual([
+			"github.com/acme/api",
+			"github.com/acme/web-app",
+		]);
 		expect(data.items[0]?.actions.primary).toMatchObject({
-			actionId: "composer.setRepo",
-			data: { scope: "s1", repo: "github.com/acme/api" },
+			actionId: "newThread.setRepo",
+			data: { channelName: "dev", repo: "github.com/acme/api" },
 		});
 	});
 });

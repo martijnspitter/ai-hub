@@ -12,13 +12,6 @@ export interface ChannelRepoTagViewModel {
 	readonly removed: boolean;
 }
 
-/** The line above the editor while a thread starts in another repo (#604). */
-export interface ThreadRepoLineViewModel {
-	readonly text: string;
-	readonly changeLabel: string;
-	readonly repo: string;
-}
-
 /** A repo on the organisation's list (`list_repos`, glossary: Repo, #603, #617). */
 export interface OrgRepo {
 	readonly id: string;

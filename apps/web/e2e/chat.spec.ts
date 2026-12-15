@@ -5,14 +5,11 @@ import {
 	anna,
 	annasAgent,
 	bob,
-	channel,
 	conversationCreated,
 	directConversation,
 	hubEvent,
 	message,
 	messagePosted,
-	mockChannels,
-	mockChannelThreads,
 	mockConversations,
 	mockConversationThreads,
 	mockCreateConversation,
@@ -105,64 +102,19 @@ test("DM your agent: a multi-line message starts the conversation, and the agent
 	await expect(panel(page).getByRole("article", { name: "Your agent" })).toContainText("Agent");
 });
 
-test("a refused message shows its problem and hint; retry reuses its key, discard drops it", async ({
-	page,
-}) => {
-	await mockLiveEventStream(page);
-	const dev = channel("dev");
-	await mockChannels(page, [dev]);
-	await mockChannelThreads(page, dev, []);
-	let refuse = true;
-	const posts = await mockPost(page, "/v1/channels/spc_dev/messages", ({ body }) =>
-		refuse
-			? {
-					problem: {
-						type: "about:blank",
-						title: "Secret detected",
-						status: 422,
-						code: "secret_detected",
-						hint: "Remove the secret and send again.",
-					},
-				}
-			: message("msg_ok", "msg_ok", anna, body, "2026-12-01T10:05:00Z"),
-	);
-
-	await page.goto("/channels/dev");
-	const composer = page.getByRole("combobox", { name: "Message #dev" });
-	await composer.fill("token here");
-	await composer.press("Enter");
-
-	const failed = chat(page).getByRole("listitem").last();
-	await expect(failed.getByRole("alert")).toContainText("secret_detected");
-	await expect(failed.getByRole("alert")).toContainText("Remove the secret and send again.");
-	await expect(failed).toContainText("token here");
-
-	refuse = false;
-	await failed.getByRole("button", { name: "Retry" }).click();
-	await expect.poll(() => posts.length).toBe(2);
-	expect(posts[1]?.headers()["idempotency-key"]).toBe(posts[0]?.headers()["idempotency-key"]);
-	await expect(failed.getByRole("alert")).toHaveCount(0);
-
-	refuse = true;
-	await composer.fill("another secret");
-	await composer.press("Enter");
-	const second = chat(page).getByRole("listitem").last();
-	await expect(second.getByRole("alert")).toBeVisible();
-	await second.getByRole("button", { name: "Discard" }).click();
-	await expect(chat(page)).not.toContainText("another secret");
-});
-
 test("@ autocomplete, mention chips, and Markdown that can't run scripts", async ({ page }) => {
 	const stream = await mockLiveEventStream(page);
-	const dev = channel("dev");
-	await mockChannels(page, [dev]);
-	await mockChannelThreads(page, dev, []);
-	const posts = await mockPost(page, "/v1/channels/spc_dev/messages", ({ body }) =>
-		message("msg_m", "msg_m", anna, body, "2026-12-01T10:05:00Z"),
-	);
+	// A channel has no composer (#769): a direct conversation does.
+	const withBob = directConversation("spc_bob", [anna, bob]);
+	await mockConversations(page, [withBob]);
+	await mockConversationThreads(page, "spc_bob", []);
+	const posts = await mockPost(page, "/v1/conversations/spc_bob/messages", ({ body }) => ({
+		...message("msg_m", "msg_m", anna, body, "2026-12-01T10:05:00Z"),
+		channel_id: "spc_bob",
+	}));
 
-	await page.goto("/channels/dev");
-	const composer = page.getByRole("combobox", { name: "Message #dev" });
+	await page.goto("/direct/spc_bob");
+	const composer = page.getByRole("combobox", { name: "Message Bob" });
 	await composer.pressSequentially("ping @bo");
 	const options = page.getByRole("listbox", { name: "People and agents" }).getByRole("option");
 	await expect(options).toHaveText([/^@bob\s*Bob$/, /^@bob\/agent\s*Bob's agent$/]);
@@ -174,23 +126,26 @@ test("@ autocomplete, mention chips, and Markdown that can't run scripts", async
 	await expect.poll(() => posts.length).toBe(1);
 	expect(posts[0]?.postDataJSON()).toEqual({ body: "ping @bob/agent please" });
 
+	const inBob = (posted: ReturnType<typeof message>) => ({ ...posted, channel_id: "spc_bob" });
 	stream.publish(
 		messagePosted(
 			1,
-			message("msg_m", "msg_m", anna, "ping @bob/agent please", "2026-12-01T10:05:00Z"),
+			inBob(message("msg_m", "msg_m", anna, "ping @bob/agent please", "2026-12-01T10:05:00Z")),
 		),
 		messagePosted(
 			2,
-			message(
-				"msg_x",
-				"msg_x",
-				bob,
-				[
-					"<script>window.pwned = true</script>",
-					'<img src=x onerror="window.pwned = true">',
-					"[click](javascript:window.pwned=true) and [docs](https://example.test)",
-				].join("\n\n"),
-				"2026-12-01T10:06:00Z",
+			inBob(
+				message(
+					"msg_x",
+					"msg_x",
+					bob,
+					[
+						"<script>window.pwned = true</script>",
+						'<img src=x onerror="window.pwned = true">',
+						"[click](javascript:window.pwned=true) and [docs](https://example.test)",
+					].join("\n\n"),
+					"2026-12-01T10:06:00Z",
+				),
 			),
 		),
 	);
@@ -249,12 +204,11 @@ test("someone who joins while the app is open can be mentioned without a reload"
 	page,
 }) => {
 	const stream = await mockLiveEventStream(page);
-	const dev = channel("dev");
-	await mockChannels(page, [dev]);
-	await mockChannelThreads(page, dev, []);
+	await mockConversations(page, [directConversation("spc_bob", [anna, bob])]);
+	await mockConversationThreads(page, "spc_bob", []);
 
-	await page.goto("/channels/dev");
-	const composer = page.getByRole("combobox", { name: "Message #dev" });
+	await page.goto("/direct/spc_bob");
+	const composer = page.getByRole("combobox", { name: "Message Bob" });
 	stream.publish(
 		hubEvent(1, "user.joined", "user:usr_carol", {
 			user_id: "usr_carol",

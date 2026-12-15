@@ -5,30 +5,10 @@ import type {
 	CatalogArg,
 	CatalogCommand,
 	FormDraft,
+	FormFieldViewModel,
 	FormRefusal,
 	ReferenceOptionViewModel,
 } from "../types/extensions.types";
-
-/** One field of an argument form, built from the declared schema. */
-export interface FormFieldViewModel {
-	readonly id: string;
-	readonly label: string;
-	readonly description: string;
-	readonly required: boolean;
-	/**
-	 * `text` types it (`integer` with a number keyboard), `choice` picks one of `options`, `reference` picks one of the
-	 * thread's pull requests and issues (`references`) or types one (#732).
-	 */
-	readonly kind: "text" | "number" | "choice" | "reference";
-	readonly value: string;
-	readonly options: readonly { readonly value: string; readonly label: string }[];
-	/** A `reference`: the thread's pull requests and issues it takes; empty for other kinds. */
-	readonly references: readonly ReferenceOptionViewModel[];
-	/** A `reference`: what shows instead of the list (still reading, or none it takes); "" when the list shows. */
-	readonly referencesNote: string;
-	/** What is wrong with the value, from the form or from the hub's refusal; "" when nothing is. */
-	readonly error: string;
-}
 
 const booleanOptions = ["true", "false"] as const;
 

@@ -57,6 +57,7 @@ export const en = {
 	"keyboard.where.agentPanel": "With an agent's summary open",
 	"keyboard.where.thread": "In a thread",
 	"keyboard.where.channel": "In a channel's threads",
+	"keyboard.where.newThread": "In the New thread form",
 	"keyboard.where.list": "In a list",
 	"keyboard.where.listPreview": "On a list item with a preview",
 	"keyboard.where.sidebarRow": "With a row of the sidebar selected",
@@ -69,6 +70,5 @@ export const en = {
 	"keyboard.where.ask": "On the selected ask",
 	"keyboard.where.composer": "In the reply box",
 	"keyboard.where.composerAsk": "When a reply answers an ask",
-	"keyboard.where.composerRepo": "When a new thread is being written",
 	"keyboard.where.subAgent": "On the selected sub-agent",
 } as const;

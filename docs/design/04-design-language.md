@@ -216,6 +216,13 @@ Each pattern says what it is for, how it behaves, and what it is built from; the
   to pick (`FilePickButton`), then the fields; a server problem shows on its field (danger text and the hint, scrolled
   into view with `ScrollIntoView`), a secret field is `type="password"`. The primary button is outside the form and
   submits it (`form` attribute).
+  **A form that starts something** (#769, New thread) is a dialog whose form holds its own buttons: the fields scroll in a
+  `ScrollArea` (at most the screen less 13rem) and the buttons stay under them, Cancel then the primary button, the
+  primary named for what it does ("Start thread", "Start and run"), with its key (`⌘↵`) at the left. Required fields
+  say so (a mark after the label); a refusal shows under its field, or above the buttons when it is about none, with the
+  hub's hint, and the dialog stays; `Esc` and Cancel close it and keep what was typed; a thread that started empties it.
+  On a phone it is the sheet below, with the same form: the fields scroll, the buttons are pinned, full width, the
+  primary first.
 - **Diagram viewer** (#551, `shared/ui/visualization-viewer.tsx`): a dialog over the whole viewport (`shadow-overlay`, no
   margin), a bar with the title, zoom out and in, the percentage, fit, actual size, copy source, download SVG and PNG and
   close, then the drawing on `surface-sunken`. Controls are 36px, 44px on a narrow screen. The expand button on a block is a
@@ -290,11 +297,14 @@ The owner answers asks and approvals from a phone, so below 768px the shell chan
 - **Sheet.** The thread side panel becomes a **bottom sheet**, 78% high, rounded top corners, grabber, `shadow-overlay`
   over the scrim. The head (the status, the tags, the people, the goal; no title, the sheet's own says "Overview") stays above the segments Progress and Links (#652); a segment with nothing is left out, and with only one there are no tabs. Closes
   with the scrim, `✕`, `Esc` or a downward drag. It never holds the only way to do something (the rule of the side panel).
+  A form that starts something (New thread, #769) rises as the same sheet: 78% high, the heading under the grabber, its
+  fields scrolling and its buttons pinned under them (the safe area under those); no field takes the focus on opening, so
+  the keyboard stays down until a field is touched.
 - **Menu sheet (#673).** A row's `⋯` menu on a phone is a bottom sheet too, but **fits its content**: as tall as its title and
   44px items plus the safe area, at most 70% of the screen; beyond that the items scroll under the title. Two items make a
   short sheet, never a panel-sized one (`Dialog placement="sheet" size="fit"`). Same grabber, scrim, `✕`, `Esc` and drag.
 - **Command centre.** Full screen, a search field with Cancel, 48px rows; key caps appear only when a keyboard is attached.
-- **Composer.** Docked above the on-screen keyboard (track `visualViewport`), 16px text so the browser does not zoom on
+- **Composer.** (Direct conversations and replies in a thread; a channel has none, #769.) Docked above the on-screen keyboard (track `visualViewport`), 16px text so the browser does not zoom on
   focus, a round send button, safe-area padding. The newest message stays visible when the keyboard opens.
 - **Touch targets.** At least **44×44px** for every control, including the hit area of smaller-looking icons; at least 8px
   between neighbours. List rows are at least 64px and the whole row is the target. Text is 15px, inputs 16px.

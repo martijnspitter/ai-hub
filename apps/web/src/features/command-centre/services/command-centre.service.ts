@@ -79,6 +79,18 @@ export class CommandCentreService implements ICommandCentreService {
 		itemId: string,
 		context: ActionContext,
 	): Promise<void> {
+		// A channel is open and no thread (#769): the command starts one, so the New thread form opens with it filled in.
+		const channelName = context.data.channelName ?? "";
+		if (channelName !== "" && (context.data.threadId ?? "") === "") {
+			const [extensionId = "", commandId = ""] = ref.split("/");
+			await this.change({ panel: null, reset: true });
+			await this.#actions.runById(
+				"newThread.open",
+				contextOf({ channelName, extensionId, commandId }),
+			);
+			await this.#bus.execute(RememberRecentCommand(itemId));
+			return;
+		}
 		if (mode === "form") {
 			await this.#actions.runById(
 				"commandCentre.push",

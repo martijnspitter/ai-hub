@@ -232,11 +232,14 @@ test("keys typed into a field run nothing, but Ctrl+K still opens the command ce
 	page,
 }) => {
 	await open(page, "/channels/dev");
-	const composer = page.getByRole("combobox").first();
-	await composer.focus();
+	// A field: the New thread form's title (a channel has no composer, #769).
+	await page.keyboard.press("c");
+	const title = page.getByRole("textbox", { name: "Title" });
+	await title.focus();
 	await page.keyboard.type("gi?");
+	await expect(title).toHaveValue("gi?");
 	await expect(page).toHaveURL(/\/channels\/dev$/);
-	await expect(page.getByRole("dialog")).toBeHidden();
+	await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeHidden();
 
 	await page.keyboard.press("Control+k");
 	await expect(palette(page)).toBeVisible();

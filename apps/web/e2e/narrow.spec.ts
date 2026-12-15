@@ -938,3 +938,80 @@ for (const theme of themes) {
 		await shoot(page, theme, "ask-context-sheet");
 	});
 }
+
+// The New thread form (#769): the button is full width under the topic, the form rises as the usual sheet, its fields scroll
+// and its buttons stay pinned under them.
+test.describe("New thread on the phone (#769)", () => {
+	const form = (page: Page) => page.getByRole("form", { name: "New thread in #dev" });
+	const started = message("msg_new", "msg_new", anna, "x", "2026-12-01T11:00:00Z");
+
+	test.beforeEach(async ({ page }) => {
+		await mockThread(page, thread(started, 0, started.created_at), [started]);
+	});
+
+	test("the button is full width under the topic; the form is a sheet with its buttons pinned", async ({
+		page,
+	}) => {
+		const posted = await mockPost(page, "/v1/channels/spc_dev/messages", (body) => ({
+			...started,
+			body: body.body,
+		}));
+		await page.goto("/channels/dev");
+		await expect(page.getByRole("textbox")).toHaveCount(0);
+		const button = page.getByRole("button", { name: "New thread" });
+		const box = await button.boundingBox();
+		expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+		expect(box?.width ?? 0).toBeGreaterThan(300);
+
+		await button.tap();
+		const sheet = page.getByRole("dialog", { name: "New thread" });
+		await settled(sheet);
+		await expect(form(page)).toBeVisible();
+		// No keyboard is raised for the sheet: Title does not take the focus on a phone.
+		const start = form(page).getByRole("button", { name: "Start thread" });
+		const sheetBox = await sheet.boundingBox();
+		const startBox = await start.boundingBox();
+		const cancelBox = await form(page).getByRole("button", { name: "Cancel" }).boundingBox();
+		// The primary button first, Cancel under it, both pinned at the bottom of the sheet, whatever the fields hold.
+		expect(startBox?.y ?? 0).toBeLessThan(cancelBox?.y ?? 0);
+		expect((cancelBox?.y ?? 0) + (cancelBox?.height ?? 0)).toBeGreaterThan(
+			(sheetBox?.y ?? 0) + (sheetBox?.height ?? 0) - 24,
+		);
+		expect(startBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+		expect(await noSidewaysScroll(page)).toBe(true);
+
+		await form(page).getByRole("textbox", { name: "Title" }).fill("Retry queue");
+		await form(page)
+			.getByRole("textbox", { name: "Title" })
+			.evaluate((el) => {
+				(el as HTMLInputElement).style.fontSize;
+			});
+		const fontSize = await form(page)
+			.getByRole("textbox", { name: "Title" })
+			.evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize));
+		expect(fontSize).toBeGreaterThanOrEqual(16);
+		await start.tap();
+		await expect.poll(() => posted.length).toBe(1);
+		expect(posted[0]?.postDataJSON()).toEqual({ body: "Retry queue" });
+		await expect(page).toHaveURL(/\/channels\/dev\/threads\/msg_new$/);
+	});
+
+	for (const theme of themes) {
+		test(`the New thread sheet in ${theme}`, async ({ page }) => {
+			await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
+			await mockCommands(page, []);
+			await page.goto("/channels/dev");
+			await page.getByRole("button", { name: "New thread" }).tap();
+			const sheet = page.getByRole("dialog", { name: "New thread" });
+			await settled(sheet);
+			await form(page)
+				.getByRole("textbox", { name: "Title" })
+				.fill("Retry queue: two retries finish together");
+			await form(page)
+				.getByRole("textbox", { name: /First message/ })
+				.fill("The upload queue can finish two retries at the same time.");
+			await animationsDone(page);
+			await shoot(page, theme, "new-thread-sheet");
+		});
+	}
+});

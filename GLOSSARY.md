@@ -80,7 +80,8 @@ _Avoid_: workspace, tenant, company
 Where conversation happens: a **Channel**, a **Direct conversation**, or a **Swarm channel**.
 
 **Channel**:
-A named **Space** around a topic, visible to the whole **Org**, optionally linked to one or more **Repos**.
+A named **Space** around a topic, visible to the whole **Org**: a place for **Threads**, with a **Repo**. It is a list of threads, not a
+chat: a thread starts in its **New thread** form (a title, a first message or a command), never by typing into the channel.
 _Avoid_: room, group
 
 **Direct conversation**:
@@ -283,7 +284,8 @@ agent executes, with no code installed.
 _Avoid_: slash command, action, skill
 
 **Command invocation**:
-One run of a **Command**, recorded for an **Agent** (the invoker's own) in a **Thread**, with its arguments checked against the
+One run of a **Command**, recorded for an **Agent** (the invoker's own) in a **Thread** (or in a new thread of a **Channel**, which the hub starts
+for it: the **New thread** form's "Run a command"), with its arguments checked against the
 command's argument form. It is queued until the daemon on the agent's runner takes it (it waits while the runner is offline), then runs
 one **Turn** in the thread (running), and ends done or failed with a reason. Recording it wakes nobody. A linked extension's prompt stays
 on the machine it was linked from; for one of the hub's own commands, the daemon gets the prompt from the hub, in the version the

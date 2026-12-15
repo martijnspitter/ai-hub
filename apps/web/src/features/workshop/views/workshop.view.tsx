@@ -3,6 +3,7 @@ import { translate } from "@/core/i18n/translate";
 import { ActivityLineView } from "@/features/activity";
 import { AnswerLineView } from "@/features/asks";
 import { CommandResultSpecimensView } from "@/features/command-results";
+import { NewThreadSpecimensView } from "@/features/new-thread-specimens";
 import { ThreadOverviewBodyView } from "@/features/thread-overview";
 import { visualizationViewerLabels } from "@/features/visualization";
 import { Avatar } from "@/shared/ui/avatar";
@@ -68,8 +69,6 @@ const sampleChart = JSON.stringify({
 	},
 });
 const copyNothing = () => Promise.resolve(true);
-const pickNothing = () => undefined;
-const downloadNothing = () => undefined;
 
 const tones: readonly BadgeTone[] = ["neutral", "accent", "success", "warning", "danger"];
 
@@ -302,7 +301,7 @@ export function WorkshopView() {
 					</Specimen>
 					<Specimen label={translate("workshop.filePick")}>
 						<div>
-							<FilePickButton accept=".pem" onPick={pickNothing}>
+							<FilePickButton accept=".pem" onPick={nothing}>
 								{translate("workshop.sample.pickFile")}
 							</FilePickButton>
 						</div>
@@ -424,7 +423,7 @@ export function WorkshopView() {
 								onCopy={copyNothing}
 							/>
 							<div>
-								<FilePickButton accept=".pem" onPick={pickNothing}>
+								<FilePickButton accept=".pem" onPick={nothing}>
 									{translate("workshop.sample.pickFile")}
 								</FilePickButton>
 							</div>
@@ -522,7 +521,7 @@ export function WorkshopView() {
 							source={sampleDiagram}
 							labels={visualizationViewerLabels()}
 							onCopy={copyNothing}
-							onDownload={downloadNothing}
+							onDownload={nothing}
 						/>
 						<VisualizationViewer
 							trigger={<Button>{translate("workshop.open.chartViewer")}</Button>}
@@ -530,7 +529,7 @@ export function WorkshopView() {
 							source={sampleChart}
 							labels={visualizationViewerLabels()}
 							onCopy={copyNothing}
-							onDownload={downloadNothing}
+							onDownload={nothing}
 						/>
 					</Specimen>
 				</Section>
@@ -813,9 +812,10 @@ export function WorkshopView() {
 			<div id="workshop-reference-tags" className="flex max-w-6xl flex-col p-6 pt-0 lg:p-8 lg:pt-0">
 				<WorkshopReferenceTagsView specimens={viewModel.referenceTags} />
 			</div>
-			{/* Outside #workshop too, with its own screenshots (#752). */}
-			<div className="flex max-w-6xl flex-col p-6 pt-0 lg:p-8 lg:pt-0">
+			{/* Outside #workshop too, with their own screenshots (#752, #769). */}
+			<div className="flex max-w-6xl flex-col gap-8 p-6 pt-0 lg:p-8 lg:pt-0">
 				<CommandResultSpecimensView />
+				<NewThreadSpecimensView />
 			</div>
 			{/* Outside #workshop: that element's screenshot baselines are per platform, and this section is looked at open. */}
 			<div

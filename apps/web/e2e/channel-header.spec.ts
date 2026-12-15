@@ -73,8 +73,9 @@ test("the tag follows the title and opens the repo picker; the menu is the heade
 	const names = await controls(page, "#dev");
 	expect(names[0]).toMatch(/^Channel repo: /);
 	expect(names.at(-1)).toBe("Channel #dev");
-	// Title · tag · star … bell · menu.
-	expect(names).toHaveLength(4);
+	// Title · tag · star … New thread · bell · menu (#769).
+	expect(names).toHaveLength(5);
+	expect(names[2]).toBe("New thread");
 
 	await tag(page).click();
 	await expect(palette(page).getByText("Channel repo", { exact: true })).toBeVisible();
@@ -125,7 +126,9 @@ test("at 390 px the header fits, the tag truncates and the menu is last", async 
 
 	await expect(tag(page)).toBeVisible();
 	const names = await controls(page, "#dev");
-	expect(names.at(-1)).toBe("Channel #dev");
+	// The menu ends the row of controls; the New thread button is full width under the topic (#769).
+	expect(names.at(-2)).toBe("Channel #dev");
+	expect(names.at(-1)).toBe("New thread");
 	const menu = await header(page, "#dev")
 		.getByRole("button", { name: "Channel #dev" })
 		.boundingBox();

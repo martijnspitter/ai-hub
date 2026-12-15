@@ -48,6 +48,32 @@ describe("extensions.run", () => {
 		expect(run?.command(asked(""))).toEqual(NeedsThreadCommand());
 	});
 
+	it("starts a thread in the channel when one is named instead of a thread (#769)", () => {
+		const context = contextOf(
+			toRunContext({
+				extensionId: "acme-flow",
+				commandId: "gate",
+				threadId: "",
+				spaceId: "chn_1",
+				title: "Gate 430",
+				args: { ticket: "430" },
+				form: true,
+			}),
+		);
+		expect(run?.command(context)).toEqual(
+			withQuietFailure(
+				RunCommandCommand({
+					extensionId: "acme-flow",
+					commandId: "gate",
+					thread: "",
+					space: "chn_1",
+					title: "Gate 430",
+					args: { ticket: "430" },
+				}),
+			),
+		);
+	});
+
 	it("is not available without a command", () => {
 		expect(run?.command(emptyActionContext)).toBeNull();
 	});

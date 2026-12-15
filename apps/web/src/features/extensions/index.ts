@@ -8,8 +8,22 @@ export {
 	useInvocationsRepository,
 	useMyUserIdRepository,
 } from "./repositories/use-extensions.repository";
-export type { CatalogCommand, Invocation } from "./types/extensions.types";
+export {
+	argsToSend,
+	isRunnable,
+	refusalOf,
+	refusalText,
+	toFormFields,
+} from "./services/form.mapper";
+export { parseSlash, slashIdOf } from "./services/slash.mapper";
+export type {
+	CatalogCommand,
+	FormFieldViewModel,
+	FormRefusal,
+	Invocation,
+} from "./types/extensions.types";
 export { useExtensionCommands } from "./use-cases/use-extension-commands.use-case";
 export { useHubCatalog } from "./use-cases/use-hub-catalog.use-case";
 export { useSlashCommands } from "./use-cases/use-slash-commands.use-case";
+export { ArgumentFieldsView } from "./views/argument-fields.view";
 export { ThreadInvocationsView } from "./views/thread-invocations.view";

@@ -1,5 +1,4 @@
 import { translate } from "@/core/i18n/translate";
-import { ComposerRepoView } from "@/features/repos";
 import { Button } from "@/shared/ui/button";
 import { Textarea } from "@/shared/ui/textarea";
 import { type ComposerProps, useComposer } from "../use-cases/use-composer.use-case";
@@ -19,13 +18,6 @@ export function ComposerView(props: ComposerProps) {
 				suggestions={viewModel.suggestions}
 				onPick={handlers.onPick}
 			/>
-			{viewModel.repo && (
-				<ComposerRepoView
-					scope={viewModel.listboxId}
-					chosen={viewModel.repo.chosen}
-					current={viewModel.repo.current}
-				/>
-			)}
 			<Textarea
 				caret={viewModel.caretAfterRender}
 				aria-label={viewModel.label}

@@ -75,6 +75,25 @@ describe("message.send", () => {
 		expect(command?.meta.idempotencyKey).toBe("key-1");
 	});
 
+	it("from the New thread form fails quietly and carries the repo chosen: the form shows the refusal itself (#769)", () => {
+		const context = {
+			...toSendContext({
+				kind: "channel",
+				spaceId: "spc_dev",
+				threadId: null,
+				body: "Hi",
+				author: anna,
+				repo: "github.com/acme/api",
+				clientId: "key-1",
+			}),
+			form: "true",
+		};
+		const command = action("message.send").command(contextOf(context));
+
+		expect(command?.meta).toMatchObject({ quietFailure: true, idempotencyKey: "key-1" });
+		expect(command?.payload).toMatchObject({ repo: "github.com/acme/api" });
+	});
+
 	it("creates nothing without a space, a body or an author", () => {
 		expect(action("message.send").command(contextOf({}))).toBeNull();
 	});
