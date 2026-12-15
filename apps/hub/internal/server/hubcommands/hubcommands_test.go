@@ -9,6 +9,8 @@ import (
 	"testing/fstest"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/hubcommands"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/extensions/domain"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/cards"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/extmanifest"
 )
 
@@ -58,8 +60,8 @@ func TestTheHubExtensionIsValid(t *testing.T) {
 		}
 	}
 	for _, id := range []string{"show-me", "show-me-branch"} {
-		if !strings.Contains(h.Prompts[id], "```mermaid") {
-			t.Errorf("%s answers with Mermaid diagrams", id)
+		if !strings.Contains(h.Prompts[id], "Mermaid") || !strings.Contains(h.Prompts[id], "`diagram` element") {
+			t.Errorf("%s answers with Mermaid diagram elements", id)
 		}
 	}
 }
@@ -93,5 +95,103 @@ prompt = "prompts/deploy.md"
 	fsys["prompts/deploy.md"] = &fstest.MapFile{Data: []byte("Deploy and say so.")}
 	if _, err := hubcommands.FromFS(fsys); err != nil {
 		t.Fatalf("a clean prompt: %v", err)
+	}
+}
+
+// Every hub command answers with one result card (ADR-0038 amendment 2, #752): it declares its output, and its prompt says how to
+// post it (`hub command result`) and names every section and outcome the output declares, so the two can't drift apart.
+func TestEveryHubCommandDeclaresItsOutputAndItsPromptSaysHowToAnswer(t *testing.T) {
+	t.Parallel()
+	h, err := hubcommands.FromFS(os.DirFS("../../../../../packages/hub-commands"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range h.Commands {
+		text := h.Prompts[c.ID]
+		if c.Output == nil {
+			t.Errorf("%s: declares no [commands.output]", c.ID)
+			continue
+		}
+		if !strings.Contains(text, "hub command result") {
+			t.Errorf("%s: the prompt doesn't say to post the answer with `hub command result`", c.ID)
+		}
+		if !strings.Contains(text, "hub command show hub/"+c.ID) {
+			t.Errorf("%s: the prompt doesn't point at `hub command show hub/%s` for the declared sections", c.ID, c.ID)
+		}
+		required := 0
+		for _, sec := range c.Output.Sections {
+			if !strings.Contains(text, "`"+sec.ID+"`") {
+				t.Errorf("%s: the prompt doesn't name the section `%s`", c.ID, sec.ID)
+			}
+			if sec.Required {
+				required++
+			}
+		}
+		if required == 0 && c.ID != "release-notes" {
+			t.Errorf("%s: no section is required, so the hub can't refuse an empty answer", c.ID)
+		}
+		for _, o := range c.Output.Outcomes {
+			if !strings.Contains(text, "`"+o+"`") {
+				t.Errorf("%s: the prompt doesn't name the outcome `%s`", c.ID, o)
+			}
+		}
+	}
+}
+
+// The two shapes the owner picked (#752, ADR-0038 amendment 2): /standup in columns, /review in tabs with a verdict.
+func TestStandupIsInColumnsAndReviewInTabsWithAVerdict(t *testing.T) {
+	t.Parallel()
+	h, err := hubcommands.FromFS(os.DirFS("../../../../../packages/hub-commands"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]*extmanifest.Output{}
+	for _, c := range h.Commands {
+		out[c.ID] = c.Output
+	}
+	ids := func(o *extmanifest.Output) (got []string) {
+		for _, s := range o.Sections {
+			got = append(got, s.ID)
+		}
+		return got
+	}
+	if o := out["standup"]; o.Layout != extmanifest.LayoutColumns || !slices.Equal(ids(o), []string{"yesterday", "today", "needs-you"}) || len(o.Outcomes) != 0 {
+		t.Errorf("standup: %+v", o)
+	}
+	o := out["review"]
+	if o.Layout != extmanifest.LayoutTabs || !slices.Equal(ids(o), []string{"overview", "diagrams", "changes", "findings"}) ||
+		!slices.Equal(o.Outcomes, []string{"ready", "ready after small fixes", "needs another round"}) {
+		t.Errorf("review: %+v", o)
+	}
+	if got := o.Section("changes").Elements; !slices.Equal(got, []string{"diff", "code"}) {
+		t.Errorf("review changes allows %v", got)
+	}
+}
+
+// The example in a prompt is an answer the hub accepts: an agent that copies its shape is not refused.
+func TestThePromptsExamplesAreAnswersTheHubAccepts(t *testing.T) {
+	t.Parallel()
+	h, err := hubcommands.FromFS(os.DirFS("../../../../../packages/hub-commands"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	example := regexp.MustCompile(`(?s)<<'EOF'\n(.*?)\nEOF\n`)
+	for _, c := range h.Commands {
+		m := example.FindStringSubmatch(h.Prompts[c.ID])
+		if m == nil {
+			if c.ID == "standup" || c.ID == "review" {
+				t.Errorf("%s: its prompt shows an example answer", c.ID)
+			}
+			continue
+		}
+		answer, err := cards.ParseCommandResultAnswer([]byte(m[1]))
+		if err != nil {
+			t.Errorf("%s: the example isn't a valid answer: %v", c.ID, err)
+			continue
+		}
+		inv := domain.Invocation{ID: "cmi_1", AgentID: "agt_anna", ThreadID: "msg_t", State: domain.StateRunning, Output: c.Output}
+		if _, err := domain.PostResult(inv, domain.ResultPost{Answer: answer, MessageID: "msg_r"}); err != nil {
+			t.Errorf("%s: the hub would refuse the example: %v", c.ID, err)
+		}
 	}
 }

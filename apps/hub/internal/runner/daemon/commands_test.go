@@ -133,6 +133,16 @@ func waitInvocation(t *testing.T, agent *client.ClientWithResponses, id string, 
 	return inv
 }
 
+// waitNoResult waits for a run of a hub command that declares an output to end failed: its agent posted no result (ADR-0038
+// amendment 2, point 5; the fake harness only replies).
+func waitNoResult(t *testing.T, agent *client.ClientWithResponses, id string) {
+	t.Helper()
+	inv := waitInvocation(t, agent, id, client.CommandInvocationStateFailed)
+	if inv.Reason == nil || *inv.Reason != "the agent posted no result" {
+		t.Fatalf("the invocation's reason: %v", inv.Reason)
+	}
+}
+
 func commandConfig(r rig, dir string) daemon.Config {
 	cfg := r.config(daemon.ClaudeCode)
 	cfg.CommandPoll = 50 * time.Millisecond
@@ -258,7 +268,8 @@ func TestAHubCommandRunsWithThePromptFromTheHubAndNothingLinked(t *testing.T) {
 	cfg.CommandPoll = 50 * time.Millisecond // and no ExtensionDir: nothing is linked here
 	run(t, cfg)
 
-	waitInvocation(t, r.agent, resp.JSON201.Id, client.CommandInvocationStateDone)
+	// The fake harness replies in the thread and posts no result card, and `summarize` declares an output (#752): the run is failed.
+	waitNoResult(t, r.agent, resp.JSON201.Id)
 	turns := r.turns(t)
 	if len(turns) != 1 {
 		t.Fatalf("turns: %+v", turns)
@@ -288,7 +299,7 @@ func TestAReferenceArgumentReachesThePromptAsOneLineAndTheContextAsTheItem(t *te
 	cfg.CommandPoll = 50 * time.Millisecond
 	run(t, cfg)
 
-	waitInvocation(t, r.agent, resp.JSON201.Id, client.CommandInvocationStateDone)
+	waitNoResult(t, r.agent, resp.JSON201.Id) // `review` declares an output and the fake harness posts none (#752)
 	turns := r.turns(t)
 	if len(turns) != 1 {
 		t.Fatalf("turns: %+v", turns)
