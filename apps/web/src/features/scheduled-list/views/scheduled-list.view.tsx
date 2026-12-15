@@ -1,6 +1,8 @@
 import { translate } from "@/core/i18n/translate";
+import { SchedulePickerDialogView } from "@/features/scheduled-messages";
+import { Button } from "@/shared/ui/button";
+import { Dialog } from "@/shared/ui/dialog";
 import { useScheduledList } from "../use-cases/use-scheduled-list.use-case";
-import { SchedulePickerDialogView } from "./schedule-picker-dialog.view";
 import { ScheduledRowsView } from "./scheduled-rows.view";
 
 /** The Scheduled page (#309): your messages the hub will post later, soonest first. Only you see them. */
@@ -29,6 +31,24 @@ export function ScheduledListView() {
 			<SchedulePickerDialogView
 				scope={viewModel.pickerScope}
 				onConfirm={handlers.onConfirmPicker}
+			/>
+			<Dialog
+				open={viewModel.cancelDialog.open}
+				onOpenChange={(open) => {
+					if (!open) {
+						handlers.onDropCancel();
+					}
+				}}
+				title={viewModel.cancelDialog.title}
+				description={viewModel.cancelDialog.description}
+				footer={
+					<>
+						<Button onClick={handlers.onDropCancel}>{translate("scheduled.cancel.keep")}</Button>
+						<Button variant="primary" onClick={handlers.onConfirmCancel}>
+							{translate("scheduled.cancel.confirm")}
+						</Button>
+					</>
+				}
 			/>
 		</div>
 	);

@@ -69,6 +69,8 @@ export interface Message {
 	readonly reactions?: readonly Reaction[];
 	/** The ask this message answers (#341), set by the hub; omitted on every other message and on a tombstone. */
 	readonly answers?: MessageAnswers;
+	/** Posted by the hub late (#309): the time its author scheduled it for; omitted for a message on time or sent live. */
+	readonly scheduledFor?: string;
 }
 
 /** The ask a message answers: its question (empty once the question's message was deleted) and the answer as a reader sees it. */

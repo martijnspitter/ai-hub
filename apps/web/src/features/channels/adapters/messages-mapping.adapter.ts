@@ -89,5 +89,6 @@ export function toMessage(message: ApiMessage): Message {
 		...(message.deleted_at && message.deleted_by
 			? { deleted: { at: message.deleted_at, by: message.deleted_by } }
 			: {}),
+		...(message.scheduled_for ? { scheduledFor: message.scheduled_for } : {}),
 	};
 }

@@ -17,17 +17,19 @@ export function createReplyToThreadHandler(
 ): CommandHandler<ReturnType<typeof ReplyToThreadCommand>> {
 	return (command, { dispatch }) => {
 		const key = idempotencyKeyOf(command);
-		const { spaceId, threadId, body, author, answersAskId } = command.payload;
-		dispatch(
-			messageSending({
-				clientId: key,
-				spaceId,
-				threadId,
-				body,
-				author,
-				createdAt: new Date().toISOString(),
-			}),
-		);
-		return adapter.replyToThread(threadId, body, key, answersAskId);
+		const { spaceId, threadId, body, author, answersAskId, sendAt } = command.payload;
+		if (!sendAt) {
+			dispatch(
+				messageSending({
+					clientId: key,
+					spaceId,
+					threadId,
+					body,
+					author,
+					createdAt: new Date().toISOString(),
+				}),
+			);
+		}
+		return adapter.replyToThread(threadId, body, key, answersAskId, sendAt);
 	};
 }

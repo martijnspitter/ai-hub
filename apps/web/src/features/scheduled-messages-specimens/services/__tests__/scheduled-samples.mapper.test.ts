@@ -18,10 +18,20 @@ describe("scheduledSpecimens", () => {
 		const byKey = Object.fromEntries(specimens.lists.map((s) => [s.key, s.list]));
 		expect(Object.keys(byKey)).toEqual(["ready", "empty", "loading", "failed"]);
 		expect(byKey.ready?.rows.map((row) => row.when)).toEqual([
+			"Tue, Dec 15 at 09:00",
 			"Today at 15:02",
 			"Tomorrow at 09:00",
 			"Mon, Dec 21 at 09:00",
 		]);
+		expect(byKey.ready?.rows.map((row) => row.state)).toEqual([
+			"failed",
+			"pending",
+			"pending",
+			"pending",
+		]);
+		expect(byKey.ready?.rows[0]?.failure).toBe(
+			"The hub was down at its time and it was more than a day late, so it wasn't sent.",
+		);
 		expect(byKey.ready?.selectedId).toBe("sch_1");
 		expect(byKey.empty?.rows).toEqual([]);
 	});

@@ -18,6 +18,7 @@ import {
 	mockCompleteInboxItem,
 	mockEventStream,
 	mockInbox,
+	mockLiveEventStream,
 	mockMarkThreadRead,
 	mockPost,
 	mockRunCommand,
@@ -30,6 +31,7 @@ import {
 	overviewOf,
 	thread,
 } from "./hub-mocks";
+import { mockScheduledHub } from "./scheduled-mocks";
 import { screenshotPath } from "./screenshots";
 import { animationsDone, nextFrames } from "./settle";
 
@@ -344,6 +346,7 @@ test("Send later on the phone: the picker is a sheet with controls of 44px (#309
 	page,
 }) => {
 	await mockInbox(page, []);
+	const hub = await mockScheduledHub(page, await mockLiveEventStream(page));
 	await page.goto("/channels/dev/threads/msg_review");
 	await page.getByRole("combobox", { name: "Reply in thread" }).fill("Check on this tomorrow.");
 	await page.getByRole("button", { name: "Send later" }).tap();
@@ -358,6 +361,7 @@ test("Send later on the phone: the picker is a sheet with controls of 44px (#309
 	await sheet.getByRole("button", { name: "In 1 hour" }).tap();
 	await sheet.getByRole("button", { name: "Schedule" }).tap();
 	await expect(sheet).toBeHidden();
+	expect(hub.scheduled).toHaveLength(1);
 	await expect(page.getByTestId("scheduled-line")).toContainText("Scheduled (1)");
 });
 

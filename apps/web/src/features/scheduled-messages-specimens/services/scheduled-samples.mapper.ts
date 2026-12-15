@@ -1,14 +1,17 @@
 import { type TranslationKey, translate } from "@/core/i18n/translate";
 import {
+	type ScheduledListViewModel,
+	type ScheduledPlace,
+	toScheduledRowViewModel,
+} from "@/features/scheduled-list";
+import {
 	emptyScheduleDraft,
 	inSendOrder,
 	type ScheduleDraft,
-	type ScheduledListViewModel,
 	type ScheduledMessage,
 	type SchedulePickerViewModel,
 	scheduledCountLabel,
 	toDateInput,
-	toScheduledRowViewModel,
 	toSchedulePickerViewModel,
 	toTimeInput,
 } from "@/features/scheduled-messages";
@@ -20,49 +23,50 @@ const at = (day: number, hour: number, minute: number) =>
 
 const t = (key: TranslationKey) => translate(key);
 
+const message = (
+	id: string,
+	spaceId: string,
+	threadId: string | null,
+	body: string,
+	sendAt: string,
+	overrides: Partial<ScheduledMessage> = {},
+): ScheduledMessage => ({
+	id,
+	spaceId,
+	threadId,
+	body,
+	sendAt,
+	version: 1,
+	state: "pending",
+	failure: null,
+	...overrides,
+});
+
 function sampleMessages(): readonly ScheduledMessage[] {
 	return [
-		{
-			id: "sch_1",
-			target: {
-				kind: "channel",
-				spaceId: "spc_dev",
-				threadId: "msg_1",
-				where: t("scheduled.sample.where.dev"),
-				threadTitle: t("scheduled.sample.thread.retry"),
-			},
-			body: t("scheduled.sample.body.restart"),
-			sendAt: at(16, 15, 2),
-			state: "pending",
-		},
-		{
-			id: "sch_2",
-			target: {
-				kind: "channel",
-				spaceId: "spc_design",
-				threadId: null,
-				where: t("scheduled.sample.where.design"),
-				threadTitle: "",
-			},
-			body: t("scheduled.sample.body.standup"),
-			sendAt: at(17, 9, 0),
-			state: "pending",
-		},
-		{
-			id: "sch_3",
-			target: {
-				kind: "direct",
-				spaceId: "dm_bob",
-				threadId: null,
-				where: t("scheduled.sample.where.bob"),
-				threadTitle: "",
-			},
-			body: t("scheduled.sample.body.check"),
-			sendAt: at(21, 9, 0),
-			state: "pending",
-		},
+		message("sch_1", "spc_dev", "msg_1", t("scheduled.sample.body.restart"), at(16, 15, 2)),
+		message("sch_2", "spc_design", null, t("scheduled.sample.body.standup"), at(17, 9, 0)),
+		message("sch_3", "dm_bob", null, t("scheduled.sample.body.check"), at(21, 9, 0)),
+		message("sch_4", "spc_dev", "msg_1", t("scheduled.sample.body.late"), at(15, 9, 0), {
+			state: "failed",
+			failure: { code: "schedule_overdue", message: "" },
+		}),
 	];
 }
+
+/** Where each sample goes, as the list names it. */
+const samplePlaces: Readonly<Record<string, ScheduledPlace>> = {
+	sch_1: {
+		where: t("scheduled.sample.where.dev"),
+		threadTitle: t("scheduled.sample.thread.retry"),
+	},
+	sch_2: { where: t("scheduled.sample.where.design"), threadTitle: "" },
+	sch_3: { where: t("scheduled.sample.where.bob"), threadTitle: "" },
+	sch_4: {
+		where: t("scheduled.sample.where.dev"),
+		threadTitle: t("scheduled.sample.thread.retry"),
+	},
+};
 
 const create: ScheduleDraft = {
 	...emptyScheduleDraft,
@@ -100,13 +104,15 @@ export interface ScheduledSpecimens {
 /** What the workshop draws for Send later (#309): sample data only, at a fixed moment. */
 export function scheduledSpecimens(): ScheduledSpecimens {
 	const messages = inSendOrder(sampleMessages());
-	const rows = messages.map((message) => toScheduledRowViewModel(message, NOW));
-	const first = messages[0];
+	const rows = messages.map((sample) =>
+		toScheduledRowViewModel(sample, samplePlaces[sample.id] ?? { where: "", threadTitle: "" }, NOW),
+	);
+	const first = messages.find((sample) => sample.id === "sch_1");
 	const firstAt = Date.parse(first?.sendAt ?? "");
 	const list = (state: ScheduledListViewModel["state"]): ScheduledListViewModel => ({
 		state,
 		rows: state === "ready" ? rows : [],
-		selectedId: state === "ready" ? (rows[0]?.id ?? null) : null,
+		selectedId: state === "ready" ? "sch_1" : null,
 		count: state === "ready" ? scheduledCountLabel(rows.length) : "",
 	});
 	return {
@@ -138,7 +144,7 @@ export function scheduledSpecimens(): ScheduledSpecimens {
 				caption: t("scheduled.specimens.picker.edit"),
 				picker: picker({
 					mode: "edit",
-					where: first?.target.where ?? "",
+					where: samplePlaces.sch_1?.where ?? "",
 					body: first?.body ?? "",
 					choice: "custom",
 					date: toDateInput(firstAt),
@@ -155,7 +161,9 @@ export function scheduledSpecimens(): ScheduledSpecimens {
 		],
 		line: {
 			label: scheduledCountLabel(2),
-			next: translate("scheduled.line.next", { when: rows[0]?.when ?? "" }),
+			next: translate("scheduled.line.next", {
+				when: rows.find((row) => row.id === "sch_1")?.when ?? "",
+			}),
 			link: translate("scheduled.line.open"),
 		},
 	};

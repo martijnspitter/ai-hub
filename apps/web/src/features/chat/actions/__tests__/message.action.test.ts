@@ -94,6 +94,42 @@ describe("message.send", () => {
 		expect(command?.payload).toMatchObject({ repo: "github.com/acme/api" });
 	});
 
+	it("with a time holds the message for later in each of the three places, and fails quietly (#309)", () => {
+		const sendAt = "2026-12-17T08:00:00.000Z";
+		const later = (kind: "channel" | "direct", threadId: string | null) =>
+			action("message.send").command(
+				contextOf({
+					...toSendContext({ kind, spaceId: "spc_x", threadId, body: "Hi", author: anna, sendAt }),
+					form: "true",
+				}),
+			);
+
+		expect(later("channel", null)).toMatchObject({
+			type: "post_message",
+			meta: { quietFailure: true },
+			payload: { sendAt },
+		});
+		expect(later("direct", null)).toMatchObject({
+			type: "post_direct_message",
+			payload: { sendAt },
+		});
+		expect(later("channel", "msg_root")).toMatchObject({
+			type: "reply_to_thread",
+			payload: { sendAt },
+		});
+	});
+
+	it("sends now without a time", () => {
+		const command = send({
+			kind: "channel",
+			spaceId: "spc_dev",
+			threadId: null,
+			body: "Hi",
+			author: anna,
+		});
+		expect(command?.payload).not.toHaveProperty("sendAt");
+	});
+
 	it("creates nothing without a space, a body or an author", () => {
 		expect(action("message.send").command(contextOf({}))).toBeNull();
 	});

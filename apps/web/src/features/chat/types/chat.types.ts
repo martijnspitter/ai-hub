@@ -72,6 +72,8 @@ export interface SendInput {
 	readonly answersAskId?: string;
 	/** A new thread in a channel only (#522): the repo chosen for it, a normalised remote. Omitted follows the channel's. */
 	readonly repo?: string;
+	/** Hold it for the hub to post then, as you (#309, RFC 3339): the commands answer with the scheduled message's id. */
+	readonly sendAt?: string;
 }
 
 /** Where a link in the chat goes: a space's chat, optionally with one of its threads open. */

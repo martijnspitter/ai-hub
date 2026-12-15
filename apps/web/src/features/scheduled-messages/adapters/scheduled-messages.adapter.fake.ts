@@ -8,7 +8,6 @@ export function fakeScheduledMessagesAdapter(
 ): IScheduledMessagesAdapter {
 	return {
 		list: unused,
-		schedule: unused,
 		edit: unused,
 		cancel: unused,
 		sendNow: unused,

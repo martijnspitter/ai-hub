@@ -220,7 +220,6 @@ export function ThreadView({
 					threadId={thread.id}
 					label={translate("thread.composer.label")}
 					where={thread.spaceTitle}
-					threadTitle={thread.title}
 				/>
 			</div>
 		</section>

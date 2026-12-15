@@ -14,6 +14,8 @@ export interface MessageViewModel {
 	readonly continued: boolean;
 	/** "edited 10:40" once the message was edited (#87); otherwise null. */
 	readonly edited: string | null;
+	/** "scheduled for 15:02" on a message the hub posted late (#309); otherwise null. */
+	readonly scheduledFor: string | null;
 	readonly body: string;
 	/** The ids of the people and agents it mentions; an event line shows the agent it is for (#646). */
 	readonly mentions: readonly string[];

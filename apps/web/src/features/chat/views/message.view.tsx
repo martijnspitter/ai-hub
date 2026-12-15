@@ -53,11 +53,17 @@ export function MessageView({
 						</span>
 					)}
 					<time className="text-ink-muted text-xs">{message.time}</time>
+					{message.scheduledFor && (
+						<span className="text-ink-muted text-xs">{message.scheduledFor}</span>
+					)}
 					{message.edited && <span className="text-ink-muted text-xs">{message.edited}</span>}
 				</header>
 			)}
-			{message.continued && message.edited && (
-				<span className="text-ink-muted text-xs">{message.edited}</span>
+			{message.continued && (message.scheduledFor || message.edited) && (
+				<span className="flex flex-wrap gap-x-2 text-ink-muted text-xs">
+					{message.scheduledFor && <span>{message.scheduledFor}</span>}
+					{message.edited && <span>{message.edited}</span>}
+				</span>
 			)}
 			{message.deleted ? (
 				<p className="text-ink-muted text-sm italic">{message.deleted}</p>

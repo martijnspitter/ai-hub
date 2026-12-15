@@ -135,7 +135,9 @@ link, with the values its command needs; it appears in the command centre only w
 | `scheduled.reschedule` | Reschedule the message | On the selected scheduled message | `t` | `change_schedule_draft` |
 | `scheduled.update` | Save the scheduled message | Everywhere |  | `edit_scheduled_message` |
 | `scheduled.sendNow` | Send the scheduled message now | On the selected scheduled message | `s` | `send_scheduled_message_now` |
-| `scheduled.cancel` | Cancel the scheduled message | On the selected scheduled message | `shift+c` | `cancel_scheduled_message` |
+| `scheduled.askCancel` | Cancel the scheduled message… | On the selected scheduled message | `shift+c` | `change_scheduled_cancellation` |
+| `scheduled.dropCancel` | Keep the scheduled message | Everywhere |  | `change_scheduled_cancellation` |
+| `scheduled.cancel` | Cancel the scheduled message and erase its text | Everywhere |  | `cancel_scheduled_message` |
 
 ## Agent
 
@@ -181,7 +183,6 @@ link, with the values its command needs; it appears in the command centre only w
 | `message.toggleAnswer` | Answer the ask with this reply, or reply without answering | When a reply answers an ask | `mod+alt+a` | `change_draft` |
 | `message.discard` | Discard a message that wasn't sent | Everywhere |  | `discard_pending_message` |
 | `composer.sendLater` | Send later… | In the reply box | `mod+shift+enter` |  |
-| `scheduled.schedule` | Schedule the message | Everywhere |  |  |
 
 ## Preferences
 

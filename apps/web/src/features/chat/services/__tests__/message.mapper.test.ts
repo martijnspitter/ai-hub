@@ -80,6 +80,13 @@ describe("toMessageViewModel", () => {
 		).toMatch(/^edited /);
 	});
 
+	it("says when a message the hub posted late was scheduled for (#309)", () => {
+		expect(toMessageViewModel(message(anna)).scheduledFor).toBeNull();
+		expect(
+			toMessageViewModel({ ...message(anna), scheduledFor: "2026-12-01T10:02:00Z" }).scheduledFor,
+		).toMatch(/^scheduled for /);
+	});
+
 	it("shows a person's message under their name", () => {
 		const view = toMessageViewModel(message(anna));
 		expect(view.author.name).toBe("Anna");

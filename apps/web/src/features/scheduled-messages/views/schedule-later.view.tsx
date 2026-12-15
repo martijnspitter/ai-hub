@@ -9,7 +9,7 @@ import {
 import { SchedulePickerDialogView } from "./schedule-picker-dialog.view";
 
 /**
- * "Send later" beside a composer's Send button, and its time picker (#309). Nothing while the web does not offer it.
+ * "Send later" beside a composer's Send button, and its time picker (#309).
  * `onConfirm` posts nothing itself: the composer, which knows its draft and its space, runs the action with the chosen time.
  */
 export function ScheduleLaterView({
@@ -19,9 +19,6 @@ export function ScheduleLaterView({
 	readonly onConfirm: ConfirmSchedule;
 }) {
 	const { viewModel, handlers } = useScheduleLater(props);
-	if (!viewModel.available) {
-		return null;
-	}
 	return (
 		<>
 			<Tooltip label={viewModel.hint}>

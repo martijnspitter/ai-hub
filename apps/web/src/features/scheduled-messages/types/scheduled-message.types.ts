@@ -1,46 +1,40 @@
 import type { FormEvent } from "react";
 import type { CommandResult } from "@/core/commands/command";
 
-/** Where a scheduled message goes: a thread of a channel or a direct conversation, or a new one. */
-interface ScheduledTarget {
-	readonly kind: "channel" | "direct";
-	/** The channel's or the direct conversation's id. */
-	readonly spaceId: string;
-	/** The thread it replies in; null starts a new thread. */
-	readonly threadId: string | null;
-	/** Where, as the list says it: `#dev`, `Anna`. */
-	readonly where: string;
-	/** The thread's title (its first line) for a reply; empty for a new thread. */
-	readonly threadTitle: string;
-}
-
 /**
- * `pending` waits for its time; `sending` is due and the hub is posting it (it leaves the list when `message.posted`
- * arrives). Cancelled, edited-away and sent messages are not in the list.
+ * `pending` waits for its time; `failed` could not be posted (the hub says why) and stays until its author cancels it.
+ * Cancelled and sent messages are not in the list.
  */
-type ScheduledState = "pending" | "sending";
+type ScheduledState = "pending" | "failed";
+
+/** Why a scheduled message was not posted: the hub's problem code and its words, as `message.schedule_failed` says them. */
+export interface ScheduledFailure {
+	readonly code: string;
+	readonly message: string;
+}
 
 /** A message written now and posted by the hub later, as its author (#309). Only its author sees it. */
 export interface ScheduledMessage {
 	/** `sch_…` */
 	readonly id: string;
-	readonly target: ScheduledTarget;
+	/** The channel or direct conversation it goes to. */
+	readonly spaceId: string;
+	/** The thread it replies in; null starts a new thread. */
+	readonly threadId: string | null;
 	readonly body: string;
 	/** When the hub posts it, RFC 3339 UTC. */
 	readonly sendAt: string;
+	/** 1 when scheduled, one more with every edit: the `If-Match` of an edit, and how a newer copy is told from an older. */
+	readonly version: number;
 	readonly state: ScheduledState;
+	/** Set while `failed`. */
+	readonly failure: ScheduledFailure | null;
 }
 
-/** What scheduling needs: where, what and when. */
-export interface ScheduleInput {
-	readonly target: ScheduledTarget;
-	readonly body: string;
-	readonly sendAt: string;
-}
-
-/** What an edit changes: the text, the time, or both. */
+/** What an edit changes: the text, the time, or both; `version` is the one it was read at (`If-Match`). */
 export interface EditScheduledInput {
 	readonly id: string;
+	readonly version: number;
 	readonly body?: string;
 	readonly sendAt?: string;
 }
@@ -57,6 +51,8 @@ export interface ScheduleDraft {
 	readonly mode: ScheduleMode;
 	/** The message being edited or moved; empty when creating. */
 	readonly scheduledId: string;
+	/** The version of it the picker was opened at: the edit's `If-Match`. */
+	readonly version: number;
 	/** The text, shown only when editing. */
 	readonly body: string;
 	/** Where the message goes, as the list says it (`#dev`): the picker names it. */
@@ -76,6 +72,7 @@ export const emptyScheduleDraft: ScheduleDraft = {
 	open: false,
 	mode: "create",
 	scheduledId: "",
+	version: 0,
 	body: "",
 	where: "",
 	choice: null,
@@ -89,6 +86,20 @@ export const emptyScheduleDraft: ScheduleDraft = {
 export interface ScheduleDraftChange {
 	readonly scope: string;
 	readonly change: Partial<ScheduleDraft>;
+}
+
+/** A cancel waiting for its confirmation: cancelling erases the text everywhere, with no undo. */
+export interface ScheduledCancellation {
+	readonly id: string;
+	/** Where it was going, as the list says it (`#dev`), and its first line: what the dialog names. */
+	readonly where: string;
+	readonly snippet: string;
+}
+
+export interface ScheduledCancellationChange {
+	readonly scope: string;
+	/** `null` drops the question. */
+	readonly cancellation: ScheduledCancellation | null;
 }
 
 // ---- view models ----
@@ -132,38 +143,6 @@ export interface SchedulePickerHandlers {
 	readonly onBodyChange: (value: string) => void;
 	readonly onSubmit: (event: FormEvent<HTMLFormElement>) => void;
 	readonly onCancel: () => void;
-}
-
-/** One line of the Scheduled list. */
-export interface ScheduledRowViewModel {
-	readonly id: string;
-	/** Where it goes: `#dev` or `Anna`, with the thread's title for a reply (or "New thread"). */
-	readonly where: string;
-	readonly thread: string;
-	/** The first lines of its text. */
-	readonly snippet: string;
-	/** When it goes out in words (`Today at 15:02`), and as a machine-readable `datetime`. */
-	readonly when: string;
-	readonly datetime: string;
-	/** `in 2 h`, or "Sending…" once due. */
-	readonly relative: string;
-	readonly sending: boolean;
-}
-
-export interface ScheduledRowHandlers {
-	readonly onEdit: (id: string) => void;
-	readonly onReschedule: (id: string) => void;
-	readonly onSendNow: (id: string) => void;
-	readonly onCancel: (id: string) => void;
-	readonly onSelect: (id: string) => void;
-}
-
-/** The Scheduled list's state: loading, failed (with a retry), empty, or its rows. */
-export interface ScheduledListViewModel {
-	readonly state: "loading" | "failed" | "empty" | "ready";
-	readonly rows: readonly ScheduledRowViewModel[];
-	readonly selectedId: string | null;
-	readonly count: string;
 }
 
 /**

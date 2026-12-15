@@ -1814,6 +1814,12 @@ export async function mockQuietReads(page: Page) {
 		(url) => /^\/v1\/runners\/[^/]+\/repo-placements$/.test(url.pathname),
 		(route) => route.fulfill({ json: { data: [], next_cursor: null } }),
 	);
+	// Your scheduled messages (#309) are read by the sidebar and by every composer: none, unless a spec mocks them
+	// (`mockScheduledHub` in e2e/scheduled-mocks.ts).
+	await page.route(
+		(url) => url.pathname === "/v1/scheduled-messages",
+		(route) => route.fulfill({ json: { data: [], next_cursor: null } }),
+	);
 	await mockThreadSessions(page, []);
 	await mockWakeGrants(page);
 	await mockUsage(page);

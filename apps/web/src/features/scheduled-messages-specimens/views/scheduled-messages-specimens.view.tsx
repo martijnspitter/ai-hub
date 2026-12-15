@@ -1,9 +1,8 @@
 import type { ReactNode } from "react";
 import { translate } from "@/core/i18n/translate";
+import { type ScheduledRowHandlers, ScheduledRowsView } from "@/features/scheduled-list";
 import {
 	ScheduledLineBodyView,
-	type ScheduledRowHandlers,
-	ScheduledRowsView,
 	type SchedulePickerHandlers,
 	SchedulePickerView,
 	type SchedulePickerViewModel,

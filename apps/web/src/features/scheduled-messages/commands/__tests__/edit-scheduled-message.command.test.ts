@@ -1,58 +1,38 @@
 import type { UnknownAction } from "@reduxjs/toolkit";
 import { describe, expect, it } from "vitest";
+import { withIdempotencyKey } from "@/core/commands/command";
 import { fakeScheduledMessagesAdapter } from "../../adapters/scheduled-messages.adapter.fake";
-import { scheduledMessageSaved } from "../../store/scheduled-messages.slice";
-import type { ScheduledMessage } from "../../types/scheduled-message.types";
 import {
 	createEditScheduledMessageHandler,
 	EditScheduledMessageCommand,
 } from "../edit-scheduled-message.command";
 
-const edited: ScheduledMessage = {
-	id: "sch_1",
-	target: { kind: "channel", spaceId: "spc_dev", threadId: null, where: "#dev", threadTitle: "" },
-	body: "Edited",
-	sendAt: "2026-12-18T08:00:00.000Z",
-	state: "pending",
-};
+const payload = { id: "sch_1", version: 2, sendAt: "2026-12-18T08:00:00.000Z" };
+const command = withIdempotencyKey(EditScheduledMessageCommand(payload), "key-1");
 
 describe("EditScheduledMessageCommand handler", () => {
 	it("is a remote command", () => {
-		expect(EditScheduledMessageCommand({ id: "sch_1" })).toMatchObject({
+		expect(EditScheduledMessageCommand(payload)).toMatchObject({
 			type: "edit_scheduled_message",
 			kind: "remote",
 		});
 	});
 
-	it("changes what was asked, dispatches once and resolves to the message as it is now", async () => {
-		const calls: unknown[] = [];
+	it("changes what was asked at the version read, and dispatches nothing: the change arrives as an event", async () => {
+		const calls: unknown[][] = [];
 		const dispatched: UnknownAction[] = [];
 		const handler = createEditScheduledMessageHandler(
-			fakeScheduledMessagesAdapter({
-				edit: async (input) => {
-					calls.push(input);
-					return edited;
-				},
-			}),
+			fakeScheduledMessagesAdapter({ edit: async (...args) => void calls.push(args) }),
 		);
-		const payload = { id: "sch_1", sendAt: edited.sendAt };
-		await expect(
-			handler(EditScheduledMessageCommand(payload), { dispatch: (a) => dispatched.push(a) }),
-		).resolves.toEqual(edited);
-		expect(calls).toEqual([payload]);
-		expect(dispatched).toEqual([scheduledMessageSaved(edited)]);
+		await handler(command, { dispatch: (a) => dispatched.push(a) });
+		expect(calls).toEqual([[payload, "key-1"]]);
+		expect(dispatched).toHaveLength(0);
 	});
 
-	it("dispatches nothing when the hub refuses it", async () => {
-		const dispatched: UnknownAction[] = [];
+	it("passes the hub's refusal on", async () => {
 		const handler = createEditScheduledMessageHandler(
 			fakeScheduledMessagesAdapter({ edit: () => Promise.reject(new Error("refused")) }),
 		);
-		await expect(
-			handler(EditScheduledMessageCommand({ id: "sch_1" }), {
-				dispatch: (a) => dispatched.push(a),
-			}),
-		).rejects.toThrow("refused");
-		expect(dispatched).toEqual([]);
+		await expect(handler(command, { dispatch: () => undefined })).rejects.toThrow("refused");
 	});
 });

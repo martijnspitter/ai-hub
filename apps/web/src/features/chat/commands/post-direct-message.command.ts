@@ -17,17 +17,19 @@ export function createPostDirectMessageHandler(
 ): CommandHandler<ReturnType<typeof PostDirectMessageCommand>> {
 	return (command, { dispatch }) => {
 		const key = idempotencyKeyOf(command);
-		const { spaceId, threadId, body, author } = command.payload;
-		dispatch(
-			messageSending({
-				clientId: key,
-				spaceId,
-				threadId,
-				body,
-				author,
-				createdAt: new Date().toISOString(),
-			}),
-		);
-		return adapter.postDirectMessage(command.payload.spaceId, body, key);
+		const { spaceId, threadId, body, author, sendAt } = command.payload;
+		if (!sendAt) {
+			dispatch(
+				messageSending({
+					clientId: key,
+					spaceId,
+					threadId,
+					body,
+					author,
+					createdAt: new Date().toISOString(),
+				}),
+			);
+		}
+		return adapter.postDirectMessage(spaceId, body, key, sendAt);
 	};
 }
