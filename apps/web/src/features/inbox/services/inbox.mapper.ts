@@ -20,7 +20,23 @@ const kinds: Record<InboxItemKind, TranslationKey> = {
 	ask: "inbox.kind.ask",
 	follow: "inbox.kind.follow",
 	confused: "inbox.kind.confused",
+	scheduled_message_failed: "inbox.kind.scheduledFailed",
 };
+
+/** Why a scheduled message wasn't posted, in plain words, by the code of the write it would have been (#309). */
+const failureReasons: Readonly<Record<string, TranslationKey>> = {
+	thread_not_found: "inbox.scheduled.reason.thread_not_found",
+	conversation_not_found: "inbox.scheduled.reason.conversation_not_found",
+	channel_not_found: "inbox.scheduled.reason.channel_not_found",
+	scheduled_author_inactive: "inbox.scheduled.reason.scheduled_author_inactive",
+	agent_loop_limit: "inbox.scheduled.reason.agent_loop_limit",
+	agent_budget_exceeded: "inbox.scheduled.reason.agent_budget_exceeded",
+	secret_detected: "inbox.scheduled.reason.secret_detected",
+	schedule_overdue: "inbox.scheduled.reason.schedule_overdue",
+};
+
+/** How much of the scheduled text the row shows. */
+const snippetLength = 200;
 
 /** How the fixed answers of approve and wake asks read; a choice's options are shown as they are. */
 const answerLabels: Record<string, TranslationKey> = {
@@ -42,6 +58,9 @@ export function toInboxItemViewModel(
 		narrow: false,
 	},
 ): InboxItemViewModel {
+	if (item.kind === "scheduled_message_failed") {
+		return toScheduledFailedViewModel({ item, channelName });
+	}
 	return {
 		id: item.id,
 		why:
@@ -55,6 +74,9 @@ export function toInboxItemViewModel(
 				: translate("channels.name", { name: channelName }),
 		time: formatDateTime(item.createdAt),
 		body: item.message?.body ?? "",
+		reason: null,
+		icon: null,
+		openLabel: translate("inbox.open"),
 		target:
 			channelName === null
 				? { kind: "direct", conversationId: item.spaceId, threadId: item.threadId }
@@ -74,6 +96,49 @@ export function toInboxItemViewModel(
 					)
 				: null,
 	};
+}
+
+/**
+ * An item that says a scheduled message was not posted (#309): why, where it was going and the start of what it said. It
+ * is about no message, so it has no author, and "open" goes to the Scheduled list, where the text can be copied or cancelled.
+ */
+function toScheduledFailedViewModel({ item, channelName }: InboxRecord): InboxItemViewModel {
+	const scheduled = item.scheduled;
+	const place =
+		channelName === null
+			? translate("inbox.where.direct")
+			: translate("channels.name", { name: channelName });
+	const text = (scheduled?.body ?? "").trim();
+	return {
+		id: item.id,
+		why: translate(kinds[item.kind]),
+		author: "",
+		where: translate(
+			scheduled?.kind === "reply" ? "inbox.scheduled.whereReply" : "inbox.scheduled.whereNew",
+			{ place },
+		),
+		time: formatDateTime(item.createdAt),
+		body: text.length > snippetLength ? `${text.slice(0, snippetLength - 1)}…` : text,
+		reason: reasonOf(scheduled),
+		icon: "blocked",
+		openLabel: translate("inbox.scheduled.open"),
+		target:
+			channelName === null
+				? { kind: "direct", conversationId: item.spaceId, threadId: item.threadId }
+				: { kind: "channel", channel: channelName, threadId: item.threadId },
+		path: paths.scheduled,
+		ask: null,
+	};
+}
+
+function reasonOf(scheduled: InboxRecord["item"]["scheduled"]): string {
+	const key = failureReasons[scheduled?.failureCode ?? ""];
+	if (key) {
+		return translate(key);
+	}
+	return scheduled?.failureMessage
+		? translate("inbox.scheduled.reason.other", { message: scheduled.failureMessage })
+		: translate("inbox.scheduled.reason.unknown");
 }
 
 /** Who reacted ❓ to your agent's message (#359): "Bob", "Bob and Anna", or "Someone" when the message doesn't say. */

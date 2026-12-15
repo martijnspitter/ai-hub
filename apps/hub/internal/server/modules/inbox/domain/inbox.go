@@ -30,10 +30,13 @@ const (
 	// KindConfused: someone reacted ❓ to the recipient's agent's message (#300). The message is the agent's; its
 	// reactions say who. It is the only reaction that reaches an inbox.
 	KindConfused = "confused"
+	// KindScheduledMessageFailed: a message the recipient scheduled was not posted (#309). It points at the scheduled message
+	// (ItemCreated.ScheduledID), not at a message: its message_id, thread_id and space_id are where it would have gone.
+	KindScheduledMessageFailed = "scheduled_message_failed"
 )
 
 // Kinds are all kinds of item.
-var Kinds = []string{KindMention, KindDM, KindReply, KindAsk, KindFollow, KindConfused}
+var Kinds = []string{KindMention, KindDM, KindReply, KindAsk, KindFollow, KindConfused, KindScheduledMessageFailed}
 
 // States of an item. done and dismissed are final.
 const (
@@ -58,6 +61,8 @@ type ItemCreated struct {
 	MessageID   string `json:"message_id"`
 	ThreadID    string `json:"thread_id"`
 	SpaceID     string `json:"space_id"`
+	// ScheduledID is the scheduled message (sch_…) of a scheduled_message_failed item (#309); empty for every other kind.
+	ScheduledID string `json:"scheduled_id,omitempty"`
 }
 
 // EventType implements kernel.Event.
@@ -205,6 +210,30 @@ func ConfusedRecipient(reactorID, authorID, ownerID string, deactivated, already
 		return ""
 	}
 	return ownerID
+}
+
+// ScheduleFailedRecipient returns who is told that a scheduled message was not posted (#309): its author, and only them: not
+// their owner, not their agent (the item says what they wrote and where, which nobody else may know). "" for nobody: the
+// author is deactivated, or an item for this scheduled message exists already (the failure is recorded once; this keeps a
+// replayed event from making a second item).
+func ScheduleFailedRecipient(authorID string, deactivated, alreadyTold bool) string {
+	if authorID == "" || deactivated || alreadyTold {
+		return ""
+	}
+	return authorID
+}
+
+// SettleScheduled resolves the items of a scheduled message its author cancelled (#309): nothing is left to tell them.
+// Items that are done or dismissed stay as they are.
+func SettleScheduled(items []Item) []kernel.Event {
+	var out []kernel.Event
+	for _, it := range items {
+		if !it.Exists || it.final() {
+			continue
+		}
+		out = append(out, ItemDone{ItemID: it.ID, RecipientID: it.RecipientID})
+	}
+	return out
 }
 
 // Item is what decisions need to know about an inbox item.

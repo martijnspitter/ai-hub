@@ -948,12 +948,13 @@ func (e HubCommandKind) Valid() bool {
 
 // Defines values for InboxItemKind.
 const (
-	InboxItemKindAsk      InboxItemKind = "ask"
-	InboxItemKindConfused InboxItemKind = "confused"
-	InboxItemKindDM       InboxItemKind = "dm"
-	InboxItemKindFollow   InboxItemKind = "follow"
-	InboxItemKindMention  InboxItemKind = "mention"
-	InboxItemKindReply    InboxItemKind = "reply"
+	InboxItemKindAsk                    InboxItemKind = "ask"
+	InboxItemKindConfused               InboxItemKind = "confused"
+	InboxItemKindDM                     InboxItemKind = "dm"
+	InboxItemKindFollow                 InboxItemKind = "follow"
+	InboxItemKindMention                InboxItemKind = "mention"
+	InboxItemKindReply                  InboxItemKind = "reply"
+	InboxItemKindScheduledMessageFailed InboxItemKind = "scheduled_message_failed"
 )
 
 // Valid indicates whether the value is a known member of the InboxItemKind enum.
@@ -970,6 +971,8 @@ func (e InboxItemKind) Valid() bool {
 	case InboxItemKindMention:
 		return true
 	case InboxItemKindReply:
+		return true
+	case InboxItemKindScheduledMessageFailed:
 		return true
 	default:
 		return false
@@ -4645,20 +4648,29 @@ type InboxItem struct {
 	// `ask`), you were mentioned (`mention`), it's a message in a direct conversation you're in (`dm`), it's a
 	// reply in a thread you have posted in (`reply`), or someone reacted ❓ to your agent's message (`confused`, #300:
 	// the message is your agent's, and its `reactions` say who). One item per message; ask wins over mention, mention over dm,
-	// dm over reply.
+	// dm over reply. `scheduled_message_failed` (#309) tells the author that a message they scheduled was not posted: see the
+	// item's `scheduled_message` (its `failure` says why). Clients must tolerate kinds they don't know.
 	Kind InboxItemKind `json:"kind"`
 
 	// LeaseExpiresAt Items in state `delivered` only: when the taker's delivery lease ends. Unless the item is acked, done or
 	// dismissed by then, `next_inbox_item` hands it out again. Absent for deliveries from before leases (they
 	// have expired).
 	LeaseExpiresAt *time.Time `json:"lease_expires_at,omitempty"`
-	Message        Message    `json:"message"`
 
-	// MessageId The message that needs your attention.
+	// Message The message that needs your attention. For `scheduled_message_failed` it is a stand-in so that clients that don't know the
+	// kind still show a row: a message by you with the scheduled text (empty once cancelled). It was never posted; use
+	// `scheduled_message`.
+	Message Message `json:"message"`
+
+	// MessageId The message that needs your attention. For `scheduled_message_failed`, the id the scheduled message would have had
+	// (`ScheduledMessage.message_id`): no such message exists.
 	MessageId string `json:"message_id"`
 
 	// Recipient Embedded in responses wherever someone or something acted, so clients never need a second lookup.
 	Recipient Actor `json:"recipient"`
+
+	// ScheduledMessage Items of kind `scheduled_message_failed` only. The scheduled message that was not posted, as it is now (its `failure` says why).
+	ScheduledMessage *ScheduledMessage `json:"scheduled_message,omitempty"`
 
 	// State `pending` → `delivered` (handed to a client by `next_inbox_item`, under a lease: handed out again if not
 	// acked before `lease_expires_at`) → `acked` (taken) → `done`; or `dismissed`.
@@ -4688,12 +4700,16 @@ type InboxItemCreatedPayload struct {
 	// `ask`), you were mentioned (`mention`), it's a message in a direct conversation you're in (`dm`), it's a
 	// reply in a thread you have posted in (`reply`), or someone reacted ❓ to your agent's message (`confused`, #300:
 	// the message is your agent's, and its `reactions` say who). One item per message; ask wins over mention, mention over dm,
-	// dm over reply.
+	// dm over reply. `scheduled_message_failed` (#309) tells the author that a message they scheduled was not posted: see the
+	// item's `scheduled_message` (its `failure` says why). Clients must tolerate kinds they don't know.
 	Kind        InboxItemKind `json:"kind"`
 	MessageId   string        `json:"message_id"`
 	RecipientId string        `json:"recipient_id"`
-	SpaceId     string        `json:"space_id"`
-	ThreadId    string        `json:"thread_id"`
+
+	// ScheduledId `sch_…`. `scheduled_message_failed` items only (#309): the scheduled message that was not posted; `message_id` is its would-be message.
+	ScheduledId *string `json:"scheduled_id,omitempty"`
+	SpaceId     string  `json:"space_id"`
+	ThreadId    string  `json:"thread_id"`
 }
 
 // InboxItemDeliveredPayload The payload of `inbox.item_delivered` (inbox module): records that an item was handed to one of the recipient's clients, theirs until LeaseExpiresAt.
@@ -4719,7 +4735,8 @@ type InboxItemDonePayload struct {
 // `ask`), you were mentioned (`mention`), it's a message in a direct conversation you're in (`dm`), it's a
 // reply in a thread you have posted in (`reply`), or someone reacted ❓ to your agent's message (`confused`, #300:
 // the message is your agent's, and its `reactions` say who). One item per message; ask wins over mention, mention over dm,
-// dm over reply.
+// dm over reply. `scheduled_message_failed` (#309) tells the author that a message they scheduled was not posted: see the
+// item's `scheduled_message` (its `failure` says why). Clients must tolerate kinds they don't know.
 type InboxItemKind string
 
 // InboxItemState `pending` → `delivered` (handed to a client by `next_inbox_item`, under a lease: handed out again if not

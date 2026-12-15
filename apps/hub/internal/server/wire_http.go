@@ -79,7 +79,7 @@ func (d *deps) handlers(system *systemHandlers) apiHandlers {
 	messagingHandlers := messaginghttp.New(d.messaging)
 	return apiHandlers{
 		systemHandlers: system, Identity: identityhttp.New(d.identity, loginConfig(d.cfg, d.logger)), Messaging: messagingHandlers, eventHandlers: stream,
-		Inbox:         inboxhttp.New(d.inbox, messagingHandlers.MessagesByID, asksHandlers.AsksByMessage, asksHandlers.WakesByItem),
+		Inbox:         inboxhttp.New(d.inbox, messagingHandlers.MessagesByID, asksHandlers.AsksByMessage, asksHandlers.WakesByItem, messagingHandlers.ScheduledMessagesByID),
 		Asks:          asksHandlers,
 		adminHandlers: &adminHandlers{events: d.events, identity: d.identity},
 		// Thread sessions (#14): which harness session answers a thread for an agent. Their events have the agent's

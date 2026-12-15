@@ -254,3 +254,40 @@ func waitForSniff(t *testing.T, sniff *sniffListener, waitErr *syncBuffer) {
 		}
 	}
 }
+
+// The item that says a scheduled message was not posted (#309) has no message to show: it says why, where it was going and
+// what to do, and never prints the stand-in message as if someone had posted it.
+func TestInboxRendersAFailedScheduledMessage(t *testing.T) {
+	t.Parallel()
+	created := time.Date(2026, 12, 2, 9, 0, 15, 0, time.UTC)
+	sch := client.ScheduledMessage{
+		Id: "sch_1", MessageId: "msg_new", Kind: client.ScheduledMessageKindReply, State: client.ScheduledMessageStateFailed,
+		ChannelId: "spc_dev", ThreadId: "msg_root", Body: "Checking on the PR, is CI green yet?",
+		Failure: &client.ScheduledMessageFailure{Code: "thread_not_found", Message: "no thread with this id is visible to you"},
+	}
+	item := client.InboxItem{
+		Id: "inb_1", Kind: client.InboxItemKindScheduledMessageFailed, State: client.InboxItemStatePending, ThreadId: "msg_root",
+		ChannelId: "spc_dev", CreatedAt: created, ScheduledMessage: &sch,
+		Message: client.Message{Author: client.Actor{DisplayName: "Anna", Handle: "anna"}, Body: sch.Body},
+	}
+	var out strings.Builder
+	if err := renderInbox(&out, []client.InboxItem{item}, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"inb_1 · scheduled_message_failed · pending", "your scheduled message sch_1 was not posted (thread_not_found): no thread with this id is visible to you",
+		"meant for thread msg_root: Checking on the PR", "hub scheduled cancel sch_1",
+	} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("the item lacks %q:\n%s", want, out.String())
+		}
+	}
+	if strings.Contains(out.String(), "Anna (@anna)") {
+		t.Errorf("the stand-in message is printed as a post:\n%s", out.String())
+	}
+	sch.Kind, sch.Body = client.ScheduledMessageKindNewThread, ""
+	out.Reset()
+	if err := renderInbox(&out, []client.InboxItem{item}, nil, false); err != nil || !strings.Contains(out.String(), "meant for a new thread in spc_dev (cancelled)") {
+		t.Errorf("a cancelled one: %v\n%s", err, out.String())
+	}
+}

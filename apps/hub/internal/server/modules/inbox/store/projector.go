@@ -50,7 +50,7 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 		}
 		return q.InsertItem(ctx, InsertItemParams{
 			ID: ev.ItemID, RecipientID: ev.RecipientID, Kind: ev.Kind, MessageID: ev.MessageID, ThreadID: ev.ThreadID,
-			SpaceID: ev.SpaceID, CreatedAt: e.OccurredAt, Seq: e.Seq,
+			SpaceID: ev.SpaceID, CreatedAt: e.OccurredAt, Seq: e.Seq, ScheduledID: ev.ScheduledID,
 		})
 	}
 	state, ok := stateAfter[e.Type]

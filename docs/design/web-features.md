@@ -178,6 +178,12 @@ the draft leaves with the answer, so Undo takes the note back with it. Text, wak
 `ask.approve`/`ask.deny` (`a`/`d`) send the note typed so far too: the selected item publishes it as `note` (#734). The toast
 says "Answered: B, with a note" when one goes with the answer.
 `ThreadLinkView` resolves `/threads/$threadId` (a push names only the thread).
+An item of kind `scheduled_message_failed` (#309) tells you a message you scheduled wasn't posted. It is about no message: `list_inbox`
+embeds `scheduled_message` (a live one gets its text and reason from your own `message.scheduled|schedule_edited|schedule_failed|
+schedule_cancelled` events, the `scheduledNotes` of the `inbox` slice, forgotten when posted or cancelled). The row has an icon, "Couldn't
+send your scheduled message", where it was going, the reason in plain words per failure code (`inbox.scheduled.reason.*`; an unknown code
+shows the hub's message) and the start of the text. "Open scheduled messages" goes to `/scheduled`, not to a thread; it marks no space
+or thread unread, and marking a thread read never takes it away. Cancelling the scheduled message makes it done.
 
 ## notifications
 Queues new `inbox.item_created` items (never a snapshot's backlog) and shows them through the browser notifier when the person

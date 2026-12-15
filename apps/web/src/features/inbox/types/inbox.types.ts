@@ -1,7 +1,14 @@
 import type { AskDetails } from "@/features/asks";
 import type { Message } from "@/features/channels";
 
-export type InboxItemKind = "mention" | "dm" | "reply" | "ask" | "follow" | "confused";
+export type InboxItemKind =
+	| "mention"
+	| "dm"
+	| "reply"
+	| "ask"
+	| "follow"
+	| "confused"
+	| "scheduled_message_failed";
 type AskKind = "text" | "choice" | "approve" | "wake";
 export type AskState = "open" | "answered" | "expired" | "cancelled";
 
@@ -18,6 +25,21 @@ export interface InboxAsk {
 	readonly irreversible: boolean;
 	/** What an agent handed over to decide it (#609); null when it handed over nothing (a person's ask). */
 	readonly detail: AskDetails | null;
+}
+
+/**
+ * A scheduled message the hub could not post (#309), as an item of kind `scheduled_message_failed` shows it. It points at the
+ * scheduled message, not at a message: nothing was posted.
+ */
+export interface InboxScheduled {
+	readonly id: string;
+	/** A new thread in the space, or a reply in `threadId`. */
+	readonly kind: "new_thread" | "reply";
+	/** What it said; empty once cancelled or while the hub's event has not been followed by a read. */
+	readonly body: string;
+	/** A problem code of the write it would have been, or `schedule_overdue`; empty while not known. */
+	readonly failureCode: string;
+	readonly failureMessage: string;
 }
 
 /** An open text ask for you in a thread: replying there answers it (#271). */
@@ -42,6 +64,10 @@ export interface InboxItem {
 	readonly message: Message | null;
 	/** Items of kind ask: embedded by `list_inbox`; items that arrive as events find it in the asks projection. */
 	readonly ask: InboxAsk | null;
+	/** Items of kind scheduled_message_failed: the scheduled message's id, from the item's own event or `list_inbox`. */
+	readonly scheduledId: string;
+	/** Embedded by `list_inbox`; items that arrive as events find it in the scheduled projection (`scheduledNotes`). */
+	readonly scheduled: InboxScheduled | null;
 }
 
 /** Payload of `inbox.item_created` (apps/hub/internal/server/modules/inbox/domain.ItemCreated). */

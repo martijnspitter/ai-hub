@@ -36,6 +36,16 @@ func (TxThreads) ThreadAuthors(ctx context.Context, tx pgx.Tx, threadID string) 
 	return store.New(tx).ThreadAuthors(ctx, threadID)
 }
 
+// ScheduledMessage returns who wrote the scheduled message and the space it goes to (#309), read through tx, or "" for an unknown
+// one: how the inbox tells a scheduled message's author that it was not posted.
+func (TxThreads) ScheduledMessage(ctx context.Context, tx pgx.Tx, id string) (authorID, spaceID string, err error) {
+	row, err := store.New(tx).ScheduledByID(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", "", nil
+	}
+	return row.AuthorID, row.SpaceID, err
+}
+
 // WorkAgents returns the agents that posted in the thread from a work-mode session, read through tx: the agents whose branch is
 // agent/<the thread's suffix> (#424).
 func (TxThreads) WorkAgents(ctx context.Context, tx pgx.Tx, threadID string) ([]string, error) {

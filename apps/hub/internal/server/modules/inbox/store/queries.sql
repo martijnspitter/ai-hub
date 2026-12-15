@@ -1,6 +1,6 @@
 -- name: InsertItem :exec
-INSERT INTO inbox_items (id, recipient_id, kind, state, message_id, thread_id, space_id, created_at, updated_at, seq)
-VALUES ($1, $2, $3, 'pending', $4, $5, $6, $7, $7, $8);
+INSERT INTO inbox_items (id, recipient_id, kind, state, message_id, thread_id, space_id, created_at, updated_at, seq, scheduled_id)
+VALUES ($1, $2, $3, 'pending', $4, $5, $6, $7, $7, $8, $9);
 
 -- name: SetItemState :exec
 -- Moves an item to a state; lease_expires_at is set while it is delivered, NULL otherwise.
@@ -21,6 +21,7 @@ SELECT * FROM inbox_items
 WHERE recipient_id = sqlc.arg(recipient_id)::text
   AND (state = 'pending' OR (state = 'delivered' AND (lease_expires_at IS NULL OR lease_expires_at <= sqlc.arg(now)::timestamptz)))
   AND (sqlc.narg(kind)::text IS NULL OR kind = sqlc.narg(kind)::text)
+  AND (sqlc.narg(except_kind)::text IS NULL OR kind <> sqlc.narg(except_kind)::text)
   AND (sqlc.narg(thread_id)::text IS NULL OR thread_id = sqlc.narg(thread_id)::text)
   AND NOT (thread_id = ANY(COALESCE(sqlc.arg(skip_thread_ids)::text[], '{}')))
   AND (sqlc.narg(only_thread_ids)::text[] IS NULL OR thread_id = ANY(sqlc.narg(only_thread_ids)::text[]))
@@ -57,6 +58,16 @@ SELECT * FROM inbox_items WHERE message_id = $1 AND state IN ('pending', 'delive
 SELECT * FROM inbox_items
 WHERE message_id = sqlc.arg(message_id)::text AND kind = sqlc.arg(kind)::text AND state IN ('pending', 'delivered', 'acked')
 ORDER BY seq;
+
+-- name: OpenItemsOfScheduled :many
+-- The open items for a scheduled message (#309), to resolve them when its author cancels it.
+SELECT * FROM inbox_items
+WHERE scheduled_id = sqlc.arg(scheduled_id)::text AND state IN ('pending', 'delivered', 'acked')
+ORDER BY seq;
+
+-- name: ItemsOfScheduled :many
+-- Every item for a scheduled message, open or not: one failure gives one item, however often its event is seen.
+SELECT * FROM inbox_items WHERE scheduled_id = sqlc.arg(scheduled_id)::text ORDER BY seq;
 
 -- name: LockOpenItemsInThread :many
 -- The recipient's open items for messages in a thread, locked (before the append lock, like LockItem), oldest first.

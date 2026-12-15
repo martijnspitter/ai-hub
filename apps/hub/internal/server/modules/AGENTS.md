@@ -86,10 +86,15 @@ and posting it on time is coordination, not work (ADR-0006).
 - **Only the author sees or changes it**; to anyone else (their agent, their owner, an admin) it doesn't exist (404 `scheduled_message_not_found`). A session
   token (`x-session-scope: brief`, `sessionTargets` has empty entries) lists and changes only the scheduled messages in the threads it writes in (`mayManage`).
   Scheduling itself is gated by the posting operation's own scope check.
-- **Not yet**: an inbox item telling the author a scheduled message failed (inbox items need a message to point at; the failure is on the
-  scheduled message as `state: failed` and `failure`, and on their stream as `message.schedule_failed`).
+- **The inbox tells the author it wasn't posted** (`inbox/app/policy.go` `scheduleFailed`, `scheduleCancelled`): `message.schedule_failed` gives **the author, and only
+  them** (never their owner or agent) an item of kind `scheduled_message_failed`, unless they are deactivated; one per scheduled message
+  (`ItemsOfScheduled`, so a replayed event adds none). The item points at the scheduled message: `inbox_items.scheduled_id`, and `message_id`/`thread_id`/`space_id`
+  are where it would have gone (nothing is posted there). `list_inbox` embeds `scheduled_message` (messaging's `ScheduledMessagesByID`) and a stand-in `message` (by the
+  recipient, with the scheduled text), because `message` is required for every kind and making it optional would break old clients. The author cancelling it
+  (`message.schedule_cancelled`) makes the item done. No message means nothing to wake an agent for: the asks policy decides no wake for the kind,
+  `next_inbox_item` skips it for agents unless called with `kind=scheduled_message_failed`, and push sends none (its thread may not exist).
 - Tests: `domain/schedule_test.go` (given/when/then), `messaging/app/schedule_test.go` (real Postgres, a movable clock, two hubs racing),
-  `internal/server/scheduled_messages_test.go` (the API, wakes, session tokens; `server.WithClock` and `PostDueScheduled` in `export_test.go`).
+  `internal/server/scheduled_messages_test.go` and `scheduled_inbox_test.go` (the API, wakes, session tokens, the inbox item; `server.WithClock` and `PostDueScheduled` in `export_test.go`).
 
 ## Connections (ADR-0037, #423)
 `connections` holds the org's connection to GitHub (Linear joins with #425) and the one inbound path of a connector.

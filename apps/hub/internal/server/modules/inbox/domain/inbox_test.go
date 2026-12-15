@@ -326,3 +326,49 @@ func TestSettleOnClose(t *testing.T) {
 		t.Fatalf("a person without an agent: %v", got)
 	}
 }
+
+// A scheduled message that was not posted tells its author and nobody else (#309).
+func TestScheduleFailedRecipient(t *testing.T) {
+	cases := []struct {
+		name                     string
+		author                   string
+		deactivated, alreadyTold bool
+		want                     string
+	}{
+		{"the author is told", anna, false, false, anna},
+		{"their agent's message tells the agent, not its owner", annaAgent, false, false, annaAgent},
+		{"a deactivated author is not told", anna, true, false, ""},
+		{"a failure seen again (a replay) makes no second item", anna, false, true, ""},
+		{"an unknown author tells nobody", "", false, false, ""},
+	}
+	for _, c := range cases {
+		if got := ScheduleFailedRecipient(c.author, c.deactivated, c.alreadyTold); got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+// Cancelling the scheduled message resolves the author's open items for it, and leaves the final ones as they are.
+func TestSettleScheduled(t *testing.T) {
+	items := []Item{
+		{Exists: true, ID: "inb_a", RecipientID: anna, State: StatePending},
+		{Exists: true, ID: "inb_b", RecipientID: anna, State: StateDelivered},
+		{Exists: true, ID: "inb_c", RecipientID: anna, State: StateAcked},
+		{Exists: true, ID: "inb_done", RecipientID: anna, State: StateDone},
+		{Exists: true, ID: "inb_dismissed", RecipientID: anna, State: StateDismissed},
+	}
+	var got []string
+	for _, e := range SettleScheduled(items) {
+		done, ok := e.(ItemDone)
+		if !ok || done.RecipientID != anna {
+			t.Fatalf("an event that is not the author's item done: %#v", e)
+		}
+		got = append(got, done.ItemID)
+	}
+	if want := []string{"inb_a", "inb_b", "inb_c"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if got := SettleScheduled(nil); got != nil {
+		t.Fatalf("nothing to settle: %v", got)
+	}
+}

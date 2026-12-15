@@ -29,6 +29,7 @@ export const en = {
 	"notifications.kind.follow": "{author} posted in a thread you follow",
 	"notifications.kind.ask": "{author} asks you",
 	"notifications.kind.confused": "Someone is confused by {author}'s message",
+	"notifications.kind.scheduled_message_failed": "A scheduled message couldn't be sent",
 
 	"push.title": "When AI Hub is closed",
 	"push.off":
@@ -47,6 +48,7 @@ export const en = {
 	"push.kind.follow": "New activity in a thread you follow",
 	"push.kind.ask": "Someone asks you something",
 	"push.kind.confused": "Someone is confused by a message",
+	"push.kind.scheduled_message_failed": "A scheduled message couldn't be sent",
 	"push.kind.other": "You have something new in your inbox",
 	"actions.notifications.enable": "Turn on notifications",
 	"actions.notifications.disable": "Turn off notifications",

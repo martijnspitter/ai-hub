@@ -3,6 +3,7 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"strings"
 
@@ -393,6 +394,23 @@ func (h *Messaging) MessagesByID(ctx context.Context, ids []string) (map[string]
 	out := make(map[string]api.Message, len(views))
 	for _, v := range views {
 		out[v.Message.ID] = toMessage(v)
+	}
+	return out, nil
+}
+
+// ScheduledMessagesByID returns scheduled messages by id as the API shows them, for the inbox items that tell their author one was
+// not posted (#309). It does not check who may see them: the inbox only asks for the items of its own recipient. Unknown ids are left out.
+func (h *Messaging) ScheduledMessagesByID(ctx context.Context, ids []string) (map[string]api.ScheduledMessage, error) {
+	out := make(map[string]api.ScheduledMessage, len(ids))
+	for _, id := range ids {
+		v, err := h.svc.Scheduled(ctx, id)
+		if errors.Is(err, domain.ErrScheduledNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		out[id] = toScheduledMessage(v)
 	}
 	return out, nil
 }
