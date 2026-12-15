@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -27,17 +28,23 @@ func newDMCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command {
 		key       string
 		cardFlags []string
 		repo      string
+		sched     scheduleFlags
 	)
 	cmd := &cobra.Command{
-		Use:   "dm <handle> [@handle...] [text... | -] [--card facts=@file.json] [--repo github.com/acme/web-app]",
+		Use:   "dm <handle> [@handle...] [text... | -] [--card facts=@file.json] [--repo github.com/acme/web-app] [--at time | --in delay]",
 		Short: "Message people or agents directly (continues the conversation with exactly them, if any)",
-		Long:  "Message people or agents directly (continues the conversation with exactly them, if any).\n\n" + markdownTextHelp,
+		Long:  "Message people or agents directly (continues the conversation with exactly them, if any).\n\n" + markdownTextHelp + "\n\n" + sendLaterHelp,
 		Example: `  hub dm bob "Can you review the migration?"
   hub dm @bob @carol/agent - <<'EOF'
   Multi-line message…
-  EOF`,
+  EOF
+  hub dm bob "Morning! Can you look at the PR?" --at "tomorrow 09:00"`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			later, err := sched.resolve(cmd, time.Now())
+			if err != nil {
+				return err
+			}
 			handles, rest := dmArgs(args)
 			attached, cardsUsedStdin, err := readCards(cardFlags, stdin)
 			if err != nil {
@@ -67,9 +74,12 @@ func newDMCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command {
 				return problemOfResponse(conv)
 			}
 			resp, err := s.api.PostDirectMessageWithResponse(cmd.Context(), c.Id,
-				&client.PostDirectMessageParams{IdempotencyKey: base + ":message", HubTrigger: trigger(opts.sys)}, postRequest(text, attached, repo))
+				&client.PostDirectMessageParams{IdempotencyKey: base + ":message", HubTrigger: trigger(opts.sys)}, postRequest(text, attached, repo, later))
 			if err = checkBody(s.server, resp, err); err != nil {
 				return err
+			}
+			if resp.JSON202 != nil {
+				return printScheduled(stdout, opts, "Scheduled", *resp.JSON202, "to "+actors(c.Participants), later.noteOf())
 			}
 			if opts.json {
 				return encode(stdout, resp.JSON201)
@@ -82,6 +92,7 @@ func newDMCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command {
 	cmd.Flags().StringVar(&key, "idempotency-key", "", "reuse a key to retry a write safely")
 	cmd.Flags().StringArrayVar(&cardFlags, "card", nil, cardFlagUsage)
 	cmd.Flags().StringVar(&repo, "repo", "", repoFlagUsage("this"))
+	sched.add(cmd)
 	return cmd
 }
 
