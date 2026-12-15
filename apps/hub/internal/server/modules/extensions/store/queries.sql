@@ -7,12 +7,12 @@ VALUES ($1, $2, $3, $4, $5, $6);
 DELETE FROM extensions WHERE user_id = $1 AND id = $2;
 
 -- name: InsertCommand :exec
-INSERT INTO extension_commands (user_id, extension_id, id, position, kind, title, description, effects, args)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
+INSERT INTO extension_commands (user_id, extension_id, id, position, kind, title, description, effects, args, output)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);
 
 -- name: InsertInvocation :exec
-INSERT INTO command_invocations (id, user_id, extension_id, command_id, kind, effects, agent_id, invoker_id, thread_id, args, event_id, created_at, scope, source, extension_version, refs)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, sqlc.narg(thread_id), $9, $10, $11, $12, $13, $14, $15);
+INSERT INTO command_invocations (id, user_id, extension_id, command_id, kind, effects, agent_id, invoker_id, thread_id, args, event_id, created_at, scope, source, extension_version, refs, output)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, sqlc.narg(thread_id), $9, $10, $11, $12, $13, $14, $15, $16);
 
 -- name: CountExtensions :one
 SELECT count(*) FROM extensions WHERE user_id = $1;
@@ -47,6 +47,10 @@ UPDATE command_invocations SET state = 'running', runner_id = sqlc.narg(runner_i
 -- name: MarkInvocationFinished :exec
 UPDATE command_invocations SET state = $2, reason = $3, finished_at = $4 WHERE id = $1;
 
+-- name: SetInvocationResult :exec
+-- The message with the invocation's result card (command.result_posted); replacing it keeps the same message.
+UPDATE command_invocations SET result_message_id = $2 WHERE id = $1;
+
 -- name: LockHubExtensions :exec
 -- Serialises an admin's changes to the hub's extensions (offer, withdraw, a switch): each decides on what the one before wrote.
 SELECT pg_advisory_xact_lock(hashtext('hub_extensions'));
@@ -61,8 +65,8 @@ ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, version = EXCLUDED.version,
 DELETE FROM hub_extension_commands WHERE extension_id = $1;
 
 -- name: InsertHubExtensionCommand :exec
-INSERT INTO hub_extension_commands (extension_id, id, position, kind, title, description, effects, args, prompt)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
+INSERT INTO hub_extension_commands (extension_id, id, position, kind, title, description, effects, args, prompt, output)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);
 
 -- name: DeleteHubExtension :exec
 -- Removes the offered extension and, by cascade, its commands. Past invocations stay: they are history.

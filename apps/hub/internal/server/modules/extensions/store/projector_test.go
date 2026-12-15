@@ -11,7 +11,7 @@ import (
 func TestProjectorHandlesExactlyTheseEventTypes(t *testing.T) {
 	t.Parallel()
 	want := []string{
-		domain.TypeCommandInvoked, domain.TypeCommandStarted, domain.TypeCommandFinished, domain.TypeExtensionRegistered, domain.TypeExtensionUnlinked,
+		domain.TypeCommandInvoked, domain.TypeCommandStarted, domain.TypeCommandFinished, domain.TypeCommandResultPosted, domain.TypeExtensionRegistered, domain.TypeExtensionUnlinked,
 		domain.TypeExtensionOffered, domain.TypeExtensionWithdrawn, domain.TypeCommandTurnedOff, domain.TypeCommandTurnedOn,
 	}
 	got := NewProjector().Types()

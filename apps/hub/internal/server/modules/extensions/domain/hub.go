@@ -82,7 +82,7 @@ func (h HubExtension) Command(id string) *Command {
 }
 
 func toDomainCommand(c extmanifest.Command) Command {
-	cmd := Command{ID: c.ID, Kind: c.Kind, Title: c.Title, Description: c.Description, Effects: c.Effects}
+	cmd := Command{ID: c.ID, Kind: c.Kind, Title: c.Title, Description: c.Description, Effects: c.Effects, Output: c.Output}
 	for _, a := range c.Args {
 		cmd.Args = append(cmd.Args, Arg(a))
 	}

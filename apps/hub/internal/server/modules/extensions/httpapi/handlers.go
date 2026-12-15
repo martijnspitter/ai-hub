@@ -13,11 +13,17 @@ import (
 
 // Extensions serves the extension and command operations.
 type Extensions struct {
-	svc *app.Service
+	svc      *app.Service
+	messages Messages
 }
 
+// Messages reads messages by id for the caller, as the API shows them (messaging's handlers): a command's result is a message.
+type Messages func(ctx context.Context, ids []string) (map[string]api.Message, error)
+
 // New creates the handlers.
-func New(svc *app.Service) *Extensions { return &Extensions{svc: svc} }
+func New(svc *app.Service, messages Messages) *Extensions {
+	return &Extensions{svc: svc, messages: messages}
+}
 
 // ListExtensions implements list_extensions.
 func (h *Extensions) ListExtensions(ctx context.Context, _ api.ListExtensionsRequestObject) (api.ListExtensionsResponseObject, error) {
@@ -76,7 +82,7 @@ func (h *Extensions) ListCommands(ctx context.Context, _ api.ListCommandsRequest
 		out.Data[i] = api.Command{
 			ExtensionId: c.ExtensionID, ExtensionName: c.ExtensionName, Id: c.Command.ID, Source: api.CommandSource(c.Source),
 			Kind: api.CommandKind(c.Command.Kind), Title: c.Command.Title, Description: c.Command.Description,
-			Effects: api.CommandEffects(c.Command.Effects), Args: toArgs(c.Command.Args),
+			Effects: api.CommandEffects(c.Command.Effects), Args: toArgs(c.Command.Args), Output: toOutput(c.Command.Output),
 		}
 		if c.Prompt != "" {
 			out.Data[i].Prompt = &c.Prompt
@@ -166,7 +172,8 @@ func toInvocation(inv app.Invocation) api.CommandInvocation {
 	out := api.CommandInvocation{
 		Id: inv.Row.ID, ExtensionId: inv.Row.ExtensionID, CommandId: inv.Row.CommandID, Source: api.CommandSource(inv.Row.Source),
 		Kind: inv.Row.Kind, Effects: inv.Row.Effects, ThreadId: inv.Row.ThreadID, Agent: toActor(inv.Agent), Invoker: toActor(inv.Invoker),
-		Args: inv.Args, State: api.CommandInvocationState(inv.Row.State), CreatedAt: inv.Row.CreatedAt,
+		Args: inv.Args, State: api.CommandInvocationState(inv.Row.State), CreatedAt: inv.Row.CreatedAt, Output: toOutput(inv.Output),
+		ResultMessageId: inv.Row.ResultMessageID,
 	}
 	if inv.Row.Reason != "" {
 		out.Reason = &inv.Row.Reason
@@ -204,6 +211,7 @@ func toManifest(r api.RegisterExtensionRequest) extmanifest.Manifest {
 	for _, c := range r.Commands {
 		cmd := extmanifest.Command{ID: c.Id, Kind: string(c.Kind), Title: c.Title, Description: c.Description, Effects: string(c.Effects)}
 		cmd.Args = toManifestArgs(c.Args)
+		cmd.Output = fromOutput(c.Output)
 		m.Commands = append(m.Commands, cmd)
 	}
 	return m
@@ -244,7 +252,7 @@ func toExtension(e app.Extension) api.Extension {
 		args := toArgs(c.Args)
 		out.Commands[i] = api.CommandDeclaration{
 			Id: c.ID, Kind: api.CommandDeclarationKind(c.Kind), Title: c.Title, Description: c.Description,
-			Effects: api.CommandDeclarationEffects(c.Effects), Args: &args,
+			Effects: api.CommandDeclarationEffects(c.Effects), Args: &args, Output: toOutput(c.Output),
 		}
 	}
 	return out

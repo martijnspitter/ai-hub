@@ -89,7 +89,7 @@ func (d *deps) handlers(system *systemHandlers) apiHandlers {
 		Memory: memoryhttp.New(d.memory),
 		// Extensions and their commands (ADR-0038, #430): a person's declared catalog (events scoped actor:<user id>) and the queued
 		// invocations of its commands (scoped like the thread they run in). The hub never reads or runs extension code.
-		Extensions: extensionshttp.New(d.extensions),
+		Extensions: extensionshttp.New(d.extensions, messagingHandlers.MessagesByID),
 		// The "Get started" checklist (#260): a read model of facts other modules' events already hold; the person's
 		// own only (events scoped actor:<user id>).
 		Onboarding: onboardinghttp.New(d.onboarding),

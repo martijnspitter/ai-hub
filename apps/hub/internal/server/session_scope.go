@@ -93,6 +93,9 @@ var sessionTargets = map[string]sessionTarget{
 		}
 		return ""
 	}},
+	// A command's result (ADR-0038 amendment 2): only the invocation's own agent posts it, and a session token only from a session
+	// in the invocation's thread (the run's own); the extensions service checks both on the invocation it locks.
+	"PostCommandResult": {},
 	// Scope asks: the session's own, answered by its owner with a person token (never a session's).
 	"RequestScope": {}, "GetScopeRequest": {}, "ListScopeRequests": {},
 	"GetMe": {}, "ListAgents": {}, "GetAgentProfile": {}, "GetAgentPresence": {},

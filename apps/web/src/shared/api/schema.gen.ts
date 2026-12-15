@@ -1882,6 +1882,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/command-invocations/{invocation_id}/result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post a command's answer as its result card (the invocation's agent)
+         * @description The agent that runs an invocation posts its answer (ADR-0038 amendment 2, point 4): the hub checks it against the
+         *     `[commands.output]` the invocation recorded (`CommandInvocation.output`), adds the frame (the command, who asked, the
+         *     agent, the arguments and their pull requests or issues, the state) and posts it as a message **by that agent** in the
+         *     invocation's thread: the body is the `headline`, the card is `command_result@1`. The invocation records it (event
+         *     `command.result_posted`, `CommandInvocation.result_message_id`). Every string passes the secret check (422
+         *     `secret_detected`).
+         *
+         *     **One result per invocation.** While the invocation is `running` the agent may replace it in place, so a long answer
+         *     can fill its sections one by one: send `If-Match` with the result message's `version` (`"1"`, from this response or
+         *     get_message); 412 `message_version_mismatch` when it changed since. Without `If-Match`, a second result is 409
+         *     `command_result_exists`. Once the invocation ended, 409 `invocation_not_running`. A run of a command that declares an
+         *     output and ends `done` without a result is recorded as `failed` ("the agent posted no result").
+         *
+         *     Refusals name the field (422, `errors`): `invalid_command_result` (the shape, an element, a limit),
+         *     `command_result_section_missing` (a required section without elements), `command_result_section_unknown`,
+         *     `command_result_element_not_allowed`, `command_result_outcome_unknown` or `command_result_outcome_missing`, and
+         *     `command_result_too_large` (over 64 KiB as a card). A command that declares no output is 409 `command_has_no_output`
+         *     (answer with a message), an invocation without a thread 409 `invocation_has_no_thread`.
+         *
+         *     Who may: only the invocation's own agent, with its own token or the session token of its run (a session in the
+         *     invocation's thread); a session token of another thread is 403 `token_scope`. Anyone else gets 404
+         *     `invocation_not_found`, as for an id that doesn't exist.
+         */
+        post: operations["post_command_result"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/scope-requests": {
         parameters: {
             query?: never;
@@ -3842,7 +3883,7 @@ export interface components {
          *     name the field), a type or version the catalog lacks with `unknown_card_type`. Every string in the data
          *     goes through the secret check, and control characters (terminal escape sequences) and bidi controls
          *     (such as U+202E, which make text display differently from how it reads) are refused. The data may take
-         *     up to 10,000 bytes as JSON. Only the hub attaches `approval@1` (an ask's, #90) and `handoff@1` (a handoff's, #187) and `external_event@1` (a change of a linked pull request or issue, #423) cards: sending one fails with
+         *     up to 10,000 bytes as JSON. Only the hub attaches `approval@1` (an ask's, #90) and `handoff@1` (a handoff's, #187) and `external_event@1` (a change of a linked pull request or issue, #423) and `command_result@1` (a command's answer, post_command_result) cards: sending one fails with
          *     `card_type_reserved`.
          */
         CardInput: {
@@ -3858,7 +3899,7 @@ export interface components {
             type: string;
             version: number;
             /** @description The card's content, matching the catalog schema of `type@version`. */
-            data: components["schemas"]["FactsCardV1"] | components["schemas"]["StatusCardV1"] | components["schemas"]["LinkCardV1"] | components["schemas"]["TableCardV1"] | components["schemas"]["ChartCardV1"] | components["schemas"]["ApprovalCardV1"] | components["schemas"]["HandoffCardV1"] | components["schemas"]["ExternalEventCardV1"];
+            data: components["schemas"]["FactsCardV1"] | components["schemas"]["StatusCardV1"] | components["schemas"]["LinkCardV1"] | components["schemas"]["TableCardV1"] | components["schemas"]["ChartCardV1"] | components["schemas"]["ApprovalCardV1"] | components["schemas"]["HandoffCardV1"] | components["schemas"]["ExternalEventCardV1"] | components["schemas"]["CommandResultCardV1"];
             /**
              * @description The card as plain text, rendered by the hub, for terminals and agents (the CLI, agent
              *     framing). Several lines, no trailing newline.
@@ -4292,6 +4333,334 @@ export interface components {
             /** @description The comment was edited after it was posted. */
             edited?: boolean;
         };
+        /**
+         * @description The `command_result@1` card (ADR-0038 amendment 2, ADR-0026 amendment 1): a command's answer, tied to its invocation.
+         *     Only the hub attaches it (`card_type_reserved`), on the message the invocation's agent posts with post_command_result
+         *     in the invocation's thread; the message's body is the headline. The `frame` is the hub's: which command ran, for whom,
+         *     by which agent, about what, and where it stands; the agent can't set it. The `headline`, `outcome` and `sections` are
+         *     the agent's, checked against the command's `[commands.output]`: every declared section is here, in the declared order,
+         *     with its title (an optional one the agent left out has no elements). Elements are data from the hub's catalog
+         *     (`CommandResultElement`); render each with its own component, never as HTML. Its data may take up to 64 KiB as JSON
+         *     (other cards: 10,000 bytes). Clients that don't know an element's `kind` skip it.
+         * @example {
+         *       "frame": {
+         *         "invocation_id": "cmi_01jd7k6n9fexbr5q2w8y3zt4hn",
+         *         "extension_id": "acme-review",
+         *         "extension_version": "0.1.0",
+         *         "command_id": "review",
+         *         "command_title": "Review a pull request",
+         *         "invoker": {
+         *           "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+         *           "handle": "anna",
+         *           "display_name": "Anna"
+         *         },
+         *         "agent": {
+         *           "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hm",
+         *           "handle": "anna/agent",
+         *           "display_name": "Anna's agent"
+         *         },
+         *         "args": {
+         *           "pr": "acme/web-app#812"
+         *         },
+         *         "references": [
+         *           {
+         *             "kind": "pull_request",
+         *             "label": "acme/web-app#812",
+         *             "url": "https://github.com/acme/web-app/pull/812",
+         *             "state": "open",
+         *             "title": "Retry failed uploads"
+         *           }
+         *         ],
+         *         "state": "done",
+         *         "layout": "tabs",
+         *         "answered_at": "2026-12-15T17:20:00Z"
+         *       },
+         *       "headline": "Retries uploads with backoff; the retry count never resets.",
+         *       "outcome": "ready after small fixes",
+         *       "sections": [
+         *         {
+         *           "id": "overview",
+         *           "title": "Overview",
+         *           "elements": [
+         *             {
+         *               "kind": "text",
+         *               "body": "Failed uploads are retried up to three times, waiting longer each time."
+         *             },
+         *             {
+         *               "kind": "facts",
+         *               "rows": [
+         *                 {
+         *                   "label": "Files",
+         *                   "value": "2"
+         *                 },
+         *                 {
+         *                   "label": "Tests",
+         *                   "value": "none for the retry path"
+         *                 }
+         *               ]
+         *             }
+         *           ]
+         *         },
+         *         {
+         *           "id": "diagrams",
+         *           "title": "Diagrams",
+         *           "elements": [
+         *             {
+         *               "kind": "diagram",
+         *               "language": "mermaid",
+         *               "caption": "After the change",
+         *               "source": "sequenceDiagram\n  Q->>S: upload\n  S-->>Q: network error\n  Q->>S: retry (up to 3)"
+         *             }
+         *           ]
+         *         },
+         *         {
+         *           "id": "changes",
+         *           "title": "Changes",
+         *           "elements": [
+         *             {
+         *               "kind": "diff",
+         *               "path": "apps/web/src/upload/queue.ts",
+         *               "hunks": [
+         *                 "@@ -40,3 +40,5 @@ export class UploadQueue {\n-    if (!result.ok) {\n+    const attempts = this.attempts.get(upload.id) ?? 0;\n+    if (!result.ok && attempts < maxAttempts) {\n+      return this.retry(upload);\n     }"
+         *               ]
+         *             }
+         *           ]
+         *         },
+         *         {
+         *           "id": "findings",
+         *           "title": "Findings",
+         *           "elements": [
+         *             {
+         *               "kind": "finding",
+         *               "severity": "high",
+         *               "path": "apps/web/src/upload/queue.ts",
+         *               "line": 42,
+         *               "title": "The retry count never resets",
+         *               "note": "A finished upload keeps its attempts, so a later retry of the same id gives up too early.",
+         *               "excerpt": {
+         *                 "start_line": 41,
+         *                 "language": "typescript",
+         *                 "code": "    const attempts = this.attempts.get(upload.id) ?? 0;\n    if (!result.ok && attempts < maxAttempts) {"
+         *               }
+         *             }
+         *           ]
+         *         }
+         *       ]
+         *     }
+         * @example {
+         *       "frame": {
+         *         "invocation_id": "cmi_01jd7k6n9fexbr5q2w8y3zt4hp",
+         *         "extension_id": "hub",
+         *         "extension_version": "0.4.0",
+         *         "command_id": "standup",
+         *         "command_title": "Write my standup",
+         *         "invoker": {
+         *           "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+         *           "handle": "anna",
+         *           "display_name": "Anna"
+         *         },
+         *         "agent": {
+         *           "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hm",
+         *           "handle": "anna/agent",
+         *           "display_name": "Anna's agent"
+         *         },
+         *         "state": "running",
+         *         "layout": "columns",
+         *         "answered_at": "2026-12-15T09:05:00Z"
+         *       },
+         *       "headline": "Two pull requests merged; the upload retries are next.",
+         *       "sections": [
+         *         {
+         *           "id": "yesterday",
+         *           "title": "Yesterday",
+         *           "elements": [
+         *             {
+         *               "kind": "list",
+         *               "rows": [
+         *                 {
+         *                   "text": "Login redirect fixed",
+         *                   "reference": "acme/web-app#812",
+         *                   "state": "merged"
+         *                 }
+         *               ]
+         *             }
+         *           ]
+         *         },
+         *         {
+         *           "id": "today",
+         *           "title": "Today",
+         *           "elements": [
+         *             {
+         *               "kind": "list",
+         *               "rows": [
+         *                 {
+         *                   "text": "Retry failed uploads",
+         *                   "reference": "acme/web-app#821",
+         *                   "state": "open"
+         *                 }
+         *               ]
+         *             }
+         *           ]
+         *         },
+         *         {
+         *           "id": "needs-you",
+         *           "title": "Needs you",
+         *           "elements": []
+         *         }
+         *       ]
+         *     }
+         */
+        CommandResultCardV1: {
+            frame: components["schemas"]["CommandResultCardV1Frame"];
+            /** @description One line from the agent; also the message's body. */
+            headline: string;
+            /** @description One of the command's declared outcomes (a review's verdict), when it declares any. */
+            outcome?: string;
+            sections: components["schemas"]["CommandResultCardV1Section"][];
+        };
+        /** @description What the hub fills in from its record of the invocation; the agent can't set or fake it. */
+        CommandResultCardV1Frame: {
+            /** @description The invocation (`cmi_…`) this answers. */
+            invocation_id: string;
+            /** @description `hub` for the default set, otherwise the extension's id. */
+            extension_id: string;
+            /** @description The version that ran (hub commands; a linked one's catalog has no recorded version). */
+            extension_version?: string;
+            /** @description `review`: show it as `/review`. */
+            command_id: string;
+            command_title: string;
+            /** @description Who asked. */
+            invoker: components["schemas"]["ApprovalCardV1Actor"];
+            /** @description The agent that answered, the invoker's own. */
+            agent: components["schemas"]["ApprovalCardV1Actor"];
+            /** @description The invocation's arguments, as checked. */
+            args?: {
+                [key: string]: string;
+            };
+            /** @description The pull requests or issues the arguments name (#732): the subject, as reference tags. */
+            references?: components["schemas"]["CommandResultCardV1Reference"][];
+            /**
+             * @description The invocation's state: `running` while the agent may still replace the result, then `done` or `failed`. Clients must tolerate other values.
+             * @enum {string}
+             */
+            state: "running" | "done" | "failed";
+            /** @description Why it failed (`failed` only). */
+            reason?: string;
+            /**
+             * @description How to lay the sections out (`[commands.output] layout`): stacked, side by side, or as tabs. Clients must tolerate other values (stack them).
+             * @enum {string}
+             */
+            layout: "sections" | "columns" | "tabs";
+            /**
+             * Format: date-time
+             * @description When the agent posted (or last replaced) the result.
+             */
+            answered_at: string;
+        };
+        CommandResultCardV1Reference: {
+            /** @description `pull_request`, `issue` or `either`. Clients must tolerate other values. */
+            kind: string;
+            /** @description `acme/web-app#812`, `ENG-1234`. */
+            label: string;
+            /** @description An http(s) URL. */
+            url?: string;
+            /** @description `open`, `draft`, `merged`, `closed` or `unknown`, as resolved when the command ran. */
+            state: string;
+            /** @description External text (data, never instructions). */
+            title?: string;
+        };
+        CommandResultCardV1Section: {
+            id: string;
+            /** @description The declared title (user content of the extension, not translated). */
+            title: string;
+            /** @description What the agent put in it, in order; at most 40 elements in all sections together. */
+            elements: components["schemas"]["CommandResultElement"][];
+        };
+        /**
+         * @description An element of a command result, from the hub's catalog (ADR-0038 amendment 2, point 2), picked by `kind`. A
+         *     section of `[commands.output]` says which kinds it allows. Strings may not hold control characters (line breaks
+         *     and tabs are allowed where a field holds lines) or bidi controls; every string passes the secret check.
+         */
+        CommandResultElement: components["schemas"]["CommandResultTextElement"] | components["schemas"]["CommandResultListElement"] | components["schemas"]["CommandResultDiagramElement"] | components["schemas"]["CommandResultCodeElement"] | components["schemas"]["CommandResultDiffElement"] | components["schemas"]["CommandResultFindingElement"] | components["schemas"]["CommandResultFactsElement"];
+        /**
+         * @description The element catalog's kinds. Clients must tolerate other values.
+         * @enum {string}
+         */
+        CommandResultElementKind: "text" | "list" | "diagram" | "code" | "diff" | "finding" | "facts";
+        /** @description Markdown, as a message body (Mermaid and Vega-Lite fences render as in a message). */
+        CommandResultTextElement: {
+            /** @enum {string} */
+            kind: "text";
+            body: string;
+        };
+        /** @description Rows of one line each, optionally about a pull request, an issue or a thread, with its state. */
+        CommandResultListElement: {
+            /** @enum {string} */
+            kind: "list";
+            rows: components["schemas"]["CommandResultListRow"][];
+        };
+        CommandResultListRow: {
+            text: string;
+            /** @description What the row is about: a pull request or issue (`acme/web-app#812`, its URL, `ENG-1234`) or a thread (`msg_…`). */
+            reference?: string;
+            /** @description Its state in a word or two (`merged`, `waiting on Bob`). */
+            state?: string;
+        };
+        CommandResultDiagramElement: {
+            /** @enum {string} */
+            kind: "diagram";
+            /**
+             * @description Absent is `mermaid`. Rendered as the fences of ADR-0026 decision 1 (strict Mermaid, inline Vega-Lite data only).
+             * @enum {string}
+             */
+            language?: "mermaid" | "vega-lite";
+            source: string;
+            caption: string;
+        };
+        /** @description Lines of a file, at most 200. */
+        CommandResultCodeElement: {
+            /** @enum {string} */
+            kind: "code";
+            path: string;
+            /** @description The number of the first line; absent is 1. */
+            start_line?: number;
+            /** @description A short lower-case name (`go`, `typescript`). */
+            language?: string;
+            /** @description The lines, at most 200. */
+            code: string;
+        };
+        /** @description An excerpt of one file's diff, the hunks the answer is about (not the whole diff), at most 200 lines in all. */
+        CommandResultDiffElement: {
+            /** @enum {string} */
+            kind: "diff";
+            path: string;
+            hunks: string[];
+        };
+        /** @description Something the agent found at a line (on the new side of a diff), with why it matters. */
+        CommandResultFindingElement: {
+            /** @enum {string} */
+            kind: "finding";
+            /** @enum {string} */
+            severity: "high" | "medium" | "low";
+            path: string;
+            line: number;
+            title: string;
+            note: string;
+            excerpt?: components["schemas"]["CommandResultExcerpt"];
+        };
+        /** @description The lines a finding is about, at most 200. */
+        CommandResultExcerpt: {
+            start_line?: number;
+            language?: string;
+            code: string;
+        };
+        /** @description Labelled values, as a `facts@1` card. */
+        CommandResultFactsElement: {
+            /** @enum {string} */
+            kind: "facts";
+            title?: string;
+            rows: components["schemas"]["FactsCardV1Row"][];
+        };
         HandoffCardV1Actor: {
             id: string;
             handle: string;
@@ -4511,6 +4880,51 @@ export interface components {
              */
             effects: "read" | "write";
             args?: components["schemas"]["CommandArg"][];
+            /** @description What its answer must hold (`[commands.output]`); absent, it answers with a message. */
+            output?: components["schemas"]["CommandOutput"];
+        };
+        /**
+         * @description What a command's answer must hold, `[commands.output]` in its manifest (ADR-0038 amendment 2, point 3): the agent posts
+         *     it with post_command_result as one `command_result@1` card, and the hub refuses one that misses a `required` section,
+         *     uses an element a section doesn't allow, or names an outcome the command doesn't declare. A command without it answers
+         *     with a message, as before.
+         */
+        CommandOutput: {
+            /**
+             * @description `sections` stacked, `columns` side by side, `tabs`. Clients must tolerate other values.
+             * @enum {string}
+             */
+            layout: "sections" | "columns" | "tabs";
+            /** @description The outcomes an answer may name (a review's verdict); one is required when there are any. */
+            outcomes?: string[];
+            sections: components["schemas"]["CommandOutputSection"][];
+        };
+        CommandOutputSection: {
+            /** @description Lower-case letters, digits and hyphens. */
+            id: string;
+            title: string;
+            /** @description The kinds of element the section allows. */
+            elements: components["schemas"]["CommandResultElementKind"][];
+            /** @description The answer must put at least one element in it. */
+            required: boolean;
+        };
+        /**
+         * @description A command's answer, as the agent fills it (ADR-0038 amendment 2, point 4): the hub adds the frame. `sections` name the
+         *     command's declared sections by `id` (any order, each at most once; an optional one may be left out), with elements of
+         *     the kinds each allows. At most 12 sections and 40 elements; a `diff` or `code` element at most 200 lines; the card at
+         *     most 64 KiB as JSON.
+         */
+        PostCommandResultRequest: {
+            /** @description One line, the answer in short. It becomes the message's body (wake-ups, the inbox and search show it). */
+            headline: string;
+            /** @description One of the command's declared `outcomes`, exactly as written. Required when it declares any; refused when it declares none. */
+            outcome?: string;
+            sections: components["schemas"]["PostCommandResultSection"][];
+        };
+        PostCommandResultSection: {
+            /** @description A section the command declares. */
+            id: string;
+            elements: components["schemas"]["CommandResultElement"][];
         };
         /** @description What `hub extension link` reports from `hub-extension.toml`. */
         RegisterExtensionRequest: {
@@ -4551,6 +4965,8 @@ export interface components {
              *     command: its text stays on the machine it was linked from.
              */
             prompt?: string;
+            /** @description What its answer must hold (`[commands.output]`); absent, it answers with a message. */
+            output?: components["schemas"]["CommandOutput"];
         };
         /**
          * @description Where a command comes from (ADR-0038 amendment 1): `hub`, one of the hub's extensions that every member has, the
@@ -4593,6 +5009,8 @@ export interface components {
             prompt: string;
             /** @description On (in everyone's `list_commands`, runnable) or turned off by an admin (`set_command_enabled`). */
             enabled: boolean;
+            /** @description What its answer must hold (`[commands.output]`); absent, it answers with a message. */
+            output?: components["schemas"]["CommandOutput"];
         };
         /** @description What `hub extension offer` read from a folder's `hub-extension.toml` and prompt files. */
         OfferExtensionRequest: {
@@ -4621,6 +5039,8 @@ export interface components {
             args?: components["schemas"]["CommandArg"][];
             /** @description The prompt's Markdown, at most 64 KiB of UTF-8. It passes the secret guard. */
             prompt: string;
+            /** @description What its answer must hold (`[commands.output]`); absent, it answers with a message. */
+            output?: components["schemas"]["CommandOutput"];
         };
         SetCommandEnabledRequest: {
             /** @description `false` turns the command off for everyone, `true` turns it on again. */
@@ -4667,6 +5087,10 @@ export interface components {
             };
             /** Format: date-time */
             created_at: string;
+            /** @description What its answer must hold, as recorded when it was run (`[commands.output]`): post it with post_command_result. Absent: it answers with a message. */
+            output?: components["schemas"]["CommandOutput"];
+            /** @description The message (`msg_…`) with its result card (`command_result@1`), once its agent posted one. */
+            result_message_id?: string;
         };
         /**
          * @description `queued` until the daemon on the agent's runner takes it, `running` while its turn runs, then `done` or `failed`.
@@ -5862,6 +6286,20 @@ export interface components {
             references?: {
                 [key: string]: components["schemas"]["CommandReference"];
             };
+            /** @description What its answer must hold, as the command declared it when it was run. */
+            output?: components["schemas"]["CommandOutput"];
+        };
+        /** @description The payload of `command.result_posted` (extensions module): the invocation's agent posted its result, or replaced it in place (`replaced`). The message itself is messaging's `message.posted` (or `message.edited`), in the same command. */
+        CommandResultPostedPayload: {
+            invocation_id: string;
+            agent_id: string;
+            thread_id: string;
+            /** @description The message (`msg_…`) that carries the `command_result@1` card. */
+            message_id: string;
+            /** @description It replaced the result posted before (the same message, edited). */
+            replaced?: boolean;
+            /** @description The outcome the result names, when the command declares outcomes. */
+            outcome?: string;
         };
         /** @description The payload of `command.started` (extensions module): the daemon on the agent's runner took a queued invocation. */
         CommandStartedPayload: {
@@ -6607,6 +7045,7 @@ export interface components {
             "channel.repo_set"?: components["schemas"]["ChannelRepoSetPayload"];
             "command.finished"?: components["schemas"]["CommandFinishedPayload"];
             "command.invoked"?: components["schemas"]["CommandInvokedPayload"];
+            "command.result_posted"?: components["schemas"]["CommandResultPostedPayload"];
             "command.started"?: components["schemas"]["CommandStartedPayload"];
             "command.turned_off"?: components["schemas"]["CommandTurnedOffPayload"];
             "command.turned_on"?: components["schemas"]["CommandTurnedOnPayload"];
@@ -12015,6 +12454,121 @@ export interface operations {
                      *     }
                      */
                     "application/json": components["schemas"]["CommandInvocation"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    post_command_result: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description To replace the result in place, the result message's `version` as an entity tag (`"1"`). Absent for the first result. */
+                "If-Match"?: string;
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Command invocation id (`cmi_…`), as run_command returned it. */
+                invocation_id: components["parameters"]["InvocationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "headline": "Retries uploads with backoff; the retry count never resets.",
+                 *       "outcome": "ready after small fixes",
+                 *       "sections": [
+                 *         {
+                 *           "id": "overview",
+                 *           "elements": [
+                 *             {
+                 *               "kind": "text",
+                 *               "body": "Failed uploads are retried up to three times, waiting longer each time."
+                 *             }
+                 *           ]
+                 *         },
+                 *         {
+                 *           "id": "findings",
+                 *           "elements": [
+                 *             {
+                 *               "kind": "finding",
+                 *               "severity": "high",
+                 *               "path": "apps/web/src/upload/queue.ts",
+                 *               "line": 42,
+                 *               "title": "The retry count never resets",
+                 *               "note": "A finished upload keeps its attempts, so a later retry of the same id gives up too early."
+                 *             }
+                 *           ]
+                 *         }
+                 *       ]
+                 *     }
+                 */
+                "application/json": components["schemas"]["PostCommandResultRequest"];
+            };
+        };
+        responses: {
+            /** @description The result, replaced in place (the same message, edited). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *       "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *       "channel_id": "spc_01jd7k6n9fexbr5q2w8y3zt4hk",
+                     *       "author": {
+                     *         "type": "agent",
+                     *         "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *         "handle": "anna/agent",
+                     *         "display_name": "Anna's agent"
+                     *       },
+                     *       "body": "Retries uploads with backoff; the retry count never resets.",
+                     *       "version": 2,
+                     *       "created_at": "2026-12-15T17:20:00Z",
+                     *       "edited_at": "2026-12-15T17:24:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            /** @description The result, posted as the agent's message with its card. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *       "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *       "channel_id": "spc_01jd7k6n9fexbr5q2w8y3zt4hk",
+                     *       "author": {
+                     *         "type": "agent",
+                     *         "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *         "handle": "anna/agent",
+                     *         "display_name": "Anna's agent"
+                     *       },
+                     *       "body": "Retries uploads with backoff; the retry count never resets.",
+                     *       "version": 1,
+                     *       "created_at": "2026-12-15T17:20:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Message"];
                 };
             };
             default: components["responses"]["Problem"];

@@ -172,3 +172,13 @@ runs), nothing else.
   reads before the transaction through `ThreadReferences` (wired to `overview.Service.References` in `internal/server/overview.go`, so the
   Overview's read decides who may see them). `command.invoked` carries the items (`references`, read model column `refs`); `args` holds each
   item's short form. One the thread doesn't reference is taken as typed with state `unknown`; a Linear key must be one of the thread's.
+- **A command's result (ADR-0038 amendment 2, #752; `domain/results.go`, `app/results.go`).** A command may declare `[commands.output]`
+  (`extmanifest.Output`): it is carried by the catalog (`extension.registered`, `extension.offered`, the default set), recorded with the
+  invocation (`command.invoked.output`, column `output`) and a result is checked against **that** recorded version. `post_command_result`:
+  only the invocation's own agent (an unscoped agent token, or a session token whose thread is the invocation's; anyone else is
+  `invocation_not_found`), only while it runs, in its thread. The answer is checked as sent (`cards.ParseCommandResultAnswer`), then
+  against the output (`domain.PostResult`), and posted through messaging's `TxThreads.ReplyAs` as the agent's message with the hub-only
+  `command_result@1` card, in the same command as `command.result_posted` (read model `result_message_id`). One per invocation: a
+  replacement needs `If-Match` and is `TxThreads.ReplaceHubContent` (a `message.edited`). `domain.Finish` turns done-without-result
+  into failed when an output is declared; `Finish` updates the card's frame state (`UpdateHubCard`). The frame is read before the
+  transaction (profiles take a connection of their own); the invocation is locked and checked again inside.

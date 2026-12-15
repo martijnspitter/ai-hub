@@ -38,6 +38,9 @@ func NewProjector() Projector {
 	eventstore.On(r, domain.TypeCommandFinished, func(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.CommandFinished) error {
 		return q.MarkInvocationFinished(ctx, MarkInvocationFinishedParams{ID: ev.InvocationID, State: ev.State, Reason: ev.Reason, FinishedAt: &e.OccurredAt})
 	})
+	eventstore.On(r, domain.TypeCommandResultPosted, func(ctx context.Context, q *Queries, _ eventstore.Recorded, ev domain.CommandResultPosted) error {
+		return q.SetInvocationResult(ctx, SetInvocationResultParams{ID: ev.InvocationID, ResultMessageID: &ev.MessageID})
+	})
 	eventstore.On(r, domain.TypeExtensionOffered, onOffered)
 	eventstore.On(r, domain.TypeExtensionWithdrawn, func(ctx context.Context, q *Queries, _ eventstore.Recorded, ev domain.ExtensionWithdrawn) error {
 		if err := q.ForgetCommandsOff(ctx, ev.ExtensionID); err != nil {
@@ -95,7 +98,7 @@ func onRegistered(ctx context.Context, q *Queries, e eventstore.Recorded, ev dom
 		}
 		if err := q.InsertCommand(ctx, InsertCommandParams{
 			UserID: ev.UserID, ExtensionID: ev.ExtensionID, ID: c.ID, Position: int32(i), Kind: c.Kind, Title: c.Title,
-			Description: c.Description, Effects: c.Effects, Args: args,
+			Description: c.Description, Effects: c.Effects, Args: args, Output: outputJSON(c.Output),
 		}); err != nil {
 			return err
 		}
@@ -123,7 +126,7 @@ func onOffered(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain
 		}
 		if err := q.InsertHubExtensionCommand(ctx, InsertHubExtensionCommandParams{
 			ExtensionID: ev.ExtensionID, ID: c.ID, Position: int32(i), Kind: c.Kind, Title: c.Title, Description: c.Description,
-			Effects: c.Effects, Args: args, Prompt: c.Prompt,
+			Effects: c.Effects, Args: args, Prompt: c.Prompt, Output: outputJSON(c.Output),
 		}); err != nil {
 			return err
 		}
@@ -157,8 +160,17 @@ func onInvoked(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain
 	return q.InsertInvocation(ctx, InsertInvocationParams{
 		ID: ev.InvocationID, UserID: ev.UserID, ExtensionID: ev.ExtensionID, CommandID: ev.CommandID, Kind: ev.Kind, Effects: ev.Effects,
 		AgentID: ev.AgentID, InvokerID: ev.InvokerID, ThreadID: thread, Args: args, EventID: e.ID, CreatedAt: e.OccurredAt, Scope: e.Scope,
-		Source: source, ExtensionVersion: ev.ExtensionVersion, Refs: refs,
+		Source: source, ExtensionVersion: ev.ExtensionVersion, Refs: refs, Output: outputJSON(ev.Output),
 	})
+}
+
+// outputJSON is a declared output as its column holds it: NULL (nil) when the command declares none.
+func outputJSON(o *domain.Output) []byte {
+	if o == nil {
+		return nil
+	}
+	b, _ := json.Marshal(o) // plain strings and bools: it can't fail
+	return b
 }
 
 func nonNil(a []domain.Arg) []domain.Arg {

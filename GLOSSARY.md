@@ -291,6 +291,19 @@ invocation recorded. An argument may name one of the thread's pull requests or i
 the hub knew when it was run.
 _Avoid_: job, task, call
 
+**Command result**:
+A **Command**'s answer to one **Command invocation**: one **Card** the invocation's **Agent** posts in its **Thread**, with a frame the
+hub fills (which command ran, who asked, which agent answered, about what, where it stands), a one-line headline, an outcome when the
+command declares outcomes (a review's verdict), and the sections the command declares, each holding **Elements**. The hub refuses a
+result that misses a required section. There is one per invocation; the agent may replace it while the run lasts.
+_Avoid_: answer card, result message
+_Code and wire name_: `command_result@1`, `post_command_result`, `[commands.output]`.
+
+**Element**:
+A typed part of a **Command result**'s section, from a catalog the hub owns: text, list, diagram, code, diff, finding, facts. An
+extension picks which ones a section allows; it never defines new ones.
+_Avoid_: block, widget
+
 ## Using the app
 
 **Action**:

@@ -75,6 +75,7 @@ func toOffer(r api.OfferExtensionRequest) (extmanifest.Manifest, map[string]stri
 	for _, c := range r.Commands {
 		m.Commands = append(m.Commands, extmanifest.Command{
 			ID: c.Id, Kind: string(c.Kind), Title: c.Title, Description: c.Description, Effects: string(c.Effects), Args: toManifestArgs(c.Args),
+			Output: fromOutput(c.Output),
 		})
 		prompts[c.Id] = c.Prompt
 	}
@@ -93,6 +94,7 @@ func toHubExtension(e app.HubExtension) api.HubExtension {
 		out.Commands[i] = api.HubCommand{
 			Id: c.Command.ID, Kind: api.HubCommandKind(c.Command.Kind), Title: c.Command.Title, Description: c.Command.Description,
 			Effects: api.HubCommandEffects(c.Command.Effects), Args: toArgs(c.Command.Args), Prompt: c.Prompt, Enabled: c.Enabled,
+			Output: toOutput(c.Command.Output),
 		}
 	}
 	return out

@@ -30,6 +30,8 @@ type CommandInvocation struct {
 	Source           string
 	ExtensionVersion string
 	Refs             []byte
+	Output           []byte
+	ResultMessageID  *string
 }
 
 type Extension struct {
@@ -51,6 +53,7 @@ type ExtensionCommand struct {
 	Description string
 	Effects     string
 	Args        []byte
+	Output      []byte
 }
 
 type HubExtension struct {
@@ -72,4 +75,5 @@ type HubExtensionCommand struct {
 	Effects     string
 	Args        []byte
 	Prompt      string
+	Output      []byte
 }

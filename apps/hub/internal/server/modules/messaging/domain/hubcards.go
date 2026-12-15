@@ -109,3 +109,42 @@ func authorCards(attached []cards.Card) []cards.Card {
 	}
 	return out
 }
+
+// ReplaceHubContent replaces the body and the hub's card of card's type on a message, for its author (editorID) at the version
+// they read (ifMatch): a command's result replaced in place by the agent that posted it (ADR-0038 amendment 2, point 4). It
+// is an edit, recorded as message.edited: nobody is notified. A deleted message, or one without such a card, is refused.
+func ReplaceHubContent(m Message, editorID string, ifMatch int, body string, card cards.Card) ([]kernel.Event, error) {
+	if !m.Exists {
+		return nil, ErrThreadNotFound
+	}
+	if editorID != m.AuthorID {
+		return nil, ErrEditForbidden
+	}
+	if m.Deleted {
+		return nil, ErrMessageDeleted
+	}
+	if err := checkVersion(m, &ifMatch); err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(m.Cards, func(c cards.Card) bool { return c.Key() == card.Key() && cards.HubOnly(c.Key()) })
+	if i < 0 {
+		return nil, kernel.Conflict("hub_card_missing", "the message has no "+card.Key()+" card to replace",
+			"Post a new one instead.")
+	}
+	body, err := checkBody(body)
+	if err != nil {
+		return nil, err
+	}
+	checked, err := cards.ValidateHub([]cards.Card{card})
+	if err != nil {
+		return nil, err
+	}
+	updated := slices.Clone(m.Cards)
+	updated[i] = checked[0]
+	if body == m.Body && sameCards(updated, m.Cards) {
+		return nil, nil
+	}
+	return []kernel.Event{MessageEdited{
+		MessageID: m.ID, ThreadID: m.ThreadID, SpaceID: m.SpaceID, AuthorID: m.AuthorID, Body: body, Cards: updated, Version: m.Version + 1,
+	}}, nil
+}

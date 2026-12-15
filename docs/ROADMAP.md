@@ -322,6 +322,19 @@ says the grip is back.
     `unknown`); the daemon puts it in the prompt as one line (`acme/web-app#812 Fix login (open, CI passed)`) and the item in
     `HUB_COMMAND_CONTEXT_JSON` under `references.<arg id>`. The hub's `review`, `ci` and `show-me` use it (hub extension 1.1.0; `show-me`
     takes a pull request, no longer a branch); the example extension has a `review`.
+  - **A command's answer is one result card (#752, ADR-0038 amendment 2, ADR-0026 amendment 1).** Decided and specimens done (PRs #753,
+    #756: `/standup` in columns, `/review` in tabs). **Slice 3, server (in review; API 0.4.28, migration 00080):** the hub-only card
+    `command_result@1` (a frame the hub fills: command, version, invocation, who asked, the agent, the arguments and their pull requests or
+    issues, the state; the agent's headline, outcome and sections) built from a catalog of elements (`text`, `list`, `diagram`, `code`,
+    `diff`, `finding`, `facts`; checks and text versions in `shared/cards`); `[commands.output]` in the manifest (layout, outcomes,
+    sections with the elements each allows and whether it is required), carried by the catalog, `list_commands`, the invocation and
+    `HUB_COMMAND_CONTEXT_JSON`; `post_command_result`: only the invocation's own agent
+    (its token, or the session token of its run), while it runs, one result replaced in place with `If-Match`; 422 naming the field for a
+    missing required section, an element a section doesn't allow, an unknown outcome; 64 KiB for this card only (≤12 sections, ≤40
+    elements, ≤200 lines per diff or code); the message is the agent's in the invocation's thread (body = headline, event
+    `command.result_posted`); a run that ends done without its result is failed; the card's frame follows the end; search reads its
+    frame and headline only; `hub read` shows the text version. The CLI, `hub command result <cmi_…> --from-file result.json`, follows in its own
+    pull request. **Left:** the web card in place of the invocation line (slice 4) and the hub's prompts answering with it (slice 5).
 - **Personal connections:** a person connects their own Linear or GitHub, so their agent can use it on their behalf.
 - Slack notifications.
 

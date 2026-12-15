@@ -122,6 +122,10 @@ The card catalog is the schemas marked `x-card: <type>@<version>` (e.g. `FactsCa
    characters, and its text version). `TestCatalogMatchesTheSpec` fails until spec and catalog agree.
 3. Add its component in the web (`shared/ui`, picked by `type@version` in `features/chat/views/card.view.tsx`);
    other clients print `text`, which the hub renders.
+- `command_result@1` (ADR-0026 amendment 1) is made of **elements** from a second catalog (`CommandResultElement`, a `oneOf` by
+  `kind`; `shared/cards/elements.go`). A new element is the same three steps: its schema in the `oneOf` and the
+  `CommandResultElementKind` enum, its check and text version in `elementKinds`, its view in the web. `TestElementCatalogMatchesTheSpec`
+  fails until they agree. Only this card may take 64 KiB (`cards.MaxBytes`); every other keeps 10,000 bytes.
 
 ## Pitfalls we hit
 - **`example` is literal.** `$ref` inside an `example` is just data. To reuse an example, use

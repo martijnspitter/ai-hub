@@ -49,6 +49,7 @@ type Service struct {
 	runners   Runners
 	hub       domain.HubExtension
 	refs      ThreadReferences
+	threads   Threads
 }
 
 // Deps are the ports of the service. Directory resolves the invoker's agent and the actors of an invocation (identity); Admins
@@ -62,12 +63,15 @@ type Deps struct {
 	Runners   Runners
 	Hub       domain.HubExtension
 	Refs      ThreadReferences
+	// Threads posts a command's result as its agent's message, and replaces it (messaging, #752); nil: no results.
+	Threads Threads
 }
 
 // New creates the service.
 func New(events *eventstore.Store, pool *pgxpool.Pool, d Deps) *Service {
 	return &Service{
 		events: events, q: store.New(pool), directory: d.Directory, admins: d.Admins, place: d.Place, runners: d.Runners, hub: d.Hub, refs: d.Refs,
+		threads: d.Threads,
 	}
 }
 
@@ -95,6 +99,7 @@ type Invocation struct {
 	Row        store.CommandInvocation
 	Args       map[string]string
 	References map[string]domain.Reference
+	Output     *domain.Output // what its answer must hold, as recorded (#752)
 	Agent      auth.Profile
 	Invoker    auth.Profile
 	Prompt     string
@@ -279,7 +284,7 @@ func (s *Service) resolve(ctx context.Context, q *store.Queries, user, extension
 	if err != nil {
 		return resolved{}, err
 	}
-	cmd, err := commandOf(offered.ID, offered.Kind, offered.Title, offered.Description, offered.Effects, offered.Args)
+	cmd, err := commandOf(offered.ID, offered.Kind, offered.Title, offered.Description, offered.Effects, offered.Args, offered.Output)
 	if err != nil {
 		return resolved{}, err
 	}
@@ -383,16 +388,30 @@ func profileOf(profiles map[string]auth.Profile, id string) auth.Profile {
 }
 
 func toCommand(r store.ExtensionCommand) (domain.Command, error) {
-	return commandOf(r.ID, r.Kind, r.Title, r.Description, r.Effects, r.Args)
+	return commandOf(r.ID, r.Kind, r.Title, r.Description, r.Effects, r.Args, r.Output)
 }
 
-// commandOf is a declared command from its read-model columns (args as JSON).
-func commandOf(id, kind, title, description, effects string, args []byte) (domain.Command, error) {
+// commandOf is a declared command from its read-model columns (args and output as JSON; no output is NULL).
+func commandOf(id, kind, title, description, effects string, args, output []byte) (domain.Command, error) {
 	cmd := domain.Command{ID: id, Kind: kind, Title: title, Description: description, Effects: effects}
 	if err := json.Unmarshal(args, &cmd.Args); err != nil {
 		return domain.Command{}, err
 	}
-	return cmd, nil
+	var err error
+	cmd.Output, err = outputOf(output)
+	return cmd, err
+}
+
+// outputOf is a declared output from its read-model column: nil when the command declares none (NULL).
+func outputOf(raw []byte) (*domain.Output, error) {
+	if len(raw) == 0 || string(raw) == "null" {
+		return nil, nil
+	}
+	var out domain.Output
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
 
 // toEvents scopes a person's catalog changes to the person's unit: nobody else hears of what someone linked.
@@ -459,7 +478,13 @@ func toInvocation(row store.CommandInvocation, profiles map[string]auth.Profile)
 	if err := json.Unmarshal(row.Refs, &refs); err != nil {
 		return Invocation{}, err
 	}
-	return Invocation{Row: row, Args: args, References: refs, Agent: profileOf(profiles, row.AgentID), Invoker: profileOf(profiles, row.InvokerID)}, nil
+	output, err := outputOf(row.Output)
+	if err != nil {
+		return Invocation{}, err
+	}
+	return Invocation{
+		Row: row, Args: args, References: refs, Output: output, Agent: profileOf(profiles, row.AgentID), Invoker: profileOf(profiles, row.InvokerID),
+	}, nil
 }
 
 // Start takes a queued invocation of the caller's agent: it becomes running, once, for one process. Not the agent's: not found.
@@ -468,16 +493,16 @@ func toInvocation(row store.CommandInvocation, profiles map[string]auth.Profile)
 func (s *Service) Start(ctx context.Context, a auth.Actor, idemKey, invocationID string) (Invocation, error) {
 	prompt := ""
 	inv, err := s.advance(ctx, a, "start_command_invocation", idemKey, invocationID, "",
-		func(ctx context.Context, q *store.Queries, row store.CommandInvocation, inv domain.Invocation) ([]kernel.Event, error) {
+		func(ctx context.Context, _ pgx.Tx, q *store.Queries, row store.CommandInvocation, inv domain.Invocation) ([]kernel.Event, []eventstore.NewEvent, error) {
 			now, text, err := s.hubNow(ctx, q, row)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			events, err := domain.Start(inv, a.RunnerID, now)
 			if len(events) == 1 {
 				prompt = text
 			}
-			return events, err
+			return events, nil, err
 		})
 	if err != nil {
 		return Invocation{}, err
@@ -526,16 +551,40 @@ func (s *Service) hubNow(ctx context.Context, q *store.Queries, row store.Comman
 	return domain.HubNow{Version: ext.Version, Off: off}, "", err
 }
 
-// Finish ends a running invocation of the caller's agent as done, or failed with the daemon's reason.
+// Finish ends a running invocation of the caller's agent as done, or failed with the daemon's reason. A run of a command that
+// declares an output and ends done without a result ends failed (domain.Finish); one with a result has its card's frame follow
+// (the state, a failed one's reason).
 func (s *Service) Finish(ctx context.Context, a auth.Actor, idemKey, invocationID, state, reason string) (Invocation, error) {
 	return s.advance(ctx, a, "finish_command_invocation", idemKey, invocationID, state+"\x00"+reason,
-		func(_ context.Context, _ *store.Queries, _ store.CommandInvocation, inv domain.Invocation) ([]kernel.Event, error) {
-			return domain.Finish(inv, state, reason)
+		func(ctx context.Context, tx pgx.Tx, _ *store.Queries, _ store.CommandInvocation, inv domain.Invocation) ([]kernel.Event, []eventstore.NewEvent, error) {
+			events, err := domain.Finish(inv, state, reason)
+			if err != nil || len(events) == 0 || inv.ResultMessageID == "" {
+				return events, nil, err
+			}
+			card, err := s.finishedCard(ctx, tx, inv.ResultMessageID, events[0].(domain.CommandFinished))
+			return events, card, err
 		})
 }
 
-// decision decides on an invocation, locked in the command's transaction (q reads through it).
-type decision func(ctx context.Context, q *store.Queries, row store.CommandInvocation, inv domain.Invocation) ([]kernel.Event, error)
+// finishedCard updates the result card of an invocation that ended: its frame says done or failed.
+func (s *Service) finishedCard(ctx context.Context, tx pgx.Tx, messageID string, ended domain.CommandFinished) ([]eventstore.NewEvent, error) {
+	if s.threads == nil {
+		return nil, nil
+	}
+	current, ok, err := s.threads.HubCard(ctx, tx, messageID, resultCardKey)
+	if err != nil || !ok {
+		return nil, err
+	}
+	card, changed, err := domain.FinishedCard(current, ended.State, ended.Reason)
+	if err != nil || !changed {
+		return nil, err
+	}
+	return s.threads.UpdateHubCard(ctx, tx, messageID, card)
+}
+
+// decision decides on an invocation, locked in the command's transaction (q reads through it): the module's events, and those
+// of another module's (messaging's) it causes, with their own subject and scope.
+type decision func(ctx context.Context, tx pgx.Tx, q *store.Queries, row store.CommandInvocation, inv domain.Invocation) ([]kernel.Event, []eventstore.NewEvent, error)
 
 // advance runs a decision on the caller's agent's own invocation, in the invocation's scope.
 func (s *Service) advance(ctx context.Context, a auth.Actor, op, idemKey, invocationID, fingerprint string, decide decision) (Invocation, error) {
@@ -557,10 +606,11 @@ func (s *Service) advance(ctx context.Context, a auth.Actor, op, idemKey, invoca
 			if row.ThreadID != nil {
 				thread = *row.ThreadID
 			}
-			events, err := decide(ctx, q, row, domain.Invocation{
-				ID: row.ID, ExtensionID: row.ExtensionID, AgentID: row.AgentID, ThreadID: thread, State: row.State, Source: row.Source,
-				ExtensionVersion: row.ExtensionVersion,
-			})
+			inv, err := domainInvocation(row)
+			if err != nil {
+				return eventstore.Decision[string]{}, err
+			}
+			events, others, err := decide(ctx, tx, q, row, inv)
 			if err != nil {
 				return eventstore.Decision[string]{}, err
 			}
@@ -572,12 +622,28 @@ func (s *Service) advance(ctx context.Context, a auth.Actor, op, idemKey, invoca
 			for i, e := range events {
 				out[i] = eventstore.NewEvent{Subject: subject, Scope: row.Scope, Data: e}
 			}
-			return eventstore.Decision[string]{Events: out, Result: invocationID}, nil
+			return eventstore.Decision[string]{Events: append(out, others...), Result: invocationID}, nil
 		})
 	if err != nil {
 		return Invocation{}, err
 	}
 	return s.invocation(ctx, invocationID)
+}
+
+// domainInvocation is what the decisions need of a recorded invocation.
+func domainInvocation(row store.CommandInvocation) (domain.Invocation, error) {
+	inv := domain.Invocation{
+		ID: row.ID, ExtensionID: row.ExtensionID, AgentID: row.AgentID, State: row.State, Source: row.Source, ExtensionVersion: row.ExtensionVersion,
+	}
+	if row.ThreadID != nil {
+		inv.ThreadID = *row.ThreadID
+	}
+	if row.ResultMessageID != nil {
+		inv.ResultMessageID = *row.ResultMessageID
+	}
+	var err error
+	inv.Output, err = outputOf(row.Output)
+	return inv, err
 }
 
 // CommandTrigger says who asked for the invocation, when it is the agent's, running, and in this thread: the sessions module
