@@ -528,7 +528,7 @@ func (q *Queries) InsertThreadReference(ctx context.Context, arg InsertThreadRef
 }
 
 const itemByKey = `-- name: ItemByKey :one
-SELECT repo_key, number, repo, kind, title, state, author, reviewers, url, head_branch, withheld, fetched, provider_updated_at, updated_at, last_event_id, previous_state, changed, issue_keys, head_sha FROM github_items WHERE repo_key = $1 AND number = $2
+SELECT repo_key, number, repo, kind, title, state, author, reviewers, url, head_branch, withheld, fetched, provider_updated_at, updated_at, last_event_id, previous_state, changed, issue_keys, head_sha, status, state_type FROM github_items WHERE repo_key = $1 AND number = $2
 `
 
 type ItemByKeyParams struct {
@@ -559,12 +559,14 @@ func (q *Queries) ItemByKey(ctx context.Context, arg ItemByKeyParams) (GithubIte
 		&i.Changed,
 		&i.IssueKeys,
 		&i.HeadSha,
+		&i.Status,
+		&i.StateType,
 	)
 	return i, err
 }
 
 const itemChangedBy = `-- name: ItemChangedBy :one
-SELECT repo_key, number, repo, kind, title, state, author, reviewers, url, head_branch, withheld, fetched, provider_updated_at, updated_at, last_event_id, previous_state, changed, issue_keys, head_sha FROM github_items WHERE last_event_id = $1 AND changed
+SELECT repo_key, number, repo, kind, title, state, author, reviewers, url, head_branch, withheld, fetched, provider_updated_at, updated_at, last_event_id, previous_state, changed, issue_keys, head_sha, status, state_type FROM github_items WHERE last_event_id = $1 AND changed
 `
 
 // The item the event changed, when it changed something shown.
@@ -591,12 +593,14 @@ func (q *Queries) ItemChangedBy(ctx context.Context, lastEventID string) (Github
 		&i.Changed,
 		&i.IssueKeys,
 		&i.HeadSha,
+		&i.Status,
+		&i.StateType,
 	)
 	return i, err
 }
 
 const itemsOfKeysOrBranch = `-- name: ItemsOfKeysOrBranch :many
-SELECT repo_key, number, repo, kind, title, state, author, reviewers, url, head_branch, withheld, fetched, provider_updated_at, updated_at, last_event_id, previous_state, changed, issue_keys, head_sha FROM github_items
+SELECT repo_key, number, repo, kind, title, state, author, reviewers, url, head_branch, withheld, fetched, provider_updated_at, updated_at, last_event_id, previous_state, changed, issue_keys, head_sha, status, state_type FROM github_items
 WHERE repo_key || '#' || number::text = ANY($1::text[])
    OR ($2::text <> '' AND head_branch = $2::text)
    OR issue_keys && $3::text[]
@@ -640,6 +644,8 @@ func (q *Queries) ItemsOfKeysOrBranch(ctx context.Context, arg ItemsOfKeysOrBran
 			&i.Changed,
 			&i.IssueKeys,
 			&i.HeadSha,
+			&i.Status,
+			&i.StateType,
 		); err != nil {
 			return nil, err
 		}
@@ -1027,7 +1033,7 @@ func (q *Queries) NoteRejection(ctx context.Context, arg NoteRejectionParams) er
 }
 
 const openPullRequestsOfCommit = `-- name: OpenPullRequestsOfCommit :many
-SELECT repo_key, number, repo, kind, title, state, author, reviewers, url, head_branch, withheld, fetched, provider_updated_at, updated_at, last_event_id, previous_state, changed, issue_keys, head_sha FROM github_items WHERE repo_key = $1 AND head_sha = $2 AND kind = 'pull_request' AND state IN ('open', 'draft') ORDER BY number
+SELECT repo_key, number, repo, kind, title, state, author, reviewers, url, head_branch, withheld, fetched, provider_updated_at, updated_at, last_event_id, previous_state, changed, issue_keys, head_sha, status, state_type FROM github_items WHERE repo_key = $1 AND head_sha = $2 AND kind = 'pull_request' AND state IN ('open', 'draft') ORDER BY number
 `
 
 type OpenPullRequestsOfCommitParams struct {
@@ -1065,6 +1071,8 @@ func (q *Queries) OpenPullRequestsOfCommit(ctx context.Context, arg OpenPullRequ
 			&i.Changed,
 			&i.IssueKeys,
 			&i.HeadSha,
+			&i.Status,
+			&i.StateType,
 		); err != nil {
 			return nil, err
 		}
@@ -1390,10 +1398,11 @@ func (q *Queries) UpsertCheck(ctx context.Context, arg UpsertCheckParams) error 
 
 const upsertItem = `-- name: UpsertItem :exec
 INSERT INTO github_items (repo_key, number, repo, kind, title, state, author, reviewers, url, head_branch, head_sha, withheld, fetched,
-                          provider_updated_at, updated_at, last_event_id, previous_state, changed, issue_keys)
+                          provider_updated_at, updated_at, last_event_id, previous_state, changed, issue_keys, status, state_type)
 VALUES ($1, $2, $3, $4, $5, $6, $7,
         $8::text[], $9, $10, $11, $12::text[], $13,
-        $14, $15, $16, '', true, $17::text[])
+        $14, $15, $16, '', true, $17::text[],
+        $18, $19)
 ON CONFLICT (repo_key, number) DO UPDATE SET
     repo = EXCLUDED.repo,
     kind = EXCLUDED.kind,
@@ -1406,13 +1415,17 @@ ON CONFLICT (repo_key, number) DO UPDATE SET
     head_sha = CASE WHEN EXCLUDED.head_sha = '' THEN github_items.head_sha ELSE EXCLUDED.head_sha END,
     issue_keys = EXCLUDED.issue_keys,
     withheld = EXCLUDED.withheld,
+    status = EXCLUDED.status,
+    state_type = EXCLUDED.state_type,
     fetched = EXCLUDED.fetched,
     provider_updated_at = COALESCE(EXCLUDED.provider_updated_at, github_items.provider_updated_at),
     updated_at = EXCLUDED.updated_at,
     last_event_id = EXCLUDED.last_event_id,
     previous_state = github_items.state,
-    changed = (github_items.state, github_items.title, github_items.author, github_items.url, github_items.reviewers, github_items.withheld)
-              IS DISTINCT FROM (EXCLUDED.state, EXCLUDED.title, EXCLUDED.author, EXCLUDED.url, EXCLUDED.reviewers, EXCLUDED.withheld)
+    changed = (github_items.state, github_items.title, github_items.author, github_items.url, github_items.reviewers, github_items.withheld,
+               github_items.status, github_items.state_type)
+              IS DISTINCT FROM (EXCLUDED.state, EXCLUDED.title, EXCLUDED.author, EXCLUDED.url, EXCLUDED.reviewers, EXCLUDED.withheld,
+               EXCLUDED.status, EXCLUDED.state_type)
 WHERE github_items.provider_updated_at IS NULL OR EXCLUDED.provider_updated_at IS NULL
    OR EXCLUDED.provider_updated_at >= github_items.provider_updated_at
 `
@@ -1435,11 +1448,14 @@ type UpsertItemParams struct {
 	UpdatedAt         time.Time
 	LastEventID       string
 	IssueKeys         []string
+	Status            string
+	StateType         string
 }
 
 // The state of an item as a delivery or a fetch says it. An older delivery (by GitHub's own clock) never overwrites a newer
 // one: then nothing changes, and the policy that announces changes sees no change. changed says whether anything shown
-// differs, previous_state what the state was (empty for an item the hub hears of for the first time).
+// differs, previous_state what the state was (empty for an item the hub hears of for the first time). status and state_type are
+// an issue's status (#761): a move of it is a change shown, not a change of state.
 func (q *Queries) UpsertItem(ctx context.Context, arg UpsertItemParams) error {
 	_, err := q.db.Exec(ctx, upsertItem,
 		arg.RepoKey,
@@ -1459,6 +1475,8 @@ func (q *Queries) UpsertItem(ctx context.Context, arg UpsertItemParams) error {
 		arg.UpdatedAt,
 		arg.LastEventID,
 		arg.IssueKeys,
+		arg.Status,
+		arg.StateType,
 	)
 	return err
 }

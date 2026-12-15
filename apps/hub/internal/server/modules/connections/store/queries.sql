@@ -41,12 +41,14 @@ SELECT count(*) FROM connection_secrets WHERE connection_id = $1;
 -- name: UpsertItem :exec
 -- The state of an item as a delivery or a fetch says it. An older delivery (by GitHub's own clock) never overwrites a newer
 -- one: then nothing changes, and the policy that announces changes sees no change. changed says whether anything shown
--- differs, previous_state what the state was (empty for an item the hub hears of for the first time).
+-- differs, previous_state what the state was (empty for an item the hub hears of for the first time). status and state_type are
+-- an issue's status (#761): a move of it is a change shown, not a change of state.
 INSERT INTO github_items (repo_key, number, repo, kind, title, state, author, reviewers, url, head_branch, head_sha, withheld, fetched,
-                          provider_updated_at, updated_at, last_event_id, previous_state, changed, issue_keys)
+                          provider_updated_at, updated_at, last_event_id, previous_state, changed, issue_keys, status, state_type)
 VALUES (sqlc.arg(repo_key), sqlc.arg(number), sqlc.arg(repo), sqlc.arg(kind), sqlc.arg(title), sqlc.arg(state), sqlc.arg(author),
         sqlc.arg(reviewers)::text[], sqlc.arg(url), sqlc.arg(head_branch), sqlc.arg(head_sha), sqlc.arg(withheld)::text[], sqlc.arg(fetched),
-        sqlc.narg(provider_updated_at), sqlc.arg(updated_at), sqlc.arg(last_event_id), '', true, sqlc.arg(issue_keys)::text[])
+        sqlc.narg(provider_updated_at), sqlc.arg(updated_at), sqlc.arg(last_event_id), '', true, sqlc.arg(issue_keys)::text[],
+        sqlc.arg(status), sqlc.arg(state_type))
 ON CONFLICT (repo_key, number) DO UPDATE SET
     repo = EXCLUDED.repo,
     kind = EXCLUDED.kind,
@@ -59,13 +61,17 @@ ON CONFLICT (repo_key, number) DO UPDATE SET
     head_sha = CASE WHEN EXCLUDED.head_sha = '' THEN github_items.head_sha ELSE EXCLUDED.head_sha END,
     issue_keys = EXCLUDED.issue_keys,
     withheld = EXCLUDED.withheld,
+    status = EXCLUDED.status,
+    state_type = EXCLUDED.state_type,
     fetched = EXCLUDED.fetched,
     provider_updated_at = COALESCE(EXCLUDED.provider_updated_at, github_items.provider_updated_at),
     updated_at = EXCLUDED.updated_at,
     last_event_id = EXCLUDED.last_event_id,
     previous_state = github_items.state,
-    changed = (github_items.state, github_items.title, github_items.author, github_items.url, github_items.reviewers, github_items.withheld)
-              IS DISTINCT FROM (EXCLUDED.state, EXCLUDED.title, EXCLUDED.author, EXCLUDED.url, EXCLUDED.reviewers, EXCLUDED.withheld)
+    changed = (github_items.state, github_items.title, github_items.author, github_items.url, github_items.reviewers, github_items.withheld,
+               github_items.status, github_items.state_type)
+              IS DISTINCT FROM (EXCLUDED.state, EXCLUDED.title, EXCLUDED.author, EXCLUDED.url, EXCLUDED.reviewers, EXCLUDED.withheld,
+               EXCLUDED.status, EXCLUDED.state_type)
 WHERE github_items.provider_updated_at IS NULL OR EXCLUDED.provider_updated_at IS NULL
    OR EXCLUDED.provider_updated_at >= github_items.provider_updated_at;
 

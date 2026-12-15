@@ -84,7 +84,7 @@ func onReceived(ctx context.Context, q *Queries, e eventstore.Recorded, ev domai
 		RepoKey: strings.ToLower(ev.Repository), Number: ev.Number, Repo: ev.Repository, Kind: domain.ItemKind(ev.Event), Title: ev.Title, State: ev.StateOf(),
 		Author: ev.Author, Reviewers: orEmpty(ev.Reviewers), Url: ev.URL, HeadBranch: ev.HeadBranch, HeadSha: ev.HeadSHA, Withheld: orEmpty(ev.Withheld), Fetched: ev.Fetched,
 		ProviderUpdatedAt: provider, UpdatedAt: e.OccurredAt, LastEventID: e.ID,
-		IssueKeys: orEmpty(references.LinearInBranchOrTitle(ev.HeadBranch, ev.Title)),
+		IssueKeys: orEmpty(references.LinearInBranchOrTitle(ev.HeadBranch, ev.Title)), Status: ev.Status, StateType: ev.StateType,
 	})
 }
 

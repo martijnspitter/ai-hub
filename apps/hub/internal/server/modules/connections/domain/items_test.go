@@ -58,3 +58,17 @@ func TestTheEventLineMarksItsSourceAndNeverCarriesAWithheldTitle(t *testing.T) {
 		t.Errorf("an edit: %+v %q", ev, line)
 	}
 }
+
+// #761: a GitHub issue's status moves the thread's tag (linked_item.changed) but adds no event line; open and closed keep theirs.
+func TestAStatusMoveIsAnnouncedWithoutAnEventLine(t *testing.T) {
+	next := Item{Repository: "acme/web-app", Number: 7, Kind: ItemIssue, Title: "Crash", State: ItemOpen, Status: "In review", StateType: "started"}
+	ev, line := Announce("msg_1", ItemOpen, next, "status_changed", false)
+	if line != "" || ev.Change != "" || ev.Status != "In review" || ev.StateType != "started" {
+		t.Errorf("a status move: %+v %q", ev, line)
+	}
+	next.State, next.Status, next.StateType = ItemClosed, "Done", "completed"
+	ev, line = Announce("msg_1", ItemOpen, next, "closed", false)
+	if line != "GitHub · issue acme/web-app#7 closed: Crash" || ev.Change != "closed" || ev.Status != "Done" || ev.StateType != "completed" {
+		t.Errorf("closing: %+v %q", ev, line)
+	}
+}

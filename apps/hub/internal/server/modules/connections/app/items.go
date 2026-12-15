@@ -110,7 +110,7 @@ func (p Policy) React(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]
 	}
 	item := domain.Item{
 		Repository: row.Repo, Number: row.Number, Kind: row.Kind, Title: row.Title, State: row.State, Author: row.Author, URL: row.Url,
-		Reviewers: row.Reviewers, Withheld: row.Withheld,
+		Reviewers: row.Reviewers, Withheld: row.Withheld, Status: row.Status, StateType: row.StateType,
 	}
 	if item.CI, err = p.ciOfCommit(ctx, q, row); err != nil {
 		return nil, err
@@ -206,13 +206,15 @@ type LinkedItem struct {
 	ViaIssue   bool      // a pull request linked by the Linear issue its branch or title names
 	CI         domain.CI // a pull request's CI (#424); no state while the hub knows of no check
 
-	// A Linear issue's (#425): Provider is the connector, "github" or "linear"; Status the workflow status, Assignee and Priority;
-	// LinkedBy "message" (it holds the key) or "link" (a member linked it).
-	Provider string
-	Status   string
-	Assignee string
-	Priority string
-	LinkedBy string
+	// Provider is the connector, "github" or "linear"; Status an issue's status and StateType its kind (Linear's workflow status
+	// and state type, #425; GitHub's issue status and category, #761; empty without one). A Linear issue's Assignee and
+	// Priority; LinkedBy "message" (it holds the key) or "link" (a member linked it).
+	Provider  string
+	Status    string
+	StateType string
+	Assignee  string
+	Priority  string
+	LinkedBy  string
 }
 
 // Key is the item's key, as references.Reference.Key.
@@ -248,7 +250,7 @@ func (s *Service) Linked(ctx context.Context, threadID string, keys []string) ([
 		out[i] = LinkedItem{
 			CI:         cis[domain.ItemKey(r.Repo, r.Number)],
 			Repository: r.Repo, Number: r.Number, Kind: r.Kind, Title: r.Title, State: r.State, Author: r.Author, URL: r.Url,
-			Reviewers: r.Reviewers, Withheld: r.Withheld, Fetched: r.Fetched, Provider: domain.KindGitHub,
+			Reviewers: r.Reviewers, Withheld: r.Withheld, Fetched: r.Fetched, Provider: domain.KindGitHub, Status: r.Status, StateType: r.StateType,
 		}
 		if !slices.Contains(keys, out[i].Key()) {
 			out[i].ViaBranch = r.HeadBranch != "" && r.HeadBranch == AgentBranch(threadID)
@@ -307,7 +309,7 @@ func (s *Service) withLinear(ctx context.Context, out []LinkedItem, issues []sto
 		}
 		out = append(out, LinkedItem{
 			Repository: it.TeamKey, Number: it.Number, Kind: domain.ItemIssue, Title: it.Title, State: it.State, URL: it.Url, Withheld: it.Withheld,
-			Fetched: it.Fetched, Provider: domain.KindLinear, Status: it.Status, Assignee: it.Assignee, Priority: it.Priority, LinkedBy: by,
+			Fetched: it.Fetched, Provider: domain.KindLinear, Status: it.Status, StateType: it.StateType, Assignee: it.Assignee, Priority: it.Priority, LinkedBy: by,
 		})
 	}
 	return out, nil
@@ -506,7 +508,7 @@ func (s *Service) fetchChecks(ctx context.Context, connectionID string, token In
 // sameItem says the hub already shows what a fetch found.
 func sameItem(k store.GithubItem, e domain.EventReceived) bool {
 	return k.HeadSha == e.HeadSHA && k.State == e.StateOf() && k.Title == e.Title && k.Author == e.Author && k.Url == e.URL &&
-		slices.Equal(k.Reviewers, orEmpty(e.Reviewers)) && slices.Equal(k.Withheld, orEmpty(e.Withheld))
+		k.Status == e.Status && k.StateType == e.StateType && slices.Equal(k.Reviewers, orEmpty(e.Reviewers)) && slices.Equal(k.Withheld, orEmpty(e.Withheld))
 }
 
 func orEmpty(l []string) []string {

@@ -237,6 +237,12 @@ says the grip is back.
     for a pull request (label | state | CI) and a rail for an issue, GitHub and Linear alike (the circle dot, the check once
     closed); links in messages, the Overview's "Pull requests and issues" and the hub's event lines show one tag instead of
     a badge or two);
+  - the tag shows a GitHub issue's status (*In progress*, *In review*), as a Linear issue's already does (#761, in progress).
+    **Server (in review; API 0.4.29, migration 00081):** `issue.status` (name and category) from every `issues` delivery, the
+    `status_changed` action and the reconciliation fetch, kept on the linked item (a stale delivery doesn't overwrite a newer one)
+    and sent as `status` and `state_type` in the Overview's references and `thread.linked_item_changed` (Linear's state type there
+    too); a status move updates the tag but adds no event line; no status (a repo without statuses) leaves open or closed.
+    **Left:** the web tag (label from `status`, tone and glyph from `state_type`, with #754 part 2);
   - the diff view of a pull request or commit by link, a push being a new version (#445, backlog; the view itself is M4's #443);
   - then reviews and comments in the thread, issue-key coupling, the back-link, repo channels, and `@agent` from pull
     request comments (ADR-0013). No issues filed yet.
