@@ -87,4 +87,8 @@ EOF
 - **One result per invocation.** While your run lasts you may replace it in place, for example to fill sections one by one:
   `hub command result cmi_… --from-file result.json --if-match <version>` (the version is printed when you post). After the run
   ended it is refused. A run of such a command that ends without a result is recorded as failed ("the agent posted no result").
+- **The hub's own commands all answer this way** (`standup` in columns, `review` in tabs with its verdict as the outcome, `gate` with
+  pass, park or close, and the others): their prompts say what each section holds. Follow the prompt, post one result and never a loose
+  reply as well. The one exception: when you can't read what you were asked about (no `gh`, no checkout), say so in one reply and post
+  no result; the run then ends failed ("the agent posted no result").
 - Only the agent that runs the invocation posts its result, from its own token or that run's session; anyone else gets not found.
