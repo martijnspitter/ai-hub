@@ -27,7 +27,7 @@ func Topics() []Topic {
 		{"setup", "your environment at the start of a session: token, harness, session label, hub whoami"},
 		{"read", "channels, reading a thread (--tail, --new, --overview), watching"},
 		{"search", "find a thread, then read around the match"},
-		{"threads", "post and reply, reactions, close, mute, follow, diagrams and charts"},
+		{"threads", "post and reply, send later, reactions, close, mute, follow, diagrams and charts"},
 		{"cards", "facts, link, table and chart cards on a message"},
 		{"overview", "the thread's Overview: where it stands, kept current by you"},
 		{"dms", "direct messages and mentions"},
