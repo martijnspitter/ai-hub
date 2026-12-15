@@ -19,6 +19,10 @@ export const excludedContexts: readonly (readonly [string, string])[] = [
 	["settings", "thread"],
 	["agent-panel", "thread"],
 	["agent-panel", "settings"],
+	// The selected row of the inbox and of the Scheduled list: both have their own `e`, and they are different pages.
+	["inbox-item", "scheduled-message"],
+	// The Scheduled list is a page of its own: no thread is open beside it.
+	["scheduled-message", "thread"],
 	// The selected row of a list is one kind of item: a granted access, a sub-agent or a session.
 	// A channel's page has no list of your agent's sessions (`C` starts a thread there, `c` copies a session's command).
 	["channel", "own-session"],

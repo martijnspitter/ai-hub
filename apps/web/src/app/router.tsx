@@ -13,6 +13,7 @@ import { CommandViewLinkView } from "@/features/command-centre";
 import { InboxView, ThreadLinkView } from "@/features/inbox";
 import { GetStartedView } from "@/features/onboarding";
 import { AgentDirectoryView, AgentProfileView } from "@/features/profiles";
+import { ScheduledListView } from "@/features/scheduled-messages";
 import { searchCommandView } from "@/features/search";
 import { SettingsSectionView } from "@/features/settings";
 import { AppShellView, NotFoundView } from "@/features/shell";
@@ -191,6 +192,13 @@ const inboxRoute = createRoute({
 	component: InboxView,
 });
 
+// Your scheduled messages (#309): the hub posts them later, as you. The sidebar row appears while something is scheduled.
+const scheduledRoute = createRoute({
+	getParentRoute: () => rootRoute,
+	path: "/scheduled",
+	component: ScheduledListView,
+});
+
 // The "Get started" checklist (#260). Its entry point is a card on the home page; move the link when the sidebar is decided.
 const getStartedRoute = createRoute({
 	getParentRoute: () => rootRoute,
@@ -354,6 +362,7 @@ const routeTree = rootRoute.addChildren([
 	threadRoute,
 	overviewRoute,
 	inboxRoute,
+	scheduledRoute,
 	threadLinkRoute,
 	getStartedRoute,
 	sessionsRoute,

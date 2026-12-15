@@ -7,6 +7,7 @@ import { NoticesView } from "@/features/notices";
 import { NotificationDeliveryView } from "@/features/notifications";
 import { GetStartedNavView } from "@/features/onboarding";
 import { MentionDirectoryView } from "@/features/profiles";
+import { ScheduledNavView } from "@/features/scheduled-messages";
 import { DevBadgeView, VersionNoticeView } from "@/features/server-info";
 import { AccountView } from "@/features/session";
 import { SettingsSidebarView } from "@/features/settings";
@@ -97,6 +98,7 @@ function SidebarContent({
 						</div>
 						<nav aria-label={translate("nav.label")} className="flex flex-col gap-0.5">
 							<InboxNavView />
+							<ScheduledNavView />
 							<PlaceLink place={viewModel.places.work} exact />
 							<GetStartedNavView />
 							<MeNavView />

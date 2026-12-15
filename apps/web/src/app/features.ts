@@ -34,6 +34,8 @@ import { placementsFeature } from "@/features/placements";
 import { profilesFeature } from "@/features/profiles";
 import { referencesFeature } from "@/features/references";
 import { reposFeature } from "@/features/repos";
+import { scheduledMessagesFeature } from "@/features/scheduled-messages";
+import { scheduledMessagesSpecimensFeature } from "@/features/scheduled-messages-specimens";
 import { searchFeature } from "@/features/search";
 import { serverInfoFeature } from "@/features/server-info";
 import { sessionFeature } from "@/features/session";
@@ -57,6 +59,8 @@ export const features = [
 	starsFeature,
 	channelThreadsFeature,
 	inboxFeature,
+	scheduledMessagesFeature,
+	scheduledMessagesSpecimensFeature,
 	asksFeature,
 	cardsFeature,
 	chatFeature,

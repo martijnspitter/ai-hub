@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { toSendContext } from "../send-context.mapper";
+import { knownSpaceIdOf, toSendContext } from "../send-context.mapper";
 
 const anna = { type: "user", id: "usr_anna", handle: "anna", display_name: "Anna" } as const;
 
@@ -49,5 +49,19 @@ describe("toSendContext", () => {
 				clientId: "key-1",
 			}),
 		).toMatchObject({ threadId: "msg_root", clientId: "key-1" });
+	});
+});
+
+describe("knownSpaceIdOf", () => {
+	it("is the channel's or the direct conversation's id", () => {
+		expect(knownSpaceIdOf({ kind: "channel", channelId: "spc_dev" })).toBe("spc_dev");
+		expect(knownSpaceIdOf({ kind: "direct", conversationId: "cnv_1" })).toBe("cnv_1");
+	});
+
+	it("is the conversation with your agent once it exists, and nothing before its first message", () => {
+		const self = { kind: "self", partnerHandle: "anna/agent" } as const;
+		expect(knownSpaceIdOf({ ...self, conversationId: "cnv_me" })).toBe("cnv_me");
+		expect(knownSpaceIdOf({ ...self, conversationId: null })).toBeNull();
+		expect(knownSpaceIdOf({ ...self, conversationId: "" })).toBeNull();
 	});
 });

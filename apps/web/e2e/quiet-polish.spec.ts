@@ -172,7 +172,7 @@ test("toasts sit at the top right and never cover the composer", async ({ page }
 	await expect(toast).toBeVisible();
 	const toastBox = await toast.boundingBox();
 	const composerBox = await composer.boundingBox();
-	const send = await pane(page).getByRole("button", { name: "Send" }).boundingBox();
+	const send = await pane(page).getByRole("button", { name: "Send", exact: true }).boundingBox();
 	if (!toastBox || !composerBox || !send) throw new Error("not laid out");
 	const overlaps = (a: typeof toastBox, b: typeof toastBox) =>
 		a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;

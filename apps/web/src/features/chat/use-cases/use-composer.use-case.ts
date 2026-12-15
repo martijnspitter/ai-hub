@@ -21,7 +21,7 @@ import { useThreadRepository } from "../repositories/use-thread.repository";
 import { ChatServiceToken, type SendTarget } from "../services/chat.service";
 import { draftKeyOf } from "../services/draft-key.mapper";
 import { answersAskIdOf, toReplyAnswers } from "../services/reply-answers.mapper";
-import { toSendContext } from "../services/send-context.mapper";
+import { knownSpaceIdOf, toSendContext } from "../services/send-context.mapper";
 import { suggest } from "../services/suggestions.mapper";
 import type { Draft } from "../types/chat.types";
 
@@ -33,13 +33,24 @@ export interface ComposerProps {
 	/** Reply in this thread; null starts a new one. */
 	readonly threadId: string | null;
 	readonly label: string;
+	/** Where the message goes, as a list says it (`#dev`, `Anna`): what Send later names (#309). */
+	readonly where: string;
+	/** The thread's title when replying in one, for a message scheduled for later; empty otherwise. */
+	readonly threadTitle?: string;
 }
 
 /**
  * The always-visible composer: `enter` sends, `shift+enter` adds a line, `@` suggests people and agents. Sending
  * marks the space's inbox items done: you've answered.
  */
-export function useComposer({ target, spaceId, threadId, label }: ComposerProps) {
+export function useComposer({
+	target,
+	spaceId,
+	threadId,
+	label,
+	where,
+	threadTitle = "",
+}: ComposerProps) {
 	const service = useInjected(ChatServiceToken);
 	const actions = useInjected(ActionServiceToken);
 	const scopes = useInjected(ViewScopeServiceToken);
@@ -99,6 +110,20 @@ export function useComposer({ target, spaceId, threadId, label }: ComposerProps)
 		change({ text: next.text, caret: next.caret, active: 0, caretAfterRender: next.caret });
 	};
 
+	// The first message to your own agent starts the conversation; the chat finds it once the list has it. A message
+	// scheduled for later needs that conversation as much as one sent now.
+	const startSelfConversation = async (partnerHandle: string): Promise<string | null> => {
+		const started = await actions.runById(
+			"conversation.start",
+			contextOf({ handles: partnerHandle }),
+		);
+		if (!started?.ok) {
+			return null;
+		}
+		await service.loadConversations();
+		return started.value as string;
+	};
+
 	const send = async () => {
 		const body = text;
 		if (!target || !me || body.trim() === "" || slash.run(body)) {
@@ -108,23 +133,11 @@ export function useComposer({ target, spaceId, threadId, label }: ComposerProps)
 		for (const itemId of spaceId ? (unread[spaceId] ?? []) : []) {
 			void actions.runById("inbox.done", contextOf({ itemId }));
 		}
-		let spaceTarget = target.kind === "channel" ? target.channelId : "";
-		if (target.kind === "direct") {
-			spaceTarget = target.conversationId;
-		} else if (target.kind === "self") {
-			spaceTarget = target.conversationId ?? "";
-			if (spaceTarget === "") {
-				// The first message to your own agent starts the conversation; the chat finds it once the list has it.
-				const started = await actions.runById(
-					"conversation.start",
-					contextOf({ handles: target.partnerHandle }),
-				);
-				if (!started?.ok) {
-					return;
-				}
-				spaceTarget = started.value as string;
-				await service.loadConversations();
-			}
+		const spaceTarget =
+			knownSpaceIdOf(target) ??
+			(target.kind === "self" ? await startSelfConversation(target.partnerHandle) : null);
+		if (spaceTarget === null) {
+			return;
 		}
 		void actions.runById(
 			"message.send",
@@ -139,6 +152,37 @@ export function useComposer({ target, spaceId, threadId, label }: ComposerProps)
 				}),
 			),
 		);
+	};
+
+	// Send later (#309): the same message, held by the hub until the time the picker chose. The draft goes only once the
+	// hub accepted it, so a refusal (too many scheduled, a secret) leaves the text where it is.
+	const schedule = async (input: { sendAt: string }) => {
+		const body = text;
+		if (!target || !me || body.trim() === "") {
+			return null;
+		}
+		const spaceTarget =
+			knownSpaceIdOf(target) ??
+			(target.kind === "self" ? await startSelfConversation(target.partnerHandle) : null);
+		if (spaceTarget === null) {
+			return null;
+		}
+		const result = await actions.runById(
+			"scheduled.schedule",
+			contextOf({
+				kind: target.kind === "channel" ? "channel" : "direct",
+				spaceId: spaceTarget,
+				threadId: threadId ?? "",
+				where,
+				threadTitle,
+				body,
+				sendAt: input.sendAt,
+			}),
+		);
+		if (result?.ok) {
+			change({ text: "", caret: 0, withoutAnswer: false });
+		}
+		return result;
 	};
 
 	const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -189,8 +233,18 @@ export function useComposer({ target, spaceId, threadId, label }: ComposerProps)
 			})),
 			activeId: suggestions.length > 0 ? `${listboxId}-${activeIndex}` : undefined,
 			answers: toReplyAnswers(asksHere, asker?.display_name ?? null, withoutAnswer),
+			// What Send later (#309) needs of this composer: its picker's scope, where the message goes, and the
+			// place its "Scheduled (n)" line is about.
+			later: {
+				scope: listboxId,
+				where,
+				canSchedule: target !== null && me !== null && text.trim() !== "",
+				spaceId,
+				threadId,
+			},
 		},
 		handlers: {
+			onSchedule: schedule,
 			onToggleAnswer: () =>
 				void actions.runById(
 					"message.toggleAnswer",

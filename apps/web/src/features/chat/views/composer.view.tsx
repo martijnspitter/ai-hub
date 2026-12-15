@@ -1,4 +1,5 @@
 import { translate } from "@/core/i18n/translate";
+import { ScheduledLineView, ScheduleLaterView } from "@/features/scheduled-messages";
 import { Button } from "@/shared/ui/button";
 import { Textarea } from "@/shared/ui/textarea";
 import { type ComposerProps, useComposer } from "../use-cases/use-composer.use-case";
@@ -36,9 +37,16 @@ export function ComposerView(props: ComposerProps) {
 				onKeyDown={handlers.onKeyDown}
 				className="max-h-72 min-h-12 flex-1 resize-none rounded-control border border-line bg-surface px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-focus"
 			/>
+			<ScheduleLaterView
+				scope={viewModel.later.scope}
+				where={viewModel.later.where}
+				canSchedule={viewModel.later.canSchedule}
+				onConfirm={handlers.onSchedule}
+			/>
 			<Button type="submit" variant="primary" disabled={!viewModel.canSend}>
 				{translate("chat.send")}
 			</Button>
+			<ScheduledLineView spaceId={viewModel.later.spaceId} threadId={viewModel.later.threadId} />
 			{viewModel.answers && (
 				<p className="flex basis-full items-center gap-2 text-ink-muted text-xs">
 					<span>{viewModel.answers.line}</span>

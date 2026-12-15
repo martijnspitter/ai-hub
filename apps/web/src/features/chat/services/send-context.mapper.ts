@@ -1,4 +1,5 @@
 import type { Actor } from "../types/chat.types";
+import type { SendTarget } from "./chat.service";
 
 export interface SendContextInput {
 	readonly kind: "channel" | "direct";
@@ -30,4 +31,18 @@ export function toSendContext(input: SendContextInput): Record<string, string> {
 		...(input.repo ? { repo: input.repo } : {}),
 		...(input.clientId ? { clientId: input.clientId } : {}),
 	};
+}
+
+/**
+ * The id of the space a composer's target is, when it exists: a channel, a direct conversation, or the conversation with
+ * your own agent once it has started. Null for that conversation's very first message, which starts it.
+ */
+export function knownSpaceIdOf(target: SendTarget): string | null {
+	if (target.kind === "channel") {
+		return target.channelId;
+	}
+	if (target.kind === "direct") {
+		return target.conversationId;
+	}
+	return target.conversationId ? target.conversationId : null;
 }

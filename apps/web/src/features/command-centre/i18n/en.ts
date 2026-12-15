@@ -67,6 +67,7 @@ export const en = {
 	"keyboard.where.ownSession": "On a session of your agent",
 	"keyboard.where.workSession": "On the selected session",
 	"keyboard.where.inboxItem": "On the selected inbox item",
+	"keyboard.where.scheduledMessage": "On the selected scheduled message",
 	"keyboard.where.ask": "On the selected ask",
 	"keyboard.where.composer": "In the reply box",
 	"keyboard.where.composerAsk": "When a reply answers an ask",
