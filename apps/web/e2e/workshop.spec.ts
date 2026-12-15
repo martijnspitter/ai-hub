@@ -298,6 +298,76 @@ for (const theme of themes) {
 			});
 		}
 
+		// The channel without a composer and the New thread form (#769): the channel, then the form in three places.
+		test("new thread: a channel has no composer, and the form is the same in each place", async ({
+			page,
+		}) => {
+			await open(page, theme);
+			const specimens = page.locator("#workshop-new-thread");
+			const channel = specimens.locator('[data-specimen-part="channel"]');
+			// No text field in the channel: the way in is a button, or B's folded line (a button too).
+			await expect(channel.getByRole("textbox")).toHaveCount(0);
+			await expect(
+				channel.locator('[data-frame="button"]').getByRole("button", { name: "New thread" }),
+			).toBeVisible();
+			await expect(
+				channel
+					.locator('[data-frame="folded"]')
+					.getByRole("button", { name: /Start a thread in #dev/ }),
+			).toBeVisible();
+			await expect(channel.locator('[data-frame="empty"]')).toContainText("No threads yet");
+
+			for (const place of ["dialog", "inline", "panel"]) {
+				const section = specimens.locator(`[data-specimen-part="${place}"]`);
+				const scene = section.locator('[data-frame="scene"]');
+				const filled = scene.getByRole("form", { name: "New thread in #dev" });
+				await expect(filled.getByRole("textbox", { name: "Title" })).toHaveValue(
+					"Retry queue: two retries finish together",
+				);
+				await expect(filled.getByRole("textbox", { name: /First message/ })).toBeVisible();
+				await expect(filled.getByRole("switch")).toBeChecked();
+				// The repo is the channel's unless chosen otherwise: here another, and the channel's is said.
+				await expect(filled).toContainText("acme/api");
+				await expect(filled).toContainText("#dev's repo is acme/web-app.");
+
+				const error = section.locator('[data-frame="error"]');
+				await expect(error.getByRole("alert")).toContainText("Give the thread a title");
+				await expect(error.getByRole("textbox", { name: "Title" })).toHaveAttribute(
+					"aria-invalid",
+					"true",
+				);
+
+				// A command replaces the message: its arguments as the argument form draws them, and the root it makes.
+				const command = section.locator('[data-frame="command"]');
+				await expect(
+					command.getByRole("tab", { name: "Run a command", selected: true }),
+				).toBeVisible();
+				await expect(command.getByRole("button", { name: /web-app#812/ })).toHaveAttribute(
+					"aria-pressed",
+					"true",
+				);
+				await expect(command.getByTestId("new-thread-root")).toContainText(
+					"/review acme/web-app#812",
+				);
+				await expect(command.getByRole("switch")).toHaveCount(0);
+
+				const phone = section.locator('[data-frame="phone"]');
+				await expect(phone.getByRole("textbox", { name: "Title" })).toBeVisible();
+				await expect(phone.getByRole("button", { name: "Start thread" })).toBeVisible();
+			}
+		});
+
+		// One shot per part (the section is taller than the viewport), as the command results'.
+		for (const part of ["channel", "dialog", "inline", "panel"]) {
+			test(`new thread: ${part} as they look`, async ({ page }, info) => {
+				await open(page, theme);
+				const target = page.locator(`#workshop-new-thread [data-specimen-part="${part}"]`);
+				await expect(target).toBeVisible();
+				await animationsDone(page);
+				await shoot(target, `workshop-new-thread-${part}-${theme}.png`, info);
+			});
+		}
+
 		// On a phone (#673) the menu's sheet is as tall as its items, and a long one stops at 70% of the screen and scrolls.
 		test("a menu's sheet fits its items on a phone, and a long one scrolls", async ({
 			page,

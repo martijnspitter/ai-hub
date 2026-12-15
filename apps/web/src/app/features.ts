@@ -25,6 +25,7 @@ import { handoffsFeature } from "@/features/handoffs";
 import { hubCommandsFeature } from "@/features/hub-commands";
 import { inboxFeature } from "@/features/inbox";
 import { membersFeature } from "@/features/members";
+import { newThreadFeature } from "@/features/new-thread";
 import { noticesFeature } from "@/features/notices";
 import { notificationsFeature } from "@/features/notifications";
 import { onboardingFeature } from "@/features/onboarding";
@@ -59,6 +60,7 @@ export const features = [
 	cardsFeature,
 	chatFeature,
 	commandResultsFeature,
+	newThreadFeature,
 	commandRunsFeature,
 	threadLifecycleFeature,
 	agentFeature,

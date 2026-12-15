@@ -373,6 +373,17 @@ run without its result, and `toResultMarkdown` is the card's text version for Co
 `ResultLayoutView`, `WaitingSectionsView`) hold no state; with `onReply` a finding and a hunk offer **Reply**. The workshop keeps its
 specimens (`CommandResultSpecimensView`): the frame queued, running, failed and superseded, then `/standup` and `/review` done.
 
+## new-thread
+A channel is a list of threads and **New thread** is a form (#769, still design: the specimens only, for the owner to pick where the form
+lives). The channel without a composer shows its name, topic, repo tag, members and threads, and one way in: a **New thread** button
+with its key (`C`) in the header, or B's folded line at the top of the list. The form: **Title** (required, the first line of the
+thread's root, at most 120 characters; optional with a command, whose line then stands in), **First message** (Markdown, optional) or
+**Run a command** (the command and its arguments in the argument form's look, and the two lines the thread will start with), **Repo**
+(the channel's by default, a picker like #522's) and **Ask my agent** (a mention of your agent; a message only). The workshop's
+specimens (`NewThreadSpecimensView`): the channel with its button, with the folded line and with no thread, then the form in three places,
+**A** a dialog (a sheet on a phone), **B** unfolded in the list, **C** the channel's side panel, each in context and as empty, with a
+command, with the title missing and on a phone. Pure samples (`newThreadSpecimens`), nothing from the hub; no events, commands or state.
+
 ## command-runs
 A command's run in a thread (#752, ADR-0038 amendment 2, point 5), live. **The result card:** a message with a `command_result@1` card
 is drawn by `CommandResultCardView` (the `cards` feature hands it the message id; chat leaves the body out, the card holds the headline),
@@ -389,4 +400,4 @@ composer focused. Entry point: a thread.
 
 ## theme, settings, notices, audit, workshop
 `theme`: `theme.set|cycle`, per browser, `data-theme` on `<html>`; a switch is instant (the theme-switch adapter holds transitions until it is painted, #692). `settings`: Settings pages (Profile, My agent,
-Notifications, Hub: Repos, Commands, Members, Connections, About, Audit log; see `repos` for Repos, `hub-commands` for Commands, `members` for Members and `connections` for Connections). `notices`: the toast stack. `audit`: the audit log view. `workshop`: dev-only component gallery (`/workshop`); below the page's own baselines it shows the reference tag (`shared/ui/reference-tag.tsx`, #729: every pull request state × CI as a split tag, every issue state and GitHub issue status as a rail, a long repo name, in a message and in an Overview row), the command result card's specimens (`command-results`, #752), and the scroll area (`shared/ui/scroll-area.tsx`, #754: at the top, scrolled, at the end, sideways, nothing to scroll).
+Notifications, Hub: Repos, Commands, Members, Connections, About, Audit log; see `repos` for Repos, `hub-commands` for Commands, `members` for Members and `connections` for Connections). `notices`: the toast stack. `audit`: the audit log view. `workshop`: dev-only component gallery (`/workshop`); below the page's own baselines it shows the reference tag (`shared/ui/reference-tag.tsx`, #729: every pull request state × CI as a split tag, every issue state and GitHub issue status as a rail, a long repo name, in a message and in an Overview row), the command result card's specimens (`command-results`, #752), the New thread form's (`new-thread`, #769: the channel without a composer and the form in three places), and the scroll area (`shared/ui/scroll-area.tsx`, #754: at the top, scrolled, at the end, sideways, nothing to scroll).
