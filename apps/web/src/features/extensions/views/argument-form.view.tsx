@@ -51,9 +51,7 @@ function ReferencePicks({
 						className={pickClass}
 					>
 						<span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-							<ReferenceTag tag={ref.tag} itemKey={ref.itemKey}>
-								{ref.label}
-							</ReferenceTag>
+							<ReferenceTag tag={ref.tag} itemKey={ref.itemKey} />
 						</span>
 						{ref.title && <span className="text-ink-muted text-xs">{ref.title}</span>}
 					</button>

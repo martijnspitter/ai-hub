@@ -177,7 +177,7 @@ test("a message link and an Overview row show one tag each, with the state and C
 		await expect(tag).toHaveAttribute("data-reference-tag", "split");
 		await expect(tag.locator('[data-reference-state="acme/web-app#812"]')).toHaveText("Open");
 		await expect(tag.locator('[data-reference-ci="acme/web-app#812"]')).toContainText("2/5");
-		await expect(tag).toContainText("Pull request");
+		await expect(tag).toContainText("pull request on GitHub");
 		await expect(tag).toContainText("CI failed · 2 of 5");
 		const box = await tag.boundingBox();
 		expect(box?.height).toBeLessThanOrEqual(24); // one line

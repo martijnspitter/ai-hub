@@ -143,12 +143,18 @@ for (const theme of themes) {
 				specimens
 					.locator("[data-reference-tag]")
 					.filter({ has: page.getByRole("link", { name, exact: true }) });
-			// A merged pull request whose CI failed: one split tag, the kind, the state and CI in it.
-			const merged = tagsOf("acme/web-app#819");
+			// A merged pull request whose CI failed: one split tag, the mark and short label (#754), the state and CI in it.
+			const merged = tagsOf("acme/web-app#819, pull request on GitHub");
 			await expect(merged).toHaveCount(2); // in the message and in the Overview
 			for (const tag of await merged.all()) {
 				await expect(tag).toHaveAttribute("data-reference-tag", "split");
-				await expect(tag).toContainText("Pull request");
+				await expect(tag.locator('[data-reference-provider="github"]')).toBeVisible();
+				await expect(tag.locator("[data-reference-label]")).toHaveAttribute(
+					"title",
+					"acme/web-app#819, pull request on GitHub",
+				);
+				await expect(tag.locator("[data-reference-repo]")).toHaveText("web-app");
+				await expect(tag.locator("[data-reference-number]")).toHaveText("#819");
 				await expect(tag).toContainText("Merged");
 				await expect(tag).toContainText("CI failed · 2 of 5");
 				await expect(tag.locator('[data-reference-tag-ci="failed"]')).toHaveAttribute(
@@ -158,12 +164,14 @@ for (const theme of themes) {
 				const box = await tag.boundingBox();
 				expect(box?.height).toBeLessThanOrEqual(24); // one line
 			}
-			// Issues, GitHub and Linear: a rail with the state in words, and no CI.
+			// Issues, GitHub and Linear: a rail with the state or status in words (#761), and no CI.
 			for (const [name, state] of [
-				["acme/web-app#826", "Open"],
-				["acme/web-app#827", "Closed"],
-				["ENG-1235", "In progress"],
-				["ENG-1236", "Done"],
+				["acme/web-app#826, issue on GitHub", "Open"],
+				["acme/web-app#827, issue on GitHub", "Closed"],
+				["acme/web-app#830, issue on GitHub", "In progress"],
+				["acme/web-app#833, issue on GitHub", "Duplicate"],
+				["ENG-1235, issue on Linear", "In progress"],
+				["ENG-1236, issue on Linear", "Done"],
 			] as const) {
 				const tags = tagsOf(name);
 				await expect(tags).toHaveCount(2);
@@ -174,11 +182,21 @@ for (const theme of themes) {
 				}
 			}
 			// An unknown state: the tag without its state part.
-			const unknown = tagsOf("acme/web-app#828");
+			const unknown = tagsOf("acme/web-app#834, pull request on GitHub");
 			await expect(unknown).toHaveCount(2);
 			for (const tag of await unknown.all()) {
 				await expect(tag).not.toHaveAttribute("data-reference-tag-state");
 			}
+			// A long repo name in the Overview's column: the name is cut, never the number (#754).
+			const long = specimens.locator("[data-reference-tag-overview] [data-reference-tag]").filter({
+				has: page.getByRole("link", {
+					name: "acme/web-app-with-a-long-name#836, pull request on GitHub",
+					exact: true,
+				}),
+			});
+			const cut = (el: Element) => el.scrollWidth > el.clientWidth;
+			expect(await long.locator("[data-reference-repo]").evaluate(cut)).toBe(true);
+			expect(await long.locator("[data-reference-number]").evaluate(cut)).toBe(false);
 			await shoot(specimens, `workshop-reference-tags-${theme}.png`, info);
 		});
 
@@ -237,7 +255,10 @@ for (const theme of themes) {
 				await expect(columns.getByRole("region", { name, exact: true })).toBeVisible();
 			}
 			await expect(
-				columns.getByRole("link", { name: "acme/web-app#812", exact: true }),
+				columns.getByRole("link", {
+					name: "acme/web-app#812, pull request on GitHub",
+					exact: true,
+				}),
 			).toBeVisible();
 
 			const review = specimens.locator('[data-specimen-part="review"]');

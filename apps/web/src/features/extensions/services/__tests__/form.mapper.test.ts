@@ -288,6 +288,7 @@ const item = (over: Partial<OverviewReference>): OverviewReference => ({
 	linkedBy: "message",
 	provider: "github",
 	status: null,
+	stateType: null,
 	assignee: null,
 	priority: null,
 	ci: { state: "passed", done: 5, total: 5, failed: 0 },
@@ -323,7 +324,6 @@ describe("a reference argument (#732)", () => {
 		expect(pr?.referencesNote).toBe("");
 		expect(pr?.references.map((r) => r.value)).toEqual(["acme/web-app#812", "acme/api#9"]);
 		expect(pr?.references[0]).toMatchObject({
-			label: "acme/web-app#812",
 			title: "Fix login",
 			itemKey: "acme/web-app#812",
 			tag: { kind: "pull", state: { label: "Open" }, ci: { status: "passed" } },

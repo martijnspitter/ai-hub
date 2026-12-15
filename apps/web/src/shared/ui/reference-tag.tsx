@@ -5,6 +5,9 @@
 // The look follows the kind; callers don't choose it. Colour is never the only signal: the state is in words, a pull
 // request's state has its own glyph, and CI has a glyph, a title (hover) and words for assistive technology. No copy
 // inside: the caller passes every word.
+// The label is short (#754): the provider's mark (GitHub, Linear) and `web-app#812`, `#826` or `ENG-1235`; the full name
+// (`acme/web-app#812, pull request on GitHub`) is its tooltip and what assistive technology reads. Where it doesn't fit,
+// the repo is cut, never the number.
 import type { ReactNode } from "react";
 import { cx } from "../lib/cx";
 import type { BadgeTone } from "./badge";
@@ -12,6 +15,17 @@ import { Icon, type IconName } from "./icon";
 
 /** What the tag points at: a pull request, an issue (GitHub or Linear), or a GitHub item of unknown kind. */
 export type ReferenceTagKind = "pull" | "issue" | "either";
+
+/** Where the item lives: its mark before the label. */
+type ReferenceTagProvider = "github" | "linear";
+
+/** What the tag shows as its label: `web-app` and `#812`, or no repo and `#826` or `ENG-1235`. */
+interface ReferenceTagLabel {
+	/** The repo without its owner (`web-app`), cut first where the tag doesn't fit; empty when the label has none. */
+	readonly repo: string;
+	/** `#812`, `ENG-1235`: always shown in full. */
+	readonly number: string;
+}
 
 export interface ReferenceTagState {
 	/** "Merged", "In progress": the provider's word, translated where it is ours. */
@@ -34,11 +48,17 @@ export interface ReferenceTagCI {
 	readonly short: string;
 }
 
-/** Everything a tag shows but its label: what the mappers give. */
+/** Everything a tag shows: what the mappers give. */
 export interface ReferenceTagViewModel {
 	readonly kind: ReferenceTagKind;
-	/** "Pull request", "Linear issue": said before the label to assistive technology, and the kind glyph's title. */
+	/** "Pull request", "Linear issue": the title of an issue's state glyph. */
 	readonly kindLabel: string;
+	readonly provider: ReferenceTagProvider;
+	/** "GitHub", "Linear": the mark's title. */
+	readonly providerLabel: string;
+	readonly label: ReferenceTagLabel;
+	/** "acme/web-app#812, pull request on GitHub": the label's tooltip and what assistive technology reads for it. */
+	readonly name: string;
 	/** Null while the state is unknown: the tag without its state part. */
 	readonly state: ReferenceTagState | null;
 	/** A pull request's checks; null when the hub knows of none. */
@@ -85,8 +105,8 @@ export interface ReferenceTagProps {
 	readonly tag: ReferenceTagViewModel;
 	/** The item's key (`acme/web-app#12`, `linear:ENG-1234`): marks the state and CI parts for tests and styles. */
 	readonly itemKey?: string | undefined;
-	/** The label: the link (`ReferenceLink`) or its text. */
-	readonly children: ReactNode;
+	/** Wraps the label in its link (`ReferenceLink`); without it the label is text. */
+	readonly children?: ((label: ReactNode) => ReactNode) | undefined;
 	readonly className?: string;
 }
 
@@ -94,7 +114,42 @@ type BodyProps = Omit<ReferenceTagProps, "className">;
 
 const hidden = "sr-only";
 const glyph = "size-3.5";
-const labelClass = "min-w-0 truncate font-mono";
+
+/**
+ * The provider's mark, then the label: the repo, cut first, and the number, never cut. The link (when there is one)
+ * holds the label only, so its accessible name is the full name; the visible short form is hidden from assistive
+ * technology. The link becomes a flex box that may shrink (`*:`), or the repo could not be cut inside it.
+ */
+function Label({ tag, children }: { tag: ReferenceTagViewModel; children: BodyProps["children"] }) {
+	const { label, name } = tag;
+	const text = (
+		<span title={name} data-reference-label="" className="flex min-w-0">
+			{label.repo !== "" && (
+				<span aria-hidden="true" data-reference-repo="" className="min-w-0 truncate">
+					{label.repo}
+				</span>
+			)}
+			<span aria-hidden="true" data-reference-number="" className="shrink-0">
+				{label.number}
+			</span>
+			<span className={hidden}>{name}</span>
+		</span>
+	);
+	return (
+		<span className="inline-flex min-w-0 items-center gap-1">
+			<span
+				title={tag.providerLabel}
+				data-reference-provider={tag.provider}
+				className="inline-flex shrink-0 text-ink-muted"
+			>
+				<Icon name={tag.provider} className={glyph} />
+			</span>
+			<span className="flex min-w-0 font-mono text-ink *:flex *:min-w-0">
+				{children ? children(text) : text}
+			</span>
+		</span>
+	);
+}
 
 /** The CI part: its mark and its count. */
 function CIMark({
@@ -121,17 +176,14 @@ function CIMark({
 	);
 }
 
-/** A pull request: two-tone, the label, then the state in words on its tint, then CI with its count. */
-function Split({ tag: { kind, kindLabel, state, ci }, itemKey, children }: BodyProps) {
+/** A pull request: two-tone, the mark and the label, then the state in words on its tint, then CI with its count. */
+function Split({ tag, itemKey, children }: BodyProps) {
+	const { state, ci } = tag;
 	const part = "gap-1 border-line border-l px-1.5 font-medium";
 	return (
 		<>
-			<span className="inline-flex min-w-0 items-center gap-1 px-1.5 text-ink">
-				<span title={kindLabel} className="inline-flex shrink-0 text-ink-muted">
-					<Icon name={kindIcons[kind]} className={glyph} />
-				</span>
-				<span className={hidden}>{kindLabel}</span>
-				<span className={labelClass}>{children}</span>
+			<span className="inline-flex min-w-0 items-center px-1.5">
+				<Label tag={tag}>{children}</Label>
 			</span>
 			{state && (
 				<span
@@ -155,10 +207,11 @@ function Split({ tag: { kind, kindLabel, state, ci }, itemKey, children }: BodyP
 }
 
 /**
- * An issue: a stub with a stripe in the state's colour, its glyph (the circle dot, the check once closed), the label and
- * the state in words.
+ * An issue: a stub with a stripe in the state's colour, its glyph (the circle dot, the check once done), the mark and the
+ * label, and the state in words.
  */
-function Rail({ tag: { kind, kindLabel, state, ci }, itemKey, children }: BodyProps) {
+function Rail({ tag, itemKey, children }: BodyProps) {
+	const { kind, kindLabel, state, ci } = tag;
 	return (
 		<>
 			<span
@@ -167,8 +220,7 @@ function Rail({ tag: { kind, kindLabel, state, ci }, itemKey, children }: BodyPr
 			>
 				<Icon name={state?.icon ?? kindIcons[kind]} className={glyph} />
 			</span>
-			<span className={hidden}>{kindLabel}</span>
-			<span className={cx(labelClass, "text-ink")}>{children}</span>
+			<Label tag={tag}>{children}</Label>
 			{state && (
 				<span
 					data-reference-state={itemKey}
@@ -182,7 +234,10 @@ function Rail({ tag: { kind, kindLabel, state, ci }, itemKey, children }: BodyPr
 	);
 }
 
-/** One pull request or issue as one tag: its kind, its label (the link), its state and, for a pull request, its CI. */
+/**
+ * One pull request or issue as one tag: its kind, its provider's mark and short label (inside the link `children` makes
+ * of it), its state and, for a pull request, its CI.
+ */
 export function ReferenceTag({ tag, itemKey, children, className }: ReferenceTagProps) {
 	const split = tag.kind === "pull";
 	return (

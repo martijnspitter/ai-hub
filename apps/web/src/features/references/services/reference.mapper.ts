@@ -17,12 +17,30 @@ type Key = Parameters<typeof translate>[0];
 interface KindWords {
 	readonly kind: ReferenceTagKind;
 	readonly label: Key;
+	/** "acme/web-app#812, pull request on GitHub": the tag's full name (#754). */
+	readonly name: Key;
 }
 
-const pull: KindWords = { kind: "pull", label: "overview.references.kind.pull_request" };
-const issue: KindWords = { kind: "issue", label: "overview.references.kind.issue" };
-const either: KindWords = { kind: "either", label: "overview.references.kind.either" };
-const linear: KindWords = { kind: "issue", label: "overview.references.kind.linear" };
+const pull: KindWords = {
+	kind: "pull",
+	label: "overview.references.kind.pull_request",
+	name: "overview.references.name.pull_request",
+};
+const issue: KindWords = {
+	kind: "issue",
+	label: "overview.references.kind.issue",
+	name: "overview.references.name.issue",
+};
+const either: KindWords = {
+	kind: "either",
+	label: "overview.references.kind.either",
+	name: "overview.references.name.either",
+};
+const linear: KindWords = {
+	kind: "issue",
+	label: "overview.references.kind.linear",
+	name: "overview.references.name.linear",
+};
 
 /** A state in words, its tone, and a pull request's glyph for it. A closed issue is done or not planned: quiet, not red. */
 const referenceStates: Record<
@@ -48,7 +66,10 @@ const linkedByKeys: Record<string, Key> = {
 };
 
 /** What a reference tag is drawn from: the Overview's item, or an event line's card (#729). */
-type TagSource = Pick<OverviewReference, "kind" | "state" | "provider" | "status" | "ci">;
+type TagSource = Pick<
+	OverviewReference,
+	"kind" | "repo" | "number" | "state" | "provider" | "status" | "stateType" | "ci"
+>;
 
 const isLinear = (item: Pick<OverviewReference, "provider">) => item.provider === "linear";
 
@@ -121,33 +142,91 @@ function stateOf(state: string, kind: ReferenceTagKind): ReferenceTagState | nul
 /** An issue's glyph, GitHub's and Linear's alike: the circle dot while it is open, the check once it is closed. */
 const issueIcon = (state: string): IconName => (state === "closed" ? "done" : "issue");
 
+type StatusLook = Pick<ReferenceTagState, "tone" | "icon">;
+
+const waiting: StatusLook = { tone: "neutral", icon: "issue" };
+const started: StatusLook = { tone: "accent", icon: "issue" };
+const completed: StatusLook = { tone: "success", icon: "done" };
+const dropped: StatusLook = { tone: "neutral", icon: "done" };
+
 /**
- * A Linear issue's state is the team's own word for its status ("In progress"); the tone says whether it is still open
- * or completed or canceled (ADR-0037, #643). A hub that sends no status gets the plain state.
+ * An issue status's look by what kind of status it is (#761): GitHub's categories and Linear's state types alike, never by
+ * its name (a team or a repo can rename it). Waiting (in triage, the backlog, planned, not started) is quiet, started is
+ * the accent, completed is a success, and not planned, a duplicate or canceled is closed but quiet.
  */
-function linearStateOf(item: TagSource): ReferenceTagState | null {
-	if (item.state !== "open" && item.state !== "closed") {
+const statusLooks: Readonly<Record<string, StatusLook>> = {
+	triage: waiting,
+	backlog: waiting,
+	planned: waiting,
+	unstarted: waiting,
+	started,
+	completed,
+	not_planned: dropped,
+	duplicate: dropped,
+	canceled: dropped,
+};
+
+/** Today's look of an issue without a status we know the kind of: open or closed, Linear's open in the accent. */
+function plainIssueState(item: TagSource): ReferenceTagState | null {
+	const plain = stateOf(item.state, "issue");
+	if (!plain) {
 		return null;
 	}
-	const tone: BadgeTone = item.state === "open" ? "accent" : "neutral";
-	return {
-		label: item.status || (stateOf(item.state, "issue")?.label ?? ""),
-		tone,
-		icon: issueIcon(item.state),
-	};
+	if (!isLinear(item)) {
+		return plain;
+	}
+	return { ...plain, tone: item.state === "open" ? "accent" : "neutral" };
+}
+
+/**
+ * An issue's state, GitHub's and Linear's alike (#761): its status in the provider's own word ("In progress") with the
+ * tone and glyph of its kind (`stateType`). A status of a kind we don't know keeps its word with the open or closed
+ * look; without a status the tag says open or closed (ADR-0037, #643).
+ */
+function issueStatusOf(item: TagSource): ReferenceTagState | null {
+	const look = item.status && item.stateType ? statusLooks[item.stateType] : undefined;
+	if (item.status && look) {
+		return { label: item.status, ...look };
+	}
+	const plain = plainIssueState(item);
+	return plain && item.status ? { ...plain, label: item.status } : plain;
+}
+
+/** The repo without its owner: `acme/web-app` → `web-app`. */
+const repoName = (repo: string): string => repo.slice(repo.lastIndexOf("/") + 1);
+
+/**
+ * The tag's short label and full name (#754): a pull request (or an item that may be one) by its repo without the owner
+ * and its number (`web-app#812`), a GitHub issue by its number (`#826`), a Linear issue by its key (`ENG-1235`); the
+ * full name says all of it ("acme/web-app#812, pull request on GitHub").
+ */
+function labelOf(item: TagSource, words: KindWords): Pick<ReferenceTagViewModel, "label" | "name"> {
+	const linearIssue = isLinear(item);
+	const full = linearIssue ? `${item.repo}-${item.number}` : `${item.repo}#${item.number}`;
+	const label = linearIssue
+		? { repo: "", number: full }
+		: { repo: words.kind === "issue" ? "" : repoName(item.repo), number: `#${item.number}` };
+	return { label, name: translate(words.name, { item: full }) };
 }
 
 /**
  * The item as one reference tag (#729): a pull request (split: its state and CI), an issue, GitHub or Linear (rail:
- * its state, the circle dot or, once closed, the check), or an item of unknown kind. The state is null when the hub says `unknown` or one we don't know.
+ * its status, the circle dot or, once done, the check), or an item of unknown kind, each with its provider's mark and
+ * its short label (#754). The state is null when the hub says `unknown` or one we don't know.
  */
 export function referenceTag(item: TagSource): ReferenceTagViewModel {
 	const ci = ciOf(item);
-	const { kind, label } = kindOf(item, ci);
+	const words = kindOf(item, ci);
+	const linearIssue = isLinear(item);
 	return {
-		kind,
-		kindLabel: translate(label),
-		state: isLinear(item) ? linearStateOf(item) : stateOf(item.state, kind),
+		kind: words.kind,
+		kindLabel: translate(words.label),
+		provider: linearIssue ? "linear" : "github",
+		providerLabel: translate(
+			linearIssue ? "overview.references.provider.linear" : "overview.references.provider.github",
+		),
+		...labelOf(item, words),
+		state: words.kind === "issue" ? issueStatusOf(item) : stateOf(item.state, words.kind),
 		ci,
 	};
 }
@@ -187,7 +266,6 @@ export function referenceRow(item: OverviewReference): ReferenceRowViewModel {
 	const tag = referenceTag(item);
 	return {
 		key: item.url,
-		label: item.label,
 		title: item.title,
 		url: item.url,
 		itemKey: isLinear(item) ? linearItemKey(item.label) : itemKey(item.repo, item.number),

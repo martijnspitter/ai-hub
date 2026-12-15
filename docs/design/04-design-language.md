@@ -314,9 +314,14 @@ The owner answers asks and approvals from a phone, so below 768px the shell chan
   issues", and the item of an event line, is **one tag** with the state and CI inside it, unlike every other tag (`Badge`). A pull request is **split**:
   its glyph and label, its state on its tint (open `success`, draft `neutral`, merged `accent`, closed `danger`, each with
   its own glyph), then CI (passed, failed or running, with "2/5"; the whole result as its title and for screen readers).
-  An issue, GitHub or Linear, is a **rail**: a stripe in its state's colour, the circle dot (the check once closed; closed
-  stays neutral), the label and the state in words. An unknown state leaves the state part out. The word is always there,
-  never colour alone (`shared/ui/reference-tag.tsx`).
+  An issue, GitHub or Linear, is a **rail**: a stripe in its state's colour, the circle dot (the check once done), the label
+  and its status in GitHub's or Linear's word (#761), the look from the status's kind, never its name: waiting (triage, backlog,
+  planned, not started) `neutral`, started `accent`, completed `success`, not planned, duplicate or canceled `neutral` with the
+  check; without a status, open or closed. An unknown state leaves the state part out. The word is always there,
+  never colour alone (`shared/ui/reference-tag.tsx`). **The label is short** (#754): a GitHub or Linear mark (our
+  own neutral outline glyphs, monochrome, never a vendor's logo file) and `web-app#812` (a pull request: the repo without its
+  owner), `#826` (a GitHub issue) or `ENG-1235`; the full name ("acme/web-app#812, pull request on GitHub") is its tooltip and
+  what a screen reader reads. Where it doesn't fit, the repo is cut, never the number.
 - **Motion.** Drawer and sheet slide in 220–240ms; none under `prefers-reduced-motion`.
 - **Themes.** Light, dark and high contrast come from the same tokens; the prototype includes all three.
 

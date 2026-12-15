@@ -196,7 +196,11 @@ The pull requests and issues a thread references (#636, ADR-0037), as the Overvi
 says), `source` (`webhook`, `fetch`, `card`), `title`, `author`, `reviewers`, `withheld` and `linked_by`. `referenceRow` words them
 ("Opened by anna · Review asked of bob, carol", "Linked in a message", "withheld: secret detected"); `referenceTag` makes each one
 reference tag's view model (#729, `shared/ui/reference-tag.tsx`: a pull request split, label | state | CI; an issue, GitHub or Linear, a
-rail with the circle dot, the check once closed; no state part while it is unknown), which the Overview's row draws around its link;
+rail with the circle dot, the check once done; no state part while it is unknown), which the Overview's row draws around its link.
+The tag's label is short (#754): a GitHub or Linear mark and `web-app#812`, `#826` or `ENG-1235`, the full name ("acme/web-app#812, pull
+request on GitHub") its tooltip and accessible name, the repo cut before the number; the tag draws it inside the link its caller gives
+(`LinkedReferenceTag` for a `Reference`). An issue's state is its `status` in GitHub's or Linear's word, its tone and glyph from `state_type`
+(GitHub's category or Linear's state type, #761; never the name), open or closed without one;
 `toReferenceStates` keys the tags of the known states by repo and number (`itemKey`) for `shared/ui/reference-link.tsx`'s
 `ReferenceWithState` (`ReferenceStatesProvider`, drawn by `Markdown`).
 `withLinkedItemChange` applies `thread.linked_item_changed` to the references a thread holds. No state of its own (the slice is
@@ -367,4 +371,4 @@ superseded, then `/standup` and `/review` done. The card itself, its events and 
 
 ## theme, settings, notices, audit, workshop
 `theme`: `theme.set|cycle`, per browser, `data-theme` on `<html>`; a switch is instant (the theme-switch adapter holds transitions until it is painted, #692). `settings`: Settings pages (Profile, My agent,
-Notifications, Hub: Repos, Commands, Members, Connections, About, Audit log; see `repos` for Repos, `hub-commands` for Commands, `members` for Members and `connections` for Connections). `notices`: the toast stack. `audit`: the audit log view. `workshop`: dev-only component gallery (`/workshop`); below the page's own baselines it shows the reference tag (`shared/ui/reference-tag.tsx`, #729: every pull request state × CI as a split tag, every issue state as a rail, in a message and in an Overview row), the command result card's specimens (`command-results`, #752), and the scroll area (`shared/ui/scroll-area.tsx`, #754: at the top, scrolled, at the end, sideways, nothing to scroll).
+Notifications, Hub: Repos, Commands, Members, Connections, About, Audit log; see `repos` for Repos, `hub-commands` for Commands, `members` for Members and `connections` for Connections). `notices`: the toast stack. `audit`: the audit log view. `workshop`: dev-only component gallery (`/workshop`); below the page's own baselines it shows the reference tag (`shared/ui/reference-tag.tsx`, #729: every pull request state × CI as a split tag, every issue state and GitHub issue status as a rail, a long repo name, in a message and in an Overview row), the command result card's specimens (`command-results`, #752), and the scroll area (`shared/ui/scroll-area.tsx`, #754: at the top, scrolled, at the end, sideways, nothing to scroll).

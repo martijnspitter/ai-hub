@@ -96,7 +96,13 @@ function linearEvent(data: Record<string, unknown>, item: string) {
  * (a Linear status in the team's own word) and, after a finished CI, how it came out.
  */
 function tagOf(
-	data: Record<string, unknown> & { source: string; kind: string; state: string },
+	data: Record<string, unknown> & {
+		source: string;
+		kind: string;
+		state: string;
+		repo: string;
+		number: number;
+	},
 	label: string,
 	url: string | null,
 	ci: ReferenceTagCI | null,
@@ -105,9 +111,12 @@ function tagOf(
 	const status = linear ? (text(data.status) ?? text(data.change)) : null;
 	const tag = referenceTag({
 		kind: data.kind,
+		repo: data.repo,
+		number: data.number,
 		state: data.state,
 		provider: data.source,
 		status,
+		stateType: null,
 		ci: null,
 	});
 	const reference = url
@@ -115,7 +124,7 @@ function tagOf(
 			? linearReference(url, `linear:${label}`)
 			: referenceFromUrl(url)
 		: null;
-	return { label, url, reference, view: ci ? { ...tag, ci } : tag };
+	return { url, reference, view: ci ? { ...tag, ci } : tag };
 }
 
 /** The card is the hub's own entry; a shape we don't know is left out (the notice's body stands for it). */
@@ -131,7 +140,14 @@ export function toExternalEventV1(data: unknown, key: string, body = ""): CardVi
 	) {
 		return null;
 	}
-	const fields = { ...data, source: data.source, kind: data.kind, state: data.state };
+	const fields = {
+		...data,
+		source: data.source,
+		kind: data.kind,
+		state: data.state,
+		repo: data.repo,
+		number: data.number,
+	};
 	const source = translate(externalSources[data.source]);
 	const withheld = data.title_withheld === true;
 	const linear = data.source === "linear";

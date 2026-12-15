@@ -1,10 +1,7 @@
-import type { components } from "@/shared/api/schema.gen";
-import type { OverviewReference } from "../types/reference.types";
+import type { OverviewReference, ThreadReference } from "../types/reference.types";
 
 /** A `ThreadReference` of the API as the app holds it. */
-export function toOverviewReference(
-	r: components["schemas"]["ThreadReference"],
-): OverviewReference {
+export function toOverviewReference(r: ThreadReference): OverviewReference {
 	return {
 		kind: r.kind,
 		repo: r.repo,
@@ -20,6 +17,7 @@ export function toOverviewReference(
 		linkedBy: r.linked_by ?? null,
 		provider: r.provider ?? null,
 		status: r.status ?? null,
+		stateType: r.state_type ?? null,
 		assignee: r.assignee ?? null,
 		priority: r.priority ?? null,
 		ci: r.ci

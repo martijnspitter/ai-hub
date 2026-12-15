@@ -1,5 +1,8 @@
 // The one icon set: Lucide (ISC), 24px outline glyphs at a 1.75 stroke, drawn at 16px. Only the icons listed here are
-// bundled; add one by importing it here and naming it, never import `lucide-react` anywhere else.
+// bundled; add one by importing it here and naming it, never import `lucide-react` anywhere else. The provider marks
+// (`github`, `linear`, #754) are ours, drawn in the same style: neutral, outline, monochrome (`currentColor`), never a
+// vendor's logo file.
+
 import {
 	Activity,
 	Archive,
@@ -48,7 +51,48 @@ import {
 	ZoomIn,
 	ZoomOut,
 } from "lucide-react";
+import type { ReactNode, SVGProps } from "react";
 import { cx } from "../lib/cx";
+
+type MarkProps = Pick<SVGProps<SVGSVGElement>, "className" | "strokeWidth">;
+
+/** A mark on the Lucide grid: 24px, round caps and joins, the stroke in the current colour; decorative, like every icon. */
+function Mark({ children, ...props }: MarkProps & { children: ReactNode }) {
+	return (
+		<svg
+			aria-hidden="true"
+			xmlns="http://www.w3.org/2000/svg"
+			viewBox="0 0 24 24"
+			fill="none"
+			stroke="currentColor"
+			strokeLinecap="round"
+			strokeLinejoin="round"
+			{...props}
+		>
+			{children}
+		</svg>
+	);
+}
+
+/** GitHub, as a reference tag's provider (#754): a cat's head over a stem and its tail, our own outline. */
+function GitHubMark(props: MarkProps) {
+	return (
+		<Mark {...props}>
+			<path d="M12 15c-4.4 0-7-2-7-5.5 0-1.6.3-3.1 1-4.5 1.3.3 2.5 1 3.3 1.7a12 12 0 0 1 5.4 0C15.5 6 16.7 5.3 18 5c.7 1.4 1 2.9 1 4.5 0 3.5-2.6 5.5-7 5.5Z" />
+			<path d="M10 15v6M14 15v6M10 18.5c-2.5.8-4 0-5-1.5" />
+		</Mark>
+	);
+}
+
+/** Linear, as a reference tag's provider (#754): a circle with two parallel strokes across its lower left, our own outline. */
+function LinearMark(props: MarkProps) {
+	return (
+		<Mark {...props}>
+			<circle cx="12" cy="12" r="9" />
+			<path d="M3.9 8.1 15.9 20.1M3 11.5l9.5 9.5" />
+		</Mark>
+	);
+}
 
 const icons = {
 	work: Activity,
@@ -97,6 +141,8 @@ const icons = {
 	panelLeftOpen: PanelLeftOpen,
 	panelRightClose: PanelRightClose,
 	panelRightOpen: PanelRightOpen,
+	github: GitHubMark,
+	linear: LinearMark,
 } as const;
 
 export type IconName = keyof typeof icons;

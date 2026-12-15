@@ -362,6 +362,7 @@ describe("a form's thread references (#732)", () => {
 			linkedBy: "message",
 			provider: null,
 			status: null,
+			stateType: null,
 			assignee: null,
 			priority: null,
 			ci: null,

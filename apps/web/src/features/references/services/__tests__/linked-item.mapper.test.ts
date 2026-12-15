@@ -17,6 +17,7 @@ const open: OverviewReference = {
 	linkedBy: "message",
 	provider: null,
 	status: null,
+	stateType: null,
 	assignee: null,
 	priority: null,
 	ci: null,
@@ -66,6 +67,7 @@ describe("withLinkedItemChange", () => {
 			state: "open",
 			provider: "linear",
 			status: "Todo",
+			stateType: null,
 			assignee: "anna",
 			priority: "High",
 			linkedBy: "link",
@@ -81,6 +83,7 @@ describe("withLinkedItemChange", () => {
 				previous_state: "Todo",
 				change: "In progress",
 				status: "In progress",
+				stateType: null,
 				assignee: "bob",
 				priority: "Urgent",
 				url: issue.url,
@@ -94,6 +97,7 @@ describe("withLinkedItemChange", () => {
 				{
 					...issue,
 					status: "In progress",
+					stateType: null,
 					assignee: "bob",
 					priority: "Urgent",
 					source: "webhook",
@@ -157,5 +161,21 @@ describe("CI in a linked item change (#646)", () => {
 		);
 		expect(passed?.ci).toEqual({ state: "passed", done: 5, total: 5, failed: 0 });
 		expect(withLinkedItemChange([passed ?? open], changed())[0]?.ci).toBeNull();
+	});
+});
+
+describe("an issue's status in a linked item change (#761)", () => {
+	it("takes a GitHub issue's status and its kind, and none when the event carries none", () => {
+		const issue = { ...open, kind: "issue", state: "open" };
+		const [moved] = withLinkedItemChange(
+			[issue],
+			changed({ kind: "issue", state: "open", status: "In review", state_type: "started" }),
+		);
+		expect(moved).toMatchObject({ status: "In review", stateType: "started" });
+		const [plain] = withLinkedItemChange(
+			[moved ?? issue],
+			changed({ kind: "issue", state: "open" }),
+		);
+		expect(plain).toMatchObject({ status: null, stateType: null });
 	});
 });

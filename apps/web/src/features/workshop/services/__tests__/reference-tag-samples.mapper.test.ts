@@ -25,15 +25,21 @@ describe("referenceTagSpecimens", () => {
 		}
 	});
 
-	it("has a GitHub issue's and a Linear issue's states, each a rail without CI", () => {
+	it("has a GitHub issue's states and statuses and a Linear issue's statuses, each a rail without CI", () => {
 		const issues = [...samplesOf("issue"), ...samplesOf("linear")];
-		expect(issues.map((s) => s.tag.state?.label)).toEqual([
-			"Open",
-			"Closed",
-			"Todo",
-			"In progress",
-			"Done",
-			"Canceled",
+		expect(issues.map((s) => [s.tag.state?.label, s.tag.state?.tone])).toEqual([
+			["Open", "success"],
+			["Closed", "neutral"],
+			["Backlog", "neutral"],
+			["Todo", "neutral"],
+			["In progress", "accent"],
+			["Done", "success"],
+			["Not planned", "neutral"],
+			["Duplicate", "neutral"],
+			["Todo", "neutral"],
+			["In progress", "accent"],
+			["Done", "success"],
+			["Canceled", "neutral"],
 		]);
 		expect(issues.every((s) => s.tag.kind === "issue" && s.tag.ci === null)).toBe(true);
 	});
@@ -50,6 +56,12 @@ describe("referenceTagSpecimens", () => {
 		expect(samplesOf("unknown").map((s) => [s.tag.kind, s.tag.state])).toEqual([
 			["pull", null],
 			["either", null],
+		]);
+	});
+
+	it("has a pull request of a repo whose name is too long, labelled by the name and the number", () => {
+		expect(samplesOf("long").map((s) => s.tag.label)).toEqual([
+			{ repo: "web-app-with-a-long-name", number: expect.stringMatching(/^#\d+$/) },
 		]);
 	});
 
