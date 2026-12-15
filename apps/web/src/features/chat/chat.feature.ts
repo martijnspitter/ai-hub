@@ -108,7 +108,9 @@ function registerChatFeature(container: Container, bus: CommandBus): void {
 		.register(ChatServiceToken, (c) => new ChatService(c.resolve(CommandBusToken)));
 	container
 		.resolve(ThenOpenRegistryToken)
-		.register(CreateDirectConversationCommand, (_, id) => paths.conversation(id));
+		.register(CreateDirectConversationCommand, (_, id) => paths.conversation(id))
+		// A new thread started from the New thread form (#769) opens at once, found by its id alone.
+		.register(PostMessageCommand, (_, messageId) => paths.thread(messageId));
 	const adapter = container.resolve(ChatAdapterToken);
 	const drafts = container.resolve(DraftStorageAdapterToken);
 	bus

@@ -2,9 +2,11 @@ import { defineCommandForm } from "@/core/actions/command-view";
 import { HubApiClientToken } from "@/core/adapters/hub-api.adapter";
 import type { CommandBus } from "@/core/commands/command-bus";
 import { CommandBusToken } from "@/core/commands/command-bus";
+import { ThenOpenRegistryToken } from "@/core/commands/then-open";
 import type { Container } from "@/core/di/container";
 import { defineFeature } from "@/core/di/feature";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
+import { paths } from "@/shared/lib/paths";
 import { extensionsActions } from "./actions/extensions.action";
 import { createExtensionsAdapter, ExtensionsAdapterToken } from "./adapters/extensions.adapter";
 import { ChangeFormCommand, changeFormHandler } from "./commands/change-form.command";
@@ -38,6 +40,10 @@ function registerExtensionsFeature(container: Container, bus: CommandBus): void 
 			ExtensionsServiceToken,
 			(c) => new ExtensionsService(c.resolve(CommandBusToken), c.resolve(ViewScopeServiceToken)),
 		);
+	// A command started in a new thread (`space`, #769) opens the thread the hub made for it.
+	container
+		.resolve(ThenOpenRegistryToken)
+		.register(RunCommandCommand, (_, threadId) => paths.thread(threadId));
 	const adapter = container.resolve(ExtensionsAdapterToken);
 	bus
 		.register(ListCommandsCommand, ListCommandsCommand.handler(adapter))

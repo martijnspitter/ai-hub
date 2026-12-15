@@ -105,6 +105,9 @@ link, with the values its command needs; it appears in the command centre only w
 | `channel.toggleMute` | Mute or unmute the channel | Everywhere |  | `set_channel_notify` |
 | `channel.toggleFollow` | Follow or unfollow the channel | Everywhere |  | `set_channel_notify` |
 | `channel.toggleArchived` | Show or hide a channel's archived threads | In a channel's threads |  | `navigate` |
+| `newThread.open` | New thread in this channel | In a channel's threads | `c` | `change_new_thread` |
+| `newThread.chooseRepo` | Choose the repo of the new thread | In the New thread form |  | `open_command_view` |
+| `newThread.setRepo` | Start the new thread in this repo | Everywhere |  | `change_new_thread` |
 | `references.chooseCreateThread` | Start a thread from a Linear issue… | In a channel's threads |  | `open_command_view` |
 | `references.createThread` | Start a thread from a Linear issue | Everywhere |  | `create_thread_from_issue` |
 
@@ -163,8 +166,6 @@ link, with the values its command needs; it appears in the command centre only w
 |---|---|---|---|---|
 | `composer.mention` | Mention someone in the reply | In the reply box |  | `append_to_draft` |
 | `composer.quote` | Quote in the reply | In the reply box |  | `append_to_draft` |
-| `composer.chooseRepo` | Start in another repo… | When a new thread is being written | `mod+shift+g` | `open_command_view` |
-| `composer.setRepo` | Start the thread in this repo | Everywhere |  | `change_draft` |
 | `message.send` | Send the message | Everywhere | `mod+enter` | `reply_to_thread` |
 | `message.toggleAnswer` | Answer the ask with this reply, or reply without answering | When a reply answers an ask | `mod+alt+a` | `change_draft` |
 | `message.discard` | Discard a message that wasn't sent | Everywhere |  | `discard_pending_message` |

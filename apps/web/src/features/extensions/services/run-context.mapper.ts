@@ -11,12 +11,20 @@ export function toRunContext(request: {
 	readonly args: Readonly<Record<string, string>>;
 	/** Asked from a form: it shows a refusal itself, so no notice. */
 	readonly form?: boolean;
+	/** The channel to start a new thread in, instead of `threadId` (#769), and that thread's first line. */
+	readonly spaceId?: string;
+	readonly title?: string;
+	/** Open the thread once it ran. */
+	readonly open?: boolean;
 }): Record<string, string> {
 	return {
 		extensionId: request.extensionId,
 		commandId: request.commandId,
 		threadId: request.threadId,
 		...(request.form ? { form: "true" } : {}),
+		...(request.spaceId ? { spaceId: request.spaceId } : {}),
+		...(request.title ? { title: request.title } : {}),
+		...(request.open ? { open: "true" } : {}),
 		...Object.fromEntries(
 			Object.entries(request.args).map(([id, value]) => [runArgKey(id), value]),
 		),

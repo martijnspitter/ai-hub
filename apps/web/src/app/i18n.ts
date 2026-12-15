@@ -21,6 +21,7 @@ import { en as hubCommands } from "@/features/hub-commands/i18n/en";
 import { en as inbox } from "@/features/inbox/i18n/en";
 import { en as members } from "@/features/members/i18n/en";
 import { en as newThread } from "@/features/new-thread/i18n/en";
+import { en as newThreadSpecimens } from "@/features/new-thread-specimens/i18n/en";
 import { en as notices } from "@/features/notices/i18n/en";
 import { en as notifications } from "@/features/notifications/i18n/en";
 import { en as onboarding } from "@/features/onboarding/i18n/en";
@@ -62,6 +63,7 @@ export const translations = mergeTranslations(
 	threadLifecycle,
 	inbox,
 	newThread,
+	newThreadSpecimens,
 	notices,
 	notifications,
 	onboarding,

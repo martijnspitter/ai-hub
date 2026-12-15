@@ -3,7 +3,7 @@ import { translate } from "@/core/i18n/translate";
 import { ActivityLineView } from "@/features/activity";
 import { AnswerLineView } from "@/features/asks";
 import { CommandResultSpecimensView } from "@/features/command-results";
-import { NewThreadSpecimensView } from "@/features/new-thread";
+import { NewThreadSpecimensView } from "@/features/new-thread-specimens";
 import { ThreadOverviewBodyView } from "@/features/thread-overview";
 import { visualizationViewerLabels } from "@/features/visualization";
 import { Avatar } from "@/shared/ui/avatar";

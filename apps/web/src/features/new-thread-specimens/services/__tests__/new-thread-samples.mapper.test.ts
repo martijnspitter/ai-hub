@@ -26,7 +26,7 @@ describe("newThreadSpecimens", () => {
 	});
 
 	it("starts the empty form in the channel's repo with the title focused and nothing else", () => {
-		const form = specimens().forms.empty;
+		const { form } = specimens().forms.empty;
 		expect(form).toMatchObject({
 			mode: "message",
 			title: "",
@@ -40,7 +40,7 @@ describe("newThreadSpecimens", () => {
 	});
 
 	it("fills the form with a title, a message, another repo and the agent asked", () => {
-		const form = specimens().forms.filled;
+		const { form } = specimens().forms.filled;
 		expect(form.title.length).toBeGreaterThan(0);
 		expect(form.title.length).toBeLessThanOrEqual(120);
 		expect(form.message).toMatch(/queue\.ts/);
@@ -49,34 +49,32 @@ describe("newThreadSpecimens", () => {
 		expect(form.askAgent).toBe(true);
 	});
 
-	it("runs a command instead of a message: its arguments, one pull request chosen, no ask to the agent", () => {
-		const form = specimens().forms.command;
+	it("runs a command instead of a message: its arguments as the argument form has them, no ask to the agent", () => {
+		const { form } = specimens().forms.command;
 		expect(form.mode).toBe("command");
 		expect(form.command?.line).toBe("/review acme/web-app#812");
-		expect(form.command?.picks.map((p) => [p.key, p.selected])).toEqual([
-			["pull-812", true],
-			["pull-809", false],
+		expect(form.command?.fields.map((f) => [f.id, f.kind, f.value])).toEqual([
+			["pr", "reference", "acme/web-app#812"],
+			["focus", "choice", "tests"],
 		]);
 		// With a command the title is optional: the command line is what stands in.
 		expect(form.titlePlaceholder).toBe(form.command?.line);
 	});
 
 	it("refuses a form without a title on the title, and keeps what was typed", () => {
-		const form = specimens().forms.error;
+		const { form } = specimens().forms.error;
 		expect(form.title).toBe("");
 		expect(form.titleError).toMatch(/title/i);
 		expect(form.message).not.toBe("");
 	});
 
-	it("names three places for the form, each costed in focus, phone and keyboard", () => {
-		const { places } = specimens();
-		expect(places.map((p) => [p.letter, p.key])).toEqual([
-			["A", "dialog"],
-			["B", "inline"],
-			["C", "panel"],
+	it("captions every state of the form", () => {
+		const { forms } = specimens();
+		expect(Object.values(forms).map((f) => f.caption)).toEqual([
+			"Empty",
+			"Filled, in another repo, asking my agent",
+			"With a command",
+			"Title missing",
 		]);
-		for (const place of places) {
-			expect(place.costs.map((c) => c.key)).toEqual(["focus", "phone", "keyboard"]);
-		}
 	});
 });

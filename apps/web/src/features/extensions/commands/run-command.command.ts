@@ -10,27 +10,27 @@ export function runArgKey(argumentId: string): string {
 }
 
 /**
- * operationId `run_command`: queues an invocation of an extension's command for your agent, in a thread. Nothing is
- * applied here: the invocation's life arrives as `command.invoked`, `command.started` and `command.finished`.
+ * operationId `run_command`: queues an invocation of an extension's command for your agent, in a thread, or in a new
+ * one of a channel (#769). Nothing is applied here: the invocation's life arrives as `command.invoked`,
+ * `command.started` and `command.finished`. Resolves to the thread it runs in (the new one, when `space` made it).
  */
-export const RunCommandCommand = defineCommand<RunCommandRequest, void>("run_command", "remote");
+export const RunCommandCommand = defineCommand<RunCommandRequest, string>("run_command", "remote");
 
 export function createRunCommandHandler(
 	adapter: IExtensionsAdapter,
 ): CommandHandler<ReturnType<typeof RunCommandCommand>> {
-	return async (command) => {
-		await adapter.runCommand(command.payload, idempotencyKeyOf(command));
-	};
+	return (command) => adapter.runCommand(command.payload, idempotencyKeyOf(command));
 }
 
 /**
  * The run an action's context describes (`extensionId`, `commandId`, `threadId` and each argument as `arg.<id>`); null
- * when it names no command. `thread` is "" when none is on screen: the action says a command needs one.
+ * when it names no command. `thread` is "" when none is on screen: the action says a command needs one, unless it names
+ * a channel to start one in (`spaceId`, and optionally the new thread's `title`, #769).
  */
 export function runCommandOf(
 	data: Readonly<Record<string, string>>,
 ): ReturnType<typeof RunCommandCommand> | null {
-	const { extensionId, commandId, threadId } = data;
+	const { extensionId, commandId, threadId, spaceId, title } = data;
 	if (!extensionId || !commandId) {
 		return null;
 	}
@@ -38,6 +38,8 @@ export function runCommandOf(
 		extensionId,
 		commandId,
 		thread: threadId ?? "",
+		...(spaceId ? { space: spaceId } : {}),
+		...(spaceId && title ? { title } : {}),
 		args: Object.fromEntries(
 			Object.entries(data)
 				.filter(([key]) => key.startsWith(argPrefix))

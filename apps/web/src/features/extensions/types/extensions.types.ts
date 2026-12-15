@@ -102,13 +102,19 @@ export interface FormDraftChange {
 	readonly change: Partial<FormDraft>;
 }
 
-/** What `run_command` is asked: a command of an extension, in a thread, with its arguments as text. */
+/**
+ * What `run_command` is asked: a command of an extension, in a thread (`thread`, any message id of it) or in a new thread
+ * of a channel (`space`, the channel's id, #769) that the hub starts with `title` and the command line; with its
+ * arguments as text. Exactly one of `thread` and `space` is not empty.
+ */
 export interface RunCommandRequest {
 	readonly extensionId: string;
 	readonly commandId: string;
-	/** Any message id of the thread it runs in. */
 	readonly thread: string;
 	readonly args: Readonly<Record<string, string>>;
+	readonly space?: string;
+	/** With `space`: the new thread's first line; omitted, the hub uses the command line. */
+	readonly title?: string;
 }
 
 /** A pull request or issue of the thread a `reference` argument offers (#732), as the form lists it. */
@@ -121,4 +127,25 @@ export interface ReferenceOptionViewModel {
 	/** Its kind, state and CI as the one reference tag (#729), as the Overview shows it. */
 	readonly tag: ReferenceTagViewModel;
 	readonly selected: boolean;
+}
+
+/** One field of an argument form, built from the declared schema. */
+export interface FormFieldViewModel {
+	readonly id: string;
+	readonly label: string;
+	readonly description: string;
+	readonly required: boolean;
+	/**
+	 * `text` types it (`integer` with a number keyboard), `choice` picks one of `options`, `reference` picks one of the
+	 * thread's pull requests and issues (`references`) or types one (#732).
+	 */
+	readonly kind: "text" | "number" | "choice" | "reference";
+	readonly value: string;
+	readonly options: readonly { readonly value: string; readonly label: string }[];
+	/** A `reference`: the thread's pull requests and issues it takes; empty for other kinds. */
+	readonly references: readonly ReferenceOptionViewModel[];
+	/** A `reference`: what shows instead of the list (still reading, or none it takes); "" when the list shows. */
+	readonly referencesNote: string;
+	/** What is wrong with the value, from the form or from the hub's refusal; "" when nothing is. */
+	readonly error: string;
 }

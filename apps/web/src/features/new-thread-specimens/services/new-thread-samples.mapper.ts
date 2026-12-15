@@ -1,16 +1,14 @@
 import { type TranslationKey, type TranslationParams, translate } from "@/core/i18n/translate";
-import { type OverviewReference, referenceTag } from "@/features/references";
+import type { FormFieldViewModel } from "@/features/extensions";
+import type { CommandFormViewModel, NewThreadFormViewModel } from "@/features/new-thread";
 import type {
 	ChannelSample,
-	CommandFormViewModel,
+	FormSpecimen,
 	FormState,
 	MemberViewModel,
-	NewThreadFormViewModel,
 	NewThreadSpecimens,
-	PlaceViewModel,
-	ReferencePickViewModel,
 	ThreadRowViewModel,
-} from "../types/new-thread.types";
+} from "../types/new-thread-specimens.types";
 
 const t = (key: TranslationKey, params?: TranslationParams) => translate(key, params);
 
@@ -83,130 +81,109 @@ function channel(threads: readonly ThreadRowViewModel[]): ChannelSample {
 	};
 }
 
-const base: OverviewReference = {
-	kind: "pull_request",
-	repo: "acme/web-app",
-	number: 0,
-	url: "",
-	label: "",
-	title: null,
-	state: "open",
-	source: null,
-	author: null,
-	reviewers: [],
-	withheld: [],
-	linkedBy: null,
-	provider: "github",
-	status: null,
-	stateType: null,
-	assignee: null,
-	priority: null,
-	ci: null,
-};
-
-function pick(number: 812 | 809, selected: boolean): ReferencePickViewModel {
-	const ci = { state: "passed", done: 5, total: 5, failed: 0 } as const;
-	const item: OverviewReference = {
-		...base,
-		number,
-		url: `https://github.com/acme/web-app/pull/${number}`,
-		label: `acme/web-app#${number}`,
-		ci: number === 812 ? ci : null,
-	};
-	return {
-		key: `pull-${number}`,
-		tag: referenceTag(item),
-		title: t(`newThread.sample.pull.${number}` as TranslationKey),
-		selected,
-	};
+/** The arguments of `/review`, as its argument form draws them: a pull request, typed, and a choice. */
+function commandFields(): readonly FormFieldViewModel[] {
+	return [
+		{
+			id: "pr",
+			label: t("newThread.sample.arg.pr"),
+			description: "",
+			required: true,
+			kind: "reference",
+			value: "acme/web-app#812",
+			options: [],
+			references: [],
+			referencesNote: t("newThread.command.reference.note"),
+			error: "",
+		},
+		{
+			id: "focus",
+			label: t("newThread.sample.arg.focus"),
+			description: "",
+			required: false,
+			kind: "choice",
+			value: "tests",
+			options: (["everything", "tests", "security"] as const).map((id) => ({
+				value: id,
+				label: t(`newThread.sample.focus.${id}` as TranslationKey),
+			})),
+			references: [],
+			referencesNote: "",
+			error: "",
+		},
+	];
 }
 
 function commandForm(): CommandFormViewModel {
 	const commands = ["review", "standup", "gate"] as const;
 	return {
-		id: "review",
+		id: "hub/review",
 		commands: commands.map((id) => ({
-			value: id,
+			value: `hub/${id}`,
 			label: t(`newThread.sample.command.${id}` as TranslationKey),
 		})),
-		picks: [pick(812, true), pick(809, false)],
-		reference: "acme/web-app#812",
-		focus: "tests",
-		focusOptions: (["everything", "tests", "security"] as const).map((id) => ({
-			value: id,
-			label: t(`newThread.sample.focus.${id}` as TranslationKey),
-		})),
+		fields: commandFields(),
 		line: t("newThread.sample.commandLine"),
 	};
 }
 
-function form(key: FormState): NewThreadFormViewModel {
+function form(key: FormState): FormSpecimen {
 	const repo = t("newThread.sample.repo");
 	const common = {
-		key,
-		caption: t(`newThread.state.${key}`),
 		mode: "message",
 		title: "",
 		titlePlaceholder: "",
 		titleError: "",
 		titleFocused: false,
+		titleMax: 120,
 		message: "",
+		messageMax: 10_000,
+		messageError: "",
 		repo,
 		channelRepo: repo,
+		repoError: "",
 		askAgent: false,
 		agentName: t("newThread.sample.agent"),
 		command: null,
+		refusal: "",
+		sending: false,
 	} as const satisfies NewThreadFormViewModel;
+	const caption = t(`newThread.state.${key}`);
 	switch (key) {
 		case "empty":
-			return { ...common, titleFocused: true };
+			return { caption, form: { ...common, titleFocused: true } };
 		case "filled":
 			return {
-				...common,
-				title: t("newThread.sample.title"),
-				message: t("newThread.sample.message"),
-				repo: t("newThread.sample.otherRepo"),
-				askAgent: true,
+				caption,
+				form: {
+					...common,
+					title: t("newThread.sample.title"),
+					message: t("newThread.sample.message"),
+					repo: t("newThread.sample.otherRepo"),
+					askAgent: true,
+				},
 			};
 		case "command":
 			return {
-				...common,
-				mode: "command",
-				title: t("newThread.sample.commandTitle"),
-				titlePlaceholder: t("newThread.sample.commandLine"),
-				command: commandForm(),
+				caption,
+				form: {
+					...common,
+					mode: "command",
+					title: t("newThread.sample.commandTitle"),
+					titlePlaceholder: t("newThread.sample.commandLine"),
+					command: commandForm(),
+				},
 			};
 		case "error":
 			return {
-				...common,
-				message: t("newThread.sample.message"),
-				titleError: t("newThread.field.title.error"),
+				caption,
+				form: {
+					...common,
+					message: t("newThread.sample.message"),
+					titleError: t("newThread.field.title.error"),
+				},
 			};
 	}
-}
-
-const placeKeys = [
-	["dialog", "A"],
-	["inline", "B"],
-	["panel", "C"],
-] as const;
-
-function places(): readonly PlaceViewModel[] {
-	return placeKeys.map(([key, letter]) => ({
-		key,
-		letter,
-		heading: t("newThread.place.heading", {
-			letter,
-			name: t(`newThread.place.${key}` as TranslationKey),
-		}),
-		name: t(`newThread.place.${key}` as TranslationKey),
-		description: t(`newThread.place.${key}.description` as TranslationKey),
-		costs: (["focus", "phone", "keyboard"] as const).map((cost) => ({
-			key: cost,
-			label: t(`newThread.cost.${cost}`),
-			text: t(`newThread.place.${key}.${cost}` as TranslationKey),
-		})),
-	}));
 }
 
 /** The workshop's specimens of the channel without a composer and the New thread form (#769): sample data only. */
@@ -222,6 +199,5 @@ export function newThreadSpecimens(): NewThreadSpecimens {
 			command: form("command"),
 			error: form("error"),
 		},
-		places: places(),
 	};
 }

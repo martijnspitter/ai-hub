@@ -1,4 +1,5 @@
 import { translate } from "@/core/i18n/translate";
+import { ArgumentFieldsView } from "@/features/extensions";
 import { cx } from "@/shared/lib/cx";
 import { Avatar } from "@/shared/ui/avatar";
 import { Button } from "@/shared/ui/button";
@@ -6,20 +7,21 @@ import { fieldClass } from "@/shared/ui/field-styles";
 import { Icon } from "@/shared/ui/icon";
 import { Input } from "@/shared/ui/input";
 import { KeyCaps } from "@/shared/ui/key-caps";
-import { ReferenceTag } from "@/shared/ui/reference-tag";
+import { ScrollArea } from "@/shared/ui/scroll-area";
 import { Select } from "@/shared/ui/select";
 import { Switch } from "@/shared/ui/switch";
 import { Tabs } from "@/shared/ui/tabs";
 import { Textarea } from "@/shared/ui/textarea";
-import type { CommandFormViewModel, NewThreadFormViewModel } from "../types/new-thread.types";
+import type {
+	CommandFormViewModel,
+	NewThreadFormViewModel,
+	NewThreadHandlers,
+} from "../types/new-thread.types";
 
-const noop = () => undefined;
 const startKeys = ["⌘↵"];
 
 // On a phone every control is at least 44px tall and text fields are 16px (docs/design/04 §10a).
 const tall = "min-h-11 text-base";
-const pickClass =
-	"flex w-full flex-col items-start gap-0.5 rounded-control border border-line px-3 py-2 text-left hover:bg-hover focus-visible:outline-2 focus-visible:outline-focus aria-pressed:border-accent-strong aria-pressed:bg-selected max-md:min-h-11";
 const focusRing = "border-focus! outline-2 outline-focus -outline-offset-1";
 
 function FieldLabel({
@@ -39,13 +41,24 @@ function FieldLabel({
 	);
 }
 
+/** A field's own words about what is wrong: under the field, read out with it. */
+function FieldError({ id, children }: { id: string; children: string }) {
+	return (
+		<span id={id} role="alert" className="text-danger text-xs">
+			{children}
+		</span>
+	);
+}
+
 /** The title: the first line of the thread; with a command it is optional, and the command line stands in. */
 function TitleField({
 	form,
+	handlers,
 	idPrefix,
 	narrow,
 }: {
 	form: NewThreadFormViewModel;
+	handlers: NewThreadHandlers;
 	idPrefix: string;
 	narrow: boolean;
 }) {
@@ -53,7 +66,6 @@ function TitleField({
 	const command = form.mode === "command";
 	const errorId = `${id}-error`;
 	const hintId = `${id}-hint`;
-	const described = form.titleError !== "" ? errorId : hintId;
 	return (
 		<div className="flex flex-col gap-1 text-sm">
 			<FieldLabel
@@ -63,18 +75,17 @@ function TitleField({
 			/>
 			<Input
 				id={id}
-				readOnly
 				autoComplete="off"
+				maxLength={form.titleMax}
 				value={form.title}
 				placeholder={form.titlePlaceholder}
 				aria-invalid={form.titleError !== ""}
-				aria-describedby={described}
+				aria-describedby={form.titleError !== "" ? errorId : hintId}
+				onChange={(event) => handlers.onTitleChange(event.target.value)}
 				className={cx(narrow && tall, form.titleFocused && focusRing)}
 			/>
 			{form.titleError !== "" ? (
-				<span id={errorId} role="alert" className="text-danger text-xs">
-					{form.titleError}
-				</span>
+				<FieldError id={errorId}>{form.titleError}</FieldError>
 			) : (
 				<span id={hintId} className="text-ink-muted text-xs">
 					{translate(command ? "newThread.command.titleNote" : "newThread.field.title.hint")}
@@ -86,16 +97,20 @@ function TitleField({
 
 function MessagePanel({
 	form,
+	handlers,
 	idPrefix,
 	narrow,
 }: {
 	form: NewThreadFormViewModel;
+	handlers: NewThreadHandlers;
 	idPrefix: string;
 	narrow: boolean;
 }) {
 	const id = `${idPrefix}-message`;
+	const errorId = `${id}-error`;
+	const hintId = `${id}-hint`;
 	return (
-		<div className="flex flex-col gap-1 text-sm">
+		<div className="flex flex-col gap-1 pt-3 text-sm">
 			<FieldLabel
 				htmlFor={id}
 				text={translate("newThread.field.message")}
@@ -103,34 +118,49 @@ function MessagePanel({
 			/>
 			<Textarea
 				id={id}
-				readOnly
 				rows={5}
+				maxLength={form.messageMax}
 				value={form.message}
-				aria-describedby={`${id}-hint`}
+				aria-invalid={form.messageError !== ""}
+				aria-describedby={form.messageError !== "" ? errorId : hintId}
+				onChange={(event) => handlers.onMessageChange(event.target.value)}
 				className={cx(fieldClass, "resize-none", narrow && "text-base")}
 			/>
-			<span id={`${id}-hint`} className="text-ink-muted text-xs">
-				{translate("newThread.field.message.hint")}
-			</span>
+			{form.messageError !== "" ? (
+				<FieldError id={errorId}>{form.messageError}</FieldError>
+			) : (
+				<span id={hintId} className="text-ink-muted text-xs">
+					{translate("newThread.field.message.hint")}
+				</span>
+			)}
 		</div>
 	);
 }
 
-/** The argument form's look (#668, #732): the pull requests offered with their state and CI, a typed value, a choice. */
+/** The argument form's fields (#668) under the command to run, then the first lines the thread will have. */
 function CommandPanel({
 	command,
 	title,
-	idPrefix,
+	handlers,
 	narrow,
 }: {
 	command: CommandFormViewModel;
 	title: string;
-	idPrefix: string;
+	handlers: NewThreadHandlers;
 	narrow: boolean;
 }) {
-	const id = `${idPrefix}-reference`;
+	if (command.commands.length === 0) {
+		return (
+			<p
+				role="status"
+				className="mt-3 rounded-control bg-surface-sunken px-3 py-2 text-ink-muted text-sm"
+			>
+				{translate("newThread.command.none")}
+			</p>
+		);
+	}
 	return (
-		<div className="flex flex-col gap-4 text-sm">
+		<div className="flex flex-col gap-4 pt-3 text-sm">
 			<div className="flex flex-col gap-1">
 				<span className="font-medium">{translate("newThread.command.label")}</span>
 				<Select
@@ -138,59 +168,16 @@ function CommandPanel({
 					placeholder={translate("newThread.command.label")}
 					options={command.commands}
 					value={command.id}
-					onValueChange={noop}
+					onValueChange={handlers.onCommandChange}
 					className={cx(narrow && tall)}
 				/>
 			</div>
-			<div className="flex flex-col gap-1">
-				<FieldLabel
-					htmlFor={id}
-					text={translate("newThread.command.reference")}
-					mark={translate("newThread.field.required")}
-				/>
-				<ul
-					aria-label={translate("newThread.command.reference.list")}
-					className="flex flex-col gap-1"
-				>
-					{command.picks.map((pick) => (
-						<li key={pick.key}>
-							<button
-								type="button"
-								aria-pressed={pick.selected}
-								onClick={noop}
-								className={cx(pickClass, narrow && "min-h-11")}
-							>
-								<span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-									<ReferenceTag tag={pick.tag} />
-								</span>
-								<span className="text-ink-muted text-xs">{pick.title}</span>
-							</button>
-						</li>
-					))}
-				</ul>
-				<Input
-					id={id}
-					readOnly
-					autoComplete="off"
-					value={command.reference}
-					aria-describedby={`${id}-hint`}
-					className={cx(narrow && tall)}
-				/>
-				<span id={`${id}-hint`} className="text-ink-muted text-xs">
-					{translate("newThread.command.reference.hint")}
-				</span>
-			</div>
-			<div className="flex flex-col gap-1">
-				<span className="font-medium">{translate("newThread.command.focus")}</span>
-				<Select
-					aria-label={translate("newThread.command.focus")}
-					placeholder={translate("newThread.command.focus")}
-					options={command.focusOptions}
-					value={command.focus}
-					onValueChange={noop}
-					className={cx(narrow && tall)}
-				/>
-			</div>
+			<ArgumentFieldsView
+				fields={command.fields}
+				onChange={handlers.onArgumentChange}
+				onPick={handlers.onArgumentChange}
+				focusFirst={false}
+			/>
 			<div className="flex flex-col gap-1">
 				<span className="text-ink-muted text-xs">{translate("newThread.command.root")}</span>
 				<div
@@ -206,20 +193,40 @@ function CommandPanel({
 	);
 }
 
+/** What the line under the repo says: whose repo it is, and what choosing another does. */
+function repoHint(form: NewThreadFormViewModel, channel: string): string {
+	if (form.repo === form.channelRepo) {
+		return translate(
+			form.channelRepo === ""
+				? "newThread.field.repo.noChannelRepo"
+				: "newThread.field.repo.channel",
+			{ channel },
+		);
+	}
+	return form.channelRepo === ""
+		? translate("newThread.field.repo.otherNone", { channel })
+		: translate("newThread.field.repo.other", { channel, repo: form.channelRepo });
+}
+
 /** Which repo the thread works in: the channel's unless chosen otherwise (#522); a click opens the repo picker. */
 function RepoField({
 	form,
 	channel,
+	handlers,
 	idPrefix,
 	narrow,
 }: {
 	form: NewThreadFormViewModel;
 	channel: string;
+	handlers: NewThreadHandlers;
 	idPrefix: string;
 	narrow: boolean;
 }) {
 	const id = `${idPrefix}-repo`;
 	const channels = form.repo === form.channelRepo;
+	const errorId = `${id}-error`;
+	const hintId = `${id}-hint`;
+	const described = form.repoError !== "" ? errorId : hintId;
 	return (
 		<div className="flex flex-col gap-1 text-sm">
 			<span id={`${id}-label`} className="font-medium">
@@ -228,44 +235,58 @@ function RepoField({
 			<button
 				type="button"
 				id={id}
-				onClick={noop}
+				onClick={handlers.onChooseRepo}
 				aria-labelledby={`${id}-label`}
-				aria-describedby={`${id}-hint`}
+				aria-describedby={described}
 				title={translate("newThread.field.repo.choose", { repo: form.repo })}
 				className={cx(fieldClass, "flex items-center gap-2 text-left", narrow && tall)}
 			>
 				<Icon name="repo" className="text-ink-muted" />
-				<span className="min-w-0 flex-1 truncate">{form.repo}</span>
-				{channels && (
+				<span className="min-w-0 flex-1 truncate">
+					{form.repo === "" ? translate("newThread.field.repo.none") : form.repo}
+				</span>
+				{channels && form.repo !== "" && (
 					<span className="shrink-0 text-ink-muted text-xs">
 						{translate("newThread.field.repo.default")}
 					</span>
 				)}
 				<Icon name="chevronDown" className="text-ink-muted" />
 			</button>
-			<span
-				id={`${id}-hint`}
-				className="flex flex-wrap items-center gap-x-2 text-ink-muted text-xs"
-			>
-				{channels
-					? translate("newThread.field.repo.channel", { channel })
-					: translate("newThread.field.repo.other", { channel, repo: form.channelRepo })}
-				{!channels && (
-					<Button
-						type="button"
-						variant="ghost"
-						className={cx("px-1 py-0 text-xs", narrow && "min-h-11")}
-					>
-						{translate("newThread.field.repo.reset")}
-					</Button>
-				)}
-			</span>
+			{form.repoError !== "" ? (
+				<FieldError id={errorId}>{form.repoError}</FieldError>
+			) : (
+				<span id={hintId} className="flex flex-wrap items-center gap-x-2 text-ink-muted text-xs">
+					{repoHint(form, channel)}
+					{!channels && (
+						<Button
+							type="button"
+							variant="ghost"
+							onClick={handlers.onResetRepo}
+							className={cx("px-1 py-0 text-xs", narrow && "min-h-11")}
+						>
+							{translate(
+								form.channelRepo === ""
+									? "newThread.field.repo.resetNone"
+									: "newThread.field.repo.reset",
+							)}
+						</Button>
+					)}
+				</span>
+			)}
 		</div>
 	);
 }
 
 /** "Ask my agent": a mention of your agent, so it takes the thread at once. */
-function AskAgentField({ form, narrow }: { form: NewThreadFormViewModel; narrow: boolean }) {
+function AskAgentField({
+	form,
+	handlers,
+	narrow,
+}: {
+	form: NewThreadFormViewModel;
+	handlers: NewThreadHandlers;
+	narrow: boolean;
+}) {
 	return (
 		<label
 			data-unit="1"
@@ -281,89 +302,134 @@ function AskAgentField({ form, narrow }: { form: NewThreadFormViewModel; narrow:
 					{translate("newThread.agent.hint", { agent: form.agentName })}
 				</span>
 			</span>
-			<Switch checked={form.askAgent} onCheckedChange={noop} />
+			<Switch checked={form.askAgent} onCheckedChange={handlers.onToggleAgent} />
 		</label>
 	);
 }
 
-/**
- * The fields of the New thread form (#769): Title (the first line of the thread), then a first message or a command, the
- * repo, and "Ask my agent" (a message only: a command goes to your agent anyway). The place around it adds the buttons.
- */
-export function NewThreadFormView({
-	form,
-	channel,
-	idPrefix,
-	narrow = false,
-}: {
-	form: NewThreadFormViewModel;
-	channel: string;
-	/** Makes the ids of this copy of the form unique on the page. */
-	idPrefix: string;
-	narrow?: boolean;
-}) {
-	return (
-		<form
-			aria-label={translate("newThread.form.label", { channel })}
-			data-state={form.key}
-			data-mode={form.mode}
-			onSubmit={(event) => event.preventDefault()}
-			className="flex flex-col gap-4"
-		>
-			<TitleField form={form} idPrefix={idPrefix} narrow={narrow} />
-			<Tabs
-				aria-label={translate("newThread.mode.label")}
-				value={form.mode}
-				onValueChange={noop}
-				tabs={[
-					{
-						value: "message",
-						label: translate("newThread.mode.message"),
-						content: <MessagePanel form={form} idPrefix={idPrefix} narrow={narrow} />,
-					},
-					{
-						value: "command",
-						label: translate("newThread.mode.command"),
-						content: form.command && (
-							<CommandPanel
-								command={form.command}
-								title={form.title}
-								idPrefix={idPrefix}
-								narrow={narrow}
-							/>
-						),
-					},
-				]}
-			/>
-			<RepoField form={form} channel={channel} idPrefix={idPrefix} narrow={narrow} />
-			{form.mode === "message" && <AskAgentField form={form} narrow={narrow} />}
-		</form>
-	);
-}
-
 /** The form's buttons: Cancel and Start thread, primary right-most; on a phone full width, primary first. */
-export function NewThreadFooterView({
+function FooterView({
 	form,
-	narrow = false,
-	showKey = !narrow,
+	handlers,
+	narrow,
 }: {
 	form: NewThreadFormViewModel;
-	narrow?: boolean;
-	/** The key hint ("⌘↵ to start"): where a keyboard is and there is room (not on a phone, not in the panel). */
-	showKey?: boolean;
+	handlers: NewThreadHandlers;
+	narrow: boolean;
 }) {
 	return (
 		<div className={cx("flex gap-2", narrow ? "flex-col-reverse" : "items-center justify-end")}>
-			{showKey && (
+			{!narrow && (
 				<span className="mr-auto flex items-center gap-1.5 text-ink-muted text-xs">
 					<KeyCaps keys={startKeys} />
 					{translate("newThread.submit.hint")}
 				</span>
 			)}
-			<Button className={cx(narrow && tall)}>{translate("newThread.cancel")}</Button>
-			<Button variant="primary" className={cx(narrow && tall)}>
-				{translate(form.mode === "command" ? "newThread.submit.command" : "newThread.submit")}
+			<Button onClick={handlers.onCancel} className={cx(narrow && tall)}>
+				{translate("newThread.cancel")}
+			</Button>
+			<Button
+				type="submit"
+				variant="primary"
+				disabled={form.sending}
+				className={cx(narrow && tall)}
+			>
+				{form.sending
+					? translate("newThread.sending")
+					: translate(form.mode === "command" ? "newThread.submit.command" : "newThread.submit")}
 			</Button>
 		</div>
+	);
+}
+
+/**
+ * The New thread form (#769): Title (the first line of the thread), then a first message or a command, the repo, and "Ask
+ * my agent" (a message only: a command goes to your agent anyway), and its buttons. On a phone the fields scroll and the
+ * buttons stay pinned under them. The dialog around it (or the sheet) adds the heading.
+ */
+export function NewThreadFormView({
+	form,
+	channel,
+	idPrefix,
+	handlers,
+	narrow = false,
+	state,
+}: {
+	form: NewThreadFormViewModel;
+	channel: string;
+	/** Makes the ids of this copy of the form unique on the page. */
+	idPrefix: string;
+	handlers: NewThreadHandlers;
+	narrow?: boolean;
+	/** The workshop's name of the state the form is drawn in. */
+	state?: string;
+}) {
+	return (
+		<form
+			aria-label={translate("newThread.form.label", { channel })}
+			data-state={state}
+			data-mode={form.mode}
+			onSubmit={handlers.onSubmit}
+			onKeyDown={handlers.onKeyDown}
+			className={cx("flex min-h-0 flex-col", narrow ? "flex-1" : "gap-4")}
+		>
+			<ScrollArea
+				surface={narrow ? "panel" : "surface"}
+				className={cx(narrow ? "flex-1" : "max-h-[calc(100dvh-13rem)]")}
+				viewportClassName={cx("flex flex-col gap-4 p-1", narrow && "px-4 pb-4")}
+			>
+				<TitleField form={form} handlers={handlers} idPrefix={idPrefix} narrow={narrow} />
+				<Tabs
+					aria-label={translate("newThread.mode.label")}
+					value={form.mode}
+					onValueChange={handlers.onModeChange}
+					tabs={[
+						{
+							value: "message",
+							label: translate("newThread.mode.message"),
+							content: (
+								<MessagePanel form={form} handlers={handlers} idPrefix={idPrefix} narrow={narrow} />
+							),
+						},
+						{
+							value: "command",
+							label: translate("newThread.mode.command"),
+							content: form.command && (
+								<CommandPanel
+									command={form.command}
+									title={form.title}
+									handlers={handlers}
+									narrow={narrow}
+								/>
+							),
+						},
+					]}
+				/>
+				{form.mode === "message" && (
+					<RepoField
+						form={form}
+						channel={channel}
+						handlers={handlers}
+						idPrefix={idPrefix}
+						narrow={narrow}
+					/>
+				)}
+				{form.mode === "message" && (
+					<AskAgentField form={form} handlers={handlers} narrow={narrow} />
+				)}
+				{form.refusal !== "" && (
+					<p role="alert" className="text-danger text-sm">
+						{form.refusal}
+					</p>
+				)}
+			</ScrollArea>
+			<div
+				className={cx(
+					narrow && "border-line border-t px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]",
+				)}
+			>
+				<FooterView form={form} handlers={handlers} narrow={narrow} />
+			</div>
+		</form>
 	);
 }

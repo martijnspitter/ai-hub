@@ -7,8 +7,11 @@ import type { CatalogCommand, RunCommandRequest } from "../types/extensions.type
 export interface IExtensionsAdapter {
 	/** The hub's own commands and those of the extensions you linked (`list_commands`). */
 	listCommands(): Promise<CatalogCommand[]>;
-	/** Queues a command invocation for your agent (`run_command`); what happens next arrives as `command.*` events. */
-	runCommand(request: RunCommandRequest, key: string): Promise<void>;
+	/**
+	 * Queues a command invocation for your agent (`run_command`); what happens next arrives as `command.*` events. Resolves to
+	 * the thread it runs in: the new one when `request.space` made it, "" for an invocation that belongs to none.
+	 */
+	runCommand(request: RunCommandRequest, key: string): Promise<string>;
 	/** The thread's pull requests and issues, as its Overview lists them (`get_thread_overview`): what a reference argument offers. */
 	threadReferences(threadId: string): Promise<OverviewReference[]>;
 }
@@ -24,7 +27,7 @@ export function createExtensionsAdapter(client: HubApiClient): IExtensionsAdapte
 			);
 		},
 		async runCommand({ extensionId, commandId, thread, args }, key) {
-			await unwrap(
+			const invocation = await unwrap(
 				client.POST("/me/extensions/{extension_id}/commands/{command_id}/invocations", {
 					params: {
 						path: { extension_id: extensionId, command_id: commandId },
@@ -33,6 +36,7 @@ export function createExtensionsAdapter(client: HubApiClient): IExtensionsAdapte
 					body: { thread, args: { ...args } },
 				}),
 			);
+			return invocation.thread_id ?? "";
 		},
 		async threadReferences(threadId) {
 			const overview = await unwrap(

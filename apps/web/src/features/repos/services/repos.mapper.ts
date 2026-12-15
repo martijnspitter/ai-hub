@@ -2,10 +2,13 @@ import type { CommandViewData, CommandViewItem } from "@/core/actions/command-vi
 import { translate } from "@/core/i18n/translate";
 import { shortRepo } from "@/shared/lib/repos";
 
-/** Where the chosen repo goes: a channel's repo (`channel.setRepo`) or the repo of the thread a composer starts. */
+/**
+ * Where the chosen repo goes: a channel's repo (`channel.setRepo`), or the one of the thread the channel's New thread form
+ * starts (#769, `newThread.setRepo`, by the channel's name).
+ */
 export type RepoTarget =
 	| { readonly kind: "channel"; readonly channelId: string }
-	| { readonly kind: "composer"; readonly scope: string };
+	| { readonly kind: "newThread"; readonly channel: string };
 
 /** The repos to choose from: the ones the hub knows and the current one (even when no runner reports it any more), each once, by name. */
 export function repoChoices(
@@ -27,17 +30,20 @@ export function repoChoices(
 }
 
 function actionFor(target: RepoTarget, repo: string) {
-	return target.kind === "channel"
-		? ({
+	switch (target.kind) {
+		case "channel":
+			return {
 				actionId: "channel.setRepo",
 				data: { channelId: target.channelId, repo },
 				label: "actions.channel.setRepo",
-			} as const)
-		: ({
-				actionId: "composer.setRepo",
-				data: { scope: target.scope, repo },
-				label: "actions.composer.setRepo",
-			} as const);
+			} as const;
+		case "newThread":
+			return {
+				actionId: "newThread.setRepo",
+				data: { channelName: target.channel, repo },
+				label: "actions.newThread.setRepo",
+			} as const;
+	}
 }
 
 /**

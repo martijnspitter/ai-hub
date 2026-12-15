@@ -93,6 +93,7 @@ export const en = {
 	"chat.loading": "Loading…",
 	"chat.failed": "Couldn't load this conversation.",
 	"chat.empty": "No messages yet. Say hello below.",
+	"chat.empty.channel": "No threads yet. Start the first one with New thread.",
 	"chat.archived.show": "Archived",
 	"chat.archived.hide": "Back to threads",
 	"chat.archived.hint":
@@ -155,7 +156,6 @@ export const en = {
 	"actions.thread.leave": "Leave the thread",
 	"actions.composer.mention": "Mention someone in the reply",
 	"actions.composer.quote": "Quote in the reply",
-	"actions.composer.chooseRepo": "Start in another repo…",
 	"actions.thread.overview": "Show or hide the Overview",
 	"actions.thread.toggleList": "Hide or show the thread list",
 	"actions.thread.next": "Open the next thread in the list",

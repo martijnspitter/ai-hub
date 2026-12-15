@@ -62,7 +62,10 @@ test("a channel reads as a chat, oldest first with provenance; a thread opens be
 	await expect(last).toContainText("Your agent");
 	await expect(last).toContainText("claude-code · #13 agent CLI");
 	await expect(last).toContainText("1 reply");
-	await expect(page.getByRole("combobox", { name: "Message #dev" })).toBeVisible();
+	// A channel is a list of threads (#769): no composer, a New thread button instead.
+	await expect(page.getByRole("combobox", { name: "Message #dev" })).toHaveCount(0);
+	await expect(page.getByRole("textbox")).toHaveCount(0);
+	await expect(page.getByRole("button", { name: "New thread" })).toBeVisible();
 
 	await last.getByRole("link", { name: "1 reply" }).click();
 

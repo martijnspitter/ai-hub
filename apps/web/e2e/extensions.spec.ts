@@ -4,14 +4,20 @@
 import type { components } from "../src/shared/api/schema.gen";
 import { expect, type Page, test } from "./fixtures";
 import {
+	anna,
 	annasAgent,
+	bob,
 	channel,
+	directConversation,
 	hubEvent,
 	message,
 	messagePosted,
 	mockChannels,
 	mockChannelThreads,
 	mockCommands,
+	mockConversations,
+	mockConversationThreads,
+	mockInbox,
 	mockLiveEventStream,
 	mockPost,
 	mockRunCommand,
@@ -229,13 +235,14 @@ test("a refusal of the hub lands on the field it is about, with its hint, and th
 	await expect(form.getByRole("alert")).toHaveCount(0);
 });
 
-test("a command without arguments runs at once in the thread; outside a thread its form says it needs one", async ({
+test("a command without arguments runs at once in the thread; with no thread and no channel open its form says it needs one", async ({
 	page,
 }) => {
 	await setup(page);
 	const asked = await mockRunCommand(page);
-	await page.goto("/channels/dev");
-	await expect(page.getByRole("combobox", { name: "Message #dev" })).toBeVisible();
+	// Not a channel (there a command starts a thread, #769): the inbox, where no thread can start.
+	await mockInbox(page, []);
+	await page.goto("/inbox");
 
 	await openPalette(page);
 	await page.keyboard.type("standup");
@@ -343,8 +350,11 @@ test("a command in a composer that starts a thread says it needs one, and keeps 
 }) => {
 	await setup(page);
 	const asked = await mockRunCommand(page);
-	await page.goto("/channels/dev");
-	const composer = page.getByRole("combobox", { name: "Message #dev" });
+	// A direct conversation keeps its composer; a channel has none (#769: its New thread form starts the command's thread).
+	await mockConversations(page, [directConversation("spc_bob", [anna, bob])]);
+	await mockConversationThreads(page, "spc_bob", []);
+	await page.goto("/direct/spc_bob");
+	const composer = page.getByRole("combobox", { name: "Message Bob" });
 
 	await composer.fill("/gate 430");
 	await composer.press("Enter");

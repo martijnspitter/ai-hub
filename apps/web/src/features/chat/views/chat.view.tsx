@@ -1,5 +1,6 @@
 import { translate } from "@/core/i18n/translate";
 import { AgentPresenceView } from "@/features/agent";
+import { NewThreadDialogView, NewThreadHeaderButtonView } from "@/features/new-thread";
 import { NotifyMenuView } from "@/features/notifications";
 import { SelfChatEmptyView } from "@/features/onboarding";
 import { ChannelRepoTagView } from "@/features/repos";
@@ -26,8 +27,9 @@ import { ThreadListView } from "./thread-list.view";
 
 /**
  * A channel or direct conversation. Without a thread open: its timeline, top-level messages oldest first with the
- * newest right above the composer, each starting a thread. With a thread open (#159): a compact thread list (`[` hides
- * it) and the thread filling the rest (`Esc` closes it); below `lg` the thread takes the whole screen.
+ * newest right above the composer, each starting a thread. A channel has no composer (#769): its header's New thread
+ * button (and `C`) opens the form that starts one. With a thread open (#159): a compact thread list (`[` hides it)
+ * and the thread filling the rest (`Esc` closes it); below `lg` the thread takes the whole screen.
  */
 export function ChatView({
 	space,
@@ -49,6 +51,7 @@ export function ChatView({
 	if (viewModel.thread) {
 		return (
 			<div className="flex h-full min-h-0">
+				{space.kind === "channel" && <NewThreadDialogView channel={space.channel} />}
 				<ThreadActionsView
 					threadId={viewModel.thread.id}
 					closePath={viewModel.thread.closePath}
@@ -106,6 +109,7 @@ export function ChatView({
 	return (
 		<section aria-label={viewModel.title} className="flex h-full min-h-0 min-w-0 flex-col gap-3">
 			<ThreadCloseConfirmationView threadId={null} />
+			{space.kind === "channel" && <NewThreadDialogView channel={space.channel} />}
 			<header className="flex flex-col gap-0.5">
 				<div className="flex min-w-0 items-center gap-2">
 					<h1 className="shrink-0 font-semibold text-2xl">{viewModel.title}</h1>
@@ -121,6 +125,11 @@ export function ChatView({
 						<SpaceStarView spaceId={viewModel.spaceId} label={viewModel.title} kind={space.kind} />
 					)}
 					<div className="ml-auto flex shrink-0 items-center gap-2">
+						{space.kind === "channel" && (
+							<span className="max-md:hidden">
+								<NewThreadHeaderButtonView channel={space.channel} />
+							</span>
+						)}
 						{viewModel.agents.map((agent) => (
 							<span key={agent.id} className="max-sm:hidden">
 								<AgentPresenceView agentId={agent.id} name={agent.name} />
@@ -147,6 +156,11 @@ export function ChatView({
 					</div>
 				</div>
 				{viewModel.subtitle && <p className="text-ink-muted text-sm">{viewModel.subtitle}</p>}
+				{space.kind === "channel" && (
+					<div className="pt-2 md:hidden [&>*]:w-full">
+						<NewThreadHeaderButtonView channel={space.channel} narrow />
+					</div>
+				)}
 				{space.kind === "channel" && (
 					<div className="flex items-center gap-4">
 						<ChannelActionsView
@@ -194,6 +208,8 @@ export function ChatView({
 							<p className="text-ink-muted">{translate("chat.archived.empty")}</p>
 						) : space.kind === "self" ? (
 							<SelfChatEmptyView />
+						) : space.kind === "channel" ? (
+							<p className="text-ink-muted">{translate("chat.empty.channel")}</p>
 						) : (
 							<p className="text-ink-muted">{translate("chat.empty")}</p>
 						))}
@@ -246,12 +262,14 @@ export function ChatView({
 					</ol>
 				</div>
 			</ScrollArea>
-			<ComposerView
-				target={viewModel.target}
-				spaceId={viewModel.spaceId}
-				threadId={null}
-				label={viewModel.composerLabel}
-			/>
+			{space.kind !== "channel" && (
+				<ComposerView
+					target={viewModel.target}
+					spaceId={viewModel.spaceId}
+					threadId={null}
+					label={viewModel.composerLabel}
+				/>
+			)}
 		</section>
 	);
 }

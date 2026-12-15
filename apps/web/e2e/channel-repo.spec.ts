@@ -1,6 +1,6 @@
 // A channel's repo and a new thread's repo in the web (#522, #518, #604): the repo tag in the channel header, "Repo…" in its menu and in ⌘K open
 // the `repos.channel` view of the command centre (the repos the hub knows, the channel's marked, "No repo") and runs
-// `set_channel_repo`; "Start in another repo…" in the composer's menu starts a thread in another repo (`repo` on `post_message`, then it resets);
+// `set_channel_repo`; the New thread form's Repo (#769) starts a thread in another repo (`repo` on `post_message`, then it resets);
 // the thread header shows the thread's repo.
 
 import { expect, type Page, test } from "./fixtures";
@@ -214,30 +214,25 @@ test.describe("a new thread's repo", () => {
 		await mockLiveEventStream(page);
 	});
 
-	const line = (page: Page) => page.getByTestId("composer-repo-line");
-	const composer = (page: Page) => page.getByRole("combobox", { name: "Message #dev" });
-	const options = (page: Page) => page.getByRole("button", { name: "Message options" });
-	const startElsewhere = (page: Page) =>
-		page.getByRole("menuitem", { name: "Start in another repo…" });
+	const form = (page: Page) => page.getByRole("form", { name: "New thread in #dev" });
+	const repoField = (page: Page) => form(page).getByRole("button", { name: /^Repo/ });
+	const open = async (page: Page) => {
+		await page.goto("/channels/dev");
+		await page.getByRole("button", { name: "New thread" }).click();
+		await expect(form(page)).toBeVisible();
+	};
 
-	test("no repo chip beside Send; the composer's menu starts a thread in another repo, shown above the editor, then it resets", async ({
+	test("the form's Repo starts as the channel's; its picker starts the thread in another repo (`repo` on `post_message`), then it resets", async ({
 		page,
 	}) => {
 		const posted = await mockPost(page, "/v1/channels/spc_dev/messages", (body) =>
 			message("msg_new", "msg_new", anna, body.body, "2026-12-01T11:00:00Z"),
 		);
-		await page.goto("/channels/dev");
-		await expect(composer(page)).toBeVisible();
-		await expect(page.getByRole("button", { name: /^Repo: / })).toHaveCount(0);
-		await expect(line(page)).toHaveCount(0);
-		// The options sit at the editor's side, not beside Send.
-		const send = await page.getByRole("button", { name: "Send" }).boundingBox();
-		const menu = await options(page).boundingBox();
-		expect((menu?.x ?? 0) + (menu?.width ?? 0)).toBeLessThanOrEqual(send?.x ?? 0);
-		expect((await composer(page).boundingBox())?.x ?? 0).toBeGreaterThan(menu?.x ?? 0);
+		await open(page);
+		await expect(repoField(page)).toContainText("acme/web-app");
+		await expect(repoField(page)).toContainText("Channel's repo");
 
-		await options(page).click();
-		await startElsewhere(page).click();
+		await repoField(page).click();
 		await expect(palette(page).getByText("Repo of the new thread", { exact: true })).toBeVisible();
 		// A thread's repo can't be "none": the channel's own stays the default.
 		await expect(rows(page)).toHaveText([
@@ -248,61 +243,56 @@ test.describe("a new thread's repo", () => {
 		await page.keyboard.type("api");
 		await page.keyboard.press("Enter");
 		await expect(palette(page)).toBeHidden();
-		await expect(line(page)).toContainText("This thread will work in acme/api");
-		// The line is above the editor.
-		const lineBox = await line(page).boundingBox();
-		expect((lineBox?.y ?? 0) + (lineBox?.height ?? 0)).toBeLessThanOrEqual(
-			(await composer(page).boundingBox())?.y ?? 0,
-		);
+		await expect(repoField(page)).toContainText("acme/api");
+		await expect(form(page)).toContainText("#dev's repo is acme/web-app.");
 
-		await composer(page).fill("Look at the invoices endpoint");
-		await composer(page).press("Enter");
+		await form(page).getByRole("textbox", { name: "Title" }).fill("Look at the invoices endpoint");
+		await form(page).getByRole("button", { name: "Start thread" }).click();
 		await expect.poll(() => posted.length).toBe(1);
 		expect(posted[0]?.postDataJSON()).toEqual({
 			body: "Look at the invoices endpoint",
 			repo: api,
 		});
-		await expect(line(page)).toHaveCount(0);
 
-		await composer(page).fill("And the next one");
-		await composer(page).press("Enter");
-		await expect.poll(() => posted.length).toBe(2);
-		expect(posted[1]?.postDataJSON()).toEqual({ body: "And the next one" });
+		// A thread started: the form is empty again, in the channel's repo.
+		await page.goto("/channels/dev");
+		await page.getByRole("button", { name: "New thread" }).click();
+		await expect(repoField(page)).toContainText("Channel's repo");
 	});
 
-	test("Change on the line opens the same view", async ({ page }) => {
-		await page.goto("/channels/dev");
-		await options(page).click();
-		await startElsewhere(page).click();
+	test("Use it puts the channel's repo back; the channel's own repo is not sent", async ({
+		page,
+	}) => {
+		const posted = await mockPost(page, "/v1/channels/spc_dev/messages", (body) =>
+			message("msg_new", "msg_new", anna, body.body, "2026-12-01T11:00:00Z"),
+		);
+		await open(page);
+		await repoField(page).click();
 		await rows(page).filter({ hasText: "acme/docs" }).click();
-		await expect(line(page)).toContainText("acme/docs");
-		await line(page).getByRole("button", { name: "Change" }).click();
-		await expect(palette(page).getByText("Repo of the new thread", { exact: true })).toBeVisible();
+		await expect(repoField(page)).toContainText("acme/docs");
+		await form(page).getByRole("button", { name: "Use it" }).click();
+		await expect(repoField(page)).toContainText("Channel's repo");
+
+		await form(page).getByRole("textbox", { name: "Title" }).fill("And the next one");
+		await form(page).getByRole("button", { name: "Start thread" }).click();
+		await expect.poll(() => posted.length).toBe(1);
+		expect(posted[0]?.postDataJSON()).toEqual({ body: "And the next one" });
 	});
 
-	test("⌘K has the action while the composer is on screen", async ({ page }) => {
-		await page.goto("/channels/dev");
-		await expect(composer(page)).toBeVisible();
+	test("⌘K has the action while the form is open", async ({ page }) => {
+		await open(page);
 		await page.keyboard.press("ControlOrMeta+k");
-		await page.keyboard.type("another repo");
-		await palette(page)
-			.getByRole("option", { name: /Start in another repo…/ })
-			.first()
-			.click();
-		await expect(palette(page).getByText("Repo of the new thread", { exact: true })).toBeVisible();
-	});
-
-	test("the keybinding opens the same view from the composer", async ({ page }) => {
-		await page.goto("/channels/dev");
-		await composer(page).click();
-		await page.keyboard.press("ControlOrMeta+Shift+g");
-		await expect(palette(page).getByText("Repo of the new thread", { exact: true })).toBeVisible();
+		await page.keyboard.type("new thread");
+		await expect(palette(page)).toBeVisible();
+		await expect(
+			palette(page).getByRole("option", { name: /Choose the repo of the new thread/ }),
+		).toBeVisible();
 	});
 
 	test("a reply has no repo options", async ({ page }) => {
 		await page.goto("/channels/dev/threads/msg_root");
 		await expect(page.getByRole("region", { name: "Thread" })).toBeVisible();
-		await expect(options(page)).toHaveCount(0);
+		await expect(page.getByRole("button", { name: "Message options" })).toHaveCount(0);
 	});
 
 	test("the thread header shows the thread's repo in short form, the whole remote on hover", async ({
@@ -315,12 +305,11 @@ test.describe("a new thread's repo", () => {
 	});
 
 	for (const theme of ["light", "dark", "high-contrast"] as const) {
-		test(`the header tag and the line read in ${theme}`, async ({ page }) => {
-			await page.goto("/channels/dev");
-			await options(page).click();
-			await startElsewhere(page).click();
+		test(`the form with another repo chosen reads in ${theme}`, async ({ page }) => {
+			await open(page);
+			await repoField(page).click();
 			await rows(page).filter({ hasText: "acme/api" }).click();
-			await expect(line(page)).toBeVisible();
+			await expect(repoField(page)).toContainText("acme/api");
 			await page.evaluate((value) => {
 				document.documentElement.dataset.theme = value;
 			}, theme);

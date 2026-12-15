@@ -20,6 +20,8 @@ export const excludedContexts: readonly (readonly [string, string])[] = [
 	["agent-panel", "thread"],
 	["agent-panel", "settings"],
 	// The selected row of a list is one kind of item: a granted access, a sub-agent or a session.
+	// A channel's page has no list of your agent's sessions (`C` starts a thread there, `c` copies a session's command).
+	["channel", "own-session"],
 	["grant", "sub-agent"],
 	["grant", "work-session"],
 	["sub-agent", "work-session"],

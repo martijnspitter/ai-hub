@@ -3,14 +3,9 @@ import { translate } from "@/core/i18n/translate";
 import { cx } from "@/shared/lib/cx";
 import { AvatarRow } from "@/shared/ui/avatar-row";
 import { Badge } from "@/shared/ui/badge";
-import { Button } from "@/shared/ui/button";
 import { Icon } from "@/shared/ui/icon";
 import { IconButton } from "@/shared/ui/icon-button";
-import { KeyCaps } from "@/shared/ui/key-caps";
-import type { ChannelSample } from "../types/new-thread.types";
-
-/** The key that starts a thread in a channel. */
-const newThreadKey = "C";
+import type { ChannelSample } from "../types/new-thread-specimens.types";
 
 /** The channel's repo as a quiet tag after its name (#604), as `ChannelRepoTagView` draws it. */
 function RepoTag({ repo }: { repo: string }) {
@@ -25,60 +20,6 @@ function RepoTag({ repo }: { repo: string }) {
 	);
 }
 
-/** The button that opens the form, in the header (A and C), with its key; the key caps only where a keyboard is. */
-export function NewThreadButtonView({
-	narrow = false,
-	expanded,
-}: {
-	narrow?: boolean;
-	/** The form is open: the button says so. */
-	expanded?: boolean;
-}) {
-	return (
-		<Button
-			variant="primary"
-			data-testid="new-thread-button"
-			aria-label={translate("newThread.button")}
-			title={translate("newThread.key.hint", { key: newThreadKey })}
-			{...(expanded !== undefined ? { "aria-expanded": expanded } : {})}
-			className={cx(narrow && "min-h-11")}
-		>
-			<Icon name="plus" />
-			{translate("newThread.button")}
-			{!narrow && (
-				<kbd className="rounded-control bg-accent-ink/20 px-1.5 font-mono text-xs">
-					{newThreadKey}
-				</kbd>
-			)}
-		</Button>
-	);
-}
-
-/** B: one folded line at the top of the list. It looks like a button, not a field; a click unfolds the form in place. */
-export function FoldedNewThreadView({
-	channel,
-	narrow = false,
-}: {
-	channel: string;
-	narrow?: boolean;
-}) {
-	return (
-		<button
-			type="button"
-			data-testid="new-thread-folded"
-			aria-expanded={false}
-			className={cx(
-				"flex w-full items-center gap-2 rounded-control border border-line border-dashed px-3 py-2 text-left text-ink-muted text-sm hover:bg-hover focus-visible:outline-2 focus-visible:outline-focus",
-				narrow && "min-h-11",
-			)}
-		>
-			<Icon name="plus" />
-			<span className="min-w-0 flex-1 truncate">{translate("newThread.folded", { channel })}</span>
-			{!narrow && <KeyCaps keys={[newThreadKey]} />}
-		</button>
-	);
-}
-
 /**
  * The channel's header without a composer below it: its name, repo and star, then (at the right) the New thread button,
  * the members and the notification menu, and the topic. On a phone the button is full width under the topic.
@@ -90,7 +31,7 @@ export function ChannelHeaderView({
 }: {
 	channel: ChannelSample;
 	narrow?: boolean;
-	/** The New thread button, when the header has it. */
+	/** The New thread button. */
 	children?: ReactNode;
 }) {
 	return (
@@ -125,16 +66,14 @@ export function ChannelHeaderView({
 
 /**
  * The threads of the channel, newest activity first: each its first line, who started it and how it went on, and the
- * unread marker. `lead` is what sits above them (B's folded line or its form); an empty channel says what to do.
+ * unread marker; an empty channel says how to start one.
  */
 export function ChannelThreadsView({
 	channel,
 	narrow = false,
-	lead,
 }: {
 	channel: ChannelSample;
 	narrow?: boolean;
-	lead?: ReactNode;
 }) {
 	return (
 		<div className="flex min-h-0 flex-col gap-2">
@@ -146,7 +85,6 @@ export function ChannelThreadsView({
 					{translate("newThread.channel.archived")}
 				</span>
 			</div>
-			{lead}
 			{channel.threads.length === 0 ? (
 				<p className="rounded-control bg-surface-sunken px-3 py-4 text-ink-muted text-sm">
 					{translate("newThread.channel.empty")}
