@@ -2,11 +2,10 @@ import { useEffect } from "react";
 import { useInjected } from "@/core/di/use-injected";
 import { translate } from "@/core/i18n/translate";
 import { paths } from "@/shared/lib/paths";
-import { useScheduledAvailableRepository } from "../repositories/use-scheduled-available.repository";
 import { useScheduledMessagesRepository } from "../repositories/use-scheduled-messages.repository";
 import { whenOf } from "../services/schedule-time.mapper";
 import { ScheduledMessagesServiceToken } from "../services/scheduled-messages.service";
-import { scheduledCountLabel, scheduledHere } from "../services/scheduled-rows.mapper";
+import { scheduledCountLabel, scheduledHere } from "../services/scheduled-order.mapper";
 
 export interface ScheduledLineProps {
 	/** The space of the composer; null before it exists. */
@@ -21,13 +20,12 @@ export interface ScheduledLineProps {
  */
 export function useScheduledLine({ spaceId, threadId }: ScheduledLineProps) {
 	const service = useInjected(ScheduledMessagesServiceToken);
-	const available = useScheduledAvailableRepository();
 	const { messages, loaded } = useScheduledMessagesRepository();
 	useEffect(() => {
-		if (available && !loaded) {
+		if (!loaded) {
 			void service.loadScheduled();
 		}
-	}, [service, available, loaded]);
+	}, [service, loaded]);
 	const here = spaceId ? scheduledHere(messages, spaceId, threadId) : [];
 	const next = here[0];
 	return {

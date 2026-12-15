@@ -1,11 +1,13 @@
 import type { UnknownAction } from "@reduxjs/toolkit";
 import { describe, expect, it } from "vitest";
+import { withIdempotencyKey } from "@/core/commands/command";
 import { fakeScheduledMessagesAdapter } from "../../adapters/scheduled-messages.adapter.fake";
-import { scheduledMessageRemoved } from "../../store/scheduled-messages.slice";
 import {
 	createSendScheduledMessageNowHandler,
 	SendScheduledMessageNowCommand,
 } from "../send-scheduled-message-now.command";
+
+const command = withIdempotencyKey(SendScheduledMessageNowCommand({ id: "sch_1" }), "key-1");
 
 describe("SendScheduledMessageNowCommand handler", () => {
 	it("is a remote command", () => {
@@ -15,29 +17,21 @@ describe("SendScheduledMessageNowCommand handler", () => {
 		});
 	});
 
-	it("posts it now, then drops it from the list with one dispatch", async () => {
-		const sent: string[] = [];
+	it("posts it now and dispatches nothing: it leaves the list with the message.posted that carries its id", async () => {
+		const sent: string[][] = [];
 		const dispatched: UnknownAction[] = [];
 		const handler = createSendScheduledMessageNowHandler(
-			fakeScheduledMessagesAdapter({ sendNow: async (id) => void sent.push(id) }),
+			fakeScheduledMessagesAdapter({ sendNow: async (id, key) => void sent.push([id, key]) }),
 		);
-		await handler(SendScheduledMessageNowCommand({ id: "sch_1" }), {
-			dispatch: (a) => dispatched.push(a),
-		});
-		expect(sent).toEqual(["sch_1"]);
-		expect(dispatched).toEqual([scheduledMessageRemoved("sch_1")]);
+		await handler(command, { dispatch: (a) => dispatched.push(a) });
+		expect(sent).toEqual([["sch_1", "key-1"]]);
+		expect(dispatched).toHaveLength(0);
 	});
 
-	it("keeps it in the list when the hub refuses", async () => {
-		const dispatched: UnknownAction[] = [];
+	it("passes the hub's refusal on", async () => {
 		const handler = createSendScheduledMessageNowHandler(
 			fakeScheduledMessagesAdapter({ sendNow: () => Promise.reject(new Error("refused")) }),
 		);
-		await expect(
-			handler(SendScheduledMessageNowCommand({ id: "sch_1" }), {
-				dispatch: (a) => dispatched.push(a),
-			}),
-		).rejects.toThrow("refused");
-		expect(dispatched).toEqual([]);
+		await expect(handler(command, { dispatch: () => undefined })).rejects.toThrow("refused");
 	});
 });

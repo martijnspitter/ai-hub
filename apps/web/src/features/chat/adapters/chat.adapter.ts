@@ -12,15 +12,27 @@ export interface IChatAdapter {
 	/** A page of a direct conversation's threads (`list_direct_conversation_threads`): the latest, or those after a cursor. */
 	listDirectConversationThreads(conversationId: string, after?: string): Promise<ThreadsPage>;
 	/** Starts a thread in a channel (`post_message`), in `repo` when one was chosen; resolves to the new message's id. */
-	postMessage(channelId: string, body: string, key: string, repo?: string): Promise<string>;
+	postMessage(
+		channelId: string,
+		body: string,
+		key: string,
+		repo?: string,
+		sendAt?: string,
+	): Promise<string>;
 	/** Starts a thread in a direct conversation (`post_direct_message`). */
-	postDirectMessage(conversationId: string, body: string, key: string): Promise<string>;
+	postDirectMessage(
+		conversationId: string,
+		body: string,
+		key: string,
+		sendAt?: string,
+	): Promise<string>;
 	/** Replies in a thread of a channel or a direct conversation (`reply_to_thread`). */
 	replyToThread(
 		threadId: string,
 		body: string,
 		key: string,
 		answersAskId?: string,
+		sendAt?: string,
 	): Promise<string>;
 	/** Everyone in the org (`list_users`, all pages), for @ autocomplete. */
 	listUsers(): Promise<Person[]>;
@@ -32,6 +44,9 @@ export const ChatAdapterToken = createToken<IChatAdapter>("ChatAdapter");
 const PAGE = 200;
 /** How many threads a conversation loads at a time; older ones load on request. */
 const THREADS_PAGE = 100;
+
+/** Send later (#309): with `send_at` the hub answers 202 with the scheduled message, whose id these resolve to. */
+const later = (sendAt?: string) => (sendAt ? { send_at: sendAt } : {});
 
 export function createChatAdapter(client: HubApiClient): IChatAdapter {
 	return {
@@ -73,32 +88,36 @@ export function createChatAdapter(client: HubApiClient): IChatAdapter {
 				nextCursor: page.next_cursor ?? null,
 			};
 		},
-		async postMessage(channelId, body, key, repo) {
+		async postMessage(channelId, body, key, repo, sendAt) {
 			const message = await unwrap(
 				client.POST("/channels/{channel}/messages", {
 					params: { path: { channel: channelId }, header: { "Idempotency-Key": key } },
-					body: repo ? { body, repo } : { body },
+					body: { body, ...(repo ? { repo } : {}), ...later(sendAt) },
 				}),
 			);
 			return message.id;
 		},
-		async postDirectMessage(conversationId, body, key) {
+		async postDirectMessage(conversationId, body, key, sendAt) {
 			const message = await unwrap(
 				client.POST("/conversations/{conversation_id}/messages", {
 					params: {
 						path: { conversation_id: conversationId },
 						header: { "Idempotency-Key": key },
 					},
-					body: { body },
+					body: { body, ...later(sendAt) },
 				}),
 			);
 			return message.id;
 		},
-		async replyToThread(threadId, body, key, answersAskId) {
+		async replyToThread(threadId, body, key, answersAskId, sendAt) {
 			const message = await unwrap(
 				client.POST("/threads/{thread_id}/replies", {
 					params: { path: { thread_id: threadId }, header: { "Idempotency-Key": key } },
-					body: answersAskId ? { body, answers_ask_id: answersAskId } : { body },
+					body: {
+						body,
+						...(answersAskId ? { answers_ask_id: answersAskId } : {}),
+						...later(sendAt),
+					},
 				}),
 			);
 			return message.id;

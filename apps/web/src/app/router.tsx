@@ -13,7 +13,7 @@ import { CommandViewLinkView } from "@/features/command-centre";
 import { InboxView, ThreadLinkView } from "@/features/inbox";
 import { GetStartedView } from "@/features/onboarding";
 import { AgentDirectoryView, AgentProfileView } from "@/features/profiles";
-import { ScheduledListView } from "@/features/scheduled-messages";
+import { ScheduledListView } from "@/features/scheduled-list";
 import { searchCommandView } from "@/features/search";
 import { SettingsSectionView } from "@/features/settings";
 import { AppShellView, NotFoundView } from "@/features/shell";

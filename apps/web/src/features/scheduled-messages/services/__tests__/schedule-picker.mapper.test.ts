@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { emptyScheduleDraft } from "../../types/scheduled-message.types";
-import { pickerProblemOf, toSchedulePickerViewModel } from "../schedule-picker.mapper";
+import {
+	pickerProblemOf,
+	refusalOfFailure,
+	toSchedulePickerViewModel,
+} from "../schedule-picker.mapper";
 
 const now = new Date(2026, 11, 16, 10, 30).getTime();
 const create = { ...emptyScheduleDraft, open: true, where: "#dev" };
@@ -50,6 +54,20 @@ describe("toSchedulePickerViewModel", () => {
 			now,
 		);
 		expect(picker.error).toBe("Cancel or send one first.");
+	});
+
+	it("says a refusal in our words for the codes we know, else in the hub's", () => {
+		expect(refusalOfFailure({ code: "too_many_scheduled_messages", title: "Too many" })).toBe(
+			"You have 50 messages scheduled already. Send or cancel one first.",
+		);
+		expect(
+			refusalOfFailure({ code: "schedule_too_soon", title: "Too soon", hint: "Pick later." }),
+		).toBe("Pick a time at least 1 minute from now.");
+		expect(refusalOfFailure({ code: "new_code", title: "Odd", hint: "Do this." })).toBe("Do this.");
+		expect(refusalOfFailure({ code: "new_code", title: "Odd", detail: "It broke." })).toBe(
+			"It broke.",
+		);
+		expect(refusalOfFailure({ code: "new_code", title: "Odd" })).toBe("Odd");
 	});
 
 	it("edits the text and the time, and refuses an empty text once tried", () => {

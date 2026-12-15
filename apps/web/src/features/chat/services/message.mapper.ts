@@ -27,6 +27,9 @@ export function toMessageViewModel(
 			message.editedAt && !message.deleted
 				? translate("message.edited", { time: formatDateTime(message.editedAt) })
 				: null,
+		scheduledFor: message.scheduledFor
+			? translate("scheduled.postedLate", { time: formatDateTime(message.scheduledFor) })
+			: null,
 		// A command's result card holds the headline (#752): it takes the body's place.
 		body: message.cards?.some((c) => `${c.type}@${c.version}` === "command_result@1")
 			? ""

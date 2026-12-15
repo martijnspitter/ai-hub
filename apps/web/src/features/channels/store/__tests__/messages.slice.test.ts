@@ -218,6 +218,27 @@ describe("messages slice", () => {
 		expect(reply?.cards).toEqual(cards);
 		expect(selectThreadMessages({ messages: state }, "msg_root")[0]?.cards).toBeUndefined();
 	});
+
+	it("keeps when a message the hub posted late was scheduled for (#309), and nothing for one on time", () => {
+		const event = posted("msg_2", "msg_root", "2026-12-01T10:06:00Z", "Scheduled");
+		const state = messagesReducer(
+			messagesReducer(undefined, loaded(root)),
+			eventsReceived([
+				{
+					...event,
+					payload: {
+						...event.payload,
+						scheduled_id: "sch_1",
+						scheduled_for: "2026-12-01T10:00:00Z",
+					},
+				},
+				posted("msg_3", "msg_root", "2026-12-01T10:07:00Z", "On time"),
+			]),
+		);
+		const [, late, onTime] = selectThreadMessages({ messages: state }, "msg_root");
+		expect(late?.scheduledFor).toBe("2026-12-01T10:00:00Z");
+		expect(onTime).not.toHaveProperty("scheduledFor");
+	});
 });
 
 describe("reactions (#359)", () => {

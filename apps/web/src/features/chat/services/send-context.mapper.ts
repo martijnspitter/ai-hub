@@ -12,6 +12,8 @@ export interface SendContextInput {
 	readonly answersAskId?: string;
 	/** A new thread in a channel only (#522): the repo chosen for it. */
 	readonly repo?: string;
+	/** Send later (#309): the time the hub posts it, RFC 3339. */
+	readonly sendAt?: string;
 	/** A refused message sent again keeps its first idempotency key. */
 	readonly clientId?: string;
 }
@@ -29,6 +31,7 @@ export function toSendContext(input: SendContextInput): Record<string, string> {
 		authorName: input.author.display_name,
 		...(input.answersAskId ? { answersAskId: input.answersAskId } : {}),
 		...(input.repo ? { repo: input.repo } : {}),
+		...(input.sendAt ? { sendAt: input.sendAt } : {}),
 		...(input.clientId ? { clientId: input.clientId } : {}),
 	};
 }

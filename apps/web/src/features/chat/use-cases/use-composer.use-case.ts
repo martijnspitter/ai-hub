@@ -35,22 +35,13 @@ export interface ComposerProps {
 	readonly label: string;
 	/** Where the message goes, as a list says it (`#dev`, `Anna`): what Send later names (#309). */
 	readonly where: string;
-	/** The thread's title when replying in one, for a message scheduled for later; empty otherwise. */
-	readonly threadTitle?: string;
 }
 
 /**
  * The always-visible composer: `enter` sends, `shift+enter` adds a line, `@` suggests people and agents. Sending
  * marks the space's inbox items done: you've answered.
  */
-export function useComposer({
-	target,
-	spaceId,
-	threadId,
-	label,
-	where,
-	threadTitle = "",
-}: ComposerProps) {
+export function useComposer({ target, spaceId, threadId, label, where }: ComposerProps) {
 	const service = useInjected(ChatServiceToken);
 	const actions = useInjected(ActionServiceToken);
 	const scopes = useInjected(ViewScopeServiceToken);
@@ -168,15 +159,18 @@ export function useComposer({
 			return null;
 		}
 		const result = await actions.runById(
-			"scheduled.schedule",
+			"message.send",
 			contextOf({
-				kind: target.kind === "channel" ? "channel" : "direct",
-				spaceId: spaceTarget,
-				threadId: threadId ?? "",
-				where,
-				threadTitle,
-				body,
-				sendAt: input.sendAt,
+				...toSendContext({
+					kind: target.kind === "channel" ? "channel" : "direct",
+					spaceId: spaceTarget,
+					threadId,
+					body,
+					author: me.actor,
+					sendAt: input.sendAt,
+				}),
+				// The picker shows a refusal itself.
+				form: "true",
 			}),
 		);
 		if (result?.ok) {

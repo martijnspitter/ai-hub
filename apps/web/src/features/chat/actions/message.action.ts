@@ -14,7 +14,8 @@ import { ReplyToThreadCommand } from "../commands/reply-to-thread.command";
  * What the composer (or a retry) gives `message.send` in the context's data (`toSendContext`): `kind` (`channel` or
  * `direct`), `spaceId`, `threadId` (empty starts a thread), `body`, the author (`authorType`, `authorId`,
  * `authorHandle`, `authorName`), for a reply `answersAskId` (the open text ask it answers, #271), for a new thread in a channel `repo` (#522) and, to retry a refused message with its first idempotency key, `clientId`.
- * The New thread form (#769) also sends `form`: it shows a refusal itself, so no notice.
+ * The New thread form (#769) also sends `form`: it shows a refusal itself, so no notice. With `sendAt` (RFC 3339, with
+ * `form`) the message is scheduled instead (Send later, #309).
  */
 export const messageActions = [
 	defineAction({
@@ -31,6 +32,7 @@ export const messageActions = [
 			const input = {
 				spaceId: data.spaceId,
 				body: data.body,
+				...(data.sendAt ? { sendAt: data.sendAt } : {}),
 				author: {
 					type: (data.authorType ?? "user") as "user" | "agent" | "integration" | "system",
 					id: data.authorId,
