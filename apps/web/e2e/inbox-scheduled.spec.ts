@@ -93,7 +93,7 @@ test("the row says why it wasn't posted, where it was going and what it said, an
 	const late = rows.filter({ hasText: "restart the swarm" });
 	await expect(late).toContainText("Couldn't send your scheduled message");
 	await expect(late).toContainText("New thread in #dev");
-	await expect(late).toContainText("more than 24 hours late");
+	await expect(late).toContainText("more than a day late");
 	await expect(late).toContainText("Usage limit is reset");
 	await expect(late.getByRole("link", { name: "Open scheduled messages" })).toHaveAttribute(
 		"href",
@@ -102,7 +102,7 @@ test("the row says why it wasn't posted, where it was going and what it said, an
 	const replied = rows.filter({ hasText: "is CI green yet" });
 	await expect(replied).toContainText("Reply in #dev");
 	await expect(replied).toContainText(
-		"The thread isn't there any more, or you can no longer see it.",
+		"You can't see that thread any more, so there was nowhere to send it.",
 	);
 	// It is about no message in #dev: no unread marker, and the inbox count still counts both.
 	const conversations = page.getByRole("navigation", { name: "Conversations" });
@@ -152,7 +152,7 @@ test("one that arrives live shows the text and the reason from the author's own 
 	const row = page.getByRole("list", { name: "Inbox" }).getByRole("listitem");
 	await expect(row).toContainText("Couldn't send your scheduled message");
 	await expect(row).toContainText("Morning! The release is out.");
-	await expect(row).toContainText("reached its limit of replies in a row");
+	await expect(row).toContainText("posted too much in a row");
 
 	stream.publish(
 		hubEvent(4, "message.schedule_cancelled", "thread:msg_sch_new", {

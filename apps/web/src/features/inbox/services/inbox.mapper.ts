@@ -2,6 +2,7 @@ import type { ListRow } from "@/core/actions/use-list-selection";
 import { formatDateTime } from "@/core/i18n/format";
 import { type TranslationKey, translate } from "@/core/i18n/translate";
 import { toAskContextViewModel } from "@/features/asks";
+import { failureWords } from "@/features/scheduled-messages";
 import { paths } from "@/shared/lib/paths";
 import {
 	type AskConfirmation,
@@ -21,18 +22,6 @@ const kinds: Record<InboxItemKind, TranslationKey> = {
 	follow: "inbox.kind.follow",
 	confused: "inbox.kind.confused",
 	scheduled_message_failed: "inbox.kind.scheduledFailed",
-};
-
-/** Why a scheduled message wasn't posted, in plain words, by the code of the write it would have been (#309). */
-const failureReasons: Readonly<Record<string, TranslationKey>> = {
-	thread_not_found: "inbox.scheduled.reason.thread_not_found",
-	conversation_not_found: "inbox.scheduled.reason.conversation_not_found",
-	channel_not_found: "inbox.scheduled.reason.channel_not_found",
-	scheduled_author_inactive: "inbox.scheduled.reason.scheduled_author_inactive",
-	agent_loop_limit: "inbox.scheduled.reason.agent_loop_limit",
-	agent_budget_exceeded: "inbox.scheduled.reason.agent_budget_exceeded",
-	secret_detected: "inbox.scheduled.reason.secret_detected",
-	schedule_overdue: "inbox.scheduled.reason.schedule_overdue",
 };
 
 /** How much of the scheduled text the row shows. */
@@ -119,7 +108,10 @@ function toScheduledFailedViewModel({ item, channelName }: InboxRecord): InboxIt
 		),
 		time: formatDateTime(item.createdAt),
 		body: text.length > snippetLength ? `${text.slice(0, snippetLength - 1)}…` : text,
-		reason: reasonOf(scheduled),
+		reason: failureWords(
+			{ code: scheduled?.failureCode ?? "", message: scheduled?.failureMessage ?? "" },
+			place,
+		),
 		icon: "blocked",
 		openLabel: translate("inbox.scheduled.open"),
 		target:
@@ -129,16 +121,6 @@ function toScheduledFailedViewModel({ item, channelName }: InboxRecord): InboxIt
 		path: paths.scheduled,
 		ask: null,
 	};
-}
-
-function reasonOf(scheduled: InboxRecord["item"]["scheduled"]): string {
-	const key = failureReasons[scheduled?.failureCode ?? ""];
-	if (key) {
-		return translate(key);
-	}
-	return scheduled?.failureMessage
-		? translate("inbox.scheduled.reason.other", { message: scheduled.failureMessage })
-		: translate("inbox.scheduled.reason.unknown");
 }
 
 /** Who reacted ❓ to your agent's message (#359): "Bob", "Bob and Anna", or "Someone" when the message doesn't say. */

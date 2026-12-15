@@ -1,8 +1,8 @@
 import type { ListRow } from "@/core/actions/use-list-selection";
-import { isTranslationKey, translate } from "@/core/i18n/translate";
+import { translate } from "@/core/i18n/translate";
 import {
+	failureWords,
 	relativeOf,
-	type ScheduledFailure,
 	type ScheduledMessage,
 	toDateInput,
 	toTimeInput,
@@ -21,15 +21,6 @@ export function snippetOf(body: string): string {
 			.find((text) => text.trim() !== "")
 			?.trim() ?? "";
 	return line.length > SNIPPET_MAX ? `${line.slice(0, SNIPPET_MAX - 1).trimEnd()}…` : line;
-}
-
-/**
- * Why a scheduled message was not posted, in plain words: ours for the codes the hub gives (`scheduled.failure.<code>`,
- * naming where it was going), the hub's own words for one we don't know.
- */
-export function failureWords(failure: ScheduledFailure, where: string): string {
-	const key = `scheduled.failure.${failure.code}`;
-	return isTranslationKey(key) ? translate(key, { where }) : failure.message;
 }
 
 /** One scheduled message as the list draws it: `place` names where it goes. */

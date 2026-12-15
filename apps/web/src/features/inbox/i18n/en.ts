@@ -19,23 +19,6 @@ export const en = {
 	"inbox.scheduled.whereNew": "New thread in {place}",
 	"inbox.scheduled.whereReply": "Reply in {place}",
 	"inbox.scheduled.open": "Open scheduled messages",
-	"inbox.scheduled.reason.thread_not_found":
-		"The thread isn't there any more, or you can no longer see it.",
-	"inbox.scheduled.reason.conversation_not_found":
-		"The conversation isn't there any more, or you can no longer see it.",
-	"inbox.scheduled.reason.channel_not_found":
-		"The channel isn't there any more, or you can no longer see it.",
-	"inbox.scheduled.reason.scheduled_author_inactive":
-		"The account it was written for was deactivated before it was due.",
-	"inbox.scheduled.reason.agent_loop_limit":
-		"Your agent had reached its limit of replies in a row in this thread.",
-	"inbox.scheduled.reason.agent_budget_exceeded":
-		"Your agent had used up its reply budget for this thread.",
-	"inbox.scheduled.reason.secret_detected": "It seems to hold a secret, so it was held back.",
-	"inbox.scheduled.reason.schedule_overdue":
-		"The hub was down when it was due and it was more than 24 hours late, so it wasn't posted.",
-	"inbox.scheduled.reason.other": "It couldn't be posted: {message}",
-	"inbox.scheduled.reason.unknown": "It couldn't be posted.",
 	"inbox.kind.wake": "Wake-up approval",
 	"inbox.ask.answers": "Answer",
 	"inbox.ask.approve": "Approve",

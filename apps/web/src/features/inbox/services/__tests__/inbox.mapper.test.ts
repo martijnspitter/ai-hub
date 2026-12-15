@@ -268,7 +268,7 @@ describe("an item that says a scheduled message wasn't posted (#309)", () => {
 			author: "",
 			where: "Reply in #dev",
 			body: "Checking on the PR, is CI green yet?",
-			reason: "The thread isn't there any more, or you can no longer see it.",
+			reason: "You can't see that thread any more, so there was nowhere to send it.",
 			icon: "blocked",
 			path: "/scheduled",
 			openLabel: "Open scheduled messages",
@@ -292,10 +292,8 @@ describe("an item that says a scheduled message wasn't posted (#309)", () => {
 		]) {
 			expect(reason(code), code).not.toMatch(/couldn't be posted/);
 		}
-		expect(reason("schedule_overdue")).toContain("24 hours");
-		expect(reason("something_new", "the hub said so")).toBe(
-			"It couldn't be posted: the hub said so",
-		);
+		expect(reason("schedule_overdue")).toContain("more than a day late");
+		expect(reason("something_new", "the hub said so")).toBe("the hub said so");
 		expect(reason("")).toBe("It couldn't be posted.");
 	});
 
