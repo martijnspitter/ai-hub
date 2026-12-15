@@ -5769,8 +5769,10 @@ export interface components {
             linked_by?: "message" | "branch" | "issue" | "link";
             /** @description The connector the state comes from: `github` or `linear` (ADR-0037, #425). Absent without live state. */
             provider?: string;
-            /** @description Linear only: the issue's workflow status (`In progress`). */
+            /** @description An issue's status, in the provider's own word: a Linear issue's workflow status, a GitHub issue's status (`In progress`, #761). Absent without one (a GitHub repo without issue statuses: then `state` alone says open or closed). Show it; decide by `state_type`, never by the name (a team or a repo can rename it). */
             status?: string;
+            /** @description What kind of status `status` is: a GitHub issue's status category (`backlog`, `planned`, `started`, `completed`, `not_planned`, `duplicate`) or a Linear issue's state type (`triage`, `backlog`, `unstarted`, `started`, `completed`, `canceled`). Absent without a status. Clients must tolerate other values. */
+            state_type?: string;
             /** @description Linear only: who the issue is assigned to; absent when nobody. */
             assignee?: string;
             /** @description Linear only: `Urgent`, `High`, `Medium`, `Low` or `No priority`. */
@@ -6177,9 +6179,9 @@ export interface components {
             reviewers?: string[] | null;
             /** @description The hub fetched this state itself (reconciliation, ADR-0037 decision 12); no delivery arrived. */
             fetched?: boolean;
-            /** @description Linear: the issue's workflow status (`In progress`). */
+            /** @description An issue's status: Linear's workflow status, GitHub's issue status (`In progress`, #761); absent without one. */
             status?: string;
-            /** @description Linear: the workflow state's type (`started`, `completed`, …). */
+            /** @description Linear: the workflow state's type (`started`, `completed`, …); GitHub: the issue status's category (`started`, `not_planned`, …, #761). */
             state_type?: string;
             assignee?: string;
             priority?: string;
@@ -6247,8 +6249,10 @@ export interface components {
             reviewers: string[] | null;
             /** @description Fields left empty because they held a secret (shown as "withheld: secret detected"). */
             withheld: string[] | null;
-            /** @description Linear: the issue's workflow status. */
+            /** @description An issue's status (Linear's workflow status, GitHub's issue status: #761); absent without one. */
             status?: string;
+            /** @description What kind of status `status` is: GitHub's status category or Linear's state type, as `ThreadReference.state_type`; absent without a status. */
+            state_type?: string;
             assignee?: string;
             priority?: string;
             /** @description A pull request's CI (#424): `running`, `passed` or `failed`; absent while the hub knows of no check. */

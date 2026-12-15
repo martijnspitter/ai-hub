@@ -137,13 +137,14 @@ type LiveItem struct {
 	ViaBranch bool // linked by the thread's agent branch, not by a message
 
 	// Linear's (#425): Provider is "github" or "linear" (the key of a Linear issue is "linear:eng-1234"); Status, Assignee and
-	// Priority are the issue's. LinkedBy says how an item that no message names got into the thread: LinkedByBranch,
+	// Priority are the issue's, and StateType the kind of its status (a GitHub issue has a status too: #761). LinkedBy says how an item that no message names got into the thread: LinkedByBranch,
 	// LinkedByIssue, or for a Linear issue LinkedByMessage (its key is in one) or LinkedByLink (a member linked it).
-	Provider string
-	Status   string
-	Assignee string
-	Priority string
-	LinkedBy string
+	Provider  string
+	Status    string
+	StateType string
+	Assignee  string
+	Priority  string
+	LinkedBy  string
 
 	// A pull request's CI (#424); no state while the hub knows of no check.
 	CI CI
@@ -192,11 +193,13 @@ type LinkedItem struct {
 	Withheld  []string
 
 	// Linear's (#425): Provider is the connector of the live state ("github" or "linear"); Status, Assignee and Priority the issue's.
-	Provider string
-	Status   string
-	Assignee string
-	Priority string
-	CI       CI // a pull request's CI (#424), from the connection's live state
+	// Status and StateType are a GitHub issue's status too (#761).
+	Provider  string
+	Status    string
+	StateType string
+	Assignee  string
+	Priority  string
+	CI        CI // a pull request's CI (#424), from the connection's live state
 }
 
 // Waiting is something the thread waits on.
@@ -641,7 +644,7 @@ func applyLive(r LinkedItem, l LiveItem) LinkedItem {
 	if l.URL != "" {
 		r.URL = l.URL
 	}
-	r.Provider, r.Status, r.Assignee, r.Priority, r.CI = l.Provider, l.Status, l.Assignee, l.Priority, l.CI
+	r.Provider, r.Status, r.StateType, r.Assignee, r.Priority, r.CI = l.Provider, l.Status, l.StateType, l.Assignee, l.Priority, l.CI
 	r.Source = SourceWebhook
 	if l.Fetched {
 		r.Source = SourceFetch

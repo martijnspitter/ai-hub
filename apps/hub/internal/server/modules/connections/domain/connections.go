@@ -84,8 +84,9 @@ type EventReceived struct {
 	HeadSHA string  `json:"head_sha,omitempty"`
 	Checks  []Check `json:"checks,omitempty"`
 
-	// Linear's (#425): an issue's workflow status ("In progress"), its type, assignee and priority; its id; a comment's id,
-	// author and text (in full, secret-guarded). Empty for GitHub.
+	// An issue's workflow status ("In progress") and its type: Linear's state type (#425), GitHub's status category (#761;
+	// empty in a repo without statuses). Linear's: an issue's assignee and priority; its id; a comment's id, author and text
+	// (in full, secret-guarded).
 	Status        string `json:"status,omitempty"`
 	StateType     string `json:"state_type,omitempty"`
 	Assignee      string `json:"assignee,omitempty"`

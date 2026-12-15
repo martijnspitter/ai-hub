@@ -41,7 +41,11 @@ type ghItem struct {
 	HTMLURL   string   `json:"html_url"`
 	UpdatedAt string   `json:"updated_at"`
 	User      ghUser   `json:"user"`
-	Head      struct {
+	Status    *struct {
+		Name     string `json:"name"`
+		Category string `json:"category"`
+	} `json:"status"` // an issue's status (#761); null in a repo without statuses
+	Head struct {
 		Ref string `json:"ref"`
 		SHA string `json:"sha"`
 	} `json:"head"`
@@ -93,6 +97,12 @@ func ParseGitHub(event string, body []byte, containsSecret func(string) bool) (E
 		HeadBranch: w.text("head_branch", item.Head.Ref, maxRefRunes), BaseBranch: w.text("base_branch", item.Base.Ref, maxRefRunes),
 		Author: w.text("author", item.User.Login, maxRefRunes), Sender: w.text("sender", p.Sender.Login, maxRefRunes),
 		UpdatedAt: w.text("updated_at", item.UpdatedAt, maxRefRunes), Labels: []string{},
+	}
+	// GitHub's issue status (#761): its name to show and its category (backlog, planned, started, completed, not_planned,
+	// duplicate, …) to decide by, never the name, which a repo can rename. Without one the item is open or closed, as before.
+	if event == GitHubIssues && item.Status != nil {
+		e.Status = w.text("status", item.Status.Name, maxRefRunes)
+		e.StateType = w.text("state_type", item.Status.Category, maxRefRunes)
 	}
 	if ValidSHA(item.Head.SHA) {
 		e.HeadSHA = strings.ToLower(item.Head.SHA)

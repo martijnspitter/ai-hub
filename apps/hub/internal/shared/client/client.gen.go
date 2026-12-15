@@ -3602,10 +3602,10 @@ type ConnectionEventReceivedPayload struct {
 	Source string `json:"source"`
 	State  string `json:"state"`
 
-	// StateType Linear: the workflow state's type (`started`, `completed`, …).
+	// StateType Linear: the workflow state's type (`started`, `completed`, …); GitHub: the issue status's category (`started`, `not_planned`, …, #761).
 	StateType *string `json:"state_type,omitempty"`
 
-	// Status Linear: the issue's workflow status (`In progress`).
+	// Status An issue's status: Linear's workflow status, GitHub's issue status (`In progress`, #761); absent without one.
 	Status    *string   `json:"status,omitempty"`
 	Title     string    `json:"title"`
 	UpdatedAt string    `json:"updated_at"`
@@ -6667,7 +6667,10 @@ type ThreadLinkedItemChangedPayload struct {
 	// State `open`, `draft`, `merged` or `closed`.
 	State string `json:"state"`
 
-	// Status Linear: the issue's workflow status.
+	// StateType What kind of status `status` is: GitHub's status category or Linear's state type, as `ThreadReference.state_type`; absent without a status.
+	StateType *string `json:"state_type,omitempty"`
+
+	// Status An issue's status (Linear's workflow status, GitHub's issue status: #761); absent without one.
 	Status   *string `json:"status,omitempty"`
 	ThreadId string  `json:"thread_id"`
 	Title    string  `json:"title"`
@@ -6802,7 +6805,10 @@ type ThreadReference struct {
 	// State `open`, `draft`, `merged` or `closed`: live from the org's GitHub connection when it covers the repo (`source`), else from a `link@1` card; `unknown` without either. A Linear issue is `open` until it is completed or canceled (`closed`); its `status` is the team's own word. Clients must tolerate other values.
 	State string `json:"state"`
 
-	// Status Linear only: the issue's workflow status (`In progress`).
+	// StateType What kind of status `status` is: a GitHub issue's status category (`backlog`, `planned`, `started`, `completed`, `not_planned`, `duplicate`) or a Linear issue's state type (`triage`, `backlog`, `unstarted`, `started`, `completed`, `canceled`). Absent without a status. Clients must tolerate other values.
+	StateType *string `json:"state_type,omitempty"`
+
+	// Status An issue's status, in the provider's own word: a Linear issue's workflow status, a GitHub issue's status (`In progress`, #761). Absent without one (a GitHub repo without issue statuses: then `state` alone says open or closed). Show it; decide by `state_type`, never by the name (a team or a repo can rename it).
 	Status *string `json:"status,omitempty"`
 
 	// Title From the connection's live state when the hub has it, else from the `link@1` card, when there is one.
