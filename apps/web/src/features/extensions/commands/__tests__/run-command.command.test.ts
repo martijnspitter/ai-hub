@@ -43,9 +43,16 @@ describe("RunCommandCommand handler", () => {
 				commandId: "standup",
 				spaceId: "chn_1",
 				title: "Standup",
+				repo: "github.com/acme/api",
 			}),
 		).toMatchObject({
-			payload: { thread: "", space: "chn_1", title: "Standup", args: {} },
+			payload: {
+				thread: "",
+				space: "chn_1",
+				title: "Standup",
+				repo: "github.com/acme/api",
+				args: {},
+			},
 		});
 		// A title without a channel names no thread to start.
 		expect(

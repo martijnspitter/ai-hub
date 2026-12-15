@@ -166,6 +166,7 @@ describe("toRequest", () => {
 			commandId: "gate",
 			args: { ticket: "430", depth: "short" },
 			title: "",
+			repo: undefined,
 		});
 		expect(
 			toRequest(
@@ -174,6 +175,16 @@ describe("toRequest", () => {
 				input,
 			),
 		).toMatchObject({ kind: "command", title: "Gate 430" });
+	});
+
+	it("starts a command's thread in the repo chosen for it, as a message's", () => {
+		expect(
+			toRequest(
+				draft({ mode: "command", values: { ticket: "430" }, repo: "github.com/acme/api" }),
+				gate,
+				input,
+			),
+		).toMatchObject({ kind: "command", repo: "github.com/acme/api" });
 	});
 
 	it("is not ready while a command lacks a required argument, or when the catalog has none", () => {
@@ -185,7 +196,14 @@ describe("toRequest", () => {
 	it("never needs a title for a command, and ignores the message and the agent", () => {
 		expect(
 			toRequest(draft({ mode: "command", message: "ignored", askAgent: true }), standup, input),
-		).toEqual({ kind: "command", extensionId: "hub", commandId: "standup", args: {}, title: "" });
+		).toEqual({
+			kind: "command",
+			extensionId: "hub",
+			commandId: "standup",
+			args: {},
+			title: "",
+			repo: undefined,
+		});
 	});
 });
 

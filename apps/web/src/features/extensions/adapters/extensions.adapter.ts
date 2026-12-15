@@ -26,14 +26,21 @@ export function createExtensionsAdapter(client: HubApiClient): IExtensionsAdapte
 				toCatalogCommand({ id: c.extension_id, name: c.extension_name }, c, c.source),
 			);
 		},
-		async runCommand({ extensionId, commandId, thread, args }, key) {
+		async runCommand({ extensionId, commandId, thread, args, space, title, repo }, key) {
 			const invocation = await unwrap(
 				client.POST("/me/extensions/{extension_id}/commands/{command_id}/invocations", {
 					params: {
 						path: { extension_id: extensionId, command_id: commandId },
 						header: { "Idempotency-Key": key },
 					},
-					body: { thread, args: { ...args } },
+					body: space
+						? {
+								space,
+								...(title ? { title } : {}),
+								...(repo ? { repo } : {}),
+								args: { ...args },
+							}
+						: { thread, args: { ...args } },
 				}),
 			);
 			return invocation.thread_id ?? "";

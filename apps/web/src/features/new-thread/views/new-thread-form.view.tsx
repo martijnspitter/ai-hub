@@ -405,15 +405,13 @@ export function NewThreadFormView({
 						},
 					]}
 				/>
-				{form.mode === "message" && (
-					<RepoField
-						form={form}
-						channel={channel}
-						handlers={handlers}
-						idPrefix={idPrefix}
-						narrow={narrow}
-					/>
-				)}
+				<RepoField
+					form={form}
+					channel={channel}
+					handlers={handlers}
+					idPrefix={idPrefix}
+					narrow={narrow}
+				/>
 				{form.mode === "message" && (
 					<AskAgentField form={form} handlers={handlers} narrow={narrow} />
 				)}

@@ -1,4 +1,4 @@
-# Web features: current state
+ **In a channel** (#769): `run_command` also starts a thread: with `space` (a channel's id), `title` and `repo` it posts the root and records the invocation in one command and resolves to the new thread's id (`RunCommandCommand` returns it); `extensions.run` takes them as `spaceId`, `title`, `repo` and says a command needs a thread only when it names neither a thread nor a channel. The New thread form (`new-thread`) is what runs it; its fields are `ArgumentFieldsView`, which the command centre's form shares.# Web features: current state
 
 What each feature of `apps/web/src/features/` shows, which operations and events it uses and where it starts. This is
 the **current state**, not a history: when a feature changes, change its section. What an agent must know *before
@@ -128,11 +128,10 @@ repo and read it as removed) predict nothing: `repo.added` and `repo.removed` ch
 `repo_removed` on the channels and threads that keep the repo (`channels`, `threads` slices), so the channel header's repo tag and the
 thread header say "removed". The server's errors (`invalid_repo`, `repo_already_added`) are the problem notice, with the hub's hint. `list_org_repos` (a read of `list_repos`, active ones, all pages: `unknown_repo` accepts only the org's list, what a
 runner reports is just a suggestion) feeds two command views: `repos.channel` (`↵` is `channel.setRepo` → `set_channel_repo`, nothing predicted, the
-header follows `channel.repo_set`) and `repos.composer` (`composer.setRepo`, a draft change). `channel.chooseRepo` is in the channel
+header follows `channel.repo_set`) and `repos.composer` (`newThread.setRepo`, a change of the New thread form's draft, #769). `channel.chooseRepo` is in the channel
 menu, `⌘K` and the repo tag after the channel's title (#604: `ChannelRepoTagView`, "No repo · Set repo" for members, nothing for a
-viewer who isn't one); `composer.chooseRepo` ("Start in another repo…", `⌘⇧G`) is in the composer's options menu next to the editor and
-`⌘K`, only when a new thread starts in a channel, and the choice shows as a line above the editor. The draft's `repo`
-("" follows the channel) is sent with `post_message` only when it differs. The thread header shows the repo short, remote as tooltip.
+viewer who isn't one); `newThread.chooseRepo` is the New thread form's Repo field (and `⌘K` while it is open). The draft's `repo`
+("" follows the channel) is sent with `post_message` or `run_command` only when it differs. The thread header shows the repo short, remote as tooltip.
 
 ## placements
 Settings → My agent → "Where your agent works" (#618, `PlacementsView`, under the swarm settings; the glossary's Placement, the UI never says
@@ -374,15 +373,27 @@ run without its result, and `toResultMarkdown` is the card's text version for Co
 specimens (`CommandResultSpecimensView`): the frame queued, running, failed and superseded, then `/standup` and `/review` done.
 
 ## new-thread
-A channel is a list of threads and **New thread** is a form (#769, still design: the specimens only, for the owner to pick where the form
-lives). The channel without a composer shows its name, topic, repo tag, members and threads, and one way in: a **New thread** button
-with its key (`C`) in the header, or B's folded line at the top of the list. The form: **Title** (required, the first line of the
-thread's root, at most 120 characters; optional with a command, whose line then stands in), **First message** (Markdown, optional) or
-**Run a command** (the command and its arguments in the argument form's look, and the two lines the thread will start with), **Repo**
-(the channel's by default, a picker like #522's) and **Ask my agent** (a mention of your agent; a message only). The workshop's
-specimens (`NewThreadSpecimensView`): the channel with its button, with the folded line and with no thread, then the form in three places,
-**A** a dialog (a sheet on a phone), **B** unfolded in the list, **C** the channel's side panel, each in context and as empty, with a
-command, with the title missing and on a phone. Pure samples (`newThreadSpecimens`), nothing from the hub; no events, commands or state.
+A channel is a list of threads and **New thread** is a form (#769, owner's pick A: a dialog, on a phone the usual sheet). **The channel
+without a composer** (`chat`'s `ChatView`): name, repo tag, star, then the **New thread** button (`NewThreadHeaderButtonView`, key `C`;
+full width under the topic on a phone), members and notifications, the topic and the threads as before; an empty channel says how to
+start one. Direct conversations and a thread's replies keep their composer. **The form** (`NewThreadDialogView`, mounted by the chat in a
+channel, with or without a thread open): **Title** (required, the first line of the root, at most 120 characters; optional with a
+command, whose line then stands in), then **Message** (First message, Markdown, optional) or **Run a command** (the command picked from
+`useExtensionCommands`, its arguments as the argument form's fields, `ArgumentFieldsView` of `extensions`, with no thread to pick a pull
+request from, and the two lines the thread will start with), **Repo** (the channel's by default; its picker is `repos.composer`, a view
+of the command centre) and **Ask my agent** (a message only: mentions your agent under the message). Starting a message is `message.send`
+(`post_message`, quiet failure, with the repo chosen when it is not the channel's), a command `extensions.run` (`run_command` with
+`space`, `title`, `repo`); either way the thread opens (`nav.open`). A refusal stays in the form: on the title, the message, the repo or an
+argument by the problem's `errors` pointer, else above the buttons with its hint. A title that is a command line (`/standup`) turns the
+form into that command on submit. The draft is a slice by channel name (`newThread`: `open`, `mode`, `title`, `message`, `repo`,
+`askAgent`, the command and its `values`, `tried`, `refusal`) changed by the local `change_new_thread` command; `Esc` closes the form and
+keeps it, a started thread empties it. Actions: `newThread.open` (`C`, the button, and a command of `⌘K` while a channel is open and no
+thread: the command centre's `extension:` items run it with the command), `newThread.chooseRepo`, `newThread.setRepo`. The form publishes
+the `new-thread` context while open. The pure parts (`new-thread.mapper`): the root's body (`messageBody`), the repo to send, the
+command line (`commandLine`), the request a draft makes (`toRequest`), what is missing (`problemsOf`), the form's view model
+(`toFormViewModel`). The specimens are their own feature, `new-thread-specimens` (`NewThreadSpecimensView` in the workshop): the channel
+with its button and with no thread, then the form in a dialog and on a phone in its states (empty, filled, with a command, title
+missing), drawn with the live form's own view over sample data.
 
 ## command-runs
 A command's run in a thread (#752, ADR-0038 amendment 2, point 5), live. **The result card:** a message with a `command_result@1` card
@@ -400,4 +411,4 @@ composer focused. Entry point: a thread.
 
 ## theme, settings, notices, audit, workshop
 `theme`: `theme.set|cycle`, per browser, `data-theme` on `<html>`; a switch is instant (the theme-switch adapter holds transitions until it is painted, #692). `settings`: Settings pages (Profile, My agent,
-Notifications, Hub: Repos, Commands, Members, Connections, About, Audit log; see `repos` for Repos, `hub-commands` for Commands, `members` for Members and `connections` for Connections). `notices`: the toast stack. `audit`: the audit log view. `workshop`: dev-only component gallery (`/workshop`); below the page's own baselines it shows the reference tag (`shared/ui/reference-tag.tsx`, #729: every pull request state × CI as a split tag, every issue state and GitHub issue status as a rail, a long repo name, in a message and in an Overview row), the command result card's specimens (`command-results`, #752), the New thread form's (`new-thread`, #769: the channel without a composer and the form in three places), and the scroll area (`shared/ui/scroll-area.tsx`, #754: at the top, scrolled, at the end, sideways, nothing to scroll).
+Notifications, Hub: Repos, Commands, Members, Connections, About, Audit log; see `repos` for Repos, `hub-commands` for Commands, `members` for Members and `connections` for Connections). `notices`: the toast stack. `audit`: the audit log view. `workshop`: dev-only component gallery (`/workshop`); below the page's own baselines it shows the reference tag (`shared/ui/reference-tag.tsx`, #729: every pull request state × CI as a split tag, every issue state and GitHub issue status as a rail, a long repo name, in a message and in an Overview row), the command result card's specimens (`command-results`, #752), the New thread form's (`new-thread-specimens`, #769: the channel without a composer and the form in a dialog, in its states and on a phone), and the scroll area (`shared/ui/scroll-area.tsx`, #754: at the top, scrolled, at the end, sideways, nothing to scroll).

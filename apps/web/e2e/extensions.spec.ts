@@ -243,6 +243,7 @@ test("a command without arguments runs at once in the thread; with no thread and
 	// Not a channel (there a command starts a thread, #769): the inbox, where no thread can start.
 	await mockInbox(page, []);
 	await page.goto("/inbox");
+	await expect(page.getByRole("navigation", { name: "Conversations" })).toBeVisible();
 
 	await openPalette(page);
 	await page.keyboard.type("standup");

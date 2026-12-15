@@ -7,6 +7,7 @@ import { useRequestStatusRepository } from "@/core/repositories/use-request-stat
 import { ActionServiceToken } from "@/core/services/action.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import { useExtensionCommands } from "@/features/extensions";
+import { paths } from "@/shared/lib/paths";
 import {
 	useNewThreadChannelRepository,
 	useNewThreadDraftRepository,
@@ -70,7 +71,6 @@ export function useNewThread(channel: string) {
 							...(request.repo ? { repo: request.repo } : {}),
 							clientId,
 							form: "true",
-							open: "true",
 						}),
 					)
 				: await actions.request(
@@ -81,15 +81,20 @@ export function useNewThread(channel: string) {
 							threadId: "",
 							spaceId: record.id,
 							...(request.title === "" ? {} : { title: request.title }),
+							...(request.repo ? { repo: request.repo } : {}),
 							...Object.fromEntries(
 								Object.entries(request.args).map(([id, value]) => [`arg.${id}`, value]),
 							),
 							form: "true",
-							open: "true",
 						}),
 					);
 		if (result.ok) {
 			await service.changeDraft(channel, emptyDraft);
+			// The thread the hub made: its root's id (a message's) or the thread the command runs in.
+			await actions.runById(
+				"nav.open",
+				contextOf({ path: paths.channelThread(channel, String(result.value)) }),
+			);
 		} else {
 			refuse(result.failure, request.kind === "message" ? clientId : null);
 		}

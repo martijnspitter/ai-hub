@@ -110,6 +110,7 @@ export type NewThreadRequest =
 			readonly args: Readonly<Record<string, string>>;
 			/** "" leaves the hub's default: the command line. */
 			readonly title: string;
+			readonly repo: string | undefined;
 	  };
 
 /** Why the form can't start yet, by field; every one "" when it can. Shown once the person tried. */
@@ -155,6 +156,7 @@ export function toRequest(
 			commandId: command.id,
 			args: argsToSend(command, formOf(draft)),
 			title: draft.title.trim(),
+			repo: repoToSend(draft.repo, input.channelRepo),
 		};
 	}
 	const problems = problemsOf(draft, command, input.agentHandle);

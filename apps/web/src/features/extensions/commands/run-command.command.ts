@@ -25,12 +25,12 @@ export function createRunCommandHandler(
 /**
  * The run an action's context describes (`extensionId`, `commandId`, `threadId` and each argument as `arg.<id>`); null
  * when it names no command. `thread` is "" when none is on screen: the action says a command needs one, unless it names
- * a channel to start one in (`spaceId`, and optionally the new thread's `title`, #769).
+ * a channel to start one in (`spaceId`, and optionally the new thread's `title` and `repo`, #769).
  */
 export function runCommandOf(
 	data: Readonly<Record<string, string>>,
 ): ReturnType<typeof RunCommandCommand> | null {
-	const { extensionId, commandId, threadId, spaceId, title } = data;
+	const { extensionId, commandId, threadId, spaceId, title, repo } = data;
 	if (!extensionId || !commandId) {
 		return null;
 	}
@@ -40,6 +40,7 @@ export function runCommandOf(
 		thread: threadId ?? "",
 		...(spaceId ? { space: spaceId } : {}),
 		...(spaceId && title ? { title } : {}),
+		...(spaceId && repo ? { repo } : {}),
 		args: Object.fromEntries(
 			Object.entries(data)
 				.filter(([key]) => key.startsWith(argPrefix))

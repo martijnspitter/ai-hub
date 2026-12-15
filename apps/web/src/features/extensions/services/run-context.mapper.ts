@@ -14,8 +14,7 @@ export function toRunContext(request: {
 	/** The channel to start a new thread in, instead of `threadId` (#769), and that thread's first line. */
 	readonly spaceId?: string;
 	readonly title?: string;
-	/** Open the thread once it ran. */
-	readonly open?: boolean;
+	readonly repo?: string;
 }): Record<string, string> {
 	return {
 		extensionId: request.extensionId,
@@ -24,7 +23,7 @@ export function toRunContext(request: {
 		...(request.form ? { form: "true" } : {}),
 		...(request.spaceId ? { spaceId: request.spaceId } : {}),
 		...(request.title ? { title: request.title } : {}),
-		...(request.open ? { open: "true" } : {}),
+		...(request.repo ? { repo: request.repo } : {}),
 		...Object.fromEntries(
 			Object.entries(request.args).map(([id, value]) => [runArgKey(id), value]),
 		),

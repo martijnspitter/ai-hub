@@ -115,6 +115,8 @@ export interface RunCommandRequest {
 	readonly space?: string;
 	/** With `space`: the new thread's first line; omitted, the hub uses the command line. */
 	readonly title?: string;
+	/** With `space`: the repo the new thread works in (a normalised remote); omitted, the channel's. */
+	readonly repo?: string;
 }
 
 /** A pull request or issue of the thread a `reference` argument offers (#732), as the form lists it. */

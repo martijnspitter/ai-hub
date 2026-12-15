@@ -1925,7 +1925,8 @@ export async function mockRunCommand(
 				source: extension === "hub" ? "hub" : "linked",
 				kind: "prompt",
 				effects: "read",
-				thread_id: request.body.thread ?? null,
+				// With `space` the hub started the thread (#769): its root's id.
+				thread_id: request.body.thread ?? (request.body.space ? "msg_started" : null),
 				agent: annasAgent,
 				invoker: anna,
 				args: request.body.args ?? {},

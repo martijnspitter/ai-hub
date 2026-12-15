@@ -216,6 +216,11 @@ test.describe("a new thread's repo", () => {
 
 	const form = (page: Page) => page.getByRole("form", { name: "New thread in #dev" });
 	const repoField = (page: Page) => form(page).getByRole("button", { name: /^Repo/ });
+	// The thread a started message opens.
+	test.beforeEach(async ({ page }) => {
+		const created = message("msg_new", "msg_new", anna, "x", "2026-12-01T11:00:00Z");
+		await mockThread(page, thread(created, 0, created.created_at), [created]);
+	});
 	const open = async (page: Page) => {
 		await page.goto("/channels/dev");
 		await page.getByRole("button", { name: "New thread" }).click();
@@ -287,6 +292,22 @@ test.describe("a new thread's repo", () => {
 		await expect(
 			palette(page).getByRole("option", { name: /Choose the repo of the new thread/ }),
 		).toBeVisible();
+	});
+
+	test("Esc in the picker leaves the picker only: the form is still there with what was typed", async ({
+		page,
+	}) => {
+		await open(page);
+		await form(page).getByRole("textbox", { name: "Title" }).fill("Half a thought");
+		await repoField(page).click();
+		await expect(palette(page).getByText("Repo of the new thread", { exact: true })).toBeVisible();
+		// Esc goes back to the command centre's root (#687), and from there closes it.
+		await page.keyboard.press("Escape");
+		await expect(palette(page).getByText("Repo of the new thread", { exact: true })).toHaveCount(0);
+		await page.keyboard.press("Escape");
+		await expect(palette(page)).toBeHidden();
+		await expect(form(page)).toBeVisible();
+		await expect(form(page).getByRole("textbox", { name: "Title" })).toHaveValue("Half a thought");
 	});
 
 	test("a reply has no repo options", async ({ page }) => {
