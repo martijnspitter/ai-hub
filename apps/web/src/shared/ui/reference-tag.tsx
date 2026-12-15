@@ -190,7 +190,8 @@ export function ReferenceTag({ tag, itemKey, children, className }: ReferenceTag
 			data-reference-tag={split ? "split" : "rail"}
 			data-reference-tag-state={tag.state ? tag.state.label : undefined}
 			className={cx(
-				"inline-flex max-w-full items-center whitespace-nowrap align-middle text-xs leading-5",
+				// `relative`: the hidden labels (`sr-only`) are laid out inside the tag, not against the page (#754).
+				"relative inline-flex max-w-full items-center whitespace-nowrap align-middle text-xs leading-5",
 				split
 					? "items-stretch overflow-hidden rounded-control border border-line bg-surface"
 					: cx(

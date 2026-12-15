@@ -10,6 +10,7 @@ import { paths } from "@/shared/lib/paths";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { CommandLink } from "@/shared/ui/command-link";
+import { ScrollArea } from "@/shared/ui/scroll-area";
 import { Selectable } from "@/shared/ui/selectable";
 import type { ChatSpace } from "../types/chat.types";
 import { useChat } from "../use-cases/use-chat.use-case";
@@ -181,7 +182,7 @@ export function ChatView({
 				</div>
 			)}
 			{/* column-reverse keeps the newest message in view as new ones arrive */}
-			<div className="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto">
+			<ScrollArea className="flex-1" viewportClassName="flex flex-col-reverse">
 				<div className="flex flex-col gap-3">
 					{viewModel.status === "loading" && viewModel.isEmpty && (
 						<p className="text-ink-muted">{translate("chat.loading")}</p>
@@ -244,7 +245,7 @@ export function ChatView({
 						))}
 					</ol>
 				</div>
-			</div>
+			</ScrollArea>
 			<ComposerView
 				target={viewModel.target}
 				spaceId={viewModel.spaceId}

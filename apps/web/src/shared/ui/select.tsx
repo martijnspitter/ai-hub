@@ -1,7 +1,9 @@
 import { Select as BaseSelect } from "@base-ui/react/select";
+import { useRef } from "react";
 import { cx } from "../lib/cx";
 import { fieldClass, popupClass, popupItemClass } from "./field-styles";
 import { Icon } from "./icon";
+import { ScrollFades, scrollViewportClass } from "./scroll-area";
 
 export interface SelectOption {
 	readonly value: string;
@@ -30,6 +32,7 @@ export function Select({
 	className,
 	"aria-label": ariaLabel,
 }: SelectProps) {
+	const list = useRef<HTMLDivElement>(null);
 	return (
 		<BaseSelect.Root
 			items={options}
@@ -50,20 +53,28 @@ export function Select({
 			<BaseSelect.Portal>
 				<BaseSelect.Positioner sideOffset={4} className="z-50 outline-none">
 					<BaseSelect.Popup className={cx(popupClass, "min-w-(--anchor-width) p-1")}>
-						<BaseSelect.List className="max-h-(--available-height) overflow-y-auto outline-none">
-							{options.map((option) => (
-								<BaseSelect.Item
-									key={option.value}
-									value={option.value}
-									className={cx(popupItemClass, "grid grid-cols-[1rem_1fr]")}
-								>
-									<BaseSelect.ItemIndicator className="col-start-1">
-										<Icon name="check" />
-									</BaseSelect.ItemIndicator>
-									<BaseSelect.ItemText className="col-start-2">{option.label}</BaseSelect.ItemText>
-								</BaseSelect.Item>
-							))}
-						</BaseSelect.List>
+						<div className="relative flex min-h-0 flex-col">
+							<BaseSelect.List
+								ref={list}
+								className={cx("max-h-(--available-height) outline-none", scrollViewportClass.y)}
+							>
+								{options.map((option) => (
+									<BaseSelect.Item
+										key={option.value}
+										value={option.value}
+										className={cx(popupItemClass, "grid grid-cols-[1rem_1fr]")}
+									>
+										<BaseSelect.ItemIndicator className="col-start-1">
+											<Icon name="check" />
+										</BaseSelect.ItemIndicator>
+										<BaseSelect.ItemText className="col-start-2">
+											{option.label}
+										</BaseSelect.ItemText>
+									</BaseSelect.Item>
+								))}
+							</BaseSelect.List>
+							<ScrollFades target={list} />
+						</div>
 					</BaseSelect.Popup>
 				</BaseSelect.Positioner>
 			</BaseSelect.Portal>

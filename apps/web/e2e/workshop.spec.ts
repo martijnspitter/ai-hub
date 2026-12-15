@@ -182,6 +182,41 @@ for (const theme of themes) {
 			await shoot(specimens, `workshop-reference-tags-${theme}.png`, info);
 		});
 
+		// The scroll area (#754): its scroll bar hidden, a fade at each edge with more beyond it, none at an end.
+		test("scroll area: a fade where there is more, none at the ends", async ({ page }, info) => {
+			await open(page, theme);
+			const specimens = page.locator("#workshop-scroll-area");
+			const area = (name: string) => specimens.locator(`[data-specimen-part="${name}"]`);
+			const fade = (name: string, edge: "start" | "end") =>
+				area(name).locator(`xpath=../*[@data-scroll-fade="${edge}"]`);
+			await area("middle").evaluate((element) => {
+				element.scrollTop = (element.scrollHeight - element.clientHeight) / 2;
+			});
+			for (const [name, start, end] of [
+				["top", false, true],
+				["middle", true, true],
+				["end", true, false],
+				["sideways", false, true],
+				["short", false, false],
+			] as const) {
+				for (const [edge, shown] of [
+					["start", start],
+					["end", end],
+				] as const) {
+					const target = expect(fade(name, edge), `${name} ${edge}`);
+					await (shown
+						? target.toHaveAttribute("data-shown")
+						: target.not.toHaveAttribute("data-shown"));
+				}
+				// No scroll bar takes width.
+				expect(
+					await area(name).evaluate((element) => getComputedStyle(element).scrollbarWidth),
+				).toBe("none");
+			}
+			await animationsDone(page);
+			await shoot(specimens, `workshop-scroll-area-${theme}.png`, info);
+		});
+
 		// The command result card (#752): the frame in each state, /standup in columns and /review in tabs.
 		test("command result: the frame names its command, and each layout holds its sections", async ({
 			page,

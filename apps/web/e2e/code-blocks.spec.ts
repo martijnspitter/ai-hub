@@ -107,9 +107,10 @@ test("a 60-line block folds after 24 lines and scrolls sideways instead of wrapp
 	await expect(block(page, 0).locator("code > span")).toHaveCount(60);
 	await expect(block(page, 0).getByRole("button", { name: /more lines/ })).toHaveCount(0);
 
-	const pre = block(page, 1).locator("pre");
-	await expect(pre.locator("code > span")).toHaveCount(1);
-	const { scroll, client } = await pre.evaluate((element) => ({
+	// The block's scroll area scrolls sideways (#754: its scroll bar hidden, a fade at the edge with more).
+	const pane = block(page, 1).locator("[data-scroll-viewport]");
+	await expect(pane.locator("code > span")).toHaveCount(1);
+	const { scroll, client } = await pane.evaluate((element) => ({
 		scroll: element.scrollWidth,
 		client: element.clientWidth,
 	}));

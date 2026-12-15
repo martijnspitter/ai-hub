@@ -4,6 +4,7 @@ import { cx } from "../lib/cx";
 import { Dialog } from "./dialog";
 import { popupClass, popupItemClass } from "./field-styles";
 import { KeyCaps } from "./key-caps";
+import { ScrollArea } from "./scroll-area";
 
 interface MenuItem {
 	readonly id: string;
@@ -116,26 +117,28 @@ function MenuSheet({
 					<p aria-hidden="true" className="shrink-0 pr-12 font-semibold text-base">
 						{title}
 					</p>
-					<ul className="flex min-h-0 flex-col overflow-y-auto">
-						{items.map((item) => (
-							<li key={item.id}>
-								<button
-									type="button"
-									disabled={item.disabled ?? false}
-									onClick={() => {
-										setOpen(false);
-										item.onSelect();
-									}}
-									className={cx(
-										"flex min-h-11 w-full items-center rounded-control px-3 text-left text-sm hover:bg-hover disabled:pointer-events-none disabled:opacity-50",
-										item.tone === "danger" && "text-danger",
-									)}
-								>
-									{item.label}
-								</button>
-							</li>
-						))}
-					</ul>
+					<ScrollArea>
+						<ul className="flex flex-col">
+							{items.map((item) => (
+								<li key={item.id}>
+									<button
+										type="button"
+										disabled={item.disabled ?? false}
+										onClick={() => {
+											setOpen(false);
+											item.onSelect();
+										}}
+										className={cx(
+											"flex min-h-11 w-full items-center rounded-control px-3 text-left text-sm hover:bg-hover disabled:pointer-events-none disabled:opacity-50",
+											item.tone === "danger" && "text-danger",
+										)}
+									>
+										{item.label}
+									</button>
+								</li>
+							))}
+						</ul>
+					</ScrollArea>
 				</div>
 			</Dialog>
 		</>

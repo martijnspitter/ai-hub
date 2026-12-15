@@ -20,6 +20,7 @@ import {
 	referenceText,
 	useReferenceStates,
 } from "./reference-link";
+import { ScrollArea } from "./scroll-area";
 import { Visualization, type VisualizationLabels } from "./visualization";
 
 /** Translated copy for what a body draws: diagrams and charts, and code blocks. */
@@ -188,9 +189,9 @@ const components: Components = {
 	),
 	// Tables break out to the full width and scroll sideways instead of squeezing their columns.
 	table: ({ node: _node, ...props }) => (
-		<div className="overflow-x-auto">
+		<ScrollArea axis="x">
 			<table {...props} className="border-collapse text-sm" />
-		</div>
+		</ScrollArea>
 	),
 	th: ({ node: _node, ...props }) => (
 		<th {...props} className="border-line border-b px-3 py-1.5 text-left font-semibold" />

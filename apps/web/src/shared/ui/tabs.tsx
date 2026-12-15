@@ -1,6 +1,7 @@
 import { Tabs as BaseTabs } from "@base-ui/react/tabs";
 import type { ReactNode } from "react";
 import { cx } from "../lib/cx";
+import { ScrollArea } from "./scroll-area";
 
 interface TabItem {
 	readonly value: string;
@@ -16,8 +17,11 @@ export interface TabsProps {
 	readonly "aria-label": string;
 	/** The tabs' root: a column that fills its parent when it is given `flex min-h-0 flex-1 flex-col`. */
 	readonly className?: string;
-	/** The open panel: `min-h-0 flex-1 overflow-y-auto` makes it scroll inside while the tabs stay put. */
-	readonly panelClassName?: string;
+	/**
+	 * The open panel scrolls inside while the tabs stay put (give the root `flex min-h-0 flex-1 flex-col`); otherwise it is
+	 * as tall as its content.
+	 */
+	readonly panelScrolls?: boolean;
 }
 
 /** Tabs: one panel at a time; arrow keys move between tabs. */
@@ -28,7 +32,7 @@ export function Tabs({
 	onValueChange,
 	"aria-label": ariaLabel,
 	className,
-	panelClassName,
+	panelScrolls = false,
 }: TabsProps) {
 	return (
 		<BaseTabs.Root
@@ -36,36 +40,35 @@ export function Tabs({
 			{...(value !== undefined ? { value } : { defaultValue: defaultValue ?? tabs[0]?.value })}
 			onValueChange={(next) => onValueChange?.(String(next))}
 		>
-			<BaseTabs.List
-				aria-label={ariaLabel}
-				className="relative flex flex-none gap-1 overflow-x-auto border-line border-b [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-			>
-				{tabs.map((tab) => (
-					<BaseTabs.Tab
-						key={tab.value}
-						value={tab.value}
-						// A row wider than its box scrolls; the tab you chose comes into view.
-						onClick={(event) =>
-							event.currentTarget.scrollIntoView?.({ block: "nearest", inline: "nearest" })
-						}
-						className={cx(
-							"shrink-0 whitespace-nowrap rounded-t-control px-3 py-1.5 font-medium text-ink-muted text-sm outline-none",
-							"hover:text-ink focus-visible:outline-2 focus-visible:outline-focus focus-visible:-outline-offset-2",
-							"data-[active]:text-ink",
-						)}
-					>
-						{tab.label}
-					</BaseTabs.Tab>
-				))}
-				<BaseTabs.Indicator className="absolute bottom-0 left-(--active-tab-left) h-0.5 w-(--active-tab-width) bg-accent transition-[left,width]" />
-			</BaseTabs.List>
+			<ScrollArea axis="x" className="flex-none border-line border-b">
+				<BaseTabs.List aria-label={ariaLabel} className="relative flex w-max min-w-full gap-1">
+					{tabs.map((tab) => (
+						<BaseTabs.Tab
+							key={tab.value}
+							value={tab.value}
+							// A row wider than its box scrolls; the tab you chose comes into view.
+							onClick={(event) =>
+								event.currentTarget.scrollIntoView?.({ block: "nearest", inline: "nearest" })
+							}
+							className={cx(
+								"shrink-0 whitespace-nowrap rounded-t-control px-3 py-1.5 font-medium text-ink-muted text-sm outline-none",
+								"hover:text-ink focus-visible:outline-2 focus-visible:outline-focus focus-visible:-outline-offset-2",
+								"data-[active]:text-ink",
+							)}
+						>
+							{tab.label}
+						</BaseTabs.Tab>
+					))}
+					<BaseTabs.Indicator className="absolute bottom-0 left-(--active-tab-left) h-0.5 w-(--active-tab-width) bg-accent transition-[left,width]" />
+				</BaseTabs.List>
+			</ScrollArea>
 			{tabs.map((tab) => (
 				<BaseTabs.Panel
 					key={tab.value}
 					value={tab.value}
-					className={cx("pt-3 outline-none", panelClassName)}
+					className={cx("pt-3 outline-none", panelScrolls && "flex min-h-0 flex-1 flex-col")}
 				>
-					{tab.content}
+					{panelScrolls ? <ScrollArea className="flex-1">{tab.content}</ScrollArea> : tab.content}
 				</BaseTabs.Panel>
 			))}
 		</BaseTabs.Root>

@@ -6,6 +6,7 @@ import { Badge } from "@/shared/ui/badge";
 import { Icon } from "@/shared/ui/icon";
 import { KeyCaps } from "@/shared/ui/key-caps";
 import { Menu } from "@/shared/ui/menu";
+import { ScrollArea } from "@/shared/ui/scroll-area";
 import { Select } from "@/shared/ui/select";
 import type { CommandViewRowViewModel } from "../types/command-centre.types";
 import { useCommandView } from "../use-cases/use-command-view.use-case";
@@ -78,7 +79,7 @@ export function CommandViewBodyView({ definition }: { definition: CommandViewDef
 				</ul>
 			)}
 			<div className="flex min-h-0 flex-1">
-				<div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+				<ScrollArea className="flex-1">
 					{viewModel.notice && viewModel.notice.kind !== "idle" && (
 						<div role={viewModel.notice.role} className="flex flex-col gap-2 px-4 py-6 text-sm">
 							<p
@@ -126,10 +127,12 @@ export function CommandViewBodyView({ definition }: { definition: CommandViewDef
 							)}
 						</div>
 					)}
-				</div>
+				</ScrollArea>
 				{viewModel.detail && Detail && (
-					<aside className="w-80 shrink-0 overflow-y-auto border-line border-l">
-						<Detail item={viewModel.detail.item} />
+					<aside className="flex w-80 shrink-0 flex-col border-line border-l">
+						<ScrollArea className="flex-1">
+							<Detail item={viewModel.detail.item} />
+						</ScrollArea>
 					</aside>
 				)}
 			</div>

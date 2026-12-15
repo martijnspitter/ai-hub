@@ -8,6 +8,7 @@ import {
 } from "react";
 import { cx } from "../lib/cx";
 import { Icon } from "./icon";
+import { ScrollArea } from "./scroll-area";
 
 /** The smallest a long section's body gets before it scrolls, in px (a short one is never smaller than its content). */
 const MIN_BODY = 120;
@@ -53,7 +54,7 @@ function minimums(contents: ReadonlyMap<string, number>, available: number) {
 
 /**
  * A fixed head and folding sections that scroll inside (#549): a full-height column. The head and every section's
- * header are `flex-none`; an open section's body is `min-h-0 overflow-y-auto` and sized by its content (`flex: 0 1 auto`),
+ * header are `flex-none`; an open section's body is a `ScrollArea` sized by its content (`flex: 0 1 auto`),
  * so the open sections share what the headers leave in proportion to their content: a short one takes only what it
  * needs, a long one scrolls, and none is smaller than 120px (or its content, when less). A header never leaves the screen.
  * CSS can't cap a minimum at the content, so a ResizeObserver measures each body's content and sets `--fold-min` on its section.
@@ -121,14 +122,14 @@ export function FoldStack({ head, sections, className, ...props }: FoldStackProp
 							</div>
 						)}
 						{!section.folded && (
-							<div
+							<ScrollArea
 								data-fold-body={section.id}
-								className="min-h-(--fold-min) flex-[0_1_auto] overflow-y-auto"
+								className="min-h-(--fold-min) flex-[0_1_auto]"
 							>
 								<div data-fold-content className="flex flex-col gap-2 pb-3">
 									{section.body}
 								</div>
-							</div>
+							</ScrollArea>
 						)}
 					</section>
 				))}

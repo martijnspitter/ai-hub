@@ -1,6 +1,7 @@
 import type { ComponentProps } from "react";
 import { cx } from "../lib/cx";
 import { Icon } from "./icon";
+import { ScrollArea, scrollSurfaceClass } from "./scroll-area";
 
 /**
  * The side panel (Quiet's details panel): 288px on the `panel` surface with a hairline on its left, sections with plain
@@ -10,6 +11,7 @@ export function SidePanel({
 	className,
 	sheet,
 	contained,
+	children,
 	...props
 }: ComponentProps<"aside"> & {
 	/** Below `xl` the panel is a sheet over the page (fixed at its right edge) instead of beside it. */
@@ -20,13 +22,21 @@ export function SidePanel({
 	return (
 		<aside
 			className={cx(
-				"flex w-(--size-side-panel) shrink-0 flex-col border-line border-l bg-panel p-4",
-				contained ? "gap-2 overflow-hidden" : "gap-5 overflow-y-auto",
+				"flex w-(--size-side-panel) shrink-0 flex-col overflow-clip border-line border-l bg-panel",
+				scrollSurfaceClass.panel,
 				sheet && "max-xl:fixed max-xl:inset-y-0 max-xl:right-0 max-xl:z-20 max-xl:shadow-lg",
 				className,
 			)}
 			{...props}
-		/>
+		>
+			{contained ? (
+				<div className="flex min-h-0 flex-1 flex-col gap-2 p-4">{children}</div>
+			) : (
+				<ScrollArea className="flex-1" viewportClassName="flex flex-col gap-5 p-4">
+					{children}
+				</ScrollArea>
+			)}
+		</aside>
 	);
 }
 

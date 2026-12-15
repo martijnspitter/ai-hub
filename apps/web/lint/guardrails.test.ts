@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-// Guardrails (#436) that need no dependency: import cycles, and a size budget per feature. Run by `pnpm lint` (so
+// Guardrails (#436) that need no dependency: import cycles, a size budget per feature, and one way to scroll (#754). Run by `pnpm lint` (so
 // `make lint-web`, so CI) and by the normal test run. Dead files, exports and dependencies are knip's (knip.json).
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
@@ -167,5 +167,57 @@ describe("import cycles", () => {
 		const used = new Set(cycles().map(excepted));
 		const stale = CYCLE_EXCEPTIONS.filter((_, i) => !used.has(i)).map((e) => e.features.join(", "));
 		expect(stale, "these cycles are gone: delete them from CYCLE_EXCEPTIONS").toEqual([]);
+	});
+});
+
+// --- One way to scroll (#754) -------------------------------------------------------------------------------------
+
+/** The one file that may make an element scroll: `ScrollArea` (hidden scroll bar, fades) and its class for Base UI lists. */
+const SCROLL_AREA = "shared/ui/scroll-area.tsx";
+
+/** A class (`overflow-auto`, `overflow-y-scroll`, `md:overflow-x-auto`) or a style (`overflow-y: auto`, `overflowY: "auto"`). */
+const rawScroll = [
+	/\boverflow-(?:[xy]-)?(?:auto|scroll)\b/,
+	/\boverflow(?:-[xy])?\s*:\s*(?:auto|scroll)\b/,
+	/\boverflow[XY]?\s*:\s*["'](?:auto|scroll)["']/,
+];
+
+const styleSheets = files(src)
+	.map((path) => relative(src, path))
+	.filter((file) => file.endsWith(".css") && !file.endsWith(".generated.css"));
+
+describe("one way to scroll", () => {
+	it("nothing scrolls by hand: a pane that scrolls is a ScrollArea", () => {
+		const raw = [...sources.filter((file) => !isTest(file)), ...styleSheets]
+			.filter((file) => file !== SCROLL_AREA)
+			.flatMap((file) =>
+				readFileSync(join(src, file), "utf8")
+					.split("\n")
+					.flatMap((line, index) =>
+						rawScroll.some((re) => re.test(line)) ? [`${file}:${index + 1}: ${line.trim()}`] : [],
+					),
+			);
+		expect(
+			raw,
+			"use ScrollArea (shared/ui/scroll-area.tsx): it hides the scroll bar and shows the fades; a Base UI list takes scrollViewportClass and ScrollFades",
+		).toEqual([]);
+	});
+
+	it("sees a raw scroll in every form it looks for", () => {
+		for (const sample of [
+			'className="min-h-0 overflow-y-auto"',
+			'className="md:overflow-auto"',
+			"overflow-x-scroll",
+			"overflow-y: auto;",
+			'style={{ overflowY: "auto" }}',
+		]) {
+			expect(
+				rawScroll.some((re) => re.test(sample)),
+				sample,
+			).toBe(true);
+		}
+		expect(rawScroll.some((re) => re.test('className="overflow-hidden overflow-clip"'))).toBe(
+			false,
+		);
 	});
 });
