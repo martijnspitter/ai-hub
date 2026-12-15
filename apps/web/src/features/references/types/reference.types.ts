@@ -67,14 +67,8 @@ export interface ReferenceRowViewModel {
 	readonly withheld: string | null;
 }
 
-/**
- * The status's kind (`state_type`, #761) that #763 adds to `ThreadReference` and `thread.linked_item_changed`: optional
- * here until its spec is merged and generated, then redundant (remove it with the next `make gen` that has it).
- */
-type WithStateType<T> = T & { readonly state_type?: string };
-
 /** A `ThreadReference` of the API. */
-export type ThreadReference = WithStateType<components["schemas"]["ThreadReference"]>;
+export type ThreadReference = components["schemas"]["ThreadReference"];
 
 /** What `thread.linked_item_changed` says (#636, ADR-0037 decision 3). */
-export type LinkedItemChanged = WithStateType<HubEventOf<"thread.linked_item_changed">["payload"]>;
+export type LinkedItemChanged = HubEventOf<"thread.linked_item_changed">["payload"];

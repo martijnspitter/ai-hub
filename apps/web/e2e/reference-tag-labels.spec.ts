@@ -34,8 +34,7 @@ const root = message(
 	"2026-12-01T10:00:00Z",
 );
 
-// `state_type` comes with #763's spec; until it is generated the mocks add it to the generated shape.
-type Reference = components["schemas"]["ThreadReference"] & { state_type?: string };
+type Reference = components["schemas"]["ThreadReference"];
 
 const pull: Reference = {
 	kind: "pull_request",
