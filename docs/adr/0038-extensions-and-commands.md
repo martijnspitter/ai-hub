@@ -59,7 +59,7 @@ The owner answered the ten open questions of the proposal with "A", the recommen
    it is typed. *Note (#769, no new decision):* a command runs in a thread, and the ways above say which one. From a channel, which
    has no composer and no thread open, a run starts its own: `run_command` with `space` (the channel) posts the thread's root by
    the invoker (a person's, or the agent's when it runs it: ADR-0027) with the rules of `post_message`, and records the invocation
-   in it, in one command; `hub command run --channel`. A run names a thread or a channel, never neither: the hub refuses it at
+   in it, in one command; `hub command run --channel` (`--repo` starts the thread in another repo, as `post_message`'s `repo`). A run names a thread or a channel, never neither: the hub refuses it at
    once (422) rather than queue what no thread can run.
 6. **A command's output is data only:** a message, one of the existing cards (`status@1`, `table@1`, `chart@1`, `facts@1`), or a
    list for a drill-down. No third-party code in the web app, no sandboxed panel, and **no card schema an extension registers**:

@@ -15,6 +15,7 @@ import (
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/extensions/domain"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/extensions/store"
+	messagingapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/app"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/extmanifest"
@@ -52,6 +53,7 @@ type Service struct {
 	refs       ThreadReferences
 	threads    Threads
 	mentionsTx MentionsTx
+	repos      messagingapp.KnownRepos
 }
 
 // MentionsTx resolves the handles mentioned in a body to actor ids, through the command's transaction (messaging).
@@ -73,13 +75,15 @@ type Deps struct {
 	Threads Threads
 	// MentionsTx resolves the mentions of the root such a thread starts with (messaging).
 	MentionsTx MentionsTx
+	// Repos says which repos are on the org's list, for the repo a command starts its thread in (identity); nil: only the form is checked.
+	Repos messagingapp.KnownRepos
 }
 
 // New creates the service.
 func New(events *eventstore.Store, pool *pgxpool.Pool, d Deps) *Service {
 	return &Service{
 		events: events, q: store.New(pool), directory: d.Directory, admins: d.Admins, place: d.Place, runners: d.Runners, hub: d.Hub, refs: d.Refs,
-		threads: d.Threads, mentionsTx: d.MentionsTx,
+		threads: d.Threads, mentionsTx: d.MentionsTx, repos: d.Repos,
 	}
 }
 
@@ -301,12 +305,13 @@ func (s *Service) resolve(ctx context.Context, q *store.Queries, user, extension
 }
 
 // Target is where a run happens: the thread Thread names (any message id of it), or a new thread the hub starts in the channel
-// Space names (an id or a name), with Title as the first line of its root (default: the command line as typed). Exactly one of
-// Thread and Space (domain.CheckTarget).
+// Space names (an id or a name), with Title as the first line of its root (default: the command line as typed) and Repo the repo
+// it works in (default: the channel's). Exactly one of Thread and Space (domain.CheckTarget).
 type Target struct {
 	Thread string
 	Space  string
 	Title  string
+	Repo   string
 }
 
 // Run records the invocation of a hub command, or of one in a's catalog, for a's agent, in the thread the target names, or in a new
@@ -315,7 +320,7 @@ type Target struct {
 // owner-trigger turn (a person, or an agent with an `agent` session token or no session); a hub command an admin turned off doesn't
 // run. Nothing is woken: the invocation is queued, for the daemon on the agent's runner to take (List, Start, Finish).
 func (s *Service) Run(ctx context.Context, a auth.Actor, idemKey, extensionID, commandID string, target Target, args map[string]string) (Invocation, error) {
-	if err := domain.CheckTarget(target.Thread, target.Space, target.Title); err != nil {
+	if err := domain.CheckTarget(target.Thread, target.Space, target.Title, target.Repo); err != nil {
 		return Invocation{}, err
 	}
 	agentID, err := s.agentOf(ctx, a)
@@ -389,7 +394,7 @@ func (s *Service) runInNewThread(ctx context.Context, r runRequest, idemKey stri
 		listed[i] = domain.Listed{ExtensionID: c.ExtensionID, ID: c.Command.ID, Source: c.Source}
 	}
 	rootID := kernel.NewID("msg") // the thread's id too
-	cmd := r.a.Command("run_command", idemKey, eventstore.HashRequest(r.extensionID, r.commandID, "", r.args, t.Space, t.Title))
+	cmd := r.a.Command("run_command", idemKey, eventstore.HashRequest(r.extensionID, r.commandID, "", r.args, t.Space, t.Title, t.Repo))
 	return eventstore.Execute(ctx, s.events, cmd, func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
 		res, run, err := s.prepare(ctx, tx, r, rootID, domain.ThreadReferences{})
 		if err != nil {
@@ -404,11 +409,15 @@ func (s *Service) runInNewThread(ctx context.Context, r runRequest, idemKey stri
 		if err != nil {
 			return eventstore.Decision[string]{}, err
 		}
-		root, err := s.threads.PostRootAs(ctx, tx, r.a.ID, unit, t.Space, rootID, body, mentions)
+		repo, err := messagingapp.CheckKnownRepo(ctx, tx, s.repos, t.Repo)
 		if err != nil {
 			return eventstore.Decision[string]{}, err
 		}
-		run.Thread = domain.ThreadReferences{Repo: references.ThreadRepo(root.Repo)} // no item is the thread's yet; a bare #12 takes the channel's repo
+		root, err := s.threads.PostRootAs(ctx, tx, r.a.ID, unit, t.Space, rootID, body, repo, mentions)
+		if err != nil {
+			return eventstore.Decision[string]{}, err
+		}
+		run.Thread = domain.ThreadReferences{Repo: references.ThreadRepo(root.Repo)} // no item is the thread's yet; a bare #12 takes its repo: the one named, else the channel's
 		events, err := domain.Invoke(res.cmd, run)
 		if err != nil {
 			return eventstore.Decision[string]{}, err

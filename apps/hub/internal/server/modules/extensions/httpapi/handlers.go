@@ -100,7 +100,7 @@ func (h *Extensions) RunCommand(ctx context.Context, req api.RunCommandRequestOb
 	var target app.Target
 	var args map[string]string
 	if b := req.Body; b != nil {
-		target = app.Target{Thread: deref(b.Thread), Space: deref(b.Space), Title: deref(b.Title)}
+		target = app.Target{Thread: deref(b.Thread), Space: deref(b.Space), Title: deref(b.Title), Repo: deref(b.Repo)}
 		if b.Args != nil {
 			args = *b.Args
 		}

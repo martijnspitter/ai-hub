@@ -170,12 +170,12 @@ runs), nothing else.
 - The event's scope is the thread's (`threadPlace`, as for the Overview); catalog events are the person's unit.
 - **A run names a thread or a channel (#769, `domain/thread_start.go`, `Service.Run`).** Exactly one of `thread` and `space`, else 422
   `thread_or_space` naming `/thread` and `/space` (a command with no thread is no longer queued: nothing could run it); `title` only with
-  `space` (`invalid_title`, `title_needs_space`). With `space` the run starts the thread: `runInNewThread` posts the root through
+  `space` (`invalid_title`, `title_needs_space`), and so does `repo` (`repo_needs_space`, naming `/repo`). With `space` the run starts the thread: `runInNewThread` posts the root through
   messaging's `TxThreads.PostRootAs` (post_message's rules: joins the channel, swarm channels are their agent's only, the secret guard sees
-  it at append) **by the invoker** (ADR-0027), then `command.invoked` with the root's id as `thread_id`, in one `Execute`: a refused
+  it at append, `repo` through `messagingapp.CheckKnownRepo` as post_message's, `PostRootAs` starts the thread in it) **by the invoker** (ADR-0027), then `command.invoked` with the root's id as `thread_id`, in one `Execute`: a refused
   invocation (argument, command, turned off) leaves no root. The root's body is `domain.RootBody`: the command line as typed
   (`domain.CommandLine`, the slash id from `domain.SlashID`) alone, or the title and the command line under it; mentions are resolved
-  through `MentionsTx`. A `reference` argument resolves against no thread items and the channel's repo (`references.ThreadRepo`). A
+  through `MentionsTx`. A `reference` argument resolves against no thread items and the thread's repo, the `repo` named or else the channel's (`references.ThreadRepo`). A
   session token with `space` is 403 `token_scope` whatever its scope (`session_scope.go` `enforce`). Idempotency: the request hash holds
   the space and the title, and a replay returns the stored invocation (`Outcome.Result`), never a second thread.
 - **A `reference` argument (#732)** is resolved in `domain.Invoke` (`references.go`) against the thread's pull requests and issues, which `Run`

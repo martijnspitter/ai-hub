@@ -230,6 +230,9 @@ func TestARunNamesAThreadOrAChannelNeverNeitherNorBoth(t *testing.T) {
 		"a title with a thread":            {client.RunCommandRequest{Thread: &w.woke.Id, Title: ptr("Standup")}, "title_needs_space", []string{"/title"}},
 		"a title of two lines":             {client.RunCommandRequest{Space: ptr("dev"), Title: ptr("one\ntwo")}, "invalid_title", []string{"/title"}},
 		"a title of only blanks":           {client.RunCommandRequest{Space: ptr("dev"), Title: ptr("   ")}, "invalid_title", []string{"/title"}},
+		"a repo with a thread":             {client.RunCommandRequest{Thread: &w.woke.Id, Repo: ptr(repoWebApp)}, "repo_needs_space", []string{"/repo"}},
+		"a repo with a title and a thread": {client.RunCommandRequest{Thread: &w.woke.Id, Repo: ptr(repoWebApp), Title: ptr("Standup")}, "title_needs_space", []string{"/title"}},
+		"a repo that is no remote":         {client.RunCommandRequest{Space: ptr("dev"), Repo: ptr("/Users/anna/src/web-app")}, "invalid_repo", nil},
 		"a title of more than 120 letters": {client.RunCommandRequest{Space: ptr("dev"), Title: ptr(strings.Repeat("x", 121))}, "invalid_title", []string{"/title"}},
 	} {
 		r := run(c.body)
@@ -241,6 +244,9 @@ func TestARunNamesAThreadOrAChannelNeverNeitherNorBoth(t *testing.T) {
 			continue // the request's schema may refuse it first: still refused
 		}
 		wantExtProblem(t, name, http.StatusUnprocessableEntity, c.code, r.StatusCode(), p)
+		if c.want == nil {
+			continue
+		}
 		if p.Errors == nil || len(*p.Errors) != len(c.want) {
 			t.Fatalf("%s: the fields named: %s", name, r.Body)
 		}
@@ -300,5 +306,79 @@ func TestAReferenceOfARunFromAChannelTakesTheChannelsRepo(t *testing.T) {
 	// The root says what was typed, so the thread references the item as any message of it would.
 	if body := threadOf(t, w.anna, *bare.JSON201.ThreadId).JSON200.Thread.Root.Body; body != "/review #812" {
 		t.Fatalf("the root: %q", body)
+	}
+}
+
+func TestARunFromAChannelStartsTheThreadInTheRepoItNames(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	w := newScopeWorld(t)
+	linkStandup(t, w.anna)
+	addOrgRepos(t, w.anna, repoWebApp, repoAPI)
+	if r, _ := w.anna.SetChannelRepoWithResponse(ctx, "dev", &client.SetChannelRepoParams{IdempotencyKey: key()}, client.SetChannelRepoRequest{Repo: repoWebApp}); r.JSON200 == nil {
+		t.Fatalf("set_channel_repo: %s", r.Body)
+	}
+	start := func(c *client.ClientWithResponses, space string, repo *string, args map[string]string) *client.RunCommandResponse {
+		r, err := c.RunCommandWithResponse(ctx, "hub", "review", &client.RunCommandParams{IdempotencyKey: key()}, client.RunCommandRequest{Space: &space, Repo: repo, Args: &args})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	repoOf := func(r *client.RunCommandResponse) string {
+		t.Helper()
+		if r.JSON201 == nil || r.JSON201.ThreadId == nil {
+			t.Fatalf("run_command with a space and a repo: %d %s", r.StatusCode(), r.Body)
+		}
+		if repo := threadOf(t, w.anna, *r.JSON201.ThreadId).JSON200.Thread.Repo; repo != nil {
+			return *repo
+		}
+		return ""
+	}
+
+	// The root's thread has the repo (#291): the thread's own, not the channel's, and a bare #12 takes it.
+	other := start(w.anna, "dev", ptr(repoAPI), map[string]string{"pr": "#12"})
+	if got := repoOf(other); got != repoAPI {
+		t.Fatalf("the thread's repo: %q, want %s", got, repoAPI)
+	}
+	if ref := referenceOf(t, other.JSON201, "pr"); ref.Label != "acme/api#12" {
+		t.Fatalf("a bare number against the repo named: %+v", ref)
+	}
+	// None: the channel's, as before.
+	none := start(w.anna, "dev", nil, map[string]string{"pr": "#12"})
+	if ref := referenceOf(t, none.JSON201, "pr"); ref.Label != "acme/web-app#12" || repoOf(none) != "" {
+		t.Fatalf("no repo: thread repo %q, %+v", repoOf(none), none.JSON201.References)
+	}
+
+	// A repo that is not on the org's list is 422 unknown_repo with its hint, and leaves no thread.
+	before, queued := threadCount(t, w.anna, "dev"), len(queuedFor(t, w.annasAgent))
+	refused := start(w.anna, "dev", ptr("github.com/acme/elsewhere"), nil)
+	wantExtProblem(t, "an unknown repo", http.StatusUnprocessableEntity, "unknown_repo", refused.StatusCode(), refused.ApplicationproblemJSONDefault)
+	if after := threadCount(t, w.anna, "dev"); after != before || len(queuedFor(t, w.annasAgent)) != queued {
+		t.Fatalf("a refused run left something: %d threads (was %d)", after, before)
+	}
+}
+
+func TestARetryOfARunWithARepoFindsItsThread(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	w := newScopeWorld(t)
+	linkStandup(t, w.anna)
+	addOrgRepos(t, w.anna, repoWebApp, repoAPI)
+	run := func(k, repo string) *client.RunCommandResponse {
+		r, err := w.anna.RunCommandWithResponse(ctx, "acme-standup", "summary", &client.RunCommandParams{IdempotencyKey: k}, client.RunCommandRequest{Space: ptr("dev"), Repo: &repo})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	k := key()
+	first, again := run(k, repoAPI), run(k, repoAPI)
+	if first.JSON201 == nil || again.JSON201 == nil || *first.JSON201.ThreadId != *again.JSON201.ThreadId {
+		t.Fatalf("a retry: %d %s / %d %s", first.StatusCode(), first.Body, again.StatusCode(), again.Body)
+	}
+	// The same key with another repo is another request.
+	if r := run(k, repoWebApp); r.StatusCode() != http.StatusUnprocessableEntity || !contains(r.Body, "idempotency_key_reused") {
+		t.Fatalf("the same key, another repo: %d %s", r.StatusCode(), r.Body)
 	}
 }

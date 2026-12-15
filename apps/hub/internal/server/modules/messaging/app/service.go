@@ -166,15 +166,21 @@ func WithKnownRepos(r KnownRepos) Option { return func(s *Service) { s.repos = r
 
 // checkRepo is domain.CheckRepo, and the repo must be on the org's list (#291, #603): 422 unknown_repo otherwise.
 func (s *Service) checkRepo(ctx context.Context, tx pgx.Tx, repo string) (string, error) {
+	return CheckKnownRepo(ctx, tx, s.repos, repo)
+}
+
+// CheckKnownRepo is checkRepo for another module's command (a command that starts a thread, #769): the repo as a normalised
+// remote ("" for none), which known (nil: any) must hold on the org's list.
+func CheckKnownRepo(ctx context.Context, tx pgx.Tx, known KnownRepos, repo string) (string, error) {
 	repo, err := domain.CheckRepo(repo)
-	if err != nil || repo == "" || s.repos == nil {
+	if err != nil || repo == "" || known == nil {
 		return repo, err
 	}
-	known, err := s.repos.KnownRepo(ctx, tx, repo)
+	ok, err := known.KnownRepo(ctx, tx, repo)
 	if err != nil {
 		return "", err
 	}
-	if !known {
+	if !ok {
 		return "", domain.ErrUnknownRepo
 	}
 	return repo, nil

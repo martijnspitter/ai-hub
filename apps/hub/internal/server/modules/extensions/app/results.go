@@ -31,8 +31,8 @@ type Threads interface {
 	ReplaceHubContent(ctx context.Context, tx pgx.Tx, messageID, editorID string, ifMatch int, body string, card cards.Card) ([]eventstore.NewEvent, error)
 	HubCard(ctx context.Context, tx pgx.Tx, messageID, key string) (cards.Card, bool, error)
 	UpdateHubCard(ctx context.Context, tx pgx.Tx, messageID string, card cards.Card) ([]eventstore.NewEvent, error)
-	// PostRootAs starts a thread by the actor in a channel, with post_message's rules (#769).
-	PostRootAs(ctx context.Context, tx pgx.Tx, actorID string, unit []string, ref, messageID, body string, mentions []string) (messagingapp.Placed, error)
+	// PostRootAs starts a thread by the actor in a channel, with post_message's rules (#769), in repo (checked) or the channel's.
+	PostRootAs(ctx context.Context, tx pgx.Tx, actorID string, unit []string, ref, messageID, body, repo string, mentions []string) (messagingapp.Placed, error)
 }
 
 // PostedResult is a result as posted: the message that carries it, and whether it replaced the one before.

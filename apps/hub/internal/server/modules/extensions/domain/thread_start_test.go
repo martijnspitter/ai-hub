@@ -10,21 +10,23 @@ import (
 
 func TestARunNamesExactlyOneOfThreadAndSpace(t *testing.T) {
 	for name, c := range map[string]struct {
-		thread, space, title string
-		code                 string
+		thread, space, title, repo string
+		code                       string
 	}{
-		"a thread":                  {"msg_1", "", "", ""},
-		"a channel":                 {"", "dev", "", ""},
-		"a channel with a title":    {"", "dev", "Standup for Monday", ""},
-		"neither":                   {"", "", "", "thread_or_space"},
-		"both":                      {"msg_1", "dev", "", "thread_or_space"},
-		"a title with a thread":     {"msg_1", "", "Standup", "title_needs_space"},
-		"a title of two lines":      {"", "dev", "one\ntwo", "invalid_title"},
-		"a title of only blanks":    {"", "dev", "   ", "invalid_title"},
-		"a title of 121 characters": {"", "dev", strings.Repeat("é", MaxTitleRunes+1), "invalid_title"},
-		"a title of 120 characters": {"", "dev", strings.Repeat("é", MaxTitleRunes), ""},
+		"a thread":                  {"msg_1", "", "", "", ""},
+		"a channel":                 {"", "dev", "", "", ""},
+		"a channel with a title":    {"", "dev", "Standup for Monday", "", ""},
+		"a repo with a channel":     {"", "dev", "", "github.com/acme/api", ""},
+		"a repo with a thread":      {"msg_1", "", "", "github.com/acme/api", "repo_needs_space"},
+		"neither":                   {"", "", "", "", "thread_or_space"},
+		"both":                      {"msg_1", "dev", "", "", "thread_or_space"},
+		"a title with a thread":     {"msg_1", "", "Standup", "", "title_needs_space"},
+		"a title of two lines":      {"", "dev", "one\ntwo", "", "invalid_title"},
+		"a title of only blanks":    {"", "dev", "   ", "", "invalid_title"},
+		"a title of 121 characters": {"", "dev", strings.Repeat("é", MaxTitleRunes+1), "", "invalid_title"},
+		"a title of 120 characters": {"", "dev", strings.Repeat("é", MaxTitleRunes), "", ""},
 	} {
-		err := CheckTarget(c.thread, c.space, c.title)
+		err := CheckTarget(c.thread, c.space, c.title, c.repo)
 		if c.code == "" {
 			if err != nil {
 				t.Fatalf("%s: %v", name, err)
@@ -37,7 +39,7 @@ func TestARunNamesExactlyOneOfThreadAndSpace(t *testing.T) {
 		}
 	}
 	// Neither and both name both fields, and the hint both flags of the CLI.
-	for _, err := range []error{CheckTarget("", "", ""), CheckTarget("msg_1", "dev", "")} {
+	for _, err := range []error{CheckTarget("", "", "", ""), CheckTarget("msg_1", "dev", "", "")} {
 		var ke *kernel.Error
 		if !errors.As(err, &ke) || len(ke.Fields) != 2 || ke.Fields[0].Field != "/thread" || ke.Fields[1].Field != "/space" ||
 			!strings.Contains(ke.Hint, "--thread") || !strings.Contains(ke.Hint, "--channel") {

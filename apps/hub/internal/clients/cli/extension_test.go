@@ -137,6 +137,20 @@ func TestLinkingAnExtensionTellsTheHubTheCatalogAndNeverThePrompt(t *testing.T) 
 	if code, out, _ := run(t, "read", *started.ThreadId); code != ExitOK || !strings.Contains(out, "Where are we?") || !strings.Contains(out, "/summary") {
 		t.Fatalf("the new thread: %d %q", code, out)
 	}
+	// --repo is the repo the new thread works in (#769): on the org's list, and only with --channel.
+	if code, out, errOut := run(t, "command", "run", "summary", "--channel", "dev", "--repo", "github.com/acme/web-app"); code != ExitError || out != "" || !strings.Contains(errOut, "unknown_repo") || !strings.Contains(errOut, "hint:") {
+		t.Fatalf("a repo that isn't on the list: %d %q %q", code, out, errOut)
+	}
+	if code, out, errOut := runAtTerminal(t, "yes\n", "admin", "repos", "add", "github.com/acme/web-app"); code != ExitOK {
+		t.Fatalf("admin repos add: %d %q %q", code, out, errOut)
+	}
+	var inRepo client.CommandInvocation
+	if code, out, errOut := run(t, "command", "run", "summary", "--channel", "dev", "--repo", "github.com/acme/web-app", "--json"); code != ExitOK || json.Unmarshal([]byte(out), &inRepo) != nil || inRepo.ThreadId == nil {
+		t.Fatalf("command run --channel --repo: %d %q %q", code, out, errOut)
+	}
+	if code, out, _ := run(t, "read", *inRepo.ThreadId, "--json"); code != ExitOK || !strings.Contains(out, "github.com/acme/web-app") {
+		t.Fatalf("the new thread's repo: %d %q", code, out)
+	}
 	// The thread to run in, or the channel to start one in: neither, and both, are refused at once, naming both flags.
 	for name, args := range map[string][]string{
 		"neither":               {"command", "run", "summary"},
@@ -144,11 +158,15 @@ func TestLinkingAnExtensionTellsTheHubTheCatalogAndNeverThePrompt(t *testing.T) 
 		"a title with a thread": {"command", "run", "summary", "--thread", *started.ThreadId, "--title", "x"},
 		"a title of two lines":  {"command", "run", "summary", "--channel", "dev", "--title", "x\ny"},
 		"a channel that isn't":  {"command", "run", "summary", "--channel", "nope"},
+		"a repo with a thread":  {"command", "run", "summary", "--thread", *started.ThreadId, "--repo", "github.com/acme/web-app"},
 	} {
 		code, _, errOut := run(t, args...)
-		want := map[string]string{"neither": "thread_or_space", "both": "thread_or_space", "a title with a thread": "title_needs_space", "a title of two lines": "invalid_title", "a channel that isn't": "channel_not_found"}[name]
+		want := map[string]string{"neither": "thread_or_space", "both": "thread_or_space", "a title with a thread": "title_needs_space", "a title of two lines": "invalid_title", "a channel that isn't": "channel_not_found", "a repo with a thread": "repo_needs_space"}[name]
 		if code == ExitOK || !strings.Contains(errOut, want) || !strings.Contains(errOut, "hint:") {
 			t.Fatalf("%s: %d %q", name, code, errOut)
+		}
+		if want == "repo_needs_space" && !strings.Contains(errOut, "--repo:") {
+			t.Fatalf("%s: the refusal names the flag: %q", name, errOut)
 		}
 		if want == "thread_or_space" && (!strings.Contains(errOut, "--thread:") || !strings.Contains(errOut, "--channel:") || !strings.Contains(errOut, "hub command run --thread") || !strings.Contains(errOut, "hub command run --channel")) {
 			t.Fatalf("%s: the refusal names both flags: %q", name, errOut)

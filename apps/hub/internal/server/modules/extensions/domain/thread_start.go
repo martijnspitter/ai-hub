@@ -34,18 +34,24 @@ func titleError(code, msg, hint string) *kernel.Error {
 }
 
 // CheckTarget checks where a run happens: exactly one of a thread (any message id of it) and a space (a channel, to start a thread
-// in), and a title only with a space: one line of at most MaxTitleRunes characters. A refusal names its fields.
-func CheckTarget(thread, space, title string) error {
+// in), and a title and a repo only with a space: the title one line of at most MaxTitleRunes characters. A refusal names its fields.
+// Whether a repo is a remote the hub knows is messaging's to check (the same checks as post_message's).
+func CheckTarget(thread, space, title, repo string) error {
 	switch {
 	case thread == "" && space == "":
 		return errThreadOrSpace("a command runs in a thread, and this names none")
 	case thread != "" && space != "":
 		return errThreadOrSpace("a command runs in one thread: this names a thread and a channel")
-	case title == "":
-		return nil
-	case thread != "":
+	case thread != "" && title != "":
 		return titleError("title_needs_space", "a title is for the thread a command starts in a channel; this runs in an existing thread",
 			"Drop the title, or name a channel (space, hub command run --channel) instead of the thread.")
+	case thread != "" && repo != "":
+		e := kernel.Invalid("repo_needs_space", "a repo is for the thread a command starts in a channel; this runs in an existing thread, which has its own",
+			"Drop the repo, or name a channel (space, hub command run --channel) instead of the thread.")
+		e.Fields = []kernel.FieldError{{Field: "/repo", Code: e.Code, Detail: e.Message}}
+		return e
+	case title == "":
+		return nil
 	}
 	switch trimmed := strings.TrimSpace(title); {
 	case trimmed == "" || strings.ContainsAny(trimmed, "\r\n"):

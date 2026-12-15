@@ -15,6 +15,7 @@ hub command run hub/review --arg pr=812 --thread msg_01…
 hub command run acme-standup/standup --arg since=monday --thread msg_01…
 hub command run hub/standup --channel dev          # no thread yet: starts a new one in #dev and runs it there
 hub command run hub/review --arg pr=812 --channel dev --title "Review the login fix"
+hub command run hub/review --arg pr=812 --channel dev --repo github.com/acme/web-app   # the new thread works in another repo than #dev's
 hub extension list                                 # what your owner linked (listing is open to you)
 ```
 
@@ -41,7 +42,9 @@ hub extension list                                 # what your owner linked (lis
   a **new thread** in a channel and run it there. With `--channel` the hub posts the thread's root as you (your agent, when an agent
   runs it), its first line the title (`--title "…"`, one line; default the command line as typed, like `/review #812`) and the
   command line under it, and records the invocation in it, in one step: a refused run leaves no thread. The output names the new
-  thread. Neither flag, or both, is refused at once (`thread_or_space`, exit code 1; the hint names both flags). A session started by
+  thread. `--repo <remote>` is the repo the new thread works in (default: the channel's), as on `hub post --repo`: a remote on the
+  org's list (`hub repos`), else `unknown_repo`; only with `--channel` (`repo_needs_space`: a thread has its own).
+  Neither flag, or both, is refused at once (`thread_or_space`, exit code 1; the hint names both flags). A session started by
   someone else's words may run commands only in its own thread (`--thread`); one that names none or another, and any session token
   with `--channel`, is refused with `token_scope`. A channel you can't post in is refused as `hub post` would be.
 - **Arguments are checked by the hub** against the command's argument form: an unknown, missing or malformed value is refused
@@ -50,7 +53,7 @@ hub extension list                                 # what your owner linked (lis
   (`pr:reference(pull_request)*`) takes a pull request or an issue: `--arg pr=acme/web-app#812`, `#812` (the thread's repo, or its one
   reference with that number) or its URL. The hub resolves it against the thread's pull requests and issues when you run it, and
   `hub command run` prints what it found (state `unknown` when the thread doesn't reference it). With `--channel` there is no thread yet:
-  a bare `#812` takes the channel's repo, and `acme/web-app#812` is recorded as typed (state `unknown`).
+  a bare `#812` takes the repo of the new thread (`--repo`, else the channel's), and `acme/web-app#812` is recorded as typed (state `unknown`).
 - `hub command run` **queues an invocation** for your agent and prints its id (`cmi_…`). It wakes nobody and runs nothing by
   itself: the daemon on your agent's runner takes it, gets the prompt (a hub command's from the hub, in the version you ran; a
   linked one's from the folder your owner linked on that machine, never sent to the hub), and runs **one turn** in the thread

@@ -1795,14 +1795,16 @@ export interface paths {
          *     **Exactly one of `thread` and `space`** (a command runs in a thread: 422 `thread_or_space`, its `errors` naming both fields,
          *     when neither or both are given). With `space` (a channel, by id or name) the hub starts the thread itself: it posts the
          *     thread's root **by the invoker** (a person's when a person runs it, the agent's when the agent does, ADR-0027) with the
-         *     rules of `post_message` in that channel (joining it, the secret guard, the channel's repo), and records the invocation in
+         *     rules of `post_message` in that channel (joining it, the secret guard, the channel's repo or the `repo` named, #769), and records the invocation in
          *     that new thread, in one command: the root and the invocation are written together or not at all. The root's first line is
          *     the thread's title: `title` (one line, at most 120 characters) when given, else the command line as typed (`/review
          *     acme/web-app#812`: the command's id, then the first argument as plain words and the others as `name=value`); with a `title`
          *     the command line follows under it. The invocation comes back with its `thread_id`, the new root's id. With no thread yet, a
          *     `reference` argument names an item the thread references: a typed `owner/repo#12` is recorded as typed (state `unknown`)
-         *     and a bare `#12` takes the channel's repo. A session token can't use `space` (403 `token_scope`), and the operation is
-         *     idempotent on its key like any other.
+         *     and a bare `#12` takes the thread's repo: the `repo` the request names, else the channel's. `repo` is `post_message`'s: a
+         *     normalised remote on the org's list (422 `invalid_repo`, 422 `unknown_repo`), the start of the thread's repo cascade
+         *     (#291); only with `space` (422 `repo_needs_space`, naming `/repo`: a thread has its own). A session token can't use
+         *     `space` (403 `token_scope`), and the operation is idempotent on its key like any other.
          *     A `reference` argument (#732) is resolved here, server-side: the value (`owner/repo#12`, `#12`, `12`, a GitHub URL, or a
          *     reference's `label`) names one of the thread's pull requests or issues (the Overview's `references`) and the invocation
          *     records it with the title, state and CI the hub knows (`references`, `in_thread: true`); a typed item the thread doesn't
@@ -5068,6 +5070,12 @@ export interface components {
             space?: string;
             /** @description With `space`: the new thread's title, one line, which becomes the first line of its root. Default: the command line as typed. 422 `invalid_title` for a title of more than one line or none; 422 `title_needs_space` with `thread`. */
             title?: string;
+            /**
+             * @description With `space`: the repo the new thread works in (#291), as `post_message`'s `repo`: a normalised remote on the org's list
+             *     (422 `invalid_repo`, 422 `unknown_repo`). It starts the thread's cascade, and a bare `#12` argument takes it. Default: the
+             *     channel's. 422 `repo_needs_space` (field `/repo`) with `thread`, which has its own.
+             */
+            repo?: string;
             /** @description Argument values by argument id, as text. */
             args?: {
                 [key: string]: string;

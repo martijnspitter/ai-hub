@@ -170,10 +170,10 @@ func parseArgs(pairs []string) (map[string]string, error) {
 }
 
 func newCommandRunCmd(opts *options, stdout io.Writer) *cobra.Command {
-	var key, thread, channel, title string
+	var key, thread, channel, title, repo string
 	var argPairs []string
 	cmd := &cobra.Command{
-		Use:   "run <extension>/<command> [--arg name=value]… (--thread msg_… | --channel <name> [--title \"…\"])",
+		Use:   "run <extension>/<command> [--arg name=value]… (--thread msg_… | --channel <name> [--title \"…\"] [--repo <remote>])",
 		Short: "Run a command: queue an invocation for your agent (the hub wakes nobody and runs nothing)",
 		Long: `Records an invocation of a command for your own agent (with your person token) or for yourself (with an agent token),
 after checking the arguments against the command's argument form. A command runs in a thread; name one of two places:
@@ -181,7 +181,8 @@ after checking the arguments against the command's argument form. A command runs
   --thread msg_…      the thread it runs in (any message id of it)
   --channel <name>    a channel (its name or spc_… id): the hub starts a new thread there and runs the command in it. The
                       thread's root is yours (your agent's when an agent runs it), its first line the title, and the output
-                      names the new thread. --title "…" sets the title (one line); the default is the command line as typed.
+                      names the new thread. --title "…" sets the title (one line); the default is the command line as typed. --repo <remote>
+                      is the repo the new thread works in (default: the channel's), as on hub post; a bare #12 argument takes it.
 
 Neither flag, or both, is refused at once by the hub (422, its hint names both flags). A bare command id works when only one of your extensions has it; one of
 yours wins over the hub's command of that id.
@@ -219,6 +220,9 @@ daemon). With no daemon running it waits.`,
 			if title != "" {
 				body.Title = &title
 			}
+			if repo != "" {
+				body.Repo = &repo
+			}
 			resp, err := s.api.RunCommandWithResponse(cmd.Context(), c.ExtensionId, c.Id, &client.RunCommandParams{IdempotencyKey: newKey(key)}, body)
 			if err != nil {
 				return unreachable(s.server, err)
@@ -247,6 +251,7 @@ daemon). With no daemon running it waits.`,
 	cmd.Flags().StringVar(&thread, "thread", "", "the thread to run in: any message id (msg_…) of it")
 	cmd.Flags().StringVar(&channel, "channel", "", "start a new thread in this channel (name or spc_… id) and run in it, instead of --thread")
 	cmd.Flags().StringVar(&title, "title", "", "with --channel: the new thread's title, one line (default: the command line as typed)")
+	cmd.Flags().StringVar(&repo, "repo", "", "with --channel: "+repoFlagUsage("the new"))
 	cmd.Flags().StringVar(&key, "idempotency-key", "", "reuse a key to retry a write safely")
 	return cmd
 }
@@ -270,10 +275,10 @@ func printReferences(stdout io.Writer, inv *client.CommandInvocation) error {
 }
 
 // runFlags are the flags that set the other fields of a run_command request.
-var runFlags = map[string]string{"/thread": "--thread", "/space": "--channel", "/title": "--title"}
+var runFlags = map[string]string{"/thread": "--thread", "/space": "--channel", "/title": "--title", "/repo": "--repo"}
 
 // argFlags names a refused field as the flag that sets it (#680): the hub's field `/args/<id>` (a JSON pointer) prints as
-// `--arg <id>`, and `/thread`, `/space` and `/title` as `--thread`, `--channel` and `--title`. Other fields are left as they are.
+// `--arg <id>`, and `/thread`, `/space`, `/title` and `/repo` as `--thread`, `--channel`, `--title` and `--repo`. Other fields are left as they are.
 func argFlags(p *client.Problem) *client.Problem {
 	if p == nil || p.Errors == nil {
 		return p
