@@ -1,5 +1,6 @@
 import { formatDateTime } from "@/core/i18n/format";
 import { isTranslationKey, translate } from "@/core/i18n/translate";
+import { toAnswerLine } from "@/features/asks";
 import type { CardContext } from "@/features/cards";
 import { toCardViewModels } from "@/features/cards";
 import type { Message } from "@/features/channels";
@@ -7,7 +8,6 @@ import { panelValue, withPanel } from "@/shared/lib/panel";
 import { shortRepo } from "@/shared/lib/repos";
 import type { PendingMessage } from "../types/chat.types";
 import type { MessageViewModel, PendingMessageViewModel } from "../types/message.types";
-import { toAnswerLine } from "./answer-line.mapper";
 import { toAuthorViewModel } from "./author.mapper";
 import { toReactionChips, toReactionChoices } from "./reaction.mapper";
 
@@ -27,7 +27,10 @@ export function toMessageViewModel(
 			message.editedAt && !message.deleted
 				? translate("message.edited", { time: formatDateTime(message.editedAt) })
 				: null,
-		body: message.body,
+		// A command's result card holds the headline (#752): it takes the body's place.
+		body: message.cards?.some((c) => `${c.type}@${c.version}` === "command_result@1")
+			? ""
+			: message.body,
 		mentions: message.mentions ?? [],
 		answer: toAnswerLine(message, threadPath),
 		cards: toCardViewModels(
@@ -35,6 +38,7 @@ export function toMessageViewModel(
 			context,
 			threadPath === "" ? null : withPanel(threadPath, panelValue.overview),
 			message.body,
+			message.id,
 		),
 		deleted: message.deleted
 			? translate("message.deleted", {

@@ -1,5 +1,6 @@
 import { markdownLabels } from "@/core/i18n/markdown-labels";
 import { translate } from "@/core/i18n/translate";
+import { CommandResultCardView } from "@/features/command-runs";
 import type { ApprovalHandlers, CardViewModel } from "../types/card.types";
 import { ApprovalCardView } from "./approval-card.view";
 import { ChartCardView } from "./chart-card.view";
@@ -109,6 +110,8 @@ export function CardView({ card, approval }: { card: CardViewModel; approval: Ap
 					rows={card.rows}
 				/>
 			);
+		case "command_result@1":
+			return <CommandResultCardView messageId={card.messageId} body={card.body} />;
 		case "chart@1":
 			return (
 				<ChartCardView

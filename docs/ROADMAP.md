@@ -341,14 +341,19 @@ says the grip is back.
     missing required section, an element a section doesn't allow, an unknown outcome; 64 KiB for this card only (≤12 sections, ≤40
     elements, ≤200 lines per diff or code); the message is the agent's in the invocation's thread (body = headline, event
     `command.result_posted`); a run that ends done without its result is failed; the card's frame follows the end; search reads its
-    frame and headline only. `hub read` shows the text version, `hub command show` the declared sections. **Slice 5, the hub's prompts (in review; hub extension 1.3.0):** all ten
+    frame and headline only. `hub read` shows the text version, `hub command show` the declared sections. **Slice 4, the web card (PR #767):** the agent's result message is the card (`command-runs`): the frame (command and version, who asked, the agent, the subject's
+    reference tags, the state, the headline, the outcome) and the sections in the declared layout (tabs, columns, stacked; a phone stacks
+    them) with an element registry for the seven elements, each finding under its line in the diff; a run of a command with an output and
+    no result yet is that frame with its sections empty (queued, running) or failed with its reason and **Run again**, where the
+    invocation line was; Run again marks the older card *superseded*; **Copy as Markdown** and **Reply** to a finding or a hunk (quoted in
+    the composer); all live from the event stream.
+    **Slice 5, the hub's prompts (hub extension 1.3.0):** all ten
     commands declare `[commands.output]` and their prompts answer with `hub command result` (build the JSON, post it, fix and post again on a 422,
     never a loose reply as well): `/standup` in columns (*Yesterday*, *Today* from the open points in the agent's threads, the asks waiting on
     the owner, and their open pull requests and assigned issues, *Needs you*), `/review` in tabs (*Overview*, *Diagrams*, *Changes* with the
     hunks its findings need, *Findings*, and the verdict as the outcome), `/gate` with its outcome (pass, park, close) and one section per
     question, and `/summarize`, `/ci`, `/decide`, `/release-notes`, `/explain`, `/show-me` and `/show-me-branch` with sections of their
-    own (`packages/hub-commands/README.md`); tests keep every output, its prompt and the example answers in step. **Left:** the web card in
-    place of the invocation line (slice 4, PR #767).
+    own (`packages/hub-commands/README.md`); tests keep every output, its prompt and the example answers in step. **Left:** the owner trying `/standup` and `/review` for real on the shared hub (ADR-0022).
 - **Personal connections:** a person connects their own Linear or GitHub, so their agent can use it on their behalf.
 - Slack notifications.
 

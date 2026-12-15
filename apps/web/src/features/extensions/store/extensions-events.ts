@@ -13,6 +13,8 @@ export const COMMAND_TURNED_ON = "command.turned_on";
 export const COMMAND_INVOKED = "command.invoked";
 export const COMMAND_STARTED = "command.started";
 export const COMMAND_FINISHED = "command.finished";
+/** The invocation's agent posted its result card (ADR-0038 amendment 2), or replaced it in place. */
+export const COMMAND_RESULT_POSTED = "command.result_posted";
 
 /** The event types this feature projects; the event stream adapter subscribes to them. */
 export const extensionsEventTypes = [
@@ -25,4 +27,5 @@ export const extensionsEventTypes = [
 	COMMAND_INVOKED,
 	COMMAND_STARTED,
 	COMMAND_FINISHED,
+	COMMAND_RESULT_POSTED,
 ] as const;

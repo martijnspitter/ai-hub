@@ -150,6 +150,7 @@ link, with the values its command needs; it appears in the command centre only w
 
 | Action | What it does | Where | Keys | Command |
 |---|---|---|---|---|
+| `commandResult.copy` | Copy a command's result as Markdown | Everywhere |  | `copy_text` |
 | `extensions.run` | Run a command from an extension | Everywhere |  | `run_command` |
 | `hubCommands.setEnabled` | Turn one of the hub's commands on or off | Everywhere |  |  |
 | `hubCommands.askWithdraw` | Withdraw an extension… | Everywhere |  | `change_withdrawal` |
@@ -160,7 +161,8 @@ link, with the values its command needs; it appears in the command centre only w
 
 | Action | What it does | Where | Keys | Command |
 |---|---|---|---|---|
-| `composer.mention` | Mention someone in the reply | In the reply box |  | `start_mention` |
+| `composer.mention` | Mention someone in the reply | In the reply box |  | `append_to_draft` |
+| `composer.quote` | Quote in the reply | In the reply box |  | `append_to_draft` |
 | `composer.chooseRepo` | Start in another repo… | When a new thread is being written | `mod+shift+g` | `open_command_view` |
 | `composer.setRepo` | Start the thread in this repo | Everywhere |  | `change_draft` |
 | `message.send` | Send the message | Everywhere | `mod+enter` | `reply_to_thread` |

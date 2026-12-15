@@ -13,6 +13,7 @@ import type {
 import {
 	COMMAND_FINISHED,
 	COMMAND_INVOKED,
+	COMMAND_RESULT_POSTED,
 	COMMAND_STARTED,
 	COMMAND_TURNED_OFF,
 	COMMAND_TURNED_ON,
@@ -135,11 +136,30 @@ const extensionsSlice = createSlice({
 							state: "queued",
 							runnerOffline: p.runner_offline === true,
 							reason: "",
+							args: p.args ?? {},
+							references: Object.keys(p.references ?? {})
+								.sort()
+								.flatMap((id) => {
+									const r = p.references?.[id];
+									return r ? [{ kind: r.kind, label: r.label, url: r.url, state: r.state }] : [];
+								}),
+							output: p.output
+								? {
+										layout: p.output.layout,
+										sections: p.output.sections.map((s) => ({ id: s.id, title: s.title })),
+									}
+								: null,
+							resultMessageId: null,
 						};
 					} else if (isEventOfType(event, COMMAND_STARTED)) {
 						const known = state.invocations[event.payload.invocation_id];
 						if (known) {
 							known.state = "running";
+						}
+					} else if (isEventOfType(event, COMMAND_RESULT_POSTED)) {
+						const known = state.invocations[event.payload.invocation_id];
+						if (known) {
+							known.resultMessageId = event.payload.message_id;
 						}
 					} else if (isEventOfType(event, COMMAND_FINISHED)) {
 						const known = state.invocations[event.payload.invocation_id];

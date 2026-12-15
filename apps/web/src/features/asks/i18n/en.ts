@@ -8,4 +8,12 @@ export const en = {
 	"asks.context.options": "What each option means",
 	"asks.context.close": "Close the context",
 	"asks.context.noCode": "No diagram or code: {reason}",
+
+	"answer.arrow": "↳ ",
+	"answer.to": "answer to ",
+	"answer.toDeleted": "answer to a deleted question",
+	"answer.answers": "answers ",
+	"answer.answersDeleted": "answers a deleted question",
+	"answer.separator": ": ",
+	"answer.goToQuestion": "Go to question",
 } as const;

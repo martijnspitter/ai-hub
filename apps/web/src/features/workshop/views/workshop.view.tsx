@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { translate } from "@/core/i18n/translate";
 import { ActivityLineView } from "@/features/activity";
-import { AnswerLineView } from "@/features/chat";
+import { AnswerLineView } from "@/features/asks";
 import { CommandResultSpecimensView } from "@/features/command-results";
 import { ThreadOverviewBodyView } from "@/features/thread-overview";
 import { visualizationViewerLabels } from "@/features/visualization";

@@ -15,6 +15,7 @@ import {
 	createDraftStorageAdapter,
 	DraftStorageAdapterToken,
 } from "./adapters/draft-storage.adapter";
+import { AppendToDraftCommand, appendToDraftHandler } from "./commands/append-to-draft.command";
 import { ChangeDraftCommand, createChangeDraftHandler } from "./commands/change-draft.command";
 import {
 	CreateDirectConversationCommand,
@@ -37,7 +38,6 @@ import {
 	ReplyToThreadCommand,
 } from "./commands/reply-to-thread.command";
 import { createRestoreDraftHandler, RestoreDraftCommand } from "./commands/restore-draft.command";
-import { StartMentionCommand, startMentionHandler } from "./commands/start-mention.command";
 import {
 	ToggleThreadListCommand,
 	toggleThreadListHandler,
@@ -124,7 +124,7 @@ function registerChatFeature(container: Container, bus: CommandBus): void {
 		.register(ListUsersCommand, ListUsersCommand.handler(adapter))
 		.register(DiscardPendingMessageCommand, discardPendingMessageHandler)
 		.register(ChangeDraftCommand, createChangeDraftHandler(drafts))
-		.register(StartMentionCommand, startMentionHandler)
+		.register(AppendToDraftCommand, appendToDraftHandler)
 		.register(RestoreDraftCommand, createRestoreDraftHandler(drafts))
 		.register(ToggleThreadListCommand, toggleThreadListHandler);
 }

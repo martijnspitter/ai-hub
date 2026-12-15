@@ -8,12 +8,26 @@ describe("composer.mention", () => {
 	it("starts a mention in the published composer's draft", () => {
 		expect(mention?.where).toBe("composer");
 		expect(mention?.command(contextOf({ scope: "c1" }))).toMatchObject({
-			type: "start_mention",
-			payload: { scope: "c1" },
+			type: "append_to_draft",
+			payload: { scope: "c1", text: "@", separator: " " },
 		});
 	});
 
 	it("does nothing without a composer", () => {
 		expect(mention?.command(contextOf({}))).toBeNull();
+	});
+});
+
+describe("composer.quote (#752)", () => {
+	const quote = composerActions.find((a) => a.id === "composer.quote");
+
+	it("ends the published composer's draft with the quote, after a blank line", () => {
+		expect(quote?.where).toBe("composer");
+		expect(quote?.command(contextOf({ scope: "c1", quote: "> a finding\n\n" }))).toMatchObject({
+			type: "append_to_draft",
+			payload: { scope: "c1", text: "> a finding\n\n", separator: "\n\n" },
+		});
+		expect(quote?.command(contextOf({ quote: "> a finding" }))).toBeNull();
+		expect(quote?.command(contextOf({ scope: "c1" }))).toBeNull();
 	});
 });

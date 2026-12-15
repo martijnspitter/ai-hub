@@ -2,6 +2,7 @@ import { markdownLabels } from "@/core/i18n/markdown-labels";
 import { translate } from "@/core/i18n/translate";
 import { cx } from "@/shared/lib/cx";
 import { Badge } from "@/shared/ui/badge";
+import { Button } from "@/shared/ui/button";
 import { Markdown } from "@/shared/ui/markdown";
 import { LinkedReferenceTag } from "@/shared/ui/reference-link";
 import { ScrollArea, scrollSurfaceClass } from "@/shared/ui/scroll-area";
@@ -36,8 +37,45 @@ function ListRows({ rows }: { rows: readonly ResultListRow[] }) {
 	);
 }
 
+/** What a reply to an element does: quote it (Markdown) in the thread's composer. Absent in the workshop. */
+type OnReply = ((quote: string) => void) | undefined;
+
+function ReplyButton({
+	label,
+	onReply,
+	quote,
+	className = "ml-auto",
+}: {
+	label: string;
+	onReply: OnReply;
+	quote: string;
+	className?: string;
+}) {
+	if (!onReply) {
+		return null;
+	}
+	return (
+		<Button
+			variant="ghost"
+			aria-label={label}
+			className={cx("px-1.5 py-0.5 font-sans text-xs", className)}
+			onClick={() => onReply(quote)}
+		>
+			{translate("commandResult.action.reply")}
+		</Button>
+	);
+}
+
 /** A finding as a note: severity, where, what, and why. `compact` leaves out the location (it sits on its line). */
-function FindingNote({ finding, compact }: { finding: ResultFinding; compact?: boolean }) {
+function FindingNote({
+	finding,
+	compact,
+	onReply,
+}: {
+	finding: ResultFinding;
+	compact?: boolean;
+	onReply?: OnReply;
+}) {
 	return (
 		<div
 			data-finding={finding.severity}
@@ -52,8 +90,14 @@ function FindingNote({ finding, compact }: { finding: ResultFinding; compact?: b
 				<Badge tone={finding.severityTone}>{finding.severityLabel}</Badge>
 				<span className="font-medium text-ink text-sm">{finding.title}</span>
 				{!compact && <code className="font-mono text-ink-muted text-xs">{finding.location}</code>}
+				<ReplyButton
+					label={translate("commandResult.reply.finding", { location: finding.location })}
+					onReply={onReply}
+					quote={finding.quote}
+				/>
 			</div>
 			<Markdown body={finding.note} labels={markdownLabels()} className="text-ink-muted text-sm" />
+			{finding.excerpt && !compact && <Markdown body={finding.excerpt} labels={markdownLabels()} />}
 		</div>
 	);
 }
@@ -68,7 +112,7 @@ const rowTone: Record<DiffRow["kind"], string> = {
 const sign: Record<DiffRow["kind"], string> = { hunk: "", context: " ", added: "+", removed: "−" };
 
 /** One file's hunks with line numbers, and each finding right under the line it is about. */
-function DiffView({ diff }: { diff: ResultDiff }) {
+function DiffView({ diff, onReply }: { diff: ResultDiff; onReply?: OnReply }) {
 	return (
 		<figure
 			aria-label={translate("commandResult.diff.label", { path: diff.path })}
@@ -93,7 +137,21 @@ function DiffView({ diff }: { diff: ResultDiff }) {
 									{row.newLine ?? ""}
 								</td>
 								<td className="select-none pl-1 text-ink-muted">{sign[row.kind]}</td>
-								<td className="whitespace-pre pr-4 pl-1 text-code-foreground">{row.text}</td>
+								<td className="whitespace-pre pr-4 pl-1 text-code-foreground">
+									{row.quote && onReply ? (
+										<span className="flex items-center gap-3">
+											<ReplyButton
+												label={translate("commandResult.reply.hunk", { path: diff.path })}
+												onReply={onReply}
+												quote={row.quote}
+												className="-ml-1"
+											/>
+											<span>{row.text}</span>
+										</span>
+									) : (
+										row.text
+									)}
+								</td>
 							</tr>,
 							...row.findings.map((f) => (
 								<tr
@@ -101,7 +159,7 @@ function DiffView({ diff }: { diff: ResultDiff }) {
 									aria-label={translate("commandResult.findings.onLine", { line: f.line })}
 								>
 									<td colSpan={4} className="px-3 py-1.5 font-sans">
-										<FindingNote finding={f} compact />
+										<FindingNote finding={f} compact onReply={onReply} />
 									</td>
 								</tr>
 							)),
@@ -113,8 +171,17 @@ function DiffView({ diff }: { diff: ResultDiff }) {
 	);
 }
 
-/** One element of the hub's catalog (ADR-0038 amendment 2), drawn with the design system. */
-export function ResultElementView({ element }: { element: ResultElement }) {
+/**
+ * One element of the hub's catalog (ADR-0038 amendment 2), drawn with the design system. With `onReply` a finding and a
+ * hunk offer Reply, which quotes them in the thread's composer.
+ */
+export function ResultElementView({
+	element,
+	onReply,
+}: {
+	element: ResultElement;
+	onReply?: OnReply;
+}) {
 	switch (element.kind) {
 		case "text":
 			return <Markdown body={element.body} labels={markdownLabels()} />;
@@ -123,30 +190,44 @@ export function ResultElementView({ element }: { element: ResultElement }) {
 		case "diagram":
 			return (
 				<figure className="flex min-w-0 flex-col gap-1.5">
-					<Markdown body={`\`\`\`mermaid\n${element.source}\n\`\`\``} labels={markdownLabels()} />
+					<Markdown body={element.body} labels={markdownLabels()} />
 					<figcaption className="text-ink-muted text-xs">{element.caption}</figcaption>
 				</figure>
 			);
 		case "code":
 			return (
-				<Markdown
-					body={`\`\`\`${element.language}\n${element.code}\n\`\`\``}
-					labels={markdownLabels()}
-				/>
+				<figure className="flex min-w-0 flex-col gap-1">
+					<figcaption className="font-mono text-ink-muted text-xs">{element.location}</figcaption>
+					<Markdown body={element.body} labels={markdownLabels()} />
+				</figure>
 			);
 		case "diff":
-			return <DiffView diff={element.diff} />;
+			return <DiffView diff={element.diff} onReply={onReply} />;
 		case "finding":
-			return <FindingNote finding={element.finding} />;
+			return <FindingNote finding={element.finding} onReply={onReply} />;
 		case "facts":
 			return (
-				<dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm">
+				<dl
+					aria-label={element.title ?? undefined}
+					className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm"
+				>
 					{element.facts.map((fact) => [
 						<dt key={`${fact.label}-l`} className="text-ink-muted">
 							{fact.label}
 						</dt>,
-						<dd key={`${fact.label}-v`} className="text-ink">
-							{fact.value}
+						<dd key={`${fact.label}-v`} className="break-words text-ink">
+							{fact.link ? (
+								<a
+									href={fact.link}
+									target="_blank"
+									rel="noopener noreferrer"
+									className="text-accent-strong underline"
+								>
+									{fact.value}
+								</a>
+							) : (
+								fact.value
+							)}
 						</dd>,
 					])}
 				</dl>

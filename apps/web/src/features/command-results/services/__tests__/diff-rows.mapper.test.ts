@@ -22,6 +22,8 @@ const finding = (line: number, path = "x.ts"): ResultFinding => ({
 	line,
 	title: "t",
 	note: "n",
+	excerpt: null,
+	quote: "",
 });
 
 const numbers = (rows: ReturnType<typeof toDiffRows>) =>
