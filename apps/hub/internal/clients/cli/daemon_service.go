@@ -79,7 +79,7 @@ a systemd user unit on Linux) and start it. It starts at login and again a littl
 The settings are the flags you give, else the environment (HUB_SERVER, HUB_DAEMON_*), else what start saved before:
 run it again with other flags to change them, and it restarts the daemon. The first time (no daemon.env yet) the
 environment includes ~/.config/ai-hub/hub.env when there is one (make dev loads it): HUB_DAEMON_HOMES, the models and
-HUB_MAX_SUB_AGENTS are saved from it, and start says what it saved. With no home folder named, the daemon works from
+the other HUB_DAEMON_* settings are saved from it, and start says what it saved. With no home folder named, the daemon works from
 the folder you run start in. The first time on a terminal it asks for the harness (or give --harness).
 
 The service starts hub daemon through your login shell ($SHELL -l -i -c 'exec hub daemon run'): the daemon sees your

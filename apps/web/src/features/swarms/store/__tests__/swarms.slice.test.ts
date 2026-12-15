@@ -22,8 +22,7 @@ const channel: SwarmChannel = {
 const settings: SwarmSettings = {
 	model: "",
 	subAgentModel: "",
-	maxSubAgents: 0,
-	hubMaxSubAgents: 4,
+	maxSubAgents: 4,
 };
 
 function event(type: string, payload: Record<string, unknown> = {}): HubEvent {
@@ -77,8 +76,25 @@ describe("swarms slice", () => {
 			model: "opus",
 			subAgentModel: "sonnet",
 			maxSubAgents: 2,
-			hubMaxSubAgents: 4,
 		});
+		// An event of an owner who never chose a number says 0: the default applies.
+		expect(
+			selectSwarmSettings(
+				root(
+					state(
+						swarmSettingsLoaded({ ...settings, maxSubAgents: 6 }),
+						eventsReceived([
+							event("swarm.settings_updated", {
+								agent_id: "agt_anna",
+								model: "x",
+								sub_agent_model: "",
+								max_sub_agents: 0,
+							}),
+						]),
+					),
+				),
+			)?.maxSubAgents,
+		).toBe(4);
 		// Nothing read yet: nothing to change, the next read has them.
 		expect(
 			selectSwarmSettings(

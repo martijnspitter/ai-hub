@@ -152,7 +152,7 @@ test("the owner sets how the agent's swarms run", async ({ page }) => {
 	let settings: Settings = {
 		model: "",
 		sub_agent_model: "",
-		max_sub_agents: 0,
+		max_sub_agents: 4,
 		hub_max_sub_agents: 4,
 	};
 	const saved: unknown[] = [];
@@ -175,18 +175,23 @@ test("the owner sets how the agent's swarms run", async ({ page }) => {
 	await expect(save).toBeDisabled();
 	await page.getByLabel("Model for your agent's own turns").fill("claude-opus-4-5");
 	await page.getByLabel("Model for its sub-agents").fill("claude-sonnet-4-5");
-	// Above the hub's limit: refused before it is sent.
-	await page.getByLabel("Sub-agents at work at once").fill("5");
-	await expect(page.getByText("Use a whole number from 1 to 4, or leave it empty.")).toBeVisible();
+	await expect(page.getByLabel("Sub-agents at work at once")).toHaveValue("4");
+	await expect(
+		page.getByText("Your machine runs this many at once. A running swarm follows it right away."),
+	).toBeVisible();
+	// Not a number of 1 or more: refused before it is sent.
+	await page.getByLabel("Sub-agents at work at once").fill("0");
+	await expect(page.getByText("Use a whole number of 1 or more.")).toBeVisible();
 	await expect(save).toBeDisabled();
-	await page.getByLabel("Sub-agents at work at once").fill("3");
+	// No upper bound: the owner knows their hardware.
+	await page.getByLabel("Sub-agents at work at once").fill("12");
 	await expect(save).toBeEnabled();
 	await page.screenshot({ path: "test-results/swarm-settings.png", fullPage: true });
 	await save.click();
 	await expect
 		.poll(() => saved)
 		.toEqual([
-			{ model: "claude-opus-4-5", sub_agent_model: "claude-sonnet-4-5", max_sub_agents: 3 },
+			{ model: "claude-opus-4-5", sub_agent_model: "claude-sonnet-4-5", max_sub_agents: 12 },
 		]);
 
 	// The save comes back as an event: the settings are what was typed, so there is nothing left to save.
@@ -195,7 +200,7 @@ test("the owner sets how the agent's swarms run", async ({ page }) => {
 			agent_id: annasAgent.id,
 			model: "claude-opus-4-5",
 			sub_agent_model: "claude-sonnet-4-5",
-			max_sub_agents: 3,
+			max_sub_agents: 12,
 		}),
 	);
 	await expect(save).toBeDisabled();

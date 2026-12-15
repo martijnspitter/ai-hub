@@ -39,8 +39,9 @@ export const en = {
 	"swarms.settings.subAgentModelHint":
 		"Often a smaller one. Empty: the daemon's --sub-agent-model.",
 	"swarms.settings.maxSubAgents": "Sub-agents at work at once",
-	"swarms.settings.maxSubAgentsHint": "At most {max} (the hub's limit). Empty: the hub's limit.",
-	"swarms.settings.maxInvalid": "Use a whole number from 1 to {max}, or leave it empty.",
+	"swarms.settings.maxSubAgentsHint":
+		"Your machine runs this many at once. A running swarm follows it right away.",
+	"swarms.settings.maxInvalid": "Use a whole number of 1 or more.",
 	"swarms.settings.save": "Save",
 	"swarms.settings.saving": "Saving…",
 	"swarms.settings.saveFailed": "Couldn't save the settings.",

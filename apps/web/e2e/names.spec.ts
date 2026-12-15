@@ -82,7 +82,7 @@ test.beforeEach(async ({ page }) => {
 	await mockUsage(page);
 	await page.route("**/v1/me/agent/swarm-settings", (route) =>
 		route.fulfill({
-			json: { model: "", sub_agent_model: "", max_sub_agents: 0, hub_max_sub_agents: 4 },
+			json: { model: "", sub_agent_model: "", max_sub_agents: 4, hub_max_sub_agents: 4 },
 		}),
 	);
 });

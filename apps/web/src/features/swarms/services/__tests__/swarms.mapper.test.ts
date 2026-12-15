@@ -12,8 +12,7 @@ import {
 const settings: SwarmSettings = {
 	model: "opus",
 	subAgentModel: "",
-	maxSubAgents: 0,
-	hubMaxSubAgents: 4,
+	maxSubAgents: 4,
 };
 
 describe("swarmSubAgentsViewModel", () => {
@@ -93,11 +92,11 @@ describe("foldedBrief", () => {
 });
 
 describe("the swarm settings form", () => {
-	it("shows what was typed, else what the settings say; no limit shows empty", () => {
+	it("shows what was typed, else what the settings say", () => {
 		expect(swarmSettingsForm(settings, null)).toEqual({
 			model: "opus",
 			subAgentModel: "",
-			maxSubAgents: "",
+			maxSubAgents: "4",
 		});
 		expect(swarmSettingsForm({ ...settings, maxSubAgents: 2 }, { model: "sonnet" })).toEqual({
 			model: "sonnet",
@@ -106,9 +105,12 @@ describe("the swarm settings form", () => {
 		});
 	});
 
-	it("parses the limit: empty is the hub's, anything but a whole number is invalid", () => {
-		expect(parseMaxSubAgents(" ")).toBe(0);
+	it("parses the number: any whole number of 1 or more, no upper bound", () => {
 		expect(parseMaxSubAgents("3")).toBe(3);
+		expect(parseMaxSubAgents(" 64 ")).toBe(64);
+		expect(parseMaxSubAgents("1000")).toBe(1000);
+		expect(parseMaxSubAgents(" ")).toBeNaN();
+		expect(parseMaxSubAgents("0")).toBeNaN();
 		expect(parseMaxSubAgents("-1")).toBeNaN();
 		expect(parseMaxSubAgents("two")).toBeNaN();
 	});
@@ -123,15 +125,19 @@ describe("the swarm settings form", () => {
 			subAgentModel: "sonnet",
 			maxSubAgents: 3,
 		});
-		expect(swarmSettingsChange({ ...settings, maxSubAgents: 2 }, { maxSubAgents: "" })).toEqual({
-			maxSubAgents: 0,
+		expect(swarmSettingsChange({ ...settings, maxSubAgents: 2 }, { maxSubAgents: "6" })).toEqual({
+			maxSubAgents: 6,
 		});
+		// Not yet a number: nothing to send.
+		expect(swarmSettingsChange(settings, { maxSubAgents: "" })).toEqual({});
 	});
 
-	it("refuses a limit above the hub's or not a number", () => {
+	it("refuses what is not a whole number of 1 or more, and nothing above", () => {
 		expect(swarmSettingsProblem(settings, { maxSubAgents: "4" })).toBeNull();
-		expect(swarmSettingsProblem(settings, { maxSubAgents: "" })).toBeNull();
-		expect(swarmSettingsProblem(settings, { maxSubAgents: "5" })).toContain("1 to 4");
-		expect(swarmSettingsProblem(settings, { maxSubAgents: "x" })).toContain("1 to 4");
+		expect(swarmSettingsProblem(settings, { maxSubAgents: "6" })).toBeNull();
+		expect(swarmSettingsProblem(settings, { maxSubAgents: "500" })).toBeNull();
+		for (const typed of ["", "0", "-2", "x", "2.5"]) {
+			expect(swarmSettingsProblem(settings, { maxSubAgents: typed })).toContain("1 or more");
+		}
 	});
 });

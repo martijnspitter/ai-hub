@@ -53,7 +53,6 @@ const toSettings = (s: ApiSettings): SwarmSettings => ({
 	model: s.model,
 	subAgentModel: s.sub_agent_model,
 	maxSubAgents: s.max_sub_agents,
-	hubMaxSubAgents: s.hub_max_sub_agents,
 });
 
 export function createSwarmsAdapter(client: HubApiClient): ISwarmsAdapter {

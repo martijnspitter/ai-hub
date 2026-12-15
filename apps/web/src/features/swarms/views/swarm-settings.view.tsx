@@ -67,7 +67,7 @@ export function SwarmSettingsView({ embedded = false }: { embedded?: boolean }) 
 							onChange={handlers.onMaxSubAgentsChange}
 						/>
 						<span className="text-ink-muted text-xs">
-							{translate("swarms.settings.maxSubAgentsHint", { max: viewModel.hubMax })}
+							{translate("swarms.settings.maxSubAgentsHint")}
 						</span>
 					</label>
 					{viewModel.problem && <p className="text-danger text-sm">{viewModel.problem}</p>}

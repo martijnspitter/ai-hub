@@ -63,6 +63,32 @@ func TestPrecedenceFileEnvFlags(t *testing.T) {
 	}
 }
 
+// The hub no longer limits sub-agents (#770): the old variable and file key still load, change nothing and say so.
+func TestTheOldSubAgentLimitIsIgnoredWithAWarning(t *testing.T) {
+	base := map[string]string{"HUB_DATABASE_URL": "postgres://x"}
+	cfg, err := Load(LoadOptions{LookupEnv: env(base), Overrides: Overrides{Dev: ptr(true)}})
+	if err != nil || len(cfg.Warnings) != 0 {
+		t.Fatalf("no setting: err=%v warnings=%v", err, cfg.Warnings)
+	}
+	for _, v := range []string{"2", "64", "many"} { // whatever it says, it isn't validated or used
+		cfg, err = Load(LoadOptions{LookupEnv: env(map[string]string{"HUB_DATABASE_URL": "postgres://x", "HUB_MAX_SUB_AGENTS": v}), Overrides: Overrides{Dev: ptr(true)}})
+		if err != nil {
+			t.Fatalf("HUB_MAX_SUB_AGENTS=%s refused: %v", v, err)
+		}
+		if len(cfg.Warnings) != 1 || !strings.Contains(cfg.Warnings[0], "HUB_MAX_SUB_AGENTS is ignored") {
+			t.Errorf("HUB_MAX_SUB_AGENTS=%s warnings = %v", v, cfg.Warnings)
+		}
+	}
+	file := filepath.Join(t.TempDir(), "hub.yaml")
+	if err = os.WriteFile(file, []byte("dev: true\nlimits:\n  max_sub_agents: 2\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err = Load(LoadOptions{File: file, LookupEnv: env(base)})
+	if err != nil || len(cfg.Warnings) != 1 || !strings.Contains(cfg.Warnings[0], "limits.max_sub_agents") {
+		t.Errorf("file key: err=%v warnings=%v", err, cfg.Warnings)
+	}
+}
+
 func TestUnknownFileKeyIsRejected(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "hub.yaml")
 	if err := os.WriteFile(file, []byte("databse:\n  url: x\n"), 0o600); err != nil {

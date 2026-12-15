@@ -152,7 +152,7 @@ func toSwarm(v app.SwarmView) api.Swarm {
 	s := v.Swarm
 	agent := toActor(v.Agent)
 	out := api.Swarm{
-		Id: s.ID, Agent: agent, Title: s.Title, ChannelId: s.ChannelID, State: api.SwarmState(s.State), MaxSubAgents: int(s.MaxSubAgents), KeyHash: s.KeyHash, LeadThreadId: s.ThreadID,
+		Id: s.ID, Agent: agent, Title: s.Title, ChannelId: s.ChannelID, State: api.SwarmState(s.State), MaxSubAgents: v.Limit, KeyHash: s.KeyHash, LeadThreadId: s.ThreadID,
 		SubAgents: make([]api.SubAgent, len(v.SubAgents)), CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
 	}
 	for i, sub := range v.SubAgents {
@@ -218,5 +218,5 @@ func (h *Swarms) SetSwarmSettings(ctx context.Context, req api.SetSwarmSettingsR
 }
 
 func toSettings(v app.SettingsView) api.SwarmSettings {
-	return api.SwarmSettings{Model: v.Model, SubAgentModel: v.SubAgentModel, MaxSubAgents: v.MaxSubAgents, HubMaxSubAgents: v.HubMaxSubAgents}
+	return api.SwarmSettings{Model: v.Model, SubAgentModel: v.SubAgentModel, MaxSubAgents: v.MaxSubAgents, HubMaxSubAgents: v.MaxSubAgents}
 }

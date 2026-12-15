@@ -76,6 +76,19 @@ behind keeps working.
   request that misses the token's scope, reading and search widen together, and it ends with the turn, at 24 h, on
   release and with the runner (`hub scope ask|status|answer`, #277);
 - the owner can direct an idle swarm: their reply in its lead thread gets the swarm's key (#264);
+- **parallel by default** (#770, round 13 of #227; **in review**; the owner, Dec 15: "why is there a limit that is enforced by the hub? …
+  They know their hardware. just default it to 4 but a user can change it to as many as they want"): the hub has **no cap** on
+  sub-agents any more. The owner's setting (My agent → Swarm settings) is the one number: any whole number from 1 (`422
+  invalid_max_sub_agents` below), 4 until they choose one; a swarm without a cap of its own follows it **live** (raise it in the web and
+  a running lead can add more at once: `add_sub_agent` uses the swarm's own cap, set only by `hub swarm start --max-sub-agents n` or
+  before this change, else the owner's setting as it is then); `Swarm.max_sub_agents` is that limit now, `SwarmSettings.hub_max_sub_agents`
+  is deprecated (equal to `max_sub_agents`, removed with the next API version; API 0.4.30, additive). `HUB_MAX_SUB_AGENTS` and
+  `limits.max_sub_agents` are read and ignored with a log warning for one release (`deploy/README.md`), and hub.env's value no longer
+  reaches the daemon. **Daemon:** `--max-sub-agents` / `HUB_DAEMON_MAX_SUB_AGENTS` default to the owner's setting (`get_swarm_settings`,
+  read as the models are); the flag or the variable wins for that machine. **Web:** the Swarm settings number has no cap and its hint says
+  "Your machine runs this many at once". **Guidance:** the `swarms` topic and the integrator skill say to split the work into as many
+  independent parts as it has and run them at once, up to the owner's number, unless told otherwise; parts that touch the same files run
+  one after another. The loop guard and the agent's write rate limit stay;
 - idle sessions end on their own: the daemon after `FreshFor`, the hub after `HUB_SESSION_IDLE_END` (7 days), and Work
   in progress folds idle sessions (#286);
 - review tooling: `make seed` (a demo org through the API), `make preview PR=<n>`, screenshots as PR artifacts (#301);
