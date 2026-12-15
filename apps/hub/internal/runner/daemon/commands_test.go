@@ -420,14 +420,11 @@ func TestACommandThatCantRunHereFailsWithAReasonAndNoTurn(t *testing.T) {
 		t.Fatalf("an extension that isn't linked here: %+v", got)
 	}
 
+	// With no thread the hub refuses a run at once, so nothing threadless is queued for the daemon to refuse (#769).
 	threadless, err := r.anna.RunCommandWithResponse(context.Background(), "acme-gate", "gate", &client.RunCommandParams{IdempotencyKey: uuid.NewString()},
 		client.RunCommandRequest{Args: &map[string]string{"issue": "2"}})
-	if err != nil || threadless.JSON201 == nil {
-		t.Fatalf("run_command without a thread: %v %s", err, threadless.Body)
-	}
-	got = waitInvocation(t, r.agent, threadless.JSON201.Id, client.CommandInvocationStateFailed)
-	if got.Reason == nil || !strings.Contains(*got.Reason, "only in a thread") {
-		t.Fatalf("a command with no thread: %+v", got)
+	if err != nil || threadless.StatusCode() != http.StatusUnprocessableEntity {
+		t.Fatalf("run_command without a thread: %v %d %s", err, threadless.StatusCode(), threadless.Body)
 	}
 
 	// The thread says why each time, and no turn ran.

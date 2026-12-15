@@ -119,7 +119,7 @@ func (d *Daemon) takeCommand(ctx context.Context, inv client.CommandInvocation) 
 // this machine. Every refusal says why in one sentence.
 func (d *Daemon) prepareCommand(ctx context.Context, inv client.CommandInvocation) (*commandRun, error) {
 	switch {
-	case inv.ThreadId == nil || *inv.ThreadId == "":
+	case inv.ThreadId == nil || *inv.ThreadId == "": // the hub records none now (#769); one recorded before still waits for a refusal
 		return nil, &refusal{"this version runs a command only in a thread: run it from one (hub command run --thread msg_…)"}
 	case inv.Kind != string(extmanifest.KindPrompt):
 		return nil, &refusal{"only prompt commands run in this version"}

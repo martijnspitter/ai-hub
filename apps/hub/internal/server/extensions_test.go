@@ -155,9 +155,12 @@ func TestRunningACommandQueuesAnInvocationForTheInvokersAgent(t *testing.T) {
 		}
 	}
 
-	// Without a thread it belongs to none.
-	if r := runCommand(t, w.anna, "acme-standup", "summary", "", nil); r.JSON201 == nil || r.JSON201.ThreadId != nil {
+	// A command runs in a thread: with none named it is refused at once, not queued for the daemon to refuse (#769).
+	if r := runCommand(t, w.anna, "acme-standup", "summary", "", nil); r.StatusCode() != http.StatusUnprocessableEntity {
 		t.Fatalf("run without a thread: %d %s", r.StatusCode(), r.Body)
+	}
+	if got := queuedFor(t, w.annasAgent); len(got) != 1 {
+		t.Fatalf("queued after a refused run: %+v", got)
 	}
 
 	// Each refusal says what to do.
@@ -206,7 +209,7 @@ func TestEachArgumentRefusalNamesItsField(t *testing.T) {
 		"an unknown argument":                         {map[string]string{"ticket": "4", "colour": "red"}, "unknown_argument", "/args/colour"},
 		"an unknown argument with pointer characters": {map[string]string{"ticket": "4", "a/b~c": "red"}, "unknown_argument", "/args/a~1b~0c"},
 	} {
-		r := runCommand(t, w.anna, "acme-flow", "gate", "", c.args)
+		r := runCommand(t, w.anna, "acme-flow", "gate", w.woke.Id, c.args)
 		p := r.ApplicationproblemJSONDefault
 		wantExtProblem(t, name, http.StatusUnprocessableEntity, c.code, r.StatusCode(), p)
 		if p.Errors == nil || len(*p.Errors) != 1 {
@@ -225,11 +228,11 @@ func TestSomeoneElsesPersonalCommandIsInvisible(t *testing.T) {
 	bobsAgent := api(t, w.base, client.Credentials{Token: agentToken(t, w.base, bobToken(t, w))})
 
 	for name, c := range map[string]*client.ClientWithResponses{"bob": w.bob, "carol": w.carol, "bob's agent": bobsAgent} {
-		r := runCommand(t, c, "acme-standup", "summary", "", nil)
+		r := runCommand(t, c, "acme-standup", "summary", w.woke.Id, nil)
 		wantExtProblem(t, name+" running Anna's command", http.StatusNotFound, "command_not_found", r.StatusCode(), r.ApplicationproblemJSONDefault)
 	}
 	// The same refusal for a command that doesn't exist: no way to probe.
-	r := runCommand(t, w.bob, "acme-nothing", "summary", "", nil)
+	r := runCommand(t, w.bob, "acme-nothing", "summary", w.woke.Id, nil)
 	wantExtProblem(t, "an unknown extension", http.StatusNotFound, "command_not_found", r.StatusCode(), r.ApplicationproblemJSONDefault)
 }
 

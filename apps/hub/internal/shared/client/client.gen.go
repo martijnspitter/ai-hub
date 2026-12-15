@@ -5573,8 +5573,19 @@ type RunCommandRequest struct {
 	// Args Argument values by argument id, as text.
 	Args *map[string]string `json:"args,omitempty"`
 
-	// Thread Any message id (`msg_…`) of the thread the command runs in. Absent: the invocation belongs to no thread.
+	// Repo With `space`: the repo the new thread works in (#291), as `post_message`'s `repo`: a normalised remote on the org's list
+	// (422 `invalid_repo`, 422 `unknown_repo`). It starts the thread's cascade, and a bare `#12` argument takes it. Default: the
+	// channel's. 422 `repo_needs_space` (field `/repo`) with `thread`, which has its own.
+	Repo *string `json:"repo,omitempty"`
+
+	// Space A channel, by id (`spc_…`) or name: the hub starts a new thread there and runs the command in it. Exactly one of `thread` and `space`.
+	Space *string `json:"space,omitempty"`
+
+	// Thread Any message id (`msg_…`) of the thread the command runs in. Exactly one of `thread` and `space`.
 	Thread *string `json:"thread,omitempty"`
+
+	// Title With `space`: the new thread's title, one line, which becomes the first line of its root. Default: the command line as typed. 422 `invalid_title` for a title of more than one line or none; 422 `title_needs_space` with `thread`.
+	Title *string `json:"title,omitempty"`
 }
 
 // Runner A machine that runs an agent's sessions (ADR-0006), registered by its owner with a public key.
@@ -11849,7 +11860,8 @@ type ClientInterface interface {
 
 	// RunCommandWithBody Run a command
 	//
-	// Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
+	// Records a command **invocation** for the invoker's own agent, in a thread (`thread`) or in a new thread this starts in a
+	// channel (`space`), after checking `args` against
 	// the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
 	// in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
 	// pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
@@ -11859,6 +11871,19 @@ type ClientInterface interface {
 	// turned off is 409 `command_turned_off`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 	// a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 	// names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
+	// **Exactly one of `thread` and `space`** (a command runs in a thread: 422 `thread_or_space`, its `errors` naming both fields,
+	// when neither or both are given). With `space` (a channel, by id or name) the hub starts the thread itself: it posts the
+	// thread's root **by the invoker** (a person's when a person runs it, the agent's when the agent does, ADR-0027) with the
+	// rules of `post_message` in that channel (joining it, the secret guard, the channel's repo or the `repo` named, #769), and records the invocation in
+	// that new thread, in one command: the root and the invocation are written together or not at all. The root's first line is
+	// the thread's title: `title` (one line, at most 120 characters) when given, else the command line as typed (`/review
+	// acme/web-app#812`: the command's id, then the first argument as plain words and the others as `name=value`); with a `title`
+	// the command line follows under it. The invocation comes back with its `thread_id`, the new root's id. With no thread yet, a
+	// `reference` argument names an item the thread references: a typed `owner/repo#12` is recorded as typed (state `unknown`)
+	// and a bare `#12` takes the thread's repo: the `repo` the request names, else the channel's. `repo` is `post_message`'s: a
+	// normalised remote on the org's list (422 `invalid_repo`, 422 `unknown_repo`), the start of the thread's repo cascade
+	// (#291); only with `space` (422 `repo_needs_space`, naming `/repo`: a thread has its own). A session token can't use
+	// `space` (403 `token_scope`), and the operation is idempotent on its key like any other.
 	// A `reference` argument (#732) is resolved here, server-side: the value (`owner/repo#12`, `#12`, `12`, a GitHub URL, or a
 	// reference's `label`) names one of the thread's pull requests or issues (the Overview's `references`) and the invocation
 	// records it with the title, state and CI the hub knows (`references`, `in_thread: true`); a typed item the thread doesn't
@@ -11876,7 +11901,8 @@ type ClientInterface interface {
 
 	// RunCommand Run a command
 	//
-	// Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
+	// Records a command **invocation** for the invoker's own agent, in a thread (`thread`) or in a new thread this starts in a
+	// channel (`space`), after checking `args` against
 	// the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
 	// in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
 	// pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
@@ -11886,6 +11912,19 @@ type ClientInterface interface {
 	// turned off is 409 `command_turned_off`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 	// a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 	// names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
+	// **Exactly one of `thread` and `space`** (a command runs in a thread: 422 `thread_or_space`, its `errors` naming both fields,
+	// when neither or both are given). With `space` (a channel, by id or name) the hub starts the thread itself: it posts the
+	// thread's root **by the invoker** (a person's when a person runs it, the agent's when the agent does, ADR-0027) with the
+	// rules of `post_message` in that channel (joining it, the secret guard, the channel's repo or the `repo` named, #769), and records the invocation in
+	// that new thread, in one command: the root and the invocation are written together or not at all. The root's first line is
+	// the thread's title: `title` (one line, at most 120 characters) when given, else the command line as typed (`/review
+	// acme/web-app#812`: the command's id, then the first argument as plain words and the others as `name=value`); with a `title`
+	// the command line follows under it. The invocation comes back with its `thread_id`, the new root's id. With no thread yet, a
+	// `reference` argument names an item the thread references: a typed `owner/repo#12` is recorded as typed (state `unknown`)
+	// and a bare `#12` takes the thread's repo: the `repo` the request names, else the channel's. `repo` is `post_message`'s: a
+	// normalised remote on the org's list (422 `invalid_repo`, 422 `unknown_repo`), the start of the thread's repo cascade
+	// (#291); only with `space` (422 `repo_needs_space`, naming `/repo`: a thread has its own). A session token can't use
+	// `space` (403 `token_scope`), and the operation is idempotent on its key like any other.
 	// A `reference` argument (#732) is resolved here, server-side: the value (`owner/repo#12`, `#12`, `12`, a GitHub URL, or a
 	// reference's `label`) names one of the thread's pull requests or issues (the Overview's `references`) and the invocation
 	// records it with the title, state and CI the hub knows (`references`, `in_thread: true`); a typed item the thread doesn't
@@ -16129,7 +16168,8 @@ func (c *Client) UnlinkExtension(ctx context.Context, extensionId ExtensionId, p
 
 // RunCommandWithBody Run a command
 //
-// Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
+// Records a command **invocation** for the invoker's own agent, in a thread (`thread`) or in a new thread this starts in a
+// channel (`space`), after checking `args` against
 // the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
 // in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
 // pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
@@ -16139,6 +16179,19 @@ func (c *Client) UnlinkExtension(ctx context.Context, extensionId ExtensionId, p
 // turned off is 409 `command_turned_off`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 // a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 // names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
+// **Exactly one of `thread` and `space`** (a command runs in a thread: 422 `thread_or_space`, its `errors` naming both fields,
+// when neither or both are given). With `space` (a channel, by id or name) the hub starts the thread itself: it posts the
+// thread's root **by the invoker** (a person's when a person runs it, the agent's when the agent does, ADR-0027) with the
+// rules of `post_message` in that channel (joining it, the secret guard, the channel's repo or the `repo` named, #769), and records the invocation in
+// that new thread, in one command: the root and the invocation are written together or not at all. The root's first line is
+// the thread's title: `title` (one line, at most 120 characters) when given, else the command line as typed (`/review
+// acme/web-app#812`: the command's id, then the first argument as plain words and the others as `name=value`); with a `title`
+// the command line follows under it. The invocation comes back with its `thread_id`, the new root's id. With no thread yet, a
+// `reference` argument names an item the thread references: a typed `owner/repo#12` is recorded as typed (state `unknown`)
+// and a bare `#12` takes the thread's repo: the `repo` the request names, else the channel's. `repo` is `post_message`'s: a
+// normalised remote on the org's list (422 `invalid_repo`, 422 `unknown_repo`), the start of the thread's repo cascade
+// (#291); only with `space` (422 `repo_needs_space`, naming `/repo`: a thread has its own). A session token can't use
+// `space` (403 `token_scope`), and the operation is idempotent on its key like any other.
 // A `reference` argument (#732) is resolved here, server-side: the value (`owner/repo#12`, `#12`, `12`, a GitHub URL, or a
 // reference's `label`) names one of the thread's pull requests or issues (the Overview's `references`) and the invocation
 // records it with the title, state and CI the hub knows (`references`, `in_thread: true`); a typed item the thread doesn't
@@ -16166,7 +16219,8 @@ func (c *Client) RunCommandWithBody(ctx context.Context, extensionId ExtensionId
 
 // RunCommand Run a command
 //
-// Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
+// Records a command **invocation** for the invoker's own agent, in a thread (`thread`) or in a new thread this starts in a
+// channel (`space`), after checking `args` against
 // the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
 // in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
 // pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
@@ -16176,6 +16230,19 @@ func (c *Client) RunCommandWithBody(ctx context.Context, extensionId ExtensionId
 // turned off is 409 `command_turned_off`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 // a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 // names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
+// **Exactly one of `thread` and `space`** (a command runs in a thread: 422 `thread_or_space`, its `errors` naming both fields,
+// when neither or both are given). With `space` (a channel, by id or name) the hub starts the thread itself: it posts the
+// thread's root **by the invoker** (a person's when a person runs it, the agent's when the agent does, ADR-0027) with the
+// rules of `post_message` in that channel (joining it, the secret guard, the channel's repo or the `repo` named, #769), and records the invocation in
+// that new thread, in one command: the root and the invocation are written together or not at all. The root's first line is
+// the thread's title: `title` (one line, at most 120 characters) when given, else the command line as typed (`/review
+// acme/web-app#812`: the command's id, then the first argument as plain words and the others as `name=value`); with a `title`
+// the command line follows under it. The invocation comes back with its `thread_id`, the new root's id. With no thread yet, a
+// `reference` argument names an item the thread references: a typed `owner/repo#12` is recorded as typed (state `unknown`)
+// and a bare `#12` takes the thread's repo: the `repo` the request names, else the channel's. `repo` is `post_message`'s: a
+// normalised remote on the org's list (422 `invalid_repo`, 422 `unknown_repo`), the start of the thread's repo cascade
+// (#291); only with `space` (422 `repo_needs_space`, naming `/repo`: a thread has its own). A session token can't use
+// `space` (403 `token_scope`), and the operation is idempotent on its key like any other.
 // A `reference` argument (#732) is resolved here, server-side: the value (`owner/repo#12`, `#12`, `12`, a GitHub URL, or a
 // reference's `label`) names one of the thread's pull requests or issues (the Overview's `references`) and the invocation
 // records it with the title, state and CI the hub knows (`references`, `in_thread: true`); a typed item the thread doesn't
@@ -31431,7 +31498,8 @@ type ClientWithResponsesInterface interface {
 
 	// RunCommandWithBodyWithResponse Run a command
 	//
-	// Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
+	// Records a command **invocation** for the invoker's own agent, in a thread (`thread`) or in a new thread this starts in a
+	// channel (`space`), after checking `args` against
 	// the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
 	// in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
 	// pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
@@ -31441,6 +31509,19 @@ type ClientWithResponsesInterface interface {
 	// turned off is 409 `command_turned_off`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 	// a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 	// names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
+	// **Exactly one of `thread` and `space`** (a command runs in a thread: 422 `thread_or_space`, its `errors` naming both fields,
+	// when neither or both are given). With `space` (a channel, by id or name) the hub starts the thread itself: it posts the
+	// thread's root **by the invoker** (a person's when a person runs it, the agent's when the agent does, ADR-0027) with the
+	// rules of `post_message` in that channel (joining it, the secret guard, the channel's repo or the `repo` named, #769), and records the invocation in
+	// that new thread, in one command: the root and the invocation are written together or not at all. The root's first line is
+	// the thread's title: `title` (one line, at most 120 characters) when given, else the command line as typed (`/review
+	// acme/web-app#812`: the command's id, then the first argument as plain words and the others as `name=value`); with a `title`
+	// the command line follows under it. The invocation comes back with its `thread_id`, the new root's id. With no thread yet, a
+	// `reference` argument names an item the thread references: a typed `owner/repo#12` is recorded as typed (state `unknown`)
+	// and a bare `#12` takes the thread's repo: the `repo` the request names, else the channel's. `repo` is `post_message`'s: a
+	// normalised remote on the org's list (422 `invalid_repo`, 422 `unknown_repo`), the start of the thread's repo cascade
+	// (#291); only with `space` (422 `repo_needs_space`, naming `/repo`: a thread has its own). A session token can't use
+	// `space` (403 `token_scope`), and the operation is idempotent on its key like any other.
 	// A `reference` argument (#732) is resolved here, server-side: the value (`owner/repo#12`, `#12`, `12`, a GitHub URL, or a
 	// reference's `label`) names one of the thread's pull requests or issues (the Overview's `references`) and the invocation
 	// records it with the title, state and CI the hub knows (`references`, `in_thread: true`); a typed item the thread doesn't
@@ -31458,7 +31539,8 @@ type ClientWithResponsesInterface interface {
 
 	// RunCommandWithResponse Run a command
 	//
-	// Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
+	// Records a command **invocation** for the invoker's own agent, in a thread (`thread`) or in a new thread this starts in a
+	// channel (`space`), after checking `args` against
 	// the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
 	// in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
 	// pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
@@ -31468,6 +31550,19 @@ type ClientWithResponsesInterface interface {
 	// turned off is 409 `command_turned_off`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 	// a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 	// names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
+	// **Exactly one of `thread` and `space`** (a command runs in a thread: 422 `thread_or_space`, its `errors` naming both fields,
+	// when neither or both are given). With `space` (a channel, by id or name) the hub starts the thread itself: it posts the
+	// thread's root **by the invoker** (a person's when a person runs it, the agent's when the agent does, ADR-0027) with the
+	// rules of `post_message` in that channel (joining it, the secret guard, the channel's repo or the `repo` named, #769), and records the invocation in
+	// that new thread, in one command: the root and the invocation are written together or not at all. The root's first line is
+	// the thread's title: `title` (one line, at most 120 characters) when given, else the command line as typed (`/review
+	// acme/web-app#812`: the command's id, then the first argument as plain words and the others as `name=value`); with a `title`
+	// the command line follows under it. The invocation comes back with its `thread_id`, the new root's id. With no thread yet, a
+	// `reference` argument names an item the thread references: a typed `owner/repo#12` is recorded as typed (state `unknown`)
+	// and a bare `#12` takes the thread's repo: the `repo` the request names, else the channel's. `repo` is `post_message`'s: a
+	// normalised remote on the org's list (422 `invalid_repo`, 422 `unknown_repo`), the start of the thread's repo cascade
+	// (#291); only with `space` (422 `repo_needs_space`, naming `/repo`: a thread has its own). A session token can't use
+	// `space` (403 `token_scope`), and the operation is idempotent on its key like any other.
 	// A `reference` argument (#732) is resolved here, server-side: the value (`owner/repo#12`, `#12`, `12`, a GitHub URL, or a
 	// reference's `label`) names one of the thread's pull requests or issues (the Overview's `references`) and the invocation
 	// records it with the title, state and CI the hub knows (`references`, `in_thread: true`); a typed item the thread doesn't
@@ -43074,7 +43169,8 @@ func (c *ClientWithResponses) UnlinkExtensionWithResponse(ctx context.Context, e
 
 // RunCommandWithBodyWithResponse Run a command
 //
-// Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
+// Records a command **invocation** for the invoker's own agent, in a thread (`thread`) or in a new thread this starts in a
+// channel (`space`), after checking `args` against
 // the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
 // in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
 // pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
@@ -43084,6 +43180,19 @@ func (c *ClientWithResponses) UnlinkExtensionWithResponse(ctx context.Context, e
 // turned off is 409 `command_turned_off`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 // a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 // names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
+// **Exactly one of `thread` and `space`** (a command runs in a thread: 422 `thread_or_space`, its `errors` naming both fields,
+// when neither or both are given). With `space` (a channel, by id or name) the hub starts the thread itself: it posts the
+// thread's root **by the invoker** (a person's when a person runs it, the agent's when the agent does, ADR-0027) with the
+// rules of `post_message` in that channel (joining it, the secret guard, the channel's repo or the `repo` named, #769), and records the invocation in
+// that new thread, in one command: the root and the invocation are written together or not at all. The root's first line is
+// the thread's title: `title` (one line, at most 120 characters) when given, else the command line as typed (`/review
+// acme/web-app#812`: the command's id, then the first argument as plain words and the others as `name=value`); with a `title`
+// the command line follows under it. The invocation comes back with its `thread_id`, the new root's id. With no thread yet, a
+// `reference` argument names an item the thread references: a typed `owner/repo#12` is recorded as typed (state `unknown`)
+// and a bare `#12` takes the thread's repo: the `repo` the request names, else the channel's. `repo` is `post_message`'s: a
+// normalised remote on the org's list (422 `invalid_repo`, 422 `unknown_repo`), the start of the thread's repo cascade
+// (#291); only with `space` (422 `repo_needs_space`, naming `/repo`: a thread has its own). A session token can't use
+// `space` (403 `token_scope`), and the operation is idempotent on its key like any other.
 // A `reference` argument (#732) is resolved here, server-side: the value (`owner/repo#12`, `#12`, `12`, a GitHub URL, or a
 // reference's `label`) names one of the thread's pull requests or issues (the Overview's `references`) and the invocation
 // records it with the title, state and CI the hub knows (`references`, `in_thread: true`); a typed item the thread doesn't
@@ -43107,7 +43216,8 @@ func (c *ClientWithResponses) RunCommandWithBodyWithResponse(ctx context.Context
 
 // RunCommandWithResponse Run a command
 //
-// Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
+// Records a command **invocation** for the invoker's own agent, in a thread (`thread`) or in a new thread this starts in a
+// channel (`space`), after checking `args` against
 // the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
 // in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
 // pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
@@ -43117,6 +43227,19 @@ func (c *ClientWithResponses) RunCommandWithBodyWithResponse(ctx context.Context
 // turned off is 409 `command_turned_off`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 // a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 // names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
+// **Exactly one of `thread` and `space`** (a command runs in a thread: 422 `thread_or_space`, its `errors` naming both fields,
+// when neither or both are given). With `space` (a channel, by id or name) the hub starts the thread itself: it posts the
+// thread's root **by the invoker** (a person's when a person runs it, the agent's when the agent does, ADR-0027) with the
+// rules of `post_message` in that channel (joining it, the secret guard, the channel's repo or the `repo` named, #769), and records the invocation in
+// that new thread, in one command: the root and the invocation are written together or not at all. The root's first line is
+// the thread's title: `title` (one line, at most 120 characters) when given, else the command line as typed (`/review
+// acme/web-app#812`: the command's id, then the first argument as plain words and the others as `name=value`); with a `title`
+// the command line follows under it. The invocation comes back with its `thread_id`, the new root's id. With no thread yet, a
+// `reference` argument names an item the thread references: a typed `owner/repo#12` is recorded as typed (state `unknown`)
+// and a bare `#12` takes the thread's repo: the `repo` the request names, else the channel's. `repo` is `post_message`'s: a
+// normalised remote on the org's list (422 `invalid_repo`, 422 `unknown_repo`), the start of the thread's repo cascade
+// (#291); only with `space` (422 `repo_needs_space`, naming `/repo`: a thread has its own). A session token can't use
+// `space` (403 `token_scope`), and the operation is idempotent on its key like any other.
 // A `reference` argument (#732) is resolved here, server-side: the value (`owner/repo#12`, `#12`, `12`, a GitHub URL, or a
 // reference's `label`) names one of the thread's pull requests or issues (the Overview's `references`) and the invocation
 // records it with the title, state and CI the hub knows (`references`, `in_thread: true`); a typed item the thread doesn't

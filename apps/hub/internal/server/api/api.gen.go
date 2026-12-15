@@ -5575,8 +5575,19 @@ type RunCommandRequest struct {
 	// Args Argument values by argument id, as text.
 	Args *map[string]string `json:"args,omitempty"`
 
-	// Thread Any message id (`msg_…`) of the thread the command runs in. Absent: the invocation belongs to no thread.
+	// Repo With `space`: the repo the new thread works in (#291), as `post_message`'s `repo`: a normalised remote on the org's list
+	// (422 `invalid_repo`, 422 `unknown_repo`). It starts the thread's cascade, and a bare `#12` argument takes it. Default: the
+	// channel's. 422 `repo_needs_space` (field `/repo`) with `thread`, which has its own.
+	Repo *string `json:"repo,omitempty"`
+
+	// Space A channel, by id (`spc_…`) or name: the hub starts a new thread there and runs the command in it. Exactly one of `thread` and `space`.
+	Space *string `json:"space,omitempty"`
+
+	// Thread Any message id (`msg_…`) of the thread the command runs in. Exactly one of `thread` and `space`.
 	Thread *string `json:"thread,omitempty"`
+
+	// Title With `space`: the new thread's title, one line, which becomes the first line of its root. Default: the command line as typed. 422 `invalid_title` for a title of more than one line or none; 422 `title_needs_space` with `thread`.
+	Title *string `json:"title,omitempty"`
 }
 
 // Runner A machine that runs an agent's sessions (ADR-0006), registered by its owner with a public key.

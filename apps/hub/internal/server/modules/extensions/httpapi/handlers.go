@@ -97,17 +97,15 @@ func (h *Extensions) RunCommand(ctx context.Context, req api.RunCommandRequestOb
 	if err != nil {
 		return nil, err
 	}
-	var thread string
+	var target app.Target
 	var args map[string]string
-	if req.Body != nil {
-		if req.Body.Thread != nil {
-			thread = *req.Body.Thread
-		}
-		if req.Body.Args != nil {
-			args = *req.Body.Args
+	if b := req.Body; b != nil {
+		target = app.Target{Thread: deref(b.Thread), Space: deref(b.Space), Title: deref(b.Title), Repo: deref(b.Repo)}
+		if b.Args != nil {
+			args = *b.Args
 		}
 	}
-	inv, err := h.svc.Run(ctx, a, req.Params.IdempotencyKey, req.ExtensionId, req.CommandId, thread, args)
+	inv, err := h.svc.Run(ctx, a, req.Params.IdempotencyKey, req.ExtensionId, req.CommandId, target, args)
 	if err != nil {
 		return nil, err
 	}
@@ -289,4 +287,11 @@ func toActor(p auth.Profile) api.Actor {
 		a.OnBehalfOf = &owner
 	}
 	return a
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }

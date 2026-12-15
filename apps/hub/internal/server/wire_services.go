@@ -51,7 +51,7 @@ func (d *deps) wireServices() {
 	// The hub's own commands (amendment 1) are everyone's, next to their linked ones; admins offer more and turn any off (#738).
 	d.extensions = extensionsapp.New(d.events, d.pool, extensionsapp.Deps{
 		Directory: d.identity, Admins: d.identity, Place: threadPlace(d.messaging), Runners: identityapp.TxActors{}, Hub: d.hubExtension,
-		Refs: threadReferences(d.overview), Threads: messagingapp.TxThreads{},
+		Refs: threadReferences(d.overview), Threads: messagingapp.TxThreads{}, MentionsTx: d.messaging.MentionsTx, Repos: identityapp.TxRepos{},
 	})
 	d.extensionsRef.Bind(d.extensions)
 }
