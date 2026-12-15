@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { cx } from "../lib/cx";
 import { Button } from "./button";
+import { ScrollArea } from "./scroll-area";
 
 /** Within this many pixels of the end still counts as "at the bottom" (about a line of text). */
 const NEAR_BOTTOM = 32;
@@ -66,7 +66,12 @@ export function FollowScroll({
 		if (!target) {
 			return false;
 		}
-		target.scrollIntoView?.({ block: "center" });
+		// The pane scrolls itself: `scrollIntoView` would also move every scrollable box around it (#754).
+		const pane = scroller.current;
+		if (pane) {
+			const offset = target.getBoundingClientRect().top - pane.getBoundingClientRect().top;
+			pane.scrollTop += offset - (pane.clientHeight - target.getBoundingClientRect().height) / 2;
+		}
 		stuck.current = false;
 		focused.current = focusId;
 		return true;
@@ -141,10 +146,15 @@ export function FollowScroll({
 	};
 
 	return (
-		<div className="relative min-h-0 flex-1">
-			<div ref={scroller} onScroll={onScroll} className={cx("h-full overflow-y-auto", className)}>
+		<div className="relative flex min-h-0 flex-1 flex-col">
+			<ScrollArea
+				viewportRef={scroller}
+				onScroll={onScroll}
+				className="flex-1"
+				{...(className ? { viewportClassName: className } : {})}
+			>
 				<div ref={content}>{children}</div>
-			</div>
+			</ScrollArea>
 			{unseen && (
 				<Button
 					variant="secondary"

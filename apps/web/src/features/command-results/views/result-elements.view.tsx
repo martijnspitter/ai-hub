@@ -5,6 +5,7 @@ import { Badge } from "@/shared/ui/badge";
 import { Markdown } from "@/shared/ui/markdown";
 import { ReferenceLink } from "@/shared/ui/reference-link";
 import { ReferenceTag } from "@/shared/ui/reference-tag";
+import { ScrollArea, scrollSurfaceClass } from "@/shared/ui/scroll-area";
 import type {
 	DiffRow,
 	ResultDiff,
@@ -76,13 +77,16 @@ function DiffView({ diff }: { diff: ResultDiff }) {
 	return (
 		<figure
 			aria-label={translate("commandResult.diff.label", { path: diff.path })}
-			className="overflow-hidden rounded-control border border-line bg-surface-sunken"
+			className={cx(
+				"overflow-hidden rounded-control border border-line bg-surface-sunken",
+				scrollSurfaceClass.sunken,
+			)}
 		>
 			<figcaption className="flex items-center justify-between gap-2 border-line border-b px-3 py-1.5 text-xs">
 				<code className="truncate font-mono text-ink">{diff.path}</code>
 				<span className="shrink-0 font-mono text-ink-muted">{diff.counts}</span>
 			</figcaption>
-			<div className="overflow-x-auto py-1 font-mono text-[0.8125rem] leading-5">
+			<ScrollArea axis="x" viewportClassName="py-1 font-mono text-[0.8125rem] leading-5">
 				<table className="w-max min-w-full border-collapse">
 					<tbody>
 						{diff.rows.map((row) => [
@@ -109,7 +113,7 @@ function DiffView({ diff }: { diff: ResultDiff }) {
 						])}
 					</tbody>
 				</table>
-			</div>
+			</ScrollArea>
 		</figure>
 	);
 }

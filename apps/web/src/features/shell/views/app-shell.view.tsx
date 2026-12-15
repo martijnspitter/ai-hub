@@ -12,6 +12,7 @@ import { AccountView } from "@/features/session";
 import { SettingsSidebarView } from "@/features/settings";
 import { VisualizationViewerView } from "@/features/visualization";
 import { StopConfirmationView, SwarmsNavView } from "@/features/work";
+import { cx } from "@/shared/lib/cx";
 import { Badge } from "@/shared/ui/badge";
 import { CommandLink } from "@/shared/ui/command-link";
 import { Dialog } from "@/shared/ui/dialog";
@@ -19,6 +20,7 @@ import { Icon } from "@/shared/ui/icon";
 import { KeyCaps } from "@/shared/ui/key-caps";
 import { Logo } from "@/shared/ui/logo";
 import { type NavLevel, NavRow, navRowControl } from "@/shared/ui/nav-row";
+import { ScrollArea, scrollSurfaceClass } from "@/shared/ui/scroll-area";
 import type { NavPlaceViewModel } from "../types/shell.types";
 import { useAppShell } from "../use-cases/use-app-shell.use-case";
 
@@ -102,12 +104,12 @@ function SidebarContent({
 							<SwarmsNavView />
 						</nav>
 					</div>
-					<div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto">
+					<ScrollArea className="flex-1" viewportClassName="flex flex-col gap-5">
 						<ChatNavView />
 						<nav aria-label={translate("nav.places")} className="flex flex-col gap-0.5">
 							<PlaceLink place={viewModel.places.agents} />
 						</nav>
-					</div>
+					</ScrollArea>
 					<div className="shrink-0">
 						<AccountView />
 					</div>
@@ -126,24 +128,32 @@ function SidebarContent({
 export function AppShellView() {
 	const { viewModel, handlers } = useAppShell();
 	const { narrow, threadOpen } = viewModel;
-	let rootClass = "grid h-dvh grid-cols-[var(--size-sidebar)_1fr] bg-sidebar";
+	// The frame never moves (#754): the root clips (not `hidden`, which script can still scroll) and is the containing block
+	// of everything positioned in it; only the page in <main> scrolls, through its ScrollArea.
+	const frame = "relative overflow-clip overscroll-none bg-sidebar";
+	let rootClass = cx("grid h-dvh grid-cols-[var(--size-sidebar)_1fr]", frame);
 	if (narrow) {
-		rootClass = "flex h-(--app-height,100dvh) flex-col overflow-hidden bg-sidebar";
+		rootClass = cx("flex h-(--app-height,100dvh) flex-col", frame);
 	} else if (threadOpen) {
-		rootClass = "grid h-dvh grid-cols-1 bg-sidebar lg:grid-cols-[var(--size-sidebar)_1fr]";
+		rootClass = cx("grid h-dvh grid-cols-1 lg:grid-cols-[var(--size-sidebar)_1fr]", frame);
 	}
-	let mainClass = "m-2 ml-0 min-h-0 overflow-auto rounded-panel border border-line bg-surface p-6";
+	let mainClass = "m-2 ml-0 rounded-panel border border-line";
 	if (narrow) {
-		mainClass = threadOpen
-			? "min-h-0 flex-1 overflow-hidden bg-surface"
-			: "min-h-0 flex-1 overflow-auto bg-surface p-4";
+		mainClass = "flex-1";
 	} else if (threadOpen) {
-		mainClass =
-			"min-h-0 overflow-hidden bg-surface lg:m-2 lg:ml-0 lg:rounded-panel lg:border lg:border-line";
+		mainClass = "lg:m-2 lg:ml-0 lg:rounded-panel lg:border lg:border-line";
 	}
-	const asideClass = threadOpen
-		? "hidden min-h-0 flex-col gap-5 overflow-hidden bg-sidebar px-2 py-3 lg:flex"
-		: "flex min-h-0 flex-col gap-5 overflow-hidden bg-sidebar px-2 py-3";
+	let pagePadding = "p-6";
+	if (threadOpen) {
+		pagePadding = "";
+	} else if (narrow) {
+		pagePadding = "p-4";
+	}
+	const asideClass = cx(
+		"min-h-0 flex-col gap-5 overflow-clip bg-sidebar px-2 py-3",
+		scrollSurfaceClass.sidebar,
+		threadOpen ? "hidden lg:flex" : "flex",
+	);
 	return (
 		<MentionDirectoryView>
 			<div className={rootClass}>
@@ -154,8 +164,16 @@ export function AppShellView() {
 						<SidebarContent viewModel={viewModel} handlers={handlers} />
 					</aside>
 				)}
-				<main className={mainClass}>
-					<Outlet />
+				<main className={cx("flex min-h-0 min-w-0 flex-col overflow-clip bg-surface", mainClass)}>
+					{/* An open thread scrolls its own parts (the messages, the Overview); every other page scrolls here. `min-w-0`:
+					    `clip` is no scroll container, so the grid would otherwise widen the column to the widest line (a code block). */}
+					<ScrollArea
+						axis={threadOpen ? "none" : "y"}
+						className="flex-1"
+						viewportClassName={pagePadding}
+					>
+						<Outlet />
+					</ScrollArea>
 				</main>
 				{narrow ? <NarrowDrawer viewModel={viewModel} handlers={handlers} /> : null}
 				<Overlays />
@@ -232,7 +250,7 @@ function NarrowDrawer({
 						handlers.onCloseDrawer();
 					}
 				}}
-				className="flex min-h-0 flex-1 flex-col gap-5 overflow-hidden px-2 py-3 pt-12"
+				className="flex min-h-0 flex-1 flex-col gap-5 overflow-clip px-2 py-3 pt-12"
 			>
 				<SidebarContent viewModel={viewModel} handlers={handlers} />
 			</div>

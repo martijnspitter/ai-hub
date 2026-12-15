@@ -5,6 +5,7 @@ import { createContext, type ReactNode, use, useEffect, useMemo, useState } from
 import { codeLanguage, diffLineKind } from "../lib/code-languages";
 import { cx } from "../lib/cx";
 import type { CodeToken } from "./code-highlighter";
+import { ScrollArea, scrollSurfaceClass } from "./scroll-area";
 
 /** Translated copy for code blocks; shared never translates itself. */
 export interface CodeBlockLabels {
@@ -102,7 +103,10 @@ export function CodeBlock({ code, language, labels }: CodeBlockProps) {
 		<div
 			data-code-block={grammar ?? "text"}
 			data-highlighted={tokens !== null}
-			className="overflow-hidden rounded-control border border-line bg-surface-sunken text-sm"
+			className={cx(
+				"overflow-hidden rounded-control border border-line bg-surface-sunken text-sm",
+				scrollSurfaceClass.sunken,
+			)}
 		>
 			<div className="flex items-center justify-between gap-2 border-line border-b py-1 pr-1 pl-3 text-ink-muted text-xs">
 				<span className="font-mono">{language ?? labels.plainText}</span>
@@ -114,34 +118,36 @@ export function CodeBlock({ code, language, labels }: CodeBlockProps) {
 					<span aria-live="polite">{copied ? labels.codeCopied : labels.copyCode}</span>
 				</button>
 			</div>
-			<pre className="overflow-x-auto py-2 font-mono text-[0.8125rem] text-code-foreground leading-5">
-				<code className="block w-max min-w-full">
-					{shown.map((line) => {
-						const kind = grammar === "diff" ? diffLineKind(line.text) : null;
-						return (
-							<span
-								key={line.number}
-								data-diff={kind ?? undefined}
-								className={cx("block min-h-5 px-3", kind && diffLine[kind])}
-							>
-								{tokens?.[line.number]
-									? tokens[line.number]?.map((token, index) => (
-											<span
-												// Tokens of a line never reorder: their position is their identity.
-												// biome-ignore lint/suspicious/noArrayIndexKey: see above
-												key={index}
-												style={{ color: token.color }}
-												className={cx(token.italic && "italic", token.bold && "font-semibold")}
-											>
-												{token.content}
-											</span>
-										))
-									: line.text}
-							</span>
-						);
-					})}
-				</code>
-			</pre>
+			<ScrollArea axis="x" viewportClassName="py-2">
+				<pre className="font-mono text-[0.8125rem] text-code-foreground leading-5">
+					<code className="block w-max min-w-full">
+						{shown.map((line) => {
+							const kind = grammar === "diff" ? diffLineKind(line.text) : null;
+							return (
+								<span
+									key={line.number}
+									data-diff={kind ?? undefined}
+									className={cx("block min-h-5 px-3", kind && diffLine[kind])}
+								>
+									{tokens?.[line.number]
+										? tokens[line.number]?.map((token, index) => (
+												<span
+													// Tokens of a line never reorder: their position is their identity.
+													// biome-ignore lint/suspicious/noArrayIndexKey: see above
+													key={index}
+													style={{ color: token.color }}
+													className={cx(token.italic && "italic", token.bold && "font-semibold")}
+												>
+													{token.content}
+												</span>
+											))
+										: line.text}
+								</span>
+							);
+						})}
+					</code>
+				</pre>
+			</ScrollArea>
 			{hidden > 0 && (
 				<button
 					type="button"

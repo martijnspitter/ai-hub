@@ -25,6 +25,7 @@ import { Menu } from "@/shared/ui/menu";
 import { NavRow, navRowControl } from "@/shared/ui/nav-row";
 import { NavSection } from "@/shared/ui/nav-section";
 import { Popover } from "@/shared/ui/popover";
+import { ScrollArea } from "@/shared/ui/scroll-area";
 import { Select } from "@/shared/ui/select";
 import { SidePanel } from "@/shared/ui/side-panel";
 import { Switch } from "@/shared/ui/switch";
@@ -114,6 +115,63 @@ const manyItems = () =>
 		label: translate("workshop.sample.menuNumbered", { n: index + 1 }),
 		onSelect: nothing,
 	}));
+
+/** The scroll area's rows (#754): enough that a 10rem box scrolls. */
+const scrollRows = (count: number) =>
+	Array.from({ length: count }, (_, index) => index + 1).map((n) => (
+		<p key={n} className="border-line border-b py-1.5 text-sm">
+			{translate("workshop.sample.menuNumbered", { n })}
+		</p>
+	));
+
+const scrollBox = "h-40 rounded-panel border border-line";
+
+/** The scroll area (#754) at the top, scrolled, at the end, sideways and with nothing to scroll. The spec scrolls "middle". */
+function ScrollAreaSpecimens() {
+	return (
+		<Section id="ws-scroll-area" title={translate("workshop.scrollArea")}>
+			<p className="w-full text-ink-muted text-sm">
+				{translate("workshop.scrollArea.description")}
+			</p>
+			<Specimen label={translate("workshop.scrollArea.top")}>
+				<ScrollArea data-specimen-part="top" className={scrollBox} viewportClassName="px-3">
+					{scrollRows(24)}
+				</ScrollArea>
+			</Specimen>
+			<Specimen label={translate("workshop.scrollArea.middle")}>
+				<ScrollArea data-specimen-part="middle" className={scrollBox} viewportClassName="px-3">
+					{scrollRows(24)}
+				</ScrollArea>
+			</Specimen>
+			<Specimen label={translate("workshop.scrollArea.end")}>
+				{/* A reversed column opens at its end, like a channel's messages. */}
+				<ScrollArea
+					data-specimen-part="end"
+					className={scrollBox}
+					viewportClassName="flex flex-col-reverse px-3"
+				>
+					<div>{scrollRows(24)}</div>
+				</ScrollArea>
+			</Specimen>
+			<Specimen label={translate("workshop.scrollArea.sideways")}>
+				<ScrollArea
+					axis="x"
+					data-specimen-part="sideways"
+					className="rounded-panel border border-line"
+				>
+					<p className="w-max px-3 py-2 font-mono text-sm">
+						{translate("workshop.scrollArea.wide")}
+					</p>
+				</ScrollArea>
+			</Specimen>
+			<Specimen label={translate("workshop.scrollArea.short")}>
+				<ScrollArea data-specimen-part="short" className={scrollBox} viewportClassName="px-3">
+					{scrollRows(3)}
+				</ScrollArea>
+			</Specimen>
+		</Section>
+	);
+}
 
 /**
  * The component workshop (dev only, #214): every shared component in every state it has, on one page. The theme
@@ -781,6 +839,10 @@ export function WorkshopView() {
 						</Specimen>
 					))}
 				</Section>
+
+				<div id="workshop-scroll-area">
+					<ScrollAreaSpecimens />
+				</div>
 
 				<Section id="ws-command-view" title={translate("workshop.commandView")}>
 					<Specimen wide label={translate("workshop.commandView.states")}>

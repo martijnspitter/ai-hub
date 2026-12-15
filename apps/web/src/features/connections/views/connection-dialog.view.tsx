@@ -7,6 +7,7 @@ import { Dialog } from "@/shared/ui/dialog";
 import { fieldClass } from "@/shared/ui/field-styles";
 import { FilePickButton } from "@/shared/ui/file-pick-button";
 import { Input } from "@/shared/ui/input";
+import { ScrollArea } from "@/shared/ui/scroll-area";
 import { ScrollIntoView } from "@/shared/ui/scroll-into-view";
 import { Textarea } from "@/shared/ui/textarea";
 import type {
@@ -263,39 +264,41 @@ export function ConnectionDialogView({
 				<form
 					id="connection-form"
 					aria-label={dialog.title}
-					className="-mx-1 flex max-h-[60dvh] flex-col gap-4 overflow-y-auto px-1 py-1"
+					className="-mx-1 flex max-h-[60dvh] min-h-0 flex-col"
 					onSubmit={(event) => {
 						event.preventDefault();
 						handlers.onConnect();
 					}}
 				>
-					<ol className="flex list-decimal flex-col gap-1 pl-5 text-ink-muted text-sm">
-						{dialog.steps.map((step) => (
-							<li key={step}>{step}</li>
+					<ScrollArea className="flex-1" viewportClassName="flex flex-col gap-4 px-1 py-1">
+						<ol className="flex list-decimal flex-col gap-1 pl-5 text-ink-muted text-sm">
+							{dialog.steps.map((step) => (
+								<li key={step}>{step}</li>
+							))}
+						</ol>
+						<div className="flex flex-col gap-1">
+							<CopyField
+								id="connection-webhook-url"
+								fieldLabel={dialog.webhookUrl.label}
+								value={dialog.webhookUrl.value}
+								label={translate("connections.dialog.copy")}
+								copiedLabel={translate("connections.dialog.copied")}
+								copyAriaLabel={translate("connections.dialog.copyLabel", {
+									what: dialog.webhookUrl.label,
+								})}
+								onCopy={handlers.onCopy}
+							/>
+							<p className="text-ink-muted text-xs">{dialog.webhookNote}</p>
+						</div>
+						{dialog.permissions.length > 0 && (
+							<Checklist title={dialog.permissionsTitle} items={dialog.permissions} />
+						)}
+						<Checklist title={dialog.eventsTitle} items={dialog.events} />
+						{dialog.fields.map((field) => (
+							<FieldOf key={field.id} field={field} dialog={dialog} handlers={handlers} />
 						))}
-					</ol>
-					<div className="flex flex-col gap-1">
-						<CopyField
-							id="connection-webhook-url"
-							fieldLabel={dialog.webhookUrl.label}
-							value={dialog.webhookUrl.value}
-							label={translate("connections.dialog.copy")}
-							copiedLabel={translate("connections.dialog.copied")}
-							copyAriaLabel={translate("connections.dialog.copyLabel", {
-								what: dialog.webhookUrl.label,
-							})}
-							onCopy={handlers.onCopy}
-						/>
-						<p className="text-ink-muted text-xs">{dialog.webhookNote}</p>
-					</div>
-					{dialog.permissions.length > 0 && (
-						<Checklist title={dialog.permissionsTitle} items={dialog.permissions} />
-					)}
-					<Checklist title={dialog.eventsTitle} items={dialog.events} />
-					{dialog.fields.map((field) => (
-						<FieldOf key={field.id} field={field} dialog={dialog} handlers={handlers} />
-					))}
-					{dialog.formError && <Problem id="connection-form-error" error={dialog.formError} />}
+						{dialog.formError && <Problem id="connection-form-error" error={dialog.formError} />}
+					</ScrollArea>
 				</form>
 			)}
 		</Dialog>

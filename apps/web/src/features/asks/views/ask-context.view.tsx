@@ -6,6 +6,7 @@ import { Button } from "@/shared/ui/button";
 import { Dialog } from "@/shared/ui/dialog";
 import { Icon } from "@/shared/ui/icon";
 import { Markdown } from "@/shared/ui/markdown";
+import { ScrollArea } from "@/shared/ui/scroll-area";
 import type { AskContextViewModel } from "../types/ask.types";
 
 const labelsOf = () => ({
@@ -73,10 +74,10 @@ export function AskContextView({
 					closeLabel={labels.close}
 				>
 					<div className="flex min-h-0 flex-1 flex-col">
-						<div className="min-h-0 flex-1 overflow-y-auto px-4 pb-3">
+						<ScrollArea className="flex-1" viewportClassName="px-4 pb-3">
 							<p className="pr-12 font-medium text-sm">{heading}</p>
 							<AskContextBody context={context} labels={labels} withRecommendation />
-						</div>
+						</ScrollArea>
 						<div className="flex shrink-0 flex-col gap-2 border-line border-t bg-panel p-3">
 							{answers}
 						</div>

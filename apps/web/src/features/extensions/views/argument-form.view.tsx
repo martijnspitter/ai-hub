@@ -5,6 +5,7 @@ import { IconButton } from "@/shared/ui/icon-button";
 import { Input } from "@/shared/ui/input";
 import { Markdown } from "@/shared/ui/markdown";
 import { ReferenceTag } from "@/shared/ui/reference-tag";
+import { ScrollArea } from "@/shared/ui/scroll-area";
 import { Select } from "@/shared/ui/select";
 import type { ReferenceOptionViewModel } from "../types/extensions.types";
 import { useArgumentForm } from "../use-cases/use-argument-form.use-case";
@@ -90,7 +91,7 @@ export function ArgumentFormView({ param }: { param: string }) {
 					)}
 				</div>
 			</header>
-			<div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4">
+			<ScrollArea className="flex-1" viewportClassName="flex flex-col gap-4 px-4 py-4">
 				{viewModel.needsThread && (
 					<p role="status" className="rounded-control bg-surface-sunken px-3 py-2 text-sm">
 						{translate("extensions.form.needsThread")}
@@ -171,7 +172,7 @@ export function ArgumentFormView({ param }: { param: string }) {
 						{viewModel.refusal}
 					</p>
 				)}
-			</div>
+			</ScrollArea>
 			<footer className="flex items-center justify-end gap-2 border-line border-t px-4 py-3">
 				<Button onClick={handlers.onCancel}>{translate("common.cancel")}</Button>
 				<Button type="submit" variant="primary" disabled={!viewModel.canRun}>

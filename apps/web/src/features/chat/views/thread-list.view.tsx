@@ -2,6 +2,7 @@ import { translate } from "@/core/i18n/translate";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { IconButton } from "@/shared/ui/icon-button";
+import { ScrollArea } from "@/shared/ui/scroll-area";
 import type { SpaceLink } from "../types/chat.types";
 import type { ThreadListItemViewModel } from "../types/thread.types";
 import { SpaceLinkView } from "./space-link.view";
@@ -47,49 +48,51 @@ export function ThreadListView({
 					onClick={onHide}
 				/>
 			</header>
-			<ol className="min-h-0 flex-1 overflow-y-auto">
-				{items.map((item) => (
-					<li key={item.id}>
-						<SpaceLinkView
-							link={link}
-							threadId={item.id}
-							className={entry}
-							activeClassName={active}
-						>
-							<span className="flex items-start justify-between gap-2">
-								<span
-									className={
-										item.unreadCount > 0
-											? "line-clamp-2 font-semibold text-sm"
-											: "line-clamp-2 text-sm"
-									}
-								>
-									{item.title}
+			<ScrollArea className="flex-1">
+				<ol>
+					{items.map((item) => (
+						<li key={item.id}>
+							<SpaceLinkView
+								link={link}
+								threadId={item.id}
+								className={entry}
+								activeClassName={active}
+							>
+								<span className="flex items-start justify-between gap-2">
+									<span
+										className={
+											item.unreadCount > 0
+												? "line-clamp-2 font-semibold text-sm"
+												: "line-clamp-2 text-sm"
+										}
+									>
+										{item.title}
+									</span>
+									{item.stateLabel && <Badge>{item.stateLabel}</Badge>}
+									{item.unread && (
+										<Badge tone="accent" aria-label={item.unread}>
+											{item.unreadCount}
+										</Badge>
+									)}
 								</span>
-								{item.stateLabel && <Badge>{item.stateLabel}</Badge>}
-								{item.unread && (
-									<Badge tone="accent" aria-label={item.unread}>
-										{item.unreadCount}
-									</Badge>
-								)}
-							</span>
-							<span className="truncate text-ink-muted text-xs">{item.byline}</span>
-						</SpaceLinkView>
-					</li>
-				))}
-				{older !== "none" && (
-					<li className="flex justify-center p-2">
-						<Button
-							variant="ghost"
-							className="text-xs"
-							disabled={older === "loading"}
-							onClick={onLoadOlder}
-						>
-							{older === "loading" ? translate("chat.loadingOlder") : translate("chat.loadOlder")}
-						</Button>
-					</li>
-				)}
-			</ol>
+								<span className="truncate text-ink-muted text-xs">{item.byline}</span>
+							</SpaceLinkView>
+						</li>
+					))}
+					{older !== "none" && (
+						<li className="flex justify-center p-2">
+							<Button
+								variant="ghost"
+								className="text-xs"
+								disabled={older === "loading"}
+								onClick={onLoadOlder}
+							>
+								{older === "loading" ? translate("chat.loadingOlder") : translate("chat.loadOlder")}
+							</Button>
+						</li>
+					)}
+				</ol>
+			</ScrollArea>
 		</nav>
 	);
 }

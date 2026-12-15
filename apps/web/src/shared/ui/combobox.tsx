@@ -1,6 +1,8 @@
 import { Combobox as BaseCombobox } from "@base-ui/react/combobox";
+import { useRef } from "react";
 import { cx } from "../lib/cx";
 import { fieldClass, popupClass, popupItemClass } from "./field-styles";
+import { ScrollFades, scrollViewportClass } from "./scroll-area";
 import type { SelectOption } from "./select";
 
 export interface ComboboxProps {
@@ -24,6 +26,7 @@ export function Combobox({
 	className,
 	"aria-label": ariaLabel,
 }: ComboboxProps) {
+	const list = useRef<HTMLDivElement>(null);
 	return (
 		<BaseCombobox.Root
 			items={options}
@@ -41,13 +44,19 @@ export function Combobox({
 						<BaseCombobox.Empty className="px-2 py-1.5 text-ink-muted text-sm empty:hidden">
 							{empty}
 						</BaseCombobox.Empty>
-						<BaseCombobox.List className="max-h-64 overflow-y-auto outline-none">
-							{(option: SelectOption) => (
-								<BaseCombobox.Item key={option.value} value={option} className={popupItemClass}>
-									{option.label}
-								</BaseCombobox.Item>
-							)}
-						</BaseCombobox.List>
+						<div className="relative flex min-h-0 flex-col">
+							<BaseCombobox.List
+								ref={list}
+								className={cx("max-h-64 outline-none", scrollViewportClass.y)}
+							>
+								{(option: SelectOption) => (
+									<BaseCombobox.Item key={option.value} value={option} className={popupItemClass}>
+										{option.label}
+									</BaseCombobox.Item>
+								)}
+							</BaseCombobox.List>
+							<ScrollFades target={list} />
+						</div>
 					</BaseCombobox.Popup>
 				</BaseCombobox.Positioner>
 			</BaseCombobox.Portal>

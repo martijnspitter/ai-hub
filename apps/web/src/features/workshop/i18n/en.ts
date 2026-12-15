@@ -86,6 +86,16 @@ export const en = {
 	"workshop.foldStack.oneLong": "One open, long content",
 	"workshop.foldStack.several": "Several open",
 	"workshop.foldStack.empty": "Empty",
+	"workshop.scrollArea": "Scroll area",
+	"workshop.scrollArea.description":
+		"A pane scrolls without a scroll bar; a fade at an edge says there is more that way.",
+	"workshop.scrollArea.top": "At the top: a fade below",
+	"workshop.scrollArea.middle": "Scrolled: fades above and below",
+	"workshop.scrollArea.end": "At the end: a fade above",
+	"workshop.scrollArea.sideways": "Sideways: a fade on the right",
+	"workshop.scrollArea.short": "Nothing to scroll: no fade",
+	"workshop.scrollArea.wide":
+		"git log --oneline --graph --decorate --all -- apps/web/src/shared/ui/scroll-area.tsx",
 	"workshop.sample.thread": "Plan for the thread panel",
 	"workshop.answer": "Answer line",
 	"workshop.commandView": "Command centre view",

@@ -2,6 +2,7 @@ import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import { type PointerEvent, type ReactElement, type ReactNode, useRef, useState } from "react";
 import { cx } from "../lib/cx";
 import { Icon } from "./icon";
+import { scrollSurfaceClass } from "./scroll-area";
 
 export interface DialogProps {
 	/** The control that opens it (a `Button`); omit when `open` is controlled. */
@@ -23,7 +24,7 @@ export interface DialogProps {
 	/**
 	 * How big it is. A centred dialog: `wide` for a form with several fields. A sheet: `default` is the thread panel's
 	 * (78% of the screen), `fit` is as tall as what it holds plus the safe area, up to 70% of the screen (a menu, #673);
-	 * its content scrolls beyond that (give the part that scrolls `min-h-0 overflow-y-auto`).
+	 * its content scrolls beyond that (put the part that scrolls in a `ScrollArea`).
 	 */
 	readonly size?: "default" | "wide" | "fit";
 	/** The label of the drawer's and sheet's close button. */
@@ -159,10 +160,16 @@ function Overlay({
 							"relative flex flex-col text-ink shadow-overlay outline-none transition-transform duration-[var(--duration-slow)]",
 							sheet
 								? cx(
-										"w-full gap-3 rounded-t-overlay border-line border-t bg-panel data-[ending-style]:translate-y-full data-[starting-style]:translate-y-full",
+										"w-full gap-3 rounded-t-overlay border-line border-t bg-panel",
+										scrollSurfaceClass.panel,
+										"data-[ending-style]:translate-y-full data-[starting-style]:translate-y-full",
 										fit ? "max-h-[70dvh] pb-[max(1rem,env(safe-area-inset-bottom))]" : "h-[78dvh]",
 									)
-								: "h-full w-[min(18.75rem,calc(100vw-3.5rem))] border-line border-r bg-sidebar data-[ending-style]:-translate-x-full data-[starting-style]:-translate-x-full",
+								: cx(
+										"h-full w-[min(18.75rem,calc(100vw-3.5rem))] border-line border-r bg-sidebar",
+										scrollSurfaceClass.sidebar,
+										"data-[ending-style]:-translate-x-full data-[starting-style]:-translate-x-full",
+									),
 						)}
 					>
 						{sheet && (

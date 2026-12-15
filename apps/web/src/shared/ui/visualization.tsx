@@ -4,6 +4,7 @@
 import { createContext, type ReactNode, use, useId, useRef } from "react";
 import type { VisualizationKind } from "../lib/visualizations";
 import { IconButton } from "./icon-button";
+import { ScrollArea } from "./scroll-area";
 import { useVisualizationDrawing } from "./use-visualization-drawing";
 
 /** Translated notes for blocks that aren't drawn; shared never translates itself. */
@@ -73,11 +74,12 @@ export function Visualization({ kind, source, labels, children }: VisualizationP
 			onFocus={select}
 			onBlur={deselect}
 		>
-			<div
-				ref={container}
+			<ScrollArea
+				axis="x"
+				viewportRef={container}
 				data-visualization={kind}
 				data-state={state}
-				className="overflow-x-auto [&_svg]:h-auto [&_svg]:max-w-full"
+				viewportClassName="[&_svg]:h-auto [&_svg]:max-w-full"
 			/>
 			{host && state === "drawn" && (
 				<div className="absolute top-1 right-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">

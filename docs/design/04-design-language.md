@@ -176,11 +176,26 @@ Each pattern says what it is for, how it behaves, and what it is built from; the
   column. The **head** (the Overview's Summary: title, status badge with icon, agents and how many work, goal) never folds
   and never scrolls away; each item says what is missing when it has no value. Below it, sections fold: a header is
   `flex-none` and a button with `aria-expanded`; folded, a section is just its title, except one that offers a glance in its
-  header (Progress keeps its counts and bar). An open body is `min-h-0 overflow-y-auto` with a minimum height (120px, less
+  header (Progress keeps its counts and bar). An open body is a `ScrollArea` with a minimum height (120px, less
   when many are open in a short panel), the open sections share the height in proportion to their content, and a header never
   leaves the screen. The caller remembers the fold state (per person, per browser); `shift+o` (`overview.toggleSections`) folds
   or opens every section. On a phone the head stays at the top of the sheet and the sections are segments whose body scrolls.
   States in the workshop: all folded, one open with long content, several open, empty.
+- **Scroll area** (#754, `shared/ui/scroll-area.tsx`): *the frame never moves; only panes scroll.* `html`, `body` and the
+  shell's root clip (`overflow: clip`, which script can't scroll either, and `overscroll-behavior: none`, no bounce), and
+  the root is the containing block of whatever is positioned in it, so nothing (a hidden label) makes the page taller than
+  the screen. A pane that scrolls is a `ScrollArea`: the platform's scroll bar is hidden, so it takes no width (the side
+  panel's 288px stay the content's), and a **fade** says there is more: about 24px of the surface's own colour to
+  transparent over the edge, at the top while you can scroll up and at the bottom while you can scroll down (left and
+  right for `axis="x"`: tabs, tables, code), none at an end and none when nothing scrolls. The fade sits over the content
+  (`pointer-events: none`), takes its colour from `--scroll-fade` (each surface sets it: `panel` in the side panel and
+  sheets, `sidebar` in the sidebar and drawer, `surface-sunken` in code and table cards, a person's tint in their
+  message; `surface` otherwise), so it works in light, dark and high contrast, and appears without animation under
+  reduced motion. Wheel, trackpad, touch and keys (`PageUp`/`PageDown`, the arrows) scroll as before; a pane with nothing
+  focusable in it takes `label` and becomes a focusable region. To bring something into view, scroll the pane itself or use
+  `scrollIntoView({ block: "nearest" })`, never `center`. A Base UI list that must own its scrolling element (select,
+  combobox) takes `scrollViewportClass` and `ScrollFades`. Nothing else writes `overflow-auto` (`lint/guardrails.test.ts`).
+  Workshop: "Scroll area" (at the top, scrolled, at the end, sideways, nothing to scroll).
 - **Progress rows** (#689): a column, the bucket's tag first on its own line (`self-start`), the title below it (wraps),
   then one muted line with who has it or who it waits on and since when, and "Show the message"; the line is left out when
   empty. A row never names the topic's kind ("Open point", "Step"): the tag and the waiting line say what matters.
@@ -313,7 +328,7 @@ profile lists, and the session log beyond its summary.
 
 **Components** (`apps/web/src/shared/ui`, on [Base UI](https://base-ui.com) for behaviour and our tokens for looks): `Button`,
 `Input`, `Textarea`, `Select`, `Combobox`, `Checkbox`, `Switch`, `Dialog`, `Popover`, `Menu`, `Tooltip`, `Toast`, `Tabs`,
-`Avatar` (person round, agent hexagon, hub square), `Badge`, `CopyButton`/`CopyField`, `FilePickButton`, `ScrollIntoView`, and the patterns of §10: `List`/`ListRow` and `SidePanel`. They
+`Avatar` (person round, agent hexagon, hub square), `Badge`, `CopyButton`/`CopyField`, `FilePickButton`, `ScrollIntoView`, `ScrollArea`, and the patterns of §10: `List`/`ListRow` and `SidePanel`. They
 share three looks (`field-styles.ts`): the field, the popup (the overlay step of the elevation ladder) and a popup row (the
 highlighted row is `selected`). Rules: no copy inside a component (the caller passes `translate`d labels), semantic colour
 classes only, a visible focus ring everywhere, disabled is `opacity-50` and not clickable, an invalid field has a danger

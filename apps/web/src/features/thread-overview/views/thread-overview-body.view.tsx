@@ -10,6 +10,7 @@ import { FoldStack } from "@/shared/ui/fold-stack";
 import { Icon } from "@/shared/ui/icon";
 import { IconButton } from "@/shared/ui/icon-button";
 import { Popover } from "@/shared/ui/popover";
+import { ScrollArea } from "@/shared/ui/scroll-area";
 import { SegmentedBar } from "@/shared/ui/segmented-bar";
 import { Tabs } from "@/shared/ui/tabs";
 import type {
@@ -94,18 +95,19 @@ export function ThreadOverviewBodyView({
 			<div className="flex min-h-0 flex-1 flex-col">
 				<div className="flex-none pb-3">{head}</div>
 				{viewModel.sections.length === 1 && only ? (
-					<div
+					<ScrollArea
 						data-segment-body
-						className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pb-6"
+						className="flex-1"
+						viewportClassName="flex flex-col gap-2 pb-6"
 					>
 						{bodies[only]}
-					</div>
+					</ScrollArea>
 				) : (
 					viewModel.sections.length > 1 && (
 						<Tabs
 							aria-label={translate("overview.segments")}
 							className="flex min-h-0 flex-1 flex-col"
-							panelClassName="min-h-0 flex-1 overflow-y-auto"
+							panelScrolls
 							tabs={viewModel.sections.map((id) => ({
 								value: id,
 								label: translate(`overview.segment.${id}`),

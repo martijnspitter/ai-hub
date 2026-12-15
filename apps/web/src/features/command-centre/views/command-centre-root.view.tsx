@@ -1,6 +1,7 @@
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import { translate } from "@/core/i18n/translate";
 import { KeyCaps } from "@/shared/ui/key-caps";
+import { ScrollArea } from "@/shared/ui/scroll-area";
 import type {
 	CommandCentreGroupViewModel,
 	CommandCentreItemViewModel,
@@ -32,7 +33,7 @@ export function CommandCentreRootView() {
 				breadcrumb={null}
 				placeholder={translate("commandCentre.placeholder")}
 			/>
-			<div className="min-h-0 flex-1 overflow-y-auto">
+			<ScrollArea className="flex-1">
 				<Autocomplete.Empty>
 					<p className="px-4 py-6 text-ink-muted text-sm">{translate("commandCentre.empty")}</p>
 				</Autocomplete.Empty>
@@ -69,7 +70,7 @@ export function CommandCentreRootView() {
 						</Autocomplete.Group>
 					)}
 				</Autocomplete.List>
-			</div>
+			</ScrollArea>
 		</Autocomplete.Root>
 	);
 }
