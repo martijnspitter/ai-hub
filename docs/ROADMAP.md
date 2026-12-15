@@ -341,8 +341,14 @@ says the grip is back.
     missing required section, an element a section doesn't allow, an unknown outcome; 64 KiB for this card only (≤12 sections, ≤40
     elements, ≤200 lines per diff or code); the message is the agent's in the invocation's thread (body = headline, event
     `command.result_posted`); a run that ends done without its result is failed; the card's frame follows the end; search reads its
-    frame and headline only. `hub read` shows the text version, `hub command show` the declared sections. **Left:** the web card in place
-    of the invocation line (slice 4) and the hub's prompts answering with it (slice 5).
+    frame and headline only. `hub read` shows the text version, `hub command show` the declared sections. **Slice 5, the hub's prompts (in review; hub extension 1.3.0):** all ten
+    commands declare `[commands.output]` and their prompts answer with `hub command result` (build the JSON, post it, fix and post again on a 422,
+    never a loose reply as well): `/standup` in columns (*Yesterday*, *Today* from the open points in the agent's threads, the asks waiting on
+    the owner, and their open pull requests and assigned issues, *Needs you*), `/review` in tabs (*Overview*, *Diagrams*, *Changes* with the
+    hunks its findings need, *Findings*, and the verdict as the outcome), `/gate` with its outcome (pass, park, close) and one section per
+    question, and `/summarize`, `/ci`, `/decide`, `/release-notes`, `/explain`, `/show-me` and `/show-me-branch` with sections of their
+    own (`packages/hub-commands/README.md`); tests keep every output, its prompt and the example answers in step. **Left:** the web card in
+    place of the invocation line (slice 4, PR #767).
 - **Personal connections:** a person connects their own Linear or GitHub, so their agent can use it on their behalf.
 - Slack notifications.
 
